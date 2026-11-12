@@ -375,48 +375,51 @@ tasks.matching { it.name in ['runClient', 'runClient2', 'runParTest', 'runMpTest
     }
 }
 
-// The same problem again, three times over: runMpServer / runMpClientA / runMpClientB each get their
-// own empty runs/<name> directory.
+// Test run directories (the multi-process server and clients, the parallel uitest shards) start from
+// the dev-assets library (gradle/dev-setup.gradle), never from runs/client, so a run does not depend on
+// what someone last did in their own client. -PldMpSeedFrom=<dir> seeds from another library. Without
+// dev-assets the seed is empty: scenarios that need its models skip, the rest author what they need.
 //
-// Most of the multi-process scenarios need nothing from here — they author their prefabs in code, in
-// every process, precisely so they run on a fresh clone (see EsMpFixtures). This task exists for the
-// one that cannot: `es_mp_character` mounts a real character with geometry and an animation graph,
-// and geometry comes from a .glb that is not in the repository. It is a picture of the thing
-// working, and a picture needs the model.
+// Synced, not copied, so nothing one run leaves behind (the cache of a source a scenario imported) is
+// in the next run's seed. The dedicated server is seeded too: it resolves .esprefab paths against its
+// own game directory.
 //
-// ⚠️ So `es_mp_character` is machine-dependent by construction, exactly as the whole solo UI suite
-// already is. It says so when the library is not there rather than passing quietly.
-//
-// The dedicated server is seeded too, and that is not redundant: it resolves the .esprefab through
-// PrefabLoader against its OWN game directory. Skipping it is how you get an entity with no tree on
-// the authoritative side, which is the failure `es_mp_missing_prefab` measures on purpose.
-// One real Copy task per run directory rather than one task doing three copies by hand: the library
-// is ~80 MB and this would otherwise re-copy 240 MB of unchanged glb and cache on every single
-// invocation. A Copy task is up-to-date when nothing changed, and a missing source is simply an
-// empty input rather than an error — which is what makes the "no library on this machine" case fall
-// out for free instead of needing a guard.
-// ⚠️ The dev client's library is whatever the person at the machine last left it as — including an
-// example prefab they have been editing. A scenario written against the example's shipped shape
-// (es_mp_attack against InputExample's graph) needs the seed to BE that shape: -PldMpSeedFrom points
-// it at a library where the example was just regenerated (a uiTestShard after es_character ran).
-def mpAssetSource = project.file((project.findProperty('ldMpSeedFrom') ?: 'runs/client/ldlib2').toString())
-def mpAssetSeeds = ['mpServer', 'mpClientA', 'mpClientB'].collect { run ->
-    tasks.register("syncMpAssets${run.capitalize()}", Copy) {
+// ⚠️ The multi-process scenarios that mount an example character need it as the current code builds
+// it, not as the library last saved it. Build them first, then seed from that shard:
+//   runParTest -PldTest=es_character,es_sword,es_ares_wither_queen -PldTestJobs=1
+//   runMpTest -PldMpSeedFrom=runs/uiTestShard0/ldlib2
+def testAssetSource = project.file((project.findProperty('ldMpSeedFrom') ?: esDevLibrary).toString())
+
+// Not a Sync task: with no library to copy it would skip itself and leave the last run's behind.
+def seedTask = { String name, String runDir ->
+    tasks.register(name) {
         group = 'entitystudio'
-        description = "Seeds runs/${run} with the dev client asset library."
-        from mpAssetSource
-        into project.file("runs/${run}/ldlib2")
+        description = "Seeds runs/${runDir} with the dev-assets library."
+        doLast {
+            def dest = project.file("runs/${runDir}/ldlib2")
+            if (testAssetSource.isDirectory()) {
+                project.sync {
+                    from testAssetSource
+                    into dest
+                }
+            } else {
+                project.delete(dest)
+            }
+        }
     }
+}
+
+def mpAssetSeeds = ['mpServer', 'mpClientA', 'mpClientB'].collect { run ->
+    seedTask("syncMpAssets${run.capitalize()}", run)
 }
 
 tasks.register('syncMpAssets') {
     group = 'entitystudio'
-    description = 'Copies the dev client asset library into each multi-process run directory.'
+    description = 'Seeds each multi-process run directory with the dev-assets library.'
     dependsOn mpAssetSeeds
     doLast {
-        if (!mpAssetSource.isDirectory()) {
-            logger.lifecycle("[es] no asset library at ${mpAssetSource} — multi-process scenarios " +
-                    "that need one (es_mp_character) will say so; the rest author their own.")
+        if (!testAssetSource.isDirectory()) {
+            logger.warn("[es] no test asset library at ${testAssetSource}: scenarios that need it will skip")
         }
     }
 }
@@ -425,38 +428,10 @@ tasks.matching { it.name == 'runMpTest' }.configureEach {
     dependsOn 'syncMpAssets'
 }
 
-// And once more for the parallel harness, which is the same problem yet again: each shard gets its
-// own empty runs/uiTestShard<n>.
-//
-// ⚠️ This one bites harder than the multi-process case, because most of the SOLO suite is authored
-// against the fox and the mannequin — models that are not in the repository. Unseeded, thirteen
-// scenarios reported things like "the fox source imported its three locomotion clips" and read as a
-// broken importer rather than as an empty library. Serial runs never showed it: they run in
-// runs/client, which is the library.
-//
-// ⚠️ Registered only when -PldTestJobs is given, because that is when the shard run directories
-// exist at all — see gradle/ldlib2-uitest-par.gradle.
+// ⚠️ Only with -PldTestJobs, which is when the shard run directories exist (gradle/ldlib2-uitest-par.gradle).
 if (project.hasProperty('ldTestJobs')) {
     def parAssetSeeds = (0..<(project.property('ldTestJobs').toString().toInteger())).collect { shard ->
-        // ⚠️ Sync, not Copy: a Copy never deletes, so what one run's scenarios left in a shard — a cache folder of a source
-        // they imported and took away — was there for every run after. A second fox's clips, sorting first, took the plain
-        // names "Walk", "Run", and the fox's own were listed as "Walk (fox)": es_deform_verify red for two days (11-08)
-        tasks.register("syncParAssetsShard${shard}", Sync) {
-            group = 'entitystudio'
-            description = "Seeds runs/uiTestShard${shard} with the dev client asset library."
-            from mpAssetSource
-            into project.file("runs/uiTestShard${shard}/ldlib2")
-            // ⚠️⚠️⚠️ This copies the editor's persisted UI state as well as the assets —
-            // entitystudio_editor.nbt, editor_layouts/ — and it HAS to: several scenarios open a
-            // project the editor remembers, and excluding them takes five more scenarios red than it
-            // fixes (measured, not guessed). The price is that a run depends on whichever scenario
-            // last ran in runs/client, because that is what writes those files. It has cost two long
-            // hunts in one day: once as "Preview is on top of Resources, so a double-click lands on
-            // the wrong panel" (three scenarios red), and once as viewport options left in a state
-            // a clip editor drag disagreed with (two red, while master was green on the same
-            // code). ⟹ Do not run scenarios in runs/client; when you must — seeding a fixture
-            // prefab — put those files back afterwards.
-        }
+        seedTask("syncParAssetsShard${shard}", "uiTestShard${shard}")
     }
     tasks.matching { it.name == 'runParTest' }.configureEach {
         dependsOn parAssetSeeds

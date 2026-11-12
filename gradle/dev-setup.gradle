@@ -1,14 +1,34 @@
+import java.nio.file.Files
+import java.nio.file.LinkOption
+
 // Developer setup: ./gradlew esSetup — run once per clone and once per new worktree.
 //
-// Installs the git hooks in .githooks (the pre-commit format check) and points `git blame` at
-// .git-blame-ignore-revs. Both are git config, shared by every worktree of the clone.
+// - git: installs the hooks in .githooks (pre-commit format check) and points `git blame` at
+//   .git-blame-ignore-revs. Both are git config, shared by every worktree of the clone.
+// - dev assets: the private EntityStudio-Dev-Assets repository, cloned as `dev-assets/` in the main
+//   checkout (-PesDevAssets=<dir> to use another place). `docs/` becomes a link to its docs, and
+//   runs/client/ldlib2 gets every file of its library that it does not have yet. Without it, setup
+//   still succeeds; the scenarios that need its models report themselves as skipped.
+
+// Worktrees share the main checkout's dev-assets: a worktree's .git is a file naming
+// <main>/.git/worktrees/<name>.
+File mainCheckout = rootDir
+def dotGit = new File(rootDir, '.git')
+if (dotGit.isFile()) {
+    def match = dotGit.text =~ /gitdir:\s*(.+)/
+    if (match.find()) {
+        mainCheckout = new File(match.group(1).trim()).parentFile.parentFile.parentFile
+    }
+}
+ext.esDevAssets = file(findProperty('esDevAssets') ?: new File(mainCheckout, 'dev-assets'))
+ext.esDevLibrary = new File(esDevAssets, 'library')
 
 tasks.register('esSetup') {
     group = 'entitystudio'
-    description = 'Installs the git hooks and blame settings for this clone.'
+    description = 'Installs the git hooks, links docs/ and seeds runs/client from dev-assets.'
     doLast {
         def git = { String... args ->
-            def proc = (['git'] + args.toList()).execute(null, rootProject.projectDir)
+            def proc = (['git'] + args.toList()).execute(null, rootDir)
             proc.waitForProcessOutput(System.out, System.err)
             if (proc.exitValue() != 0) {
                 throw new GradleException("git ${args.join(' ')} failed")
@@ -17,5 +37,58 @@ tasks.register('esSetup') {
         git('config', 'core.hooksPath', '.githooks')
         git('config', 'blame.ignoreRevsFile', '.git-blame-ignore-revs')
         logger.lifecycle('[esSetup] git hooks and blame settings installed')
+
+        if (!esDevAssets.isDirectory()) {
+            logger.lifecycle("[esSetup] no dev assets at ${esDevAssets}: docs/ and the run library are left alone. " +
+                    'Clone https://github.com/Low-Drag-MC/EntityStudio-Dev-Assets there (access required) and run again.')
+            return
+        }
+
+        def docsLink = file('docs').toPath()
+        def docsTarget = new File(esDevAssets, 'docs')
+        if (Files.exists(docsLink, LinkOption.NOFOLLOW_LINKS)) {
+            if (!Files.isSymbolicLink(docsLink) && !isJunction(docsLink)) {
+                logger.warn("[esSetup] docs/ is a real directory, not a link to ${docsTarget}: left alone")
+            }
+        } else if (docsTarget.isDirectory()) {
+            link(docsLink.toFile(), docsTarget)
+            logger.lifecycle("[esSetup] docs/ -> ${docsTarget}")
+        }
+
+        def runLibrary = file('runs/client/ldlib2')
+        int added = 0
+        project.copy {
+            from esDevLibrary
+            into runLibrary
+            eachFile { details ->
+                if (new File(runLibrary, details.path).exists()) {
+                    details.exclude()
+                } else {
+                    added++
+                }
+            }
+        }
+        logger.lifecycle("[esSetup] runs/client/ldlib2: ${added} file(s) added from ${esDevLibrary}, existing ones kept")
+    }
+}
+
+// A directory junction on Windows (no admin rights needed, unlike a symbolic link), a symbolic link elsewhere.
+def link(File link, File target) {
+    if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+        def proc = ['cmd', '/c', 'mklink', '/J', link.absolutePath, target.absolutePath].execute()
+        proc.waitForProcessOutput(System.out, System.err)
+        if (proc.exitValue() != 0) {
+            throw new GradleException("could not link ${link} to ${target}")
+        }
+    } else {
+        Files.createSymbolicLink(link.toPath(), target.toPath())
+    }
+}
+
+boolean isJunction(java.nio.file.Path path) {
+    try {
+        return !path.toRealPath().equals(path.toAbsolutePath().normalize())
+    } catch (IOException ignored) {
+        return false
     }
 }
