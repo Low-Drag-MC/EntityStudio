@@ -17,13 +17,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Everyone within a radius — Unreal's {@code AGameplayAbilityTargetActor_Radius}
- * ({@code GameplayAbilityTargetActor_Radius.cpp}): confirmed, it hands back every body within
- * {@link #radius} of where the aim starts, as one {@code ActorArray}.
+ * Everyone within a radius — Unreal's {@code AGameplayAbilityTargetActor_Radius}: confirmed, it hands back every body
+ * within {@link #radius} of where the aim starts, as one {@code ActorArray}.
  *
- * <p>⚠️ Two of Unreal's defaults, kept: it runs on the server ({@code ShouldProduceTargetDataOnServer}
- * — the client only confirms), and the caster is counted if it stands inside; a filter with
- * {@code No Self} leaves it out. It has no reticle.
+ * <p>Two of Unreal's defaults, kept: it runs on the server ({@code ShouldProduceTargetDataOnServer} — the client only
+ * confirms), and the caster is counted if it stands inside; a filter with {@code No Self} leaves it out. It has no
+ * reticle.
  */
 public class RadiusTargetActor extends GameplayAbilityTargetActor {
 

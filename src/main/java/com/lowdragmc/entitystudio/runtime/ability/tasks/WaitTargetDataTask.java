@@ -32,22 +32,22 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>Waits for the player to pick a target</b> — Unreal's {@code UAbilityTask_WaitTargetData}
- * ({@code AbilityTask_WaitTargetData.cpp}): a target actor is put up, and what it hands back when it is
- * confirmed — or that it was cancelled — is the task's answer.
+ * Waits for the player to pick a target — Unreal's {@code UAbilityTask_WaitTargetData}: a target actor is put up, and
+ * what it hands back when it is confirmed — or that it was cancelled — is the task's answer.
  *
- * <p><b>Three copies, three jobs</b>, Unreal's:
+ * <p>Three copies, three jobs, Unreal's:
+ *
  * <ul>
- *   <li>the <b>player's own</b> copy puts the actor up, lets the player aim and confirm, and — predicting —
- *       sends what they picked to the server under a fresh prediction key;</li>
- *   <li>the <b>server's</b> copy of a player's run puts nothing up: it waits for what the player's copy
- *       sends (answering at once if it came first) and is waiting on the player until it does;</li>
- *   <li>and an actor that does its work <b>on the server</b> ({@code ShouldProduceTargetDataOnServer}, the
- *       radius) is put up on both, the server's answering and the player's only confirming.</li>
+ *   <li>the player's own copy puts the actor up, lets the player aim and confirm, and — predicting — sends what they
+ *       picked to the server under a fresh prediction key;
+ *   <li>the server's copy of a player's run puts nothing up: it waits for what the player's copy sends (answering at
+ *       once if it came first) and is waiting on the player until it does;
+ *   <li>and an actor that does its work on the server ({@code ShouldProduceTargetDataOnServer}, the radius) is put up
+ *       on both, the server's answering and the player's only confirming.
  * </ul>
  *
- * <p>How it is confirmed ({@link ConfirmationType}) is Unreal's four: at once, by the player, by the
- * ability, or by the ability again and again.
+ * <p>How it is confirmed ({@link ConfirmationType}) is Unreal's four: at once, by the player, by the ability, or by the
+ * ability again and again.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitTargetDataTask implements AbilityTask {
@@ -221,8 +221,7 @@ public final class WaitTargetDataTask implements AbilityTask {
             initializeTargetActor(given);
             finalizeTargetActor(given);
         } else {
-            // "We may need a better solution here. We don't know the target actor isn't needed till after it's already
-            // been spawned."
+            // not wanted on this copy, so taken down, as Unreal's is: that is known only after it was spawned
             targetActor = null;
             given.destroy();
         }
@@ -323,8 +322,7 @@ public final class WaitTargetDataTask implements AbilityTask {
         run.system().consumeClientReplicatedTargetData(run.spec().handle(), run.activationKey());
         GameplayAbilityTargetActor actor = targetActor;
         boolean last = confirmationType != ConfirmationType.CUSTOM_MULTI;
-        // ⚠️ refused under CustomMulti, it is a cancel that does not end the wait — Unreal's; a check that throws
-        // refuses
+        // refused under CustomMulti, it is a cancel that does not end the wait — Unreal's; a check that throws refuses
         handOn(actor != null && !actor.acceptsReplicatedTargetData(data, run) ? cancelled : validData, data);
         if (last) {
             endTask();
@@ -354,7 +352,7 @@ public final class WaitTargetDataTask implements AbilityTask {
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(system, shouldReplicateDataToServer())) {
             if (run.isPredictingClient() && actor != null) {
                 if (!actor.shouldProduceTargetDataOnServer()) {
-                    // "Fixme: where would this be useful?" — Unreal sends an empty application tag, and so do we
+                    // Unreal sends an empty application tag, and so do we
                     system.sendServerSetReplicatedTargetData(
                             run.spec().handle(),
                             run.activationKey(),
@@ -403,9 +401,9 @@ public final class WaitTargetDataTask implements AbilityTask {
     }
 
     /**
-     * Unreal's {@code ExternalConfirm} ({@code AbilityTask_WaitTargetData.cpp:336-346}): the ability confirms it
-     * ({@code Confirm Task By Instance Name}) — the actor makes its data without this asking whether it may. The base
-     * actor asks itself ({@code GameplayAbilityTargetActor.cpp:77}); a trace or a radius does not, as Unreal's do not.
+     * Unreal's {@code ExternalConfirm}: the ability confirms it ({@code Confirm Task By Instance Name}) — the actor
+     * makes its data without this asking whether it may. The base actor asks itself; a trace or a radius does not, as
+     * Unreal's do not.
      */
     @Override
     public void externalConfirm() {

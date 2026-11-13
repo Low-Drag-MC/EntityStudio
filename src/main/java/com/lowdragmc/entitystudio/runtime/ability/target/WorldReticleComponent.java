@@ -19,16 +19,16 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>What makes a prefab a reticle</b> — Unreal's {@code AGameplayAbilityWorldReticle}
- * ({@code GameplayAbilityWorldReticle.h/.cpp}): the thing a target actor puts up on the aiming player's client and
- * moves to where the aim lands, told whether the aim is good and whether it is on a body.
+ * What makes a prefab a reticle — Unreal's {@code AGameplayAbilityWorldReticle}: the thing a target actor puts up on
+ * the aiming player's client and moves to where the aim lands, told whether the aim is good and whether it is on a
+ * body.
  *
- * <p>The prefab is the reticle's class — its root carries this, the rest of it is the look (a mesh on the
- * ground, an effect), and a script on it is the Blueprint: it implements the five events this declares, which
- * reach it the way every declared event reaches a script. Nothing about them is written anywhere else.
+ * <p>The prefab is the reticle's class — its root carries this, the rest of it is the look (a mesh on the ground, an
+ * effect), and a script on it is the Blueprint: it implements the five events this declares, which reach it the way
+ * every declared event reaches a script. Nothing about them is written anywhere else.
  *
- * <p>⚠️ Two of the events fire only on a <b>change</b>, as Unreal's do: a reticle starts out valid and not on a
- * body, so a first "valid" says nothing and a first "invalid" does.
+ * <p>Two of the events fire only on a change, as Unreal's do: a reticle starts out valid and not on a body, so a first
+ * "valid" says nothing and a first "invalid" does.
  *
  * <p>From a script (doc 47), Unreal's Blueprint side of it: Face Toward Source, the two facing settings, and what
  * the target actor told it.
@@ -106,9 +106,9 @@ public class WorldReticleComponent extends ESComponent {
             .build();
 
     /**
-     * Unreal's {@code OnParametersInitialized}: the parameters have been handed over — the moment it is put up.
-     * ⚠️ With them as pins: a Blueprint reads its {@code Parameters} property, and a script here has no node that
-     * reads a component's field.
+     * Unreal's {@code OnParametersInitialized}: the parameters have been handed over — the moment it is put up. With
+     * them as pins: a Blueprint reads its {@code Parameters} property, and a script here has no node that reads a
+     * component's field.
      */
     public static final ESEvent<WorldReticleComponent, Parameters> ON_PARAMETERS_INITIALIZED = reticleEvent(
                     ESEvent.builder(
@@ -234,7 +234,6 @@ public class WorldReticleComponent extends ESComponent {
      * wants it the other way.
      *
      * @param faceIn2D about the up axis only
-     * @implNote {@code GameplayAbilityWorldReticle.cpp:59-93}.
      */
     @ScriptCallable
     public void faceTowardSource(boolean faceIn2D) {

@@ -18,16 +18,16 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until an immunity on the body turns an effect away</b> — Unreal's
- * {@code UAbilityTask_WaitGameplayEffectBlockedImmunity} ({@code AbilityTask_WaitGameplayEffectBlockedImmunity.cpp}):
- * each time one does, for the applications whose tags meet the requirements, until the ability ends, or once.
+ * Waits until an immunity on the body turns an effect away — Unreal's
+ * {@code UAbilityTask_WaitGameplayEffectBlockedImmunity}: each time one does, for the applications whose tags meet the
+ * requirements, until the ability ends, or once.
  *
  * <p>On the authority alone, as Unreal's registers only where the ability system is not net-simulating — "Clients
- * could mispredict" ({@code :89-99}): a predicting client's run of the ability waits on nothing.
+ * could mispredict": a predicting client's run of the ability waits on nothing.
  *
- * <p>⚠️ The target requirement asks what the body holds as the effect is turned away. Unreal's asks the spec's target
- * tags, which are captured later in the application than the immunity's check ({@code GameplayEffect.cpp:4382}) and
- * are still empty there — a requirement nothing could meet.
+ * <p>The target requirement asks what the body holds as the effect is turned away. Unreal's asks the spec's target
+ * tags, which are captured later in the application than the immunity's check and are still empty there — a
+ * requirement nothing could meet.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitGameplayEffectBlockedImmunityTask implements AbilityTask {
@@ -105,7 +105,7 @@ public final class WaitGameplayEffectBlockedImmunityTask implements AbilityTask 
                 return;
             }
             if (run.shouldBroadcastTaskDelegates()) {
-                // a copy, as Unreal's callback hands one on (:47): the application is the caller's
+                // a copy, as Unreal's callback hands one on: the application is the caller's
                 blocked.broadcast(new Blocked(spec.copy(), heard.immunity().handle()));
             }
             if (onlyTriggerOnce) {

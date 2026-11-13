@@ -11,13 +11,13 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until a tag leaves the body</b> — Unreal's {@code UAbilityTask_WaitGameplayTagRemoved}; see
+ * Waits until a tag leaves the body — Unreal's {@code UAbilityTask_WaitGameplayTagRemoved}; see
  * {@link WaitGameplayTagTask}.
  *
- * <p>⚠️ An answer can be <b>stale</b>, as Unreal's can: one removal tells every waiter in turn with the count it had when
- * it happened ({@code GatherTagChangeDelegates} captures it, {@code GameplayEffectTypes.cpp:875}), so a waiter told after
- * another waiter has put the tag back is still told it is gone. A graph that must not act on that asks {@code Has Tag}
- * again behind the pin — and a wait that keeps listening is still there for the removal that is real.
+ * <p>An answer can be stale, as Unreal's can: one removal tells every waiter in turn with the count it had when it
+ * happened (Unreal's {@code GatherTagChangeDelegates} captures it), so a waiter told after another waiter has put the
+ * tag back is still told it is gone. A graph that must not act on that asks {@code Has Tag} again behind the pin — and
+ * a wait that keeps listening is still there for the removal that is real.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitGameplayTagRemovedTask extends WaitGameplayTagTask {

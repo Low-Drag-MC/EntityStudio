@@ -16,14 +16,14 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until an active effect comes off</b> — Unreal's {@code UAbilityTask_WaitGameplayEffectRemoved}
- * ({@code AbilityTask_WaitGameplayEffectRemoved.cpp}): once, with how it came off.
+ * Waits until an active effect comes off — Unreal's {@code UAbilityTask_WaitGameplayEffectRemoved}: once, with how it
+ * came off.
  *
- * <p>Unreal's three answers ({@code :28-54}): a handle that names nothing at all — an instant effect's, a refused
- * one's — is {@code Invalid Handle} at once; one whose effect is already gone is {@code On Removed} at once, with an
- * empty removal info; otherwise {@code On Removed} when it comes off.
+ * <p>Unreal's three answers: a handle that names nothing at all — an instant effect's, a refused one's — is
+ * {@code Invalid Handle} at once; one whose effect is already gone is {@code On Removed} at once, with an empty removal
+ * info; otherwise {@code On Removed} when it comes off.
  *
- * <p>⚠️ Ours takes the body the effect is on: a handle here names an effect on one body, where Unreal's knows its own
+ * <p>Ours takes the body the effect is on: a handle here names an effect on one body, where Unreal's knows its own
  * ability system. Unwired, the ability's own body.
  */
 @ScriptClass(category = "es_ability_task")
@@ -81,7 +81,7 @@ public final class WaitGameplayEffectRemovedTask implements AbilityTask {
         AbilitySystemComponent system = body != null ? AbilitySystems.of(body) : run.system();
         ActiveEffectEvents events = system == null ? null : system.activeEffectEvents(handle);
         if (events == null) {
-            // gone already — Unreal tells On Removed with an empty info rather than wait for ever (:50-54)
+            // gone already — Unreal tells On Removed with an empty info rather than wait for ever
             if (run.shouldBroadcastTaskDelegates()) {
                 onRemoved.broadcast(EffectRemovalInfo.NONE);
             }

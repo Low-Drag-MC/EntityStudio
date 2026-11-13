@@ -9,15 +9,14 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Aims at whatever the aim meets — Unreal's {@code AGameplayAbilityTargetActor_SingleLineTrace}
- * ({@code GameplayAbilityTargetActor_SingleLineTrace.cpp}): one trace from where the aim starts along the
- * player's aim; confirmed, it hands back what it hit — or the end of the line — as one hit.
+ * Aims at whatever the aim meets — Unreal's {@code AGameplayAbilityTargetActor_SingleLineTrace}: one trace from where
+ * the aim starts along the player's aim; confirmed, it hands back what it hit — or the end of the line — as one hit.
  *
  * <p>Its reticle stands where the line ended, or on the body it hit when the reticle's {@code Snap To Targeted
  * Actor} is on, and hears whether it is on a body ({@code On Targeting An Actor}).
  *
- * <p>⚠️ "On a body" is ours: Unreal's asks whether the hit has an actor, and in Unreal a wall is an actor too; a
- * block is not an entity here, so only a body counts.
+ * <p>"On a body" is ours: Unreal's asks whether the hit has an actor, and in Unreal a wall is an actor too; a block is
+ * not an entity here, so only a body counts.
  */
 public class SingleLineTraceTargetActor extends TraceTargetActor {
 
@@ -31,7 +30,7 @@ public class SingleLineTraceTargetActor extends TraceTargetActor {
         return TYPE;
     }
 
-    /** Unreal's {@code PerformTrace} ({@code GameplayAbilityTargetActor_SingleLineTrace.cpp:17–62}). */
+    /** Unreal's {@code PerformTrace}. */
     @Override
     protected HitResult performTrace(Entity source) {
         Level level = source.level();

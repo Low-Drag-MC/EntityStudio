@@ -28,17 +28,17 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * What an ability aims with — Unreal's {@code AGameplayAbilityTargetActor} ({@code GameplayAbilityTargetActor.cpp}):
- * put up by {@code Wait Target Data}, it follows the player's aim (or does its work on the server), and confirmed
- * hands back target data; cancelled, it hands back nothing.
+ * What an ability aims with — Unreal's {@code AGameplayAbilityTargetActor}: put up by {@code Wait Target Data}, it
+ * follows the player's aim (or does its work on the server), and confirmed hands back target data; cancelled, it hands
+ * back nothing.
  *
  * <p>A component on a prefab standing in the world by itself ({@link LocalPrefabs}), as Unreal's is an actor: the
  * prefab is the class. The built-in ones ({@link TargetActorClasses}) are Unreal's native classes; a prefab of your
  * own with one at its root is a Blueprint subclass. What {@code Wait Target Data} may set when it spawns one is
  * marked {@link ExposeOnSpawn}, Unreal's pins.
  *
- * <p>⚠️ Nothing on another machine sees it: Unreal's replicates only when the class says so, which none of the
- * shipped ones does, and ours never does.
+ * <p>Nothing on another machine sees it: Unreal's replicates only when the class says so, which none of the shipped
+ * ones does, and ours never does.
  */
 public abstract class GameplayAbilityTargetActor extends ESComponent {
 
@@ -51,7 +51,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
             tips = "es.target_actor.should_produce_target_data_on_server.tips")
     protected boolean shouldProduceTargetDataOnServer;
 
-    /** Where the aim starts — Unreal's {@code StartLocation}. ⚠️ The world's origin until it is given one, as Unreal's. */
+    /** Where the aim starts — Unreal's {@code StartLocation}. The world's origin until it is given one, as Unreal's. */
     @ExposeOnSpawn(name = "es.target_actor.start_location")
     protected TargetingLocation startLocation = TargetingLocation.literal(Vec3.ZERO);
 
@@ -107,7 +107,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         this.startLocation = location == null ? TargetingLocation.literal(Vec3.ZERO) : location;
     }
 
-    /** ⚠️ Read through this, never the field: a spawn pin wired to an unset value writes null past the setter. */
+    /** Read through this, never the field: a spawn pin wired to an unset value writes null past the setter. */
     public TargetingLocation startLocation() {
         return startLocation == null ? TargetingLocation.literal(Vec3.ZERO) : startLocation;
     }
@@ -201,8 +201,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
 
     /**
      * Unreal's {@code ConfirmTargetingAndContinue}: the data is produced and handed on, without ending — the base
-     * produces nothing, and only when a confirm is allowed ({@link #mayConfirm}), as Unreal's asks again
-     * ({@code GameplayAbilityTargetActor.cpp:77}).
+     * produces nothing, and only when a confirm is allowed ({@link #mayConfirm}), as Unreal's asks again.
      */
     public void confirmTargetingAndContinue() {
         if (mayConfirm()) {
@@ -211,12 +210,12 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     }
 
     /**
-     * Confirmed — Unreal's {@code ConfirmTargeting} ({@code GameplayAbilityTargetActor.cpp:83-104}): if a confirm
-     * is allowed now, the data is produced and the actor goes away.
+     * Confirmed — Unreal's {@code ConfirmTargeting}: if a confirm is allowed now, the data is produced and the actor
+     * goes away.
      *
-     * <p>⚠️ If it is not, it binds itself again and keeps listening — ours (§17.10.4 #3): Unreal's player confirm
-     * is a one-shot list emptied before anybody is told, so a refused confirm (a ground trace on no ground) would
-     * be the last it ever heard. A check that throws is a refusal too ({@link #mayConfirm}).
+     * <p>If it is not, it binds itself again and keeps listening — a deviation from Unreal (doc 41 §17.10.4 #3):
+     * Unreal's player confirm is a one-shot list emptied before anybody is told, so a refused confirm (a ground trace
+     * on no ground) would be the last it ever heard. A check that throws is a refusal too ({@link #mayConfirm}).
      */
     public void confirmTargeting() {
         if (replicatedConfirmBinding != null) {
@@ -230,8 +229,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
             } catch (Throwable e) {
                 thrown = e; // whatever it is, handed on once the actor has gone
             }
-            // ⚠️ gone whatever making the data threw: the confirm list it was bound on is already emptied, so nothing
-            // but
+            // gone whatever making the data threw: the confirm list it was bound on is already emptied, so nothing but
             // a cancel or its ability's end would take it down. What its going throws is kept under the trace's throw,
             // as a try-with-resources keeps what closing threw
             if (destroyOnConfirmation) {
@@ -305,7 +303,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     }
 
     /**
-     * Unreal's {@code CancelTargeting}: it hands back nothing and goes away — ⚠️ whatever its cancel listeners throw,
+     * Unreal's {@code CancelTargeting}: it hands back nothing and goes away — whatever its cancel listeners throw,
      * since the player's cancel it was bound on is used up. What its going throws is kept under the listener's throw.
      */
     public void cancelTargeting() {
@@ -350,9 +348,9 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     }
 
     /**
-     * Listens for the confirm and cancel — Unreal's {@code BindToConfirmCancelInputs}
-     * ({@code GameplayAbilityTargetActor.cpp:154-190}): the player's own buttons on the copy they steer,
-     * the confirm and cancel that copy sends on the server's — a signal that already came answered at once.
+     * Listens for the confirm and cancel — Unreal's {@code BindToConfirmCancelInputs}: the player's own buttons on the
+     * copy they steer, the confirm and cancel that copy sends on the server's — a signal that already came answered at
+     * once.
      */
     public void bindToConfirmCancelInputs() {
         AbilityActivation ability = owningAbility;
@@ -380,9 +378,9 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     }
 
     /**
-     * Unreal's {@code OnReplicatedTargetDataReceived}: the server's say over what a client aimed at. True
-     * keeps it; false turns it into a cancel. ⚠️ Nobody tells the client its aim was refused — Unreal's,
-     * copied (§17.10.4 #9).
+     * Unreal's {@code OnReplicatedTargetDataReceived}: the server's say over what a client aimed at. True keeps it;
+     * false turns it into a cancel. Nobody tells the client its aim was refused — Unreal's, copied (doc 41 §17.10.4
+     * #9).
      */
     public boolean onReplicatedTargetDataReceived(TargetDataHandle data) {
         return true;
@@ -440,10 +438,10 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
 
     /**
      * Tells each of {@code listeners} there as the telling began and not taken out meanwhile, as Unreal's broadcast
-     * skips what was unbound while it ran ({@code MulticastDelegateBase.h:299-318}). A listener's throw (an exception,
-     * or a class it reaches that is not there) is said once and the rest are still told, as a Blueprint's broken
-     * handler costs Unreal's broadcast nothing. (First to last, where Unreal's native broadcast goes the last added
-     * first — with the other orders, waiting on the user's word.)
+     * skips what was unbound while it ran. A listener's throw (an exception, or a class it reaches that is not there)
+     * is said once and the rest are still told, as a Blueprint's broken handler costs Unreal's broadcast nothing.
+     * (First to last, where Unreal's native broadcast goes the last added first — with the other orders, waiting on
+     * the user's word.)
      */
     private void tellEach(String what, List<Consumer<TargetDataHandle>> listeners, TargetDataHandle data) {
         for (Consumer<TargetDataHandle> listener : List.copyOf(listeners)) {
@@ -484,7 +482,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     /**
      * Goes away — Unreal's {@code Destroy}: its prefab is taken out of the world. Safe to call twice.
      *
-     * <p>⚠️ Its own end of play runs whatever the tree's going throws: a component of its prefab that throws as it is
+     * <p>Its own end of play runs whatever the tree's going throws: a component of its prefab that throws as it is
      * switched off stops the tree's walk before it reaches this one, and the tree, marked gone, is never walked again.
      * What the tree threw still goes on to the caller. Final, as {@link #onDestroy} is: a subclass takes down what it
      * showed in {@link #onEndPlay}.

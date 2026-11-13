@@ -21,16 +21,15 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until an effect is applied to a body</b>, from any script — Unreal's
- * {@code UAbilityAsync_WaitGameplayEffectApplied} ({@code AbilityAsync_WaitGameplayEffectApplied.cpp}): the body's
- * {@code OnGameplayEffectAppliedDelegateToSelf}, and its periodic executions too when asked. In Unreal's order
- * ({@code :43-107}): the body that applied it through the filter; the source's tags as the spec captured them, the
- * target's, the spec's asset tags and the tags it grants, each against its requirements; a guard against the same effect
- * told again from inside its own telling; then {@code OnApplied} — and with {@code triggerOnce} the end.
+ * Waits until an effect is applied to a body, from any script — Unreal's
+ * {@code UAbilityAsync_WaitGameplayEffectApplied}: the body's {@code OnGameplayEffectAppliedDelegateToSelf}, and its
+ * periodic executions too when asked. In Unreal's order: the body that applied it through the filter; the source's
+ * tags as the spec captured them, the target's, the spec's asset tags and the tags it grants, each against its
+ * requirements; a guard against the same effect told again from inside its own telling; then {@code OnApplied} — and
+ * with {@code triggerOnce} the end.
  *
- * <p>Heard where applications are made: the server, and the client predicting one ({@code .h:15-19}). ⚠️ Once is once: an
- * effect the chain applies inside the broadcast reaches an action already answered, where Unreal's tells it before
- * ending.
+ * <p>Heard where applications are made: the server, and the client predicting one. Once is once: an effect the chain
+ * applies inside the broadcast reaches an action already answered, where Unreal's tells it before ending.
  */
 @ScriptClass(category = "es_ability_async")
 public final class AbilityAsyncWaitGameplayEffectApplied extends AbilityAsync {
@@ -49,7 +48,7 @@ public final class AbilityAsyncWaitGameplayEffectApplied extends AbilityAsync {
     private final boolean triggerOnce;
     private final boolean listenForPeriodicEffects;
     private final List<Subscription> bound = new ArrayList<>(2);
-    /** The effects being told right now — Unreal's {@code BroadcastingEffectStack} ({@code :74-94}). */
+    /** The effects being told right now — Unreal's {@code BroadcastingEffectStack}. */
     private final Set<String> telling = new HashSet<>(1);
 
     private boolean answered;

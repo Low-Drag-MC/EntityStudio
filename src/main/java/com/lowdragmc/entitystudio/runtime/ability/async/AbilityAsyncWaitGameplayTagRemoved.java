@@ -11,10 +11,10 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until a body no longer has a tag</b>, from any script — Unreal's {@code UAbilityAsync_WaitGameplayTagRemoved}:
- * at once when it has not got it, then each time it goes again, unless {@code onlyTriggerOnce} (see
- * {@link AbilityAsyncWaitGameplayTag}). What waits out a skill: its tag on while it runs, and this told as it goes — or at
- * once, when the skill never started.
+ * Waits until a body no longer has a tag, from any script — Unreal's {@code UAbilityAsync_WaitGameplayTagRemoved}: at
+ * once when it has not got it, then each time it goes again, unless {@code onlyTriggerOnce} (see
+ * {@link AbilityAsyncWaitGameplayTag}). What waits out a skill: its tag on while it runs, and this told as it goes — or
+ * at once, when the skill never started.
  */
 @ScriptClass(category = "es_ability_async")
 public final class AbilityAsyncWaitGameplayTagRemoved extends AbilityAsyncWaitGameplayTag {

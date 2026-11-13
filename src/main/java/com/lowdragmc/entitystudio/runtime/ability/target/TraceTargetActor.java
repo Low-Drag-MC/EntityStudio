@@ -25,14 +25,13 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * A target actor that aims with a trace — Unreal's abstract {@code AGameplayAbilityTargetActor_Trace}
- * ({@code GameplayAbilityTargetActor_Trace.cpp}): every frame it traces where the player is aiming, moves
- * itself (and its reticle) there, and when confirmed hands back the hit.
+ * A target actor that aims with a trace — Unreal's abstract {@code AGameplayAbilityTargetActor_Trace}: every frame it
+ * traces where the player is aiming, moves itself (and its reticle) there, and when confirmed hands back the hit.
  *
- * <p>Aiming is two traces, Unreal's: the camera's ray, clipped to a sphere of {@link #maxRange}
- * around where the aim starts, finds what the player is looking at; the aim is then redrawn from the start
- * towards that point. So the range is measured from the caster, not from the camera, and a third-person
- * camera still puts the target under the crosshair.
+ * <p>Aiming is two traces, Unreal's: the camera's ray, clipped to a sphere of {@link #maxRange} around where the aim
+ * starts, finds what the player is looking at; the aim is then redrawn from the start towards that point. So the range
+ * is measured from the caster, not from the camera, and a third-person camera still puts the target under the
+ * crosshair.
  */
 public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
 
@@ -46,9 +45,9 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     @ExposeOnSpawn
     protected float maxRange = DEFAULT_MAX_RANGE;
     /**
-     * What the traces are asked as — Unreal's {@code TraceProfile}. ⚠️ Unreal's default is no profile at
-     * all, which makes its trace channel undefined ({@code GetCollisionProfileChannelAndResponseParams}
-     * leaves it unset); ours is {@link CollisionProfiles#BLOCK_ALL}: stopped by everything.
+     * What the traces are asked as — Unreal's {@code TraceProfile}. Unreal's default is no profile at all, which makes
+     * its trace channel undefined ({@code GetCollisionProfileChannelAndResponseParams} leaves it unset); ours is
+     * {@link CollisionProfiles#BLOCK_ALL}: stopped by everything.
      */
     @Configurable(name = "es.target_actor.trace_profile", tips = "es.target_actor.trace_profile.tips")
     @ExposeOnSpawn
@@ -90,8 +89,8 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     protected abstract HitResult performTrace(Entity source);
 
     /**
-     * Unreal's {@code LineTraceWithFilter}: the first hit that is not a body the filter drops — ⚠️ and a
-     * dropped body that blocks still ends the trace, as Unreal's does. Nothing met reads as a miss at the end.
+     * Unreal's {@code LineTraceWithFilter}: the first hit that is not a body the filter drops — and a dropped body that
+     * blocks still ends the trace, as Unreal's does. Nothing met reads as a miss at the end.
      */
     protected HitResult lineTraceWithFilter(Level level, Vec3 start, Vec3 end, @Nullable Entity ignored) {
         var query = Collision.trace(level, start, end).byProfile(traceProfile());
@@ -186,7 +185,7 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
                 hit.myVolume());
     }
 
-    /** The same hit traced from somewhere else — Unreal's "reset the trace start so the target data uses the correct origin". */
+    /** The same hit traced from somewhere else — Unreal resets the trace start so target data has the right origin. */
     protected static HitResult from(HitResult hit, Vec3 traceStart) {
         return new HitResult(
                 hit.entity(),
@@ -208,10 +207,10 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     }
 
     /**
-     * Where the aim goes — Unreal's {@code AimWithPlayerController} ({@code GameplayAbilityTargetActor_Trace.cpp:84–123}).
+     * Where the aim goes — Unreal's {@code AimWithPlayerController}.
      *
-     * <p>⚠️ With no player steering the body, Unreal {@code check}s and crashes (§17.10.4 #4); ours aims along
-     * the body's own look instead, which is what "the controller's view" is for a body nobody controls.
+     * <p>With no player steering the body, Unreal {@code check}s and crashes (doc 41 §17.10.4 #4); ours aims along the
+     * body's own look instead, which is what "the controller's view" is for a body nobody controls.
      *
      * @return the end of the aim, {@link #maxRange} from {@code traceStart}
      */

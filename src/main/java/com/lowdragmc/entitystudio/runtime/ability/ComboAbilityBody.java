@@ -19,9 +19,9 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The body of an ability with a combo graph</b> (doc 57 §11.4) — runs the graph ({@link ComboRun}) as the ability
- * begins, around the ability's own body, if it has one: that body's graph or Java code runs as it would, and hears each
- * move begin and end ({@code On Combo Move Started / Ended}).
+ * The body of an ability with a combo graph (doc 57 §11.4) — runs the graph ({@link ComboRun}) as the ability begins,
+ * around the ability's own body, if it has one: that body's graph or Java code runs as it would, and hears each move
+ * begin and end ({@code On Combo Move Started / Ended}).
  *
  * <p>What starts the combo: the press that started the ability — its event, by the entry's links — or a move asked for by
  * name ({@link AbilitySystemComponent#tryActivateComboAt}, the move on the event, {@link ComboStart}). A start with

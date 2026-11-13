@@ -11,18 +11,17 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A named state of the ability, ended or interrupted</b> — Unreal's {@code UAbilityTask_StartAbilityState}
- * ({@code AbilityTask_StartAbilityState.cpp:9-97}): an ability "charging" or "aiming" until {@code End Ability State}
- * ends it, by its name or every state at once, or a cancel cuts it short. As the task goes it says which: {@code On State
- * Interrupted} when the ability was cancelled or the task cancelled by name, else {@code On State Ended} when the state
- * was ended or the ability ends — <b>said as the ability ends too</b>, its chain still run though the ability is no longer
- * active, as Unreal's asks whether its ability is still there rather than whether it is active ({@code :46-74}).
+ * A named state of the ability, ended or interrupted — Unreal's {@code UAbilityTask_StartAbilityState}: an ability
+ * "charging" or "aiming" until {@code End Ability State} ends it, by its name or every state at once, or a cancel cuts
+ * it short. As the task goes it says which: {@code On State Interrupted} when the ability was cancelled or the task
+ * cancelled by name, else {@code On State Ended} when the state was ended or the ability ends. The latter is said as
+ * the ability ends too, its chain still run though the ability is no longer active, as Unreal's asks whether its
+ * ability is still there rather than whether it is active.
  *
  * <p>Started with {@code End Current State}, it first ends every state the ability is in. Its name is its instance name.
  *
- * <p>⚠️ Unreal's own gap, kept: ended or confirmed by name ({@code EndTaskByInstanceName},
- * {@code ConfirmTaskByInstanceName}), the task goes saying neither, though its header promises one of the two
- * ({@code AbilityTask_StartAbilityState.h:18}).
+ * <p>Unreal's own gap, kept: ended or confirmed by name ({@code EndTaskByInstanceName},
+ * {@code ConfirmTaskByInstanceName}), the task goes saying neither, though its header promises one of the two.
  */
 @ScriptClass(category = "es_ability_task")
 public final class StartAbilityStateTask implements AbilityTask {
@@ -76,13 +75,13 @@ public final class StartAbilityStateTask implements AbilityTask {
         return stateName;
     }
 
-    /** Unreal's: the state's name ({@code AbilityTask_StartAbilityState.cpp:99-102}). */
+    /** Unreal's: the state's name. */
     @Override
     public String debugString() {
         return stateName + " (AbilityState)";
     }
 
-    /** Unreal's {@code Activate} ({@code :32-44}): the other states ended first, then this one listens. */
+    /** Unreal's {@code Activate}: the other states ended first, then this one listens. */
     @Override
     public void activate() {
         if (endCurrentState) {
@@ -96,8 +95,8 @@ public final class StartAbilityStateTask implements AbilityTask {
     }
 
     /**
-     * Unreal's {@code OnEndState} ({@code :76-85}): every state, or this one by name — an {@code FName}, whose case does
-     * not count, as a task's instance name's does not here either.
+     * Unreal's {@code OnEndState}: every state, or this one by name — an {@code FName}, whose case does not count, as a
+     * task's instance name's does not here either.
      */
     private void stateEnded(String name) {
         if (name.isEmpty() || name.equalsIgnoreCase(stateName)) {
@@ -106,15 +105,15 @@ public final class StartAbilityStateTask implements AbilityTask {
         }
     }
 
-    /** Unreal's {@code ExternalCancel} ({@code :92-97}): interrupted; the ability then ends the task. */
+    /** Unreal's {@code ExternalCancel}: interrupted; the ability then ends the task. */
     @Override
     public void externalCancel() {
         wasInterrupted = true;
     }
 
     /**
-     * Unreal's {@code OnDestroy} ({@code :46-74}): says which, once — interrupted, else ended when the state was or the
-     * ability is ending.
+     * Unreal's {@code OnDestroy}: says which, once — interrupted, else ended when the state was or the ability is
+     * ending.
      */
     @Override
     public void cancel() {

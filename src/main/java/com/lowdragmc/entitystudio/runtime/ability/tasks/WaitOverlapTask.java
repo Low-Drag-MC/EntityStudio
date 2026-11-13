@@ -20,16 +20,15 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits for this body to start overlapping something</b> — Unreal's {@code UAbilityTask_WaitOverlap}, <b>with the
- * meaning its name has</b> (doc 41 §10.7).
+ * Waits for this body to start overlapping something — Unreal's {@code UAbilityTask_WaitOverlap}, with the meaning its
+ * name has (doc 41 §10.7).
  *
- * <p>⚠️ A deliberate difference. Unreal's binds its root component's {@code OnComponentHit} — <i>blocking</i> hits — and
- * its header says so: "Fixme: this is still incomplete … Only actually activates on Blocking hits"
- * ({@code AbilityTask_WaitOverlap.h:16–20}). This waits for an overlap to begin: the body's first pair with another
- * ({@code On Actor Begin Overlap}), or one volume's when {@code volume} is wired — a parameter Unreal's has not got. What
- * stays Unreal's: it answers once, ends, and hands the other body over as one {@code SingleTargetHit}. Not Unreal's
- * {@code SetWaitingOnAvatar} ({@code AbilityTask_WaitOverlap.cpp:48}), which cancels an ability whose avatar is gone: a run
- * here ends with its body (doc 33 §37.2).
+ * <p>A deliberate difference. Unreal's binds its root component's {@code OnComponentHit} — blocking hits — and its
+ * header says so: "Fixme: this is still incomplete … Only actually activates on Blocking hits". This waits for an
+ * overlap to begin: the body's first pair with another ({@code On Actor Begin Overlap}), or one volume's when
+ * {@code volume} is wired — a parameter Unreal's has not got. What stays Unreal's: it answers once, ends, and hands the
+ * other body over as one {@code SingleTargetHit}. Not Unreal's {@code SetWaitingOnAvatar}, which cancels an ability
+ * whose avatar is gone: a run here ends with its body (doc 33 §37.2).
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitOverlapTask implements AbilityTask {

@@ -41,7 +41,7 @@ public final class GraphAbilityBody implements AbilityBody {
     private final Map<String, List<NodeModel>> customScriptEvents;
 
     /**
-     * ⚠️ The runner keeps a failure in the flow it happened in ({@link EsScriptRunner#keepFailuresInTheirFlow}): a
+     * The runner keeps a failure in the flow it happened in ({@link EsScriptRunner#keepFailuresInTheirFlow}): a
      * character's script retires its runner at the first throw, but an ability's runner lives as long as its instance,
      * and a Blueprint's VM goes on after a runtime error — a retired runner would refuse every later event, skip a
      * broken run's On End and drop what was queued. (Unreal's VM goes on past the failing node in the same flow, which a
@@ -78,7 +78,7 @@ public final class GraphAbilityBody implements AbilityBody {
     }
 
     /**
-     * ⚠️ What every node of the run published stays readable until the run ends — Unreal's ubergraph frame, which
+     * What every node of the run published stays readable until the run ends — Unreal's ubergraph frame, which
      * lives as long as the ability instance: a node after a task reads what an earlier task handed back, not only
      * while a {@code Delay} is pending.
      *
@@ -99,11 +99,11 @@ public final class GraphAbilityBody implements AbilityBody {
     /**
      * Now, even from inside a run of this graph that is under way — a Per Actor instance started again from inside its
      * own flow — as Unreal's {@code CallActivateAbility} is {@code PreActivate} and then {@code ActivateAbility}, there
-     * and then ({@code GameplayAbility.cpp:1020-1024}): the rest of the flow that started it goes on afterwards.
+     * and then: the rest of the flow that started it goes on afterwards.
      *
-     * <p>Which entry is Unreal's {@code ActivateAbility} ({@code GameplayAbility.cpp:904-938}): {@code Activate Ability From
-     * Event} when an event started it and the graph has one; else {@code Activate Ability}; and a start with no event in a
-     * graph with only the first is ended at once — cancelled, the other side not told — with a warning.
+     * <p>Which entry is Unreal's {@code ActivateAbility}: {@code Activate Ability From Event} when an event started it
+     * and the graph has one; else {@code Activate Ability}; and a start with no event in a graph with only the first is
+     * ended at once — cancelled, the other side not told — with a warning.
      */
     @Override
     public void onActivate(AbilityActivation run) {
@@ -123,7 +123,7 @@ public final class GraphAbilityBody implements AbilityBody {
 
     /**
      * Now, from inside whatever made the spec — a pure node of this graph being worked out, a commit — as Unreal calls
-     * {@code BP_EditSpecValues} from inside {@code MakeOutgoingGameplayEffectSpec} ({@code GameplayAbility.cpp:1376}).
+     * {@code BP_EditSpecValues} from inside {@code MakeOutgoingGameplayEffectSpec}.
      */
     @Override
     public void editSpecValues(AbilityActivation run, EffectSpec spec) {
@@ -171,9 +171,9 @@ public final class GraphAbilityBody implements AbilityBody {
     }
 
     /**
-     * ⚠️ Now, even from inside this graph's own run — an {@code End Ability} reached from {@code On Activate} — as
-     * Unreal calls {@code K2_OnEndAbility} there and then ({@code GameplayAbility.cpp:819}); queued, it would run after
-     * the ability let go of its tags and tasks.
+     * Now, even from inside this graph's own run — an {@code End Ability} reached from {@code On Activate} — as Unreal
+     * calls {@code K2_OnEndAbility} there and then; queued, it would run after the ability let go of its tags and
+     * tasks.
      */
     @Override
     public void onEnd(AbilityActivation run, boolean cancelled) {
@@ -184,8 +184,7 @@ public final class GraphAbilityBody implements AbilityBody {
 
     /**
      * Now, inside the {@code Commit Ability} that went through — Unreal calls {@code K2_CommitExecute} from inside
-     * {@code CommitAbility}, before it returns ({@code GameplayAbility.cpp:600-606}), so an ability that commits and
-     * ends in one flow runs it before its end.
+     * {@code CommitAbility}, before it returns, so an ability that commits and ends in one flow runs it before its end.
      */
     @Override
     public void onCommitExecute(AbilityActivation run) {
@@ -244,7 +243,7 @@ public final class GraphAbilityBody implements AbilityBody {
 
     /**
      * A wait coming back — queued behind a run under way, and then only while the run it was waiting in is still
-     * going: Unreal removes an ability's latent actions as it ends ({@code GameplayAbility.cpp:828-836}).
+     * going: Unreal removes an ability's latent actions as it ends.
      */
     @Override
     public void resume(AbilityActivation run, NodeModel node, @Nullable Object extra) {

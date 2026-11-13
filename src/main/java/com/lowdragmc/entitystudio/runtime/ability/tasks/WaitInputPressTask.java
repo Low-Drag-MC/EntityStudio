@@ -16,8 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Waits for the grant's input to be pressed</b> — Unreal's {@code UAbilityTask_WaitInputPress}
- * ({@code AbilityTask_WaitInputPress.cpp:16-81}), and its companion {@link WaitInputReleaseTask}.
+ * Waits for the grant's input to be pressed — Unreal's {@code UAbilityTask_WaitInputPress}, and its companion
+ * {@link WaitInputReleaseTask}.
  *
  * <p>Both sides wait, for different things: the owner's client for its own next press, which it tells the server
  * of under a key of its own; the server's run of a player's body for that message — at once if it came first. A

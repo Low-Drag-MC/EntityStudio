@@ -21,7 +21,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * server alone, and a client that had not been told would refuse in its own gate what it then could not predict
  * (doc 33 §37.13). A world this process hosts is not told — the server it runs has the same switches already.
  *
- * <p>⚠️ What a server said lasts only while the client plays there: leaving, the switches go back to a fresh game's
+ * <p>What a server said lasts only while the client plays there: leaving, the switches go back to a fresh game's
  * ({@link #forgetServer}), so a server's cheats never follow a player into the next world they open (doc 33 §37.15).
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)

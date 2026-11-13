@@ -6,10 +6,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Unreal's shipped target actor classes, as prefabs —{@code AGameplayAbilityTargetActor_SingleLineTrace},
+ * Unreal's shipped target actor classes, as prefabs — {@code AGameplayAbilityTargetActor_SingleLineTrace},
  * {@code _GroundTrace} and {@code _Radius}: a root with the component and nothing else, built in Java
- * ({@link BuiltInPrefabs}) as Unreal's are native. A prefab of your own with one of those components at its
- * root is a Blueprint subclass of it — its defaults in the Details panel, a reticle and a look beside it.
+ * ({@link BuiltInPrefabs}) as Unreal's are native. A prefab of your own with one of those components at its root is a
+ * Blueprint subclass of it — its defaults in the Details panel, a reticle and a look beside it.
  */
 public final class TargetActorClasses {
 

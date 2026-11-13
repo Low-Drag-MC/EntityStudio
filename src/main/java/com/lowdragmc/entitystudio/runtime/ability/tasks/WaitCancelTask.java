@@ -14,9 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Waits for the player to cancel</b> — Unreal's {@code UAbilityTask_WaitCancel}
- * ({@code AbilityTask_WaitCancel.cpp}): {@link WaitConfirmCancelTask}'s cancel half alone, and like
- * Unreal's without the "waiting for confirm input" notice.
+ * Waits for the player to cancel — Unreal's {@code UAbilityTask_WaitCancel}: {@link WaitConfirmCancelTask}'s cancel
+ * half alone, and like Unreal's without the "waiting for confirm input" notice.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitCancelTask implements AbilityTask {
@@ -76,7 +75,7 @@ public final class WaitCancelTask implements AbilityTask {
         if (run.shouldBroadcastTaskDelegates()) {
             onCancel.broadcast(null);
         }
-        run.endTask(this); // Unreal's EndTask
+        run.endTask(this);
     }
 
     private void onLocalCancel() {

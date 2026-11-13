@@ -50,7 +50,7 @@ public interface AbilityBody {
     /** It was taken away — see {@link GameplayAbility#onRemoveAbility}. */
     default void onRemoveAbility(AbilityActivation instance) {}
 
-    /** Runs it. ⚠️ Reaching the end of this does not end the ability — see {@link GameplayAbility}. */
+    /** Runs it. Reaching the end of this does not end the ability — see {@link GameplayAbility}. */
     void onActivate(AbilityActivation run);
 
     /** Whether an event should start it — see {@link GameplayAbility#shouldRespondToEvent}. Asked before {@link #onActivate}. */
@@ -138,7 +138,7 @@ public interface AbilityBody {
 
     /**
      * Runs the teardown. Called exactly once a run, even with nothing to do, before its waits are swept — Unreal's
-     * {@code K2_OnEndAbility} runs while the ability is still whole ({@code GameplayAbility.cpp:819}).
+     * {@code K2_OnEndAbility} runs while the ability is still whole.
      */
     void onEnd(AbilityActivation run, boolean cancelled);
 

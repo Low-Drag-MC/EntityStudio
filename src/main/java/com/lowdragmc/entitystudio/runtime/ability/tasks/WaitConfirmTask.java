@@ -10,12 +10,11 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits for the server to confirm this run</b> — Unreal's {@code UAbilityTask_WaitConfirm}
- * ({@code AbilityTask_WaitConfirm.cpp}): on a client still predicting, until the server says yes
- * ({@code ClientActivateAbilitySucceed}); anywhere else — the server's own run, one already confirmed —
- * at once.
+ * Waits for the server to confirm this run — Unreal's {@code UAbilityTask_WaitConfirm}: on a client still predicting,
+ * until the server says yes ({@code ClientActivateAbilitySucceed}); anywhere else — the server's own run, one already
+ * confirmed — at once.
  *
- * <p>⚠️ A refusal never reaches it: a rejected run is ended, and its tasks with it.
+ * <p>A refusal never reaches it: a rejected run is ended, and its tasks with it.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitConfirmTask implements AbilityTask {
@@ -52,7 +51,6 @@ public final class WaitConfirmTask implements AbilityTask {
         if (run.mode() == AbilityActivation.ActivationMode.PREDICTING) {
             unbind = run.onConfirm(this::confirmed);
         } else {
-            // "We have already been confirmed, just call the OnConfirm callback"
             confirmed();
         }
     }
@@ -63,7 +61,7 @@ public final class WaitConfirmTask implements AbilityTask {
             if (run.shouldBroadcastTaskDelegates()) {
                 onConfirm.broadcast(null);
             }
-            run.endTask(this); // Unreal's EndTask: "Kill us so we don't keep getting broadcast messages"
+            run.endTask(this); // as Unreal's, so it is not told again
         }
     }
 

@@ -11,7 +11,7 @@ import net.minecraft.world.phys.Vec3;
  * controller. On the player's own client it is the same line at the frame being drawn — the eyes and
  * the look interpolated to it — so a circle following the aim does not trail the view by a tick.
  *
- * <p>⚠️ Not the camera's position, which is what Unreal's client answers, and the same line nonetheless: the
+ * <p>Not the camera's position, which is what Unreal's client answers, and the same line nonetheless: the
  * third-person camera sits behind the head on the look line (moved closer, never off it, when a wall is in
  * the way), so a ray from it along the look is the ray from the eyes, begun further back. Only the front view is
  * off that line, and nobody aims in it.

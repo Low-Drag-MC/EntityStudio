@@ -11,12 +11,12 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What the two tag waits share — Unreal's {@code UAbilityTask_WaitGameplayTag}
- * ({@code AbilityTask_WaitGameplayTagBase.cpp}): the body it watches, and the tag's count crossing zero.
+ * What the two tag waits share — Unreal's {@code UAbilityTask_WaitGameplayTag}: the body it watches, and the tag's
+ * count crossing zero.
  *
- * <p>⚠️ Answers at once when the body is already in the state asked about, as Unreal's {@code Activate} does
- * ({@code AbilityTask_WaitGameplayTag.cpp:26-43}) — "wait until stunned" on a body already stunned — and then, unless
- * {@code onlyTriggerOnce}, keeps listening: every later arrival answers again until the ability ends.
+ * <p>Answers at once when the body is already in the state asked about, as Unreal's {@code Activate} does — "wait until
+ * stunned" on a body already stunned — and then, unless {@code onlyTriggerOnce}, keeps listening: every later arrival
+ * answers again until the ability ends.
  *
  * <p>The tag is matched as Unreal matches it ({@code HasMatchingGameplayTag}): waiting on {@code state.stunned} is
  * answered by {@code state.stunned.heavy}.
@@ -63,7 +63,7 @@ public abstract sealed class WaitGameplayTagTask implements AbilityTask
         }
         if (watched != null && watched.hasTag(tag) == waitsForPresent()) {
             answer();
-            // ⚠️ the answer's chain ran there and then, and may have ended the ability — and this with it, before there
+            // the answer's chain ran there and then, and may have ended the ability — and this with it, before there
             // was a listener to take back: one added now would outlive the run (Unreal's weak binding goes quiet)
             if (onlyTriggerOnce || !run.hasTask(this)) {
                 return;

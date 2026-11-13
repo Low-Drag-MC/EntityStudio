@@ -9,17 +9,18 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What the two tag waits share — Unreal's {@code UAbilityAsync_WaitGameplayTag} ({@code AbilityAsync_WaitGameplayTag.cpp}):
- * the tag's count crossing zero on a body.
+ * What the two tag waits share — Unreal's {@code UAbilityAsync_WaitGameplayTag}: the tag's count crossing zero on a
+ * body.
  *
- * <p>In Unreal's order: the listener first, then the body already in the state asked about answers at once
- * ({@code :16-27}) — "wait until stunned" on a body already stunned — before the node goes on; and then, unless
- * {@code onlyTriggerOnce}, every later crossing answers again until the action is ended.
+ * <p>In Unreal's order: the listener first, then the body already in the state asked about answers at once ("wait
+ * until stunned" on a body already stunned) before the node goes on; and then, unless {@code onlyTriggerOnce}, every
+ * later crossing answers again until the action is ended.
  *
- * <p>The tag is matched as Unreal matches it: waiting on {@code state.stunned} is answered by {@code state.stunned.heavy}.
- * ⚠️ A count that crosses zero by more than one at once (two of the tag on in one go) still answers: Unreal's asks for the
- * new count to be exactly 1 or 0 ({@code :38}), as {@code Wait Gameplay Tag Add / Remove} here do not either. Once is once:
- * a chain that puts the tag back on inside the broadcast reaches an action already answered.
+ * <p>The tag is matched as Unreal matches it: waiting on {@code state.stunned} is answered by
+ * {@code state.stunned.heavy}. Not Unreal's: a count that crosses zero by more than one at once (two of the tag on in
+ * one go) still answers, as {@code Wait Gameplay Tag Add / Remove} here do; Unreal's asks for the new count to be
+ * exactly 1 or 0. Once is once: a chain that puts the tag back on inside the
+ * broadcast reaches an action already answered.
  */
 public abstract sealed class AbilityAsyncWaitGameplayTag extends AbilityAsync
         permits AbilityAsyncWaitGameplayTagAdded, AbilityAsyncWaitGameplayTagRemoved {
@@ -49,7 +50,7 @@ public abstract sealed class AbilityAsyncWaitGameplayTag extends AbilityAsync
     public void activate() {
         AbilitySystemComponent system = getAbilitySystemComponent();
         if (system == null) {
-            // Unreal logs a warning here (:29-33)
+            // Unreal logs a warning here
             WarnOnce.warn(
                     "ability-async-tag-no-system",
                     "[es] {} was given a body with no ability system, so it ends at "

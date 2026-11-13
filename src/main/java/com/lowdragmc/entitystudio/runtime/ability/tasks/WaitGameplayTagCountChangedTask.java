@@ -18,16 +18,15 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Says each time a tag's count changes</b> — Unreal's {@code UAbilityTask_WaitGameplayTagCountChanged}
- * ({@code AbilityTask_WaitGameplayTagCountChanged.cpp:12-64}): every change, up or down, with the new count — the
- * tag's own and its children's, as Unreal counts them. Nothing as it starts, and it never ends by itself: it lasts until
- * the ability ends or the task is ended by name.
+ * Says each time a tag's count changes — Unreal's {@code UAbilityTask_WaitGameplayTagCountChanged}: every change, up or
+ * down, with the new count — the tag's own and its children's, as Unreal counts them. Nothing as it starts, and it
+ * never ends by itself: it lasts until the ability ends or the task is ended by name.
  *
  * <p>Another body with no ability system is said once, and this ability's own is watched instead, as Unreal's warns and
- * falls back ({@code :14-21}).
+ * falls back.
  *
- * <p>⚠️ Not Unreal's: its {@code OnDestroy} unbinds from the wrong list ({@code :60}, the new-or-removed one), so its
- * listener stays for good. This one's goes as the task does.
+ * <p>Not Unreal's: its {@code OnDestroy} unbinds from the wrong list (the new-or-removed one), so its listener stays
+ * for good. This one's goes as the task does.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitGameplayTagCountChangedTask implements AbilityTask {

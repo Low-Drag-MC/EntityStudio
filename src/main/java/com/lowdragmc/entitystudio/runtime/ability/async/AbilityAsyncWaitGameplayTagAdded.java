@@ -11,8 +11,9 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until a body has a tag</b>, from any script — Unreal's {@code UAbilityAsync_WaitGameplayTagAdded}: at once when
- * it already has it, then each time it comes on again, unless {@code onlyTriggerOnce} (see {@link AbilityAsyncWaitGameplayTag}).
+ * Waits until a body has a tag, from any script — Unreal's {@code UAbilityAsync_WaitGameplayTagAdded}: at once when it
+ * already has it, then each time it comes on again, unless {@code onlyTriggerOnce} (see
+ * {@link AbilityAsyncWaitGameplayTag}).
  */
 @ScriptClass(category = "es_ability_async")
 public final class AbilityAsyncWaitGameplayTagAdded extends AbilityAsyncWaitGameplayTag {

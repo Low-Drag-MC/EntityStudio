@@ -26,18 +26,18 @@ import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Plays a montage and waits for it</b> — Unreal's {@code UAbilityTask_PlayMontageAndWait}
- * ({@code AbilityTask_PlayMontageAndWait.cpp}), the task most abilities are built out of: played through the ability
- * system ({@code AbilitySystemComponent.playMontage}), so it is the body's current montage and this ability the one
- * animating — what the ability's own Montage Jump To Section, Set Next Section Name and Stop act on. While it is still the
- * ability's — the ability the one animating and this montage the body's current one — an ability cut short stops it
- * ({@code bStopWhenAbilityEnds}, on by default), and a cancel stops it and says {@code On Interrupted}.
+ * Plays a montage and waits for it — Unreal's {@code UAbilityTask_PlayMontageAndWait}, the task most abilities are
+ * built out of: played through the ability system ({@code AbilitySystemComponent.playMontage}), so it is the body's
+ * current montage and this ability the one animating — what the ability's own Montage Jump To Section, Set Next Section
+ * Name and Stop act on. While it is still the ability's — the ability the one animating and this montage the body's
+ * current one — an ability cut short stops it ({@code bStopWhenAbilityEnds}, on by default), and a cancel stops it and
+ * says {@code On Interrupted}.
  *
  * <p>What Unreal's has not got: the two notify delegates with the notify's name (Unreal's
  * {@code PlayMontageAndWaitForEvent} is sample content), and so the name on every delegate, empty on the others; whose
- * montage player it plays on; whether it stops the others in its group; the prediction key; and how its root motion mixes
- * with the movement mode's. ⚠️ Not Unreal's {@code AnimRootMotionTranslationScale}: the root motion is a Mover layered
- * move here, which has no scale to set. Nor its {@code SetWaitingOnAvatar} ({@code :186}), which cancels an ability whose
+ * montage player it plays on; whether it stops the others in its group; the prediction key; and how its root motion
+ * mixes with the movement mode's. Not Unreal's {@code AnimRootMotionTranslationScale}: the root motion is a Mover
+ * layered move here, which has no scale to set. Nor its {@code SetWaitingOnAvatar}, which cancels an ability whose
  * avatar is gone: a run here ends with its body (doc 33 §37.2).
  */
 @ScriptClass(category = "es_ability_task")
@@ -203,17 +203,14 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         return instanceName;
     }
 
-    /**
-     * Unreal's: what it was asked to play, and what is playing ({@code AbilityTask_PlayMontageAndWait.cpp:261-276}) —
-     * here its own play while that goes on.
-     */
+    /** Unreal's: what it was asked to play, and what is playing — here its own play while that goes on. */
     @Override
     public String debugString() {
         return "PlayMontageAndWait. MontageToPlay: " + montage + "  (Currently Playing): "
                 + (play != null && play.isPlaying() ? play.assetRef() : "None");
     }
 
-    /** Unreal's {@code Activate} ({@code :123-187}). */
+    /** Unreal's {@code Activate}. */
     @Override
     public void activate() {
         played = run.system()
@@ -240,9 +237,8 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         if (!run.shouldBroadcastTaskDelegates()) {
             return;
         }
-        // ⚠️ not once it has been let go (cancel closes this): a cancel broadcast under way as it went still calls it,
-        // and
-        // it would stop a montage it was told to leave playing — Unreal removes the binding as the task goes
+        // not once it has been let go (cancel closes this): a cancel broadcast under way as it went still calls it,
+        // and it would stop a montage it was told to leave playing — Unreal removes the binding as the task goes
         cancelled = run.onGameplayAbilityCancelled.add(cancel -> {
             if (cancelled != null) {
                 onGameplayAbilityCancelled();
@@ -289,16 +285,15 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     }
 
     /**
-     * Unreal's {@code OnMontageBlendingOut} ({@code :18-57}): while this play is still the ability's montage, a cut —
-     * or any blend-out, unless it may still be interrupted afterwards — lets the ability go as the one animating
-     * ({@code :32-38}), whatever the delegates then say.
+     * Unreal's {@code OnMontageBlendingOut}: while this play is still the ability's montage, a cut — or any blend-out,
+     * unless it may still be interrupted afterwards — lets the ability go as the one animating, whatever the delegates
+     * then say.
      *
-     * <p>⚠️ Compares this play, where Unreal compares the montage ({@code :20}): ours always hear a cut late, at the
-     * montages' next advance, so by the montage an ability playing the same montage again would be let go of by its
-     * first play's cut, and its Stop When Ability Ends and Montage Jump To Section would never reach its montage again.
-     * Unreal hears a cut from gameplay code at once, before the new play is recorded; only a play made while the anim
-     * instance's montage events are queued — an ability started from an anim notify ({@code AnimInstance.cpp:960}
-     * before {@code :963}; the queue is open {@code :2275-2579}) — hears it late there (doc 33 §35.33).
+     * <p>Compares this play, where Unreal compares the montage: ours always hear a cut late, at the montages' next
+     * advance, so by the montage an ability playing the same montage again would be let go of by its first play's cut,
+     * and its Stop When Ability Ends and Montage Jump To Section would never reach its montage again. Unreal hears a
+     * cut from gameplay code at once, before the new play is recorded; only a play made while the anim instance's
+     * montage events are queued — an ability started from an anim notify — hears it late there (doc 33 §35.33).
      */
     private void onBlendingOut(boolean interrupted) {
         if (play != null && run.currentMontagePlay() == play && (interrupted || !allowInterruptAfterBlendOut)) {
@@ -310,13 +305,13 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         if (interrupted) {
             allowInterruptAfterBlendOut = false;
             onInterrupted.broadcast(MontageEvent.NONE);
-            run.endTask(this); // GUseAggressivePlayMontageAndWaitEndTask, on by default (:12)
+            run.endTask(this); // Unreal's GUseAggressivePlayMontageAndWaitEndTask, on by default
         } else {
             onBlendOut.broadcast(MontageEvent.NONE);
         }
     }
 
-    /** Unreal's {@code OnMontageEnded} ({@code :85-103}). */
+    /** Unreal's {@code OnMontageEnded}. */
     private void onEnded(boolean interrupted) {
         if (run.shouldBroadcastTaskDelegates()) {
             if (!interrupted) {
@@ -328,7 +323,7 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         run.endTask(this);
     }
 
-    /** Unreal's {@code OnGameplayAbilityCancelled} ({@code :67-83}): the montage stopped, said as an interruption. */
+    /** Unreal's {@code OnGameplayAbilityCancelled}: the montage stopped, said as an interruption. */
     private void onGameplayAbilityCancelled() {
         if ((stopPlayingMontage() || allowInterruptAfterBlendOut) && run.shouldBroadcastTaskDelegates()) {
             allowInterruptAfterBlendOut = false;
@@ -337,7 +332,7 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         run.endTask(this);
     }
 
-    /** Unreal's {@code ExternalCancel} ({@code :189-196}); the activation ends it after. */
+    /** Unreal's {@code ExternalCancel}; the activation ends it after. */
     @Override
     public void externalCancel() {
         if (run.shouldBroadcastTaskDelegates()) {
@@ -346,10 +341,10 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     }
 
     /**
-     * Unreal's {@code StopPlayingMontage} ({@code :217-259}): while this ability is the one animating and its montage the
-     * body's current one, still active — paused included — the current montage stops over its own blend-out, without
-     * this task hearing its own stop, as Unreal unbinds the delegates first. Once another ability's montage has taken
-     * the body over, nothing.
+     * Unreal's {@code StopPlayingMontage}: while this ability is the one animating and its montage the body's current
+     * one, still active — paused included — the current montage stops over its own blend-out, without this task hearing
+     * its own stop, as Unreal unbinds the delegates first. Once another ability's montage has taken the body over,
+     * nothing.
      *
      * @return whether it stopped one
      */
@@ -373,7 +368,7 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         }
     }
 
-    /** Unreal's {@code OnDestroy} ({@code :198-215}): an ability that ended with the montage still on stops it. */
+    /** Unreal's {@code OnDestroy}: an ability that ended with the montage still on stops it. */
     @Override
     public void cancel() {
         if (cancelled != null) {

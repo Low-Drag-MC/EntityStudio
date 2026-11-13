@@ -23,15 +23,16 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>Shows a target actor without waiting for what it aims at</b> — Unreal's {@code UAbilityTask_VisualizeTargeting}
- * ({@code AbilityTask_VisualizeTargeting.cpp:12-175}): a reticle put up and left to aim while something else decides —
- * never confirmed, never bound to the player's confirm or cancel. Up only where the ability is locally controlled (Unreal
- * also puts up one whose class replicates; ours do not replicate), at the body the ability system is on, its player set
- * and its targeting started; or an actor already up, started here, or taken down where it should not be. With a duration,
- * {@code Time Elapsed} once it is up and the task ends. The actor goes as the task does — one handed in as well.
+ * Shows a target actor without waiting for what it aims at — Unreal's {@code UAbilityTask_VisualizeTargeting}: a
+ * reticle put up and left to aim while something else decides — never confirmed, never bound to the player's confirm
+ * or cancel. Up only where the ability is locally controlled (Unreal also puts up one whose class replicates; ours do
+ * not replicate), at the body the ability system is on, its player set and its targeting started; or an actor already
+ * up, started here, or taken down where it should not be. With a duration, {@code Time Elapsed} once it is up and the
+ * task ends. The actor goes as the task does — one handed in as well.
  *
- * <p>⚠️ Unreal starts the duration as the task is made and checks the class is there ({@code check}, a crash); this starts
- * it as the task starts, and an unpicked or wrong class is said once and the task ends, as Wait Target Data's does.
+ * <p>Unreal starts the duration as the task is made and checks the class is there ({@code check}, a crash); this
+ * starts it as the task starts, and an unpicked or wrong class is said once and the task ends, as Wait Target Data's
+ * does.
  */
 @ScriptClass(category = "es_ability_task")
 public final class VisualizeTargetingTask implements AbilityTask {
@@ -120,13 +121,13 @@ public final class VisualizeTargetingTask implements AbilityTask {
 
     @Override
     public void activate() {
-        // Unreal's SetDuration (:111-117)
+        // Unreal's SetDuration
         ESTimers timers = run.timers();
         if (duration > 0f && timers != null) {
             timer = timers.set(run, duration, this::onTimeElapsed);
         }
         if (spawns) {
-            // Unreal's BeginSpawningActor / FinishSpawningActor (:67-109); its check of the class is a crash
+            // Unreal's BeginSpawningActor / FinishSpawningActor; its check of the class is a crash
             if (targetClass == null) {
                 WarnOnce.warn(
                         "visualize-targeting-no-class",
@@ -148,7 +149,7 @@ public final class VisualizeTargetingTask implements AbilityTask {
             }
             return;
         }
-        // Unreal's Activate (:35-65): an actor handed in
+        // Unreal's Activate: an actor handed in
         GameplayAbilityTargetActor given = targetActor;
         if (given == null) {
             run.endTask(this);
@@ -158,8 +159,7 @@ public final class VisualizeTargetingTask implements AbilityTask {
             initializeTargetActor(given);
             finalizeTargetActor(given);
         } else {
-            // "We may need a better solution here. We don't know the target actor isn't needed till after it's already
-            // been spawned."
+            // not wanted on this copy, so taken down, as Unreal's is: that is known only after it was spawned
             targetActor = null;
             given.destroy();
         }
@@ -176,7 +176,7 @@ public final class VisualizeTargetingTask implements AbilityTask {
         return template == null ? null : template.getComponent(GameplayAbilityTargetActor.class);
     }
 
-    /** Unreal's {@code ShouldSpawnTargetActor} ({@code :119-133}), less the class that replicates: ours do not. */
+    /** Unreal's {@code ShouldSpawnTargetActor}, less the class that replicates: ours do not. */
     private boolean shouldSpawnTargetActor() {
         return run.system().isLocallyControlled();
     }
@@ -202,19 +202,19 @@ public final class VisualizeTargetingTask implements AbilityTask {
         }
     }
 
-    /** Unreal's {@code InitializeTargetActor} ({@code :135-141}): whose player aims it — nothing else. */
+    /** Unreal's {@code InitializeTargetActor}: whose player aims it — nothing else. */
     private void initializeTargetActor(GameplayAbilityTargetActor actor) {
         Entity avatar = run.system().hostEntity();
         actor.setPrimaryPC(avatar == null ? null : ESEntityRuntime.controllingPlayer(avatar));
     }
 
-    /** Unreal's {@code FinalizeTargetActor} ({@code :143-154}): listed on the ability system, and started. */
+    /** Unreal's {@code FinalizeTargetActor}: listed on the ability system, and started. */
     private void finalizeTargetActor(GameplayAbilityTargetActor actor) {
         run.system().addSpawnedTargetActor(actor);
         actor.startTargeting(run);
     }
 
-    /** Unreal's {@code OnTimeElapsed} ({@code :168-175}). */
+    /** Unreal's {@code OnTimeElapsed}. */
     private void onTimeElapsed() {
         timer = null;
         if (run.shouldBroadcastTaskDelegates()) {
@@ -223,7 +223,7 @@ public final class VisualizeTargetingTask implements AbilityTask {
         run.endTask(this);
     }
 
-    /** Unreal's {@code OnDestroy} ({@code :156-166}): the actor taken down — one handed in too — and the timer cleared. */
+    /** Unreal's {@code OnDestroy}: the actor taken down — one handed in too — and the timer cleared. */
     @Override
     public void cancel() {
         GameplayAbilityTargetActor actor = targetActor;

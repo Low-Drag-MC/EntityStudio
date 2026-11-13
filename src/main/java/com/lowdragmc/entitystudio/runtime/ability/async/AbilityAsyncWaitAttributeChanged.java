@@ -16,13 +16,13 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Says each time an attribute of a body moves</b>, from any script — Unreal's {@code UAbilityAsync_WaitAttributeChanged}
- * ({@code AbilityAsync_WaitAttributeChanged.cpp}): its <b>current</b> value, with what it was, every time until ended or
- * the first with {@code onlyTriggerOnce}. Nothing as it starts.
+ * Says each time an attribute of a body moves, from any script — Unreal's
+ * {@code UAbilityAsync_WaitAttributeChanged}: its current value, with what it was, every time until ended or the first
+ * with {@code onlyTriggerOnce}. Nothing as it starts.
  *
- * <p>⚠️ Not Unreal's: a value set to what it already was says nothing here, where Unreal's attribute change delegate
- * broadcasts every update ({@code GameplayEffect.cpp:3945-3983}) — our attributes tell only a change. Once is once: a chain
- * that moves it again inside the broadcast reaches an action already answered.
+ * <p>Not Unreal's: a value set to what it already was says nothing here, where Unreal's attribute change delegate
+ * broadcasts every update — our attributes tell only a change. Once is once: a chain that moves it again inside the
+ * broadcast reaches an action already answered.
  */
 @ScriptClass(category = "es_ability_async")
 public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
@@ -101,7 +101,7 @@ public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
         system.attributes().addListener(listener);
     }
 
-    /** Unreal's {@code OnAttributeChanged} ({@code :35-49}). */
+    /** Unreal's {@code OnAttributeChanged}. */
     private void heard(float oldValue, float newValue) {
         if (!shouldBroadcastDelegates()) {
             endAction();

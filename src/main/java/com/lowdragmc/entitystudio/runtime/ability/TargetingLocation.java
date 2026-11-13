@@ -9,12 +9,11 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * Where an aim is measured from, or to — Unreal's {@code FGameplayAbilityTargetingLocationInfo}
- * ({@code GameplayAbilityTargetTypes.h:315–370}): a point written down, or a body or an object of a tree.
+ * Where an aim is measured from, or to — Unreal's {@code FGameplayAbilityTargetingLocationInfo}: a point written down,
+ * or a body or an object of a tree.
  *
- * <p>⚠️ Read when asked, not when made: an origin of {@link Kind#ACTOR} is wherever the body is when an effect reads
- * it — Unreal's {@code GetTargetingTransform} ({@code GameplayAbilityTargetTypes.cpp:95–122}) — the caster's position
- * when the damage lands, not when it aimed.
+ * <p>Read when asked, not when made: an origin of {@link Kind#ACTOR} is wherever the body is when an effect reads it —
+ * Unreal's {@code GetTargetingTransform} — the caster's position when the damage lands, not when it aimed.
  *
  * @param kind            which of the three it is — Unreal's {@code LocationType}
  * @param literalPosition the point, for {@link Kind#LITERAL}
@@ -69,8 +68,8 @@ public record TargetingLocation(
     /**
      * Where it is now — Unreal's {@code GetTargetingTransform().GetLocation()}.
      *
-     * <p>⚠️ A body or an object it does not have reads as the level's zero, as Unreal's identity does
-     * ({@code GameplayAbilityTargetTypes.cpp:120}); a body that has left the level reads where it was.
+     * <p>A body or an object it does not have reads as the level's zero, as Unreal's identity does; a body that has
+     * left the level reads where it was.
      */
     public Vec3 location() {
         return switch (kind) {

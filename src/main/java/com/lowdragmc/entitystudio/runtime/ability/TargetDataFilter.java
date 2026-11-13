@@ -5,12 +5,11 @@ import net.minecraft.world.entity.EntityType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Which bodies of a target datum to keep — Unreal's {@code FGameplayTargetDataFilter} made into a
- * handle by {@code MakeFilterHandle} ({@code GameplayAbilityTargetDataFilter.h:20–125}), what
- * {@link TargetDataHandle#filter} reads.
+ * Which bodies of a target datum to keep — Unreal's {@code FGameplayTargetDataFilter} made into a handle by
+ * {@code MakeFilterHandle}, what {@link TargetDataHandle#filter} reads.
  *
- * <p>Unreal's rule, in its order: the self test, then the class, and {@code reverse} flips the whole
- * answer — so a reversed {@code NO_SELF} keeps <i>only</i> the caster.
+ * <p>Unreal's rule, in its order: the self test, then the class, and {@code reverse} flips the whole answer — so a
+ * reversed {@code NO_SELF} keeps only the caster.
  *
  * @param selfActor     who "self" is — Unreal's {@code InitializeFilterContext(FilterActor)}
  * @param self          Unreal's {@code SelfFilter}
@@ -58,8 +57,8 @@ public record TargetDataFilter(
     }
 
     /**
-     * Whether {@code body} stays — Unreal's {@code FilterPassesForActor} (h:34–61), behind its handle's
-     * null test (h:92–99): no body never passes a filter.
+     * Whether {@code body} stays — Unreal's {@code FilterPassesForActor}, behind its handle's null test: no body never
+     * passes a filter.
      */
     public boolean passes(@Nullable Entity body) {
         if (body == null) {

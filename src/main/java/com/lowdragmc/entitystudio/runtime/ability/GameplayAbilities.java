@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
  * by reference works whether the reference names a file or a registration, and a body granted an ability from a mod
  * that is not installed says so and carries on.
  *
- * <p>⚠️ Registry first, library second, as {@code Executions}: a file dropped into a pack must not silently take over
+ * <p>Registry first, library second, as {@code Executions}: a file dropped into a pack must not silently take over
  * an ability the engine or another mod registered under that name.
  *
  * <p>The settings are registered with it: an ability's tags, cost and cooldown are Unreal's class defaults, set in a
@@ -35,7 +35,7 @@ public final class GameplayAbilities {
     /**
      * Registers one, replacing any earlier registration of the same name.
      *
-     * @param factory ⚠️ a factory, not an instance, called as the ability's instancing policy says: once per
+     * @param factory a factory, not an instance, called as the ability's instancing policy says: once per
      *                activation for {@code InstancedPerExecution} (Unreal's default), so an ability may keep
      *                per-cast state in fields — and once more per grant, for the object the grant-time hooks are
      *                asked on (Unreal's class default object), on the server and on the owner's client; once per grant
@@ -72,7 +72,7 @@ public final class GameplayAbilities {
     /**
      * A fresh instance — for one activation or one grant, as the policy says — or null when nothing is registered.
      *
-     * <p>⚠️ A registered factory that makes nothing throws, as one that breaks does: the name is the mod's, and null
+     * <p>A registered factory that makes nothing throws, as one that breaks does: the name is the mod's, and null
      * would fall through to an asset of that name — the take-over the registry comes first to rule out.
      */
     @Nullable

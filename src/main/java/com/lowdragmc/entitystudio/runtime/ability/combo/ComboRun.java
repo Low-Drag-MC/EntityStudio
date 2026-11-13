@@ -32,42 +32,41 @@ import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One run of a combo graph</b> (doc 57 §11.4) — the moves an ability plays one after another as presses come in: the
- * first chosen by what started it, each next by {@link ComboRules} from the press, the move playing and where its montage
- * is. The ability does not end between moves; it ends when the last one ends with nothing pressed after it, or something
- * cuts the combo short (a block, a dodge, walking out of a recovery, its own montage stopped by another).
+ * One run of a combo graph (doc 57 §11.4) — the moves an ability plays one after another as presses come in: the first
+ * chosen by what started it, each next by {@link ComboRules} from the press, the move playing and where its montage
+ * is. The ability does not end between moves; it ends when the last one ends with nothing pressed after it, or
+ * something cuts the combo short (a block, a dodge, walking out of a recovery, its own montage stopped by another).
  *
- * <p>What a move does as it starts, beside playing its montage — in this order: the abilities it cancels go, the ability's
- * own graph hears {@code On Combo Move Starting} (and may lock the play's turning, {@link #setTurnForThisMove}), its
- * montage plays with the move's mix and turn, it takes the tags it holds while it plays, its cooldown and its start
- * effects go on the body, and the graph hears {@code On Combo Move Started}. As it ends — the next move taking over, the
- * combo ending — it gives back the tags and the graph hears {@code On Combo Move Ended}.
+ * <p>What a move does as it starts, beside playing its montage — in this order: the abilities it cancels go, the
+ * ability's own graph hears {@code On Combo Move Starting} (and may lock the play's turning,
+ * {@link #setTurnForThisMove}), its montage plays with the move's mix and turn, it takes the tags it holds while it
+ * plays, its cooldown and its start effects go on the body, and the graph hears {@code On Combo Move Started}. As it
+ * ends — the next move taking over, the combo ending — it gives back the tags and the graph hears
+ * {@code On Combo Move Ended}.
  *
  * <p>A press taken before the playing move's cancel point waits for it ({@code pending}) — the first such press; one
  * after it while it waits does nothing, as the first press of a queued combo wins.
  *
- * <h2>A player's combo, on both sides (doc 57 §11.5)</h2>
+ * <p>A player's combo, on both sides (doc 57 §11.5). The owner's client decides a press from its own playhead and goes
+ * on — the next move predicted under a key of its own — telling the server as it is pressed
+ * ({@link AbilitySystemComponent#sendComboPress}): which input, made in which play (the key that play began under), at
+ * which point of it, along which link, under which key. A press that waits for the cancel point is told at once too,
+ * and the client tells the server again as the move begins ({@link AbilitySystemComponent#sendComboWentOn}).
  *
- * <p>The owner's client decides a press from its own playhead and goes on — the next move predicted under a key of its
- * own — telling the server as it is pressed ({@link AbilitySystemComponent#sendComboPress}): which input, made in which
- * play (the key that play began under), at which point of it, along which link, under which key. A press that waits for
- * the cancel point is told at once too, and the client tells the server again as the move begins
- * ({@link AbilitySystemComponent#sendComboWentOn}).
- *
- * <p>The server takes the client's presses in the order made ({@link #clientPress}) and decides each again as the client
- * says it was made — the same rules, at the point the client says, the requirements and cooldowns by what the server's
- * body holds — and goes on only along the link the client took. It waits while the client's point is ahead of its own play
- * ({@link AbilitySystemSettings#interruptWindowSlackSeconds} counting), up to {@link #CLIENT_PRESS_PATIENCE_SECONDS}, and
- * refuses a press its own play has gone past the window of. It goes on under the client's key (acknowledged as it does):
- * at once for a press the client went on with at once, else at its own cancel point or as the client tells it the move
- * began, whichever is first. Anything else the client sends finds it caught up with every press before it
- * ({@link #catchUp}): the client went past them.
+ * <p>The server takes the client's presses in the order made ({@link #clientPress}) and decides each again as the
+ * client says it was made — the same rules, at the point the client says, the requirements and cooldowns by what the
+ * server's body holds — and goes on only along the link the client took. It waits while the client's point is ahead of
+ * its own play ({@link AbilitySystemSettings#interruptWindowSlackSeconds} counting), up to
+ * {@link #CLIENT_PRESS_PATIENCE_SECONDS}, and refuses a press its own play has gone past the window of. It goes on
+ * under the client's key (acknowledged as it does): at once for a press the client went on with at once, else at its
+ * own cancel point or as the client tells it the move began, whichever is first. Anything else the client sends finds
+ * it caught up with every press before it ({@link #catchUp}): the client went past them.
  *
  * <p>A refusal ({@link AbilitySystemComponent#rejectComboPress}) is told to the client's run itself ({@link #refused}),
- * not only to what is filed under the key: a press still waiting is let go; one the client went on with ends the combo —
- * the server is still in a move before it, and refuses every press made after it.
+ * not only to what is filed under the key: a press still waiting is let go; one the client went on with ends the
+ * combo — the server is still in a move before it, and refuses every press made after it.
  *
- * <p>⚠️ Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34); the press is one more message beside its
+ * <p>Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34); the press is one more message beside its
  * own ones, as the press that waits for a window is ({@code server_wait_to_activate}).
  */
 public final class ComboRun implements AbilityTask {
@@ -254,7 +253,7 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * <b>The turn the move starting is played with</b> — its own ({@link ComboMove#turn}) unless the ability's code says
+     * The turn the move starting is played with — its own ({@link ComboMove#turn}) unless the ability's code says
      * otherwise as it hears the move start ({@code On Combo Move Starting}): an aimed move locks its turning for its play,
      * as Play Montage And Wait's {@code Turn During Root Motion} pin let it. Heard only then.
      *
@@ -271,9 +270,9 @@ public final class ComboRun implements AbilityTask {
     // ---- what it is told ----
 
     /**
-     * <b>A press</b> of {@code input} — the gameplay event it sent, taken by the run going rather than starting the ability
-     * again: goes on now, waits for the cancel point, or does nothing ({@link ComboRules}). Never on the server's run of a
-     * player's combo, which goes on by its client's word alone ({@link #clientPress}).
+     * A press of {@code input} — the gameplay event it sent, taken by the run going rather than starting the
+     * ability again: goes on now, waits for the cancel point, or does nothing ({@link ComboRules}). Never on the
+     * server's run of a player's combo, which goes on by its client's word alone ({@link #clientPress}).
      *
      * @return whether it went on, or will at the cancel point
      */
@@ -328,17 +327,17 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * <b>The playing move's cancel point, reached</b> — from inside the advance of its montage that reaches it (the play's
-     * branching point), or on the tick after for one passed without it. First its committed tags go, and what waited for
-     * them goes first — a dodge waiting out a skill, an aimed move waiting out anything — as it did when each move was an
-     * ability; then what waits for a window this same point opens (doc 57 §4.4) — a dodge pressed to take the waiting move
-     * back, let in by the recovery from here on. Either may end this run. Then the waiting move goes on.
+     * The playing move's cancel point, reached — from inside the advance of its montage that reaches it (the play's
+     * branching point), or on the tick after for one passed without it. First its committed tags go, and what waited
+     * for them goes first — a dodge waiting out a skill, an aimed move waiting out anything — as it did when each move
+     * was an ability; then what waits for a window this same point opens (doc 57 §4.4) — a dodge pressed to take the
+     * waiting move back, let in by the recovery from here on. Either may end this run. Then the waiting move goes on.
      *
-     * <p>⚠️ <b>In the advance, not on the tick.</b> Before the rest of the step, the windows ending here end cut by the
-     * next move's play rather than reached — the swing's Input Lock Window among them, whose end reached has the mover end
-     * the move on a held key (Move Ends It After) on its own tick, which comes before this component's: on the tick, a
-     * press queued with a movement key held was thrown away with the move it waited behind. And on the tick a dodge let
-     * in at the same point lost to the move, which went on first.
+     * <p>In the advance, not on the tick: before the rest of the step, so the windows ending here end cut by the next
+     * move's play rather than reached — the swing's Input Lock Window among them, whose end reached has the mover end
+     * the move on a held key (Move Ends It After) on its own tick, which comes before this component's. On the tick, a
+     * press queued with a movement key held was thrown away with the move it waited behind, and a dodge let in at the
+     * same point lost to the move, which went on first.
      */
     private void atCancelPoint() {
         if (!going || move == null) {
@@ -385,8 +384,8 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * <b>Goes on to the move named {@code name} now</b> — an AI's choice made while the combo goes, as {@link #startedAt}
-     * is one made before. Not if the move is on cooldown, nor in a player's predicted combo, on either side: the other
+     * Goes on to the move named {@code name} now — an AI's choice made while the combo goes, as {@link #startedAt} is
+     * one made before. Not if the move is on cooldown, nor in a player's predicted combo, on either side: the other
      * side would never hear of it.
      *
      * @return whether it went on
@@ -441,8 +440,8 @@ public final class ComboRun implements AbilityTask {
     // ---- the owner's presses, on the server ----
 
     /**
-     * <b>A press the owner's client went on with</b> — on the server, held until its own play can answer it, then gone on
-     * with under the client's key or refused (see the class note). In the order made: one the server cannot answer yet holds
+     * A press the owner's client went on with — on the server, held until its own play can answer it, then gone on with
+     * under the client's key or refused (see the class note). In the order made: one the server cannot answer yet holds
      * those after it.
      *
      * @param from     the key the play it was made in began under
@@ -458,12 +457,12 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * <b>The owner's client began the move it waited to go on to under {@code key}</b> — on the server, which begins it
-     * now if its own play is further from the cancel point than a client's lead can be
-     * ({@link AbilitySystemSettings#interruptWindowSlackSeconds}). Nearer, at its own cancel point — a moment away: the
-     * client goes on exactly there, and its word arrives before this side's update reaches it, so going on at once cut
-     * every move short by a tick here — or as soon as anything else of the client's is heard, which is about that move
-     * ({@link #catchUp}), whichever comes first.
+     * The owner's client began the move it waited to go on to under {@code key} — on the server, which begins it now
+     * if its own play is further from the cancel point than a client's lead can be
+     * ({@link AbilitySystemSettings#interruptWindowSlackSeconds}). Nearer, not at once but at its own cancel point, a
+     * moment away, or as soon as anything else of the client's is heard, which is about that move ({@link #catchUp}),
+     * whichever comes first: the client goes on exactly at the cancel point and its word arrives before this side's
+     * update reaches it, so going on at once cut every move short by a tick here.
      */
     public void clientWentOn(PredictionKey key) {
         catchUp();
@@ -482,11 +481,12 @@ public final class ComboRun implements AbilityTask {
     private boolean pendingWentOn;
 
     /**
-     * <b>Caught up with the owner's presses</b> — on the server, as the client is heard sending anything else: it sent it
-     * after them, so its play is past the point each was made at, and none waits for this side's own to get there — up to
-     * {@link #CLIENT_PRESS_PATIENCE_SECONDS} ahead, as long as one would have been held. ⚠️ The client's word is trusted
-     * that far, as a held start is let in by any message under its key ({@code AbilitySystemComponent.startIfHeld}). And a
-     * move the client said it went on with goes on now, if this side still waits for its cancel point.
+     * Caught up with the owner's presses — on the server, as the client is heard sending anything else: it sent it
+     * after them, so its play is past the point each was made at, and none waits for this side's own to get there —
+     * up to {@link #CLIENT_PRESS_PATIENCE_SECONDS} ahead, as long as one would have been held. The client's word is
+     * trusted that far, as a held start is let in by any message under its key
+     * ({@code AbilitySystemComponent.startIfHeld}). And a move the client said it went on with goes on now, if this
+     * side still waits for its cancel point.
      */
     public void catchUp() {
         if (pendingWentOn && going && pending != null) {
@@ -610,9 +610,8 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * <b>The server refused the press under {@code key}</b> — on the owner's client: one still waiting for the cancel point
-     * is let go; one it went on with ends the combo, cut short — the server is still in a move before it, and refuses
-     * every press made after it.
+     * The server refused the press under {@code key} — on the owner's client: one still waiting for the cancel point is
+     * let go; one it went on with ends the combo, cut short (see the class note).
      */
     public void refused(int key) {
         if (!going || key <= 0) {
@@ -666,8 +665,8 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * Whether {@code system}'s body holds a tag the move's cooldown effect grants — never while the cheats ignore cooldowns,
-     * as an ability's Check Cooldown answers then ({@code GameplayAbility.cpp:1440-1444}).
+     * Whether {@code system}'s body holds a tag the move's cooldown effect grants — never while the cheats ignore
+     * cooldowns, as an ability's Check Cooldown answers then.
      */
     public static boolean onCooldown(AbilitySystemComponent system, ComboMove move) {
         String ref = move.cooldownEffect();
@@ -696,14 +695,14 @@ public final class ComboRun implements AbilityTask {
 
     /**
      * Starts {@code next}, begun under {@code key}. With {@code window}, what is filed under a key — its montage, its
-     * effects — is done in that key's window: on the client in it again ({@link ScopedPredictionWindow#reinstall}), so it
-     * is taken back if the key is refused; on the server in the client's, acknowledged as it closes. ⚠️ The ability's own
-     * code hears of the moves outside it: a key that code makes is not one dependent on the move's, whose acknowledgement
-     * would catch the move's up before the server has answered it.
+     * effects — is done in that key's window: on the client in it again ({@link ScopedPredictionWindow#reinstall}), so
+     * it is taken back if the key is refused; on the server in the client's, acknowledged as it closes. The ability's
+     * own code hears of the moves outside it: a key that code makes is not one dependent on the move's, whose
+     * acknowledgement would catch the move's up before the server has answered it.
      *
-     * <p>⚠️ Every step may end this run or start another move from inside it — the ability's code hearing the last move end
-     * (an End Ability, a Try Activate Combo At), what the move cancels, what its effects set off — so the run is asked after
-     * each whether it is still this start's to go on with ({@link #starts}).
+     * <p>Every step may end this run or start another move from inside it — the ability's code hearing the last move
+     * end (an End Ability, a Try Activate Combo At), what the move cancels, what its effects set off — so the run is
+     * asked after each whether it is still this start's to go on with ({@link #starts}).
      */
     private void startMove(ComboMove next, PredictionKey key, boolean window) {
         AbilitySystemComponent system = run.system();
@@ -718,8 +717,8 @@ public final class ComboRun implements AbilityTask {
         committed.clear();
         try {
             if (previous != null) {
-                // let go before anything else is told: what hears it may end the run, which must not end this move
-                // again
+                // let go before anything else is told: what hears it may end the run, which must not end this
+                // move again
                 move = null;
                 play = null;
                 playedOut = false;
@@ -736,8 +735,7 @@ public final class ComboRun implements AbilityTask {
                 }
             }
             // the ability's code, before the montage plays: what it decides the play is played with — an aim, which
-            // locks
-            // the turning of the play it finds something for (setTurnForThisMove)
+            // locks the turning of the play it finds something for (setTurnForThisMove)
             turnForThisMove = null;
             startingMove = true;
             try {
@@ -881,7 +879,7 @@ public final class ComboRun implements AbilityTask {
         }
         listener = new MontageListener() {
             /**
-             * ⚠️ Cut short by another play, the combo is over at once — not when the blend out ends: its playhead goes on
+             * Cut short by another play, the combo is over at once — not when the blend out ends: its playhead goes on
              * through the blend out, and a press or a waiting move taken then would play over what cut it (as Play
              * Montage And Wait ends its task on the cut, Unreal's aggressive end).
              */
@@ -927,17 +925,16 @@ public final class ComboRun implements AbilityTask {
 
     /**
      * The playing move's montage ended: played out, its cancel point is reached if it was not — what the move holds let
-     * go of, the press waiting goes on — or the combo is over — on the server of a player's combo, a moment later ({@link #playedOut}): the client's play is ahead,
-     * and a press it made just before its own ended may still be on its way. Cut short by something else, the combo is
-     * over — the move told it was cut short.
+     * go of, the press waiting goes on — or the combo is over — on the server of a player's combo, a moment later
+     * ({@link #playedOut}): the client's play is ahead, and a press it made just before its own ended may still be on
+     * its way. Cut short by something else, the combo is over — the move told it was cut short.
      */
     private void playEnded(boolean interrupted) {
         if (!going) {
             return;
         }
-        // ⚠️ played out without crossing its cancel point — blended out before the end, or its sections ran out sooner:
-        // it
-        // is reached here, in its order — what it holds let go of, what waits for a window first, then the press
+        // played out without crossing its cancel point (blended out before the end, or its sections ran out sooner):
+        // it is reached here, in its order — what it holds let go of, what waits for a window first, then the press
         // waiting
         if (!interrupted && pending != null) {
             atCancelPoint();
@@ -1023,10 +1020,10 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * <b>The ability is ending under it</b> — cancelled, or ended by something else (walked out of a recovery, its own code's
-     * End Ability): its montage stopped while still the body's, what the move held given back and the ability's own code
-     * told the move was cut short. From the ability's end, before its own {@code On End}: the move ends, then the ability —
-     * and while its code may still run, which it may not once its waits are swept.
+     * The ability is ending under it — cancelled, or ended by something else (walked out of a recovery, its own code's
+     * End Ability): its montage stopped while still the body's, what the move held given back and the ability's own
+     * code told the move was cut short. From the ability's end, before its own {@code On End}: the move ends, then the
+     * ability — and while its code may still run, which it may not once its waits are swept.
      */
     public void abilityEnding() {
         if (!going) {

@@ -19,11 +19,10 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until this body applies an effect to one</b> — Unreal's
- * {@code UAbilityTask_WaitGameplayEffectApplied_Target}: the ability system's
- * {@code OnGameplayEffectAppliedDelegateToTarget}, told on the effect's instigator, and its periodic executions on the
- * target too when asked, through the filters of {@link WaitGameplayEffectAppliedTask}. The filter and {@code Target}
- * are the body it was applied to.
+ * Waits until this body applies an effect to one — Unreal's {@code UAbilityTask_WaitGameplayEffectApplied_Target}: the
+ * ability system's {@code OnGameplayEffectAppliedDelegateToTarget}, told on the effect's instigator, and its periodic
+ * executions on the target too when asked, through the filters of {@link WaitGameplayEffectAppliedTask}. The filter and
+ * {@code Target} are the body it was applied to.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitGameplayEffectAppliedToTargetTask extends WaitGameplayEffectAppliedTask {

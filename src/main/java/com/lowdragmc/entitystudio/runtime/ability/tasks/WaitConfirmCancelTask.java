@@ -15,16 +15,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Waits for the player to confirm or cancel</b> — Unreal's {@code UAbilityTask_WaitConfirmCancel}
- * ({@code AbilityTask_WaitConfirmCancel.cpp}).
+ * Waits for the player to confirm or cancel — Unreal's {@code UAbilityTask_WaitConfirmCancel}.
  *
  * <ul>
- *   <li><b>On the copy the player steers</b> it hears the ability system's generic confirm and cancel —
- *       what {@code Input Confirm} / {@code Input Cancel} fire — and, on a predicting client, sends the
- *       press up as a generic replicated event under a fresh prediction key before answering it here.</li>
- *   <li><b>On the server's copy of a player's run</b> it waits for that event instead: one that already
- *       arrived is answered at once, and while it waits it says it is waiting on the player, so the run is
- *       cancelled if the player's own run ends first.</li>
+ *   <li>On the copy the player steers it hears the ability system's generic confirm and cancel — what
+ *       {@code Input Confirm} / {@code Input Cancel} fire — and, on a predicting client, sends the press up as a
+ *       generic replicated event under a fresh prediction key before answering it here.
+ *   <li>On the server's copy of a player's run it waits for that event instead: one that already arrived is answered
+ *       at once, and while it waits it says it is waiting on the player, so the run is cancelled if the player's own
+ *       run ends first.
  * </ul>
  *
  * <p>Two endings, and the first one ends it: {@code onConfirm} or {@code onCancel}. Register it with
@@ -74,7 +73,7 @@ public final class WaitConfirmCancelTask implements AbilityTask {
             run.onWaitingForConfirmInputBegin();
             return;
         }
-        // "GenericConfirm was already received from the client and we just called OnConfirmCallback"
+        // a confirm that already arrived has been answered: nothing left to wait for
         if (callOrAdd(GenericReplicatedEvent.GENERIC_CONFIRM, this::onConfirmCallback)) {
             return;
         }

@@ -20,22 +20,23 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until a body's tags match a query — or stop matching</b> — Unreal's {@code UAbilityTask_WaitGameplayTagQuery}
- * ({@code AbilityTask_WaitGameplayTagQuery.cpp:9-139}): {@code Triggered} each time the answer crosses into the
- * condition, and at once when it is already there as the task starts. An empty query never triggers.
+ * Waits until a body's tags match a query, or stop matching — Unreal's {@code UAbilityTask_WaitGameplayTagQuery}:
+ * {@code Triggered} each time the answer crosses into the condition, and at once when it is already there as the task
+ * starts. An empty query never triggers.
  *
- * <p>⚠️ {@code Triggered} is told whether or not the ability still lets its tasks broadcast, as Unreal's is
- * ({@code :80}). Another body with no ability system leaves nothing to watch, with no falling back to this ability's own
- * — Unreal's ({@code :108-120}), unlike Wait Gameplay Tag Count Change.
+ * <p>{@code Triggered} is told whether or not the ability still lets its tasks broadcast, as Unreal's is. Another body
+ * with no ability system leaves nothing to watch, with no falling back to this ability's own — Unreal's, unlike Wait
+ * Gameplay Tag Count Change.
  *
- * <p>⚠️ Not Unreal's, two of its defects: ① Unreal matches the query against a copy it builds from each tag's count, its
- * children's included ({@code :19-29, 37-46}), so "has exactly {@code a}" is met by {@code a.b} alone; this asks the
- * body's own tags — and so hears a change of count that crosses no zero as well, which only an exact term can answer to;
- * a crossing of zero it hears among the tag's new-or-removed waits, where Unreal tells it. ② Triggered at once and
- * only once, Unreal never unbinds ({@code :90}); this does. And one more difference: Unreal looks at its copy of the tags
- * only once it has bound ({@code :31-33, 48-51}), so a tag the first {@code Triggered} chain takes off and puts back is
- * missed there; it is heard here. ⚠️ On a client's copy, whose count is the larger of its own and the one it was told,
- * a tag predicted on beside one told can come without its count moving, and is not heard.
+ * <p>Not Unreal's, two of its defects. First, Unreal matches the query against a copy it builds from each tag's count,
+ * its children's included, so "has exactly {@code a}" is met by {@code a.b} alone; this asks the body's own tags — and
+ * so hears a change of count that crosses no zero as well, which only an exact term can answer to; a crossing of zero
+ * it hears among the tag's new-or-removed waits, where Unreal tells it. Second, triggered at once and only once,
+ * Unreal never unbinds; this does. And one more difference: Unreal looks at its copy of the tags only once it has
+ * bound, so a tag the first {@code Triggered} chain takes off and puts back is missed there; it is heard here.
+ *
+ * <p>On a client's copy, whose count is the larger of its own and the one it was told, a tag predicted on beside one
+ * told can come without its count moving, and is not heard.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitGameplayTagQueryTask implements AbilityTask {
@@ -113,15 +114,14 @@ public final class WaitGameplayTagQueryTask implements AbilityTask {
         if (watched == null) {
             return;
         }
-        // the opposite of the condition, so one already met triggers at once (:17)
+        // the opposite of the condition, so one already met triggers at once
         queryState = condition != TriggerCondition.WHEN_TRUE;
         for (GameplayTag tag : new LinkedHashSet<>(tagQuery.tags())) {
-            // Unreal's list, new or removed (:27): what decides where this is told among the tag's other waits
+            // Unreal's list, new or removed: what decides where this is told among the tag's other waits
             registrations.add(
                     watched.addTagListener(tag, EventType.NEW_OR_REMOVED, (changed, newCount, oldCount) -> evaluate()));
-            // ⚠️ and the changes of count that cross no zero, which only an exact term can answer to: a count takes in
-            // the
-            // tag's children, so "exactly a" can come or go while a's count stays above zero (a.b held all along)
+            // and the changes of count that cross no zero, which only an exact term can answer to: a count takes in
+            // the tag's children, so "exactly a" can come or go while a's count stays above zero (a.b held all along)
             registrations.add(watched.addTagListener(tag, EventType.ANY_COUNT_CHANGE, (changed, newCount, oldCount) -> {
                 if ((newCount > 0) == (oldCount > 0)) {
                     evaluate();
@@ -131,7 +131,7 @@ public final class WaitGameplayTagQueryTask implements AbilityTask {
         evaluate();
     }
 
-    /** Unreal's {@code EvaluateTagQuery} ({@code :54-85}). */
+    /** Unreal's {@code EvaluateTagQuery}. */
     private void evaluate() {
         if (tagQuery.isEmpty() || watched == null) {
             return;

@@ -14,16 +14,15 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Does something a number of times, a while apart</b> — Unreal's {@code UAbilityTask_Repeat}
- * ({@code AbilityTask_Repeat.cpp:14-73}): the first at once, as it starts, then one each interval; after the last,
- * {@code On Finished}, and the task ends. With no actions to do, {@code On Finished} straight away.
+ * Does something a number of times, a while apart — Unreal's {@code UAbilityTask_Repeat}: the first at once, as it
+ * starts, then one each interval; after the last, {@code On Finished}, and the task ends. With no actions to do,
+ * {@code On Finished} straight away.
  *
- * <p>⚠️ {@code On Perform Action} is told whether or not the ability still lets its tasks broadcast, as Unreal's is
- * ({@code :16}); {@code On Finished} only while it does.
+ * <p>{@code On Perform Action} is told whether or not the ability still lets its tasks broadcast, as Unreal's is;
+ * {@code On Finished} only while it does.
  *
- * <p>⚠️ Not Unreal's: with no time between actions, Unreal's timer is never set ({@code TimerManager.cpp:673, 730-733}),
- * so only the first action is done and the task never finishes. Here each further action comes a tick after the one
- * before.
+ * <p>Not Unreal's: with no time between actions, Unreal's timer is never set, so only the first action is done and the
+ * task never finishes. Here each further action comes a tick after the one before.
  */
 @ScriptClass(category = "es_ability_task")
 public final class RepeatTask implements AbilityTask {
@@ -77,7 +76,7 @@ public final class RepeatTask implements AbilityTask {
     public void activate() {
         if (actionCounter < totalActionCount) {
             performAction();
-            // ⚠️ and not once the action's chain ended it — or the ability
+            // and not once the action's chain ended it — or the ability
             if (actionCounter < totalActionCount && run.hasTask(this)) {
                 scheduleNext();
             }
@@ -89,7 +88,7 @@ public final class RepeatTask implements AbilityTask {
         }
     }
 
-    /** Unreal's {@code PerformAction} ({@code :14-25}). */
+    /** Unreal's {@code PerformAction}. */
     private void performAction() {
         onPerformAction.broadcast(new Action(actionCounter));
         ++actionCounter;
@@ -131,7 +130,7 @@ public final class RepeatTask implements AbilityTask {
         timer = null;
     }
 
-    /** Unreal's: the interval and how many it has done ({@code AbilityTask_Repeat.cpp:75-78}). */
+    /** Unreal's: the interval and how many it has done. */
     @Override
     public String debugString() {
         return String.format(

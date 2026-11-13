@@ -19,16 +19,16 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until an attribute moves</b> — Unreal's {@code UAbilityTask_WaitAttributeChange}
- * ({@code AbilityTask_WaitAttributeChange.cpp}): on its <b>current</b> value, which is what Unreal's listens to
- * ({@code GetGameplayAttributeValueChangeDelegate}) and what a buff raising it without touching the base moves.
+ * Waits until an attribute moves — Unreal's {@code UAbilityTask_WaitAttributeChange}: on its current value, which is
+ * what Unreal's listens to ({@code GetGameplayAttributeValueChangeDelegate}) and what a buff raising it without
+ * touching the base moves.
  *
- * <p>The two tags are asked of the effect whose execution moved it ({@code :53-75}) — the applier's tags it captured,
- * and its own. A change no execution made (a duration effect coming or going, a clamp) passes a {@code Without} tag and
- * fails a {@code With} one, as Unreal's does.
+ * <p>The two tags are asked of the effect whose execution moved it — the applier's tags it captured, and its own. A
+ * change no execution made (a duration effect coming or going, a clamp) passes a {@code Without} tag and fails a
+ * {@code With} one, as Unreal's does.
  *
  * <p>Unreal's {@code OnChange} hands nothing over, and nor does this: read the attribute behind it for its value.
- * ⚠️ Once is once: a chain that moves the attribute again inside the broadcast reaches a task already answered, where
+ * Once is once: a chain that moves the attribute again inside the broadcast reaches a task already answered, where
  * Unreal's would answer again until its script recursion limit.
  */
 @ScriptClass(category = "es_ability_task")
@@ -102,8 +102,7 @@ public final class WaitAttributeChangeTask implements AbilityTask {
         this.comparison = comparison == null ? Comparison.NONE : comparison;
         this.comparisonValue = comparisonValue;
         this.triggerOnce = triggerOnce;
-        // an owner with no ability system is no owner: Unreal's GetFocusedASC falls back to the ability's own (:26,
-        // :116)
+        // an owner with no ability system is no owner: Unreal's GetFocusedASC falls back to the ability's own
         AbilitySystemComponent external = externalOwner == null ? null : AbilitySystems.of(externalOwner);
         this.watched = external != null ? external : run.system();
     }
@@ -190,10 +189,10 @@ public final class WaitAttributeChangeTask implements AbilityTask {
         watched.attributes().addListener(listener);
     }
 
-    /** Unreal's {@code OnAttributeChange} ({@code AbilityTask_WaitAttributeChange.cpp:53-112}). */
+    /** Unreal's {@code OnAttributeChange}. */
     private void changed(@Nullable ActiveEffects.ModCallback data, float newValue) {
         if (data == null) {
-            // "we auto fail any WithTag requirement and auto pass any WithoutTag requirement"
+            // no execution moved it: fails a With tag, passes a Without one, as Unreal's
             if (!withTag.isNone()) {
                 return;
             }

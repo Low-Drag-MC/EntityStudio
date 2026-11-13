@@ -13,15 +13,15 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Waits until the body moves fast enough along a direction</b> — Unreal's {@code UAbilityTask_WaitVelocityChange}
- * ({@code AbilityTask_WaitVelocityChange.cpp:9-53}): a ticking task that, each tick, takes the body's velocity along the
- * direction — the mover's, in blocks per second — and once that is <b>more</b> than the minimum tells
- * {@code On Velocity Change} and ends. A direction of nothing reads 0 along it, so is met only by a minimum below
- * zero, as Unreal's. With no mover it ends on its first tick, saying so, without telling anyone.
+ * Waits until the body moves fast enough along a direction — Unreal's {@code UAbilityTask_WaitVelocityChange}: a
+ * ticking task that, each tick, takes the body's velocity along the direction — the mover's, in blocks per second — and
+ * once that is more than the minimum (strictly) tells {@code On Velocity Change} and ends. A direction of nothing reads
+ * 0 along it, so is met only by a minimum below zero, as Unreal's. With no mover it ends on its first tick, saying so,
+ * without telling anyone.
  *
- * <p>⚠️ Unreal's pin is spelt {@code OnVelocityChage}; this one is not. Nor does it wait on the body
- * ({@code SetWaitingOnAvatar}, {@code :52}), which cancels an ability whose avatar is gone: a run here ends with its
- * body (doc 33 §37.2).
+ * <p>Unreal's pin is spelt {@code OnVelocityChage}; this one is not. Nor does it wait on the body
+ * ({@code SetWaitingOnAvatar}), which cancels an ability whose avatar is gone: a run here ends with its body (doc 33
+ * §37.2).
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitVelocityChangeTask implements AbilityTask {
@@ -69,7 +69,7 @@ public final class WaitVelocityChangeTask implements AbilityTask {
         return true;
     }
 
-    /** Unreal's {@code TickTask} ({@code :15-35}). */
+    /** Unreal's {@code TickTask}. */
     @Override
     public void tickTask(float deltaSeconds) {
         if (mover == null) {

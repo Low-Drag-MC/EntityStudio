@@ -20,16 +20,15 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Runs a targeting preset from this ability's body</b> — Unreal's {@code UAbilityTask_PerformTargeting}
- * ({@code AbilityTask_PerformTargeting.cpp}): {@code PerformTargetingRequest}, and {@code PerformFilteringRequest} over
- * bodies found some other way.
+ * Runs a targeting preset from this ability's body — Unreal's {@code UAbilityTask_PerformTargeting}:
+ * {@code PerformTargetingRequest}, and {@code PerformFilteringRequest} over bodies found some other way.
  *
- * <p>Now, {@code On Target Ready} is told before the node goes on and the task is over; with {@code allowAsync} it is told
- * from the tick that finishes the search, and the ability ending first takes the search out of the queue.
+ * <p>Now, {@code On Target Ready} is told before the node goes on and the task is over; with {@code allowAsync} it is
+ * told from the tick that finishes the search, and the ability ending first takes the search out of the queue.
  *
- * <p>⚠️ Two differences. What is handed over is the search's results, where Unreal's hands a
- * request handle to read them from. And the body is both source and instigator: Unreal's task never sets the
- * instigator, so a preset's "ignore the instigator" does nothing there; here it leaves this body out, as its name says.
+ * <p>Two differences. What is handed over is the search's results, where Unreal's hands a request handle to read them
+ * from. And the body is both source and instigator: Unreal's task never sets the instigator, so a preset's "ignore the
+ * instigator" does nothing there; here it leaves this body out, as its name says.
  */
 @ScriptClass(category = "es_ability_task")
 public final class PerformTargetingTask implements AbilityTask {

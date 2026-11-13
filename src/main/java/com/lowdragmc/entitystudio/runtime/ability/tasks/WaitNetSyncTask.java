@@ -16,12 +16,12 @@ import net.minecraft.util.StringRepresentable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until the client's run and the server's have both reached this point</b> — Unreal's
- * {@code UAbilityTask_NetworkSyncPoint} ({@code AbilityTask_NetworkSyncPoint.cpp:14-88}). Each side signals the other
- * as the sync type says, and waits for the other's signal as it says; where there is nobody to wait for — a body the
- * server steers itself, a run that is not predicted — it goes on at once.
+ * Waits until the client's run and the server's have both reached this point — Unreal's
+ * {@code UAbilityTask_NetworkSyncPoint}. Each side signals the other as the sync type says, and waits for the other's
+ * signal as it says; where there is nobody to wait for — a body the server steers itself, a run that is not predicted
+ * — it goes on at once.
  *
- * <p>⚠️ The owner's client signals under a new key of its own, and when only the server waits it goes on inside that
+ * <p>The owner's client signals under a new key of its own, and when only the server waits it goes on inside that
  * window — so what it does next is predicted, and the server does the same under the same key when the signal
  * arrives.
  */
@@ -86,8 +86,8 @@ public final class WaitNetSyncTask implements AbilityTask {
     public void activate() {
         AbilitySystemComponent system = run.system();
         int handle = run.spec().handle();
-        // ⚠️ A new key only when the client sends one: Unreal opens it for Only Client Wait too, sends nothing under
-        // it, and whatever the sync then predicts is never answered — so never taken back
+        // A new key only when the client sends one: Unreal opens it for Only Client Wait too, sends nothing under it,
+        // and whatever the sync then predicts is never answered — so never taken back
         boolean sends = run.isPredictingClient() && type != SyncType.ONLY_CLIENT_WAIT;
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(system, sends)) {
             if (run.isPredictingClient()) {
@@ -111,7 +111,7 @@ public final class WaitNetSyncTask implements AbilityTask {
                 }
             }
             if (listening == null) {
-                syncFinished(); // "We aren't waiting for a replicated event, so the sync is complete."
+                syncFinished();
                 return;
             }
             var registration =

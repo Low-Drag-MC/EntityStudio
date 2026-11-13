@@ -13,8 +13,8 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits a while</b> — Unreal's {@code UAbilityTask_WaitDelay} ({@code AbilityTask_WaitDelay.cpp:14-50}): once the time
- * is up, {@code On Finish}, and the task ends; no time at all is the next tick.
+ * Waits a while — Unreal's {@code UAbilityTask_WaitDelay}: once the time is up, {@code On Finish}, and the task ends;
+ * no time at all is the next tick.
  *
  * <p>Not the script's {@code Delay}, which an ability graph has too: that one, reached again while it waits, lets the
  * first wait run on; this is a task — reached again it waits a second time beside the first, and it can be ended by name
@@ -60,7 +60,7 @@ public final class WaitDelayTask implements AbilityTask {
         }
     }
 
-    /** Unreal's {@code OnTimeFinish} ({@code :43-50}). */
+    /** Unreal's {@code OnTimeFinish}. */
     private void finish() {
         timer = null;
         if (run.shouldBroadcastTaskDelegates()) {
@@ -78,7 +78,7 @@ public final class WaitDelayTask implements AbilityTask {
         timer = null;
     }
 
-    /** Unreal's: the time and what is left of it ({@code AbilityTask_WaitDelay.cpp:52-63}). */
+    /** Unreal's: the time and what is left of it. */
     @Override
     public String debugString() {
         ESTimers timers = run.timers();

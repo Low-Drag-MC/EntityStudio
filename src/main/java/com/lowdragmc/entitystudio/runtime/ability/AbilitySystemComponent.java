@@ -104,20 +104,17 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>The one place gameplay state lives on a body</b> — Unreal's {@code UAbilitySystemComponent}.
+ * The one place gameplay state lives on a body — Unreal's {@code UAbilitySystemComponent}.
  *
- * <p>Deliberately one component and not four services, for the reason Unreal's README gives
- * ({@code GameplayAbilities/README.md:27}): "by funneling all of the functionality through the ASC,
- * we are able to better encapsulate and enforce the rules about activation, replication, prediction,
- * and side-effects". Tags, attributes, effects and abilities each have their own layer beneath this
- * class; what they share is the owner, the wire and the rules, and those are here.
+ * <p>One component, not four services, for the reason Unreal's GameplayAbilities README gives: "by funneling all of
+ * the functionality through the ASC, we are able to better encapsulate and enforce the rules about activation,
+ * replication, prediction, and side-effects". Tags, attributes, effects and abilities each have their own layer
+ * beneath this class; what they share is the owner, the wire and the rules, and those are here.
  *
- * <h2>Tags</h2>
- *
- * <p>Counted tags in one container per {@link TagReplicationState} — Unreal 5.8's per-tag replication state
+ * <p>Tags are counted, in one container per {@link TagReplicationState} — Unreal 5.8's per-tag replication state
  * ({@code EGameplayTagReplicationState}, {@link #addLooseTag(GameplayTag, int, TagReplicationState)}): a tag held only
  * here (a montage window every side opens itself) is never sent; one told to the owner or to everyone is. Every gate
- * asks their union — {@link #hasTag}, {@link #tagCount} — so an ability blocked by {@code state.stunned} does not care
+ * asks their union ({@link #hasTag}, {@link #tagCount}), so an ability blocked by {@code state.stunned} does not care
  * whether the stun came over the wire.
  */
 @ScriptClass(category = "es_abilities")
@@ -133,16 +130,16 @@ public class AbilitySystemComponent extends ESComponent
     public record TagCountChanged(GameplayTag tag, int count, int previousCount) {}
 
     /**
-     * <b>A tag's count on this body moved</b> — every count change of every tag, heard on the ability system the
-     * script's object reaches ({@link AbilitySystems#of}). Unreal's {@code RegisterGenericGameplayTagEvent} is told only
-     * as a tag comes and goes ({@code GameplayEffectTypes.cpp:872-878}); every change is what its per-tag
-     * {@code AnyCountChange} hears, and this one hears it of every tag.
+     * A tag's count on this body moved — every count change of every tag, heard on the ability system the script's
+     * object reaches ({@link AbilitySystems#of}). Unreal's {@code RegisterGenericGameplayTagEvent} is told only as a
+     * tag comes and goes; every change is what its per-tag {@code AnyCountChange} hears, and this hears it of every
+     * tag.
      *
-     * <p>Unreal hands a Blueprint this only through its wait tasks ({@code Wait Gameplay Tag Add/Remove}) — the
+     * <p>Unreal hands a Blueprint this only through its wait tasks ({@code Wait Gameplay Tag Add/Remove}); the
      * delegate itself is native. An entry is ours.
      *
-     * <p>⚠️ The filter matches exactly: a change is told once per tag in its chain (the tag, then each ancestor), so
-     * an entry on {@code state} takes the {@code state} change and not also the {@code state.stunned} one.
+     * <p>The filter matches exactly: a change is told once per tag in its chain (the tag, then each ancestor), so an
+     * entry on {@code state} takes the {@code state} change and not also the {@code state.stunned} one.
      */
     public static final ESEvent<AbilitySystemComponent, TagCountChanged> ON_TAG_CHANGED = ESEvent.builder(
                     "entitystudio:ability_system/tag_changed",
@@ -171,11 +168,11 @@ public class AbilitySystemComponent extends ESComponent
             .build();
 
     /**
-     * <b>An effect was applied to this body</b> — Unreal's {@code OnGameplayEffectAppliedDelegateToSelf}
+     * An effect was applied to this body — Unreal's {@code OnGameplayEffectAppliedDelegateToSelf}
      * ({@link #onGameplayEffectAppliedToSelf}), heard on the ability system the script's object reaches.
      *
      * <p>Unreal hands a Blueprint this only through {@code Wait Gameplay Effect Applied To Self} and its async
-     * action — the delegate itself is native. An entry is ours, as {@link #ON_TAG_CHANGED} is.
+     * action; the delegate itself is native. An entry is ours, as {@link #ON_TAG_CHANGED} is.
      */
     public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_SELF =
             ESEvent.builder(
@@ -203,7 +200,7 @@ public class AbilitySystemComponent extends ESComponent
                     .build();
 
     /**
-     * <b>This body applied an effect to one</b> — Unreal's {@code OnGameplayEffectAppliedDelegateToTarget}
+     * This body applied an effect to one — Unreal's {@code OnGameplayEffectAppliedDelegateToTarget}
      * ({@link #onGameplayEffectAppliedToTarget}): told on the applier's side, the effect's instigator's.
      */
     public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_TARGET =
@@ -232,9 +229,8 @@ public class AbilitySystemComponent extends ESComponent
                     .build();
 
     /**
-     * <b>An effect's tags and modifiers went on this body</b> — Unreal's
-     * {@code OnActiveGameplayEffectAddedDelegateToSelf} ({@link #onActiveGameplayEffectAddedToSelf}): a lasting effect
-     * that arrived awake, and every one that wakes.
+     * An effect's tags and modifiers went on this body — Unreal's {@code OnActiveGameplayEffectAddedDelegateToSelf}
+     * ({@link #onActiveGameplayEffectAddedToSelf}): a lasting effect that arrived awake, and every one that wakes.
      */
     public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_ACTIVE_GAMEPLAY_EFFECT_ADDED =
             ESEvent.builder(
@@ -260,7 +256,7 @@ public class AbilitySystemComponent extends ESComponent
                     .build();
 
     /**
-     * <b>An effect came off this body</b> — Unreal's {@code OnAnyGameplayEffectRemovedDelegate}
+     * An effect came off this body — Unreal's {@code OnAnyGameplayEffectRemovedDelegate}
      * ({@link #onAnyGameplayEffectRemoved}).
      */
     public static final ESEvent<AbilitySystemComponent, EffectRemovalInfo> ON_GAMEPLAY_EFFECT_REMOVED = ESEvent.builder(
@@ -297,7 +293,7 @@ public class AbilitySystemComponent extends ESComponent
             .build();
 
     /**
-     * <b>A periodic effect on this body executed</b> — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}
+     * A periodic effect on this body executed — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}
      * ({@link #onPeriodicGameplayEffectExecuteOnSelf}). The authority's alone: nobody else runs a period.
      */
     public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_PERIODIC_GAMEPLAY_EFFECT_EXECUTED =
@@ -326,7 +322,7 @@ public class AbilitySystemComponent extends ESComponent
                     .build();
 
     /**
-     * <b>An immunity on this body turned an effect away</b> — Unreal's {@code OnImmunityBlockGameplayEffectDelegate}
+     * An immunity on this body turned an effect away — Unreal's {@code OnImmunityBlockGameplayEffectDelegate}
      * ({@link #onImmunityBlockGameplayEffect}).
      */
     public static final ESEvent<AbilitySystemComponent, ImmunityBlocked> ON_GAMEPLAY_EFFECT_BLOCKED_BY_IMMUNITY =
@@ -364,10 +360,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Which attribute sets this body is given when it loads — Unreal's {@code DefaultStartingData}
-     * ({@code AbilitySystemComponent.h:208}), a set by name rather than C++ class. ⚠️ Granting the same attribute twice
-     * does nothing, by design: sets overlap, and a second grant must not restore a boss to full health
-     * ({@link AttributeContainer#grant}).
+     * Which attribute sets this body is given when it loads — Unreal's {@code DefaultStartingData}, a set by name
+     * rather than C++ class. Granting the same attribute twice does nothing, by design: sets overlap, and a second
+     * grant must not restore a boss to full health ({@link AttributeContainer#grant}).
      */
     @Configurable(name = "es.ability_system.attribute_sets", tips = "es.ability_system.attribute_sets.tips")
     @ConfigList(canReorder = false)
@@ -466,22 +461,20 @@ public class AbilitySystemComponent extends ESComponent
     private final Map<Integer, List<AbilityActivation>> activations = new HashMap<>(0);
     /**
      * Each Per Actor grant's one instance, made as it is granted and used by every activation — Unreal's primary
-     * instance ({@code CreateNewInstanceOfAbility} from {@code GiveAbility} / {@code OnGiveAbility},
-     * {@code AbilitySystemComponent_Abilities.cpp:550-556}).
+     * instance ({@code CreateNewInstanceOfAbility} from {@code GiveAbility} / {@code OnGiveAbility}).
      */
     private final Map<Integer, AbilityActivation> primaryInstances = new HashMap<>(0);
     /**
-     * What a Per Execution grant is asked before any run of it exists — what Unreal asks of the class default object
-     * ({@code :1796-1798}, {@code :580-589}, {@code :675-680}). Only for an ability that answers something: a Java one,
-     * made as it is given; a graph with a question entry, made when first asked. It keeps nothing it is told, as
-     * Unreal's CDO should not.
+     * What a Per Execution grant is asked before any run of it exists — what Unreal asks of the class default object.
+     * Only for an ability that answers something: a Java one, made as it is given; a graph with a question entry, made
+     * when first asked. It keeps nothing it is told, as Unreal's CDO should not.
      */
     private final Map<Integer, AbilityActivation> defaultInstances = new HashMap<>(0);
     /**
-     * What the abilities running have said may not start, counted — Unreal's {@code BlockedAbilityTags}
-     * ({@code AbilitySystemComponent.h:1865-1866}): each run's {@code blockAbilitiesWithTag} counted on as it is set up
-     * and off as it ends ({@link AbilityActivation#setShouldBlockOtherAbilities}). ⚠️ Counted, not rebuilt from what
-     * runs: a rebuild inside a cancel would wipe blocks put on before it.
+     * What the abilities running have said may not start, counted — Unreal's {@code BlockedAbilityTags}: each run's
+     * {@code blockAbilitiesWithTag} counted on as it is set up and off as it ends
+     * ({@link AbilityActivation#setShouldBlockOtherAbilities}). Counted, not rebuilt from what runs: a rebuild inside
+     * a cancel would wipe blocks put on before it.
      *
      * <p>Separate from the body's own tags, as in Unreal. What effects block sits beside it
      * ({@link #effectBlockedAbilityTags}) only so that the debugger can say which; every gate asks both.
@@ -492,11 +485,11 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The tags, by who is told about them — one container per {@link TagReplicationState}; Unreal 5.8 keeps one map
-     * whose entries carry the state ({@code GameplayEffectTypes.cpp:586-675}).
+     * whose entries carry the state.
      *
      * <p>On the authority a tag's count is the sum. On a client only {@link TagReplicationState#NONE} (its own) and
      * {@link TagReplicationState#TAG_AND_COUNT_TO_ALL} (what it was told) are used, and the count it sees is the larger:
-     * Unreal's client overwrites a told count ({@code SetTagCount}, {@code :732}) rather than adding to a predicted one.
+     * Unreal's client overwrites a told count ({@code SetTagCount}) rather than adding to a predicted one.
      */
     private final EnumMap<TagReplicationState, GameplayTagCountContainer> tagLayers = new EnumMap<>(Map.of(
             TagReplicationState.NONE, new GameplayTagCountContainer(),
@@ -612,10 +605,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * One tag layer — for the debugger and nothing else.
-     *
-     * <p>⚠️ Gameplay must never ask which layer a tag is in: where a tag came from is a replication detail, and a rule
-     * that cared would behave differently on the two sides. {@link #hasTag} and friends merge them.
+     * One tag layer, for the debugger only. Gameplay must never ask which layer a tag is in: where a tag came from is
+     * a replication detail, and a rule that cared would behave differently on the two sides. {@link #hasTag} and
+     * friends merge them.
      */
     public GameplayTagCountContainer tagsForDebug(TagReplicationState state) {
         return tagLayers.get(state);
@@ -991,8 +983,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Hears every tag — Unreal's {@code RegisterGenericGameplayTagEvent} with {@link EventType#NEW_OR_REMOVED}, the only
-     * way Unreal's is told ({@code GameplayEffectTypes.cpp:872-878}); with {@link EventType#ANY_COUNT_CHANGE} it is ours,
-     * told every count change of every tag ({@link #ON_TAG_CHANGED}'s).
+     * way Unreal's is told; with {@link EventType#ANY_COUNT_CHANGE} it is ours, told every count change of every tag
+     * ({@link #ON_TAG_CHANGED}'s).
      */
     public TagRegistration addTagListener(EventType type, GameplayTagCountContainer.Listener listener) {
         ensureHooks();
@@ -1024,8 +1016,7 @@ public class AbilitySystemComponent extends ESComponent
         if (registration == null) {
             return;
         }
-        // ⚠️ a registration on no tag is either one hearing every tag or one the one-tag form filed under no tag (a
-        // wait
+        // a registration on no tag is either one hearing every tag or one the one-tag form filed under no tag (a wait
         // given none): looked for in both, or the second stays for good
         if (registration.tag.isNone() && takeOut(anyTagListeners, registration)) {
             return;
@@ -1067,14 +1058,12 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * One change of the body's tags, told once it is whole: every count it moves gathers who that tells (the tag's
      * listeners and every parent's), all told after the last move — as Unreal gathers a tag's and its parents'
-     * delegates before calling one ({@code GameplayEffectTypes.cpp:847-899}, called at {@code :921-925}) and takes a
-     * container off as one ({@code AbilitySystemComponent.cpp:830-872}; one put on goes a tag at a time, {@code :818-827}).
+     * delegates before calling one, and takes a container off as one (one put on goes a tag at a time).
      *
-     * <p>A change made while one is told is told where it is made, as Unreal's nested update is. ⚠️ The rest of this one
-     * then tells the counts it gathered, by value, as Unreal's does ({@code GameplayEffectTypes.cpp:875}, {@code :885},
-     * {@code :893}).
+     * <p>A change made while one is told is told where it is made, as Unreal's nested update is. The rest of this one
+     * then tells the counts it gathered, by value, as Unreal's does.
      *
-     * <p>⚠️ Nothing it tells throws out of it but an {@code Error} that is not a {@link LinkageError}: a listener's throw
+     * <p>Nothing it tells throws out of it but an {@code Error} that is not a {@link LinkageError}: a listener's throw
      * is its own ({@link #tell}), a tag-started ability's is said there ({@link #tagTriggeredAbilities}).
      */
     private void changeTags(Runnable change) {
@@ -1092,8 +1081,8 @@ public class AbilitySystemComponent extends ESComponent
         if (!gathered.isEmpty() && (buffered != null || !heldRequests.isEmpty()) && runsChanging == 0) {
             // ours (doc 57): a press waiting for a window is tried again before anyone hears the change — a swing's
             // committed part ending is the moment its recovery lets the waiting dodge in, and also the moment a move
-            // queued behind the swing is let go; the press made to take that move back goes first, as it did. ⚠️ Not
-            // while a run is being set up or let go of: it would find that run half there — the next tick tries it
+            // queued behind the swing is let go; the press made to take that move back goes first, as it did. Not
+            // while a run is being set up or let go of: it would find that run half there; the next tick tries it
             tickBufferedStart(0f);
         }
         for (Runnable telling : gathered) {
@@ -1129,11 +1118,9 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * An ability a tag or an event started threw as it started — said once for that ability, on this side and where it
      * threw, naming what started it, and let go: the others are started and told, and whoever changed the tag or sent
-     * the event goes on, as Unreal's Blueprint error stays in its ability ({@code ThrowScriptException},
-     * {@code ScriptCore.cpp:225-250}, logs it — "Accessed None" at most sixteen times an object name in an editor build,
-     * {@code :237-241}, {@code :356-378}, {@code BaseEditor.ini:347} — and the script goes on past it, or stops that
-     * frame for an abort, {@code :265-269}). Kept here: an exception and a {@link LinkageError} (an optional mod
-     * missing); any other {@code Error} goes on out.
+     * the event goes on, as Unreal's Blueprint error stays in its ability ({@code ThrowScriptException} logs it and the
+     * script goes on past it, or stops that frame for an abort). Kept here: an exception and a {@link LinkageError} (an
+     * optional mod missing); any other {@code Error} goes on out.
      */
     private void triggeredThrew(AbilitySpec spec, String startedBy, Throwable thrown) {
         WarnOnce.warn(
@@ -1163,7 +1150,7 @@ public class AbilitySystemComponent extends ESComponent
      * One layer moved a tag, its children included: who that tells is gathered — with the count {@link #tagCount} says
      * now, against the one the outside was last told — and told once the change is whole ({@link #changeTags}).
      *
-     * <p>⚠️ Not worked out from the moving layer's before and after: on a client, a layer moving under the larger one
+     * <p>Not worked out from the moving layer's before and after: on a client, a layer moving under the larger one
      * changes nothing anybody hears, and a change made while another is told moves from what that one gathered.
      */
     private void onLayerChanged(GameplayTag tag) {
@@ -1186,22 +1173,19 @@ public class AbilitySystemComponent extends ESComponent
             gatherTellings(into, tag, newCombined, oldCombined, significant);
             return;
         }
-        // a layer written outside a change — nothing here writes one so (a test or a debug view might): told as it
-        // comes
+        // a layer written outside a change (nothing here does; a test or a debug view might): told as it comes
         List<Runnable> alone = new ArrayList<>(4);
         gatherTellings(alone, tag, newCombined, oldCombined, significant);
         alone.forEach(Runnable::run);
     }
 
     /**
-     * Who one tag's move tells, in Unreal's order ({@code GameplayEffectTypes.cpp:870-897}): those hearing every tag,
-     * then the tag's own hearing every count, then its own hearing it come and go, and last the abilities it starts and
-     * stops (Unreal's {@code MonitoredTagChanged}). Each list is taken now, and told the last added first
-     * ({@code MulticastDelegateBase.h:299}).
+     * Who one tag's move tells, in Unreal's order: those hearing every tag, then the tag's own hearing every count, then
+     * its own hearing it come and go, and last the abilities it starts and stops (Unreal's {@code MonitoredTagChanged}).
+     * Each list is taken now, and told the last added first, as Unreal's native multicast delegates are.
      *
-     * <p>⚠️ The abilities always last: Unreal binds them with the first grant the tag triggers
-     * ({@code AbilitySystemComponent_Abilities.cpp:613-619}) — but before a listener of the tag that was there before
-     * that grant.
+     * <p>The abilities always last. Unreal binds them with the first grant the tag triggers, so there they come before
+     * a listener of the tag that was there before that grant.
      */
     private void gatherTellings(List<Runnable> into, GameplayTag tag, int now, int was, boolean significant) {
         gather(into, anyTagListeners, tag, now, was, significant, null);
@@ -1245,15 +1229,15 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Every listener there as the telling began, the last added first ({@code MulticastDelegateBase.h:299}) — but not
-     * one taken out meanwhile (a task's chain ending and restarting its run), so it does not act on the next run with
-     * the last run's state. One added meanwhile is not told this time. Each is told whatever another throws
+     * Every listener there as the telling began, the last added first, as Unreal's native multicast delegates are — but not one
+     * taken out meanwhile (a task's chain ending and restarting its run), so it does not act on the next run with the
+     * last run's state. One added meanwhile is not told this time. Each is told whatever another throws
      * ({@link #listenerThrew}).
      *
-     * <p>⚠️ Unreal's in-place broadcasts skip what was unbound while they ran ({@code :288-310}), the same; its tag and
-     * gameplay-event dispatches broadcast copies and skip only garbage, an ended task ({@code GameplayTask.cpp:220}) —
-     * so ours is stricter for anything else that listens. Held is by identity: one taken out and added back as the same
-     * object meanwhile is told, where Unreal's new binding would not be.
+     * <p>Unreal's in-place broadcasts skip what was unbound while they ran, the same; its tag and gameplay-event
+     * dispatches broadcast copies and skip only garbage (an ended task), so ours is stricter for anything else that
+     * listens. Held is by identity: one taken out and added back as the same object meanwhile is told, where Unreal's
+     * new binding would not be.
      *
      * @param what what they are told, for the warning
      */
@@ -1331,8 +1315,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The abilities a tag starts, and the ones it stops — Unreal's {@code MonitoredTagChanged}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2668-2693}), transcribed.
+     * The abilities a tag starts, and the ones it stops — Unreal's {@code MonitoredTagChanged}, transcribed.
      *
      * <ul>
      *   <li>The count went above zero — try to activate, for both kinds of tag trigger (and an event trigger beside
@@ -1341,12 +1324,12 @@ public class AbilitySystemComponent extends ESComponent
      *       finishes on its own, "while stunned, stand there" ends when the stun does.</li>
      * </ul>
      *
-     * <p>⚠️ Exact tag, not hierarchical — Unreal compares {@code EventTag == Tag} here, unlike a gameplay event. Only on
-     * a crossing of zero, never on a restack.
+     * <p>Exact tag, not hierarchical — Unreal compares {@code EventTag == Tag} here, unlike a gameplay event. Only on a
+     * crossing of zero, never on a restack.
      *
-     * <p>Only grants a tag trigger names the tag on are looked at — Unreal's {@code OwnedTagTriggeredAbilities[Tag]}
-     * ({@code :2651-2653}, {@code :598-602}) — but on each, every trigger naming it answers, an event trigger included
-     * ({@code :2668-2683} asks the source only of a cancel), as in Unreal.
+     * <p>Only grants a tag trigger names the tag on are looked at — Unreal's {@code OwnedTagTriggeredAbilities[Tag]} —
+     * but on each, every trigger naming it answers, an event trigger included (Unreal asks the source only of a
+     * cancel), as in Unreal.
      */
     private void tagTriggeredAbilities(GameplayTag tag, int newCount) {
         if (abilities.isEmpty()) {
@@ -1356,14 +1339,14 @@ public class AbilitySystemComponent extends ESComponent
             if (!monitors(spec, tag) || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
                 continue;
             }
-            // every trigger of it that names the tag, the grant's DynamicAbilityTriggers included (:2666-2692)
+            // every trigger of it that names the tag, the grant's DynamicAbilityTriggers included
             for (AbilityTrigger trigger : spec.triggers()) {
                 if (!trigger.tag().equals(tag)) {
                     continue;
                 }
                 if (newCount > 0) {
                     try {
-                        // no key: Unreal passes FPredictionKey() here, not the scoped one (:2678)
+                        // no key: Unreal passes FPredictionKey() here, not the scoped one
                         internalTryActivateAbility(
                                 spec.handle(),
                                 PredictionKey.NONE,
@@ -1372,7 +1355,7 @@ public class AbilitySystemComponent extends ESComponent
                         triggeredThrew(spec, "'" + tag.name() + "' coming on", e);
                     }
                 } else if (trigger.source() == AbilityTrigger.Source.OWNED_TAG_PRESENT) {
-                    // "Try to cancel, but only if the type is right" (:2687-2690)
+                    // Unreal's "Try to cancel, but only if the type is right"
                     cancelAbilitySpec(spec, null);
                 }
             }
@@ -1399,7 +1382,7 @@ public class AbilitySystemComponent extends ESComponent
             }
             attributes.grant(set);
         }
-        // ⚠️ the bases, then the ceilings — after every grant, not per set: health and max health can come from
+        // the bases, then the ceilings — after every grant, not per set: health and max health can come from
         // different sets
         setBasesAtLevel(attributeLevel, true);
         AttributeSets.installCeilings(attributes, isAuthority());
@@ -1407,7 +1390,7 @@ public class AbilitySystemComponent extends ESComponent
         effects.setResolver(this::resolveEffect);
         effects.setClock(this::gameTick);
 
-        // ⚠️ the server grants and its owner's client is told, as Unreal's GiveAbility refuses on a client: a client's
+        // the server grants and its owner's client is told, as Unreal's GiveAbility refuses on a client: a client's
         // own grants would carry handles the server never made
         for (String ref : isAuthority() ? abilityRefs() : List.<String>of()) {
             AbilityDef ability = resolveAbility(ref);
@@ -1429,18 +1412,18 @@ public class AbilitySystemComponent extends ESComponent
             }
             giveAbilities(set);
         }
-        // ⚠️ once, here, not inside install(): install is retried until the body is in a world
+        // once, here, not inside install(): install is retried until the body is in a world
         attributes.addListener((owner, def, oldValue, newValue) -> VanillaAttributeBridge.onChanged(this, def.id()));
         attributeBridgeInstalled = VanillaAttributeBridge.install(this);
     }
 
     /**
      * Every running ability cancelled as the body stops — the first half of Unreal's {@code DestroyActiveState} from
-     * {@code OnComponentDestroyed} ({@code AbilitySystemComponent_Abilities.cpp:117-119, 1386-1400}); its
-     * {@code ClearAllAbilities} half is {@link #onDestroy}. What a run put in the world (a target actor, a pushed mapping
-     * context) would outlive the tree; its {@code On End} takes it back. Who is told is {@link #tellsTheOtherSide}'s.
+     * {@code OnComponentDestroyed}; its {@code ClearAllAbilities} half is {@link #onDestroy}. What a run put in the
+     * world (a target actor, a pushed mapping context) would outlive the tree; its {@code On End} takes it back. Who is
+     * told is {@link #tellsTheOtherSide}'s.
      *
-     * <p>⚠️ On {@code onDisable}, where Unreal waits for destruction — so a body switched off loses its running abilities
+     * <p>On {@code onDisable}, where Unreal waits for destruction — so a body switched off loses its running abilities
      * too, and begins none while it is off ({@link #whyNotActivate}).
      */
     @Override
@@ -1451,8 +1434,7 @@ public class AbilitySystemComponent extends ESComponent
         clearBufferedStart();
         for (AbilityActivation run : allRunning()) {
             // cancelled if it may be, and otherwise ended — Unreal's CancelAbilities, then ClearAllAbilities "because
-            // not
-            // all abilities CanBeCanceled()" (AbilitySystemComponent_Abilities.cpp:1398-1406)
+            // not all abilities CanBeCanceled()"
             if (!run.cancel(true)) {
                 run.end(false, true);
             }
@@ -1475,9 +1457,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The body is gone, and its grants with it — the rest of Unreal's {@code DestroyActiveState}: on the authority,
-     * {@code ClearAllAbilities} ({@code AbilitySystemComponent_Abilities.cpp:1404-1409}), so every ability is told it
-     * was taken away ({@code OnRemoveAbility}, {@code :456-459}) and a Java ability lets go of what it took. Its runs
-     * ended already, in {@link #onDisable}.
+     * {@code ClearAllAbilities}, so every ability is told it was taken away ({@code OnRemoveAbility}) and a Java ability
+     * lets go of what it took. Its runs ended already, in {@link #onDisable}.
      */
     @Override
     public void onDestroy() {
@@ -1500,7 +1481,7 @@ public class AbilitySystemComponent extends ESComponent
      * what it hit, and send its events. The attack's Set By Caller numbers go into every spec, and its Attack Tags
      * become each spec's dynamic asset tags.
      *
-     * <p>⚠️ We are the attacker here ({@code HitEvents} finds the attacker's receiver), so every effect resolves in the
+     * <p>We are the attacker here ({@code HitEvents} finds the attacker's receiver), so every effect resolves in the
      * attacker's library: who you hit never decides whether your attack exists.
      */
     @Override
@@ -1585,7 +1566,7 @@ public class AbilitySystemComponent extends ESComponent
      * How much of {@code rule}'s behaviour applies to this body right now: 1 is exactly as Minecraft does it, 0 not at
      * all, anything else what an effect made it ({@link VanillaRule}).
      *
-     * <p>⚠️ Falls back to the rule's own default when the body has not been granted the attribute, so a prefab without
+     * <p>Falls back to the rule's own default when the body has not been granted the attribute, so a prefab without
      * the {@code es:vanilla} set behaves exactly like vanilla — "not declared" must never mean "zero".
      */
     public float vanillaFactor(VanillaRule rule) {
@@ -1661,9 +1642,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Every row of the set granted, at level 1 and bound to its input — Unreal's
-     * {@code UGameplayAbilitySet::GiveAbilities} ({@code GameplayAbilitySet.cpp:22-31}), here because the set is a
-     * plain {@code core} record. Server only. A row the library lacks is skipped with a warning, where Unreal skips one
-     * with no class silently.
+     * {@code UGameplayAbilitySet::GiveAbilities}, here because the set is a plain {@code core} record. Server only. A
+     * row the library lacks is skipped with a warning, where Unreal skips one with no class silently.
      */
     public void giveAbilities(AbilitySetDef set) {
         for (AbilitySetDef.Entry entry : set.abilities()) {
@@ -1731,8 +1711,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         List<String> levelled = setBasesAtLevel(level, initialInit);
         // on a living body the level's numbers are the body's — its ceiling's as Minecraft's base, with whatever else
-        // is
-        // on the body on top — the ceiling first, so a health the level set is under the new one rather than the old
+        // is on the body on top — the ceiling first, so a health the level set is under the new one rather than the old
         if (attributeBridgeInstalled && hostEntity() instanceof LivingEntity living) {
             float health = attributes.base(AttributeSets.HEALTH);
             if (levelled.contains(AttributeSets.MAX_HEALTH)) {
@@ -1807,8 +1786,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The world's game time — what an effect's clock is stamped with. Unreal stamps the server's world time and a
-     * client converts ({@code GameplayEffect.cpp:2952-2955}); Minecraft keeps both sides' game time in step. 0 with no
-     * world.
+     * client converts; Minecraft keeps both sides' game time in step. 0 with no world.
      */
     private long gameTick() {
         Level level = level();
@@ -1840,7 +1818,7 @@ public class AbilitySystemComponent extends ESComponent
     private final Map<String, CalculationExecution> calculations = new HashMap<>(0);
 
     /**
-     * Gives this body an ability and hands back the grant's handle. ⚠️ Granting the same ability twice gives two grants,
+     * Gives this body an ability and hands back the grant's handle. Granting the same ability twice gives two grants,
      * on purpose: revoking a weapon's must not take a trinket's away.
      */
     public int grantAbility(AbilityDef ability, int level) {
@@ -1856,9 +1834,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The same, with triggers of this grant's own beyond its ability's — Unreal's spec {@code DynamicAbilityTriggers}
-     * ({@code GameplayAbilitySpec.h}), registered with the ability's own as it is given
-     * ({@code AbilitySystemComponent_Abilities.cpp:577-578}) and told to the owner's client with the grant.
+     * The same, with triggers of this grant's own beyond its ability's — Unreal's spec {@code DynamicAbilityTriggers},
+     * registered with the ability's own as it is given and told to the owner's client with the grant.
      */
     public int grantAbility(AbilityDef ability, int level, int inputId, List<AbilityTrigger> dynamicAbilityTriggers) {
         return grantAbility(AbilitySpec.Grant.of(ability)
@@ -1868,9 +1845,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The same, from something — Unreal's {@code GiveAbility(FGameplayAbilitySpec(Class, Level, InputID, SourceObject))}
-     * ({@code GameplayAbilityTypes.cpp:316-342}): every effect the ability makes says it came from {@code sourceObject}
-     * and carries its tags ({@code GameplayAbility.cpp:1392-1399}, {@code :1907-1928}). ⚠️ Held weakly, as Unreal's is.
+     * The same, from something — Unreal's {@code GiveAbility(FGameplayAbilitySpec(Class, Level, InputID, SourceObject))}:
+     * every effect the ability makes says it came from {@code sourceObject} and carries its tags. Held weakly, as
+     * Unreal's is.
      */
     public int grantAbility(AbilityDef ability, int level, int inputId, @Nullable Object sourceObject) {
         return grantAbility(AbilitySpec.Grant.of(ability)
@@ -1880,9 +1857,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Gives this body a grant built in full — Unreal's {@code GiveAbility(FGameplayAbilitySpec)}
-     * ({@code AbilitySystemComponent_Abilities.cpp:292-331}): everything in place before its ability is told it was
-     * given. The server's, as every grant is.
+     * Gives this body a grant built in full — Unreal's {@code GiveAbility(FGameplayAbilitySpec)}: everything in place
+     * before its ability is told it was given. The server's, as every grant is.
      *
      * @return the grant's handle, or 0 when it was not given
      */
@@ -1892,13 +1868,12 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * @param effectHandle the active effect granting it, or 0 — linked before the ability is told it was given, as
-     *                     Unreal's {@code OnGiveAbility} links it ({@code AbilitySystemComponent_Abilities.cpp:560-575})
+     *                     Unreal's {@code OnGiveAbility} links it
      */
     private int grant(AbilitySpec.Grant grant, int effectHandle) {
         AbilityDef ability = grant.ability();
         if (!isAuthority()) {
             // Unreal's GiveAbility: "called on ability %s on the client, not allowed!"
-            // (AbilitySystemComponent_Abilities.cpp:301-306)
             WarnOnce.warn(
                     "ability-grant-client-" + ability.id(),
                     "a client asked to grant '{}'; only the server grants abilities — its owner is told",
@@ -1907,7 +1882,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         AbilitySpec spec = new AbilitySpec(nextHandle++, ability, grant.level(), grant.inputId());
         spec.setGameplayEffectHandle(effectHandle);
-        // the effect says it made this grant — Unreal's OnGiveAbility (AbilitySystemComponent_Abilities.cpp:560-572)
+        // the effect says it made this grant — Unreal's OnGiveAbility
         ActiveEffect granting = effectHandle > 0 ? effects.byHandle(effectHandle) : null;
         if (granting != null) {
             granting.addGrantedAbilityHandle(spec.handle());
@@ -1919,7 +1894,7 @@ public class AbilitySystemComponent extends ESComponent
         abilities.add(spec);
         onGiveAbility(spec);
         markStateDirty();
-        // :326, after it was told it was given — unless that took it away again
+        // after it was told it was given, as Unreal's — unless that took it away again
         if (ability(spec.handle()) == spec) {
             markAbilitySpecDirty(spec);
         }
@@ -1927,17 +1902,17 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A grant arrives — Unreal's {@code OnGiveAbility} ({@code AbilitySystemComponent_Abilities.cpp:542-590}), on the
-     * server as it grants and on the owner's client as it hears of the grant ({@code PostReplicatedAdd}): a Per Actor
-     * grant's instance is made, the tag triggers are hooked, and the ability is told it was given.
+     * A grant arrives — Unreal's {@code OnGiveAbility}, on the server as it grants and on the owner's client as it hears
+     * of the grant ({@code PostReplicatedAdd}): a Per Actor grant's instance is made, the tag triggers are hooked, and
+     * the ability is told it was given.
      *
-     * <p>⚠️ The hooks are installed lazily, by whoever first asks to listen, and a tag-triggered ability is not a
+     * <p>The hooks are installed lazily, by whoever first asks to listen, and a tag-triggered ability is not a
      * listener — without this it answers nothing on a body where nothing else listens. One that cannot be made is said
      * once and given all the same ({@link #couldNotMake}), as Unreal's instance is an object it always gets.
      */
     private void onGiveAbility(AbilitySpec spec) {
-        // first, before any of the ability's own code: its triggers and its grant's
-        // (AbilitySystemComponent_Abilities.cpp:577-578) — and its combo graph's inputs (doc 57 §11.4)
+        // first, before any of the ability's own code: its triggers and its grant's — and its combo graph's inputs
+        // (doc 57 §11.4)
         giveComboTriggers(spec);
         for (AbilityTrigger trigger : spec.triggers()) {
             if (trigger.source() != AbilityTrigger.Source.GAMEPLAY_EVENT) {
@@ -2006,10 +1981,10 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The kept instance just made for a grant is told it was given, once — as Unreal tells its {@code OnGiveAbility} at
-     * the grant ({@code AbilitySystemComponent_Abilities.cpp:580-589}); for one that could not be made then
-     * ({@link #couldNotMake}), as its next start first makes it ({@link #madeAsGiven}).
+     * the grant; for one that could not be made then ({@link #couldNotMake}), as its next start first makes it
+     * ({@link #madeAsGiven}).
      *
-     * <p>⚠️ So made late, it is told inside that start — on the server inside the asking client's window, so what its
+     * <p>So made late, it is told inside that start — on the server inside the asking client's window, so what its
      * giving puts on carries that client's key. One that nothing ever starts is never told: ours, as Unreal has no
      * instance it cannot make.
      */
@@ -2033,12 +2008,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A grant goes — Unreal's {@code OnRemoveAbility} ({@code AbilitySystemComponent_Abilities.cpp:624-739}), on the
-     * server as it revokes and on the owner's client as it hears the grant has gone ({@code PreReplicatedRemove}):
-     * every run of it is ended and told to the other side ({@code bReplicateEndAbility}), then the ability is told it
-     * was taken away, and its instances go.
+     * A grant goes — Unreal's {@code OnRemoveAbility}, on the server as it revokes and on the owner's client as it
+     * hears the grant has gone ({@code PreReplicatedRemove}): every run of it is ended and told to the other side
+     * ({@code bReplicateEndAbility}), then the ability is told it was taken away, and its instances go.
      *
-     * <p>⚠️ Ended, not cancelled: Unreal's On End hears {@code bWasCancelled = false} for a grant revoked under it, on
+     * <p>Ended, not cancelled: Unreal's On End hears {@code bWasCancelled = false} for a grant revoked under it, on
      * both copies.
      */
     private void onRemoveAbility(AbilitySpec spec) {
@@ -2057,7 +2031,6 @@ public class AbilitySystemComponent extends ESComponent
         defaultInstances.remove(spec.handle());
         askingNothing.remove(spec.handle());
         // the effect that granted it no longer says it did — Unreal's OnRemoveAbility, on the authority
-        // (AbilitySystemComponent_Abilities.cpp:721-735)
         ActiveEffect granting = spec.gameplayEffectHandle() > 0 ? effects.byHandle(spec.gameplayEffectHandle()) : null;
         if (granting != null) {
             granting.removeGrantedAbilityHandle(spec.handle());
@@ -2084,24 +2057,23 @@ public class AbilitySystemComponent extends ESComponent
     private final Map<GameplayTag, List<EventRegistration>> exactEventListeners = new HashMap<>(0);
     /**
      * Those hearing a tag and every tag under it, by it — Unreal's {@code GameplayEventTagContainerDelegates}: one entry
-     * per tag, in the order the first of its listeners came, gone once the last has
-     * ({@code AbilitySystemComponent_Abilities.cpp:2607-2643}) — so one listened on again comes last.
+     * per tag, in the order the first of its listeners came, gone once the last has — so one listened on again comes
+     * last.
      */
     private final Map<GameplayTag, List<EventRegistration>> eventListeners = new LinkedHashMap<>(0);
 
     /**
      * Hears events sent to this body with {@code tag} or any tag under it — Unreal's
      * {@code AddGameplayEventTagContainerDelegate} in its single-tag form; with no tag ({@link GameplayTag#NONE}), every
-     * event, as Unreal's empty filter does ({@code AbilitySystemComponent_Abilities.cpp:2598}).
+     * event, as Unreal's empty filter does.
      */
     public EventRegistration addEventListener(GameplayTag tag, EventListener listener) {
         return addEventListener(tag, false, listener);
     }
 
     /**
-     * The same, and with {@code exact} only {@code tag} itself — Unreal's
-     * {@code GenericGameplayEventCallbacks}, which {@code HandleGameplayEvent} looks up by the event's own
-     * tag ({@code AbilitySystemComponent_Abilities.cpp:2587-2592}). What {@code Wait Gameplay Event} uses by default.
+     * The same, and with {@code exact} only {@code tag} itself — Unreal's {@code GenericGameplayEventCallbacks}, which
+     * {@code HandleGameplayEvent} looks up by the event's own tag. What {@code Wait Gameplay Event} uses by default.
      */
     public EventRegistration addEventListener(GameplayTag tag, boolean exact, EventListener listener) {
         EventRegistration registration = new EventRegistration(tag, exact, listener);
@@ -2138,26 +2110,20 @@ public class AbilitySystemComponent extends ESComponent
      * Something happened to this body, named by a tag — Unreal's {@code HandleGameplayEvent} /
      * {@code SendGameplayEventToActor}.
      *
-     * <p>In Unreal's order: the abilities triggered by the tag start, then whoever is waiting on it is told. ⚠️
+     * <p>In Unreal's order: the abilities triggered by the tag start, then whoever is waiting on it is told.
      * Hierarchical for the abilities it triggers and for a listener that is not exact, as Unreal's; an exact listener
      * (Wait Gameplay Event's default) hears its own tag only.
      *
-     * @return how many abilities it started — Unreal's {@code TriggeredCount}
-     *         ({@code AbilitySystemComponent_Abilities.cpp:2566-2604}); those told are not counted
+     * @return how many abilities it started — Unreal's {@code TriggeredCount}; those told are not counted
      */
     public int handleGameplayEvent(GameplayEventData event) {
         if (event == null) {
             return 0;
         }
-        // one sent with no tag goes on too, as Unreal's (:2564-2604): it starts nothing, and reaches those listening
-        // with
-        // no tag
+        // one sent with no tag goes on too, as Unreal's: it starts nothing, and reaches those listening with no tag
         int started = triggerAbilities(event);
-        // ⚠️ Unreal's order (AbilitySystemComponent_Abilities.cpp:2587-2601): those hearing the event's own tag alone,
-        // then
-        // each tag it is under in the order first listened on — those lists taken once the first are told; one
-        // listening
-        // with no tag hears every event (:2598)
+        // Unreal's order: those hearing the event's own tag alone, then each tag it is under in the order first
+        // listened on — those lists taken once the first are told; one listening with no tag hears every event
         List<EventRegistration> exact = exactEventListeners.get(event.tag());
         if (exact != null) {
             tellEach("a gameplay event", exact, registration -> hear(registration, event));
@@ -2192,23 +2158,20 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The abilities whose triggers name this event, started — Unreal's walk up the event's tag
-     * ({@code AbilitySystemComponent_Abilities.cpp:2569-2585}): by the tag itself, then each tag above it, in grant
-     * order; each tried by {@code TriggerAbilityFromGameplayEvent} ({@code :2496-2528}) on the copy with the network
-     * authority to run it, under the key in force.
+     * The abilities whose triggers name this event, started — Unreal's walk up the event's tag: by the tag itself, then
+     * each tag above it, in grant order; each tried by {@code TriggerAbilityFromGameplayEvent} on the copy with the
+     * network authority to run it, under the key in force.
      *
-     * <p>⚠️ Once per tag it is triggered on, as Unreal lists a grant under every tag its triggers name. The grants as
-     * the event came: one given while it is handled is not started by it, as Unreal's ability list lock holds it back
-     * ({@code :2568}, {@code :308-314}).
+     * <p>Once per tag it is triggered on, as Unreal lists a grant under every tag its triggers name. The grants as the
+     * event came: one given while it is handled is not started by it, as Unreal's ability list lock holds it back.
      */
     private int triggerAbilities(GameplayEventData event) {
         int started = 0;
         AbilitySpec[] granted = abilities.toArray(new AbilitySpec[0]);
         // the grants with a combo graph the event has been put to — once, at the nearest tag a link of theirs takes,
-        // whether
-        // it pressed the combo going or started it: a start at the child's tag is not then pressed again at the
-        // parent's,
-        // and the start already asked every tag above (ComboAbilityBody.shouldRespondToEvent) (doc 57 §11.4)
+        // whether it pressed the combo going or started it: a start at the child's tag is not then pressed again at
+        // the parent's, and the start already asked every tag above (ComboAbilityBody.shouldRespondToEvent)
+        // (doc 57 §11.4)
         Set<AbilitySpec> combos = null;
         for (GameplayTag level = event.tag(); level != null && !level.isNone(); level = level.parent()) {
             for (AbilitySpec spec : granted) {
@@ -2263,11 +2226,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether a trigger may start this ability here — Unreal's {@code HasNetworkAuthorityToActivateTriggeredAbility}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2699–2714}): a locally run one where the body is steered, a
-     * server-run one on the server.
+     * Whether a trigger may start this ability here — Unreal's {@code HasNetworkAuthorityToActivateTriggeredAbility}: a
+     * locally run one where the body is steered, a server-run one on the server.
      *
-     * <p>⚠️ So a {@code LocalPredicted} ability on a player's body is not started by an event only the server sees; as
+     * <p>So a {@code LocalPredicted} ability on a player's body is not started by an event only the server sees; as
      * in Unreal, mark it {@code ServerInitiated} / {@code ServerOnly}, or send the event where the player is too.
      */
     public boolean hasNetworkAuthorityToActivateTriggeredAbility(AbilitySpec spec) {
@@ -2291,18 +2253,16 @@ public class AbilitySystemComponent extends ESComponent
                     spec.def().id());
             return false;
         }
-        // ⚠️ once: a run ending on the way out may itself revoke the grant — Unreal's PendingRemove
+        // once: a run ending on the way out may itself revoke the grant — Unreal's PendingRemove
         if (spec.isPendingRemove()) {
             return false;
         }
         spec.setPendingRemove(true);
         markStateDirty();
         if (spec.isActivating()) {
-            // ⚠️ revoked from inside its own activation: Unreal locks the ability list over the whole activation
-            // (AbilitySystemComponent_Abilities.cpp:1723-1724) and a ClearAbility made inside waits (:516-524) — the
-            // run
-            // begins, and ends as the grant goes (callActivateAbility). Unreal's lock covers every grant; this, only
-            // one
+            // revoked from inside its own activation: Unreal locks the ability list over the whole activation and a
+            // ClearAbility made inside waits — the run begins, and ends as the grant goes (callActivateAbility).
+            // Unreal's lock covers every grant; this, only one
             spec.setRemovedOnceActivated(true);
             return true;
         }
@@ -2368,7 +2328,7 @@ public class AbilitySystemComponent extends ESComponent
      * How many stacks of this effect the body is carrying, {@code 0} for none — Unreal's
      * {@code GetGameplayEffectCount}.
      *
-     * <p>⚠️ Summed over every entry, not "the first one's": two casters of the same effect under
+     * <p>Summed over every entry, not "the first one's": two casters of the same effect under
      * {@code AGGREGATE_BY_SOURCE} are two entries, and "how many stacks am I carrying" is one number
      * to the body wearing them.
      */
@@ -2387,7 +2347,7 @@ public class AbilitySystemComponent extends ESComponent
      * Runs a granted ability, wherever it is meant to run — Unreal's {@code TryActivateAbility} with remote activation
      * allowed, which is what its Blueprint node passes.
      *
-     * <p>⚠️ Where it runs is the ability's {@link AbilityNetSettings#executionPolicy()}, not the caller's side; sent to
+     * <p>Where it runs is the ability's {@link AbilityNetSettings#executionPolicy()}, not the caller's side; sent to
      * the other side, the answer is Unreal's {@code true}. A second activation while one runs is the instancing
      * policy's to answer. Activation does not end it: the graph must reach {@code End Ability}, as Unreal's must.
      *
@@ -2412,7 +2372,7 @@ public class AbilitySystemComponent extends ESComponent
         if (spec == null) {
             return false;
         }
-        // a grant on its way out is not started again (AbilitySystemComponent_Abilities.cpp:1615-1618)
+        // a grant on its way out is not started again, as in Unreal
         if (spec.removeAfterActivation()) {
             return false;
         }
@@ -2438,9 +2398,9 @@ public class AbilitySystemComponent extends ESComponent
             if (!allowRemoteActivation) {
                 return false;
             }
-            // asked here first, as Unreal's client does (AbilitySystemComponent_Abilities.cpp:1660-1676) — of the
-            // instance that answers for the grant, made (and told it was given) if its give could not make it; one that
-            // cannot be made is refused, as a start that cannot make it is
+            // asked here first, as Unreal's client does — of the instance that answers for the grant, made (and told it
+            // was given) if its give could not make it; one that cannot be made is refused, as a start that cannot
+            // make it is
             AbilityActivation source;
             try {
                 madeAsGiven(spec);
@@ -2459,13 +2419,13 @@ public class AbilitySystemComponent extends ESComponent
                 return true;
             }
             // ours (doc 57): refused here only for what it would cancel being outside its windows, it is sent anyway,
-            // as a
-            // press that waits — the server, which runs it, holds it until its own play lets it in (waitForWindow)
+            // as a press that waits — the server, which runs it, holds it until its own play lets it in (waitForWindow)
             if (refusedOutsideWindows && spec.def().settings().buffers()) {
                 rpc(SERVER_WAIT_TO_ACTIVATE, handle, 0, new CompoundTag());
                 return true;
             }
-            // told here, with what the gates said — no tag of Can Activate's stands in for nothing (:1673)
+            // told here, with what the gates said — no tag of Can Activate's stands in for nothing, as Unreal's
+            // TryActivateAbility (unlike internalTryActivate below, which adds one, as Unreal's does there)
             notifyAbilityFailed(spec, source, refused);
             return false;
         }
@@ -2911,11 +2871,11 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Grants {@code ability}, runs it once and takes the grant away when it ends — Unreal's
-     * {@code GiveAbilityAndActivateOnce} ({@code AbilitySystemComponent_Abilities.cpp:333-385}), activated with no
-     * prediction key; if it will not start, the grant goes at once.
+     * {@code GiveAbilityAndActivateOnce}, activated with no prediction key; if it will not start, the grant goes at
+     * once.
      *
-     * <p>⚠️ Refused for {@link NetExecutionPolicy#LOCAL_ONLY}, as Unreal refuses it. A {@code LocalPredicted} ability of a
-     * player's body is not refused, and then does not start — Unreal's behaviour exactly ({@code :1766-1778}).
+     * <p>Refused for {@link NetExecutionPolicy#LOCAL_ONLY}, as Unreal refuses it. A {@code LocalPredicted} ability of a
+     * player's body is not refused, and then does not start — Unreal's behaviour exactly.
      *
      * @param event what it is started with, as a trigger's event would be, or null
      * @return the grant's handle, or 0
@@ -2927,9 +2887,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The same, with a grant built in full — Unreal's {@code GiveAbilityAndActivateOnce} takes its caller's whole spec
-     * ({@code AbilitySystemComponent_Abilities.cpp:333}): its source object, dynamic source tags and set-by-caller numbers
-     * go into what the one run makes, as {@link #grantAbility(AbilitySpec.Grant)}'s do.
+     * The same, with a grant built in full — Unreal's {@code GiveAbilityAndActivateOnce} takes its caller's whole spec:
+     * its source object, dynamic source tags and set-by-caller numbers go into what the one run makes, as
+     * {@link #grantAbility(AbilitySpec.Grant)}'s do.
      */
     public int grantAbilityAndActivateOnce(AbilitySpec.Grant grant, @Nullable GameplayEventData event) {
         AbilityDef ability = grant.ability();
@@ -3088,8 +3048,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The granted abilities whose asset tags carry all of {@code tags}, hierarchically — Unreal's
-     * {@code GetActivatableGameplayAbilitySpecsByAllMatchingTags} ({@code :1540-1560}). None for an empty
-     * container, as there.
+     * {@code GetActivatableGameplayAbilitySpecsByAllMatchingTags}. None for an empty container, as there.
      *
      * @param satisfyingTagRequirements only those whose tag requirements hold right now
      *                                  ({@link #satisfiesTagRequirements}) — Unreal's default
@@ -3103,7 +3062,7 @@ public class AbilitySystemComponent extends ESComponent
         List<AbilitySpec> matching = new ArrayList<>();
         for (AbilitySpec spec : List.copyOf(abilities)) {
             AbilitySettings settings = spec.def().settings();
-            // Unreal asks its CDO (:1554); here the instance the grant keeps, so a Java ability's own answer counts
+            // Unreal asks its CDO; here the instance the grant keeps, so a Java ability's own answer counts
             if (settings.assetTags().hasAll(tags) && (!satisfyingTagRequirements || satisfiesTagRequirements(spec))) {
                 matching.add(spec);
             }
@@ -3129,19 +3088,18 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether its tags let it start here, now — Unreal's {@code DoesAbilitySatisfyTagRequirements}
-     * ({@code GameplayAbility.cpp:349}) without a source or a target.
+     * Whether its tags let it start here, now — Unreal's {@code DoesAbilitySatisfyTagRequirements} without a source or
+     * a target.
      */
     public boolean satisfiesTagRequirements(AbilitySettings settings) {
         return tagRequirementsRefusal(settings, null, null, null) == null;
     }
 
     /**
-     * Whether the tags let the grant start — Unreal's {@code DoesAbilitySatisfyTagRequirements}
-     * ({@code GameplayAbility.cpp:349-443}), the built-in one a Java ability's own
-     * ({@link GameplayAbility#doesAbilitySatisfyTagRequirements}) goes back to.
+     * Whether the tags let the grant start — Unreal's {@code DoesAbilitySatisfyTagRequirements}, the built-in one a Java
+     * ability's own ({@link GameplayAbility#doesAbilitySatisfyTagRequirements}) goes back to.
      *
-     * <p>⚠️ Every check is made, Unreal's way, and what each found is added to {@code optionalRelevantTags}: blocked
+     * <p>Every check is made, Unreal's way, and what each found is added to {@code optionalRelevantTags}: blocked
      * first, then missing (a query not matched counts as missing — ours: Unreal's ability has no query). Each kind adds
      * its failure tag once ({@link AbilitySystemSettings#activateFailTagsBlockedTag},
      * {@link AbilitySystemSettings#activateFailTagsMissingTag}), then the tags that blocked or were not held.
@@ -3185,8 +3143,8 @@ public class AbilitySystemComponent extends ESComponent
             @Nullable GameplayTagContainer relevant) {
         TagCheck check = new TagCheck(relevant);
         GameplayTagContainer owned = ownedTags();
-        // blocked first, "so OptionalRelevantTags will contain blocked tags first" (GameplayAbility.cpp:406-416): its
-        // own asset tags against what is blocked — by a running ability, or by an effect — then the body's
+        // blocked first, as Unreal's "so OptionalRelevantTags will contain blocked tags first": its own asset tags
+        // against what is blocked — by a running ability, or by an effect — then the body's
         check.blocked(settings.assetTags(), abilityBlockedTags.explicitTags(), "blocked by another ability");
         check.blocked(settings.assetTags(), effectBlockedAbilityTags.explicitTags(), "blocked by an effect");
         check.blocked(owned, settings.activationRequirements().ignore(), "tag requirements not met");
@@ -3202,7 +3160,7 @@ public class AbilitySystemComponent extends ESComponent
                     settings.targetRequirements().ignore(),
                     "the event's target does not meet its target tags");
         }
-        // then what is required (:419-427)
+        // then what is required
         check.missing(owned, settings.activationRequirements(), "tag requirements not met");
         if (sourceTags != null) {
             check.missing(
@@ -3213,7 +3171,7 @@ public class AbilitySystemComponent extends ESComponent
                     targetTags, settings.targetRequirements(), "the event's target does not meet its target tags");
         }
         // and, only when nothing has failed, whether its tags are blocked another way — which a custom Are Ability Tags
-        // Blocked is the only way to make true, so it can say no tag but the generic one (:429-439)
+        // Blocked is the only way to make true, so it can say no tag but the generic one
         if (check.reason == null && areAbilityTagsBlocked(settings.assetTags())) {
             addFailTag(relevant, AbilitySystemSettings.activateFailTagsBlockedTag);
             check.reason = "blocked by another ability";
@@ -3222,8 +3180,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's two lambdas in {@code DoesAbilitySatisfyTagRequirements} ({@code GameplayAbility.cpp:351-404}): each kind
-     * of failure adds its tag once, then what it found; the first reason found is kept for {@link #whyNotActivate}.
+     * Unreal's two lambdas in {@code DoesAbilitySatisfyTagRequirements}: each kind of failure adds its tag once, then
+     * what it found; the first reason found is kept for {@link #whyNotActivate}.
      */
     private static final class TagCheck {
         @Nullable
@@ -3289,8 +3247,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code AppendMatchingTags(A, B)} ({@code GameplayTagContainer.cpp:795-806}): each tag of {@code a} that is,
-     * or is under, a tag of {@code b}.
+     * Unreal's {@code AppendMatchingTags(A, B)}: each tag of {@code a} that is, or is under, a tag of {@code b}.
      */
     private static void appendMatchingTags(GameplayTagContainer into, GameplayTagContainer a, GameplayTagContainer b) {
         for (GameplayTag tag : a) {
@@ -3337,9 +3294,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The activation itself — Unreal's {@code InternalTryActivateAbility}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1704–1987}), in its order: the network checks, the gates, the
-     * running-already rule, and then one of two branches.
+     * The activation itself — Unreal's {@code InternalTryActivateAbility}, in its order: the network checks, the gates,
+     * the running-already rule, and then one of two branches.
      *
      * <ul>
      *   <li>The server, or an ability that only ever runs locally — a key is settled (the client's, or a fresh server
@@ -3349,15 +3305,15 @@ public class AbilitySystemComponent extends ESComponent
      *       ability runs here (so one started from inside this one reaches the server after it), then it runs.</li>
      * </ul>
      *
-     * <p>⚠️ Who hears a refusal ({@link #onAbilityFailed}) is told at Unreal's {@code NotifyAbilityFailed} places
-     * ({@code :1775, :1790, :1807, :1826}): the gates or the ability's own answer said no
-     * ({@link #internalTryActivateAbilityFailureTags}), an event was turned down, or — only with
+     * <p>Who hears a refusal ({@link #onAbilityFailed}) is told at Unreal's {@code NotifyAbilityFailed} places: the
+     * gates or the ability's own answer said no ({@link #internalTryActivateAbilityFailureTags}), an event was turned
+     * down, or — only with
      * {@link AbilitySystemSettings#activateFailNetworkingTag} set — this copy is not where it runs. The rest is refused
      * without a word, as Unreal's is.
      *
      * @param key   what the client predicted it under, when the server is answering one; none otherwise
      * @param event what triggered it, or null — Unreal's {@code TriggerEventData}, stored on the run as
-     *              {@code CurrentEventData} ({@code GameplayAbility.cpp:980}) for {@code Get Triggering Event}
+     *              {@code CurrentEventData} for {@code Get Triggering Event}
      */
     public boolean internalTryActivateAbility(int handle, PredictionKey key, @Nullable GameplayEventData event) {
         return internalTryActivate(handle, key, event, Asked.HERE, null);
@@ -3384,7 +3340,6 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         // before anything is asked of it, as Unreal refuses a body that is gone first thing
-        // (AbilitySystemComponent_Abilities.cpp:1729-1732)
         if (!isKept()) {
             return false;
         }
@@ -3413,20 +3368,18 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         if (spec.isPendingRemove()) {
-            return false; // on its way out (Unreal's TryActivateAbility refuses PendingRemove, :1615-1618)
+            return false; // on its way out (Unreal's TryActivateAbility refuses PendingRemove)
         }
         boolean perActor = net.instancedPerActor();
-        // Unreal's AbilitySource (AbilitySystemComponent_Abilities.cpp:1796-1798) answers whether to respond to an
-        // event
-        // and whether it may start. A Per Execution run's own instance is built after the gates, as Unreal's
-        // CreateNewInstanceOfAbility is (:1915-1919, :1947-1956) — a refused press builds nothing
+        // Unreal's AbilitySource answers whether to respond to an event and whether it may start. A Per Execution
+        // run's own instance is built after the gates, as Unreal's CreateNewInstanceOfAbility is — a refused press
+        // builds nothing
         AbilityActivation source;
         try {
             madeAsGiven(spec);
-            // ⚠️ and asked again after: what its giving does may have taken the grant away or let the body go —
-            // Unreal's
-            // ability-list lock keeps a ClearAbility made inside a start from landing (:1723-1724, :495-524), and its
-            // OnGiveAbility never runs inside one
+            // and asked again after: what its giving does may have taken the grant away or let the body go — Unreal's
+            // ability-list lock keeps a ClearAbility made inside a start from landing, and its OnGiveAbility never
+            // runs inside one
             if (ability(handle) != spec || spec.isPendingRemove() || !isKept()) {
                 return false;
             }
@@ -3439,9 +3392,9 @@ public class AbilitySystemComponent extends ESComponent
             warnNothingToRun(spec);
             return false;
         }
-        // Unreal's order: whether to respond to the event, then whether it may start (:1799-1829)
+        // Unreal's order: whether to respond to the event, then whether it may start
         if (event != null && source != null && !source.shouldRespondToEvent(event)) {
-            // told with nothing to say why (:1807): the tags were just cleared
+            // told with nothing to say why, as Unreal's: the tags were just cleared
             notifyAbilityFailed(spec, source, failureTags);
             return false;
         }
@@ -3459,7 +3412,7 @@ public class AbilitySystemComponent extends ESComponent
             if (refusedOutsideWindows && spec.def().settings().buffers() && !retryingBuffered) {
                 waitForWindow(spec, event, asked, policy, local);
             }
-            // "At least let the user know that the native CanActivateAbility rejected it" (:1819-1823)
+            // Unreal's "At least let the user know that the native CanActivateAbility rejected it"
             if (failureTags.isEmpty()) {
                 addFailTag(failureTags, AbilitySystemSettings.activateFailCanActivateAbilityTag);
             }
@@ -3467,23 +3420,20 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         if (perActor && source.isStarting()) {
-            // ⚠️ Not started again on top of the run it is being set up for (a tag it puts on triggering it). The grant
-            // is
-            // not counted active yet (`ActiveCount++` comes last, GameplayAbility.cpp:1012), so Unreal's check below
-            // lets
-            // it through and runs the instance a second time over itself; refused here, retrigger or not
+            // not started again on top of the run it is being set up for (a tag it puts on triggering it). The grant
+            // is not counted active yet (Unreal's `ActiveCount++` comes last), so Unreal's check below lets it through
+            // and runs the instance a second time over itself; refused here, retrigger or not
             return false;
         }
         if (perActor && spec.isActive()) {
             // "If we're InstancedPerActor and we're already active, don't let us activate again as this breaks the
-            // graph" (:1831-1852) — unless it retriggers: the run is ended, told to the other side, not cancelled.
-            // ⚠️ Not one already ending: asked from inside its own On End, the instance is still unwinding that run.
+            // graph" — unless it retriggers: the run is ended, told to the other side, not cancelled.
+            // Not one already ending: asked from inside its own On End, the instance is still unwinding that run.
             if (!net.retriggerInstancedAbility() || source.hasEnded()) {
                 return false;
             }
             source.end(false, true);
-            // ⚠️ and not a grant the end took away — Remove After Activation goes as its last run ends — nor on a body
-            // its
+            // and not a grant the end took away — Remove After Activation goes as its last run ends — nor on a body its
             // On End let go of (an object above switched off, its branch taken out): asked now, it would send for a run
             // the body's own switch-off then gives up on without a word
             if (spec.isActive() || ability(handle) != spec || spec.isPendingRemove() || !isKept()) {
@@ -3528,8 +3478,8 @@ public class AbilitySystemComponent extends ESComponent
                 }
                 callActivateAbility(spec, activation, event);
             }
-            markAbilitySpecDirty(spec); // :1983
-            abilityLastActivatedTime = gameTick() / 20f; // :1984-1988
+            markAbilitySpecDirty(spec);
+            abilityLastActivatedTime = gameTick() / 20f;
             startedAfterAll(handle);
             return true;
         }
@@ -3555,16 +3505,15 @@ public class AbilitySystemComponent extends ESComponent
                     predicted.current(), () -> onClientActivateAbilityCaughtUp(handle, predicted.current()));
             callActivateAbility(spec, activation, event);
         }
-        abilityLastActivatedTime = gameTick() / 20f; // :1984-1988, after either branch
+        abilityLastActivatedTime = gameTick() / 20f; // after either branch, as Unreal's
         startedAfterAll(handle);
         return true;
     }
 
     /**
      * What {@link #internalTryActivateAbility} refused for last, and why — Unreal's public
-     * {@code InternalTryActivateAbilityFailureTags} ({@code AbilitySystemComponent.h:1191-1192}): emptied as each one
-     * starts, and given the failure tags of {@link AbilitySystemSettings} that are set and the tags that refused it. A
-     * view, not a copy.
+     * {@code InternalTryActivateAbilityFailureTags}: emptied as each one starts, and given the failure tags of
+     * {@link AbilitySystemSettings} that are set and the tags that refused it. A view, not a copy.
      */
     public GameplayTagContainer internalTryActivateAbilityFailureTags() {
         return failureTags.immutable();
@@ -3661,7 +3610,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>Whether a start of {@code spec} is refused by the interruptible windows of what it would cancel</b> — see
+     * Whether a start of {@code spec} is refused by the interruptible windows of what it would cancel — see
      * {@link InterruptWindows} for the rule. Asked of the run whose montage is the current one (Unreal's animating
      * ability), the only run whose play says when it may be cut: one that would not be cancelled — not matched by the
      * start's {@code Cancel Abilities With Tag}, or made uncancellable — does not refuse anything.
@@ -3680,7 +3629,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         MontageInstance play = activeCurrentMontage();
         if (play == null) {
-            // ⚠️ its own play blending out at its end, the run still the one animating — it keeps the body through the
+            // its own play blending out at its end, the run still the one animating — it keeps the body through the
             // blend (Play Montage And Wait's Allow Interrupt After Blend Out; a play of its own): its windows still say
             // what may cut it, as a parry committed to the end of its swing says nothing may
             MontageInstance own = running.currentMontagePlay();
@@ -3772,7 +3721,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>What waits for a window has its turn now</b> — asked by what is about to go on at a point a window opens at: a
+     * What waits for a window has its turn now — asked by what is about to go on at a point a window opens at: a
      * combo's next move at its cancel point, which is where the move's recovery lets a waiting dodge in. The press waiting
      * for the window goes first, as it does ahead of what waits on a tag at that point ({@link #changeTags}): it is how a
      * player takes back the press they regret. Not while a run is being set up or let go of, nor from inside a retry.
@@ -3903,7 +3852,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         // "Consume any pending target info, to clear out cancels from old executions"
         consumeAllReplicatedData(handle, key);
-        // ⚠️ held, whatever the client sent, as Unreal ignores the flag (AbilitySystemComponent_Abilities.cpp:2106)
+        // held, whatever the client sent, as Unreal ignores the flag
         spec.setInputPressed(true);
         if (!answerClientRequest(handle, key, event, waits ? Asked.CLIENT_WAITS : Asked.CLIENT_STARTED)) {
             return;
@@ -3918,10 +3867,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Asks it now — Unreal's {@code InternalServerTryActivateAbility} ({@code AbilitySystemComponent_Abilities.cpp
-     * :2054-2125}) from its window on: started, or refused and the client told, its key acknowledged either way as the
-     * window closes — or, ours (doc 57), held for a window (true): its client told nothing and its key not acknowledged
-     * until it is answered.
+     * Asks it now — Unreal's {@code InternalServerTryActivateAbility} from its window on: started, or refused and the
+     * client told, its key acknowledged either way as the window closes — or, ours (doc 57), held for a window (true):
+     * its client told nothing and its key not acknowledged until it is answered.
      */
     private boolean answerClientRequest(int handle, PredictionKey key, @Nullable GameplayEventData event, Asked asked) {
         boolean wasHeld = heldForClient;
@@ -3943,15 +3891,15 @@ public class AbilitySystemComponent extends ESComponent
         if (started) {
             acknowledgeClientKey(key);
         } else {
-            // the client's answer carries no reason (:2109-2123)
+            // the client's answer carries no reason, as Unreal's
             refuse(handle, key);
         }
         return false;
     }
 
     /**
-     * A client's request answered no — as Unreal's server does ({@code :2109-2123}): told so, its input let go unless
-     * another request of that grant is held, and its key acknowledged.
+     * A client's request answered no — as Unreal's server does: told so, its input let go unless another request of
+     * that grant is held, and its key acknowledged.
      */
     private void refuse(int handle, PredictionKey key) {
         rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
@@ -4080,9 +4028,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Asked of a copy that does not run it — Unreal tells who hears refusals only when its networking failure tag is set
-     * ({@code AbilitySystemComponent_Abilities.cpp:1772-1776, 1787-1791}), and so does this; then with that tag alone,
-     * and of the class's instance, as Unreal hands its class default object.
+     * Asked of a copy that does not run it — Unreal tells who hears refusals only when its networking failure tag is
+     * set, and so does this; then with that tag alone, and of the class's instance, as Unreal hands its class default
+     * object.
      */
     private void failedOnTheNetwork(AbilitySpec spec) {
         GameplayTag tag = AbilitySystemSettings.activateFailNetworkingTag;
@@ -4122,18 +4070,16 @@ public class AbilitySystemComponent extends ESComponent
         int handle = spec.handle();
         activation.beginRun(event);
         AbilitySettings settings = spec.def().settings();
-        // ⚠️ The count last, as Unreal's (GameplayAbility.cpp:963-1013): owned tags, block and cancel sets, then
-        // `ActiveCount++` (:1012) — "otherwise the ability runs the risk of cancelling itself inadvertently before it
-        // completely activates" (:1001). Until counted, a cancel does not reach it, an End is refused
-        // (AbilityActivation.end) and a revoke waits (revokeAbility). Blocks before cancels, as Unreal's
-        // ApplyAbilityBlockAndCancelTags (AbilitySystemComponent_Abilities.cpp:1431-1446).
+        // The count last, as Unreal's: owned tags, block and cancel sets, then `ActiveCount++` — "otherwise the
+        // ability runs the risk of cancelling itself inadvertently before it completely activates". Until counted, a
+        // cancel does not reach it, an End is refused (AbilityActivation.end) and a revoke waits (revokeAbility).
+        // Blocks before cancels, as Unreal's ApplyAbilityBlockAndCancelTags.
         int run = activation.serial();
         spec.beginActivation();
-        // ⚠️ The finally is load-bearing: what is applied here must not stay applied when the body throws, or the tag
+        // The finally is load-bearing: what is applied here must not stay applied when the body throws, or the tag
         // stays for good and the grant can never be pressed again. The body's own exception still propagates to whoever
         // asked for the start (Thrown.first for by-tag and by-input); a start nobody asked for by a call is said where
-        // it
-        // was made (triggeredThrew, remoteStartThrew, handlePendingActivations).
+        // it was made (triggeredThrew, remoteStartThrew, handlePendingActivations).
         boolean begun = false;
         // set up until its own start is over (doc 57: what waits for a window is not tried meanwhile — changeTags): a
         // run's own first steps — a parry taking its place in the queue, then playing — are its setting up too; tried
@@ -4141,17 +4087,17 @@ public class AbilitySystemComponent extends ESComponent
         boolean settingUp = true;
         runsChanging++;
         try {
-            // it may be cancelled — told before anything goes on (GameplayAbility.cpp:988)
+            // it may be cancelled — told before anything goes on, as Unreal's
             handleChangeAbilityCanBeCanceled(activation, true);
             for (GameplayTag tag : settings.activationOwnedTags()) {
-                // ⚠️ counted before it goes on: a throw from what the tag set off comes once the tag is on
+                // counted before it goes on: a throw from what the tag set off comes once the tag is on
                 activation.heldOwnedTag();
                 addLooseTag(tag, 1, activationOwnedTagState());
             }
-            // who hears of starts, once its tags are on and before what it blocks and cancels (:997)
+            // who hears of starts, once its tags are on and before what it blocks and cancels
             activation.markToldActivated();
             notifyAbilityActivated(activation);
-            // what it blocks — unless something told of its start already said it should not (:999)
+            // what it blocks — unless something told of its start already said it should not
             if (activation.isBlockingOtherAbilities()) {
                 countBlocks(activation, true);
             }
@@ -4159,7 +4105,7 @@ public class AbilitySystemComponent extends ESComponent
                 // the run starting is not among the runs yet, so its own cancel set cannot reach it
                 cancelAbilitiesWithTags(settings.cancelAbilitiesWithTag(), null);
             }
-            // ⚠️ not on a body that went or was switched off while it was being set up: nothing would end the run
+            // not on a body that went or was switched off while it was being set up: nothing would end the run
             if (ability(handle) == spec && isActive()) {
                 spec.addActive();
                 activations.computeIfAbsent(handle, h -> new ArrayList<>(1)).add(activation);
@@ -4176,13 +4122,13 @@ public class AbilitySystemComponent extends ESComponent
                 runsChanging--;
             }
             spec.endActivation();
-            // ⚠️ only this run's: a Per Actor instance that ended itself may already be running again
+            // only this run's: a Per Actor instance that ended itself may already be running again
             if (!begun && activation.serial() == run) {
                 activation.abandon();
             }
             if (!spec.isActivating() && spec.isRemovedOnceActivated()) {
                 // a revoke made while it was being activated — Unreal's AbilityPendingRemoves as its ability list lock
-                // is let go (AbilitySystemComponent_Abilities.cpp:516-524)
+                // is let go
                 spec.setRemovedOnceActivated(false);
                 removeGrant(spec);
             }
@@ -4190,10 +4136,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether the gates let it start — Unreal's {@code CanActivateAbility} ({@code GameplayAbility.cpp:457-576}), asked
-     * by name: no event, so nothing of an instigator's or a target's.
+     * Whether the gates let it start — Unreal's {@code CanActivateAbility}, asked by name: no event, so nothing of an
+     * instigator's or a target's.
      *
-     * <p>⚠️ Checking is not committing: the cost is looked at here and spent by {@code Commit Ability} inside the
+     * <p>Checking is not committing: the cost is looked at here and spent by {@code Commit Ability} inside the
      * graph, Unreal's split. An ability that never commits never pays.
      *
      * @see #canActivateAbility(int, GameplayTagContainer, GameplayTagContainer, GameplayTagContainer)
@@ -4203,9 +4149,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The same, for an activation an event started: its instigator's and its target's tags are then asked
-     * about too — Unreal's {@code CanActivateAbility} with {@code SourceTags} and {@code TargetTags}, which
-     * {@code InternalTryActivateAbility} passes only with an event ({@code AbilitySystemComponent_Abilities.cpp:1813}).
+     * The same, for an activation an event started: its instigator's and its target's tags are then asked about too —
+     * Unreal's {@code CanActivateAbility} with {@code SourceTags} and {@code TargetTags}, which
+     * {@code InternalTryActivateAbility} passes only with an event.
      *
      * @param event the event starting it, or null for an activation by name, which skips those two sets
      */
@@ -4215,8 +4161,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether the gates let it start, and what stopped it — Unreal's {@code CanActivateAbility}
-     * ({@code GameplayAbility.cpp:457-576}), in its order, stopping at the first that says no:
+     * Whether the gates let it start, and what stopped it — Unreal's {@code CanActivateAbility}, in its order, stopping
+     * at the first that says no:
      * <ol>
      *   <li>ours: not granted, or its ability system switched off or let go of ({@link #isKept});</li>
      *   <li>this copy may not run it ({@code ShouldActivateAbility});</li>
@@ -4230,7 +4176,7 @@ public class AbilitySystemComponent extends ESComponent
      *       {@link AbilitySystemSettings#activateFailCanActivateAbilityTag} when it says no.</li>
      * </ol>
      *
-     * <p>⚠️ Asked of the instance the grant keeps (Unreal's {@code AbilitySource}); what one asks of a Java ability
+     * <p>Asked of the instance the grant keeps (Unreal's {@code AbilitySource}); what one asks of a Java ability
      * throws to the caller.
      *
      * @param sourceTags           what an event's instigator held, or null for an activation no event started
@@ -4250,12 +4196,12 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * The same gate, as the reason — {@code null} when it would pass.
      *
-     * <p>⚠️ Not a second implementation: it is {@link #canActivateAbility}'s own pass, asked what it found first, so the
+     * <p>Not a second implementation: it is {@link #canActivateAbility}'s own pass, asked what it found first, so the
      * two cannot disagree.
      *
      * <p>The reason is for a person — the debugger's ability panel. It asks what the gate asks, the ability's own
-     * answer too, as Unreal's {@code showdebug abilitysystem} asks its {@code CanActivateAbility}
-     * ({@code AbilitySystemComponent.cpp:3019}); something it asks that throws is a reason too, said once.
+     * answer too, as Unreal's {@code showdebug abilitysystem} asks its {@code CanActivateAbility}; something it asks
+     * that throws is a reason too, said once.
      */
     @Nullable
     public String whyNotActivate(int handle) {
@@ -4300,26 +4246,26 @@ public class AbilitySystemComponent extends ESComponent
             @Nullable GameplayTagContainer sourceTags,
             @Nullable GameplayTagContainer targetTags,
             @Nullable GameplayTagContainer relevant) {
-        // ⚠️ Not on a body switched off or gone, or being let go of (isKept): what it was running ends as it is
+        // not on a body switched off or gone, or being let go of (isKept): what it was running ends as it is
         // (onDisable), and a run begun on it would hold its tags and blocks with nothing left to end it. Ours, not
         // Unreal's, whose component switch does not touch abilities: switching off here is where a body is let go of
         if (!isKept()) {
             return "its ability system is switched off";
         }
         AbilitySettings settings = spec.def().settings();
-        // Unreal's ShouldActivateAbility, asked first (GameplayAbility.cpp:444–448, 461–465): a
-        // watcher's copy never runs anything, and a client does not run what only the server may
+        // Unreal's ShouldActivateAbility, asked first: a watcher's copy never runs anything, and a client does not run
+        // what only the server may
         if (isSimulatedProxy()) {
             return "not this copy's to run";
         }
         if (!isAuthority() && settings.net().securityPolicy().refusesClientExecution()) {
             return "only the server runs it";
         }
-        // "Input is inhibited (UI is pulled up, ...)" — no tag of its own (GameplayAbility.cpp:486-504)
+        // Unreal's "Input is inhibited (UI is pulled up, ...)" — no tag of its own
         if (userAbilityActivationInhibited) {
             return "the user's ability activation is inhibited";
         }
-        // neither asked while the cheats say so (GameplayAbility.cpp:508, 518)
+        // neither asked while the cheats say so, as in Unreal
         if (!AbilitySystemCheats.ignoreCooldowns) {
             boolean offCooldown = source != null
                     ? source.checkCooldown(relevant)
@@ -4343,19 +4289,18 @@ public class AbilitySystemComponent extends ESComponent
             String why = tagRequirementsRefusal(settings, sourceTags, targetTags, null);
             return why != null ? why : "its own tag requirements are not met";
         }
-        // Unreal's IsAbilityInputBlocked, after the tags (GameplayAbility.cpp:538-547)
+        // Unreal's IsAbilityInputBlocked, after the tags
         if (isAbilityInputBlocked(spec.inputId())) {
             return "its input is blocked";
         }
         // ours (doc 57): what it would cancel says when it may be — its montage's interruptible windows; a block by
         // another name, so it comes with the blocks, before the ability's own answer. Not asked of a start the server
-        // let
-        // in, which this client follows (clientActivateSucceeded)
+        // let in, which this client follows (clientActivateSucceeded)
         if (gateAsked != Asked.LET_IN && outsideInterruptWindows(spec, interruptWindowSlack())) {
             addFailTag(relevant, AbilitySystemSettings.activateFailInterruptWindowTag);
             return OUTSIDE_INTERRUPT_WINDOWS;
         }
-        // and last, only once everything built in passed, the ability's own answer (:549-573)
+        // and last, only once everything built in passed, the ability's own answer
         if (source != null) {
             GameplayTagContainer said = new GameplayTagContainer();
             if (!source.ownCanActivateAbility(said)) {
@@ -4370,11 +4315,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The instance that answers for a grant — Unreal's {@code AbilitySource}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1796-1798}): a Per Actor grant's own, a Per Execution one's kept for
-     * it (the class default object) — or null when there is none to ask, and what is built in answers. Made here only
-     * for a graph with a question ({@link #questionSource}); a Java ability's is made, and told it was given, as it is
-     * given or before a start ({@link #madeAsGiven}).
+     * The instance that answers for a grant — Unreal's {@code AbilitySource}: a Per Actor grant's own, a Per Execution
+     * one's kept for it (the class default object) — or null when there is none to ask, and what is built in answers.
+     * Made here only for a graph with a question ({@link #questionSource}); a Java ability's is made, and told it was
+     * given, as it is given or before a start ({@link #madeAsGiven}).
      */
     @Nullable
     private AbilityActivation keptSource(AbilitySpec spec) {
@@ -4432,10 +4376,9 @@ public class AbilitySystemComponent extends ESComponent
     // ---- cost and cooldown, built in: what a Java ability's own goes back to (doc 33 §35.28 I) ----
 
     /**
-     * Whether the body could pay {@code cost} at {@code level} — Unreal's {@code CanApplyAttributeModifiers}
-     * ({@code GameplayEffect.cpp:5497-5528}); nothing to pay is paid. ⚠️ As weak as Unreal's, on purpose: only additive
-     * modifiers are checked, and only against zero — a cost that multiplies, or a custom magnitude, is applied on commit
-     * and clamped.
+     * Whether the body could pay {@code cost} at {@code level} — Unreal's {@code CanApplyAttributeModifiers}; nothing
+     * to pay is paid. As weak as Unreal's, on purpose: only additive modifiers are checked, and only against zero — a
+     * cost that multiplies, or a custom magnitude, is applied on commit and clamped.
      */
     private boolean canPay(@Nullable EffectDef cost, int level, EffectContext context) {
         if (cost == null) {
@@ -4469,9 +4412,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The grant's cost effect — Unreal's {@code GetCostGameplayEffect} ({@code GameplayAbility.cpp:1052-1062}), built in:
-     * what its Cost names, or null for none. What a Java ability's {@link GameplayAbility#getCostGameplayEffect} goes
-     * back to.
+     * The grant's cost effect — Unreal's {@code GetCostGameplayEffect}, built in: what its Cost names, or null for
+     * none. What a Java ability's {@link GameplayAbility#getCostGameplayEffect} goes back to.
      */
     @Nullable
     public EffectDef costGameplayEffectOf(AbilitySpec spec) {
@@ -4479,7 +4421,7 @@ public class AbilitySystemComponent extends ESComponent
         return settings.hasCost() ? resolveCost(settings.costEffect()) : null;
     }
 
-    /** The grant's cooldown effect — Unreal's {@code GetCooldownGameplayEffect} ({@code :1040-1050}), built in. */
+    /** The grant's cooldown effect — Unreal's {@code GetCooldownGameplayEffect}, built in. */
     @Nullable
     public EffectDef cooldownGameplayEffectOf(AbilitySpec spec) {
         AbilitySettings settings = spec.def().settings();
@@ -4487,8 +4429,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * What a cooldown effect grants — Unreal's {@code GetCooldownTags} ({@code GameplayAbility.cpp:1216-1220}), built in:
-     * the tags its Grant Tags To Target components grant, which is what makes an effect a cooldown; null for no effect.
+     * What a cooldown effect grants — Unreal's {@code GetCooldownTags}, built in: the tags its Grant Tags To Target
+     * components grant, which is what makes an effect a cooldown; null for no effect.
      */
     @Nullable
     public static GameplayTagContainer cooldownTagsOf(@Nullable EffectDef cooldown) {
@@ -4503,9 +4445,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether it is off cooldown — Unreal's {@code CheckCooldown} ({@code GameplayAbility.cpp:1064-1104}), built in:
-     * cooling down while the body holds any of {@code cooldownTags}. A cooldown effect that grants no tag is never
-     * "on" — said once, as Unreal's {@code WarnCooldownEffectWithoutTags} does ({@code :1096-1101}).
+     * Whether it is off cooldown — Unreal's {@code CheckCooldown}, built in: cooling down while the body holds any of
+     * {@code cooldownTags}. A cooldown effect that grants no tag is never "on" — said once, as Unreal's
+     * {@code WarnCooldownEffectWithoutTags} does.
      *
      * @param cooldownEffect the effect they came from, for that warning
      */
@@ -4538,14 +4480,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether the body could pay — Unreal's {@code CheckCost} ({@code GameplayAbility.cpp:1115-1136}), built in:
-     * {@code cost} and the grant's Additional Costs, at its level; a body that cannot gives
-     * {@link AbilitySystemSettings#activateFailCostTag} alone, as Unreal's names no attribute.
+     * Whether the body could pay — Unreal's {@code CheckCost}, built in: {@code cost} and the grant's Additional Costs,
+     * at its level; a body that cannot gives {@link AbilitySystemSettings#activateFailCostTag} alone, as Unreal's names
+     * no attribute.
      */
     public boolean checkCostEffects(
             AbilitySpec spec, @Nullable EffectDef cost, @Nullable GameplayTagContainer optionalRelevantTags) {
-        // from the ability's own context, as Unreal's CheckCost asks (:1123) — a bare spec all the same: no tags of the
-        // ability, no set-by-caller numbers, no Edit Spec Values (GameplayEffect.cpp:5497-5527)
+        // from the ability's own context, as Unreal's CheckCost asks — a bare spec all the same: no tags of the
+        // ability, no set-by-caller numbers, no Edit Spec Values
         EffectContext context = abilityEffectContext(spec);
         boolean affordable = canPay(cost, spec.level(), context);
         for (String ref : spec.def().settings().additionalCosts()) {
@@ -4560,9 +4502,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code ApplyCooldown} ({@code GameplayAbility.cpp:1106-1113}), built in: {@code cooldown}, at the grant's
-     * level, put on by the run as its own effect ({@link AbilityActivation#applyGameplayEffectToOwner}) — its context
-     * names the ability, and the ability's Edit Spec Values goes through it.
+     * Unreal's {@code ApplyCooldown}, built in: {@code cooldown}, at the grant's level, put on by the run as its own
+     * effect ({@link AbilityActivation#applyGameplayEffectToOwner}) — its context names the ability, and the ability's
+     * Edit Spec Values goes through it.
      */
     public void applyCooldownEffect(AbilityActivation run, @Nullable EffectDef cooldown) {
         if (cooldown != null) {
@@ -4571,8 +4513,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code ApplyCost} ({@code GameplayAbility.cpp:1138-1145}), built in: {@code cost}, then the grant's
-     * Additional Costs, each put on by the run as its cooldown is.
+     * Unreal's {@code ApplyCost}, built in: {@code cost}, then the grant's Additional Costs, each put on by the run as
+     * its cooldown is.
      */
     public void applyCostEffects(AbilityActivation run, @Nullable EffectDef cost) {
         if (cost != null) {
@@ -4587,12 +4529,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Starts the cooldown and spends the cost — Unreal's {@code CommitAbility} ({@code GameplayAbility.cpp:592-609}) of a
-     * run: {@code CommitCheck} ({@code :648-682} — grant still here, off cooldown, can pay; not the tags nor Can
-     * Activate again), then {@code CommitExecute} (cooldown, then cost, {@code :684-689}), the run's own
-     * {@code On Commit Execute}, and whoever hears commits ({@link #onAbilityCommitted}). With the cheats
-     * ({@link AbilitySystemCheats}) the check skips what they ignore, and both are applied all the same
-     * ({@code :671, 676}).
+     * Starts the cooldown and spends the cost — Unreal's {@code CommitAbility} of a run: {@code CommitCheck} (grant
+     * still here, off cooldown, can pay; not the tags nor Can Activate again), then {@code CommitExecute} (cooldown,
+     * then cost), the run's own {@code On Commit Execute}, and whoever hears commits ({@link #onAbilityCommitted}).
+     * With the cheats ({@link AbilitySystemCheats}) the check skips what they ignore, and both are applied all the
+     * same.
      *
      * @return false when the check failed, in which case nothing was applied — the ability is expected to end itself,
      *         as Unreal's is
@@ -4622,12 +4563,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Spends the cost, alone — Unreal's {@code K2_CommitAbilityCost} ({@code GameplayAbility.cpp:631–646, 1427–1438}):
-     * the last check that the body can pay, then the cost — "the mana goes when the blow lands".
+     * Spends the cost, alone — Unreal's {@code K2_CommitAbilityCost}: the last check that the body can pay, then the
+     * cost — "the mana goes when the blow lands".
      *
-     * <p>⚠️ {@code broadcastCommitEvent} tells the committed listeners before the check, so they hear it even when the
-     * body could not pay — Unreal's order. With the cheats ignoring costs it goes through paying nothing
-     * ({@code :633-636}).
+     * <p>{@code broadcastCommitEvent} tells the committed listeners before the check, so they hear it even when the
+     * body could not pay — Unreal's order. With the cheats ignoring costs it goes through paying nothing.
      *
      * @return false when it could not pay, and then nothing was spent
      */
@@ -4653,10 +4593,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Starts the cooldown, alone — Unreal's {@code K2_CommitAbilityCooldown}
-     * ({@code GameplayAbility.cpp:611–629, 1414–1425}); {@code force} starts it even when one is
+     * Starts the cooldown, alone — Unreal's {@code K2_CommitAbilityCooldown}; {@code force} starts it even when one is
      * already running. Listeners are told first, as for the cost. With the cheats ignoring cooldowns it goes through
-     * starting none ({@code :613-616}).
+     * starting none.
      *
      * @return false when it was already cooling down and not forced
      */
@@ -4682,8 +4621,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code K2_CheckAbilityCost}, of a grant: whether the body could pay right now — or the cheats ignore costs
-     * ({@code GameplayAbility.cpp:1446-1450}).
+     * Unreal's {@code K2_CheckAbilityCost}, of a grant: whether the body could pay right now — or the cheats ignore
+     * costs.
      */
     public boolean checkAbilityCost(int handle) {
         AbilitySpec spec = ability(handle);
@@ -4699,7 +4638,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Unreal's {@code K2_CheckAbilityCooldown}, of a grant: true when it is not cooling down — or the cheats ignore
-     * cooldowns ({@code :1440-1444}).
+     * cooldowns.
      */
     public boolean checkAbilityCooldown(int handle) {
         AbilitySpec spec = ability(handle);
@@ -4754,9 +4693,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How long this ability's cooldown has left — Unreal's {@code GetCooldownTimeRemainingAndDuration}
-     * ({@code GameplayAbility.cpp:1181-1214}): of the effects matching any of its cooldown tags, the one with the most
-     * time left. On a client it reads its copies and its own predictions, so a cooldown bar moves as the ability commits.
+     * How long this ability's cooldown has left — Unreal's {@code GetCooldownTimeRemainingAndDuration}: of the effects
+     * matching any of its cooldown tags, the one with the most time left. On a client it reads its copies and its own
+     * predictions, so a cooldown bar moves as the ability commits.
      */
     public EffectTime cooldownTimeRemaining(int handle) {
         AbilitySpec spec = ability(handle);
@@ -4794,7 +4733,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * What Unreal calls an effect's owning tags: its asset tags and all it grants — the effect's and the ones its
-     * application was given ({@code GetAllAssetTags} + {@code GetAllGrantedTags}, {@code GameplayEffect.cpp:6124-6125}).
+     * application was given ({@code GetAllAssetTags} + {@code GetAllGrantedTags}).
      */
     private static GameplayTagContainer owningTags(ActiveEffect effect) {
         GameplayTagContainer owning = new GameplayTagContainer();
@@ -4805,10 +4744,8 @@ public class AbilitySystemComponent extends ESComponent
 
     // ---- who hears what abilities do on this body (doc 33 §35.28 G) ----
     //
-    // Unreal's native multicast delegates on the component (AbilitySystemComponent.h:541-557), none of which a
-    // Blueprint
-    // can bind — a graph hears two through Wait Ability Activate and Wait For New Ability Commit. Each told by
-    // tellEach.
+    // Unreal's native multicast delegates on the component, none of which a Blueprint can bind — a graph hears two
+    // through Wait Ability Activate and Wait For New Ability Commit. Each told by tellEach.
 
     private final List<Consumer<AbilityActivation>> activatedListeners = new ArrayList<>(0);
     private final List<Consumer<AbilityActivation>> committedListeners = new ArrayList<>(0);
@@ -4819,12 +4756,12 @@ public class AbilitySystemComponent extends ESComponent
     private final List<CanBeCanceledListener> canBeCanceledListeners = new ArrayList<>(0);
 
     /**
-     * A run ended — Unreal's {@code FAbilityEndedData} ({@code GameplayAbilityTypes.h:277-313}).
+     * A run ended — Unreal's {@code FAbilityEndedData}.
      *
      * @param abilityThatEnded     the run
      * @param abilitySpecHandle    its grant
      * @param replicateEndAbility  whether its end was told to the other side — always false from the ability system, as
-     *                             Unreal's {@code NotifyAbilityEnded} passes it ({@code :1254}); a run's own
+     *                             Unreal's {@code NotifyAbilityEnded} passes it; a run's own
      *                             {@link AbilityActivation#onGameplayAbilityEndedWithData} has the real answer
      * @param wasCancelled         whether it was cancelled rather than ended
      */
@@ -4860,8 +4797,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Hears every run that starts on this body — Unreal's {@code AbilityActivatedCallbacks}, told by
-     * {@code NotifyAbilityActivated} from {@code PreActivate} ({@code GameplayAbility.cpp:997}): once its owned tags are
-     * on, before what it blocks and cancels and before its body runs; on every copy that runs it, predictions included.
+     * {@code NotifyAbilityActivated} from {@code PreActivate}: once its owned tags are on, before what it blocks and
+     * cancels and before its body runs; on every copy that runs it, predictions included.
      */
     public Runnable onAbilityActivated(Consumer<AbilityActivation> listener) {
         return listen(activatedListeners, listener);
@@ -4877,24 +4814,22 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Hears every run that ends on this body — Unreal's {@code AbilityEndedCallbacks}, told by {@code NotifyAbilityEnded}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1253}): last of its end. Not a run whose grant was taken away from
-     * inside its end ({@code :1228-1233}), nor one never told it was activated.
+     * Hears every run that ends on this body — Unreal's {@code AbilityEndedCallbacks}, told by {@code NotifyAbilityEnded}:
+     * last of its end. Not a run whose grant was taken away from inside its end, nor one never told it was activated.
      */
     public Runnable onAbilityEnded(Consumer<AbilityActivation> listener) {
         return listen(endedListeners, listener);
     }
 
-    /** The same, with whether it was cancelled — Unreal's {@code OnAbilityEnded} ({@code :1254}), told right after. */
+    /** The same, with whether it was cancelled — Unreal's {@code OnAbilityEnded}, told right after. */
     public Runnable onAbilityEndedWithData(Consumer<AbilityEndedData> listener) {
         return listen(endedWithDataListeners, listener);
     }
 
     /**
      * Hears every refused activation Unreal tells of — its {@code AbilityFailedCallbacks}, by {@code NotifyAbilityFailed}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1673, 1775, 1790, 1807, 1826}) — see
-     * {@link #internalTryActivateAbility}. Told where it was refused: a client whose request the server refuses hears
-     * only that the run it predicted is over.
+     * — see {@link #internalTryActivateAbility}. Told where it was refused: a client whose request the server refuses
+     * hears only that the run it predicted is over.
      */
     public Runnable onAbilityFailed(Consumer<AbilityFailed> listener) {
         return listen(failedListeners, listener);
@@ -4902,7 +4837,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Hears a grant change on the authority — Unreal's {@code AbilitySpecDirtiedCallbacks}, told by
-     * {@code MarkAbilitySpecDirty} on the authority alone ({@code AbilitySystemComponent_Abilities.cpp:1008-1024}).
+     * {@code MarkAbilitySpecDirty} on the authority alone.
      */
     public Runnable onAbilitySpecDirtied(Consumer<AbilitySpec> listener) {
         return listen(specDirtiedListeners, listener);
@@ -4910,8 +4845,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Hears a run become cancellable or not — Unreal's {@code HandleChangeAbilityCanBeCanceled}, an empty virtual a
-     * project overrides ({@code AbilitySystemComponent.h:1078-1079}), as a listener ({@code GameplayAbility.cpp:988,
-     * :711, :879-883}).
+     * project overrides, as a listener.
      */
     public Runnable onAbilityCanBeCanceledChanged(CanBeCanceledListener listener) {
         return listen(canBeCanceledListeners, listener);
@@ -4933,8 +4867,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code NotifyAbilityFailed} ({@code AbilitySystemComponent_Abilities.cpp:2559-2562}): every listener told
-     * the grant, the instance that answered for it and why.
+     * Unreal's {@code NotifyAbilityFailed}: every listener told the grant, the instance that answered for it and why.
      */
     public void notifyAbilityFailed(
             AbilitySpec spec, @Nullable AbilityActivation ability, GameplayTagContainer failureReason) {
@@ -4944,8 +4877,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A grant changed — Unreal's {@code MarkAbilitySpecDirty} ({@code AbilitySystemComponent.h:1126-1129}): call after
-     * changing it in place, so its owner's client is sent it again and {@link #onAbilitySpecDirtied} hears.
+     * A grant changed — Unreal's {@code MarkAbilitySpecDirty}: call after changing it in place, so its owner's client is
+     * sent it again and {@link #onAbilitySpecDirtied} hears.
      */
     public void markAbilitySpecDirty(AbilitySpec spec) {
         if (isAuthority()) {
@@ -4955,9 +4888,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A run's Block Abilities With Tag counted on, or off — as it is set up ({@code GameplayAbility.cpp:999}), as its
-     * {@code Set Should Block Other Abilities} changes ({@code :727-739}), and as it ends ({@link #finish}). Only what
-     * the run counted is ever taken off.
+     * A run's Block Abilities With Tag counted on, or off — as it is set up, as its
+     * {@code Set Should Block Other Abilities} changes, and as it ends ({@link #finish}). Only what the run counted is
+     * ever taken off.
      */
     void countBlocks(AbilityActivation run, boolean block) {
         if (block ? run.putBlocksOn() : run.takeBlocks()) {
@@ -4975,9 +4908,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Cancels every running ability whose asset tags match — Unreal's {@code CancelAbilities(WithTags)}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1329-1348}): each run that may be cancelled
-     * ({@link AbilityActivation#canBeCanceled}); one that may not runs on.
+     * Cancels every running ability whose asset tags match — Unreal's {@code CancelAbilities(WithTags)}: each run that
+     * may be cancelled ({@link AbilityActivation#canBeCanceled}); one that may not runs on.
      *
      * @return how many runs were cancelled
      */
@@ -4986,17 +4918,15 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The same, sparing {@code except} — Unreal's {@code Ignore}, one instance
-     * ({@code AbilitySystemComponent_Abilities.cpp:1350-1365}). A run still being set up is never among those cancelled:
-     * it is not counted yet ({@link #callActivateAbility}).
+     * The same, sparing {@code except} — Unreal's {@code Ignore}, one instance. A run still being set up is never among
+     * those cancelled: it is not counted yet ({@link #callActivateAbility}).
      */
     public int cancelAbilitiesWithTags(GameplayTagContainer tags, @Nullable AbilityActivation except) {
         return tags == null || tags.isEmpty() ? 0 : cancelAbilities(tags, null, except);
     }
 
     /**
-     * Cancels every run of a grant that may be cancelled — Unreal's {@code CancelAbilityHandle}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1316-1327}).
+     * Cancels every run of a grant that may be cancelled — Unreal's {@code CancelAbilityHandle}.
      *
      * @return how many runs were cancelled
      */
@@ -5006,9 +4936,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Cancels every grant of {@code ability} — Unreal's {@code CancelAbility(UGameplayAbility*)}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1304-1314}): each run of each that may be cancelled, each grant marked
-     * as changed.
+     * Cancels every grant of {@code ability} — Unreal's {@code CancelAbility(UGameplayAbility*)}: each run of each that
+     * may be cancelled, each grant marked as changed.
      *
      * @return how many runs were cancelled
      */
@@ -5023,10 +4952,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Cancels every running grant whose asset tags match — Unreal's {@code CancelAbilities}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1329-1348}): with {@code withTags} null every one, else those with any
-     * of them; with {@code withoutTags} null none spared, else those with any of those spared. ⚠️ An empty container is
-     * not null: {@code withTags} empty cancels nothing, as Unreal's {@code HasAny} of nothing is false.
+     * Cancels every running grant whose asset tags match — Unreal's {@code CancelAbilities}: with {@code withTags} null
+     * every one, else those with any of them; with {@code withoutTags} null none spared, else those with any of those
+     * spared. An empty container is not null: {@code withTags} empty cancels nothing, as Unreal's {@code HasAny} of
+     * nothing is false.
      *
      * @param ignore a run spared — Unreal's {@code Ignore}
      * @return how many runs were cancelled
@@ -5049,7 +4978,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Cancels every running grant — Unreal's {@code CancelAllAbilities} ({@code AbilitySystemComponent_Abilities.cpp:1374-1384}).
+     * Cancels every running grant — Unreal's {@code CancelAllAbilities}.
      *
      * @param ignore a run spared
      * @return how many runs were cancelled
@@ -5059,9 +4988,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Stops abilities carrying these tags from starting, counted — Unreal's {@code BlockAbilitiesWithTags}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1454-1457}): taken off by as many {@link #unBlockAbilitiesWithTags}.
-     * Counted beside what running abilities block, which every gate asks with it ({@link #areAbilityTagsBlocked}).
+     * Stops abilities carrying these tags from starting, counted — Unreal's {@code BlockAbilitiesWithTags}: taken off by
+     * as many {@link #unBlockAbilitiesWithTags}. Counted beside what running abilities block, which every gate asks
+     * with it ({@link #areAbilityTagsBlocked}).
      */
     public void blockAbilitiesWithTags(GameplayTagContainer tags) {
         if (tags != null) {
@@ -5069,7 +4998,7 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /** Takes one of {@link #blockAbilitiesWithTags}'s counts back — Unreal's {@code UnBlockAbilitiesWithTags} ({@code :1459-1462}). */
+    /** Takes one of {@link #blockAbilitiesWithTags}'s counts back — Unreal's {@code UnBlockAbilitiesWithTags}. */
     public void unBlockAbilitiesWithTags(GameplayTagContainer tags) {
         if (tags != null) {
             abilityBlockedTags.updateCounts(tags, -1);
@@ -5077,9 +5006,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * When an ability last started here, in seconds of the world's time — Unreal's {@code GetAbilityLastActivatedTime}
-     * ({@code AbilitySystemComponent.h:1113}), set as {@code InternalTryActivateAbility} succeeds
-     * ({@code AbilitySystemComponent_Abilities.cpp:1984-1988}); 0 before any has.
+     * When an ability last started here, in seconds of the world's time — Unreal's {@code GetAbilityLastActivatedTime},
+     * set as {@code InternalTryActivateAbility} succeeds; 0 before any has.
      */
     public float getAbilityLastActivatedTime() {
         return abilityLastActivatedTime;
@@ -5089,8 +5017,7 @@ public class AbilitySystemComponent extends ESComponent
     private float abilityLastActivatedTime;
 
     /**
-     * The first grant of {@code ability} — Unreal's {@code FindAbilitySpecFromClass}
-     * ({@code AbilitySystemComponent_Abilities.cpp:986-1004}), or null.
+     * The first grant of {@code ability} — Unreal's {@code FindAbilitySpecFromClass}, or null.
      */
     @Nullable
     public AbilitySpec findAbilitySpecFromClass(@Nullable AbilityDef ability) {
@@ -5104,7 +5031,7 @@ public class AbilitySystemComponent extends ESComponent
         return null;
     }
 
-    /** The first grant answering to {@code inputId} — Unreal's {@code FindAbilitySpecFromInputID} ({@code :1026-1039}); null for none. */
+    /** The first grant answering to {@code inputId} — Unreal's {@code FindAbilitySpecFromInputID}; null for none. */
     @Nullable
     public AbilitySpec findAbilitySpecFromInputID(int inputId) {
         if (inputId != AbilitySpec.NO_INPUT) {
@@ -5117,7 +5044,7 @@ public class AbilitySystemComponent extends ESComponent
         return null;
     }
 
-    /** Every grant answering to {@code inputId} — Unreal's {@code FindAllAbilitySpecsFromInputID} ({@code :1041-1056}). */
+    /** Every grant answering to {@code inputId} — Unreal's {@code FindAllAbilitySpecsFromInputID}. */
     public List<AbilitySpec> findAllAbilitySpecsFromInputID(int inputId) {
         List<AbilitySpec> found = new ArrayList<>(1);
         if (inputId != AbilitySpec.NO_INPUT) {
@@ -5132,9 +5059,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Whether a grant an event sent as {@code tag} would start could start now — Unreal's
-     * {@code HasActivatableTriggeredAbility} ({@code AbilitySystemComponent_Abilities.cpp:2473-2494}): one whose ability's
-     * own triggers name the tag exactly, whatever their source, and whose Can Activate passes. ⚠️ As Unreal's, the grant's
-     * own triggers are not looked at.
+     * {@code HasActivatableTriggeredAbility}: one whose ability's own triggers name the tag exactly, whatever their
+     * source, and whose Can Activate passes. As Unreal's, the grant's own triggers are not looked at.
      */
     public boolean hasActivatableTriggeredAbility(@Nullable GameplayTag tag) {
         if (tag == null || !tag.isValid()) {
@@ -5152,9 +5078,9 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The active effect that granted the grant under {@code abilityHandle}, or 0 — Unreal's
-     * {@code FindActiveGameplayEffectHandle(FGameplayAbilitySpecHandle)} ({@code AbilitySystemComponent.cpp:1401-1423}):
-     * the one whose grants include it ({@link ActiveEffect#grantedAbilityHandles}), which a client's copy is told too.
-     * On a client the handle is its copy's.
+     * {@code FindActiveGameplayEffectHandle(FGameplayAbilitySpecHandle)}: the one whose grants include it
+     * ({@link ActiveEffect#grantedAbilityHandles}), which a client's copy is told too. On a client the handle is its
+     * copy's.
      */
     public int findActiveGameplayEffectHandle(int abilityHandle) {
         for (ActiveEffect effect : effects.list()) {
@@ -5167,7 +5093,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * How many stacks the effect that granted the grant under {@code abilityHandle} has, or 0 — Unreal's
-     * {@code GetCurrentStackCount(FGameplayAbilitySpecHandle)} ({@code AbilitySystemComponent.cpp:1378-1386}).
+     * {@code GetCurrentStackCount(FGameplayAbilitySpecHandle)}.
      */
     public int getCurrentStackCount(int abilityHandle) {
         ActiveEffect effect = effects.byHandle(findActiveGameplayEffectHandle(abilityHandle));
@@ -5175,9 +5101,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code CancelAbilitySpec} ({@code AbilitySystemComponent_Abilities.cpp:1350-1372}): every run of the grant
-     * but {@code except} asked to cancel ({@link AbilityActivation#cancel}, which one that may not be cancelled refuses),
-     * and the grant marked as changed whatever was cancelled.
+     * Unreal's {@code CancelAbilitySpec}: every run of the grant but {@code except} asked to cancel
+     * ({@link AbilityActivation#cancel}, which one that may not be cancelled refuses), and the grant marked as changed
+     * whatever was cancelled.
      *
      * @return how many runs were cancelled
      */
@@ -5203,7 +5129,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * ⚠️ With {@code cancelled}, every run ends as cancelled without being asked whether it may be — as
+     * With {@code cancelled}, every run ends as cancelled without being asked whether it may be — as
      * {@link AbilityActivation#end(boolean)}; {@link #cancelAbilityHandle} is the cancel that asks.
      *
      * @param cancelled whether something took it away rather than it finishing — what the graph's
@@ -5232,15 +5158,14 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Lets go of a run, gives back what it was holding, and marks the grant ready again when it was the last — Unreal's
-     * {@code NotifyAbilityEnded} ({@code AbilitySystemComponent_Abilities.cpp:1225-1297}) with the tag and block half
-     * of {@code EndAbility} before it ({@code GameplayAbility.cpp:868-889}), in that order: its owned tags, whether it
-     * may be cancelled, its blocks; then it no longer counts as running, and who hears of ends is told. Once per run
-     * ({@link AbilityActivation#takeFinish}). The owned tags come off here, where they were put on: a run whose start
-     * threw never reaches its own end.
+     * {@code NotifyAbilityEnded} with the tag and block half of {@code EndAbility} before it, in that order: its owned
+     * tags, whether it may be cancelled, its blocks; then it no longer counts as running, and who hears of ends is told.
+     * Once per run ({@link AbilityActivation#takeFinish}). The owned tags come off here, where they were put on: a run
+     * whose start threw never reaches its own end.
      *
-     * <p>⚠️ Off the run's own grant, not the one found by its handle now: a grant revoked from inside the run's end has
+     * <p>Off the run's own grant, not the one found by its handle now: a grant revoked from inside the run's end has
      * gone, and a new one may carry the same handle on a client. Such a run's end is told to nobody, as Unreal's
-     * {@code NotifyAbilityEnded} finds no spec and returns ({@code :1228-1233}).
+     * {@code NotifyAbilityEnded} finds no spec and returns.
      */
     private void finish(AbilityActivation run) {
         if (!run.takeFinish()) {
@@ -5260,7 +5185,7 @@ public class AbilitySystemComponent extends ESComponent
         runsChanging++;
         try {
             // only those it put on (callActivateAbility), and as one change, Unreal's RemoveLooseGameplayTags in
-            // EndAbility (GameplayAbility.cpp:870): told once all are off
+            // EndAbility: told once all are off
             changeTags(() -> {
                 int held = run.ownedTagsHeld();
                 for (GameplayTag tag : spec.def().settings().activationOwnedTags()) {
@@ -5270,15 +5195,14 @@ public class AbilitySystemComponent extends ESComponent
                     removeLooseTag(tag, 1, activationOwnedTagState());
                 }
             });
-            // "If we're still cancelable, cancel it now" (GameplayAbility.cpp:879-883)
+            // Unreal's "If we're still cancelable, cancel it now"
             if (run.canBeCanceled()) {
                 handleChangeAbilityCanBeCanceled(run, false);
             }
-            // "If we're still blocking other abilities, cancel now" (:885-889): what this run counted, uncounted
+            // "If we're still blocking other abilities, cancel now": what this run counted, uncounted
             countBlocks(run, false);
-            // "If AnimatingAbility ended, clear the pointer" (AbilitySystemComponent_Abilities.cpp:1240-1244) — after
-            // its tasks have gone (GameplayAbility.cpp:857 before :894), and whether or not its grant is still here
-            // (:1228-1233)
+            // "If AnimatingAbility ended, clear the pointer" — after its tasks have gone, as in Unreal, and whether or
+            // not its grant is still here (Unreal's returns before this when the spec is gone)
             clearAnimatingAbility(run);
             if (counted) {
                 spec.removeActive();
@@ -5288,14 +5212,14 @@ public class AbilitySystemComponent extends ESComponent
         }
         boolean granted = ability(spec.handle()) == spec;
         if (granted && run.toldActivated()) {
-            // Unreal's AbilityEndedCallbacks then OnAbilityEnded (AbilitySystemComponent_Abilities.cpp:1253-1254) — for
-            // every run they were told began, so each start they heard of has its end
+            // Unreal's AbilityEndedCallbacks then OnAbilityEnded — for every run they were told began, so each start
+            // they heard of has its end
             tellEach("the end of '" + spec.def().id() + "'", endedListeners, listener -> listener.accept(run));
             AbilityEndedData data = new AbilityEndedData(run, spec.handle(), false, run.wasCancelled());
             tellEach("the end of '" + spec.def().id() + "'", endedWithDataListeners, listener -> listener.accept(data));
         }
-        // a grant that was to go once nothing of it runs goes now; any other is marked changed
-        // (AbilitySystemComponent_Abilities.cpp:1285-1296) — asked again, as a listener may have taken it away
+        // a grant that was to go once nothing of it runs goes now; any other is marked changed, as Unreal's — asked
+        // again, as a listener may have taken it away
         if (!granted || ability(spec.handle()) != spec) {
             return;
         }
@@ -5309,7 +5233,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * The run of a grant started last that is still going, or null when none is — for a Per Actor grant the one run
      * there can be; for a Per Execution grant, which may run several at once, the newest ({@link #activations} has
-     * them all). Unreal's {@code Instances.Last()} where it needs one ({@code AbilitySystemComponent_Abilities.cpp:2831}).
+     * them all). Unreal's {@code Instances.Last()} where it needs one.
      */
     @Nullable
     public AbilityActivation activation(int handle) {
@@ -5333,11 +5257,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * What stands for a grant's ability where Unreal hands over its class default object — {@code GetGameplayAbilityFromSpecHandle}
-     * without a primary instance ({@code AbilitySystemBlueprintLibrary.cpp:1513-1520}): the instance the grant keeps for
-     * questions, made now when it has none and kept from then on, so it is the same one each time it is asked for — a
-     * Java Per Execution grant's told it was given as it is made, as a start would make it ({@link #madeAsGiven}). It never
-     * runs. Null for a grant this body has not got, or whose ability cannot be made.
+     * What stands for a grant's ability where Unreal hands over its class default object —
+     * {@code GetGameplayAbilityFromSpecHandle} without a primary instance: the instance the grant keeps for questions,
+     * made now when it has none and kept from then on, so it is the same one each time it is asked for — a Java Per
+     * Execution grant's told it was given as it is made, as a start would make it ({@link #madeAsGiven}). It never runs.
+     * Null for a grant this body has not got, or whose ability cannot be made.
      */
     @Nullable
     public AbilityActivation defaultInstance(int handle) {
@@ -5370,9 +5294,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The runs' ticking tasks, ticked — Unreal's ability system ticking as the tasks component it is
-     * ({@code AbilitySystemComponent_Abilities.cpp:139-159} → {@code GameplayTasksComponent.cpp:258-307}), on both sides.
-     * The runs holding one are gathered first: a tick may end a run or start another.
+     * The runs' ticking tasks, ticked — Unreal's ability system ticking as the tasks component it is, on both sides. The
+     * runs holding one are gathered first: a tick may end a run or start another.
      */
     private void tickTasks(float deltaSeconds) {
         List<AbilityActivation> ticking = null;
@@ -5441,10 +5364,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * What a grant is told things on, and a Per Actor grant runs on — Unreal's {@code AbilitySource}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1796-1798}): a Per Actor grant's own instance, or a Per Execution
-     * grant's kept one (Unreal's CDO). Made when first wanted and told it was given ({@link #tellGiven}); null for an
-     * ability with nothing to run. What making it throws goes to the caller.
+     * What a grant is told things on, and a Per Actor grant runs on — Unreal's {@code AbilitySource}: a Per Actor
+     * grant's own instance, or a Per Execution grant's kept one (Unreal's CDO). Made when first wanted and told it was
+     * given ({@link #tellGiven}); null for an ability with nothing to run. What making it throws goes to the caller.
      */
     @Nullable
     private AbilityActivation abilitySource(AbilitySpec spec) {
@@ -5474,9 +5396,9 @@ public class AbilitySystemComponent extends ESComponent
     // ---- montages: what this body's abilities play (doc 33 §35.31) -----------------------------
 
     /**
-     * The montage this body's abilities last played — Unreal's {@code FGameplayAbilityLocalAnimMontage}
-     * ({@code AbilitySystemComponent.h:1794}): which montage, on which animation blueprint. Never cleared, as Unreal's
-     * {@code AnimMontage} is not: {@link #getCurrentMontage} answers for it only while it is active.
+     * The montage this body's abilities last played — Unreal's {@code FGameplayAbilityLocalAnimMontage}: which montage,
+     * on which animation blueprint. Never cleared, as Unreal's {@code AnimMontage} is not: {@link #getCurrentMontage}
+     * answers for it only while it is active.
      *
      * @param blueprint what it plays on; null on a copy the server told of it, which looks for it ({@link #current})
      * @param montage   the montage; null on a copy told of it, which resolves it when asked
@@ -5499,12 +5421,12 @@ public class AbilitySystemComponent extends ESComponent
     static final String SERVER_CURRENT_MONTAGE_SET_PLAY_RATE = "server_current_montage_set_play_rate";
 
     /**
-     * Plays a montage for an ability — Unreal's {@code PlayMontage} ({@code AbilitySystemComponent_Abilities.cpp:3035-3140}):
-     * on this body's animation blueprint, under the prediction key the run's two copies share, and taken back if the
-     * server refuses the run. Once it plays it is the current montage, and {@code animatingAbility} the animating one.
+     * Plays a montage for an ability — Unreal's {@code PlayMontage}: on this body's animation blueprint, under the
+     * prediction key the run's two copies share, and taken back if the server refuses the run. Once it plays it is the
+     * current montage, and {@code animatingAbility} the animating one.
      *
-     * <p>⚠️ Started at its starting section, where Unreal plays it and then jumps there ({@code :3080-3084}): a
-     * root-motion move is anchored where a play starts (doc 24).
+     * <p>Started at its starting section, where Unreal plays it and then jumps there: a root-motion move is anchored
+     * where a play starts (doc 24).
      *
      * @param animatingAbility the instance playing it; null plays it as nobody's
      * @param montage          the montage, as the library names it
@@ -5574,10 +5496,9 @@ public class AbilitySystemComponent extends ESComponent
         if (instance == null || blueprint == null) {
             return played;
         }
-        // :3071-3078. ⚠️ Unreal (:3054-3057) says the ability that was animating "will have already gotten the
-        // 'interrupted' callback" — unless its montage events are queued just then (AnimInstance.cpp:2275-2579). Ours
-        // always queue it to the next advance, so that ability hears it after this one is recorded — see
-        // PlayMontageAndWaitTask.onBlendingOut (doc 33 §35.33)
+        // Unreal says the ability that was animating "will have already gotten the 'interrupted' callback", unless its
+        // montage events are queued just then. Ours always queue it to the next advance, so that ability hears it after
+        // this one is recorded — see PlayMontageAndWaitTask.onBlendingOut (doc 33 §35.33)
         localAnimMontage = new LocalAnimMontage(blueprint, instance.montage(), instance.assetRef());
         this.animatingAbility = animatingAbility;
         if (animatingAbility != null) {
@@ -5588,15 +5509,15 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Plays a clip as a montage for an ability — Unreal's {@code PlaySlotAnimationAsDynamicMontage}
-     * ({@code AbilitySystemComponent_Abilities.cpp:3741-3746}): the montage made of it ({@link DynamicMontage}), played as
-     * {@link #playMontage} plays one; every watching copy makes the same montage of its own copy of the clip.
+     * Plays a clip as a montage for an ability — Unreal's {@code PlaySlotAnimationAsDynamicMontage}: the montage made
+     * of it ({@link DynamicMontage}), played as {@link #playMontage} plays one; every watching copy makes the same
+     * montage of its own copy of the clip.
      *
      * @param animAsset the clip, as the library names it
      * @param slotName  the slot it plays on; one must be named, as Unreal's
      * @return the montage's reference — what the current-montage calls and {@link #stopMontageIfCurrent} name it by; null
-     *         when it could not be made, or did not play. ⚠️ Unreal hands back the montage it made whether or not it
-     *         played ({@code :3762-3769})
+     *         when it could not be made, or did not play (Unreal hands back the montage it made whether or not it
+     *         played)
      */
     @Nullable
     public String playSlotAnimationAsDynamicMontage(
@@ -5613,7 +5534,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The same, the clip played {@code playCount} times, a fraction of it included — Unreal's
-     * {@code PlaySlotAnimationAsDynamicMontage_WithFractionalLoops} ({@code :3762-3770}).
+     * {@code PlaySlotAnimationAsDynamicMontage_WithFractionalLoops}.
      */
     @Nullable
     public String playSlotAnimationAsDynamicMontageWithFractionalLoops(
@@ -5633,8 +5554,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * {@link #playSlotAnimationAsDynamicMontageWithFractionalLoops} answering with the play itself — what a task listens
-     * to. A recipe no montage can be made of is said once and plays nothing, as Unreal says why it makes none
-     * ({@code AnimMontage.cpp:3169-3172, 3222-3235}).
+     * to. A recipe no montage can be made of is said once and plays nothing, as Unreal says why it makes none.
      *
      * @param what the caller's name, for what is said
      */
@@ -5668,8 +5588,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Stops the current montage — Unreal's {@code CurrentMontageStop} ({@code :3504-3521}): its active play, over its own
-     * blend-out unless {@code overrideBlendOutTime} is zero or more. Only here: Unreal sends no request for a stop.
+     * Stops the current montage — Unreal's {@code CurrentMontageStop}: its active play, over its own blend-out unless
+     * {@code overrideBlendOutTime} is zero or more. Only here: Unreal sends no request for a stop.
      * "Expectation is caller should only be stopping it if they are the current animating ability (or have good reason
      * not to check)".
      *
@@ -5689,7 +5609,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Stops the current montage if it is {@code montage} — Unreal's {@code StopMontageIfCurrent} ({@code :3523-3529}).
+     * Stops the current montage if it is {@code montage} — Unreal's {@code StopMontageIfCurrent}.
      *
      * @param montage              the montage, as the library names it
      * @param overrideBlendOutTime the blend-out, in seconds; below zero, the montage's own
@@ -5702,8 +5622,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Lets go of {@code ability} as the animating ability, if it still is — Unreal's {@code ClearAnimatingAbility}
-     * ({@code :3531-3538}): its own current montage goes with it. The montage plays on.
+     * Lets go of {@code ability} as the animating ability, if it still is — Unreal's {@code ClearAnimatingAbility}: its
+     * own current montage goes with it. The montage plays on.
      */
     public void clearAnimatingAbility(@Nullable AbilityActivation ability) {
         if (ability != null && animatingAbility == ability) {
@@ -5713,11 +5633,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Jumps the current montage to a section — Unreal's {@code CurrentMontageJumpToSection} ({@code :3540-3574}): here,
-     * and asked of the server from a client. The client that steers the body jumps ahead of the server it asks, and
-     * the server's older records do not pull it back ({@code MontageInstance.isSectionPredicted}).
+     * Jumps the current montage to a section — Unreal's {@code CurrentMontageJumpToSection}: here, and asked of the
+     * server from a client. The client that steers the body jumps ahead of the server it asks, and the server's older
+     * records do not pull it back ({@code MontageInstance.isSectionPredicted}).
      *
-     * <p>⚠️ Ours: a client with no active play of it neither jumps nor asks ({@link #asksWithNothingHere}).
+     * <p>Ours: a client with no active play of it neither jumps nor asks ({@link #asksWithNothingHere}).
      */
     public void currentMontageJumpToSection(String sectionName) {
         Current current = current();
@@ -5733,11 +5653,11 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Relinks which section of the current montage plays after another — Unreal's
-     * {@code CurrentMontageSetNextSectionName} ({@code :3576-3596}): here, and asked of the server from a client, with
-     * where this copy's playhead is (the server moves there if it is in another section). A next section the montage has
-     * not got unlinks, as Unreal's does ({@code AnimMontage.cpp:1839-1873}).
+     * {@code CurrentMontageSetNextSectionName}: here, and asked of the server from a client, with where this copy's
+     * playhead is (the server moves there if it is in another section). A next section the montage has not got unlinks,
+     * as Unreal's does.
      *
-     * <p>⚠️ Ours: the steering client asks under a prediction key of its own, and holds the link against the server's
+     * <p>Ours: the steering client asks under a prediction key of its own, and holds the link against the server's
      * older records until that key is answered (doc 33 §35.31 F) — Unreal's owner never applies the records. A client
      * with no active play neither relinks nor asks ({@link #asksWithNothingHere}).
      *
@@ -5765,8 +5685,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The section the current montage plays after the one it is in — Unreal's {@code CurrentMontageGetNextSectionName}
-     * ({@code :3598-3611}); empty when it is not active, or nothing follows.
+     * The section the current montage plays after the one it is in — Unreal's {@code CurrentMontageGetNextSectionName};
+     * empty when it is not active, or nothing follows.
      */
     public String currentMontageGetNextSectionName() {
         MontageInstance active = activeCurrentMontage();
@@ -5776,9 +5696,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Changes how fast the current montage plays — Unreal's {@code CurrentMontageSetPlayRate} ({@code :3613-3632}): here,
-     * and asked of the server from a client. ⚠️ Held the way {@link #currentMontageSetNextSectionName} holds a link, and
-     * not asked with nothing here ({@link #asksWithNothingHere}).
+     * Changes how fast the current montage plays — Unreal's {@code CurrentMontageSetPlayRate}: here, and asked of the
+     * server from a client. Held the way {@link #currentMontageSetNextSectionName} holds a link, and not asked with
+     * nothing here ({@link #asksWithNothingHere}).
      */
     public void currentMontageSetPlayRate(float playRate) {
         Current current = current();
@@ -5799,10 +5719,9 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Whether a client would ask the server about a montage it has no active play of — and so asks nothing.
      *
-     * <p>⚠️ Ours. Unreal's client does nothing here (no active instance) and asks anyway ({@code :3540-3632}), and the
-     * server, whose play is a little behind, does it: for a relink it moves to the position sent, which is
-     * {@code Montage_GetPosition}'s 0 for a montage not playing ({@code :3591}, {@code :3657-3662}), and replays the
-     * montage from its start. A client asks only for what it did itself.
+     * <p>Ours. Unreal's client does nothing here (no active instance) and asks anyway, and the server, whose play is a
+     * little behind, does it: for a relink it moves to the position sent, which is {@code Montage_GetPosition}'s 0 for
+     * a montage not playing, and replays the montage from its start. A client asks only for what it did itself.
      */
     private boolean asksWithNothingHere(Current current) {
         return !isAuthority() && current.player().activeInstance(current.montage()) == null;
@@ -5832,7 +5751,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The montage this body's abilities are playing, as the library names it, while it is active — empty once it blends
-     * out, or before one plays: Unreal's {@code GetCurrentMontage} ({@code :3772-3781}).
+     * out, or before one plays: Unreal's {@code GetCurrentMontage}.
      */
     public String getCurrentMontage() {
         LocalAnimMontage local = localAnimMontage;
@@ -5852,9 +5771,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How long the section the current montage is in lasts — {@code GetCurrentMontageSectionLength}
-     * ({@code :3813-3841}): to the next section's start, or the montage's end; the whole montage when it has no
-     * section there; 0 when it is not active.
+     * How long the section the current montage is in lasts — {@code GetCurrentMontageSectionLength}: to the next
+     * section's start, or the montage's end; the whole montage when it has no section there; 0 when it is not active.
      */
     public float getCurrentMontageSectionLength() {
         MontageInstance active = activeCurrentMontage();
@@ -5866,8 +5784,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How long is left of the section the current montage is in, in its own seconds — {@code GetCurrentMontageSectionTimeLeft}
-     * ({@code :3843-3854}); -1 when it is not active or has no section there.
+     * How long is left of the section the current montage is in, in its own seconds —
+     * {@code GetCurrentMontageSectionTimeLeft}; -1 when it is not active or has no section there.
      */
     public float getCurrentMontageSectionTimeLeft() {
         MontageInstance active = activeCurrentMontage();
@@ -5876,13 +5794,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The client relinked its current montage — Unreal's {@code ServerCurrentMontageSetNextSectionName}
-     * ({@code :3639-3672}): only when it names the montage that is current here, whoever is animating; and when this
-     * playhead is not in the section the client's was, or not in the section relinked, it is moved to the client's —
-     * the server follows the client's chain. Under the client's key, acknowledged as it is done whatever was done (doc
-     * 33 §35.31 F).
+     * The client relinked its current montage — Unreal's {@code ServerCurrentMontageSetNextSectionName}: only when it
+     * names the montage that is current here, whoever is animating; and when this playhead is not in the section the
+     * client's was, or not in the section relinked, it is moved to the client's — the server follows the client's
+     * chain. Under the client's key, acknowledged as it is done whatever was done (doc 33 §35.31 F).
      *
-     * <p>⚠️ The client's position is kept inside the montage — Unreal moves to it as it is ({@code AnimMontage.h:558}).
+     * <p>The client's position is kept inside the montage; Unreal moves to it as it is.
      */
     public void serverCurrentMontageSetNextSectionName(
             String clientAnimation,
@@ -5907,16 +5824,16 @@ public class AbilitySystemComponent extends ESComponent
             String here = active.currentSection();
             String there = montage.sectionName(montage.sectionIndexFromPosition(position));
             if (!here.equals(there) || !here.equals(sectionName)) {
-                // "We are in an invalid section, jump to client's position" (:3657-3662) — said as a section change, as
-                // every way a playhead reaches another section is (MontagePlayer.setPositionOf)
+                // "We are in an invalid section, jump to client's position" — said as a section change, as every way a
+                // playhead reaches another section is (MontagePlayer.setPositionOf)
                 current.player().setPositionOf(active.instanceId(), position, false);
             }
         }
     }
 
     /**
-     * The client jumped its current montage — Unreal's {@code ServerCurrentMontageJumpToSectionName}
-     * ({@code :3679-3712}): only when it names the montage that is current here.
+     * The client jumped its current montage — Unreal's {@code ServerCurrentMontageJumpToSectionName}: only when it
+     * names the montage that is current here.
      */
     public void serverCurrentMontageJumpToSectionName(String clientAnimation, String sectionName) {
         catchUpCombos();
@@ -5927,9 +5844,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The client changed how fast its current montage plays — Unreal's {@code ServerCurrentMontageSetPlayRate}
-     * ({@code :3719-3739}): only when it names the montage that is current here; under the client's key, acknowledged
-     * as it is done.
+     * The client changed how fast its current montage plays — Unreal's {@code ServerCurrentMontageSetPlayRate}: only
+     * when it names the montage that is current here; under the client's key, acknowledged as it is done.
      */
     public void serverCurrentMontageSetPlayRate(String clientAnimation, float playRate, PredictionKey predictionKey) {
         catchUpCombos();
@@ -5944,11 +5860,10 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Whether what a client's request names is the montage current here — the montage, or for one made of a clip the
-     * clip alone: Unreal's three requests send a dynamic montage's first animation rather than the montage
-     * ({@code AbilitySystemComponent_Abilities.cpp:3570, 3592, 3628}) and each handler compares that
-     * ({@code :3644-3645, 3684-3685, 3724-3725}), so a client whose recipe differs from the server's but plays the same
-     * clip is heard. ⚠️ Our client sends the montage's whole reference, the recipe with the clip; compared by the clip
-     * here, it comes to the same.
+     * clip alone: Unreal's three requests send a dynamic montage's first animation rather than the montage and each
+     * handler compares that, so a client whose recipe differs from the server's but plays the same clip is heard. Our
+     * client sends the montage's whole reference, the recipe with the clip; compared by the clip here, it comes to the
+     * same.
      */
     private static boolean namesCurrent(Current current, @Nullable String clientAnimation) {
         return clientAnimation != null && animationOf(current.ref()).equals(animationOf(clientAnimation));
@@ -6007,10 +5922,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * What a copy is told is current — Unreal's {@code PlayMontageSimulated} setting {@code AnimMontage}
-     * ({@code :3142-3156}), the montage itself played by its blueprint's own records. Never an animating ability, as
-     * Unreal's simulated proxy has none. ⚠️ The copy that steers the body keeps its own, as Unreal's
-     * {@code OnRep_ReplicatedAnimMontage} does nothing for one that is locally controlled ({@code :3303}).
+     * What a copy is told is current — Unreal's {@code PlayMontageSimulated} setting {@code AnimMontage}, the montage
+     * itself played by its blueprint's own records. Never an animating ability, as Unreal's simulated proxy has none.
+     * The copy that steers the body keeps its own, as Unreal's {@code OnRep_ReplicatedAnimMontage} does nothing for one
+     * that is locally controlled.
      */
     private void readCurrentMontage(ESStateIn in) {
         String ref = in.utf();
@@ -6025,8 +5940,8 @@ public class AbilitySystemComponent extends ESComponent
     // ---- what happens to effects, for whoever wants to hear (doc 33 §26) ----------------------
 
     /**
-     * One application, as the ability system tells it — Unreal's {@code FOnGameplayEffectAppliedDelegate}
-     * ({@code AbilitySystemComponent.h:120}): the other ability system, the spec, the handle.
+     * One application, as the ability system tells it — Unreal's {@code FOnGameplayEffectAppliedDelegate}: the other
+     * ability system, the spec, the handle.
      *
      * @param abilitySystem whose, besides this one — on {@link #onGameplayEffectAppliedToSelf} and the periodic
      *                      {@code OnSelf} the applier's (the effect's instigator's, null when it had none); on the
@@ -6045,7 +5960,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * An application an immunity turned away — Unreal's {@code FImmunityBlockGE} ({@code AbilitySystemComponent.h:74}).
+     * An application an immunity turned away — Unreal's {@code FImmunityBlockGE}.
      *
      * @param blockedSpec what was turned away
      * @param immunity    the effect on this body that did it
@@ -6061,11 +5976,11 @@ public class AbilitySystemComponent extends ESComponent
     private final transient MulticastDelegate<ImmunityBlocked> immunityBlocked = new MulticastDelegate<>();
 
     /**
-     * An effect was applied to this body — Unreal's {@code OnGameplayEffectAppliedDelegateToSelf}
-     * ({@code AbilitySystemComponent.cpp:1170}): an instant one, a new lasting one, a stack; after the effects it brought
-     * with it. Where the application is made — never for a client's copy of the authority's, as in Unreal.
+     * An effect was applied to this body — Unreal's {@code OnGameplayEffectAppliedDelegateToSelf}: an instant one, a
+     * new lasting one, a stack; after the effects it brought with it. Where the application is made — never for a
+     * client's copy of the authority's, as in Unreal.
      *
-     * <p>⚠️ Minecraft's own hits and heals are applications too
+     * <p>Minecraft's own hits and heals are applications too
      * ({@link com.lowdragmc.entitystudio.core.effects.BuiltInEffects}), with the asset tag {@code effect.vanilla.damage}
      * or {@code effect.vanilla.healing}.
      */
@@ -6074,39 +5989,38 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * This body applied an effect to one — Unreal's {@code OnGameplayEffectAppliedDelegateToTarget}
-     * ({@code AbilitySystemComponent.cpp:1173-1176}), told on the effect's instigator right after the receiver's own
-     * {@link #onGameplayEffectAppliedToSelf}.
+     * This body applied an effect to one — Unreal's {@code OnGameplayEffectAppliedDelegateToTarget}, told on the
+     * effect's instigator right after the receiver's own {@link #onGameplayEffectAppliedToSelf}.
      */
     public MulticastDelegate<EffectApplied> onGameplayEffectAppliedToTarget() {
         return appliedToTarget;
     }
 
     /**
-     * An effect's tags and modifiers went on this body — Unreal's {@code OnActiveGameplayEffectAddedDelegateToSelf}
-     * ({@code GameplayEffect.cpp:4740}). ⚠️ Narrower than its name: a lasting effect that arrives awake, and every time
-     * one wakes; not a stack. Told on every copy, as Unreal's {@code PostReplicatedAdd} goes through it too.
+     * An effect's tags and modifiers went on this body — Unreal's {@code OnActiveGameplayEffectAddedDelegateToSelf}.
+     * Narrower than its name: a lasting effect that arrives awake, and every time one wakes; not a stack. Told on every
+     * copy, as Unreal's {@code PostReplicatedAdd} goes through it too.
      */
     public MulticastDelegate<EffectApplied> onActiveGameplayEffectAddedToSelf() {
         return addedToSelf;
     }
 
     /**
-     * A periodic effect on this body executed — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}
-     * ({@code GameplayEffect.cpp:4788}). The authority's alone: nobody else runs a period.
+     * A periodic effect on this body executed — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}. The
+     * authority's alone: nobody else runs a period.
      */
     public MulticastDelegate<EffectApplied> onPeriodicGameplayEffectExecuteOnSelf() {
         return periodicOnSelf;
     }
 
-    /** And on its instigator — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnTarget} ({@code :4789-4792}). */
+    /** And on its instigator — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnTarget}. */
     public MulticastDelegate<EffectApplied> onPeriodicGameplayEffectExecuteOnTarget() {
         return periodicOnTarget;
     }
 
     /**
-     * An effect came off this body — Unreal's {@code OnAnyGameplayEffectRemovedDelegate} ({@code GameplayEffect.cpp:4946}),
-     * after its tags and modifiers are gone and after the effect's own {@code OnEffectRemoved}. On every copy.
+     * An effect came off this body — Unreal's {@code OnAnyGameplayEffectRemovedDelegate}, after its tags and modifiers
+     * are gone and after the effect's own {@code OnEffectRemoved}. On every copy.
      */
     public MulticastDelegate<EffectRemovalInfo> onAnyGameplayEffectRemoved() {
         return anyRemoved;
@@ -6122,8 +6036,8 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * What happens to the effect under {@code handle} — Unreal's {@code OnGameplayEffectRemoved_InfoDelegate},
      * {@code OnGameplayEffectStackChangeDelegate}, {@code OnGameplayEffectTimeChangeDelegate} and
-     * {@code OnGameplayEffectInhibitionChangeDelegate} in one ({@code AbilitySystemComponent.cpp:680-708}); null when
-     * no effect is on the body under it, as theirs is.
+     * {@code OnGameplayEffectInhibitionChangeDelegate} in one; null when no effect is on the body under it, as theirs
+     * is.
      */
     @Nullable
     public ActiveEffectEvents activeEffectEvents(int handle) {
@@ -6141,9 +6055,8 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * The container's half of the delegates above.
      *
-     * <p>⚠️ Each tells a copy of the spec, as Unreal's tasks copy it before a script sees it
-     * ({@code AbilityTask_WaitGameplayEffectApplied.cpp:102}): a script that changed what it was handed (Add Granted
-     * Tag) would otherwise change an effect already on.
+     * <p>Each tells a copy of the spec, as Unreal's tasks copy it before a script sees it: a script that changed what
+     * it was handed (Add Granted Tag) would otherwise change an effect already on.
      */
     private final class EffectEvents implements ActiveEffects.Listener {
 
@@ -6196,8 +6109,7 @@ public class AbilitySystemComponent extends ESComponent
 
         /**
          * A server's copy plays nothing and sends what its clients cannot see for themselves; every other copy plays it
-         * — Unreal's {@code InvokeGameplayCueEvent} and its multicasts ({@code AbilitySystemComponent.cpp:1442-1491},
-         * {@code :1652-1658}).
+         * — Unreal's {@code InvokeGameplayCueEvent} and its multicasts.
          */
         @Override
         public void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
@@ -6206,7 +6118,7 @@ public class AbilitySystemComponent extends ESComponent
                     sendCue(spec, event, modified);
                 } else if (replicationMode != EffectReplicationMode.FULL) {
                     // the clients not sent the effect list hear its cues as cues — Unreal's
-                    // AddGameplayCue_MinimalReplication (GameplayEffect.cpp:4714-4723, :5030-5037)
+                    // AddGameplayCue_MinimalReplication
                     minimalCue(spec, event, modified);
                 }
                 return;
@@ -6312,8 +6224,7 @@ public class AbilitySystemComponent extends ESComponent
     private final List<HeldCue> heldCues = new ArrayList<>(0);
     /**
      * The effects' cues under Mixed and Minimal, on the authority — Unreal's {@code MinimalReplicationGameplayCues}
-     * ({@code COND_SkipOwner}, {@code AbilitySystemComponent.cpp:1872}): the owner's copy plays its own from the effects
-     * it is sent, so it ignores these.
+     * ({@code COND_SkipOwner}): the owner's copy plays its own from the effects it is sent, so it ignores these.
      */
     private final List<HeldCue> minimalCues = new ArrayList<>(0);
 
@@ -6322,8 +6233,8 @@ public class AbilitySystemComponent extends ESComponent
     private final Map<Integer, CopiedCue> copiedMinimalCues = new HashMap<>();
 
     /**
-     * Plays a cue's execution — Unreal's {@code ExecuteGameplayCue} ({@code AbilitySystemComponent.cpp:1516-1526}): the
-     * authority sends it to everybody; a client plays it only as a prediction, under the key in force.
+     * Plays a cue's execution — Unreal's {@code ExecuteGameplayCue}: the authority sends it to everybody; a client
+     * plays it only as a prediction, under the key in force.
      */
     public void executeGameplayCue(@Nullable GameplayTag gameplayCueTag, @Nullable EffectContext effectContext) {
         executeGameplayCue(gameplayCueTag, GameplayCueParameters.of(effectContext));
@@ -6336,7 +6247,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         GameplayCueParameters told = parameters == null ? GameplayCueParameters.NONE : parameters;
         if (isAuthority()) {
-            // Unreal's FlushPendingCues (GameplayCueManager.cpp:1519-1555): the authority multicasts
+            // Unreal's FlushPendingCues: the authority multicasts
             sendTagCue(gameplayCueTag, GameplayCueEvent.EXECUTED, told, scopedPredictionKey, false);
         } else if (scopedPredictionKey.isLocalClientKey()) {
             playCue(gameplayCueTag, GameplayCueEvent.EXECUTED, told);
@@ -6344,9 +6255,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Puts a cue on by itself, until {@link #removeGameplayCue} — Unreal's {@code AddGameplayCue}
-     * ({@code AbilitySystemComponent.cpp:1555-1620}): the authority holds it and sends it to everybody; a client holds
-     * it as a prediction, taken back when its key resolves.
+     * Puts a cue on by itself, until {@link #removeGameplayCue} — Unreal's {@code AddGameplayCue}: the authority holds
+     * it and sends it to everybody; a client holds it as a prediction, taken back when its key resolves.
      */
     public void addGameplayCue(@Nullable GameplayTag gameplayCueTag, @Nullable EffectContext effectContext) {
         addGameplayCue(
@@ -6368,7 +6278,7 @@ public class AbilitySystemComponent extends ESComponent
             heldCues.add(heldCue(gameplayCueTag, scopedPredictionKey, told));
             addLocalCueTag(gameplayCueTag);
             markStateDirty();
-            // a server key under Mixed is dropped, as Unreal's is (:1585-1590) — it would trip the owner's absorption
+            // a server key under Mixed is dropped, as Unreal's is — it would trip the owner's absorption
             PredictionKey key =
                     replicationMode == EffectReplicationMode.MIXED && scopedPredictionKey.isServerInitiated()
                             ? PredictionKey.NONE
@@ -6378,9 +6288,8 @@ public class AbilitySystemComponent extends ESComponent
                 playCue(gameplayCueTag, GameplayCueEvent.WHILE_ACTIVE, told);
             }
         } else if (scopedPredictionKey.isLocalClientKey()) {
-            // Unreal's PredictiveAdd (GameplayCueInterface.cpp:433-442) and OnPredictiveGameplayCueCatchup
-            // (AbilitySystemComponent.cpp:2003-2013): held until the key resolves, Removed then if nothing else holds
-            // it
+            // Unreal's PredictiveAdd and OnPredictiveGameplayCueCatchup: held until the key resolves, Removed then if
+            // nothing else holds it
             addLocalCueTag(gameplayCueTag);
             PredictionKeyDelegates.newRejectOrCaughtUpDelegate(scopedPredictionKey.current(), () -> {
                 removeLocalCueTag(gameplayCueTag);
@@ -6394,9 +6303,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes off every cue put on by itself under this tag — Unreal's {@code RemoveGameplayCue}
-     * ({@code AbilitySystemComponent.cpp:1627-1637}): on the authority, for everybody; on a client, a prediction of the
-     * first one's removal.
+     * Takes off every cue put on by itself under this tag — Unreal's {@code RemoveGameplayCue}: on the authority, for
+     * everybody; on a client, a prediction of the first one's removal.
      */
     public void removeGameplayCue(@Nullable GameplayTag gameplayCueTag) {
         if (gameplayCueTag == null || !gameplayCueTag.isValid()) {
@@ -6405,7 +6313,7 @@ public class AbilitySystemComponent extends ESComponent
         if (isAuthority()) {
             removeHeld(heldCues, gameplayCueTag, true, true);
         } else if (scopedPredictionKey.isLocalClientKey()) {
-            // Unreal's PredictiveRemove (GameplayCueInterface.cpp:408-431): the first copy not already taken back
+            // Unreal's PredictiveRemove: the first copy not already taken back
             for (CopiedCue copy : copiedHeldCues.values()) {
                 if (copy.tag.equals(gameplayCueTag) && !copy.predictivelyRemoved) {
                     copy.predictivelyRemoved = true;
@@ -6452,7 +6360,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code FActiveGameplayCueContainer::RemoveCue} ({@code GameplayCueInterface.cpp:336-391}).
+     * Unreal's {@code FActiveGameplayCueContainer::RemoveCue}.
      *
      * @param all every entry of the tag, as Unreal's always does; otherwise the last one only
      */
@@ -6497,10 +6405,9 @@ public class AbilitySystemComponent extends ESComponent
                     markStateDirty();
                     sendTagCue(tag, GameplayCueEvent.ON_ACTIVE, told, PredictionKey.NONE, true);
                 } else {
-                    // ⚠️ One entry for the one effect coming off. Unreal's takes off every entry of the tag
+                    // One entry for the one effect coming off. Unreal's takes off every entry of the tag
                     // (RemoveGameplayCue_MinimalReplication → RemoveCue), so of two effects playing one cue the first
-                    // to
-                    // come off takes it off everybody but the owner
+                    // to come off takes it off everybody but the owner
                     removeHeld(minimalCues, tag, false, false);
                 }
             }
@@ -6545,7 +6452,7 @@ public class AbilitySystemComponent extends ESComponent
         if (owner && key.isLocalClientKey()) {
             return;
         }
-        // the owner under Mixed plays the effects' cues from the effects it is sent (:1710-1716)
+        // the owner under Mixed plays the effects' cues from the effects it is sent
         if (minimal && owner && replicationMode != EffectReplicationMode.FULL) {
             return;
         }
@@ -6581,8 +6488,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Takes the authority's list: a new one is held and heard While Active, one gone is let go and heard Removed —
-     * Unreal's {@code FActiveGameplayCue::PostReplicatedAdd} / {@code PreReplicatedRemove}
-     * ({@code GameplayCueInterface.cpp:257-304}).
+     * Unreal's {@code FActiveGameplayCue::PostReplicatedAdd} / {@code PreReplicatedRemove}.
      */
     private void readCueList(ESStateIn in, Map<Integer, CopiedCue> copies, boolean ignored) {
         int count = in.varInt();
@@ -6606,7 +6512,7 @@ public class AbilitySystemComponent extends ESComponent
             kept.put(id, copy);
         }
         for (CopiedCue gone : copies.values()) {
-            // "We don't check the PredictionKey here like we do in PostReplicatedAdd" (:272-273)
+            // "We don't check the PredictionKey here like we do in PostReplicatedAdd"
             if (!gone.ignored && !gone.predictivelyRemoved && gone.tag.isValid()) {
                 removeLocalCueTag(gone.tag);
                 playCue(gone.tag, GameplayCueEvent.REMOVED, gone.parameters);
@@ -6681,7 +6587,7 @@ public class AbilitySystemComponent extends ESComponent
         playCue(def, level, context, what, modified);
     }
 
-    /** ⚠️ Pruned on both ends: a prediction the server refused is never sent back, and must not be kept for ever. */
+    /** Pruned on both ends: a prediction the server refused is never sent back, and must not be kept for ever. */
     private void forgetStalePredictedCues() {
         long now = gameTick();
         predictedCues.removeIf(cue -> now - cue.tick() > PREDICTED_CUE_TICKS);
@@ -6700,7 +6606,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * ⚠️ Both sides tick, but a client's copies only decide whether they are inhibited: a client running the clock would
+     * Both sides tick, but a client's copies only decide whether they are inhibited: a client running the clock would
      * expire its copy of a buff a fraction off the server's, and the number would flicker. The client's list is what the
      * authority last told it.
      */
@@ -6710,12 +6616,12 @@ public class AbilitySystemComponent extends ESComponent
         // a hit is kept for the death it turns into inside the same hurt(), and not held on to — it holds its attacker
         lastDamageSource = null;
         if (effects.tick(deltaSeconds) && isAuthority()) {
-            // ⚠️ a periodic effect moves a base value with nobody calling anything on this component: this is the only
+            // a periodic effect moves a base value with nobody calling anything on this component: this is the only
             // announcement a damage-over-time gets
             markStateDirty();
         }
         if (!isAuthority()) {
-            // ⚠️ A client that stops owning the body (a rider who dismounts, under Mixed) is sent none of the owner's
+            // A client that stops owning the body (a rider who dismounts, under Mixed) is sent none of the owner's
             // fields again — not even that their effects ended — so its copies of them go now. Unreal leaves them.
             boolean owner = isOwnerCopy();
             if (wasOwnerCopy && !owner) {
@@ -6726,8 +6632,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         tickTasks(deltaSeconds);
         tickBufferedStart(deltaSeconds);
-        // ⚠️ retried here because there is no event for "the body is in a world now": a component built before its
-        // entity
+        // retried here because there is no event for "the body is in a world now": a component built before its entity
         // exists (every prefab assembled in code) has nothing to bridge to at onLoaded
         if (!attributeBridgeInstalled) {
             attributeBridgeInstalled = VanillaAttributeBridge.install(this);
@@ -6755,7 +6660,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public int applyEffect(EffectSpec spec, int sourceId, PredictionKey key) {
         if (!isAuthority()) {
-            // ⚠️ Not under a key the server has already answered: nothing would ever take the prediction back
+            // Not under a key the server has already answered: nothing would ever take the prediction back
             return key.isValidForMorePrediction() && !isAcknowledged(key.current())
                     ? predictEffect(spec, sourceId, key.current())
                     : -1;
@@ -6768,8 +6673,8 @@ public class AbilitySystemComponent extends ESComponent
         } finally {
             cueApplyingKey = outerKey;
         }
-        // ⚠️ Refused or not: a refusal can come after the components acted (another effect removed, an
-        // overflow applied), and the list the clients hold is what that left
+        // Refused or not: a refusal can come after the components acted (another effect removed, an overflow
+        // applied), and the list the clients hold is what that left
         markStateDirty();
         return handle;
     }
@@ -6789,13 +6694,12 @@ public class AbilitySystemComponent extends ESComponent
             @Override
             public void added(ActiveEffect effect) {
                 // "Make sure we remove predicted effects when they are caught up or rejected"
-                // (GameplayEffect.cpp:4519-4533)
                 PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> effects.remove(effect.handle()));
             }
 
             @Override
             public void stacked(ActiveEffect effect, int stacks) {
-                // ⚠️ Once: a rejection is broadcast and then caught up as well (clientActivateAbilityFailed), and
+                // Once: a rejection is broadcast and then caught up as well (clientActivateAbilityFailed), and
                 // taking the stacks off twice would take off one the prediction did not add
                 AtomicBoolean done = new AtomicBoolean();
                 PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> {
@@ -6844,9 +6748,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How a tag an effect grants is told — Unreal's {@code GESimOnlyTags} ({@code GameplayEffect.cpp:4658-4664}):
-     * under Full nobody is told, since every client re-derives it from the effect list; under Mixed and Minimal the
-     * clients that are not sent the list are told it is held.
+     * How a tag an effect grants is told — Unreal's {@code GESimOnlyTags}: under Full nobody is told, since every
+     * client re-derives it from the effect list; under Mixed and Minimal the clients that are not sent the list are
+     * told it is held.
      */
     private TagReplicationState effectGrantedTagState() {
         return replicationMode == EffectReplicationMode.FULL
@@ -6899,7 +6803,7 @@ public class AbilitySystemComponent extends ESComponent
         markStateDirty();
     }
 
-    /** Unreal's {@code ShouldReplicateActivationOwnedTags} ({@code GameplayAbility.cpp:990}). */
+    /** Unreal's {@code ShouldReplicateActivationOwnedTags}. */
     private static TagReplicationState activationOwnedTagState() {
         return AbilitySystemSettings.replicateActivationOwnedTags
                 ? TagReplicationState.COUNT_TO_OWNER
@@ -6943,8 +6847,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * What the effects on this body stop from starting, counted — Unreal keeps these in the same
-     * {@code BlockedAbilityTags} as an ability's Block Abilities With Tag ({@code AbilitySystemComponent_Abilities.cpp:1454-1462});
-     * here they sit beside {@link #abilityBlockedTags}, and every gate asks both ({@link #areAbilityTagsBlocked}).
+     * {@code BlockedAbilityTags} as an ability's Block Abilities With Tag; here they sit beside
+     * {@link #abilityBlockedTags}, and every gate asks both ({@link #areAbilityTagsBlocked}).
      */
     private final GameplayTagCountContainer effectBlockedAbilityTags = new GameplayTagCountContainer();
 
@@ -6964,9 +6868,8 @@ public class AbilitySystemComponent extends ESComponent
                     abilityRef);
             return 0;
         }
-        // from what the effect came from, with the numbers its spec was given — Unreal's GrantAbilities
-        // (AbilitiesGameplayEffectComponent.cpp:93-96): its context's source object and its tag set-by-callers, not its
-        // named ones
+        // from what the effect came from, with the numbers its spec was given — Unreal's GrantAbilities: its context's
+        // source object and its tag set-by-callers, not its named ones
         return grant(
                 AbilitySpec.Grant.of(def)
                         .withLevel(level)
@@ -6991,9 +6894,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes the grant under {@code handle} away once it is no longer running — Unreal's {@code SetRemoveAbilityOnEnd}
-     * ({@code AbilitySystemComponent_Abilities.cpp:420-434}): at once when it is not running, otherwise when it ends,
-     * and meanwhile it is not started again. The server's, as every grant is.
+     * Takes the grant under {@code handle} away once it is no longer running — Unreal's {@code SetRemoveAbilityOnEnd}:
+     * at once when it is not running, otherwise when it ends, and meanwhile it is not started again. The server's, as
+     * every grant is.
      */
     @Override
     public void setRemoveAbilityOnEnd(int handle) {
@@ -7067,7 +6970,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Damage this body — through Minecraft, when Minecraft is what has the health.
      *
-     * <p>⚠️ For a {@link LivingEntity} the number goes into {@code hurt()} with the attacker's damage source
+     * <p>For a {@link LivingEntity} the number goes into {@code hurt()} with the attacker's damage source
      * ({@link EsDamage#effectSource}) — so death, aggro, armour, absorption and creative mode all apply — and
      * {@code es:health} becomes a mirror of what Minecraft decided, which may be less than asked for, or nothing.
      *
@@ -7080,12 +6983,12 @@ public class AbilitySystemComponent extends ESComponent
             EffectComponent.EffectTarget.super.damage(amount, spec);
             return;
         }
-        // ⚠️ past the melee cooldown: Minecraft's ten ticks of invulnerability are vanilla melee's rate limit, and an
+        // past the melee cooldown: Minecraft's ten ticks of invulnerability are vanilla melee's rate limit, and an
         // effect already has its own (an ability's cooldown, an effect's period, an attack's re-hit time) — left on, a
         // poison ticking faster than twice a second is silently eaten. doc 33 §4.7: zeroing the timer is our answer in
         // place of a bypassCooldown flag, as the Apply Damage node does
         living.invulnerableTime = 0;
-        // ⚠️ this number is final: an execution already weighed attacker, victim and armour, so the incoming-damage
+        // this number is final: an execution already weighed attacker, victim and armour, so the incoming-damage
         // bridge must let it through rather than subtract armour again. The source says so itself (computed), and
         // carries the effect, its origin and the hit on this body that applied it, if any
         EsDamage.deal(living, amount, EsDamage.effectSource(living, spec, null));
@@ -7130,8 +7033,7 @@ public class AbilitySystemComponent extends ESComponent
             if (before > 0f && living.isDeadOrDying() && !living.level().isClientSide()) {
                 // the last of its health taken by a plain write is still a death (doc 52 §4.18.7), as Lyra's health set
                 // calls one however Health reached 0 — Minecraft's setHealth(0) alone dies without dying: no death
-                // event,
-                // no loot, the body gone a second later. From the effect writing it, when one is.
+                // event, no loot, the body gone a second later. From the effect writing it, when one is.
                 ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.HEALTH);
                 DamageSource source = writing == null
                         ? living.damageSources().generic()
@@ -7172,7 +7074,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * An effect has said what this hit's shove is, so Minecraft's own must stand aside.
      *
-     * <p>⚠️ Set for the whole of one execution's meta pass and put down by {@link #finishMetaPass()}: vanilla's
+     * <p>Set for the whole of one execution's meta pass and put down by {@link #finishMetaPass()}: vanilla's
      * knockback is applied inside {@code hurt()}, so the flag has to span the damage.
      */
     private boolean authoredKnockback;
@@ -7205,7 +7107,7 @@ public class AbilitySystemComponent extends ESComponent
         if (!(hostEntity() instanceof LivingEntity living) || living.level() == null) {
             return;
         }
-        // ⚠️ ours goes through first and the refusal is raised after: the knockback event cannot tell whose call it is
+        // ours goes through first and the refusal is raised after: the knockback event cannot tell whose call it is
         // answering, so raising it first would refuse the very shove the author asked for
         if (amount > 0f) {
             Entity from = spec == null ? null : spec.context().instigator(living.level());
@@ -7223,7 +7125,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * What an incoming hit is worth, according to this body's own effect. ⚠️ Run with a
+     * What an incoming hit is worth, according to this body's own effect. Run with a
      * {@linkplain ActiveEffects#applyInto sink}: Minecraft is already inside {@code hurt()}, so the effect does
      * everything except move the health, and the number comes back for the {@code DamageContainer}.
      *
@@ -7292,7 +7194,7 @@ public class AbilitySystemComponent extends ESComponent
         AbilitySystemComponent from = AbilitySystems.of(attacker);
         EffectSpec spec = new EffectSpec(
                         def, 1, EffectContext.from(attacker, attacker), from == null ? null : from.attributes())
-                // ⚠️ this body's library: an incoming hit's effect is configured on the victim (incomingDamageEffect)
+                // this body's library: an incoming hit's effect is configured on the victim (incomingDamageEffect)
                 .fromLibrary(this::resolveEffect, this::calculation)
                 .captureSourceTags(from == null ? null : from.ownedTags())
                 .setByCaller(caller, raw);
@@ -7392,9 +7294,8 @@ public class AbilitySystemComponent extends ESComponent
      * The teardown {@code es:clear_on_death} asks for when this body dies — every running ability cancelled, every effect
      * gone.
      *
-     * <p>⚠️ Cancelled, and only those that may be: Unreal has no death handling of its own, and every cancel it offers —
-     * {@code CancelAbilities}, {@code CancelAllAbilities} — leaves an uncancellable run running
-     * ({@code AbilitySystemComponent_Abilities.cpp:1329-1384}, {@code GameplayAbility.cpp:743}). Abilities before
+     * <p>Cancelled, and only those that may be: Unreal has no death handling of its own, and every cancel it offers —
+     * {@code CancelAbilities}, {@code CancelAllAbilities} — leaves an uncancellable run running. Abilities before
      * effects, as a Lyra-style death does it: an ability's {@code On End} may read an attribute.
      */
     public void clearOnDeath() {
@@ -7409,7 +7310,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Copies Minecraft's health onto ours, after Minecraft has had the last word on a write of ours — it clamps, a totem
-     * answers. ⚠️ Health and not max health: the ceiling is {@link VanillaAttributeBridge#reconcileVitals}'s, which knows
+     * answers. Health and not max health: the ceiling is {@link VanillaAttributeBridge#reconcileVitals}'s, which knows
      * which part of it is our own modifier.
      */
     private void mirrorVanillaHealth(LivingEntity living) {
@@ -7431,7 +7332,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Puts {@code effect} on this body. ⚠️ The authority's, or a client's prediction inside a prediction window
+     * Puts {@code effect} on this body. The authority's, or a client's prediction inside a prediction window
      * ({@link #applyEffect(EffectSpec, int, PredictionKey)}); outside one a client applies nothing.
      *
      * @return true if it applied
@@ -7475,7 +7376,7 @@ public class AbilitySystemComponent extends ESComponent
 
     // ---- effects, from a script (doc 47): the body the call is made on is the SOURCE ----
     //
-    // ⚠️ As Unreal's ApplyGameplayEffectToTarget: the component the function is called on applies the effect — its
+    // As Unreal's ApplyGameplayEffectToTarget: the component the function is called on applies the effect — its
     // numbers, its library — and the target is who receives it; mixing them up would read the victim's stats. Unwired,
     // the call is the script's own body's.
 
@@ -7688,8 +7589,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes off every active effect that answers {@code query} — Unreal's {@code RemoveActiveEffects}
-     * ({@code AbilitySystemComponent.cpp:1832-1839}), the authority's alone.
+     * Takes off every active effect that answers {@code query} — Unreal's {@code RemoveActiveEffects}, the authority's
+     * alone.
      *
      * @param stacksToRemove how many stacks of each; -1 for all of them
      * @return how many answered it
@@ -8050,8 +7951,8 @@ public class AbilitySystemComponent extends ESComponent
             named = hit == null ? null : hit.target();
         }
         if (named == null) {
-            // ⚠️ nobody, as Unreal's with no target (AbilitySystemComponent.cpp:611-615) — not this body: a target
-            // variable that emptied when its body died must not turn the effect on the one sending it
+            // nobody, as Unreal's with no target — not this body: a target variable that emptied when its body died
+            // must not turn the effect on the one sending it
             ESRpc.warnOnce(
                     "apply-effect-no-target:" + what,
                     "{} had no target, and no hit this run answers — nothing "
@@ -8081,7 +7982,7 @@ public class AbilitySystemComponent extends ESComponent
         if (ref == null || ref.isEmpty()) {
             return -1;
         }
-        // ⚠️ through the source's library, not the receiver's: the receiver may be a mob from another mod with no
+        // through the source's library, not the receiver's: the receiver may be a mob from another mod with no
         // library at all
         EffectDef def = GameplayAssets.get(ESAssetKinds.EFFECT, this, ref);
         if (def == null) {
@@ -8132,7 +8033,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Whether an effect a script puts on this body could go on now — the authority, or a prediction inside this body's
      * window; said once when not, as {@link #applyGameplayEffectSpecToSelf} says it. What an ability asks before it makes
-     * the spec, as Unreal's {@code HasAuthorityOrPredictionKey} comes first ({@code GameplayAbility.cpp:2042}).
+     * the spec, as Unreal's {@code HasAuthorityOrPredictionKey} comes first.
      */
     boolean mayApplyFromScript(ScriptContext context, String what) {
         return applyingKey(context, this, what) != null;
@@ -8145,17 +8046,16 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Whether an effect from this body could go on somebody else now — {@link #applyEffectToTargets}'s window: the
-     * authority, or the caster's prediction when the project predicts effects on targets
-     * ({@code GameplayAbility.cpp:2091-2095}).
+     * authority, or the caster's prediction when the project predicts effects on targets.
      */
     boolean mayApplyToTargets() {
         return isAuthority() || targetPredictionKey().isValidForMorePrediction();
     }
 
     /**
-     * The context an effect a grant's ability makes starts from, asked of the grant — Unreal's {@code MakeEffectContext}
-     * ({@code GameplayAbility.cpp:1907-1928}): this body as instigator and causer, the ability and the grant's level, and
-     * what the grant came from. What its cost is checked with; a run's own is {@link AbilityActivation#makeEffectContext}.
+     * The context an effect a grant's ability makes starts from, asked of the grant — Unreal's
+     * {@code MakeEffectContext}: this body as instigator and causer, the ability and the grant's level, and what the
+     * grant came from. What its cost is checked with; a run's own is {@link AbilityActivation#makeEffectContext}.
      */
     public EffectContext abilityEffectContext(AbilitySpec grant) {
         Entity body = hostEntity();
@@ -8174,7 +8074,7 @@ public class AbilitySystemComponent extends ESComponent
         Entity body = scriptBody();
         EffectContext made = EffectContext.from(body, body);
         if (context != null && context.latent() instanceof AbilityActivation running) {
-            // and what its grant came from, as the ability's own MakeEffectContext says (GameplayAbility.cpp:1907-1928)
+            // and what its grant came from, as the ability's own MakeEffectContext says
             made = running.withGrantSource(made.withAbility(running.spec().def().id(), running.level()));
         }
         Hit hit = context == null ? null : context.extra(Hit.class);
@@ -8195,10 +8095,9 @@ public class AbilitySystemComponent extends ESComponent
      * server's, or a client's predicting under the targeting's key. A body with no ability system still takes it,
      * through {@code PlainBodyTarget}.
      *
-     * <p>⚠️ Each body gets its own context — Unreal's {@code ApplyGameplayEffectSpec}
-     * ({@code GameplayAbilityTargetTypes.cpp:31–66}) duplicates the context per target and writes that entry's target
-     * data onto it ({@link TargetData#addTo}), "because otherwise the targeting info gets accumulated and things take
-     * damage multiple times".
+     * <p>Each body gets its own context — Unreal's {@code ApplyGameplayEffectSpec} duplicates the context per target
+     * and writes that entry's target data onto it ({@link TargetData#addTo}), "because otherwise the targeting info
+     * gets accumulated and things take damage multiple times".
      *
      * <p>The caster is not skipped, as in Unreal: leaving yourself out is {@code Filter Target Data} with
      * {@code No Self}.
@@ -8220,7 +8119,7 @@ public class AbilitySystemComponent extends ESComponent
      * application's handle added to {@code handles} when given. Unreal's
      * {@code K2_ApplyGameplayEffectSpecToTarget} answers them the same way.
      *
-     * <p>⚠️ A body with no ability system still takes it (see above) but has no handle to give back, so
+     * <p>A body with no ability system still takes it (see above) but has no handle to give back, so
      * {@code handles} can be shorter than the count.
      */
     public int applyEffectToTargets(
@@ -8241,10 +8140,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A spec a script made, on every body the target data names — Unreal's {@code K2_ApplyGameplayEffectSpecToTarget}
-     * ({@code GameplayAbility.cpp:2131-2151}, {@code GameplayAbilityTargetTypes.cpp:31-63}): for each body a copy whose
-     * context is the spec's with that entry's hit and origin added, so two bodies are never told each other's hit. The
-     * same window as {@link #applyEffectToTargets}, and the same bodies.
+     * A spec a script made, on every body the target data names — Unreal's {@code K2_ApplyGameplayEffectSpecToTarget}:
+     * for each body a copy whose context is the spec's with that entry's hit and origin added, so two bodies are never
+     * told each other's hit. The same window as {@link #applyEffectToTargets}, and the same bodies.
      *
      * @param handles each application's handle is added to it, when given
      * @return how many bodies it was applied to
@@ -8270,7 +8168,7 @@ public class AbilitySystemComponent extends ESComponent
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
         for (TargetData entry : targets.entries()) {
             for (Entity actor : entry.actors()) {
-                // ⚠️ one spec per target: a spec carries the magnitudes it captured, and one that snapshots the
+                // one spec per target: a spec carries the magnitudes it captured, and one that snapshots the
                 // victim's armour would otherwise read the first victim's for all of them
                 EffectSpec spec = specFor.apply(entry);
                 AbilitySystemComponent victim = AbilitySystems.of(actor);
@@ -8322,7 +8220,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * How far behind the key just acknowledged a pending one may be before it is given up on —
      * Unreal's {@code AbilitySystem.PredictionKey.MaxStaleKeysBeforeAck}: the ring times four local
-     * players ({@code GameplayPrediction.cpp:21–22}).
+     * players.
      */
     public static final int MAX_STALE_KEYS = KEY_RING * 4;
 
@@ -8350,15 +8248,14 @@ public class AbilitySystemComponent extends ESComponent
         return scopedPredictionKey;
     }
 
-    /** ⚠️ {@link ScopedPredictionWindow}'s alone — a key set by hand is a key nobody puts back. */
+    /** {@link ScopedPredictionWindow}'s alone — a key set by hand is a key nobody puts back. */
     void setScopedPredictionKey(PredictionKey key) {
         scopedPredictionKey = key == null ? PredictionKey.NONE : key;
     }
 
     /**
-     * Unreal's {@code InvalidateClientPredictionKey} ({@code GameplayAbility.cpp:1170–1179}): the key in force is
-     * dropped. ⚠️ Not put back when the window closes — the window restores what was there before it
-     * opened, which is what Unreal's does too.
+     * Unreal's {@code InvalidateClientPredictionKey}: the key in force is dropped. Not put back when the window
+     * closes — the window restores what was there before it opened, which is what Unreal's does too.
      */
     public void invalidateClientPredictionKey() {
         scopedPredictionKey = PredictionKey.NONE;
@@ -8434,10 +8331,9 @@ public class AbilitySystemComponent extends ESComponent
     // -- the requests: a client asking the server, the server telling a client --
 
     /**
-     * A client asks the server to run an ability — Unreal's {@code InternalServerTryActivateAbility}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2054–2125}).
+     * A client asks the server to run an ability — Unreal's {@code InternalServerTryActivateAbility}.
      *
-     * <p>⚠️ Refused before any window for a grant the server does not have and for an ability the client may not start,
+     * <p>Refused before any window for a grant the server does not have and for an ability the client may not start,
      * so those two are never acknowledged; anything refused later is, as in Unreal. What its body throws as it starts
      * is said and gone past ({@link #remoteStartThrew}).
      *
@@ -8455,7 +8351,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>A client asks the server to start an ability as the server's play lets it in</b> — ours (doc 57), no Unreal
+     * A client asks the server to start an ability as the server's play lets it in — ours (doc 57), no Unreal
      * counterpart: a press refused on the client only by the interruptible windows of what it would cancel, and waiting
      * there ({@link AbilitySettings#bufferSeconds}). Sent as it is pressed, under the key the client will predict it
      * under once its own play lets it in — none for one the server runs. The server starts it as its own play reaches
@@ -8495,7 +8391,7 @@ public class AbilitySystemComponent extends ESComponent
      * A start the other side asked for threw as it started — said once and gone past, as {@link #triggeredThrew}: nobody
      * here asked for it, so the network's reading goes on. What throws before anything is told (a gate, the making of
      * the instance) refuses the start instead: a client's request is answered so; the server's word on a client is not,
-     * as Unreal's client missing its instance answers nothing ({@code AbilitySystemComponent_Abilities.cpp:2459-2463}).
+     * as Unreal's client missing its instance answers nothing.
      */
     private void remoteStartThrew(int handle, String startedBy, Throwable thrown) {
         AbilitySpec spec = ability(handle);
@@ -8533,9 +8429,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The server ran it — Unreal's {@code ClientActivateAbilitySucceedWithEventData}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2367–2470}). A run this client predicted is confirmed;
-     * one it has not started (a {@code ServerInitiated} ability) starts now — ⚠️ without asking the gates
+     * The server ran it — Unreal's {@code ClientActivateAbilitySucceedWithEventData}. A run this client predicted is
+     * confirmed; one it has not started (a {@code ServerInitiated} ability) starts now — without asking the gates
      * again, as in Unreal: the server has already decided. What its body throws as it starts is said and gone past
      * ({@link #remoteStartThrew}).
      */
@@ -8550,9 +8445,8 @@ public class AbilitySystemComponent extends ESComponent
     /** {@link #clientActivateAbilitySucceed}, what it throws let through — for a start that waited for its grant. */
     private void clientActivateSucceeded(int handle, PredictionKey key, @Nullable GameplayEventData event) {
         if (!isActive()) {
-            // ⚠️ switched off here: nothing is made or run for it, and the server is not answered — the run is the
-            // server's; Unreal's client returns as quietly when its owner is gone (AbilitySystemComponent_Abilities.cpp
-            // :2389-2394)
+            // switched off here: nothing is made or run for it, and the server is not answered — the run is the
+            // server's; Unreal's client returns as quietly when its owner is gone
             return;
         }
         AbilitySpec spec = ability(handle);
@@ -8576,7 +8470,7 @@ public class AbilitySystemComponent extends ESComponent
             // otherwise it "was confirmed by server but no longer exists on client" — nothing to do
             return;
         }
-        // a server-initiated run starts here now: on the grant's one instance, or a new one (:2441-2470)
+        // a server-initiated run starts here now: on the grant's one instance, or a new one
         AbilityActivation activation;
         try {
             madeAsGiven(spec);
@@ -8592,7 +8486,7 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         if (net.instancedPerActor() && spec.isActive()) {
-            // ⚠️ Unreal starts its one instance again on top of itself here. Normally the server's end of the last run
+            // Unreal starts its one instance again on top of itself here. Normally the server's end of the last run
             // arrives first; when it does not, the stale run is let go rather than two runs sharing one instance — and
             // nothing is started on a body its On End let go of, as the retrigger in internalTryActivateAbility
             activation.end(false, false);
@@ -8628,10 +8522,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The server refused what this client predicted — Unreal's {@code ClientActivateAbilityFailed}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2279–2330}): everything filed under the key is told
-     * (a montage stops), and the run is marked rejected and ended — which sends the end up, as Unreal's
-     * {@code K2_EndAbility} does, and the server ignores it.
+     * The server refused what this client predicted — Unreal's {@code ClientActivateAbilityFailed}: everything filed
+     * under the key is told (a montage stops), and the run is marked rejected and ended — which sends the end up, as
+     * Unreal's {@code K2_EndAbility} does, and the server ignores it.
      */
     public void clientActivateAbilityFailed(int handle, int key) {
         if (key > 0) {
@@ -8661,7 +8554,7 @@ public class AbilitySystemComponent extends ESComponent
      * Runs what was waiting for its grant, once — Unreal's {@code OnRep_ActivateAbilities}: "try to run any
      * pending activations that couldn't run before. If they don't work now, kill them".
      *
-     * <p>⚠️ Each one that throws as it starts is said and let go: this runs while reading the server's state, and the
+     * <p>Each one that throws as it starts is said and let go: this runs while reading the server's state, and the
      * rest of the message is still to read. What is kept is what {@link #triggeredThrew} keeps.
      */
     private void handlePendingActivations() {
@@ -8701,10 +8594,9 @@ public class AbilitySystemComponent extends ESComponent
     // -- ending: the other side is told, and a run ended by the other side --
 
     /**
-     * Tells the other side a run ended — Unreal's {@code ReplicateEndOrCancelAbility}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2127–2160}): only for the two policies that run on both sides, and
-     * from a client unless its security policy keeps ending to the server. Whether it is told at all is
-     * {@link #tellsTheOtherSide}'s.
+     * Tells the other side a run ended — Unreal's {@code ReplicateEndOrCancelAbility}: only for the two policies that
+     * run on both sides, and from a client unless its security policy keeps ending to the server. Whether it is told
+     * at all is {@link #tellsTheOtherSide}'s.
      */
     void replicateEndOrCancelAbility(AbilityActivation run, boolean cancelled) {
         AbilityNetSettings net = run.spec().def().settings().net();
@@ -8735,13 +8627,12 @@ public class AbilitySystemComponent extends ESComponent
      * Whether what this copy's runs do is told to the other side now:
      * <ul>
      *   <li>not as its tree is thrown away, on either side — Unreal's cancels as it destroys without replicating
-     *       ({@code CancelAbilitySpec} passing {@code !bDestroyActiveStateInitiated},
-     *       {@code AbilitySystemComponent_Abilities.cpp:1362});</li>
+     *       ({@code CancelAbilitySpec} passing {@code !bDestroyActiveStateInitiated});</li>
      *   <li>not from a client copy being let go of ({@link #isKept});</li>
-     *   <li>⚠️ but from the authority switched off, yes: the switch is not sent, and only this ends the owner's copy.</li>
+     *   <li>but from the authority switched off, yes: the switch is not sent, and only this ends the owner's copy.</li>
      * </ul>
      * Stricter than Unreal in the first two, whose Blueprint End Ability inside {@code OnGameplayAbilityCancelled}
-     * replicates even as {@code DestroyActiveState} cancels it ({@code GameplayAbility.cpp:761}, {@code :864-867}).
+     * replicates even as {@code DestroyActiveState} cancels it.
      */
     private boolean tellsTheOtherSide() {
         ESObject object = owner();
@@ -8757,15 +8648,12 @@ public class AbilitySystemComponent extends ESComponent
      * still in its tree, and the tree not being thrown away: nothing is started or asked for on one that is not
      * ({@link #whyNotActivate}), and a client copy that is not tells the server nothing ({@link #tellsTheOtherSide}).
      *
-     * <p>⚠️ Read off the tree, not off this component's own flag alone: a switched-off object or a thrown-away tree tells
+     * <p>Read off the tree, not off this component's own flag alone: a switched-off object or a thrown-away tree tells
      * its components one at a time, and what one told before this one sets off comes while this one still reads running.
      *
-     * <p>⚠️ Ours. Unreal refuses an owner that is gone ({@code AbilitySystemComponent_Abilities.cpp:1729-1732}), but a
-     * destroyed actor's components are unregistered ({@code AbilitySystemComponent.cpp:236-251}) before it is marked as
-     * garbage ({@code LevelActor.cpp:1052}, {@code :1055}), so what an unregistering component sets off still starts
-     * there; the authority then clears its grants ({@code AbilitySystemComponent_Abilities.cpp:1404-1408},
-     * {@code :438-445}, {@code :880-884}) while a client leaves such a start running ({@code :1410-1427},
-     * {@code :1389-1392}).
+     * <p>Ours. Unreal refuses an owner that is gone, but a destroyed actor's components are unregistered before it is
+     * marked as garbage, so what an unregistering component sets off still starts there; the authority then clears its
+     * grants while a client leaves such a start running.
      */
     private boolean isKept() {
         ESObject object = owner();
@@ -8778,8 +8666,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The other side's run ended — Unreal's {@code RemoteEndOrCancelAbility}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2163–2209}): the run started under the same key is
+     * The other side's run ended — Unreal's {@code RemoteEndOrCancelAbility}: the run started under the same key is
      * told its other half has gone, and is ended too if it may be — without telling anybody back.
      */
     public void remoteEndOrCancelAbility(int handle, PredictionKey key, boolean cancelled) {
@@ -8787,7 +8674,7 @@ public class AbilitySystemComponent extends ESComponent
         if (spec == null || !spec.isActive()) {
             return;
         }
-        // every run started under that key (AbilitySystemComponent_Abilities.cpp:2181-2208)
+        // every run started under that key
         for (AbilityActivation run : activations(handle)) {
             if (!run.activationKey().equals(key)) {
                 continue;
@@ -8806,9 +8693,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code ForceCancelAbilityDueToReplication} ({@code AbilitySystemComponent_Abilities.cpp:2213-2220}): "we
-     * do not support 'server says ability was cancelled but client disagrees that it can be'" — made cancellable (told to
-     * who hears that), then cancelled, not told back.
+     * Unreal's {@code ForceCancelAbilityDueToReplication}: "we do not support 'server says ability was cancelled but
+     * client disagrees that it can be'" — made cancellable (told to who hears that), then cancelled, not told back.
      */
     void forceCancelAbilityDueToReplication(AbilityActivation run) {
         run.setCanBeCanceled(true);
@@ -8883,7 +8769,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * ⚠️ Whether a message about this run should be kept at all — ours, not Unreal's. Unreal files whatever arrives
+     * Whether a message about this run should be kept at all — ours, not Unreal's. Unreal files whatever arrives
      * under its (grant, key) and deletes the entry only when that run ends ({@code ClearAbilityReplicatedDataCache}), so
      * a message arriving after the run ended, or for a run the server refused, makes an entry nothing will ever delete.
      */
@@ -8962,7 +8848,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * The target data already here, told now — Unreal's {@code CallReplicatedTargetDataDelegatesIfSet}:
      * a task registering after the data arrived still gets it, under the key it came with — installed as
-     * the window's, and ⚠️ not acknowledged a second time.
+     * the window's, and not acknowledged a second time.
      *
      * @return whether anything was told
      */
@@ -9091,9 +8977,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A client's aim arrives — Unreal's {@code ServerSetReplicatedTargetData_Implementation}
-     * ({@code AbilitySystemComponent_Abilities.cpp:3978–4004}): under the key the client made for it, the
-     * data replaces whatever was there (the last sent wins), is marked confirmed, and whoever waits is told.
+     * A client's aim arrives — Unreal's {@code ServerSetReplicatedTargetData_Implementation}: under the key the client
+     * made for it, the data replaces whatever was there (the last sent wins), is marked confirmed, and whoever waits is
+     * told.
      */
     public void serverSetReplicatedTargetData(
             int handle,
@@ -9165,7 +9051,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Unreal's {@code ClientSetReplicatedEvent_Implementation}: the server's signal, under this client's key in force. */
     public void clientSetReplicatedEvent(GenericReplicatedEvent type, int handle, PredictionKey key) {
-        // ⚠️ Or about to run under it: an activation the server told of before its grant arrived starts when the
+        // Or about to run under it: an activation the server told of before its grant arrived starts when the
         // grant does, and a signal the server sent it meanwhile (a Wait Net Sync's) is what its run will wait for
         if (isRunningUnder(handle, key) || isPendingUnder(handle, key)) {
             invokeReplicatedEvent(type, handle, key, scopedPredictionKey);
@@ -9266,11 +9152,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * ⚠️ Waiting, and dead once taken back: the confirm clears its list before it tells anybody (as Unreal's,
-     * {@code AbilitySystemComponent_Abilities.cpp:2962-2964}), so a callback taken back while it tells is still in the
-     * confirm's own copy — switched off here, as Unreal's dynamic delegate calls only what is still bound
-     * ({@code ScriptDelegates.h:1443}, {@code GameplayTask.cpp:220}). The run's own confirm
-     * ({@code AbilityActivation.onConfirm}) waits the same way.
+     * Waiting, and dead once taken back: the confirm clears its list before it tells anybody (as Unreal's), so a
+     * callback taken back while it tells is still in the confirm's own copy — switched off here, as Unreal's dynamic
+     * delegate calls only what is still bound. The run's own confirm ({@code AbilityActivation.onConfirm}) waits the
+     * same way.
      */
     static Runnable waitOn(List<Runnable> waiting, Runnable callback) {
         boolean[] taken = {false};
@@ -9296,10 +9181,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The player confirmed — Unreal's {@code LocalInputConfirm} ({@code AbilitySystemComponent_Abilities.cpp:2960-2965}):
-     * everything waiting is told once and forgotten, first to last as Unreal's dynamic delegates are
-     * ({@code ScriptDelegates.h:1441}). ⚠️ The list is emptied before anybody is told, so what a callback binds anew
-     * waits for the next confirm. Each told whatever another throws ({@link #listenerThrew}).
+     * The player confirmed — Unreal's {@code LocalInputConfirm}: everything waiting is told once and forgotten, first
+     * to last as Unreal's dynamic delegates are. The list is emptied before anybody is told, so what a callback binds
+     * anew waits for the next confirm. Each told whatever another throws ({@link #listenerThrew}).
      */
     public void localInputConfirm() {
         List<Runnable> waiting = List.copyOf(genericLocalConfirmCallbacks);
@@ -9381,11 +9265,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The player pressed an input — Unreal's {@code AbilityLocalInputPressed}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2793-2844}). The confirm or cancel input goes to whatever waits on
-     * it; otherwise every grant answering to the input is marked held, a running one told, one not running started.
+     * The player pressed an input — Unreal's {@code AbilityLocalInputPressed}. The confirm or cancel input goes to
+     * whatever waits on it; otherwise every grant answering to the input is marked held, a running one told, one not
+     * running started.
      *
-     * <p>⚠️ As in Unreal, an input blocked by {@link #blockAbilityByInputId} still reaches what is running: a block only
+     * <p>As in Unreal, an input blocked by {@link #blockAbilityByInputId} still reaches what is running: a block only
      * stops it starting anything ({@link #whyNotActivate}). Every grant on the input has its press whatever one throws;
      * the first throw goes to the caller once all are through ({@link Thrown#first}).
      */
@@ -9427,9 +9311,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The player let go of an input — Unreal's {@code AbilityLocalInputReleased}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2846-2873}): every grant answering to it is marked not held, and
-     * a running one is told. A release never starts anything.
+     * The player let go of an input — Unreal's {@code AbilityLocalInputReleased}: every grant answering to it is marked
+     * not held, and a running one is told. A release never starts anything.
      */
     public void abilityLocalInputReleased(int inputId) {
         for (AbilitySpec spec : List.copyOf(abilities)) {
@@ -9457,7 +9340,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void abilitySpecInputPressed(AbilitySpec spec) {
         spec.setInputPressed(true);
-        // every run of it (AbilitySystemComponent_Abilities.cpp:2914-2935)
+        // every run of it, as Unreal's
         for (AbilityActivation run : activations(spec.handle())) {
             run.inputPressed();
         }
@@ -9473,7 +9356,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The key the newest run of the grant was started under — Unreal's {@code Instances.Last()}, which it warns is
-     * all a press can name for a Per Execution ability ({@code AbilitySystemComponent_Abilities.cpp:2826-2831}).
+     * all a press can name for a Per Execution ability.
      */
     private PredictionKey activationKeyOf(AbilitySpec spec) {
         AbilityActivation run = activation(spec.handle());
@@ -9513,7 +9396,7 @@ public class AbilitySystemComponent extends ESComponent
      * Stops {@code inputId} starting anything, once more — Unreal's {@code BlockAbilityByInputID}; each block is
      * taken off by one {@link #unblockAbilityByInputId}. The authority's count reaches the owner's client.
      *
-     * <p>⚠️ Unreal counts in an array sized by its input binding, and blocking an input outside it does nothing; with
+     * <p>Unreal counts in an array sized by its input binding, and blocking an input outside it does nothing; with
      * no binding step here, every input can be blocked.
      */
     public void blockAbilityByInputId(int inputId) {
@@ -9603,8 +9486,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     @ScriptCallable
     public void targetConfirm() {
-        // AbilitySystemComponent_Abilities.cpp:2993-3005: a confirmed one stays listed if it does not go away on
-        // confirming; the others stay as they were
+        // as Unreal's: a confirmed one stays listed if it does not go away on confirming; the others stay as they were
         var actors = List.copyOf(spawnedTargetActors);
         spawnedTargetActors.clear();
         Throwable thrown = null;
@@ -9674,7 +9556,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * ⚠️ A key travels as its number and whether the server made it — never its base, which is this
+     * A key travels as its number and whether the server made it — never its base, which is this
      * process's bookkeeping. The activation key needs the second half: a server key and a client key
      * can carry the same number, and a remote end must not stop the wrong run.
      */
@@ -9822,11 +9704,9 @@ public class AbilitySystemComponent extends ESComponent
                                         key(args[2], args[3]));
                             }
                         })
-                // Unreal's three ServerCurrentMontage* (reliable, AbilitySystemComponent.h:1802-1812), the two that
-                // hold
-                // what the client did carrying the key they hold it under (doc 33 §35.31 F). ⚠️ A rate or a position
-                // that
-                // is not a number is refused, where Unreal's _Validate says yes to everything (:3634-3637, :3714-3717)
+                // Unreal's three ServerCurrentMontage* (reliable), the two that hold what the client did carrying the
+                // key they hold it under (doc 33 §35.31 F). A rate or a position that is not a number is refused,
+                // where Unreal's _Validate says yes to everything
                 .server(
                         SERVER_CURRENT_MONTAGE_SET_NEXT_SECTION_NAME,
                         RpcArgs.of(
@@ -9893,13 +9773,13 @@ public class AbilitySystemComponent extends ESComponent
         return level == null ? TargetDataHandle.EMPTY : TargetDataTypes.read((CompoundTag) tag, level);
     }
 
-    /** ⚠️ A client wrote it: a name that is not a tag is no tag, not a thrown handler. */
+    /** A client wrote it: a name that is not a tag is no tag, not a thrown handler. */
     private static GameplayTag tagArg(Object name) {
         GameplayTag tag = name instanceof String written && !written.isEmpty() ? GameplayTag.tryOf(written) : null;
         return tag == null ? GameplayTag.NONE : tag;
     }
 
-    /** ⚠️ A client wrote it too: what is not an id is none, not a thrown handler. */
+    /** A client wrote it too: what is not an id is none, not a thrown handler. */
     @Nullable
     private static UUID uuidArg(Object written) {
         if (!(written instanceof String text) || text.isEmpty()) {
@@ -9916,7 +9796,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * What crosses the wire, field by field: the tags, the attributes' bases, the effects, the grants and the rest. NET
-     * only — the world's state <i>now</i>, not one it reloads; Unreal saves none of this either.
+     * only — the world's state now, not one it reloads; Unreal saves none of this either.
      */
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
@@ -9928,14 +9808,14 @@ public class AbilitySystemComponent extends ESComponent
                         ESStateField.NET,
                         AbilitySystemComponent::writeAttributes,
                         AbilitySystemComponent::readAttributes)
-                // Unreal's ActiveGameplayEffects under Full: COND_None (GameplayEffect.cpp:5183-5217)
+                // Unreal's ActiveGameplayEffects under Full: COND_None
                 .custom(
                         "effects",
                         ESStateField.NET,
                         AbilitySystemComponent::writeEffects,
                         AbilitySystemComponent::readEffects)
                 // Unreal's ActiveGameplayCues (COND_None) and MinimalReplicationGameplayCues (COND_SkipOwner, only
-                // under Mixed and Minimal — the owner's copy skips them here), AbilitySystemComponent.cpp:1854-1885
+                // under Mixed and Minimal — the owner's copy skips them here)
                 .custom(
                         "cues",
                         ESStateField.NET,
@@ -9946,14 +9826,14 @@ public class AbilitySystemComponent extends ESComponent
                         ESStateField.NET,
                         AbilitySystemComponent::writeMinimalCues,
                         AbilitySystemComponent::readMinimalCues)
-                // Unreal's RepAnimMontageInfo (COND_None, AbilitySystemComponent.cpp:1852-1855) — only which montage is
-                // current: the montages themselves travel with the animation blueprint's records (doc 24 §4.5)
+                // Unreal's RepAnimMontageInfo (COND_None) — only which montage is current: the montages themselves
+                // travel with the animation blueprint's records (doc 24 §4.5)
                 .custom(
                         "currentMontage",
                         ESStateField.NET,
                         AbilitySystemComponent::writeCurrentMontage,
                         AbilitySystemComponent::readCurrentMontage)
-                // Unreal's ActivatableAbilities, COND_ReplayOrOwner (AbilitySystemComponent.cpp:1861)
+                // Unreal's ActivatableAbilities, COND_ReplayOrOwner
                 .custom(
                         "abilities",
                         ESStateField.OWNER,
@@ -9971,13 +9851,13 @@ public class AbilitySystemComponent extends ESComponent
                         ESStateField.OWNER,
                         AbilitySystemComponent::writeOwnerEffects,
                         AbilitySystemComponent::readOwnerEffects)
-                // Unreal's BlockedAbilityBindings, COND_OwnerOnly (AbilitySystemComponent.cpp:1868-1869)
+                // Unreal's BlockedAbilityBindings, COND_OwnerOnly
                 .custom(
                         "blockedInputs",
                         ESStateField.OWNER,
                         AbilitySystemComponent::writeBlockedInputs,
                         AbilitySystemComponent::readBlockedInputs)
-                // ⚠️ last, as Unreal's ReplicatedPredictionKeyMap is ("must come last so that other replicated state is
+                // last, as Unreal's ReplicatedPredictionKeyMap is ("must come last so that other replicated state is
                 // applied before the key is caught up")
                 .custom(
                         "predictionKeys",
@@ -9999,15 +9879,14 @@ public class AbilitySystemComponent extends ESComponent
             out.varInt(spec.level());
             // Unreal's InputID rides with the spec; InputPressed is each side's own
             out.varInt(spec.inputId() + 1);
-            // and its DynamicAbilityTriggers (replicated, GameplayAbilitySpec.h): what starts it on the owner's side
-            // too
+            // and its DynamicAbilityTriggers (replicated): what starts it on the owner's side too
             out.varInt(spec.dynamicAbilityTriggers().size());
             for (AbilityTrigger trigger : spec.dynamicAbilityTriggers()) {
                 TagWire.write(out, trigger.tag());
                 out.varInt(trigger.source().ordinal());
             }
-            // its dynamic source tags and what it came from (both UPROPERTYs, GameplayAbilitySpec.h:209-211, 241-249) —
-            // not its set-by-caller numbers, which Unreal does not send either (:271-272)
+            // its dynamic source tags and what it came from (both UPROPERTYs) — not its set-by-caller numbers, which
+            // Unreal does not send either
             TagWire.write(out, spec.dynamicSpecSourceTags());
             writeNbt(out, sourceWire(spec));
         }
@@ -10018,7 +9897,7 @@ public class AbilitySystemComponent extends ESComponent
     private CompoundTag sourceWire(AbilitySpec spec) {
         java.lang.ref.WeakReference<Object> reference = spec.sourceObjectReference();
         EncodedSource encoded = sourceWire.get(spec.handle());
-        // ⚠️ by identity: setting it again is a new reference, the same object or not
+        // by identity: setting it again is a new reference, the same object or not
         if (encoded == null || encoded.reference() != reference) {
             encoded = new EncodedSource(reference, NetObjects.write(spec.sourceObject()));
             sourceWire.put(spec.handle(), encoded);
@@ -10075,8 +9954,7 @@ public class AbilitySystemComponent extends ESComponent
             TagWire.read(in, dynamicSourceTags);
             Object sourceObject = NetObjects.read(readNbt(in), wireLevel());
             AbilitySpec existing = ability(handle);
-            // ⚠️ the grant's own triggers are not compared: Unreal reads them only as it is given
-            // (RegisterAbilityTriggers
+            // the grant's own triggers are not compared: Unreal reads them only as it is given (RegisterAbilityTriggers
             // in OnGiveAbility); its level, dynamic source tags and source object are replicated properties
             if (existing != null && existing.def().id().equals(id) && existing.inputId() == inputId) {
                 existing.setLevel(level);
@@ -10112,7 +9990,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A grant's own triggers as the server wrote them. ⚠️ A source this side has no such value for, or a name that is not
+     * A grant's own triggers as the server wrote them. A source this side has no such value for, or a name that is not
      * a tag, is left out: a broken frame is not a trigger.
      */
     private static List<AbilityTrigger> readDynamicTriggers(ESStateIn in) {
@@ -10139,10 +10017,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code FReplicatedPredictionKeyItem::OnRep} ({@code GameplayPrediction.cpp:594–683}) for
-     * every slot that changed: the key is caught up — what was predicted under it and under every key
-     * it depends on is let go — and anything pending further back than {@link #MAX_STALE_KEYS} is
-     * dropped, Unreal's default for a key that was made and never sent.
+     * Unreal's {@code FReplicatedPredictionKeyItem::OnRep} for every slot that changed: the key is caught up — what was
+     * predicted under it and under every key it depends on is let go — and anything pending further back than
+     * {@link #MAX_STALE_KEYS} is dropped, Unreal's default for a key that was made and never sent.
      */
     private void readAcknowledgedKeys(ESStateIn in) {
         for (int slot = 0; slot < KEY_RING; slot++) {
@@ -10161,7 +10038,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Every replicated attribute, as {@code id} and base value.
      *
-     * <p>⚠️ The base, not the current: a receiver re-evaluates the current from the base and the modifiers it knows
+     * <p>The base, not the current: a receiver re-evaluates the current from the base and the modifiers it knows
      * about, as Unreal does ({@code GAMEPLAYATTRIBUTE_REPNOTIFY}) — sending the current would count a locally predicted
      * buff twice, or wipe it every update.
      *
@@ -10188,7 +10065,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Takes the authority's bases. An attribute this copy has not got is skipped rather than created.
      *
-     * <p>⚠️ Taken as they are ({@link AttributeContainer#setBaseFromReplication}), not bounded again by this copy's
+     * <p>Taken as they are ({@link AttributeContainer#setBaseFromReplication}), not bounded again by this copy's
      * ceilings: read one by one, a base read before the ceiling that rose with it would be held under the old one.
      */
     private void readAttributes(ESStateIn in) {
@@ -10223,9 +10100,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * What Unreal replicates of each active effect ({@code GameplayEffect.h:1203-1290, 1419-1431}), under the
-     * authority's handle, which a client files its copy by and never uses as its own. Not sent, as in Unreal:
-     * set-by-caller values, captures, whether it is inhibited.
+     * What Unreal replicates of each active effect, under the authority's handle, which a client files its copy by and
+     * never uses as its own. Not sent, as in Unreal: set-by-caller values, captures, whether it is inhibited.
      */
     private void writeEffectList(ESStateOut out, boolean sent) {
         List<ActiveEffect> list = sent ? effects.list() : List.of();
@@ -10254,9 +10130,9 @@ public class AbilitySystemComponent extends ESComponent
                 out.f32(single[i]);
             }
             TagWire.write(out, effect.spec().dynamicAssetTags());
-            // DynamicGrantedTags is replicated (GameplayEffect.h:1238-1240)
+            // DynamicGrantedTags is replicated
             TagWire.write(out, effect.spec().dynamicGrantedTags());
-            // the grants it made (GrantedAbilityHandles is replicated, GameplayEffect.h:1425-1427)
+            // the grants it made (GrantedAbilityHandles is replicated)
             List<Integer> granted = effect.grantedAbilityHandles();
             out.varInt(granted.size());
             for (int grant : granted) {
@@ -10264,7 +10140,7 @@ public class AbilitySystemComponent extends ESComponent
             }
             EffectContext made = effect.spec().context();
             EncodedContext encoded = contextWire.get(effect.handle());
-            // ⚠️ by identity: a stack that landed brought a spec of its own, and its context with it
+            // by identity: a stack that landed brought a spec of its own, and its context with it
             if (encoded == null || encoded.context() != made) {
                 encoded = new EncodedContext(made, encodeContext(made));
                 contextWire.put(effect.handle(), encoded);
@@ -10291,13 +10167,13 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Takes the authority's list as the copies this field brought: missing ones let go of, new ones added, changed ones
-     * updated — in that order, Unreal's ({@code FastArraySerializer.h:1139-1176}: {@code PreReplicatedRemove}, then
-     * {@code PostReplicatedAdd}, then {@code PostReplicatedChange}). ⚠️ The order is seen: a copy that one going wakes
-     * (asked again as its tags move) is added already awake, and its cues are played once, by
-     * {@link ActiveEffects#flushMirrorCues} — added first and woken by the going, they were played twice.
+     * updated — in that order, Unreal's ({@code PreReplicatedRemove}, then {@code PostReplicatedAdd}, then
+     * {@code PostReplicatedChange}). The order is seen: a copy that one going wakes (asked again as its tags move) is
+     * added already awake, and its cues are played once, by {@link ActiveEffects#flushMirrorCues} — added first and
+     * woken by the going, they were played twice.
      *
-     * <p>⚠️ An effect this copy cannot find, or whose rows do not match the authority's, is skipped with a warning:
-     * the two sides disagree about the asset, which Unreal meets the same way ({@code GameplayEffect.cpp:2811-2823}).
+     * <p>An effect this copy cannot find, or whose rows do not match the authority's, is skipped with a warning: the
+     * two sides disagree about the asset, which Unreal meets the same way.
      */
     private void readEffectList(ESStateIn in, Map<Integer, ActiveEffect> copies) {
         int count = in.varInt();
@@ -10390,7 +10266,7 @@ public class AbilitySystemComponent extends ESComponent
         for (EffectEntry entry : changed) {
             ActiveEffect copy = kept.get(entry.handle());
             // a stack that landed with a spec of its own is taken in place — removed and added again, the copy would
-            // replay its cues. ⚠️ The context compared as wire bytes: a decoded hit never compares equal
+            // replay its cues. The context compared as wire bytes: a decoded hit never compares equal
             EffectSpec held = copy.spec();
             if (held.level() != entry.level()
                     || !held.dynamicAssetTags().equals(entry.assetTags())
@@ -10409,7 +10285,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         copies.clear();
         copies.putAll(kept);
-        // the new copies' cues, now that the whole list is in (GameplayEffect.cpp:5271-5309)
+        // the new copies' cues, now that the whole list is in
         effects.flushMirrorCues();
     }
 
@@ -10430,9 +10306,9 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Every tag somebody is told about, each under the highest state it is held with: what everyone reads. Unreal's
-     * tag-count serializer for a connection that is not the owner ({@code GameplayEffectTypes.cpp:586-675}): the
-     * count is sent only for {@link TagReplicationState#TAG_AND_COUNT_TO_ALL}, and is 1 otherwise — the owner's
-     * counts of a {@link TagReplicationState#COUNT_TO_OWNER} tag follow in {@link #writeOwnerTags}.
+     * tag-count serializer for a connection that is not the owner: the count is sent only for
+     * {@link TagReplicationState#TAG_AND_COUNT_TO_ALL}, and is 1 otherwise — the owner's counts of a
+     * {@link TagReplicationState#COUNT_TO_OWNER} tag follow in {@link #writeOwnerTags}.
      */
     private void writeTags(ESStateOut out) {
         Map<GameplayTag, TagReplicationState> told = toldTags();
@@ -10462,8 +10338,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Each tag some telling layer holds, with the highest state it is held under — Unreal promotes a tag used under
-     * several states to the highest ({@code GameplayEffectTypes.cpp:792-808}). Ordered by name, so the bytes do not
-     * move when nothing did.
+     * several states to the highest. Ordered by name, so the bytes do not move when nothing did.
      */
     private Map<GameplayTag, TagReplicationState> toldTags() {
         Map<GameplayTag, TagReplicationState> told = new TreeMap<>(Comparator.comparing(GameplayTag::name));
@@ -10492,7 +10367,7 @@ public class AbilitySystemComponent extends ESComponent
      * what we hold that it does not is dropped, and every difference goes through the container so a listener hears
      * it as the change it is.
      *
-     * <p>⚠️ On the owner's copy a {@link TagReplicationState#SIMULATED_TAG_ONLY} tag is skipped — it comes from an
+     * <p>On the owner's copy a {@link TagReplicationState#SIMULATED_TAG_ONLY} tag is skipped — it comes from an
      * effect the owner is sent itself — and a {@link TagReplicationState#COUNT_TO_OWNER} one keeps the count
      * {@link #readOwnerTags} set, rather than dropping to 1 for the moment between the two fields.
      */

@@ -27,9 +27,8 @@ import org.jetbrains.annotations.Nullable;
  * attribute — one is "as Minecraft does it" (the default), zero is "it does not happen", anything else a dial an effect
  * can turn (see {@link VanillaRule}).
  *
- * <h2>The sequence, and where each dial lands</h2>
- *
- * <p>From {@code DamageContainer}'s class note, checked against {@code LivingEntity} (1.21.1 / NeoForge 21.1.219):
+ * <p>The sequence, and where each dial lands — from {@code DamageContainer}'s class note, checked against
+ * {@code LivingEntity} (1.21.1 / NeoForge 21.1.219):
  *
  * <ol>
  *   <li>{@code hurt()} → {@code isInvulnerableTo}</li>
@@ -45,10 +44,10 @@ import org.jetbrains.annotations.Nullable;
  * reduction before subtracting it, so {@code (c, r) -> r * factor} scales that one mitigation — no mixin, and other
  * mods' functions still run.
  *
- * <p>⚠️ The factor is read when the reduction happens, not when it is registered: the lambdas capture the component,
- * as the body may be handed an effect between this event and {@code actuallyHurt} (a shield that broke, a retaliation).
+ * <p>The factor is read when the reduction happens, not when it is registered: the lambdas capture the component, as
+ * the body may be handed an effect between this event and {@code actuallyHurt} (a shield that broke, a retaliation).
  *
- * <p>⚠️ Re-entrancy: our own damage path calls {@code hurt()} with a number an execution already worked out, which
+ * <p>Re-entrancy: our own damage path calls {@code hurt()} with a number an execution already worked out, which
  * lands back here. Its {@link DamageSource} — an {@link EsDamageSource} marked computed
  * ({@code AbilitySystemComponent#isOwnComputedHit}) — says so, and it is left alone; otherwise the victim's
  * mitigations would come off twice.
@@ -95,8 +94,8 @@ public final class VanillaDamageBridge {
         DamageContainer container = event.getContainer();
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
         if (system == null || !system.isAuthority()) {
-            // ⚠️ if we worked this hit out, the formula already took this body's mitigations off.
-            // See PlainBodyTarget#isOurComputedHit.
+            // if we worked this hit out, the formula already took this body's mitigations off
+            // (PlainBodyTarget#isOurComputedHit)
             if (PlainBodyTarget.isOurComputedHit(container.getSource())) {
                 standDown(container);
             }
@@ -134,7 +133,7 @@ public final class VanillaDamageBridge {
     }
 
     /**
-     * Our reading of health, brought back in line after Minecraft has finished with the hit. ⚠️ {@code Post}, not
+     * Our reading of health, brought back in line after Minecraft has finished with the hit. {@code Post}, not
      * {@code Pre}: the first moment {@code getHealth()} is the number the player can see.
      */
     @SubscribeEvent
@@ -147,13 +146,13 @@ public final class VanillaDamageBridge {
         if (event.getSource() instanceof EsDamageSource ours) {
             ours.recordDealt(event.getNewDamage());
         }
-        // ⚠️ after the mirror, so a graph asking this body's health reads the number the player sees;
+        // after the mirror, so a graph asking this body's health reads the number the player sees;
         // getNewDamage(), not the original: a hit reaction scales against what got through the armour
         DamageEvents.publishDamaged(DamageEvents.Info.of(event.getEntity(), event.getSource(), event.getNewDamage()));
     }
 
     /**
-     * How much a raised shield blocks, scaled. ⚠️ At zero the block is refused outright, which is not blocking
+     * How much a raised shield blocks, scaled. At zero the block is refused outright, which is not blocking
      * nothing: a refused block does not damage the shield or play the blocking reaction.
      */
     @SubscribeEvent
@@ -188,7 +187,7 @@ public final class VanillaDamageBridge {
     }
 
     /**
-     * Knockback. ⚠️ 0 is immovable — the opposite of Minecraft's {@code KNOCKBACK_RESISTANCE}, deliberately: every rule
+     * Knockback. 0 is immovable — the opposite of Minecraft's {@code KNOCKBACK_RESISTANCE}, deliberately: every rule
      * in this family reads "how much of it applies to me". Minecraft's own resistance is applied by
      * {@code LivingEntity.knockback} after this event returns, so the two multiply.
      */
@@ -198,7 +197,7 @@ public final class VanillaDamageBridge {
         if (system == null || !system.isAuthority()) {
             return;
         }
-        // ⚠️ an effect has said what this hit's shove is, so Minecraft's own does not also happen (the two would add)
+        // an effect has said what this hit's shove is, so Minecraft's own does not also happen (the two would add)
         if (system.hasAuthoredKnockback()) {
             event.setCanceled(true);
             return;

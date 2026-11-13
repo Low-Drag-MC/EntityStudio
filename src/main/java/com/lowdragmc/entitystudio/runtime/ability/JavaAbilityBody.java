@@ -160,7 +160,7 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     /**
-     * ⚠️ Unlike the graph, this cannot answer "no such event" without calling, so an ended activation reports "not
+     * Unlike the graph, this cannot answer "no such event" without calling, so an ended activation reports "not
      * handled" — see {@link AbilityBody}.
      */
     @Override

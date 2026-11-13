@@ -11,14 +11,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * Who an ability is aimed at, as a list — Unreal's {@code FGameplayAbilityTargetDataHandle}
- * ({@code GameplayAbilityTargetTypes.h:202–296}) and the part of {@code UAbilitySystemBlueprintLibrary}
- * that makes and reads one (doc 41 §10.1).
+ * Who an ability is aimed at, as a list — Unreal's {@code FGameplayAbilityTargetDataHandle} and the part of
+ * {@code UAbilitySystemBlueprintLibrary} that makes and reads one (doc 41 §10.1).
  *
  * <p>A list because a hit is one entry: an effect applied to the handle gives each body a context holding its own hit
  * ({@link AbilitySystemComponent#applyEffectToTargets}), so a calculation reads "the head" for the one struck there.
  *
- * <p>⚠️ Immutable. Unreal's handle shares its entries between copies and {@code Append} adds to the one it is called
+ * <p>Immutable. Unreal's handle shares its entries between copies and {@code Append} adds to the one it is called
  * on; its Blueprint {@code AppendTargetDataHandle} takes the handle by value and answers a new one, as {@link #append}
  * does.
  *
@@ -149,8 +148,7 @@ public final class TargetDataHandle {
     }
 
     /**
-     * Keeps the bodies {@code filter} passes — Unreal's {@code FilterTargetData}
-     * ({@code AbilitySystemBlueprintLibrary.cpp}).
+     * Keeps the bodies {@code filter} passes — Unreal's {@code FilterTargetData}.
      *
      * <p>Unreal's rules, all three of which surprise: an entry that names no bodies is dropped whatever the filter —
      * a {@link TargetData.LocationInfo} never survives filtering; an entry that loses every body is dropped; and one

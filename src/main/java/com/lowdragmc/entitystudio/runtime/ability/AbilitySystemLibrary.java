@@ -30,9 +30,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>The ability system's script library</b> — Unreal's {@code UAbilitySystemBlueprintLibrary}: what is asked of a
- * body rather than of its component, and what a spec or an event is made of (doc 47). The component's own functions
- * are {@link AbilitySystemComponent}'s.
+ * The ability system's script library — Unreal's {@code UAbilitySystemBlueprintLibrary}: what is asked of a body
+ * rather than of its component, and what a spec or an event is made of (doc 47). The component's own functions are
+ * {@link AbilitySystemComponent}'s.
  */
 @ScriptClass(category = "es_abilities")
 public final class AbilitySystemLibrary {
@@ -182,11 +182,10 @@ public final class AbilitySystemLibrary {
      * The event a script sends: the payload under the call's tag, its empty instigator this body and its empty target
      * {@code told}.
      *
-     * <p>⚠️ The call's tag left empty, the payload's own is sent — ours, pending the user's word (doc 33 §35.16; §27.3
-     * ruled on the instigator and the target): Unreal sends under the call's whatever the payload says
-     * ({@code AbilitySystemBlueprintLibrary.cpp:82-99}, {@code GameplayAbility.cpp:173-188}). With neither, it goes with
-     * none, as Unreal's {@code HandleGameplayEvent} takes it ({@code AbilitySystemComponent_Abilities.cpp:2564-2604}):
-     * it starts nothing and reaches listeners with no tag.
+     * <p>The call's tag left empty, the payload's own is sent — a deviation from Unreal, pending the user's word
+     * (doc 33 §35.16; §27.3 ruled on the instigator and the target): Unreal sends under the call's whatever the payload
+     * says. With neither, it goes with none, as Unreal's {@code HandleGameplayEvent} takes it: it starts nothing and
+     * reaches listeners with no tag.
      */
     static GameplayEventData eventFor(
             ScriptContext context,
@@ -696,8 +695,7 @@ public final class AbilitySystemLibrary {
 
     // ---- an effect's context ----
     //
-    // ⚠️ Bodies are kept as ids and looked up where the run is; one that has left the world reads as nothing, as
-    // Unreal's
+    // Bodies are kept as ids and looked up where the run is; one that has left the world reads as nothing, as Unreal's
     // weak pointers do. In a calculation, which runs on no body, they are looked up in every level. The hit keeps its
     // numbers and its part's name whatever happened to the bodies since.
 
@@ -830,7 +828,7 @@ public final class AbilitySystemLibrary {
         if (server == null) {
             return null;
         }
-        // ⚠️ Entity ids are one counter for the whole server, so the level that knows the id is the level
+        // entity ids are one counter for the whole server, so the level that knows the id is the level
         int probe = context.instigatorId() != 0
                 ? context.instigatorId()
                 : context.hit() != null ? context.hit().targetId() : context.causerId();

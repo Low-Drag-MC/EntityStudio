@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * {@link ESAssets}), so every asker agrees what {@code es:damage} is, and a project cannot shadow
  * {@code es:vitals} with a file of that name (doc 33 §8 Q2).
  *
- * <p>⚠️ The source's library, never the receiver's — which is why {@link #get} takes the system doing the applying.
+ * <p>The source's library, never the receiver's — which is why {@link #get} takes the system doing the applying.
  * Resolved through whoever is hit, a mod's own damage effect would work against its own bodies and silently vanish
  * against a vanilla zombie.
  */

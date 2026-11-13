@@ -15,14 +15,14 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits for this body to commit an ability</b> — Unreal's {@code UAbilityTask_WaitAbilityCommit}
- * ({@code AbilityTask_WaitAbilityCommit.cpp}): any ability of the body's, this one included — a whole Commit Ability
- * once it went through, or a Commit Ability Cost / Cooldown that asked to tell, told before it checks and so even when
- * the body could not pay ({@code AbilitySystemComponent.onAbilityCommitted}).
+ * Waits for this body to commit an ability — Unreal's {@code UAbilityTask_WaitAbilityCommit}: any ability of the
+ * body's, this one included — a whole Commit Ability once it went through, or a Commit Ability Cost / Cooldown that
+ * asked to tell, told before it checks and so even when the body could not pay
+ * ({@code AbilitySystemComponent.onAbilityCommitted}).
  *
- * <p>Unreal's filters ({@code :52-81}): its asset tags — With Tag and Without Tag — then Query when one is written;
- * unlike Wait Ability Activate, an ability with triggers is heard. Told only while this ability runs; with Trigger Once
- * (Unreal's default) it ends at the first that passes, told or not.
+ * <p>Unreal's filters: its asset tags — With Tag and Without Tag — then Query when one is written; unlike Wait Ability
+ * Activate, an ability with triggers is heard. Told only while this ability runs; with Trigger Once (Unreal's default)
+ * it ends at the first that passes, told or not.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitAbilityCommitTask implements AbilityTask {

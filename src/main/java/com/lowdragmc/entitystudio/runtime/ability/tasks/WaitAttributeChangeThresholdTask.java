@@ -18,10 +18,10 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Says whether an attribute passes a test, and again each time that changes</b> — Unreal's
- * {@code UAbilityTask_WaitAttributeChangeThreshold} ({@code AbilityTask_WaitAttributeChangeThreshold.cpp:22-108}): as it
- * starts, {@code On Change} always — the value now and whether it passes — and after that only when the answer flips,
- * on the attribute's <b>current</b> value. Trigger once ends it at the first flip, not at the answer it starts with.
+ * Says whether an attribute passes a test, and again each time that changes — Unreal's
+ * {@code UAbilityTask_WaitAttributeChangeThreshold}: as it starts, {@code On Change} always — the value now and whether
+ * it passes — and after that only when the answer flips, on the attribute's current value. Trigger once ends it at the
+ * first flip, not at the answer it starts with.
  *
  * <p>The test is Wait Attribute Change's ({@link WaitAttributeChangeTask.Comparison}), as Unreal's two share theirs;
  * {@code None} always passes. Another body with no ability system is no body: this ability's own is watched, as
@@ -99,7 +99,7 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
     @Override
     public void activate() {
         if (attribute.isEmpty()) {
-            // Unreal reads nothing as 0 and answers that once (AbilitySystemComponent.cpp:483-496); said here too
+            // Unreal reads no attribute as 0 and answers that once; so does this, and says so
             WarnOnce.warn(
                     "ability-task-no-attribute-threshold",
                     "[es] Wait For Attribute Change Threshold was given no "
@@ -110,8 +110,8 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
         if (run.shouldBroadcastTaskDelegates()) {
             onChange.broadcast(new Change(matchedLast, current));
         }
-        // ⚠️ not once the answer's chain ended the ability, and this with it: Unreal binds anyway, to an object on its
-        // way out (:38-43)
+        // not once the answer's chain ended the ability, and this with it: Unreal binds anyway, to an object on its
+        // way out
         if (attribute.isEmpty() || !run.hasTask(this)) {
             return;
         }
@@ -124,7 +124,7 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
         watched.attributes().addListener(listener);
     }
 
-    /** Unreal's {@code OnAttributeChange} ({@code :47-64}). */
+    /** Unreal's {@code OnAttributeChange}. */
     private void changed(float newValue) {
         boolean passed = comparison.passes(newValue, comparisonValue);
         if (passed == matchedLast) {

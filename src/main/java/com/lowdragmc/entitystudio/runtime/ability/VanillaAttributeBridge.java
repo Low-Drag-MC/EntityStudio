@@ -27,12 +27,12 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
  *   <li>Everything else still composes — worn armour, a Strength potion, another mod's buff are modifiers on the same
  *       attribute. Setting the base value instead would be overwritten by the next recalculation.</li>
  *   <li>Ours is visible and removable: {@code entitystudio:gas} is one entry in {@code getModifiers()}.</li>
- *   <li>It is transient ({@link AttributeInstance#addOrUpdateTransientModifier}, not in the entity's NBT). ⚠️
- *       Deliberate: it is what our effects add, and they are not saved either — a copy in Minecraft's save would
- *       outlive the effects that made it.</li>
+ *   <li>It is transient ({@link AttributeInstance#addOrUpdateTransientModifier}, not in the entity's NBT), on
+ *       purpose: it is what our effects add, and they are not saved either — a copy in Minecraft's save would outlive
+ *       the effects that made it.</li>
  * </ul>
  *
- * <p>⚠️ The push is the delta, not the value: {@code current − base} on our side, on top of whatever Minecraft's base
+ * <p>The push is the delta, not the value: {@code current − base} on our side, on top of whatever Minecraft's base
  * is. Pushing the whole value would count Minecraft's own base twice.
  *
  * <p>Minecraft clamps and we do not: {@code RangedAttribute} stops armour at 30, toughness at 20, knockback resistance
@@ -47,13 +47,13 @@ public final class VanillaAttributeBridge {
     /**
      * One of our attributes driving one of Minecraft's.
      *
-     * @param scale ours × scale = Minecraft's. ⚠️ Only {@link AttributeSets#MOVE_SPEED} needs it: ours is blocks per
+     * @param scale ours × scale = Minecraft's. Only {@link AttributeSets#MOVE_SPEED} needs it: ours is blocks per
      *              second and Minecraft's blocks per tick.
      */
     public record Link(String ours, Holder<Attribute> theirs, float scale) {}
 
     /**
-     * ⚠️ Health is not here: in Minecraft it is a value on the entity, not an attribute — {@link #reconcileVitals} keeps
+     * Health is not here: in Minecraft it is a value on the entity, not an attribute — {@link #reconcileVitals} keeps
      * it and {@code es:health} the same number. And the ceiling's base is not pushed as a modifier but merged
      * ({@link #reconcileVitals} too): what the sets start a body at, and a permanent change of ours, has to be its base.
      */
@@ -97,18 +97,18 @@ public final class VanillaAttributeBridge {
     }
 
     /**
-     * <b>A body starts at its sets' health</b> (doc 52 §4.18.3 item 4, the user's "有属性集就以属性集为准") — once, the
-     * first time an ability system that has {@code es:max_health} or {@code es:health} is on it: Minecraft's ceiling
-     * and health are set to the sets' starting numbers, the default set's 20 of 20 included, so a vanilla mob given a
-     * prefab with an ability system takes the sets' numbers rather than its kind's. With no {@code es:health}, it starts
-     * full, as every new Minecraft body does.
+     * A body starts at its sets' health (doc 52 §4.18.3 item 4, the user's "有属性集就以属性集为准") — once, the first
+     * time an ability system that has {@code es:max_health} or {@code es:health} is on it: Minecraft's ceiling and
+     * health are set to the sets' starting numbers, the default set's 20 of 20 included, so a vanilla mob given a
+     * prefab with an ability system takes the sets' numbers rather than its kind's. With no {@code es:health}, it
+     * starts full, as every new Minecraft body does.
      *
-     * <p>Unreal's {@code DefaultStartingData}, applied as the component initialises ({@code AbilitySystemComponent.cpp:
-     * 205-212}) — every time there, as nothing in Unreal outlives a reload. Here Minecraft saves the health, so only the
-     * first time ({@code ESAttachments.VITALS_STARTED}): a body loaded from a save keeps the health it was saved with.
+     * <p>Unreal's {@code DefaultStartingData}, applied as the component initialises — every time there, as nothing in
+     * Unreal outlives a reload. Here Minecraft saves the health, so only the first time
+     * ({@code ESAttachments.VITALS_STARTED}): a body loaded from a save keeps the health it was saved with.
      *
-     * <p>⚠️ The sets' ceiling is Minecraft's <i>base</i>: what is on the body already — Health Boost, a leader zombie's
-     * ×2 to ×5, another mod's charm — goes on counting on top of it, as a modifier does over a base in Unreal.
+     * <p>The sets' ceiling is Minecraft's base: what is on the body already — Health Boost, a leader zombie's ×2 to ×5,
+     * another mod's charm — goes on counting on top of it, as a modifier does over a base in Unreal.
      */
     private static void startVitals(AbilitySystemComponent system, LivingEntity living) {
         var attributes = system.attributes();
@@ -130,7 +130,7 @@ public final class VanillaAttributeBridge {
      * ({@link AbilitySystemComponent#initAttributeSetDefaults}) — and takes the body's answer back, Minecraft's other
      * modifiers on top of it.
      *
-     * <p>⚠️ Not through {@link #reconcileVitals}'s merge: {@code es:max_health}'s base is the ceiling as everybody but us
+     * <p>Not through {@link #reconcileVitals}'s merge: {@code es:max_health}'s base is the ceiling as everybody but us
      * makes it, so the merge moves Minecraft's base by a change of it — right for "100 more", and for "the base is 500"
      * it would take a Health Boost on at the moment as part of the 500.
      */
@@ -152,15 +152,16 @@ public final class VanillaAttributeBridge {
      * <p>Not optional: Minecraft keeps a {@link LivingEntity}'s health bar and saves it, so {@code es:health} is what
      * that bar says, and a view whose ceiling disagrees with the body's is a view of nothing. Per tick rather than on an
      * event, as only damage has one — regeneration, food, {@code /heal}, potions and other mods do not. A change of
-     * ours goes the other way: {@code es:health} through {@code setHealth} at once ({@link AbilitySystemComponent#writeBase}),
-     * and the ceiling's base here — whatever moved it, an effect, an execution, a level.
+     * ours goes the other way: {@code es:health} through {@code setHealth} at once
+     * ({@link AbilitySystemComponent#writeBase}), and the ceiling's base here — whatever moved it, an effect, an
+     * execution, a level.
      *
-     * <p>⚠️ The ceiling must exclude the modifier we pushed, or our contribution folds back into our base every tick
-     * (20, 30, 40…) — and only ours: {@code getBaseValue()} drops everybody's, so a player under Health Boost (base 20,
-     * real max 28) would be clamped to 20. So: take ours off, read what everyone else makes of it, and put ours back —
-     * exact whatever operation the others use, where subtracting our amount breaks the moment somebody multiplies.
+     * <p>The ceiling must exclude the modifier we pushed, or our contribution folds back into our base every tick (20,
+     * 30, 40…) — and only ours: {@code getBaseValue()} drops everybody's, so a player under Health Boost (base 20, real
+     * max 28) would be clamped to 20. So: take ours off, read what everyone else makes of it, and put ours back — exact
+     * whatever operation the others use, where subtracting our amount breaks the moment somebody multiplies.
      *
-     * <p>⚠️ Both sides can move between two calls — a permanent change of ours, Health Boost wearing off on theirs —
+     * <p>Both sides can move between two calls — a permanent change of ours, Health Boost wearing off on theirs —
      * so the base is merged rather than copied either way: from what the two last agreed on, ours moves Minecraft's base
      * by its change, and then Minecraft's answer, with both changes in it, is taken back. Copying theirs would undo every
      * permanent change of ours the next tick; copying ours would undo theirs.

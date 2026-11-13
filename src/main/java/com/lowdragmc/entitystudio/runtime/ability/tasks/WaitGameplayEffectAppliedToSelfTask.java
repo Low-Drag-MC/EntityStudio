@@ -19,10 +19,9 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until an effect is applied to this body</b> — Unreal's
- * {@code UAbilityTask_WaitGameplayEffectApplied_Self}: the ability system's {@code OnGameplayEffectAppliedDelegateToSelf},
- * and its periodic executions too when asked, through the filters of {@link WaitGameplayEffectAppliedTask}. The
- * filter and {@code Source} are the body that applied it.
+ * Waits until an effect is applied to this body — Unreal's {@code UAbilityTask_WaitGameplayEffectApplied_Self}: the
+ * ability system's {@code OnGameplayEffectAppliedDelegateToSelf}, and its periodic executions too when asked, through
+ * the filters of {@link WaitGameplayEffectAppliedTask}. The filter and {@code Source} are the body that applied it.
  *
  * <p>Heard where applications are made: the server, and the client predicting one.
  */

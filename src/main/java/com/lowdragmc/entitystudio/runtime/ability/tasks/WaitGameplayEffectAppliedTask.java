@@ -19,18 +19,18 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Waits until an effect is applied — Unreal's {@code UAbilityTask_WaitGameplayEffectApplied}
- * ({@code AbilityTask_WaitGameplayEffectApplied.cpp}), the half its {@code _Self} and {@code _Target} share: who
- * listens, and the filters every application has to pass before the task says anything.
+ * Waits until an effect is applied — Unreal's {@code UAbilityTask_WaitGameplayEffectApplied}, the half its
+ * {@code _Self} and {@code _Target} share: who listens, and the filters every application has to pass before the task
+ * says anything.
  *
- * <p>In Unreal's order ({@code :23-113}): the other body through the {@link TargetDataFilter}; then the source's tags
- * — what the applier held when the spec was made, and the spec's own — the target's as captured before the effect
- * went on, the spec's asset tags and the tags it grants, each against its requirements and then against its query;
- * then a guard against the same effect told again from inside its own telling; then the delegate, while the ability
- * runs; and, with {@code triggerOnce}, the end — whether or not the delegate was told.
+ * <p>In Unreal's order: the other body through the {@link TargetDataFilter}; then the source's tags — what the applier
+ * held when the spec was made, and the spec's own — the target's as captured before the effect went on, the spec's
+ * asset tags and the tags it grants, each against its requirements and then against its query; then a guard against
+ * the same effect told again from inside its own telling; then the delegate, while the ability runs; and, with
+ * {@code triggerOnce}, the end — whether or not the delegate was told.
  *
  * <p>Listens on the owning ability's body, or on {@code optionalExternalOwner}'s; with no ability system there, it
- * waits on nothing, as Unreal's does ({@code :15-21}).
+ * waits on nothing, as Unreal's does.
  */
 public abstract class WaitGameplayEffectAppliedTask implements AbilityTask {
 
@@ -55,8 +55,8 @@ public abstract class WaitGameplayEffectAppliedTask implements AbilityTask {
     protected final boolean listenForPeriodicEffects;
     private final List<Subscription> bound = new ArrayList<>(2);
     /**
-     * The effects being told right now — Unreal's recursion guard ({@code :88-100}): a listener that applies the same
-     * effect again would be told again from inside its own telling, for ever.
+     * The effects being told right now — Unreal's recursion guard: a listener that applies the same effect again would
+     * be told again from inside its own telling, for ever.
      */
     private final Set<String> telling = new HashSet<>(1);
 
@@ -148,7 +148,7 @@ public abstract class WaitGameplayEffectAppliedTask implements AbilityTask {
         } finally {
             telling.remove(id);
         }
-        // ⚠️ Whether or not it was told — Unreal's EndTask comes after the broadcast's own gate (:109-112)
+        // whether or not it was told — Unreal's EndTask comes after the broadcast's own gate
         if (triggerOnce) {
             run.endTask(this);
         }

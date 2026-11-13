@@ -81,7 +81,7 @@ public final class GameplayEventWire {
 
     /**
      * Unreal's {@code FGameplayEffectContext::NetSerialize} — the source object too when it can cross
-     * ({@code bReplicateSourceObject}, {@code GameplayEffectTypes.h:334-337}; here {@link NetObjects}).
+     * ({@code bReplicateSourceObject}; here {@link NetObjects}).
      */
     public static CompoundTag writeContext(EffectContext context, @Nullable Level level) {
         CompoundTag out = new CompoundTag();
@@ -164,7 +164,7 @@ public final class GameplayEventWire {
         return out;
     }
 
-    /** ⚠️ A client may have written it: a name that is not a tag is no tag, not a thrown handler. */
+    /** A client may have written it: a name that is not a tag is no tag, not a thrown handler. */
     private static GameplayTag tag(String name) {
         GameplayTag tag = GameplayTag.tryOf(name);
         return tag == null ? GameplayTag.NONE : tag;

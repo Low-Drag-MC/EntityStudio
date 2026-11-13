@@ -16,11 +16,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Waits for the grant's input to be released</b> — Unreal's {@code UAbilityTask_WaitInputRelease}
- * ({@code AbilityTask_WaitInputRelease.cpp:16-81}); how it waits is {@link WaitInputPressTask}'s.
+ * Waits for the grant's input to be released — Unreal's {@code UAbilityTask_WaitInputRelease}; how it waits is
+ * {@link WaitInputPressTask}'s.
  *
- * <p>⚠️ What it reports is the time since the wait <b>began</b>, not since the press — Unreal's {@code TimeHeld}
- * is the same, and a charge that starts with the ability starts its wait there.
+ * <p>What it reports is the time since the wait began, not since the press — Unreal's {@code TimeHeld} is the same, and
+ * a charge that starts with the ability starts its wait there.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitInputReleaseTask implements AbilityTask {

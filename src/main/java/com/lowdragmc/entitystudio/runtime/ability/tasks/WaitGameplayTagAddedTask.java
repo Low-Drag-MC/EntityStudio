@@ -10,7 +10,10 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
-/** <b>Waits until a tag is on the body</b> — Unreal's {@code UAbilityTask_WaitGameplayTagAdded}; see {@link WaitGameplayTagTask}. */
+/**
+ * Waits until a tag is on the body — Unreal's {@code UAbilityTask_WaitGameplayTagAdded}; see
+ * {@link WaitGameplayTagTask}.
+ */
 @ScriptClass(category = "es_ability_task")
 public final class WaitGameplayTagAddedTask extends WaitGameplayTagTask {
 

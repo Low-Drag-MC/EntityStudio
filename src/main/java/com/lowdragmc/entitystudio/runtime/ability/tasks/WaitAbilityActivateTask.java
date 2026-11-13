@@ -16,16 +16,16 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits for this body to start an ability</b> — Unreal's {@code UAbilityTask_WaitAbilityActivate}
- * ({@code AbilityTask_WaitAbilityActivate.cpp}): any ability of the body's, this one again included, as it starts —
- * once its owned tags are on and before what it blocks and cancels, before its body runs; a client's prediction the
- * server may yet refuse included ({@code AbilitySystemComponent.onAbilityActivated}).
+ * Waits for this body to start an ability — Unreal's {@code UAbilityTask_WaitAbilityActivate}: any ability of the
+ * body's, this one again included, as it starts — once its owned tags are on and before what it blocks and cancels,
+ * before its body runs; a client's prediction the server may yet refuse included
+ * ({@code AbilitySystemComponent.onAbilityActivated}).
  *
- * <p>Unreal's filters, in its order ({@code :53-98}): one that has triggers is skipped unless Include Triggered Abilities
- * — whether it has any, not whether one started it: an ability with a trigger that a key started is skipped too
- * ({@code IsTriggered}, {@code GameplayAbility.cpp:1930-1941}); then its asset tags — With Tag and Without Tag, or Tag
- * Requirements in place of both when it requires anything — then Query when one is written. Told only while this
- * ability runs; with Trigger Once (Unreal's default) it ends at the first that passes, told or not.
+ * <p>Unreal's filters, in its order: one that has triggers is skipped unless Include Triggered Abilities — whether it
+ * has any, not whether one started it: an ability with a trigger that a key started is skipped too (Unreal's
+ * {@code IsTriggered}); then its asset tags — With Tag and Without Tag, or Tag Requirements in place of both when it
+ * requires anything — then Query when one is written. Told only while this ability runs; with Trigger Once (Unreal's
+ * default) it ends at the first that passes, told or not.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitAbilityActivateTask implements AbilityTask {

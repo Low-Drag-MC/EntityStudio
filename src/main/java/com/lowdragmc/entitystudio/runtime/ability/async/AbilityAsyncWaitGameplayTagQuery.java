@@ -18,17 +18,15 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until a body's tags match a query — or stop matching</b>, from any script — Unreal's
- * {@code UAbilityAsync_WaitGameplayTagQuery} ({@code AbilityAsync_WaitGameplayTagQuery.cpp}): {@code Triggered} each time
- * the answer crosses into the condition, and at once when it is already there as the action starts. An empty query
- * ends the action as it starts ({@code :75-78}).
+ * Waits until a body's tags match a query, or stop matching, from any script — Unreal's
+ * {@code UAbilityAsync_WaitGameplayTagQuery}: {@code Triggered} each time the answer crosses into the condition, and at
+ * once when it is already there as the action starts. An empty query ends the action as it starts.
  *
- * <p>⚠️ Not Unreal's, as {@code Wait Gameplay Tag Query} here is not either: the query is matched against the body's own
- * tags, where Unreal's builds a copy from each tag's count, its children's included ({@code :80-102}) — so "has exactly
- * {@code a}" is not met by {@code a.b} alone — and so a change of count that crosses no zero is heard as well. And what
- * the chain of a {@code Triggered} told as it starts does to the tags is heard here; Unreal's looks at its copy only once
- * it has finished binding ({@code bRegisteredCallbacks}, {@code :41-48, 93-96}), so a tag that chain takes off and puts
- * back is missed there.
+ * <p>Not Unreal's, as {@code Wait Gameplay Tag Query} here is not either: the query is matched against the body's own
+ * tags, where Unreal's builds a copy from each tag's count, its children's included — so "has exactly {@code a}" is
+ * not met by {@code a.b} alone — and so a change of count that crosses no zero is heard as well. And what the chain of
+ * a {@code Triggered} told as it starts does to the tags is heard here; Unreal's looks at its copy only once it has
+ * finished binding ({@code bRegisteredCallbacks}), so a tag that chain takes off and puts back is missed there.
  */
 @ScriptClass(category = "es_ability_async")
 public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
@@ -77,7 +75,7 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
         return new AbilityAsyncWaitGameplayTagQuery(host, targetActor, tagQuery, triggerCondition, onlyTriggerOnce);
     }
 
-    /** Unreal's: and only while the query asks something ({@code :75-78}). */
+    /** Unreal's: and only while the query asks something. */
     @Override
     public boolean shouldBroadcastDelegates() {
         return !tagQuery.isEmpty() && super.shouldBroadcastDelegates();
@@ -90,14 +88,13 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
             endAction();
             return;
         }
-        // the opposite of the condition, so one already met triggers at once (:32)
+        // the opposite of the condition, so one already met triggers at once
         queryState = condition != TriggerCondition.WHEN_TRUE;
         for (GameplayTag tag : new LinkedHashSet<>(tagQuery.tags())) {
             registrations.add(
                     system.addTagListener(tag, EventType.NEW_OR_REMOVED, (heard, newCount, oldCount) -> changed()));
-            // ⚠️ and the changes of count that cross no zero, which only an exact term can answer to: a count takes in
-            // the
-            // tag's children, so "exactly a" can come or go while a's count stays above zero (a.b held all along)
+            // and the changes of count that cross no zero, which only an exact term can answer to: a count takes in
+            // the tag's children, so "exactly a" can come or go while a's count stays above zero (a.b held all along)
             registrations.add(system.addTagListener(tag, EventType.ANY_COUNT_CHANGE, (heard, newCount, oldCount) -> {
                 if ((newCount > 0) == (oldCount > 0)) {
                     changed();
@@ -107,7 +104,7 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
         evaluate(system);
     }
 
-    /** Unreal's {@code UpdateTargetTags}: told, or ended once its ability system is gone ({@code :87-102}). */
+    /** Unreal's {@code UpdateTargetTags}: told, or ended once its ability system is gone. */
     private void changed() {
         AbilitySystemComponent system = shouldBroadcastDelegates() ? getAbilitySystemComponent() : null;
         if (system == null) {
@@ -117,7 +114,7 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
         evaluate(system);
     }
 
-    /** Unreal's {@code EvaluateTagQuery} ({@code :104-136}). */
+    /** Unreal's {@code EvaluateTagQuery}. */
     private void evaluate(AbilitySystemComponent system) {
         boolean matches = system.matches(tagQuery);
         boolean changed = matches != queryState;

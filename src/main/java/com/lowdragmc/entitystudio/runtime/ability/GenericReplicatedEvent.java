@@ -4,9 +4,9 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The signals a client and a server pass about one run of an ability — Unreal's
- * {@code EAbilityGenericReplicatedEvent} ({@code GameplayAbilityTargetTypes.h:662–687}), in its order.
+ * {@code EAbilityGenericReplicatedEvent}, in its order.
  *
- * <p>⚠️ Sent by ordinal, as Unreal's is — this list is a wire format; add only at the end.
+ * <p>Sent by ordinal, as Unreal's is: this list is a wire format; add only at the end.
  */
 public enum GenericReplicatedEvent {
     /** A generic confirmation to commit the ability. */

@@ -12,11 +12,11 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * One piece of who an ability is aimed at — Unreal's {@code FGameplayAbilityTargetData}
- * ({@code GameplayAbilityTargetTypes.h:80–170}); a {@link TargetDataHandle} is a list of them (doc 41 §10.1).
+ * One piece of who an ability is aimed at — Unreal's {@code FGameplayAbilityTargetData}; a {@link TargetDataHandle}
+ * is a list of them (doc 41 §10.1).
  *
- * <p>Unreal's three shapes, with Unreal's answers to the same five questions — which bodies, which hit,
- * from where, to where, and whether the bodies can be swapped:
+ * <p>Unreal's three shapes, with Unreal's answers to the same five questions — which bodies, which hit, from where, to
+ * where, and whether the bodies can be swapped:
  *
  * <ul>
  *   <li>{@link SingleTargetHit} — one hit: a sweep that met three bodies is three of these.</li>
@@ -24,7 +24,7 @@ import org.joml.Quaternionf;
  *   <li>{@link LocationInfo} — two points and no bodies: a ground target.</li>
  * </ul>
  *
- * <p>⚠️ Bodies are held, not looked up, and {@link #actors()} leaves out the ones that have left the world since —
+ * <p>Bodies are held, not looked up, and {@link #actors()} leaves out the ones that have left the world since —
  * Unreal's weak pointers resolving to null, without the nulls. A target datum lives from the query that made it to the
  * apply that spends it; an effect that keeps the hit keeps a
  * {@link com.lowdragmc.entitystudio.runtime.combat.KeptHit} instead, which holds nothing.
@@ -38,8 +38,8 @@ public interface TargetData {
     List<Entity> actors();
 
     /**
-     * A copy naming other bodies — Unreal's {@code SetActors} — or null for a shape whose bodies are not
-     * a list, which is every shape but {@link ActorArray} ({@code GameplayAbilityTargetTypes.h:583}).
+     * A copy naming other bodies — Unreal's {@code SetActors} — or null for a shape whose bodies are not a list, which
+     * is every shape but {@link ActorArray}.
      */
     @Nullable
     TargetData withActors(List<Entity> actors);
@@ -81,9 +81,8 @@ public interface TargetData {
     }
 
     /**
-     * Writes this onto an effect's context — Unreal's {@code AddTargetDataToContext}
-     * ({@code GameplayAbilityTargetTypes.cpp:68–88}): the bodies if asked for, the hit only if the
-     * context has none yet, and the origin, which replaces one already there.
+     * Writes this onto an effect's context — Unreal's {@code AddTargetDataToContext}: the bodies if asked for, the hit
+     * only if the context has none yet, and the origin, which replaces one already there.
      */
     default EffectContext addTo(EffectContext context, boolean includeActors) {
         EffectContext out = context;
@@ -107,11 +106,10 @@ public interface TargetData {
     // ---- the three shapes ----
 
     /**
-     * One hit — Unreal's {@code FGameplayAbilityTargetData_SingleTargetHit}
-     * ({@code GameplayAbilityTargetTypes.h:560–640}).
+     * One hit — Unreal's {@code FGameplayAbilityTargetData_SingleTargetHit}.
      *
-     * <p>Its origin is where the trace started, turned toward where it was going, and its end point is
-     * where the travelling shape was when it met — {@code Location}, not {@code ImpactPoint}, as Unreal's.
+     * <p>Its origin is where the trace started, turned toward where it was going, and its end point is where the
+     * travelling shape was when it met — {@code Location}, not {@code ImpactPoint}, as Unreal's.
      *
      * @param result what was met
      * @param hit    the attack's hit it came from, or null for a trace's
@@ -175,11 +173,10 @@ public interface TargetData {
     }
 
     /**
-     * Bodies picked from somewhere — Unreal's {@code FGameplayAbilityTargetData_ActorArray}
-     * ({@code GameplayAbilityTargetTypes.h:457–545}): the origin faces the first body still there, and the
-     * end point is where that body stands.
+     * Bodies picked from somewhere — Unreal's {@code FGameplayAbilityTargetData_ActorArray}: the origin faces the first
+     * body still there, and the end point is where that body stands.
      *
-     * <p>⚠️ Without a source it has no origin, where Unreal's always has one: its {@code AbilityTargetDataFromActor}
+     * <p>Without a source it has no origin, where Unreal's always has one: its {@code AbilityTargetDataFromActor}
      * leaves the source at the identity transform, so the origin it writes onto every effect's context is the level's
      * zero. Stricter on purpose: a knockback that reads the origin would push away from the world's centre.
      *
@@ -264,8 +261,8 @@ public interface TargetData {
     }
 
     /**
-     * Two points and no bodies — Unreal's {@code FGameplayAbilityTargetData_LocationInfo}
-     * ({@code GameplayAbilityTargetTypes.h:390–445}): a ground target, a line drawn from the hand.
+     * Two points and no bodies — Unreal's {@code FGameplayAbilityTargetData_LocationInfo}: a ground target, a line
+     * drawn from the hand.
      */
     record LocationInfo(TargetingLocation source, TargetingLocation target) implements TargetData {
 
@@ -331,7 +328,7 @@ public interface TargetData {
     }
 
     private static List<Entity> withoutNulls(List<Entity> bodies) {
-        // ⚠️ Not contains(null): an immutable list throws on being asked
+        // not contains(null): an immutable list throws on being asked
         List<Entity> out = new ArrayList<>(bodies.size());
         for (Entity body : bodies) {
             if (body != null) {

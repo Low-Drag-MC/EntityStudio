@@ -18,14 +18,14 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Says whether one attribute over another passes a test, and again each time that changes</b> — Unreal's
- * {@code UAbilityTask_WaitAttributeChangeRatioThreshold} ({@code AbilityTask_WaitAttributeChangeRatioThreshold.cpp:30-144}):
- * health over max health under a quarter. As it starts, {@code On Change} always — the ratio now, 0 when the
- * denominator is 0, and whether it passes — and after that only when the answer flips.
+ * Says whether one attribute over another passes a test, and again each time that changes — Unreal's
+ * {@code UAbilityTask_WaitAttributeChangeRatioThreshold}: health over max health under a quarter. As it starts,
+ * {@code On Change} always — the ratio now, 0 when the denominator is 0, and whether it passes — and after that only
+ * when the answer flips.
  *
  * <p>A change to either is looked at a tick later, as Unreal's 0.001 second timer puts it off: a max health that moves
- * before the health it caps is not taken for a crossing ({@code .h:52-53}). With the denominator at 0 the answer stays
- * what it was — at first, that it does not pass ({@code :100-105}).
+ * before the health it caps is not taken for a crossing. With the denominator at 0 the answer stays what it was — at
+ * first, that it does not pass.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask {
@@ -146,7 +146,7 @@ public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask 
         watched.attributes().addListener(listener);
     }
 
-    /** Unreal's {@code OnAttributeChange} ({@code :58-67}): looked at a tick later, once however many changes came. */
+    /** Unreal's {@code OnAttributeChange}: looked at a tick later, once however many changes came. */
     private void changed() {
         ESTimers timers = run.timers();
         if (check == null && timers != null) {
@@ -154,7 +154,7 @@ public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask 
         }
     }
 
-    /** Unreal's {@code OnRatioChange} ({@code :69-86}). */
+    /** Unreal's {@code OnRatioChange}. */
     private void ratioChanged() {
         check = null;
         boolean passed = passes(lastNumerator, lastDenominator);
@@ -174,7 +174,7 @@ public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask 
         return lastDenominator != 0f ? lastNumerator / lastDenominator : 0f;
     }
 
-    /** Unreal's {@code DoesValuePassComparison} ({@code :100-133}): with nothing to divide by, the answer stays. */
+    /** Unreal's {@code DoesValuePassComparison}: with nothing to divide by, the answer stays. */
     private boolean passes(float top, float bottom) {
         return bottom == 0f ? matchedLast : comparison.passes(top / bottom, comparisonValue);
     }

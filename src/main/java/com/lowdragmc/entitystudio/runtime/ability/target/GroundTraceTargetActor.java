@@ -15,18 +15,18 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Aims at a spot on the ground — Unreal's {@code AGameplayAbilityTargetActor_GroundTrace}
- * ({@code GameplayAbilityTargetActor_GroundTrace.cpp}): where the aim lands, straight down to the ground, and —
- * when it has a size — the nearest spot back towards the caster where something that size fits.
+ * Aims at a spot on the ground — Unreal's {@code AGameplayAbilityTargetActor_GroundTrace}: where the aim lands,
+ * straight down to the ground, and — when it has a size — the nearest spot back towards the caster where something
+ * that size fits.
  *
- * <p>The size is {@link #collisionRadius} and {@link #collisionHeight}: a capsule when the height is more than
- * twice the radius, a sphere otherwise, a point with no radius. It can be confirmed only while the last trace
- * found somewhere to stand ({@link #isConfirmTargetingAllowed}), and the reticle is told which.
+ * <p>The size is {@link #collisionRadius} and {@link #collisionHeight}: a capsule when the height is more than twice
+ * the radius, a sphere otherwise, a point with no radius. It can be confirmed only while the last trace found
+ * somewhere to stand ({@link #isConfirmTargetingAllowed}), and the reticle is told which.
  *
- * <p>⚠️ Three of Unreal's faults are not copied (§17.10.4 #1–3): with {@code Instant} confirmation Unreal's
- * never confirms (it is asked before it has traced once) — this one traces first; when no spot is found
- * Unreal leaves the point lifted by the shape's height and the reticle floats — this one sets it back down;
- * and a refused click does not leave it deaf to the next one (the base class).
+ * <p>Three of Unreal's faults are not copied (doc 41 §17.10.4 #1–3): with {@code Instant} confirmation Unreal's never
+ * confirms (it is asked before it has traced once) — this one traces first; when no spot is found Unreal leaves the
+ * point lifted by the shape's height and the reticle floats — this one sets it back down; and a refused click does not
+ * leave it deaf to the next one (the base class).
  */
 public class GroundTraceTargetActor extends TraceTargetActor {
 
@@ -80,7 +80,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
         collisionHeightOffset = 0f;
         if (collisionRadius > 0f) {
             if (collisionHeight * 0.5f > collisionRadius) {
-                // ⚠️ Unreal's capsule half height counts the caps; ours is the segment between them
+                // Unreal's capsule half height counts the caps; ours is the segment between them
                 collisionShape = EsShape.capsule(collisionRadius, collisionHeight * 0.5f - collisionRadius);
                 collisionHeightOffset = collisionHeight * 0.5f;
             } else {
@@ -94,10 +94,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
         super.startTargeting(ability);
     }
 
-    /**
-     * Where the aim meets the ground — Unreal's {@code PerformTrace}
-     * ({@code GameplayAbilityTargetActor_GroundTrace.cpp:143–203}).
-     */
+    /** Where the aim meets the ground — Unreal's {@code PerformTrace}. */
     @Override
     protected HitResult performTrace(Entity source) {
         traced = true;
@@ -123,13 +120,13 @@ public class GroundTraceTargetActor extends TraceTargetActor {
             Vec3 lifted = hit.location().add(0, collisionHeightOffset, 0);
             // Unreal's GetActorLocation, which for a character is the middle of its capsule, not its feet
             Vec3 from = source.getBoundingBox().getCenter().add(0, collisionHeightOffset, 0);
-            // ⚠️ Nothing below where it aims (the void, or past the loaded world) is no spot, said at once. Unreal
+            // Nothing below where it aims (the void, or past the loaded world) is no spot, said at once. Unreal
             // searches back towards the caster all the same, a sweep per 20–50 cm — tens of thousands a frame aimed at
             // the horizon. What it gives up: a spot at a cliff's edge found by aiming past it into the void.
             HitResult adjusted = hit.blocking() ? adjustCollisionResultForShape(level, from, lifted, source) : null;
             lastTraceWasGood = adjusted != null;
-            // Down again whichever way it went — Unreal lowers it only when a spot was found, leaving a
-            // refused spot's reticle in the air by the shape's height (§17.10.4 #2)
+            // down again whichever way it went — Unreal lowers it only when a spot was found, leaving a refused spot's
+            // reticle in the air by the shape's height (doc 41 §17.10.4 #2)
             hit = lastTraceWasGood
                     ? at(adjusted, adjusted.location().subtract(0, collisionHeightOffset, 0))
                     : at(hit, lifted.subtract(0, collisionHeightOffset, 0));
@@ -143,10 +140,10 @@ public class GroundTraceTargetActor extends TraceTargetActor {
     }
 
     /**
-     * The nearest spot back towards the caster where the shape fits — Unreal's
-     * {@code AdjustCollisionResultForShape} ({@code :42–140}): stepping back from the aim point in steps of
-     * half the radius (clamped to 0.2–0.5 blocks, Unreal's 20–50 cm), sweeping the shape down at each, the
-     * first that does not start inside anything and lands on something that is not a body.
+     * The nearest spot back towards the caster where the shape fits — Unreal's {@code AdjustCollisionResultForShape}:
+     * stepping back from the aim point in steps of half the radius (clamped to 0.2–0.5 blocks, Unreal's 20–50 cm),
+     * sweeping the shape down at each, the first that does not start inside anything and lands on something that is
+     * not a body.
      *
      * @return the spot, or null when there is none (or the aim is closer than the shape is wide)
      */
@@ -187,8 +184,8 @@ public class GroundTraceTargetActor extends TraceTargetActor {
     }
 
     /**
-     * Unreal's {@code IsConfirmTargetingAllowed}: the last trace found somewhere to stand. ⚠️ Traced first if
-     * it has not been yet — Unreal asks an {@code Instant} one before its first tick, and it is never allowed.
+     * Unreal's {@code IsConfirmTargetingAllowed}: the last trace found somewhere to stand. Traced first if it has not
+     * been yet — Unreal asks an {@code Instant} one before its first tick, and it is never allowed.
      */
     @Override
     public boolean isConfirmTargetingAllowed() {

@@ -21,16 +21,16 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>Spawns a prefab where the target data says</b> — Unreal's {@code UAbilityTask_SpawnActor}
- * ({@code AbilityTask_SpawnActor.cpp:16-85}): a turret put down where the player aimed. Only on the server, and only
- * while the ability may still broadcast; anywhere else, {@code Did Not Spawn} with nothing. Where is the target data's
- * first entry's, as Unreal reads only that one: a hit's place (turned no way), else an end point's place and rotation,
- * else the place and facing of the body the ability system is on. Spawned as Spawn Prefab spawns, its parameters the pins
- * under the class, and nobody its instigator, as Unreal's.
+ * Spawns a prefab where the target data says — Unreal's {@code UAbilityTask_SpawnActor}: a turret put down where the
+ * player aimed. Only on the server, and only while the ability may still broadcast; anywhere else,
+ * {@code Did Not Spawn} with nothing. Where is the target data's first entry's, as Unreal reads only that one: a hit's
+ * place (turned no way), else an end point's place and rotation, else the place and facing of the body the ability
+ * system is on. Spawned as Spawn Prefab spawns, its parameters the pins under the class, and nobody its instigator, as
+ * Unreal's.
  *
- * <p>⚠️ Unreal's node is two steps its Blueprint compiler lays out — Begin Spawning Actor, then the exposed pins, then
- * Finish Spawning Actor — and the task's own {@code Activate} never runs. Here it is one task node, which does both as it
- * starts.
+ * <p>Unreal's node is two steps its Blueprint compiler lays out — Begin Spawning Actor, then the exposed pins, then
+ * Finish Spawning Actor — and the task's own {@code Activate} never runs. Here it is one task node, which does both as
+ * it starts.
  */
 @ScriptClass(category = "es_ability_task")
 public final class SpawnActorTask implements AbilityTask {
@@ -87,7 +87,7 @@ public final class SpawnActorTask implements AbilityTask {
     public void activate() {
         ESObject spawned = null;
         Entity body = run.system().hostEntity();
-        // Unreal's BeginSpawningActor (:26-47): the authority, while it may still broadcast
+        // Unreal's BeginSpawningActor: the authority, while it may still broadcast
         if (body != null && run.system().isAuthority() && run.shouldBroadcastTaskDelegates()) {
             if (prefabClass == null) {
                 WarnOnce.warn(
@@ -95,7 +95,7 @@ public final class SpawnActorTask implements AbilityTask {
             } else {
                 Vec3 where = body.position();
                 Quaternionf facing = new Quaternionf().rotationY(-body.getYRot() * Mth.DEG_TO_RAD);
-                // FinishSpawningActor (:49-75): the first entry only — "Hardcode to use data 0"
+                // Unreal's FinishSpawningActor: the first entry only ("Hardcode to use data 0")
                 if (targetData.size() > 0 && targetData.hasHitResult(0)) {
                     where = targetData.hitResult(0).location();
                     facing = new Quaternionf();

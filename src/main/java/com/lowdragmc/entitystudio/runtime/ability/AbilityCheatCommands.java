@@ -34,17 +34,16 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The ability system's cheats — Unreal's {@code UAbilitySystemCheatManagerExtension}
- * ({@code AbilitySystemCheatManagerExtension.cpp:146-530}) and its three {@code AbilitySystem.*} switches
- * ({@code AbilitySystemGlobals.cpp:34-42}), as {@code /es ability …} and {@code /es effect …}: grant, activate, cancel and
- * list abilities; apply, remove and list effects; ignore cooldowns, ignore costs, scale abilities' time. A name is found
- * as Unreal finds a class ({@code :23-78}): the name itself, else the shortest one holding it, case aside.
+ * The ability system's cheats — Unreal's {@code UAbilitySystemCheatManagerExtension} and the three
+ * {@code AbilitySystem.*} switches, as {@code /es ability …} and {@code /es effect …}: grant, activate, cancel and list
+ * abilities; apply, remove and list effects; ignore cooldowns, ignore costs, scale abilities' time. A name is found as
+ * Unreal finds a class: the name itself, else the shortest one holding it, case aside.
  *
- * <p>⚠️ Ours (doc 33 §37.13): on whichever bodies the selector names, where Unreal's act on the
- * issuing player's own pawn; run on the server, where Unreal's run in the issuing client's console — an ability a player's
- * client predicts is started there through the server's {@code Client Try Activate Ability}, as Unreal's console would
- * have started it locally; and the switches are sent to every client ({@link AbilityCheatsNetwork}), where Unreal's are
- * each process's own. A level left out is 1, where Unreal's is the invalid level.
+ * <p>Deviations from Unreal (doc 33 §37.13): they act on whichever bodies the selector names, not the issuing player's
+ * own pawn; they run on the server, not in the issuing client's console — an ability a player's client predicts is
+ * started there through the server's {@code Client Try Activate Ability}, as Unreal's console would have started it
+ * locally; the switches are sent to every client ({@link AbilityCheatsNetwork}), where Unreal's are each process's own.
+ * A level left out is 1, where Unreal's is the invalid level.
  */
 public final class AbilityCheatCommands {
 
@@ -142,7 +141,7 @@ public final class AbilityCheatCommands {
 
     // ---- abilities ----
 
-    /** Unreal's {@code AbilityListGranted} ({@code :207-230}). */
+    /** Unreal's {@code AbilityListGranted}. */
     private static int abilityList(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int listed = 0;
         for (Entity entity : EntityArgument.getEntities(context, "targets")) {
@@ -163,7 +162,7 @@ public final class AbilityCheatCommands {
         return listed;
     }
 
-    /** Unreal's {@code AbilityGrant} ({@code :146-205}): not again when it is granted already. */
+    /** Unreal's {@code AbilityGrant}: not again when it is granted already. */
     private static int abilityGrant(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         String search = StringArgumentType.getString(context, "ability");
         String id = fuzzyFind(search, abilityIds());
@@ -195,9 +194,9 @@ public final class AbilityCheatCommands {
     }
 
     /**
-     * Unreal's {@code AbilityActivate} ({@code :232-366}): a tag something has named starts what carries it — the ones
-     * that carry it listed whatever their tag requirements, started only where those hold ({@code :250-281}); else a name,
-     * started when it is granted and granted for one run when it is not ({@code :320-349}).
+     * Unreal's {@code AbilityActivate}: a tag something has named starts what carries it — the ones that carry it
+     * listed whatever their tag requirements, started only where those hold; else a name, started when it is granted
+     * and granted for one run when it is not.
      */
     private static int abilityActivate(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         String search = StringArgumentType.getString(context, "ability");
@@ -261,7 +260,7 @@ public final class AbilityCheatCommands {
         return started;
     }
 
-    /** Unreal's {@code AbilityCancel} ({@code :368-419}): every running instance whose name holds the text, cancelled. */
+    /** Unreal's {@code AbilityCancel}: every running instance whose name holds the text, cancelled. */
     private static int abilityCancel(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         String search = StringArgumentType.getString(context, "ability").toLowerCase(Locale.ROOT);
         CommandSourceStack source = context.getSource();
@@ -277,7 +276,7 @@ public final class AbilityCheatCommands {
                     continue;
                 }
                 for (AbilityActivation run : system.activations(spec.handle())) {
-                    // Unreal's CancelAbility (:399), which one Set Can Be Canceled made uncancellable refuses
+                    // Unreal's CancelAbility, which one Set Can Be Canceled made uncancellable refuses
                     run.cancelAbility();
                     if (run.hasEnded()) {
                         cancelled++;
@@ -298,7 +297,7 @@ public final class AbilityCheatCommands {
 
     // ---- effects ----
 
-    /** Unreal's {@code EffectListActive} ({@code :421-444}). */
+    /** Unreal's {@code EffectListActive}. */
     private static int effectList(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int listed = 0;
         for (Entity entity : EntityArgument.getEntities(context, "targets")) {
@@ -319,8 +318,8 @@ public final class AbilityCheatCommands {
     }
 
     /**
-     * Unreal's {@code EffectApply} ({@code :446-486}): from the body itself — its instigator and causer, from where it
-     * stands — at {@code level}.
+     * Unreal's {@code EffectApply}: from the body itself — its instigator and causer, from where it stands — at
+     * {@code level}.
      */
     private static int effectApply(CommandContext<CommandSourceStack> context, int level)
             throws CommandSyntaxException {
@@ -363,8 +362,8 @@ public final class AbilityCheatCommands {
     }
 
     /**
-     * Unreal's {@code EffectRemove} ({@code :488-530}): a number is a handle; anything else the text an effect's name holds
-     * — every match, every stack of it.
+     * Unreal's {@code EffectRemove}: a number is a handle; anything else the text an effect's name holds — every match,
+     * every stack of it.
      */
     private static int effectRemove(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         String search = StringArgumentType.getString(context, "effect");
@@ -418,7 +417,7 @@ public final class AbilityCheatCommands {
         return system;
     }
 
-    /** A tag something has named already — Unreal's {@code RequestGameplayTag(name, false)} ({@code :251-255}). */
+    /** A tag something has named already — Unreal's {@code RequestGameplayTag(name, false)}. */
     @Nullable
     private static GameplayTag registeredTag(String name) {
         try {
@@ -429,8 +428,8 @@ public final class AbilityCheatCommands {
     }
 
     /**
-     * Unreal's {@code FuzzyFindClass} ({@code :23-78}): the name itself when there is one; else the shortest of them that
-     * holds it, case aside — the first in order among equals, where Unreal's is whichever it met first.
+     * Unreal's {@code FuzzyFindClass}: the name itself when there is one; else the shortest of them that holds it, case
+     * aside — the first in order among equals, where Unreal's is whichever it met first.
      */
     @Nullable
     static String fuzzyFind(String search, Collection<String> names) {

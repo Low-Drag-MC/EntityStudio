@@ -34,12 +34,12 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Vanilla has one {@code MobEffectInstance} of each effect, and any number of gameplay effects can hold it. So
  * vanilla is given the strongest level any holder gives, for as long as the longest of those has left, taken back only
- * when the last holder lets go. ⚠️ A potion of the same level drunk meanwhile is merged by vanilla into the one held
+ * when the last holder lets go. A potion of the same level drunk meanwhile is merged by vanilla into the one held
  * here and goes with it; one of another level is vanilla's to keep — and a stronger one layers over what is held here,
  * which vanilla keeps hidden under it ({@code MobEffectInstance.hiddenEffect}, not reachable from outside): let go
  * while it is covered, the held level comes back when the potion runs out and lasts what it had left.
  *
- * <p>⚠️ What it gave is written on the entity ({@link Given}, saved with it): vanilla saves its effects and gameplay
+ * <p>What it gave is written on the entity ({@link Given}, saved with it): vanilla saves its effects and gameplay
  * effects are not saved, so a body stored while a ward made it glow would load glowing for good. An entity that joins a
  * level with something written and nothing holding it has it taken off ({@link #onJoin}); a body whose ability system
  * stops running lets go of what it gave until it runs again ({@link #withdraw}, {@link #restore}).
@@ -119,8 +119,8 @@ public final class VanillaMobEffectHolds {
             }
             return;
         }
-        // given again whenever the effect's clock moves — a refresh, a stack's own clock — so vanilla's runs out with
-        // it
+        // given again whenever the effect's clock moves — a refresh, a stack's own clock — so vanilla's runs out
+        // with it
         Subscription clock = source.events().onTimeChanged.add(change -> give(effect));
         holds.add(new Hold(source, effect, amplifier, clock));
         give(effect);

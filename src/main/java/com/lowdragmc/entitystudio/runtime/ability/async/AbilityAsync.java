@@ -10,15 +10,14 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits on a body's ability system from any script</b> — Unreal's {@code UAbilityAsync}
- * ({@code Abilities/Async/AbilityAsync.h}): what an ability task waits on, for a graph that is no ability — a body's own
- * script, a state tree node's graph. Unreal's say "if used in an ability graph, this async action will wait even after
- * activation ends"; here the run holding it is its host (Unreal's graph frame keeping it alive), so it lasts as long as
- * that run lets it — in an ability's graph, the activation.
+ * Waits on a body's ability system from any script — Unreal's {@code UAbilityAsync}: what an ability task waits on,
+ * for a graph that is no ability (a body's own script, a state tree node's graph). Unreal's say "if used in an ability
+ * graph, this async action will wait even after activation ends"; here the run holding it is its host (Unreal's graph
+ * frame keeping it alive), so it lasts as long as that run lets it — in an ability's graph, the activation.
  *
- * <p>It goes quiet once the body's ability system is gone, as Unreal's broadcast only while its weakly held component is
- * valid ({@code AbilityAsync.cpp:24-33}), and ends itself when it then hears anything. {@link #endAction} is Unreal's
- * {@code EndAction}: no more delegates, and the run lets go of it.
+ * <p>It goes quiet once the body's ability system is gone, as Unreal's broadcast only while its weakly held component
+ * is valid, and ends itself when it then hears anything. {@link #endAction} is Unreal's {@code EndAction}: no more
+ * delegates, and the run lets go of it.
  *
  * <p>A body with no ability system is no target: the action ends as it starts, nothing told, and the node goes on — as
  * Unreal's factories hand back an action whose {@code Activate} ends it.

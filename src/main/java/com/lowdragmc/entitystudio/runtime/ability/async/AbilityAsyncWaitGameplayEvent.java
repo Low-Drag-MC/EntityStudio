@@ -14,12 +14,12 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits for an event sent to a body</b>, from any script — Unreal's {@code UAbilityAsync_WaitGameplayEvent}
- * ({@code AbilityAsync_WaitGameplayEvent.cpp}): {@code Wait Gameplay Event}'s counterpart outside an ability. Every event
- * until it is ended, or the first with {@code onlyTriggerOnce}; only the tag itself unless {@code onlyMatchExact} is off.
- * Nothing as it starts — an event is heard as it is sent.
+ * Waits for an event sent to a body, from any script — Unreal's {@code UAbilityAsync_WaitGameplayEvent}:
+ * {@code Wait Gameplay Event}'s counterpart outside an ability. Every event until it is ended, or the first with
+ * {@code onlyTriggerOnce}; only the tag itself unless {@code onlyMatchExact} is off. Nothing as it starts — an event
+ * is heard as it is sent.
  *
- * <p>⚠️ Once is once: a chain that sends the same event inside the broadcast reaches an action already answered, as the
+ * <p>Once is once: a chain that sends the same event inside the broadcast reaches an action already answered, as the
  * ability task's does.
  */
 @ScriptClass(category = "es_ability_async")
@@ -80,7 +80,7 @@ public final class AbilityAsyncWaitGameplayEvent extends AbilityAsync {
         registration = system.addEventListener(tag, onlyMatchExact, this::received);
     }
 
-    /** Unreal's {@code GameplayEventContainerCallback} ({@code :46-62}). */
+    /** Unreal's {@code GameplayEventContainerCallback}. */
     private void received(GameplayEventData event) {
         if (!shouldBroadcastDelegates()) {
             endAction();

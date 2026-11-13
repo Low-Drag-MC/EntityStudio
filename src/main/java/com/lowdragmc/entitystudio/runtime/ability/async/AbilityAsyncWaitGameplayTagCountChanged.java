@@ -15,13 +15,12 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Says each time a tag's count changes on a body</b>, from any script — Unreal's
+ * Says each time a tag's count changes on a body, from any script — Unreal's
  * {@code UAbilityAsync_WaitGameplayTagCountChanged}: every change, up or down, with the new count, the tag's children
  * counted in. Nothing as it starts, and it never ends by itself.
  *
- * <p>⚠️ Not Unreal's: its {@code EndAction} unbinds from the wrong list ({@code AbilityAsync_WaitGameplayTagCountChanged.cpp:31},
- * the new-or-removed one), harmless there only because the ability system is forgotten with it; this one's listener goes
- * as the action ends.
+ * <p>Not Unreal's: its {@code EndAction} unbinds from the wrong list (the new-or-removed one), harmless there only
+ * because the ability system is forgotten with it; this one's listener goes as the action ends.
  */
 @ScriptClass(category = "es_ability_async")
 public final class AbilityAsyncWaitGameplayTagCountChanged extends AbilityAsync {
@@ -61,7 +60,7 @@ public final class AbilityAsyncWaitGameplayTagCountChanged extends AbilityAsync 
     public void activate() {
         AbilitySystemComponent system = getAbilitySystemComponent();
         if (system == null) {
-            // Unreal logs a warning here (:22)
+            // Unreal logs a warning here
             WarnOnce.warn(
                     "ability-async-tag-count-no-system",
                     "[es] Wait Gameplay Tag Count Changed On Actor was given a "

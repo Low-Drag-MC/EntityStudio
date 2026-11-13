@@ -16,15 +16,14 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits on an active effect's stack count</b> — Unreal's {@code UAbilityTask_WaitGameplayEffectStackChange}
- * ({@code AbilityTask_WaitGameplayEffectStackChange.cpp}): {@code On Change} every time it moves, for as long as the
- * ability runs. It does not end when the effect comes off, as Unreal's does not ({@code :63-69}).
+ * Waits on an active effect's stack count — Unreal's {@code UAbilityTask_WaitGameplayEffectStackChange}:
+ * {@code On Change} every time it moves, for as long as the ability runs. It does not end when the effect comes off, as
+ * Unreal's does not.
  *
- * <p>A handle that names nothing at all is {@code Invalid Handle} at once ({@code :25-33}). ⚠️ One whose effect is
- * already gone waits on nothing and never answers, as Unreal's does ({@code :35-45}) — said once here, which Unreal
- * does not.
+ * <p>A handle that names nothing at all is {@code Invalid Handle} at once. One whose effect is already gone waits on
+ * nothing and never answers, as Unreal's does — said once here, which Unreal does not.
  *
- * <p>⚠️ Ours takes the body the effect is on, as {@link WaitGameplayEffectRemovedTask} does.
+ * <p>Ours takes the body the effect is on, as {@link WaitGameplayEffectRemovedTask} does.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitGameplayEffectStackChangeTask implements AbilityTask {

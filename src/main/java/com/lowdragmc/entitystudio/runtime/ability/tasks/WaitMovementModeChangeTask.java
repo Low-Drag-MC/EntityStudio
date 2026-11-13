@@ -13,17 +13,15 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits until the body's movement mode changes — to one mode, or to any</b> — Unreal's
- * {@code UAbilityTask_WaitMovementModeChange} ({@code AbilityTask_WaitMovementModeChange.cpp:9-61}): the first change
- * into the mode asked for, or any change when none is asked for, tells {@code On Change} with the mode it changed to,
- * and the task ends. The mode the body is in as it starts is not looked at. With no mover it waits for nothing, as
- * Unreal's does on an avatar that is no character.
+ * Waits until the body's movement mode changes, to one mode or to any — Unreal's
+ * {@code UAbilityTask_WaitMovementModeChange}: the first change into the mode asked for, or any change when none is
+ * asked for, tells {@code On Change} with the mode it changed to, and the task ends. The mode the body is in as it
+ * starts is not looked at. With no mover it waits for nothing, as Unreal's does on an avatar that is no character.
  *
- * <p>⚠️ Heard where the mover hears it — Mover's {@code OnMovementModeChanged} ({@code MovementModeStateMachine.cpp:841-891})
- * — not a character's: inside the simulation, so again on a client's replay of a tick, for a mode entered again from
- * itself, and for the mode a rollback puts back. A wait for {@code falling} started mid-fall hears a fall entered
- * again. It does not wait on the body ({@code SetWaitingOnAvatar}, {@code :31}): a run here ends with its body (doc 33
- * §37.2).
+ * <p>Heard where the mover hears it — Mover's {@code OnMovementModeChanged} — not a character's: inside the simulation,
+ * so again on a client's replay of a tick, for a mode entered again from itself, and for the mode a rollback puts back.
+ * A wait for {@code falling} started mid-fall hears a fall entered again. It does not wait on the body
+ * ({@code SetWaitingOnAvatar}): a run here ends with its body (doc 33 §37.2).
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitMovementModeChangeTask implements AbilityTask {
@@ -79,7 +77,7 @@ public final class WaitMovementModeChangeTask implements AbilityTask {
         }
     }
 
-    /** Unreal's {@code OnMovementModeChange} ({@code :34-51}). */
+    /** Unreal's {@code OnMovementModeChange}. */
     private void changed(String next) {
         if (requiredMode.isEmpty() || requiredMode.equals(next)) {
             if (run.shouldBroadcastTaskDelegates()) {

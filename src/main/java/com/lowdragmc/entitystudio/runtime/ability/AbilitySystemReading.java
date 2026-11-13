@@ -22,8 +22,8 @@ import net.minecraft.network.codec.StreamCodec;
 /**
  * Takes the reading — one {@link AbilityDebugSnapshot} off a live body.
  *
- * <p>⚠️ Authority side: everything worth reading is the authority's (see the snapshot's class note). A client may take
- * a reading of its own half for comparison, but a debugger must say which side it came from.
+ * <p>Authority side: everything worth reading is the authority's (see the snapshot's class note). A client may take a
+ * reading of its own half for comparison, but a debugger must say which side it came from.
  *
  * <p>A copy, not a view: every list is built fresh, so the reading can cross a thread (integrated server → render
  * thread) or a wire without holding a reference into a component still being ticked.
@@ -33,10 +33,9 @@ import net.minecraft.network.codec.StreamCodec;
  * is worth, the abilities granted with their input, cooldown and the tasks each run is waiting on, the tags held and
  * the tags nothing may start with — and the server's ability cheats.
  *
- * <p>⚠️ What Unreal adds and this does not: an effect's prediction ("Predicted and Waiting") — a reading is the
- * server's, where nothing is predicted; the messages finished tasks left ({@code [FinishedTasks]},
- * {@code AbilitySystemComponent.cpp:3048-3088}); and who applied each stack of an Aggregate By Source effect
- * ({@code :2883-2886}). The cheats are ours: Unreal's display has no line for them.
+ * <p>What Unreal adds and this does not: an effect's prediction ("Predicted and Waiting") — a reading is the server's,
+ * where nothing is predicted; the messages finished tasks left ({@code [FinishedTasks]}); and who applied each stack of
+ * an Aggregate By Source effect. The cheats are ours: Unreal's display has no line for them.
  */
 public final class AbilitySystemReading implements ComponentReading<AbilitySystemComponent, AbilityDebugSnapshot> {
 
@@ -168,7 +167,7 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
             // the reason, not a boolean: "on cooldown" and "blocked by another ability" look the same from outside
             String why = system.whyNotActivate(spec.handle());
             AbilitySystemComponent.EffectTime cooldown = cooldownOf(system, spec.handle());
-            // an input of none is never blocked, as Unreal's index check says (AbilitySystemComponent.cpp:3009)
+            // an input of none is never blocked, as Unreal's index check says
             boolean inputBlocked = spec.inputId() >= 0 && system.isAbilityInputBlocked(spec.inputId());
             read.add(new AbilityDebugSnapshot.Ability(
                     spec.def().id(),
@@ -187,7 +186,7 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
     }
 
     /**
-     * Its cooldown's time left, or none when asking threw. ⚠️ Asking runs a mod's Java ability's code, and a throw here
+     * Its cooldown's time left, or none when asking threw. Asking runs a mod's Java ability's code, and a throw here
      * would take the whole reading with it. The throw is said once by the gate ({@code whyNotActivate}), which asks the
      * same.
      */
@@ -216,7 +215,7 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
     }
 
     /**
-     * What a task says of itself, cut at {@link AbilityDebugSnapshot#TASK_TEXT_CAP}. ⚠️ A mod's task that throws, is
+     * What a task says of itself, cut at {@link AbilityDebugSnapshot#TASK_TEXT_CAP}. A mod's task that throws, is
      * missing a class or says nothing says that instead: one task's text — a throw, a null, or a string too long for
      * the wire — would otherwise lose the whole reading.
      */

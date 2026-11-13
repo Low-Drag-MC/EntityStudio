@@ -4,8 +4,7 @@ import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The stretch of code a prediction key covers — Unreal's {@code FScopedPredictionWindow}
- * ({@code GameplayPrediction.cpp:387–535}), as a try-with-resources.
+ * The stretch of code a prediction key covers — Unreal's {@code FScopedPredictionWindow}, as a try-with-resources.
  *
  * <p>Two forms, one per side, and each does nothing on the other:
  *
@@ -65,8 +64,8 @@ public final class ScopedPredictionWindow implements AutoCloseable {
             return INERT;
         }
         PredictionKey previous = system.scopedPredictionKey();
-        // ⚠️ Dependent even on no key at all (a fresh one then), and not at all on a server key,
-        // which "can't have dependent keys" and stays in force — Unreal's GenerateDependentPredictionKey
+        // dependent even on no key at all (a fresh one then), and not at all on a server key, which "can't have
+        // dependent keys" and stays in force — Unreal's GenerateDependentPredictionKey
         system.setScopedPredictionKey(previous.generateDependentPredictionKey());
         return new ScopedPredictionWindow(system, previous, false);
     }
@@ -86,9 +85,8 @@ public final class ScopedPredictionWindow implements AutoCloseable {
     }
 
     /**
-     * ⚠️ The acknowledgement goes out only for a valid client key — Unreal's rule
-     * ({@code GameplayPrediction.cpp:510–533}): sending a zero would overwrite a slot the client has not
-     * read yet, and a server key would stomp one of the client's with a number it never made.
+     * The acknowledgement goes out only for a valid client key — Unreal's rule: sending a zero would overwrite a slot
+     * the client has not read yet, and a server key would stomp one of the client's with a number it never made.
      */
     @Override
     public void close() {

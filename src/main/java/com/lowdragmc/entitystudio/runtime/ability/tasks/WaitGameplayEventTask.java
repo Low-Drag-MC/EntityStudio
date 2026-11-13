@@ -18,10 +18,10 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Waits for an event sent to a body</b> — Unreal's {@code UAbilityTask_WaitGameplayEvent}
- * ({@code AbilityTask_WaitGameplayEvent.cpp}): the counterpart of {@code Send Gameplay Event}, so whoever sends it need
- * not know which abilities care. A parry waits on {@code event.blocked}; a swing that pays for itself when it lands
- * waits on its own hit event and commits the cost there.
+ * Waits for an event sent to a body — Unreal's {@code UAbilityTask_WaitGameplayEvent}: the counterpart of
+ * {@code Send Gameplay Event}, so whoever sends it need not know which abilities care. A parry waits on
+ * {@code event.blocked}; a swing that pays for itself when it lands waits on its own hit event and commits the cost
+ * there.
  *
  * <p>Unreal's defaults: every event until the ability ends — a swing that hits three bodies is three events — and only
  * the tag itself, not one under it, unless {@code onlyMatchExact} is off.
@@ -93,10 +93,9 @@ public final class WaitGameplayEventTask implements AbilityTask {
     @Override
     public void activate() {
         if (tag.isNone()) {
-            // Unreal says nothing, and does what this does: a filter of no tag is an empty one, which hears every event
-            // (AbilityTask_WaitGameplayEvent.cpp:39, AbilitySystemComponent_Abilities.cpp:2598), and an exact wait on
-            // no
-            // tag hears only one sent with none (:2587) — an author who forgot the tag hears it here
+            // Unreal says nothing, and does what this does: a filter of no tag is an empty one, which hears every
+            // event, and an exact wait on no tag hears only one sent with none. The warning is for an author who
+            // forgot the tag
             String ability = run.spec().def().id();
             WarnOnce.warn(
                     (onlyMatchExact ? "ability-task-no-event-tag-exact-" : "ability-task-no-event-tag-") + ability,

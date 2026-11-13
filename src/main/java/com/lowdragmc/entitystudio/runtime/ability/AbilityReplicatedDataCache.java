@@ -8,17 +8,15 @@ import java.util.function.BiConsumer;
 import org.joml.Vector3f;
 
 /**
- * What one run of an ability has been sent by the other side — Unreal's
- * {@code FAbilityReplicatedDataCache} ({@code GameplayAbilityTypes.h:489–543}): the target data a client
- * aimed at, whether it confirmed or cancelled, and the twelve generic signals, each with whoever is
- * waiting on it.
+ * What one run of an ability has been sent by the other side — Unreal's {@code FAbilityReplicatedDataCache}: the
+ * target data a client aimed at, whether it confirmed or cancelled, and the twelve generic signals, each with whoever
+ * is waiting on it.
  *
- * <p>⚠️ Written first, then told: the client's message can arrive before the server's run has reached the node that
+ * <p>Written first, then told: the client's message can arrive before the server's run has reached the node that
  * waits on it, so the data is kept here and a task that registers late replays it
  * ({@code callReplicatedTargetDataDelegatesIfSet}).
  *
- * <p>One per grant and activation key, held by the {@link AbilitySystemComponent} and dropped when that
- * run ends.
+ * <p>One per grant and activation key, held by the {@link AbilitySystemComponent} and dropped when that run ends.
  */
 public final class AbilityReplicatedDataCache {
 
