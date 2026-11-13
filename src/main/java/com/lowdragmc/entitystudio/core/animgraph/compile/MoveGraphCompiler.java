@@ -199,8 +199,6 @@ public final class MoveGraphCompiler {
         roots.add(
                 new ExprCompiler.BlockRoot(MoveGraphResult.MODE, 1, null, null, modeIndex(proposed, settings, report)));
 
-        warnIfTheTurnIsDiscarded(index, proposed, settings, report);
-
         addStateRoots(
                 roots, index, compiler, graph, table, firstStateVariable, parameterSlots, MoveGraphResult.SIZE, report);
 
@@ -267,35 +265,6 @@ public final class MoveGraphCompiler {
             values[component] = table.defaultValue(variable, component);
         }
         return values;
-    }
-
-    /**
-     * Warns when a graph under a partial override (neither Override All nor additive) sets a turn,
-     * on the premise that the mixer copies angular rates only under Override All.
-     *
-     * <p>That premise is out of date: {@code MovementMixer} now takes a graph's turn under every
-     * override, so this warns about a turn that is kept.
-     *
-     * <p>A warning rather than an error: it is a legitimate thing to leave wired while trying mix
-     * modes out.
-     */
-    private static void warnIfTheTurnIsDiscarded(
-            GraphIndex index, IRNode proposed, Settings settings, CompileReport report) {
-        if (settings.mixMode().overridesEverything() || settings.mixMode() == MoveMixMode.ADDITIVE_VELOCITY) {
-            return;
-        }
-        for (String turn : new String[] {"yaw", "pitch", "roll"}) {
-            boolean wired = index.singleIncoming(proposed.id(), turn, report) != null;
-            if (wired || proposed.floatOption("pin." + turn, 0f) != 0f) {
-                report.warning(
-                        proposed.id(),
-                        "this graph sets " + turn + " on its proposal, but its "
-                                + "mix mode is " + settings.mixMode() + ", which replaces the velocity and "
-                                + "leaves the turn to the movement mode — so the number is discarded. Use "
-                                + "Override All to turn the body.");
-                return;
-            }
-        }
     }
 
     private static boolean has(IRGraph graph, String typeId) {

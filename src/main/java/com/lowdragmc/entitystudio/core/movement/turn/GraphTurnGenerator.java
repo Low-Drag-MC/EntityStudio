@@ -243,8 +243,7 @@ public class GraphTurnGenerator extends TurnGenerator {
         try {
             count = Integer.parseInt(fields[0]);
         } catch (NumberFormatException malformed) {
-            // written before the count existed, when the whole thing was the reference
-            graphRef = String.join(" ", fields);
+            graphRef = "";
             return;
         }
         int read = 1;

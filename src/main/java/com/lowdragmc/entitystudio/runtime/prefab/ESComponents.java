@@ -73,14 +73,14 @@ public final class ESComponents {
         return type != null ? type : UNREGISTERED.computeIfAbsent(id, ESComponentType::unregistered);
     }
 
+    /**
+     * A new component of the registered kind {@code id}; null, silently, when nothing registered it. Silent because
+     * what an unregistered kind means is the caller's: a load keeps it as an {@link UnknownComponent} and says so.
+     */
     @Nullable
     public static ESComponent create(String id) {
         ESComponentType type = TYPES.get(id);
-        if (type == null) {
-            EntityStudio.LOGGER.warn("Unknown component type '{}' — dropped on load", id);
-            return null;
-        }
-        return type.create();
+        return type == null ? null : type.create();
     }
 
     /** Every registered type, in registration order — which is also index order. */

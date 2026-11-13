@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -894,11 +895,17 @@ public class ESObjectInspector implements IConfigurable {
                             } else {
                                 for (String companionId : companions) {
                                     ESComponent companion = ESComponents.create(companionId);
-                                    if (companion != null) {
-                                        object.addComponent(companion);
-                                        if (companion.owner() == object) {
-                                            brought.add(companion);
-                                        }
+                                    if (companion == null) {
+                                        WarnOnce.warn(
+                                                "unregistered-companion:" + type.id() + ":" + companionId,
+                                                "'{}' names companion '{}', which nothing registered — not added",
+                                                type.id(),
+                                                companionId);
+                                        continue;
+                                    }
+                                    object.addComponent(companion);
+                                    if (companion.owner() == object) {
+                                        brought.add(companion);
                                     }
                                 }
                             }

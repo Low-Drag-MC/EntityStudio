@@ -582,8 +582,9 @@ public final class ComponentSerializationGameTest {
      * Every authored field of a world UI survives a save and a load.
      *
      * <p>A GameTest and not a JUnit one for the reason at the top of this class, and present at all
-     * because a component type that reaches the registry reaches save files: an unregistered or
-     * mis-serialised one is dropped on load <b>and its data with it</b>, silently.
+     * because a component type that reaches the registry reaches save files: an unregistered one
+     * loads as an inert placeholder (data kept, behaviour gone), and a mis-serialised one loses its
+     * fields <b>silently</b>.
      *
      * <p>⚠️ Every field is set to something that is <b>not its default</b>. A round trip that only
      * ever compares defaults passes just as happily when the serialiser writes nothing at all.

@@ -218,8 +218,8 @@ public final class ESUpdateList {
 
     /**
      * @param workers where to put the components that also have a worker half ({@link ESComponent#evaluateFrame()}),
-     *                so the driver can run them on several threads. Null runs each inline: the serial path, taken by
-     *                the renderer's catch-up and every test
+     *                so the driver can run them on several threads. Null runs each inline: the serial path, taken
+     *                when parallel evaluation is off and by every test
      */
     public int runFrame(float deltaSeconds, boolean ownerSeen, @Nullable List<ESComponent> workers) {
         require(Phase.FRAME);
@@ -244,12 +244,37 @@ public final class ESUpdateList {
     }
 
     /**
+     * The rest of a frame {@link #runFrame} ran with the owner unseen, now that something draws it after all: exactly
+     * the components that pass refused, in frame order, worker halves inline because the caller draws next. The ones
+     * that ran unseen ({@link ESComponentType.FrameVisibility#ALWAYS}) are not run again: a second update in one frame
+     * is a second step (a player's input handlers broadcast twice, the controller turned twice). Client only.
+     */
+    public int runFrameSkippedUnseen(float deltaSeconds) {
+        require(Phase.FRAME);
+        ESComponent[] components = list;
+        int ran = 0;
+        for (int i = 0; i < count; i++) {
+            ESComponent component = components[i];
+            // pollFrame has no side effects, so asking it both ways names what the unseen pass skipped
+            if (component.pollFrame(true) && !component.pollFrame(false)) {
+                component.updateFrame(deltaSeconds);
+                ran++;
+                if (component.participatesInParallelFrame()) {
+                    component.evaluateFrame();
+                }
+            }
+        }
+        return ran;
+    }
+
+    /**
      * The end of the frame: every component with an {@link ESComponent#afterFrame} half, in list order, after the
      * driver has joined every worker half.
      *
      * <p>Not gated on {@link ESComponent#pollFrame}: such a component is called every frame and knows from its own
      * flag whether its {@code updateFrame} ran, where re-asking the visibility question here could answer differently
-     * from the top of the same frame.
+     * from the top of the same frame. Gated on {@link ESComponent#isActive()} all the same: one switched off after its
+     * own {@code updateFrame} (by a script later in the frame) must not dispatch what {@code onDisable} just closed.
      */
     public int runAfterFrame(float deltaSeconds) {
         require(Phase.FRAME);
@@ -257,7 +282,7 @@ public final class ESUpdateList {
         int ran = 0;
         for (int i = 0; i < count; i++) {
             ESComponent component = components[i];
-            if (component.participatesInAfterFrame()) {
+            if (component.participatesInAfterFrame() && component.isActive()) {
                 component.afterFrame(deltaSeconds);
                 ran++;
             }

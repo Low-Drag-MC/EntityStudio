@@ -191,6 +191,24 @@ public final class ESUpdateRate {
     }
 
     /**
+     * Re-decides the frame {@link #advance} just decided unseen, because something draws the entity after all (the
+     * renderer's catch-up): a full frame, as the unseen-to-seen edge would have forced on the next one. Not a second
+     * {@code advance}: the time the unseen decision put by for this frame is taken back first, or the frame would be
+     * handed over twice through {@link #additionalTime()}.
+     *
+     * @param deltaSeconds the same seconds {@code advance} was given for this frame
+     */
+    public void drawnAfterAll(int frameCounter, float deltaSeconds) {
+        if (skipUpdate) {
+            owedTime += deltaSeconds;
+        }
+        forceFull = false;
+        wasSeen = true;
+        tier = 0;
+        setTrailMode(deltaSeconds, 1, 1, false, frameCounter, true);
+    }
+
+    /**
      * <b>Which size bracket the entity fell in this frame</b>: 0 for the biggest on screen (and for
      * a forced full frame), one more per threshold crossed downwards, and one past the last for an
      * entity nothing is drawing.

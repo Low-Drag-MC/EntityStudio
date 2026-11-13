@@ -1335,9 +1335,9 @@ public class ESObject implements ESTarget, Destroyable {
             }
             ESComponent clone = ESComponents.create(component.type());
             if (clone == null) {
-                // kept, not dropped: a kind with no class here rides through a copy as through a load
-                // (UnknownComponent); dropping it made an instance lose what its template kept
-                clone = new UnknownComponent(component.type());
+                // kept, not dropped: a kind with no class here rides through a copy as through a load;
+                // dropping it made an instance lose what its template kept
+                clone = placeholderFor(component.type());
             }
             clone.deserialize(plan.componentData(this, component, component.serialize()));
             // before addComponent: its server-side stand-in swap takes the id it finds
@@ -1425,12 +1425,21 @@ public class ESObject implements ESTarget, Destroyable {
         String type = envelope.getString("type");
         ESComponent component = ESComponents.create(type);
         if (component == null) {
-            // kept as UnknownComponent so its data survives a save
-            component = new UnknownComponent(type);
+            // kept so its data survives a save
+            component = placeholderFor(type);
         }
         component.setId(readId(envelope, object, type, indexOfType));
         component.deserialize(envelope.getCompound("data"));
         return component;
+    }
+
+    /** An inert {@link UnknownComponent} for a kind with no class here; said once per kind. */
+    private static ESComponent placeholderFor(String type) {
+        WarnOnce.warn(
+                "unregistered-component:" + type,
+                "No class registered for component type '{}' — kept as an inert placeholder, its data preserved",
+                type);
+        return new UnknownComponent(type);
     }
 
     /** How one child is saved, or null to leave it out; nested occurrences are written as records. */

@@ -386,14 +386,6 @@ class TurnGeneratorTest {
         assertEquals(2f, read.value("100% power", 0, 999f), EPS);
     }
 
-    /** ⚠️ A reference saved before values existed is still a reference, not a count. */
-    @Test
-    void aGraphGeneratorSavedBeforeValuesExistedStillFindsItsGraph() {
-        GraphTurnGenerator read = (GraphTurnGenerator) TurnGenerators.parse("es:graph file(./old/Turn.nbt)");
-        assertNotNull(read);
-        assertEquals("file(./old/Turn.nbt)", read.graphRef);
-    }
-
     /**
      * ⚠️ <b>A negative leash is zero, not a mirror.</b> The range on the annotation is the
      * Inspector's; the field is public and a saved value is read back unchecked. Without the clamp

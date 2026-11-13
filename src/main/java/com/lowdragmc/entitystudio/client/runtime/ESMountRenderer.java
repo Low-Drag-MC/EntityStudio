@@ -40,8 +40,9 @@ import org.joml.Quaternionf;
  * twice, and "an entity off screen has no moving playhead" was true because of where the call sat.
  * It is {@code ESFrameDriver}'s now, once per frame. What is left here is
  * {@link ESEntityRuntime#noteDrawn(float)} — the answer to "was anyone looking", and now also "how
- * big was it", which is what the update rate is chosen from — and a stamped catch-up for the entity
- * about to be drawn, which covers the frame something comes into view.
+ * big was it", which is what the update rate is chosen from — and a catch-up for the entity about
+ * to be drawn: on the frame something comes into view the driver ran it unseen, and the catch-up
+ * runs what that skipped before it is drawn.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESMountRenderer {
@@ -156,13 +157,17 @@ public final class ESMountRenderer {
         // frame pass starts its workers and walks away, so this is where the frame finally waits for
         // them — normally a null check, because the terrain drawn in between took longer than they did.
         ESAnimParallel.await();
-        // ⚠️ A catch-up, not a driver — and the stamp inside is what makes the difference. The frame
-        // pass ran before this frame started and skipped anything nothing had drawn recently, which
-        // includes whatever is coming into view right now: without this it would be drawn once with
-        // the pose it froze at, or with the bind pose if it had never been drawn at all. Normally
-        // this does nothing, because the driver already stamped this frame.
+        // A catch-up, not a driver. The frame pass ran before this frame with "seen" from the last
+        // 200 ms, so whatever is coming into view now had its WHEN_DRAWN components skipped: drawn
+        // as is, it would show the pose it froze at, or the bind pose if never drawn. This runs just
+        // those, inline (the await above joined the workers), once per frame. Normally it does
+        // nothing, because the driver already advanced this frame seen. Only when a mount will be
+        // drawn: an entity whose every mount is hidden is never noted drawn, so it would otherwise
+        // be caught up every frame, outside the update rate.
         Entity entity = studio.esSelf();
-        handle.updateFrame(ESFrameDriver.frame(), ESFrameDriver.deltaFor(entity), true);
+        if (drawsAnyMount(studio, handle)) {
+            handle.updateFrame(ESFrameDriver.frame(), ESFrameDriver.deltaFor(entity), true);
+        }
         // How big this is on screen, for the next frame's update rate. Measured here rather than in
         // the driver because here the camera is set up and the entity is in hand — see ESViewMetrics.
         float screenRadiusSquared = ESViewMetrics.screenRadiusSquaredOf(entity);
@@ -226,5 +231,15 @@ public final class ESMountRenderer {
             handle.noteDrawn(screenRadiusSquared);
             poseStack.popPose();
         }
+    }
+
+    /** Whether the loop above draws any mount — the same test it skips a mount by. */
+    private static boolean drawsAnyMount(IESEntity studio, ESEntityRuntime handle) {
+        for (ESMount mount : studio.esMounts()) {
+            if (handle.instance(mount.id()) != null && !mount.hidesSelfRender()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

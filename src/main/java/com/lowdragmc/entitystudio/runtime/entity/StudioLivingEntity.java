@@ -19,7 +19,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -75,26 +74,16 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
         super.defineSynchedData(builder);
     }
 
-    /** Nothing here ticks the mover — see {@link StudioEntity#tick}. */
+    /**
+     * Nothing here ticks the mover — see {@link StudioEntity#tick}. Nor does this class turn vanilla's {@code travel}
+     * off: {@code LivingEntityMixin} does, for a driven body only, so a body whose only mover is on an observing mount
+     * still falls.
+     */
     @Override
     public void tick() {
         super.tick();
         if (!level().isClientSide) {
             body.applyPendingToTree();
-        }
-    }
-
-    /**
-     * Vanilla's own walking is off whenever a running {@link CharacterMovementComponent} is found on the body
-     * ({@code ESEntityRuntime.mover}, which also falls back to one on an observing mount): {@code LivingEntity.travel}
-     * applies speed, friction and gravity of its own, and two movers on one body move it at twice the speed it animates
-     * at. The mover applies gravity itself, from the entity's {@code getGravity()}. With no mover it falls back to
-     * vanilla's, so a bare prefab still stands on the floor instead of hanging in the air.
-     */
-    @Override
-    public void travel(Vec3 input) {
-        if (body.movement() == null) {
-            super.travel(input);
         }
     }
 

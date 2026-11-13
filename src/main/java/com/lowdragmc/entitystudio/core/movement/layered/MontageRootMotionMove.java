@@ -536,7 +536,6 @@ public final class MontageRootMotionMove extends LayeredMove {
         out.f32(fadeFrom);
         out.f32(fadeSeconds);
         warping.write(out);
-        // last, so bytes written before it existed read as the mover's setting
         out.varInt(turn.ordinal());
     }
 
@@ -550,7 +549,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         fadeFrom = in.f32();
         fadeSeconds = in.f32();
         warping.read(in);
-        int ordinal = in.remaining() > 0 ? in.varInt() : 0;
+        int ordinal = in.varInt();
         RootMotionTurn[] turns = RootMotionTurn.values();
         turn = ordinal >= 0 && ordinal < turns.length ? turns[ordinal] : RootMotionTurn.MOVER_SETTING;
     }

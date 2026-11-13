@@ -25,10 +25,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * "how long since <i>I</i> last ran" with its own {@code nanoTime} baseline, so the second call
  * quietly got about zero. The bug and the thing that hid it were one mechanism.
  *
- * <p>There is a stamp now ({@code ESEntityRuntime.updateFrame(frameId, …)}), which is also what lets
- * the renderer safely ask for a catch-up for something coming into view without risking the same
- * double advance. Both halves are asserted here, and they need a real entity carrying a real tree —
- * which is why this is a GameTest and not beside {@code ComponentFrameTest}.
+ * <p>There is a stamp now ({@code ESEntityRuntime.updateFrame(frameId, …)}). The renderer asks again
+ * for the entity it is about to draw: in a frame the driver ran unseen that runs only what the
+ * unseen pass skipped, and otherwise it does nothing. Both halves are asserted here, and they need a
+ * real entity carrying a real tree — which is why this is a GameTest and not beside
+ * {@code ComponentFrameTest}.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class FramePassGameTest {
@@ -130,6 +131,70 @@ public final class FramePassGameTest {
 
         handle.updateFrame(3, 0.1f, true);
         assertEq(helper, "and runs once something draws it", 1, shy.frames);
+        helper.succeed();
+    }
+
+    /**
+     * <b>Drawn in a frame the driver ran unseen, it catches up before the draw.</b> The renderer's ask runs what the
+     * unseen pass skipped, once, and not what already ran. It used to stop at the stamp, so the first frame something
+     * came into view was drawn with the pose it froze at.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void comingIntoViewRunsWhatTheUnseenPassSkippedOnce(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        FrameCounter always = give(pig);
+        ESComponents.register(ESComponentType.of(WhenDrawn.TYPE, WhenDrawn::new));
+        WhenDrawn shy = always.owner().addComponent(new WhenDrawn());
+        ESEntityRuntime handle = ESEntityRuntime.of(pig);
+
+        // the second frame is one the unseen rate (1 in 4, staggered by the entity id) skips, so it puts that frame's
+        // time by as owed: a catch-up that just advanced the rate again would hand it over a second time
+        int frame = 4000 - (pig.getId() & 0xFFFF) % 4 + 1;
+        handle.updateFrame(frame - 1, 0.1f, false);
+        handle.updateFrame(frame, 0.1f, false);
+        handle.updateFrame(frame, 0.1f, true);
+
+        assertEq(helper, "what the unseen pass skipped ran before the draw", 1, shy.frames);
+        assertEq(helper, "by this frame's time", 0.1f, shy.seconds, 1e-6f);
+        assertEq(helper, "with nothing owed on top", 0f, shy.owed, 1e-6f);
+        assertEq(
+                helper,
+                "on a full frame, as coming into view forces",
+                0,
+                handle.updateRate().tier());
+        assertEq(helper, "what ran unseen did not run again", 2, always.frames);
+
+        // drawn again in the same frame (the inventory doll), then asked unseen
+        handle.updateFrame(frame, 0.1f, true);
+        handle.updateFrame(frame, 0.1f, false);
+        assertEq(helper, "it caught up once", 1, shy.frames);
+
+        handle.afterFrame(frame, 0.1f);
+        assertEq(helper, "and the frame's end reached the update it caught up", 1, shy.finished);
+        helper.succeed();
+    }
+
+    /**
+     * <b>An animated entity nothing has drawn yet is posed on the frame it is first drawn</b>, not shown in its bind
+     * pose: its animator is only built by its own frame update, which the unseen pass skips.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlueprintNeverDrawnIsPosedOnTheFrameItIsFirstDrawn(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        var abp = ESGameTestHelpers.giveBlueprintUnresolved(
+                pig, ESGameTestHelpers.clipBlueprint("a"), ESGameTestHelpers.clipLibrary(), root -> {});
+        ESEntityRuntime handle = ESEntityRuntime.of(pig);
+
+        handle.updateFrame(1, 1f / 60f, false);
+        // precondition: the pose below comes from the renderer's ask, not from the unseen pass
+        assertEq(helper, "unseen, it is not posed", 0, abp.poseVersion());
+
+        handle.updateFrame(1, 1f / 60f, true);
+        assertTrue(helper, "posed before its first draw, pose version " + abp.poseVersion(), abp.poseVersion() > 0);
         helper.succeed();
     }
 
@@ -299,18 +364,109 @@ public final class FramePassGameTest {
         helper.succeed();
     }
 
-    /** The default visibility, so the two can be compared on one entity. */
-    public static final class WhenDrawn extends ESComponent {
+    /**
+     * ⚠️ <b>Switched off during the frame, it does not finish the frame.</b> A script later in the frame
+     * can disable a component after its own {@code updateFrame}; an animation that still got its
+     * {@code afterFrame} dispatched notifies and re-opened the windows {@code onDisable} had just closed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void oneSwitchedOffMidFrameDoesNotFinishTheFrame(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        // the switch after the finisher in frame order, as a script reacting to a pose would be
+        ESComponents.register(ESComponentType.of(Finisher.TYPE, Finisher::new)
+                .frameOrder(ESComponentType.TickOrder.ANIMATION)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        ESComponents.register(ESComponentType.of(SwitchOff.TYPE, SwitchOff::new)
+                .frameOrder(ESComponentType.TickOrder.ANIMATION + 1)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        var owner = MoverPrefabs.give(pig).owner();
+        Finisher finisher = owner.addComponent(new Finisher());
+        owner.addComponent(new SwitchOff()).target = finisher;
+        ESEntityRuntime handle = ESEntityRuntime.of(pig);
+
+        handle.updateFrame(1, 0.1f, true);
+        handle.afterFrame(1, 0.1f);
+
+        assertEq(helper, "its frame ran before the switch", 1, finisher.frames);
+        assertTrue(helper, "and the switch took", !finisher.isActive());
+        assertEq(helper, "but the end of the frame was not delivered to it", 0, finisher.finished);
+        helper.succeed();
+    }
+
+    /** Counts both halves of its frame. */
+    public static final class Finisher extends ESComponent {
+        static final String TYPE = "es_test_frame_finisher";
         public int frames;
+        public int finished;
 
         @Override
         public String type() {
-            return "es_test_frame_when_drawn";
+            return TYPE;
         }
 
         @Override
         public void updateFrame(float deltaSeconds) {
             frames++;
+        }
+
+        @Override
+        public void afterFrame(float deltaSeconds) {
+            finished++;
+        }
+    }
+
+    /** Switches {@link #target} off from its own frame update. */
+    public static final class SwitchOff extends ESComponent {
+        static final String TYPE = "es_test_frame_switch_off";
+        public ESComponent target;
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void updateFrame(float deltaSeconds) {
+            if (target != null) {
+                target.setEnabled(false);
+            }
+        }
+    }
+
+    /** The default visibility, so the two can be compared on one entity. */
+    public static final class WhenDrawn extends ESComponent {
+        static final String TYPE = "es_test_frame_when_drawn";
+        public int frames;
+        public float seconds;
+        /** The owed time the entity's rate handed its last update; NaN until one runs. */
+        public float owed = Float.NaN;
+        /** Frame ends that found an update of its own to finish, as a real component checks its own flag. */
+        public int finished;
+
+        private boolean updated;
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void updateFrame(float deltaSeconds) {
+            frames++;
+            seconds += deltaSeconds;
+            updated = true;
+            var tree = tree();
+            owed = tree == null ? Float.NaN : tree.updateRate().additionalTime();
+        }
+
+        @Override
+        public void afterFrame(float deltaSeconds) {
+            if (updated) {
+                updated = false;
+                finished++;
+            }
         }
     }
 }

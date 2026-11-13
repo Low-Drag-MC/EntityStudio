@@ -1055,10 +1055,19 @@ public final class ESEntityRuntime {
     private int lastFrameAdvanced = -1;
 
     /**
+     * Whether {@link #lastFrameAdvanced} was advanced seen. False means its WHEN_DRAWN components were skipped, which
+     * the renderer still owes if it draws the entity in that frame.
+     */
+    private boolean lastFrameSeen;
+
+    /**
      * Advances every mount by one rendered frame, at most once per frame. Client only.
      *
      * <p>Two callers: {@code ESFrameDriver}, for every tracked entity before the frame is drawn, and the renderer, for
-     * the entity it is about to draw. The stamp makes the second a no-op when the first already ran this frame.
+     * the entity it is about to draw. Asked again in a frame already advanced seen, or asked unseen, it does nothing.
+     * Asked seen in a frame the driver advanced unseen (the entity is coming into view), it runs only what that pass
+     * skipped, inline, so the first frame it is drawn shows its current pose rather than the one it froze at, or the
+     * bind pose if nothing had built its animator yet. A frame already finished ({@link #afterFrame}) is not reopened.
      *
      * <p>Per mount, unlike {@link #sync}'s single list spanning mounts (a boss's mover before its wings' blueprint):
      * nothing has needed that of the frame pass, and a merged list would have to be rebuilt against the shape hash for
@@ -1074,19 +1083,38 @@ public final class ESEntityRuntime {
 
     /**
      * @param workers where the worker halves go, or null to run them inline — see
-     *                {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponent#evaluateFrame()}
+     *                {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponent#evaluateFrame()}. Ignored by the
+     *                catch-up, which always runs inline because its caller draws next
      */
     public int updateFrame(int frameId, float deltaSeconds, boolean ownerSeen, @Nullable List<ESComponent> workers) {
         if (frameId == lastFrameAdvanced) {
-            return 0;
+            return ownerSeen && !lastFrameSeen && frameId != lastFrameFinished
+                    ? updateFrameSkippedUnseen(frameId, deltaSeconds)
+                    : 0;
         }
         lastFrameAdvanced = frameId;
+        lastFrameSeen = ownerSeen;
         // once per entity per frame, before any mount reads it: the rate is the entity's, so two mounts on one boss
         // cannot evaluate on different frames
         updateRate.advance(frameId, deltaSeconds, ownerSeen, takeScreenRadiusSquared());
         int ran = 0;
         for (PrefabInstance instance : instances.values()) {
             ran += instance.updateFrame(deltaSeconds, ownerSeen, workers);
+        }
+        return ran;
+    }
+
+    /**
+     * The renderer's catch-up: the WHEN_DRAWN components the unseen pass skipped, on a rate re-decided as the full frame
+     * the unseen-to-seen edge forces. The stamp stays, so {@link #afterFrame} still ends this frame once, for both
+     * halves. Callers have joined the frame's workers before drawing, so running inline here races nothing.
+     */
+    private int updateFrameSkippedUnseen(int frameId, float deltaSeconds) {
+        lastFrameSeen = true;
+        updateRate.drawnAfterAll(frameId, deltaSeconds);
+        int ran = 0;
+        for (PrefabInstance instance : instances.values()) {
+            ran += instance.updateFrameSkippedUnseen(deltaSeconds);
         }
         return ran;
     }

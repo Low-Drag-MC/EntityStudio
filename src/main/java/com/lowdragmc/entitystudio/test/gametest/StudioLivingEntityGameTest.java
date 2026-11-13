@@ -10,7 +10,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -209,6 +211,31 @@ public class StudioLivingEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void oneWithNoMoverStillFalls(GameTestHelper helper) {
         StudioLivingEntity body = spawn(helper, new BlockPos(2, 5, 2));
+        double start = body.getY();
+
+        for (int i = 0; i < 20; i++) {
+            frameThenTick(body);
+        }
+
+        assertTrue(helper, "it fell (from " + start + " to " + body.getY() + ")", body.getY() < start - 0.5);
+        assertTrue(helper, "and landed on the floor", body.onGround());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>Nor does one whose only mover observes.</b> A mover on a mount without CONTROL never
+     * moves the body, so vanilla's {@code travel} has to stay on; it was once switched off whenever
+     * any mover was found ({@code ESEntityRuntime.mover} falls back to an observing one), and the
+     * body hung in the air.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void oneWhoseOnlyMoverObservesStillFalls(GameTestHelper helper) {
+        StudioLivingEntity body = spawn(helper, new BlockPos(2, 5, 2));
+        CharacterMovementComponent wings = MoverPrefabs.observe(body);
+        // both, so this is the case at issue: a mover found, none driving
+        assertTrue(helper, "the observing mount's mover is the one found", wings != null && body.movement() == wings);
+        assertTrue(helper, "and nothing drives the body", ESEntityRuntime.drivingMover(body) == null);
         double start = body.getY();
 
         for (int i = 0; i < 20; i++) {

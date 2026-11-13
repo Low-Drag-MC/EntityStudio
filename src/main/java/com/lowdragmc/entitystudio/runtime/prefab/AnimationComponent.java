@@ -401,6 +401,13 @@ public class AnimationComponent extends PoseSourceComponent {
      */
     private transient boolean frameDispatchPending;
 
+    /** A frame prepared before the switch-off must not be dispatched after a switch back on. */
+    @Override
+    public void onDisable() {
+        frameDispatchPending = false;
+        super.onDisable();
+    }
+
     /**
      * Sampling and posing, on whatever thread the driver has spare — see {@link ESComponent#evaluateFrame()}.
      * Everything it reads is this component's own ({@code pose}, {@code trackCursors}, {@code scratch}) or immutable

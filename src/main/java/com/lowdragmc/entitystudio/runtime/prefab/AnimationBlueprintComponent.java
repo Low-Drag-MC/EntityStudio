@@ -2586,6 +2586,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             current.instance().endNotifyStates();
         }
         endTickNotifyStates();
+        // a frame prepared before the switch-off must not be dispatched after a switch back on
+        frameDispatchPending = false;
         retireEventGraphs();
         releaseNodes();
         super.onDisable();

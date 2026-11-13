@@ -31,8 +31,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * The mutable evaluation state of one bound graph, in the role of Unreal's {@code UAnimInstance}. Entirely
@@ -1605,8 +1603,6 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             notifyDispatcher.endAll();
         }
     }
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(AnimGraphInstance.class);
 
     /**
      * Whether a player in {@code group} playing {@code clip} is the group's leader — the one whose notifies fire by

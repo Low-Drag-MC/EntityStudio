@@ -625,6 +625,14 @@ public final class PrefabInstance {
     }
 
     /**
+     * Finishes a frame {@link #updateFrame} ran unseen, now that the tree is about to be drawn — see
+     * {@link ESUpdateList#runFrameSkippedUnseen}. Client only.
+     */
+    public int updateFrameSkippedUnseen(float deltaSeconds) {
+        return ensure(framing).runFrameSkippedUnseen(deltaSeconds);
+    }
+
+    /**
      * The end of the frame {@link #updateFrame} began, once every worker half has been joined — see
      * {@link ESComponent#afterFrame}. Client only, and the caller orders it after the join: a tree pumped by hand (an
      * editor document, a test) calls it straight after {@code updateFrame}, whose worker halves ran inline.

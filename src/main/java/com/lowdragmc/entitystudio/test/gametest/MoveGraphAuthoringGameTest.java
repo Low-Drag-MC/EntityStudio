@@ -158,11 +158,8 @@ public final class MoveGraphAuthoringGameTest {
      * the IR as {@code pin.<port>} options, and the movement compiler reads them for the proposal's
      * own pins. A regression here would present as a number an author typed being silently zero.
      *
-     * <p>⚠️ <b>{@code OVERRIDE_ALL}, and that is the subject as much as the literal is.</b> Under
-     * {@code OVERRIDE_VELOCITY} the group deliberately keeps the mode's own turn — an override of
-     * the velocity says where the body goes, not where it looks — so a turn set there is discarded,
-     * which is what {@code MoveGraphCompiler} now warns about. This mode is the one that turns the
-     * body, and it is the only test of it.
+     * <p>The mix mode is not the subject: the mixer takes a proposal's turn under every override
+     * ({@code LayeredMoveMixingTest.anOverrideThatIsNotOverrideAllStillTurnsTheBody}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
