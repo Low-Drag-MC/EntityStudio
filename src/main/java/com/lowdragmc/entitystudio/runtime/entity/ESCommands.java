@@ -49,13 +49,9 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The vertical slice's driver (design doc 16 §7): spawn a subject, then write its context by hand.
- *
- * <p>Deliberately a command rather than a hookup to the real player. The slice exists to expose
- * runtime problems — entity transform semantics, tick versus render frame, the server having no
- * assets, replication — and wiring the player in at the same time would add input handling,
- * prediction and camera modes, so that the first failure could not be attributed to either half.
- *
+ * The {@code /es} debug commands: spawn and mount prefabs, poke a subject's mover and variables, and read back what
+ * EntityStudio built. Started as the vertical slice's driver (design doc 16 §7), deliberately commands rather than the
+ * real player, so a runtime failure was not tangled with input, prediction and camera.
  */
 public final class ESCommands {
 
@@ -69,12 +65,9 @@ public final class ESCommands {
             Component.literal("a mount needs a non-empty id — it is how it is removed again"));
 
     /**
-     * Throws on an unrecognised name rather than falling back.
-     *
-     * <p>{@code ESMountFlags.fromNames} does tolerate unknown names, and is right to: that is the
-     * wire and disk path, where a bit from a newer version beats refusing to load the mount at all.
-     * This is user input, where a silent fallback means a typo answers "mounted (additive)" and the
-     * author concludes the flag is broken.
+     * Throws on an unrecognised name rather than falling back: this is user input, where a typo answering "mounted
+     * (additive)" makes the author conclude the flag is broken. ({@code ESMountFlags.fromNames}, the disk path,
+     * tolerates unknown names on purpose.)
      */
     private static int flagsArg(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int flags = ESMountFlags.parse(StringArgumentType.getString(context, "flags"));
@@ -85,18 +78,15 @@ public final class ESCommands {
     }
 
     /**
-     * Hangs an EntityStudio prefab on <b>any</b> entity — a pig, a boat, a player.
-     *
-     * <p>Takes an entity selector rather than finding the nearest {@code StudioEntity}, because the
-     * whole point of {@link IESEntity} is that the host does not have to be one of ours. The server
-     * resolves no asset here: it stores an id, a prefab name and a set of flags.
+     * Hangs an EntityStudio prefab on any entity (a pig, a boat, a player): an entity selector rather than the nearest
+     * {@code StudioEntity}, because through {@link IESEntity} the host need not be ours. The server resolves no asset
+     * here; it stores an id, a prefab name and flags.
      */
     private static int mount(CommandContext<CommandSourceStack> context, int flags) throws CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
         ResourceLocation prefab = ResourceLocationArgument.getId(context, "prefab");
-        // validated before the loop: ESMount's constructor throws on an empty id, and doing that
-        // halfway through a multi-target selector would leave some entities mutated and replicated
-        // and report only "an unexpected error occurred"
+        // before the loop: ESMount's constructor throws on an empty id, and throwing halfway through a selector would
+        // leave some entities mutated and report only "an unexpected error occurred"
         if (id.isEmpty()) {
             throw EMPTY_ID.create();
         }
@@ -111,10 +101,8 @@ public final class ESCommands {
                         () -> Component.literal("mounted '" + prefab + "' as '" + id + "' ("
                                 + ESMountFlags.describe(flags) + ") on " + mounted + " entities"),
                         true);
-        // Said here rather than left to be discovered: a mount is a name on an attachment, so it
-        // is accepted whatever the id says, and a prefab the server cannot open produces
-        // an entity that looks mounted and shows nothing. That is indistinguishable from the model
-        // being invisible for some other reason, which is a long afternoon.
+        // said here: a mount is a name and is accepted whatever it says, and a prefab the server cannot open gives an
+        // entity that looks mounted and shows nothing, indistinguishable from a model invisible for any other reason
         if (!BuiltInPrefabs.has(prefab) && ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) == null) {
             context.getSource()
                     .sendFailure(Component.literal("...but the server cannot read that prefab. It looked in "
@@ -125,12 +113,8 @@ public final class ESCommands {
     }
 
     /**
-     * Every prefab installed on this side, offered as you type.
-     *
-     * <p>Worth the ten lines: the whole reason a prefab is named by a {@link
-     * ResourceLocation} is that it is a name rather than a path, and a name
-     * you have to remember exactly is barely better than a path. Brigadier gives this away once the
-     * argument type is right.
+     * Every prefab installed on this side, offered as you type: a prefab is named by a {@link ResourceLocation} so it
+     * is a name rather than a path, and a name you must remember exactly is barely better than a path.
      */
     private static CompletableFuture<Suggestions> suggestPrefabs(
             CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
@@ -152,11 +136,8 @@ public final class ESCommands {
     }
 
     /**
-     * Walks the nearest subject forward at a fixed speed — the stand-in for an AI until there is one.
-     *
-     * <p>Writes a component on the entity's prefab, which is the only way anything drives a mover.
-     * It used to write a replicated tag on {@code StudioEntity} that the entity itself turned into
-     * intent, with a second, cruder implementation beside it for entities that had no mover at all.
+     * Walks the nearest subject forward at a fixed speed, through the {@code walk_forward} component on its prefab:
+     * a component is the only way anything drives a mover.
      */
     private static int walk(CommandContext<CommandSourceStack> context) {
         StudioEntity entity = nearest(context.getSource());
@@ -175,10 +156,9 @@ public final class ESCommands {
     }
 
     /**
-     * <b>What tags a body holds</b> — Unreal's {@code showdebug abilitysystem}, the half of it that
-     * exists so far. Both layers, with counts, so "why is this ability blocked" can be answered at
-     * the console rather than in a debugger: a window that is open shows up here as a local tag, a
-     * decision the server made as a replicated one.
+     * What tags a body holds — part of Unreal's {@code showdebug abilitysystem}. Both layers, so "why is this ability
+     * blocked" can be answered at the console: an open window shows as a local tag, a server decision as a replicated
+     * one.
      */
     private static int tags(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int shown = 0;
@@ -201,13 +181,9 @@ public final class ESCommands {
     }
 
     /**
-     * <b>What a body's numbers are</b> — Unreal's {@code showdebug abilitysystem} as a listing, and
-     * the answer to "did that press do anything".
-     *
-     * <p>Both values per attribute, because the pair is the whole design: the base is what a
-     * permanent change left it at, the current is that seen through every modifier on it, and their
-     * difference <i>is</i> the buffs. A readout of one number could not tell a body that has been
-     * hurt from one that is debuffed.
+     * What a body's numbers are — Unreal's {@code showdebug abilitysystem} as a listing. Base and current per attribute:
+     * the base is what permanent changes left, the current is that through every modifier, and their difference is the
+     * buffs; one number could not tell a hurt body from a debuffed one.
      */
     private static int attributes(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int shown = 0;
@@ -231,17 +207,15 @@ public final class ESCommands {
                 float current = attributes.current(id);
                 line.append("  ").append(id).append('=').append(current);
                 if (base != current) {
-                    // only when they differ: printing "20/20" for every attribute on every body
-                    // buries the one line that matters
+                    // only when they differ: "20/20" for every attribute buries the one line that matters
                     line.append(" (base ").append(base).append(')');
                 }
             }
             for (var spec : system.abilities()) {
                 line.append("  ").append(spec.def().id());
-                // ⚠️ Three states, not two. "Active" alone cannot tell a wind-up from an ability
-                // whose graph reached a dead end and will never end itself — and those are opposite
-                // bugs with the same symptom, which is that the key stops working. Waiting only when every run of it
-                // is: one run winding up must not hide another that reached a dead end beside it.
+                // three states, not two: "active" alone cannot tell a wind-up from a graph at a dead end that will
+                // never end itself, opposite bugs with one symptom (the key stops working). Waiting only when every
+                // run is, so one run winding up does not hide another stuck beside it
                 boolean waiting = system.activations(spec.handle()).stream().allMatch(run -> run.isWaiting());
                 line.append(!spec.isActive() ? "[ready]" : waiting ? "[waiting]" : "[active]");
                 if (spec.activeCount() > 1) {
@@ -249,9 +223,8 @@ public final class ESCommands {
                     line.append('x').append(spec.activeCount());
                 }
             }
-            // ⚠️ Effects and tags after the numbers, because "why is it going down" is the question
-            // an attribute listing raises and cannot answer: a damage-over-time is three seconds of
-            // an attribute moving on its own, and without its line the reading looks like a bug.
+            // effects and tags after the numbers: they answer "why is it going down", which a damage-over-time moving
+            // an attribute on its own raises
             for (var effect : system.active()) {
                 line.append("  ").append(effect.def().id());
                 if (effect.stacks() > 1) {
@@ -276,12 +249,9 @@ public final class ESCommands {
     }
 
     /**
-     * <b>Where a body is being warped to</b> — Unreal's {@code a.MotionWarping.Debug} as a listing:
-     * the warp targets it carries, the conditions on them, and the windows its montage move has
-     * open right now, so "why did the lunge stop short" can be read off rather than guessed.
-     *
-     * <p>Written by {@code WarpListing}, which the debugger's Motion Warping section reads its text from
-     * too ({@code MotionWarpingReading}) — the two say the same thing the same way.
+     * Where a body is being warped to — Unreal's {@code a.MotionWarping.Debug} as a listing: its warp targets, their
+     * conditions, and the windows its montage move has open now. Worded by {@code WarpListing}, as the debugger's
+     * Motion Warping section is ({@code MotionWarpingReading}).
      */
     private static int warp(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int shown = 0;
@@ -321,33 +291,19 @@ public final class ESCommands {
     }
 
     /**
-     * Hands the caller the controls of something.
+     * Every entity drops the trees it built and builds them again — the authoring loop's reload, for "I changed the
+     * prefab in the editor, show me".
      *
-     * <p>Permission is checked once, here, at the moment the relationship is made — after which the
-     * driver may steer that entity from anywhere, with no distance check. That is deliberate:
-     * possession is remote control, and a range limit would forbid the case it exists for.
-     */
-
-    /**
-     * <b>Every entity throws away the trees it built and builds them again</b> — the authoring loop's
-     * reload, for "I changed the prefab in the editor, show me".
+     * <p>Both sides, because each builds its own tree: the server does its levels here and tells every client to do
+     * the same ({@link ESReloadPrefabsPayload}). A server-only reload would leave the client, the end an author looks
+     * at, drawing the old prefab.
      *
-     * <p>Both sides, because both sides build their own tree: the server does its levels here and
-     * every client is told to do the same ({@link ESReloadPrefabsPayload}). A reload that ran on one
-     * end only would leave the other drawing the old prefab, and on a single-player world the end an
-     * author is looking at is the client's.
+     * <p>It does not re-read files: it asks the library again, which after a save in the editor holds the new asset. An
+     * asset edited on disk behind the editor's back is not covered.
      *
-     * <p>⚠️ <b>What it does not do is re-read the file.</b> It drops what was built from the library
-     * and asks the library again, so what an author sees is whatever the library holds now — which
-     * after a save in the editor is the new asset. An asset edited on disk behind the editor's back
-     * is a different question and this is not it.
-     *
-     * <p>⚠️ The mounts are entity data and are untouched, so nothing has to be worn again; a tree's
-     * own live state (a montage half played, a layered move) does go, because it belonged to the tree
-     * that was thrown away.
-     *
-     * <p>And what was derived from more than its own asset is derived again ({@code ESAssets.reloaded}): a state tree
-     * keeps the node graphs it was compiled with until this, so a graph saved in the editor runs from here on.
+     * <p>The mounts are entity data and stay, so nothing has to be worn again; a tree's live state (a montage half
+     * played, a layered move) goes with the tree. What was derived from more than its own asset is derived again
+     * ({@code ESAssets.reloaded}): a state tree keeps the graphs it was compiled with until this.
      */
     private static int reload(CommandContext<CommandSourceStack> context) {
         MinecraftServer server = context.getSource().getServer();
@@ -376,10 +332,8 @@ public final class ESCommands {
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("reload").executes(ESCommands::reload))
                 .then(Commands.literal("spawn")
-                        // ⚠️ `alive` first, as a branch rather than a trailing flag: brigadier
-                        // cannot make an argument in the middle optional, and "spawn <prefab> true"
-                        // would make the blueprint and the aliveness swap places depending on how
-                        // many words were typed.
+                        // `alive` as a leading branch, not a trailing flag: brigadier cannot make a middle argument
+                        // optional, so "spawn <prefab> true" would swap blueprint and aliveness by word count
                         .then(Commands.literal("alive")
                                 .then(Commands.argument("prefab", ResourceLocationArgument.id())
                                         .suggests(ESCommands::suggestPrefabs)
@@ -475,10 +429,8 @@ public final class ESCommands {
     /**
      * Puts a prefab in the world as an entity of its own.
      *
-     * @param alive spawn the {@link StudioLivingEntity} instead — a body with health, an attribute
-     *              map and a {@code hurt()} that means something (doc 33 §22). It costs more per
-     *              tick, so it is asked for rather than assumed: a prop, a platform or a decoration
-     *              wants the other one.
+     * @param alive spawn a {@link StudioLivingEntity} instead: health, an attribute map and a {@code hurt()} that means
+     *              something (doc 33 §22), at a higher cost per tick, so asked for rather than assumed
      */
     private static int spawn(CommandContext<CommandSourceStack> context, String blueprintRef, boolean alive) {
         CommandSourceStack source = context.getSource();
@@ -491,8 +443,7 @@ public final class ESCommands {
             return 0;
         }
         Entity self = entity.esSelf();
-        // a few blocks in front, not on top of the caller: spawned at the exact source position the
-        // camera sits inside the model, which renders as nothing at all
+        // a few blocks in front: at the caller's own position the camera sits inside the model, which draws nothing
         var at = source.getPosition();
         var forward = Vec3.directionFromRotation(0f, source.getRotation().y);
         self.moveTo(at.x + forward.x * 3, at.y, at.z + forward.z * 3, source.getRotation().y, 0f);
@@ -504,20 +455,16 @@ public final class ESCommands {
         }
         entity.setBlueprintOverride(blueprintRef);
         source.getLevel().addFreshEntity(self);
-        // AFTER it is in the world. The prefab is a mount now, and a mount is a synced data
-        // attachment — set on an entity that is not in a level yet there is nothing to sync it to,
-        // so the client never hears about it and the server never builds the tree.
+        // after it is in the world: the prefab is a mount, a synced attachment, and one set on an entity in no level
+        // reaches no client and the server never builds the tree
         entity.setPrefabRef(ResourceLocationArgument.getId(context, "prefab"));
         source.sendSuccess(() -> Component.literal("spawned " + what + " #" + self.getId()), false);
         return 1;
     }
 
     /**
-     * Spawns a grid of subjects for the performance bench (doc 08 §6.1).
-     *
-     * <p>A grid rather than a pile: overlapping entities would let the renderer's own culling or
-     * the depth buffer hide most of the cost, and the number wanted here is what N visible
-     * animated characters actually cost.
+     * Spawns a grid of subjects for the performance bench (doc 08 §6.1). A grid, not a pile: overlapping entities let
+     * culling or the depth buffer hide the cost, and the number wanted is what N visible animated characters cost.
      */
     private static int bench(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
@@ -544,8 +491,8 @@ public final class ESCommands {
                     0f);
             entity.setPrefabRef(prefabRef);
             entity.setBlueprintOverride(blueprintRef);
-            // held in place: subjects that fall into whatever terrain happens to be there scatter
-            // and get culled differently every run, which reads as a performance change
+            // held in place: subjects falling into whatever terrain is there are culled differently every run, which
+            // reads as a performance change
             entity.setNoGravity(true);
             source.getLevel().addFreshEntity(entity);
             spawned++;
@@ -573,12 +520,9 @@ public final class ESCommands {
     }
 
     /**
-     * <b>{@code /es movelog <true|false>}</b> — write a line for every server correction, from both
-     * sides, so a snap can be read back instead of described. {@code /es movelog} on its own reports
-     * how many each side has seen since it was turned on.
-     *
-     * <p>See {@link com.lowdragmc.entitystudio.runtime.movement.MoveDebug} for what the lines mean
-     * and which fields to compare between them.
+     * {@code /es movelog <true|false>}: logs a line for every server correction, from both sides, so a snap can be read
+     * back instead of described. {@code /es movelog} alone reports how many each side has seen since it was turned on.
+     * See {@link com.lowdragmc.entitystudio.runtime.movement.MoveDebug} for what the lines mean.
      */
     private static int setMoveLog(CommandContext<CommandSourceStack> context) {
         boolean enabled = BoolArgumentType.getBool(context, "enabled");
@@ -630,17 +574,11 @@ public final class ESCommands {
     }
 
     /**
-     * Holds a movement flag down on the nearest subject, over whatever is steering it.
+     * Holds a movement flag down on the nearest subject, over whatever is steering it. Not {@code /es flag}, which sets
+     * an animation variable: this is an input to the mover, whose modes react to it.
      *
-     * <p>Distinct from {@code /es flag}, which sets an <b>animation variable</b> — a number the
-     * graph reads. This is an <b>input</b>: it goes to the mover, the mover's modes react to it, and
-     * a state like crouching comes back out the other side as something the graph can then ask
-     * about. Two things called "flag" is confusing enough to be worth the second verb.
-     *
-     * <p>Goes through {@code commandIntentFlag} rather than {@code setIntentFlag}, and that is the
-     * whole reason this could not simply be the latter: the per-tick gather overwrites the ordinary
-     * intent, so a flag set here would survive until the next tick and then vanish — on movers with
-     * a producer only, which is the majority and not the ones you would test first.
+     * <p>Through {@code commandIntentFlag}, not {@code setIntentFlag}: the per-tick gather overwrites the ordinary
+     * intent, so on a mover with a producer (most of them) the flag would vanish the next tick.
      */
     private static int hold(CommandContext<CommandSourceStack> context) {
         StudioEntity entity = nearest(context.getSource());
@@ -678,17 +616,12 @@ public final class ESCommands {
     }
 
     /**
-     * <b>What EntityStudio thinks is attached to an entity, and which parts of it actually built.</b>
+     * What EntityStudio thinks is attached to an entity, and which parts actually built. Every mount failure looks the
+     * same on screen (nothing): a name accepted whatever it says, a prefab that does not resolve, a tree with no
+     * renderer, a first-person camera that draws no player model.
      *
-     * <p>The command that was missing. Everything about a mount is quiet when it goes wrong: the
-     * attachment is a name and takes whatever it is given, an unresolvable prefab produces no
-     * tree, a tree with no renderer draws nothing, and a first-person camera draws no player model
-     * at all. Every one of those looks the same from in front of the screen — nothing happened —
-     * and the only way to tell them apart was to read the log.
-     *
-     * <p>Runs on the server and reports the <b>server's</b> answer, which is the half a player
-     * cannot see. A tree here and nothing on screen means the client's side of it: no project
-     * loaded, or a renderer the server does not evaluate.
+     * <p>Reports the server's answer, the half a player cannot see. A tree here and nothing on screen means the client's
+     * side: no project loaded, or a renderer the server does not evaluate.
      */
     private static int status(CommandContext<CommandSourceStack> context, @Nullable Entity entity) {
         CommandSourceStack source = context.getSource();
@@ -735,10 +668,8 @@ public final class ESCommands {
                 var input = instance.root().getComponentInChildren(InputProducerComponent.class);
                 line.append(", producer: ").append(input == null ? "none" : input.type());
                 if (mover != null) {
-                    // the three numbers this whole area is about, side by side: where the body
-                    // points, where whatever is steering is looking, and how far apart they are
-                    // allowed to be. Reading them one at a time from three places is how somebody
-                    // ends up comparing two different ticks.
+                    // side by side, so they come from one tick: where the body points, where the steering looks, and
+                    // which of the two the body follows
                     line.append("\n      facing: ")
                             .append(String.format(
                                     "body %.1f, look %.1f, facing %s",
@@ -784,25 +715,16 @@ public final class ESCommands {
     }
 
     /**
-     * <b>Holds the camera still, or takes the walk away</b> — {@code ControllerComponent}'s look and
-     * move locks, on the <b>player running the command</b>.
+     * Holds the camera still or takes the walk away — {@code ControllerComponent}'s look and move locks, on the player
+     * running the command rather than the nearest subject: they are Unreal's {@code AController} flags, and a camera
+     * lock on a mob nobody looks through locks nothing. The move lock alone would work on a subject, but one command
+     * with two targets would be confusing.
      *
-     * <p>⚠️ On the player and not on the nearest subject, unlike every other command here. These
-     * are Unreal's {@code AController} flags, and a controller is the thing steering a body: a
-     * camera lock on a mob nobody is looking through has nothing to lock. The move lock would work
-     * on a subject, but splitting the two across different targets would be a command whose two
-     * halves mean different things.
+     * <p>Sent to the player's own client, not set here: a player's request is built on their machine, and the server
+     * replays what arrived rather than reading a keyboard. Set on the server's copy, it reported success and changed
+     * nothing. The same hop as Unreal's {@code ClientIgnoreLookInput}.
      *
-     * <p>⚠️⚠️⚠️ <b>Sent to the player's own client, not set here.</b> A command runs on the server;
-     * a player's request is built on their machine and sent upstream, and the server replays what
-     * arrived rather than reading a keyboard. So the first version of this set a counter on the
-     * server's copy, reported success, and changed <b>nothing</b> — the camera still turned, the
-     * body still walked. This is the same hop Unreal makes, {@code ClientIgnoreLookInput}, and it is
-     * why the controller has client calls at all.
-     *
-     * <p>⚠️⚠️ <b>They stack</b>, so two {@code true}s need two {@code false}s —
-     * {@code /es lock reset} is the way out of a camera you have locked twice and cannot turn. That
-     * is the behaviour, not a wrinkle; see {@code ControllerComponent.setIgnoreLookInput}.
+     * <p>Locks stack, so two {@code true}s need two {@code false}s; {@code /es lock reset} releases them all.
      */
     private static int setLock(CommandContext<CommandSourceStack> context, boolean look) {
         var source = context.getSource();
@@ -821,12 +743,7 @@ public final class ESCommands {
         return sent ? 1 : 0;
     }
 
-    /**
-     * The controller steering whoever typed the command, or null after saying why.
-     *
-     * <p>Shared because both commands ask the same question and failed with the same sentence;
-     * two copies of a message is two things to keep in step for no gain.
-     */
+    /** The controller steering whoever typed the command, or null after saying why. */
     @Nullable
     private static ControllerComponent yourController(CommandSourceStack source) {
         Player player = source.getPlayer();
@@ -854,24 +771,13 @@ public final class ESCommands {
     }
 
     /**
-     * Discards <b>every</b> subject in the level, not the ones near the caller.
-     *
-     * <p>⚠️ It used to clear within 128 blocks, and that radius was the cause of a test suite that
-     * had been quietly measuring the wrong entity. A subject left behind further away than that
-     * survived the clear with its mount stripped; the scenario that ran next confirmed the world was
-     * empty by asking the CLIENT — where an entity nobody is watching does not appear at all — and
-     * then spawned its own. Later the player walked into the leftover's tracking range, it arrived
-     * on the client, and "the first StudioEntity on the client" was the corpse rather than the
-     * subject. Every reading after that was of a body with no blueprint, for ever.
-     *
-     * <p>"Clear" means clear. A scenario that wants a clean world cannot be asked to also stand in
-     * the right place.
+     * Discards every subject in the level, not only those near the caller. A radius (it was 128 blocks) left a far
+     * subject behind; it later came into tracking range and a test suite measured it instead of its own subject. A
+     * scenario wanting a clean world should not also have to stand in the right place.
      */
     private static int clear(CommandContext<CommandSourceStack> context) {
         int removed = 0;
-        // ⚠️ Both kinds. This swept only the non-living one for as long as it was the only one there
-        // was, and a leftover that a "clear everything" command does not clear is the worst kind:
-        // the next scenario finds a subject it did not spawn and measures it.
+        // both kinds: a leftover a "clear everything" command misses is found and measured by the next scenario
         for (StudioEntity entity :
                 context.getSource().getLevel().getEntities(ESEntities.STUDIO_ENTITY.get(), entity -> true)) {
             entity.discard();
@@ -888,11 +794,8 @@ public final class ESCommands {
     }
 
     /**
-     * The nearest subject, searched generously.
-     *
-     * <p>A tight radius makes these commands fail in ways that read as "the entity is broken": a
-     * subject held in the air while the caller drifts away simply stops being found. This is a
-     * debug command — a wide search costs nothing and removes a whole class of confusion.
+     * The nearest subject, searched generously: with a tight radius a subject held in the air while the caller drifts
+     * away stops being found, which reads as "the entity is broken".
      */
     @Nullable
     private static StudioEntity nearest(CommandSourceStack source) {

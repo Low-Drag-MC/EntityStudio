@@ -16,9 +16,9 @@ public final class ESEntities {
             DeferredRegister.create(Registries.ENTITY_TYPE, EntityStudio.MODID);
 
     /**
-     * The vertical slice's test subject (doc 16 §7). Kept in the real registry rather than behind
-     * a debug flag so it goes through exactly the same spawn, tracking and save path any shipped
-     * entity would — a test entity that skips those proves nothing about them.
+     * A body whose prefab is the entity ({@link StudioEntity}), first the vertical slice's test subject (doc 16 §7). In
+     * the real registry rather than behind a debug flag, so it takes the same spawn, tracking and save path as any
+     * shipped entity.
      */
     public static final DeferredHolder<EntityType<?>, EntityType<StudioEntity>> STUDIO_ENTITY = ENTITY_TYPES.register(
             "studio_entity", () -> EntityType.Builder.<StudioEntity>of(StudioEntity::new, MobCategory.MISC)
@@ -28,10 +28,7 @@ public final class ESEntities {
                     .updateInterval(2)
                     .build("studio_entity"));
 
-    /**
-     * <b>The same thing, alive</b> — see {@link StudioLivingEntity} for why it is a second type
-     * rather than the first one growing health.
-     */
+    /** The same, alive — see {@link StudioLivingEntity} for why it is a second type. */
     public static final DeferredHolder<EntityType<?>, EntityType<StudioLivingEntity>> STUDIO_LIVING =
             ENTITY_TYPES.register("studio_living", () -> EntityType.Builder.<StudioLivingEntity>of(
                             StudioLivingEntity::new, MobCategory.MISC)
@@ -44,10 +41,9 @@ public final class ESEntities {
 
     public static void register(IEventBus modEventBus) {
         ENTITY_TYPES.register(modEventBus);
-        // ⚠️⚠️ Without this the type registers and then CRASHES the first time one spawns:
-        // LivingEntity reads its attribute map in the constructor, and a type with no supplier has
-        // none. It is a separate event from the registry's own, which is exactly why it is easy to
-        // ship a living entity type that has never been spawned in a test.
+        // without this the type registers and then crashes the first time one spawns: LivingEntity reads its
+        // attribute map in the constructor, and a type with no supplier has none. A separate event from the
+        // registry's, so easy to miss
         modEventBus.addListener(ESEntities::createAttributes);
     }
 

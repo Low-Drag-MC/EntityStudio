@@ -7,20 +7,14 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * "Throw away every tree you have built and build them again."
+ * "Throw away every tree you have built and build them again" — {@code /es reload} on the clients.
  *
- * <p><b>The authoring loop's missing step.</b> A prefab is edited in the editor and saved, and
- * nothing in the world changes: {@code ESEntityRuntime.sync} rebuilds a tree only when the mount's
- * <i>reference</i> changes, which is exactly right for a running game and exactly wrong for an
- * author who just changed what that reference points at. Unmounting and mounting again is the
- * workaround this replaces, and it loses anything the tree was doing.
+ * <p>{@code ESEntityRuntime.sync} rebuilds a tree only when the mount's reference changes: right for a running game,
+ * wrong for an author who just changed what the reference points at. Sent to clients as well as run on the server
+ * because both sides build their own tree (doc 17 §3'), and the client is the half an author looks at.
  *
- * <p>⚠️ <b>Sent to clients as well as run on the server, because both sides build their own tree</b>
- * (doc 17 §3'). A reload that happened only on the server would leave every client drawing the old
- * prefab, which is the half an author is looking at.
- *
- * <p>Carries nothing: "all of them" is the whole message. A per-prefab version would be a better
- * message and needs the editor to say which asset it wrote, which it does not.
+ * <p>Carries nothing: "all of them" is the whole message. A per-prefab version would need the editor to say which
+ * asset it wrote, which it does not.
  */
 public record ESReloadPrefabsPayload() implements CustomPacketPayload {
 

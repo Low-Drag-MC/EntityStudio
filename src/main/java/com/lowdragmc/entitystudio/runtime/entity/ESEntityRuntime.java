@@ -20,11 +20,11 @@ import net.minecraft.world.entity.projectile.Projectile;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One entity's trees.</b> The layer between a level and a single prefab tree.
+ * One entity's trees: the layer between a level and a single prefab tree.
  *
- * <p>An entity may carry several prefabs at once — a boss, and a pair of wings, and a status
- * effect's aura — and <b>they are not isolated from one another</b>. The wings have to read the
- * boss's mover to blend at its real speed. This class is that channel, and it is the only one:
+ * <p>An entity may carry several prefabs at once (a boss, a pair of wings, a status effect's aura), and they are not
+ * isolated: the wings read the boss's mover to blend at its real speed. This class is that channel, and the only one.
+ * Three questions, three calls:
  *
  * <pre>
  * owner().getComponentInChildren(T)   "what is in MY asset"    — one tree, nested prefabs included
@@ -32,27 +32,21 @@ import org.jetbrains.annotations.Nullable;
  * tree().host()                       the Minecraft entity itself
  * </pre>
  *
- * <p>Those are three different questions and they now have three different calls. They used to have
- * one — a static that walked every object of every tree and answered whichever it met first, so
- * "the mover of this entity" and "the mover of this asset" were the same query with different luck.
+ * <p>They used to be one static walk that answered with whichever tree it met first, so "this entity's mover" and
+ * "this asset's mover" were the same query with different luck.
  *
- * <p><b>Driven by the tick, never by the draw.</b> An earlier version of this was client-only and
- * reached only from a renderer, which meant an entity that had never been on screen had no tree, no
- * components and no animation state at all — and one that walked out of view stopped advancing, so
- * its playheads and state machines silently froze until it came back.
+ * <p>Driven by the tick, never by the draw. When this was client-only and reached from a renderer, an entity never on
+ * screen had no tree at all, and one that walked out of view froze its playheads and state machines until it came back.
  *
- * <p>Off to the side rather than on the entity, because {@code Entity} is a class we do not own and
- * a field on it would exist for every entity in the world to serve the few that carry anything.
+ * <p>Kept beside the entity rather than on it: {@code Entity} is not ours, and a field there would exist on every
+ * entity to serve the few that carry anything.
  */
 public final class ESEntityRuntime {
 
     /**
-     * How many unapplied messages one entity may hold before the oldest is dropped.
-     *
-     * <p>The queue exists to bridge the gap between a message arriving and this side's tree being
-     * built, which is a tick or two. Anything longer is a tree that is not coming — an asset this
-     * side does not have — and holding a growing pile of deltas for it would be a leak that looks
-     * like a memory bug rather than the missing prefab it is.
+     * How many unapplied messages one entity may hold before the oldest is dropped. The queue bridges a message
+     * arriving and this side's tree being built, a tick or two; longer means a tree that is not coming (a prefab this
+     * side lacks), and a growing pile of deltas for it would be a leak.
      */
     private static final int MAX_INBOX = 8;
 
@@ -66,12 +60,9 @@ public final class ESEntityRuntime {
     private static final int OWNER_CHAIN_HOPS = 8;
 
     /**
-     * Only components that are actually running count as an answer.
-     *
-     * <p>Not a filter applied to the result — a filter the search itself obeys, or a switched-off
-     * component early in document order would make the whole tree look empty. {@code find} is
-     * generic over any type, including interfaces nothing implements as a component, so anything
-     * that is not one is simply taken at face value.
+     * Only running components count as an answer. A filter the search obeys, not one applied to its result, or a
+     * switched-off component early in document order would make the whole tree look empty. {@code find} is generic over
+     * any type, so anything that is not a component is taken at face value.
      */
     private static final Predicate<Object> RUNNING =
             found -> !(found instanceof ESComponent component) || component.isActive();
@@ -80,8 +71,8 @@ public final class ESEntityRuntime {
     /** mount id -> its live tree, in mount order. */
     private final Map<String, PrefabInstance> instances = new LinkedHashMap<>();
     /**
-     * {@link #instances}' ids and trees in its order, made again as it changes: for who drives the body, asked several
-     * times a tick, to walk by index — a walk of the map makes an iterator every time.
+     * {@link #instances}' ids and trees in its order, remade when it changes, so the driving lookups (several a tick)
+     * walk by index instead of making an iterator.
      */
     private String[] instanceIds = EMPTY_IDS;
 
@@ -91,17 +82,15 @@ public final class ESEntityRuntime {
     /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
     private final Map<String, Integer> retries = new LinkedHashMap<>();
     /**
-     * And which prefab it was that did not: the wait is for that one. A mount repointed at another is built at once
-     * — or a prefab named wrongly and then rightly stayed missing for the rest of the wait, on whichever side had
-     * tried first (2026-10-03: {@code es_spider} mounted a prefab called {@code clear}, and the next scenario's mount
-     * reached the server and not its client).
+     * Which prefab failed for that id: the wait is for that prefab only. A mount repointed at another is built at once;
+     * otherwise a prefab named wrongly and then rightly stayed missing for the rest of the wait, on whichever side had
+     * tried first.
      */
     private final Map<String, ResourceLocation> failedFrom = new LinkedHashMap<>();
 
     ESEntityRuntime(Entity entity) {
         this.entity = entity;
-        // here rather than at the field, because a field initialiser runs before the constructor
-        // body and would read the entity this line is still assigning
+        // here, not at the field: a field initialiser runs before this body and would read entity before it is set
         this.updateRate = new ESUpdateRate(entity.getId());
     }
 
@@ -112,21 +101,18 @@ public final class ESEntityRuntime {
     // ---- lookups across every mount ----
 
     /**
-     * A component of {@code type} on any of this entity's trees, <b>driving trees first</b>.
+     * A component of {@code type} on any of this entity's trees, driving trees first.
      *
-     * <p>Two prefabs on one entity can both carry the same kind of component, and the one attached
-     * with {@code ESMountFlags.CONTROL} is the one describing the entity rather than describing
-     * itself. Within a rank it is mount order, so the answer is a property of what was attached
-     * rather than of iteration.
+     * <p>Two prefabs on one entity can carry the same kind of component; the one mounted with
+     * {@code ESMountFlags.CONTROL} describes the entity rather than itself. Within a rank, mount order, so the answer
+     * depends on what was attached, not on iteration.
      *
-     * <p>⚠️ <b>The filter is inside the walk, not after it.</b> This returns the first component of
-     * the type that is actually running; asking afterwards would let one switched-off component
-     * sitting early in document order make a whole prefab look as if it carried none — and what a
-     * caller does with "none" is hand the body back to vanilla.
+     * <p>The running filter is inside the walk, not after it: filtering afterwards would let one switched-off component
+     * early in document order make a whole prefab look as if it carried none, and a caller told "none" hands the body
+     * back to vanilla.
      *
-     * <p>Each tree is walked, but only over the objects that carry components: the search prunes on
-     * {@code hasComponentsInSubtree}, so a rig's bones cost one boolean rather than a type test per
-     * joint. Not O(mounts) — the trees are still walked — just not O(every object in them).
+     * <p>The walk prunes on {@code hasComponentsInSubtree}, so a rig's bones cost one boolean each rather than a type
+     * test per joint.
      */
     @Nullable
     public <T> T find(Class<T> type) {
@@ -134,13 +120,9 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * The same ranking, over the components {@code wanted} accepts.
-     *
-     * <p>⚠️ Here rather than at the call site, because the ranking is the whole content of
-     * {@link #find} and a caller that filters afterwards silently loses it. A script node picking a
-     * component by its <b>type id</b> is not asking a different question — it is asking this one
-     * with a different test — and the first version of that node did the walk itself with
-     * {@link #findAll}, whose contract is explicitly "no ranking".
+     * The same ranking, over the components {@code wanted} accepts. Here rather than at the call site because the
+     * ranking is all {@link #find} adds, and a caller filtering afterwards loses it: a script node picking a component by
+     * type id once walked {@link #findAll}, which does not rank.
      */
     @Nullable
     public <T> T find(Class<T> type, Predicate<? super T> wanted) {
@@ -165,17 +147,10 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * <b>Every</b> component of the type, across every mount, in mount then document order.
-     *
-     * <p>The plural of {@link #find}, and the two answer different questions on purpose. {@code find}
-     * asks "which one describes this entity", so it ranks a driving mount above an observing one and
-     * stops. This asks "what has this entity got", which is the right question when the components
-     * are <i>additive</i> — three prefabs each contributing an input context all mean it, and
-     * picking a winner would silently drop two of them.
-     *
-     * <p>Only running components, for the reason {@code find} gives: a switched-off component is not
-     * contributing anything, and a caller that had to filter afterwards would be the place the
-     * filter got forgotten.
+     * Every running component of the type, across every mount, in mount then document order. {@link #find} asks "which
+     * one describes this entity" and ranks; this asks "what has this entity got", for components that are additive:
+     * three prefabs each contributing an input context all mean it, and picking a winner would drop two. Filtered to
+     * running ones here so no caller forgets to.
      */
     public <T> List<T> findAll(Class<T> type, List<T> into) {
         for (PrefabInstance instance : instances.values()) {
@@ -186,13 +161,9 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * The mover describing this entity's movement, or null when nothing attached to it has one.
-     *
-     * <p><b>The only route to an entity's mover.</b> A movement component lives on a prefab, like
-     * every other component; an entity has one because something attached a prefab that carries one.
-     * There is no field on any entity class holding a mover — there was, on {@code StudioEntity},
-     * and it made "which entity types can move" a question about our class hierarchy instead of a
-     * question about what somebody attached.
+     * The mover describing this entity's movement, or null when nothing attached to it has one. The only route to an
+     * entity's mover: no entity class holds one in a field ({@code StudioEntity} once did, which made "which entities can
+     * move" a question about our class hierarchy instead of about what was attached).
      */
     @Nullable
     public MovementComponent mover() {
@@ -200,26 +171,17 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * The mover that is <b>in charge of</b> this entity, or null when nothing is.
+     * The mover in charge of this entity, or null. Unlike {@link #mover}, which falls back to an observing mover (wings
+     * on a pig describe the pig well enough), this answers "what may be steered", which nothing observing ever is: a
+     * keyboard must not end up driving a wing.
      *
-     * <p>Different question from {@link #mover}, and the difference is the point. That one answers
-     * "what is this entity's movement like" and falls back to an observing mover when there is no
-     * driving one, because a pair of wings on a pig can describe the pig perfectly well. This one
-     * answers "what may be steered", which nothing observing ever is — a keyboard must not end up
-     * driving a wing.
+     * <p>Decided from the mount flags, not the mover, so the answer exists before the mover first ticks;
+     * {@code MovementComponent.ownsTarget()} says the same only afterwards, and a gate on it would let vanilla move the
+     * body for that first tick.
      *
-     * <p>Decided from the <b>mount flags</b> rather than from the mover, so the answer is available
-     * before the mover has ever ticked. {@code MovementComponent.ownsTarget()} says the same thing
-     * afterwards, and a gate that used it would let vanilla move the body for the one tick before
-     * the first simulation.
-     *
-     * <p>⚠️ <b>A switched-off mover is not in charge</b>, and saying so here is the whole of what
-     * makes {@code enabled} safe. Everything that suppresses vanilla asks this one question —
-     * {@code travel}, {@code lerpTo}, the body angle, the keyboard — so a mover that has stopped
-     * running while still being named here would leave a body that vanilla will not move and nothing
-     * else is moving: frozen, in the middle of the world, with no error anywhere. Answering null
-     * hands it straight back. See {@code entitystudio-suppression-cost}: this is the same shape as
-     * the four times a broad suppression took a small invisible thing with it.
+     * <p>A switched-off mover is not in charge, and that is what makes {@code enabled} safe. Everything that suppresses
+     * vanilla asks this ({@code travel}, {@code lerpTo}, the body angle, the keyboard), so a stopped mover still named
+     * here would leave a body that neither vanilla nor anything else moves, frozen with no error. Null hands it back.
      */
     @Nullable
     public MovementComponent drivingMover() {
@@ -244,13 +206,10 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * The controller <b>steering</b> this entity, or null when nothing is — Unreal's
-     * {@code APawn::GetController}, answered from the mount flags the way {@link #drivingMover} is.
-     *
-     * <p>Same question as that one and the same reason it is not {@code find(ControllerComponent)}:
-     * an <i>observing</i> prefab may perfectly well carry a controller — a vehicle's dashboard
-     * binding its own keys while riding on a player — and a camera lock, or a look, taken from one
-     * of those would be a prefab holding a body it was explicitly not attached to drive.
+     * The controller steering this entity, or null — Unreal's {@code APawn::GetController}, from the mount flags as
+     * {@link #drivingMover} is. Not {@code find(ControllerComponent)}: an observing prefab may carry a controller (a
+     * vehicle's dashboard binding its own keys while riding on a player), and a camera lock or look taken from it would
+     * be a prefab holding a body it was not mounted to drive.
      */
     @Nullable
     public ControllerComponent drivingController() {
@@ -288,9 +247,8 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Which mounts this entity has, in mount order. The ids {@link #instance(String)} takes — and
-     * the only way to ask "what is on this entity" without already knowing what to look for, which
-     * is what a script holding somebody else's entity is doing.
+     * Which mounts this entity has, in mount order: the ids {@link #instance(String)} takes, and the way to ask what is
+     * on an entity without knowing what to look for (a script holding somebody else's entity).
      */
     public List<String> mountIds() {
         return new ArrayList<>(instances.keySet());
@@ -309,33 +267,27 @@ public final class ESEntityRuntime {
     // ---- static conveniences: most callers hold an entity, not a runtime ----
 
     /**
-     * <b>The player this entity belongs to</b> — Unreal's {@code AActor::GetNetOwningPlayer}, over
-     * the ownership Minecraft already models.
+     * The player this entity belongs to — Unreal's {@code AActor::GetNetOwningPlayer}, over the ownership Minecraft
+     * already models. Every remote-call gate asks this: a server call may only come from this player, and a client call
+     * may only be sent to them.
      *
-     * <p>This is the question a remote call asks at every one of its gates: a server call may only
-     * come <i>from</i> this player, and a client call may only be sent <i>to</i> them. Unreal walks
-     * the {@code Owner} chain until it reaches something a connection is behind
-     * ({@code AActor::GetNetOwningPlayer} recurses into {@code Owner}; {@code APawn} answers with
-     * its controller's). There is no {@code Owner} field here, so the walk is over the three
-     * relationships vanilla has:
+     * <p>Unreal walks the {@code Owner} chain to something a connection is behind ({@code APawn} answers with its
+     * controller's). There is no {@code Owner} here, so the walk is over vanilla's three relationships:
      *
      * <ul>
-     *   <li>it <b>is</b> the player;</li>
-     *   <li>a player is <b>driving</b> it — {@code getControllingPassenger}, which is Unreal's Pawn
-     *       case exactly: what a player rides, they act through;</li>
-     *   <li>a player <b>owns</b> it — {@code OwnableEntity} (a tamed animal, and vanilla resolves
-     *       that only to players) or {@code Projectile} (whose owner may itself be owned, so the
-     *       walk continues).</li>
+     *   <li>it is the player;
+     *   <li>a player drives it ({@code getControllingPassenger}), Unreal's pawn case: what a player rides, they act
+     *       through;
+     *   <li>a player owns it: {@code OwnableEntity} (a tamed animal; vanilla resolves that only to players) or
+     *       {@code Projectile} (whose owner may itself be owned, so the walk continues).
      * </ul>
      *
-     * <p>⚠️ <b>Hop-capped.</b> Unreal's chain is a tree it maintains; these are three fields any mod
-     * may set, and a projectile owned by a mob ridden by that projectile is a hang rather than a
-     * refusal. Eight is past anything meaningful and short enough to cost nothing.
+     * <p>Hop-capped: Unreal's chain is a tree it maintains, but these are fields any mod may set, and a projectile owned
+     * by a mob ridden by that projectile would hang rather than refuse. Eight is past anything meaningful.
      *
-     * <p>⚠️⚠️ Both sides must answer the same, or a client refuses to send what the server would
-     * have accepted (or worse, sends what it drops). All three relationships read the same on a
-     * client, with one honest gap: {@code Projectile.getOwner} resolves only on the server, and a
-     * client that has not cached it answers null — which fails <i>closed</i>, the safe direction.
+     * <p>Both sides must answer the same, or a client refuses to send what the server would accept (or sends what it
+     * drops). All three read the same on a client, with one gap: {@code Projectile.getOwner} resolves only on the
+     * server, and a client that has not cached it answers null, which fails closed.
      */
     @Nullable
     public static Player owningPlayer(@Nullable Entity entity) {
@@ -350,13 +302,11 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * <b>The player steering this entity</b>: the player it is, or the one driving it — Unreal's
-     * {@code FGameplayAbilityActorInfo::InitFromActor} walk, which stops at the first pawn and takes
-     * its controller ({@code GameplayAbilityTypes.cpp:23–55}).
+     * The player steering this entity: the player it is, or the one driving it — Unreal's
+     * {@code FGameplayAbilityActorInfo::InitFromActor} walk, which stops at the first pawn and takes its controller.
      *
-     * <p>⚠️ Narrower than {@link #owningPlayer} on purpose. A tamed wolf is <i>owned</i> by a player
-     * (so the player may make its server calls), but it is steered by its AI, which is on the server
-     * — Unreal's pawn with an AI controller, which has no player controller at all.
+     * <p>Narrower than {@link #owningPlayer} on purpose: a tamed wolf is owned by a player (who may make its server
+     * calls) but steered by its AI on the server, as Unreal's pawn with an AI controller has no player controller.
      */
     @Nullable
     public static Player controllingPlayer(Entity entity) {
@@ -367,17 +317,15 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * <b>Whether this copy of the entity is the one being steered</b> — Unreal's
-     * {@code FGameplayAbilityActorInfo::IsLocallyControlled} ({@code GameplayAbilityTypes.cpp:107–127}):
-     * a player's body is local where that player is, and a body no player steers is local where its
-     * AI runs, which is the server.
+     * Whether this copy of the entity is the one being steered — Unreal's
+     * {@code FGameplayAbilityActorInfo::IsLocallyControlled}: a player's body is local where that player is, and a body
+     * no player steers is local where its AI runs, the server.
      *
-     * <p>⚠️⚠️ <b>A single-player world is a dedicated server with one local connection.</b> Unreal's
-     * listen server has one copy of the host's body and it is local there; Minecraft's integrated
-     * server has its own copy <i>and</i> the client has another, and the one the player is looking
-     * through is the client's. Calling the server's copy local as well would make both of them run
-     * what only the steering copy may — the ability that aims, the camera, the input — which is why
-     * the movement layer already treats the integrated server as remote.
+     * <p>A single-player world is a dedicated server with one local connection, not a listen server. Unreal's listen
+     * server has one copy of the host's body; Minecraft's integrated server has its own copy and the client another, and
+     * the player looks through the client's. Calling the server's copy local too would make both run what only the
+     * steering copy may (the aiming ability, the camera, the input), which is why the movement layer already treats the
+     * integrated server as remote.
      */
     public static boolean isLocallyControlled(Entity entity) {
         Player controller = controllingPlayer(entity);
@@ -479,8 +427,8 @@ public final class ESEntityRuntime {
     public static ESComponent findComponentOfType(
             @ScriptPin(defaultToSelf = true) @Nullable Entity entity, @ScriptPin(kind = "component_type") String type) {
         ESEntityRuntime runtime = entity == null ? null : of(entity);
-        // ⚠️ find, not findAll: the ranking — a driving mount first — lives in find, and taking findAll's first took
-        // mount order instead, so an observing prefab attached before the driving one answered for the entity
+        // find, not findAll: the ranking (a driving mount first) lives in find. findAll's first is mount order, so an
+        // observing prefab attached before the driving one would answer for the entity
         return runtime == null
                 ? null
                 : runtime.find(ESComponent.class, candidate -> ESComponents.isOfType(candidate, type));
@@ -511,31 +459,27 @@ public final class ESEntityRuntime {
     // ---- keeping the trees in step with what the entity declares ----
 
     /**
-     * Brings the trees in line with what the entity currently declares, then ticks them.
-     *
-     * <p>Both halves are here because they have to happen in this order and on the same schedule: a
-     * mount that arrived this tick should be running by the end of it.
+     * Brings the trees in line with what the entity declares, then ticks them.
      *
      * @return how many components were ticked, for {@code StudioProfiler}
      */
     int sync(ESMounts mounts) {
         build(mounts);
 
-        // BEFORE the pump, so a mount that arrived this tick is running by the end of it
+        // before the pump, so a mount that arrived this tick is running by the end of it
         int shape = shapeEpoch(mounts);
         if (ticking.isStale(shape)) {
             rebuildTicking(mounts, shape);
         }
-        // and the slots too: a tree's Begin Play runs in its first tick, and a remote call made there
-        // has to find the slot it is addressed by — a component's own table resolving while the tree
-        // is still being built (ScriptComponent.onEnable) refreshes against a runtime that has not
-        // registered the tree yet
+        // the slots too: Begin Play runs in a tree's first tick, and a remote call made there needs its slot. The
+        // refresh a component's own table makes during the build (ScriptComponent.onEnable) comes before this runtime
+        // has registered the tree
         if (shape != builtShape) {
             builtShape = shape;
             rebuildSlots(mounts);
         }
-        // each tree's timers before any component, as Unreal advances its timer manager at the
-        // top of the world tick — a timer's callback then sees the world as the components will
+        // timers before any component, as Unreal ticks its timer manager at the top of the world tick: a callback
+        // sees the world as the components will
         for (PrefabInstance tree : instances.values()) {
             tree.timers().tick(ESUpdateList.TICK_SECONDS);
         }
@@ -554,9 +498,9 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * <b>Built now, for a spawn</b> ({@code StudioEntities.spawn}): the trees, and the slots their state and calls
-     * are addressed by — so a {@code Begin Play} run straight after, as Unreal's runs inside {@code SpawnActor},
-     * can already send. Nothing is ticked; the first tick finds it all built.
+     * Builds the trees and the slots their state and calls are addressed by, now, for a spawn
+     * ({@code StudioEntities.spawn}): a Begin Play run straight after (Unreal's runs inside {@code SpawnActor}) can
+     * already send. Nothing is ticked.
      */
     void buildForSpawn(ESMounts mounts) {
         build(mounts);
@@ -565,8 +509,8 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Whether {@link #build} would make a tree now: a mount with none from its prefab, and not waiting to try that
-     * prefab again. What a frozen world, whose ticks do not run, asks of a body that arrived or was reloaded in it.
+     * Whether {@link #build} would make a tree now: a mount with none from its prefab, and not waiting to retry that
+     * prefab. Asked by a frozen world, whose ticks do not run, of a body that arrived or was reloaded in it.
      */
     public boolean waitsToBeBuilt(ESMounts mounts) {
         for (ESMount mount : mounts.mounts()) {
@@ -581,10 +525,7 @@ public final class ESEntityRuntime {
         return false;
     }
 
-    /**
-     * <b>The building half of {@link #sync}, on its own</b>: the trees made, repointed or dropped to match the
-     * mounts, and nothing ticked.
-     */
+    /** The building half of {@link #sync}: trees made, repointed or dropped to match the mounts; nothing ticked. */
     void build(ESMounts mounts) {
         boolean treesChanged = removeMountsThatAreGone(mounts);
 
@@ -598,11 +539,8 @@ public final class ESEntityRuntime {
                 retries.remove(mount.id());
                 treesChanged = true;
             }
-            // Both sides build the tree (doc 17 §3'): it is entity data, and a component's
-            // replicated state cannot be addressed if the two sides disagree about what is in it.
-            // What differs is the library behind PrefabInstance.forEntity — the server's loads no
-            // client-only kind (ESAssets.forServer) — and what each side then does with a
-            // component, which is declared where that side lives.
+            // both sides build the tree, each from its own library (the server's loads no client-only kind,
+            // ESAssets.forServer): replicated state is addressed by slot, so they must agree what is in it
             Integer wait = retries.get(mount.id());
             if (wait != null && wait > 0 && mount.prefab().equals(failedFrom.get(mount.id()))) {
                 retries.put(mount.id(), wait - 1);
@@ -625,14 +563,10 @@ public final class ESEntityRuntime {
             treesChanged = true;
         }
 
-        // ⚠️ Said outright, because a shape counter cannot work it out. structureEpoch counts
-        // mutations of ONE tree, so it is only comparable while the tree is the same object — and
-        // two prefabs built the same way arrive at the same number. Repointing a mount at a prefab of
-        // the same shape therefore looks like no change at all: the ticking list would go on holding
-        // the components of a tree that has been destroyed, every one of which has been told it is
-        // not running, so the entity would simply stop. The multi-client suite caught exactly that on
-        // 2026-08-26 — es_mp_orientation repoints one mount between two prefabs that differ in a
-        // single float, and the server reported the driver at 0.0 b/s with nothing logged anywhere.
+        // said outright, because a shape counter cannot see it: structureEpoch counts mutations of one tree, and two
+        // prefabs built the same way reach the same number. A mount repointed at a prefab of the same shape would look
+        // unchanged, and the ticking list would keep the destroyed tree's components, each told it is not running:
+        // the entity silently stops
         if (treesChanged) {
             ticking.clear();
             builtShape = Integer.MIN_VALUE;
@@ -644,21 +578,15 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * The mount list this runtime last reconciled against, <b>by identity</b>.
-     *
-     * <p>{@link ESMounts} is a record that is replaced wholesale on every change and never mutated —
-     * it says so itself, and its canonical constructor copies the list. So the same object means the
-     * same set of mounts, exactly, and nothing can have been taken off it.
-     *
-     * <p>Which is what makes the ordinary tick free. Reconciling has to iterate the ids and cannot
-     * remove while iterating {@code instances} — {@code release} removes from it — so it copies the
-     * keys, and doing that on every tick of every entity to serve an event that happens when somebody
-     * takes a mount off is the shape of allocation this layer keeps having to hunt down.
+     * The mount list this runtime last reconciled against, by identity. {@link ESMounts} is replaced wholesale on every
+     * change and never mutated, so the same object means exactly the same mounts and the ordinary tick skips the
+     * reconcile. That matters because reconciling copies the keys ({@code release} removes from {@code instances}
+     * while it is being walked), an allocation per entity per tick for an event as rare as a mount coming off.
      */
     @Nullable
     private ESMounts reconciled;
 
-    /** @return whether any tree was dropped — see the note in {@link #sync} about why that is said. */
+    /** @return whether any tree was dropped — {@link #build} says why that is reported outright. */
     private boolean removeMountsThatAreGone(ESMounts mounts) {
         if (mounts == reconciled) {
             return false;
@@ -681,14 +609,12 @@ public final class ESEntityRuntime {
     private static final PrefabInstance[] NO_TREES = new PrefabInstance[0];
 
     /**
-     * A number that changes whenever any of this entity's trees changes shape, or the set of trees
-     * does. What both of the per-entity caches are rebuilt against.
+     * A number that changes whenever any of this entity's trees changes shape, or the set of trees does; both
+     * per-entity caches are rebuilt against it.
      *
-     * <p><b>Rolling rather than summed</b>, and over the mounts in declared order rather than over the
-     * map: a sum cannot tell "mount A left with an epoch of 5" from "mount B's epoch grew by 5", which
-     * are small numbers that really do collide. It also has to mean the same thing on both sides, and
-     * mount order does where insertion order into a map does not — the two sides build trees on
-     * different ticks and retry missing prefabs a different number of times.
+     * <p>Rolling, not summed: a sum cannot tell "mount A left with an epoch of 5" from "mount B's grew by 5". Over the
+     * mounts in declared order rather than the map, because it must mean the same on both sides, and map insertion
+     * order does not (the sides build on different ticks and retry missing prefabs a different number of times).
      */
     private int shapeEpoch(@Nullable ESMounts mounts) {
         int rolling = 17;
@@ -703,42 +629,33 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * The same number, for anything outside this class caching an answer it derived from the
-     * entity's shape — {@code MovementComponent} memoises the components it samples every tick
-     * against it, as {@code MovementComponent.bodyShape()} memoises against one tree's
-     * {@code structureEpoch}.
+     * The same number, for code outside this class caching an answer derived from the entity's shape
+     * ({@code MovementComponent} memoises the components it samples each tick against it). Computed now rather than
+     * taken from the last reconcile, because a component may add objects to its tree during the tick's pump;
+     * recomputing is a field read per mount.
      *
-     * <p><b>Computed now rather than handed back from the last reconcile.</b> A component may add
-     * objects to its tree <i>during</i> the tick's pump, which is exactly when components move
-     * around and exactly when the recorded value is still the previous tick's. Recomputing is a
-     * field read per mount, which is what it is replacing a tree walk with.
+     * <p>Two changes are invisible to it, and a consumer must cover them itself:
      *
-     * <p>⚠️ <b>Two changes are invisible to it, and a consumer has to cover them itself.</b>
      * <ul>
-     *   <li>A mount <b>repointed at a prefab of the same shape</b>: {@code structureEpoch} counts
-     *       mutations of one tree, and two trees built the same way arrive at the same number. This
-     *       class compensates for its own caches by saying so outright ({@code treesChanged} in
-     *       {@link #sync}), which it can only do because it is the code doing the repointing.</li>
-     *   <li>A component <b>switched off or on</b> ({@code Set Component Enabled} is a script node):
-     *       that changes no structure, and {@link #find} only ever returns running components.</li>
+     *   <li>a mount repointed at a prefab of the same shape ({@code structureEpoch} counts one tree's mutations; this
+     *       class covers its own caches with {@code treesChanged} in {@link #build}, which it can because it does the
+     *       repointing);
+     *   <li>a component switched off or on ({@code Set Component Enabled}): no structure changes, and {@link #find} only
+     *       returns running components.
      * </ul>
-     * Both leave a remembered answer that is no longer the answer, and both are caught by the same
-     * cheap check: a cached component is only worth keeping while {@code isActive()}, and a cached
-     * <i>absence</i> is not worth keeping at all. {@code MovementComponent.refreshWarpSources} is
-     * the worked example.
+     *
+     * <p>Both are caught by one cheap check: keep a cached component only while it {@code isActive()}, and never cache an
+     * absence. {@code MovementComponent.refreshWarpSources} is the worked example.
      */
     public int shapeEpoch() {
         return shapeEpoch(entity.getExistingDataOrNull(ESAttachments.MOUNTS));
     }
 
     /**
-     * The components that tick, across <b>every mount</b>, sorted by
-     * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType#tickOrder()}.
-     *
-     * <p>One list rather than one per tree, because tick order spans mounts: a boss's mover has to run
-     * before the blueprint on its wings reads it, and the wings are a different prefab. Per-tree lists
-     * would make "which prefab was attached first" decide that, which is not something an author
-     * thinks about and not something that would report itself when it went the wrong way.
+     * The components that tick, across every mount, sorted by
+     * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType#tickOrder()}. One list, not one per tree,
+     * because tick order spans mounts: a boss's mover must run before the blueprint on its wings reads it, and per-tree
+     * lists would let attach order decide that, silently.
      */
     private final ESUpdateList ticking = new ESUpdateList(ESUpdateList.Phase.TICK);
 
@@ -783,12 +700,9 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Whether the mount named {@code id} currently lets its tree write to the entity.
-     *
-     * <p>Read live, every time a component asks — which is why {@link PrefabInstance} takes a
-     * supplier. Flags can change on a mount without its prefab changing, and {@link #sync} rebuilds
-     * a tree only when the <b>prefab</b> changes, so anything that froze this at build time would go
-     * on answering with the flags the mount had when it was first seen. See
+     * Whether the mount named {@code mountId} lets its tree write to the entity. Read live, every time a component asks
+     * (hence the supplier {@link PrefabInstance} takes): flags can change without the prefab changing, and
+     * {@link #build} rebuilds a tree only when the prefab does, so a value frozen at build time would go stale. See
      * {@code MovementComponent.refreshOwnership} for what that cost.
      */
     private boolean controls(String mountId) {
@@ -807,16 +721,12 @@ public final class ESEntityRuntime {
     // ---- replication slots: entity-wide, because a slot number spans every mount ----
 
     /**
-     * The replicating components of every tree, in slot order — rebuilt only when a tree is.
+     * The replicating components of every tree, in slot order, rebuilt only when the shape changes. Trees are dozens of
+     * objects of which two replicate anything; deriving this every tick measured 2.26 µs per entity (3.9 ms of server
+     * tick at 1,700 entities).
      *
-     * <p>The trees are dozens of objects and two of them replicate anything, so deriving this every
-     * tick was <b>2.26 µs per entity</b> — 3.9 ms of server tick at seventeen hundred entities,
-     * spent walking bones to discover the same two components. The set only changes when a mount is
-     * added, removed or repointed, which is exactly when {@link #sync} rebuilds a tree.
-     *
-     * <p>Built in mount order, which is what makes it the slot order too: this list <i>is</i> the
-     * addressing scheme {@code ESStateBlob} writes against. It spans every mount on purpose — a slot
-     * number addresses a component of the <b>entity</b>, not of one of its trees.
+     * <p>Built in mount order, which makes it the slot order: this list is the addressing scheme {@link ESStateWire}
+     * writes against. It spans every mount on purpose — a slot addresses a component of the entity, not of one tree.
      */
     private List<ESComponent> replicating = List.of();
 
@@ -824,33 +734,23 @@ public final class ESEntityRuntime {
     private int builtShape = Integer.MIN_VALUE;
 
     /**
-     * A fingerprint of the slot list's component types, in slot order.
+     * A fingerprint of the slot list's component types, in slot order, so two sides that disagree about the tree do not
+     * exchange deltas. A slot is a position, and the sides may differ for a tick (a mount arrives on one first, a
+     * component adds objects from its own tick), when the server's slot 0 and the client's can be different components.
+     * The frame length protects the slots after a bad one, but not a mask read against the wrong schema. A full
+     * snapshot carries a per-slot schema digest; a delta carries this, two bytes for the whole entity.
      *
-     * <p><b>Two sides that disagree about the tree must not exchange deltas.</b> A slot is a
-     * position, and the two sides are allowed to differ for a tick — a mount arrives on one before
-     * the other, a component adds objects from its own tick — during which the server's slot 0 and the client's slot 0 can be different
-     * components. The frame length stops that from corrupting the slots <i>after</i> it; nothing
-     * stopped the mask being interpreted against the wrong schema and one component's bytes being
-     * decoded into another's. A full snapshot carries a per-slot schema digest and is safe; a delta
-     * carries this instead, which is two bytes for the whole entity.
-     *
-     * <p>Built from {@code type()} rather than from a counter, because it has to mean the same thing
-     * on both sides: a counter of local mutations does not (the server retries a prefab the client
-     * already has, and the two diverge for ever).
-     *
-     * <p>⚠️ <b>Nor from {@code ESComponentType.localIndex()}</b>, which is faster and looks
-     * equivalent. It is a registration-order slot in a local table; it agrees across a connection
-     * only for as long as both ends register the same types in the same order. Measured on
-     * 2026-08-25: the multi-client suite <b>passes</b> against that mutation, so nothing here would
-     * catch it.
+     * <p>Built from {@code type()}, not a counter of local mutations, so it means the same on both sides (the server
+     * retries a prefab the client already has, and counters would diverge for ever). Not from
+     * {@code ESComponentType.localIndex()} either: faster, but a registration-order slot that agrees only while both
+     * ends register the same types in the same order — and the multi-client suite passes against that mutation, so no
+     * test would catch it.
      */
     private short shapeHash;
 
     /**
-     * One field mask per slot, reused every tick — server side.
-     *
-     * <p>Sized with the slot list rather than allocated per publish, because "which fields changed"
-     * is computed for every entity that declared a change, every tick it declares one.
+     * One field mask per slot, server side, sized with the slot list rather than allocated per publish: "which fields
+     * changed" is computed for every entity that declared a change, every tick it declares one.
      */
     private long[] masks = new long[0];
 
@@ -970,12 +870,9 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Whether any component on any of these trees has declared a change.
-     *
-     * <p>Walked straight over the slot list with a plain loop: no mount lookup, no attachment read,
-     * no visitor, no allocation. This runs for every entity carrying anything every server tick, and
-     * resolving the mount list and looking each instance up by id instead measured at <b>3 µs per
-     * entity</b>, which is most of what the change detection was supposed to save.
+     * Whether any component on any of these trees has declared a change. A plain loop over the slot list, with no mount
+     * lookup or allocation: it runs for every carrying entity every server tick, and resolving the mounts instead
+     * measured 3 µs per entity, most of what change detection saves.
      */
     public boolean anyStateDirty() {
         for (int i = 0; i < replicating.size(); i++) {
@@ -986,7 +883,7 @@ public final class ESEntityRuntime {
         return false;
     }
 
-    /** Re-derives the slot list. Called only when the set of trees changed. */
+    /** Re-derives the slot list. Called only when the shape changed. */
     private void rebuildSlots(ESMounts mounts) {
         List<ESComponent> slots = new ArrayList<>(2);
         for (ESMount mount : mounts.mounts()) {
@@ -1016,9 +913,9 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Every component of a whole tree, nested prefabs included, that replicates state or saves it — ⚠️ saving alone too: a
-     * slot is also what the entity's save is keyed by, and a rigid body's place is saved and never sent (doc 56 §21.7).
-     * Both sides walk the same tree the same way, so they agree on the slots; a slot that sends nothing sends nothing.
+     * Every component of a whole tree, nested prefabs included, that replicates or saves state. Saving alone counts: a
+     * slot is also what the entity's save is keyed by, and a rigid body's place is saved but never sent (doc 56 §21.7).
+     * Both sides walk the same tree the same way, so they agree on the slots.
      */
     private static void collectSlots(ESObject object, List<ESComponent> into) {
         List<ESComponent> components = object.components();
@@ -1036,17 +933,11 @@ public final class ESEntityRuntime {
     // ---- incoming state, client side ----
 
     /**
-     * Messages that arrived for this entity and have not been applied yet — client side.
-     *
-     * <p><b>Held rather than applied on arrival, and that is what stops a delta channel needing a
-     * round trip on every join.</b> Packets are handled before the entity tick, and the tree a
-     * message addresses is built <i>by</i> the entity tick, so applying on arrival would find no
-     * slots for anything that was told about in the same tick it appeared. Applied straight after
-     * {@link #sync} instead, which is the same client tick — no latency, and the queue is normally
-     * one entry long.
-     *
-     * <p>In order, because a delta is only meaningful after the ones before it. TCP guarantees they
-     * arrive that way; this is only about not reordering them ourselves.
+     * Messages that arrived for this entity and are not applied yet, client side. Held rather than applied on arrival,
+     * which is what spares a delta channel a round trip on every join: packets are handled before the entity tick, and
+     * the tree a message addresses is built by that tick. Applied straight after {@link #sync} in the same client tick,
+     * so no latency; the queue is normally one entry long. Kept in order, because a delta means something only after
+     * the ones before it.
      */
     @Nullable
     private ArrayDeque<Held> inbox;
@@ -1058,11 +949,8 @@ public final class ESEntityRuntime {
     private int resyncCooldown;
 
     /**
-     * The slot count this copy last asked about.
-     *
-     * <p>Asking again with the same tree would get the same answer and fail the same way — an entity
-     * whose prefab this client does not have would otherwise ask for ever, three times a minute, and
-     * never be able to use the reply. A tree that has since grown is a different question and worth
+     * The slot count this copy last asked about. Asking again with the same tree would fail the same way (an entity
+     * whose prefab this client lacks would ask three times a minute for ever); a tree that has since grown is worth
      * asking again.
      */
     private int resyncedShape = -1;
@@ -1077,8 +965,8 @@ public final class ESEntityRuntime {
             inbox = new ArrayDeque<>(2);
         }
         if (inbox.size() >= MAX_INBOX) {
-            // further behind than any transient tree mismatch explains. Dropping the oldest keeps
-            // the newest, and the slot that could not be applied will ask for a resync
+            // further behind than a transient tree mismatch explains: keep the newest, and the slot that could not
+            // be applied will ask for a resync
             inbox.pollFirst();
         }
         inbox.addLast(new Held(frame, message));
@@ -1094,11 +982,8 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Lets the next request through even though the tree has not changed.
-     *
-     * <p>The once-per-shape rule exists to stop an entity whose prefab this side does not have from
-     * asking for ever. A component that has just stopped refusing broadcasts is the other case: the
-     * tree is fine and the reply is genuinely useful.
+     * Lets the next request through though the tree has not changed: the once-per-shape rule is for a prefab this side
+     * lacks, and a component that just stopped refusing broadcasts has a fine tree and a real use for the reply.
      */
     public void forgetResyncedShape() {
         resyncedShape = -1;
@@ -1117,36 +1002,27 @@ public final class ESEntityRuntime {
     // ---- drawing ----
 
     /**
-     * When any of these trees was last <b>drawn</b>, on {@code System.nanoTime()}'s clock; 0 if
-     * never.
-     *
-     * <p>The one thing a test can ask that only the renderer can answer. Everything else — the
-     * position, the velocity, the pose the graph computed — is true of an entity nobody is looking
-     * at, so a check built on any of it passes over a screenshot of an empty field.
+     * When any of these trees was last drawn, on {@code System.nanoTime()}'s clock; 0 if never. The one thing a test
+     * can ask that only the renderer answers: position, velocity and pose are all true of an entity nobody is looking
+     * at, so a check built on them passes over a screenshot of an empty field.
      */
     private long lastDrawnNanos;
 
     /**
      * How big this entity was on screen the last time something drew it — see
-     * {@link com.lowdragmc.entitystudio.runtime.animation.ESScreenProjection}.
+     * {@link com.lowdragmc.entitystudio.runtime.animation.ESScreenProjection}. Written by the renderer and taken (read
+     * and cleared) by the frame driver, so an entity no longer drawn stops reporting its old size and keeping its full
+     * update rate.
      *
-     * <p>Written by the renderer and read (and cleared) by the frame driver, which is why it is
-     * taken rather than got: an entity that stopped being drawn must not keep reporting the size it
-     * had when it was, or it would keep its full update rate for as long as it existed.
-     *
-     * <p>Measured at draw time rather than computed in the driver on purpose. The driver runs at
-     * {@code RenderFrameEvent.Pre}, before {@code Camera.setup} — so it would be reading the previous
-     * frame's camera, and a future reader would have to rediscover why. The renderer already has the
-     * entity and a set-up camera in hand, and it is the same one-frame-old signal as
-     * {@link #lastDrawnNanos}, which keeps the two consistent instead of subtly different.
+     * <p>Measured at draw time, not in the driver: the driver runs at {@code RenderFrameEvent.Pre}, before
+     * {@code Camera.setup}, so it would read the previous frame's camera. The renderer has a set-up camera, and the
+     * signal is then exactly as old as {@link #lastDrawnNanos}.
      */
     private float pendingScreenRadiusSquared;
 
     /**
-     * How often this entity's animation may skip a frame — one per entity, shared by every mount.
-     *
-     * <p>The id is the stagger key: without one, every entity in a crowd would evaluate on the same
-     * frame and the saving would arrive as a spike every N frames rather than as a lower flat cost.
+     * How often this entity's animation may skip a frame, one per entity, shared by every mount. The id staggers it:
+     * without that a crowd would evaluate on the same frame and the saving would arrive as a spike every N frames.
      */
     private final ESUpdateRate updateRate;
 
@@ -1157,8 +1033,7 @@ public final class ESEntityRuntime {
     /** @param screenRadiusSquared how big it was drawn — {@code ESScreenProjection.radiusSquared} */
     public void noteDrawn(float screenRadiusSquared) {
         lastDrawnNanos = System.nanoTime();
-        // max, because an entity wearing four prefabs is drawn four times and the biggest of them is
-        // what a player can see detail in
+        // max: an entity wearing four prefabs is drawn four times, and the biggest is what a player sees detail in
         if (screenRadiusSquared > pendingScreenRadiusSquared) {
             pendingScreenRadiusSquared = screenRadiusSquared;
         }
@@ -1172,38 +1047,26 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * The frame this entity's trees were last advanced on, or -1. See {@link #updateFrame}.
-     *
-     * <p>⚠️ <b>This is what makes "once per frame" structural.</b> It used to be hoped for: per-frame
-     * work was called from inside the renderer, whose hook fires more than once in a frame (the
-     * inventory doll), so a player looking at their own inventory advanced their playhead twice — and
-     * it went unnoticed because each component measured "since I last ran" and quietly got ~0 the
-     * second time. With a stamp, a second ask in the same frame is a no-op that says so.
+     * The frame this entity's trees were last advanced on, or -1: what makes "once per frame" structural. The renderer's
+     * hook fires more than once a frame (the inventory doll), and before this stamp a player looking at their inventory
+     * advanced their playhead twice, unnoticed because each component measured "since I last ran" and got about 0 the
+     * second time.
      */
     private int lastFrameAdvanced = -1;
 
     /**
-     * Advances every mount by one rendered frame, <b>at most once per frame</b>. Client only.
+     * Advances every mount by one rendered frame, at most once per frame. Client only.
      *
-     * <p>Two callers, and the second is the point. {@code ESFrameDriver} calls it for every tracked
-     * entity, before the frame is drawn; the renderer calls it again for the entity it is about to
-     * draw. Normally the second call does nothing — the stamp already matches — but it is what covers
-     * <b>the frame something comes into view</b>: the driver skipped it (nothing had drawn it, so
-     * {@code seen} was false), and without a catch-up it would be drawn once with the pose it froze
-     * at, or with the bind pose if it had never been drawn at all. One frame of T-pose as a mob walks
-     * into view is exactly the kind of thing that gets reported as "the model glitches".
+     * <p>Two callers: {@code ESFrameDriver}, for every tracked entity before the frame is drawn, and the renderer, for
+     * the entity it is about to draw. The stamp makes the second a no-op when the first already ran this frame.
      *
-     * @param frameId      monotonic, from {@code ESFrameDriver}
+     * <p>Per mount, unlike {@link #sync}'s single list spanning mounts (a boss's mover before its wings' blueprint):
+     * nothing has needed that of the frame pass, and a merged list would have to be rebuilt against the shape hash for
+     * a pass that runs three times as often. {@code ESComponentType.frameOrder()} is honoured within each mount; making
+     * it span them is a change to this method alone.
      *
-     * <p>Per mount rather than from one list spanning them, which is where this differs from
-     * {@link #tick}: the tick's order has to span mounts (a boss's mover before its wings' blueprint),
-     * and no per-tree list can express that. Nothing has yet needed the same of the frame pass, and a
-     * merged list would have to be rebuilt against the same rolling shape hash for a pass that runs
-     * three times as often. {@code ESComponentType.frameOrder()} is declared and honoured within each
-     * mount; making it span them is a change to this method and nothing else.
-     *
-     * @param ownerSeen whether this entity was drawn recently — see
-     *                  {@code ESComponentType.FrameVisibility}
+     * @param frameId   monotonic, from {@code ESFrameDriver}
+     * @param ownerSeen whether this entity was drawn recently — see {@code ESComponentType.FrameVisibility}
      */
     public int updateFrame(int frameId, float deltaSeconds, boolean ownerSeen) {
         return updateFrame(frameId, deltaSeconds, ownerSeen, null);
@@ -1218,8 +1081,8 @@ public final class ESEntityRuntime {
             return 0;
         }
         lastFrameAdvanced = frameId;
-        // once per entity per frame, before any mount reads it — the rate is a property of the
-        // entity, so two mounts on one boss cannot end up evaluating on different frames
+        // once per entity per frame, before any mount reads it: the rate is the entity's, so two mounts on one boss
+        // cannot evaluate on different frames
         updateRate.advance(frameId, deltaSeconds, ownerSeen, takeScreenRadiusSquared());
         int ran = 0;
         for (PrefabInstance instance : instances.values()) {
@@ -1232,13 +1095,10 @@ public final class ESEntityRuntime {
     private int lastFrameFinished = -1;
 
     /**
-     * The end of a frame {@link #updateFrame} began — every mount's {@link PrefabInstance#afterFrame},
-     * once, after the driver has joined the workers.
-     *
-     * <p>Idempotent per frame, and a no-op for a frame this entity was not advanced in: the driver
-     * calls it at the end of the frame and again at the top of the next as a backstop, and an
-     * entity that came into being between the two must not have its first frame finished before
-     * it began.
+     * Ends a frame {@link #updateFrame} began: every mount's {@link PrefabInstance#afterFrame}, once, after the driver
+     * has joined the workers. Idempotent per frame, and a no-op for a frame this entity was not advanced in: the driver
+     * calls it at the end of the frame and again at the top of the next as a backstop, and an entity that appeared
+     * between the two must not have its first frame finished before it began.
      */
     public void afterFrame(int frameId, float deltaSeconds) {
         if (frameId != lastFrameAdvanced || frameId == lastFrameFinished) {
@@ -1255,20 +1115,16 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * How recently something must have been drawn to count as on screen.
-     *
-     * <p>A window rather than "was it drawn last frame", because the answer is written during the
-     * <i>previous</i> frame's render and a frame is not a fixed length. Unreal's
-     * {@code bRecentlyRendered} works the same way and for the same reason.
+     * How recently something must have been drawn to count as on screen. A window, not "drawn last frame", because the
+     * answer is written during the previous frame's render and frames vary in length; Unreal's
+     * {@code bRecentlyRendered} works the same way.
      */
     public static final long SEEN_WINDOW_NANOS = 200_000_000L;
 
     /**
-     * Whether anything has drawn this entity recently — the one question only the renderer can
-     * answer, and the one the frame pass is gated on.
-     *
-     * <p>⚠️ <b>False for the local player in first person</b>, whom Minecraft never draws. Anything
-     * that must keep running for the person holding the mouse cannot be built on a frame.
+     * Whether anything has drawn this entity recently, the question the frame pass is gated on. False for the local
+     * player in first person, whom Minecraft never draws: anything that must keep running for the person holding the
+     * mouse cannot be built on a frame.
      */
     public boolean drawnRecently() {
         return System.nanoTime() - lastDrawnNanos < SEEN_WINDOW_NANOS;

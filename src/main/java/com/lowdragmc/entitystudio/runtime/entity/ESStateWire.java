@@ -7,28 +7,25 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import java.util.List;
 
 /**
- * One entity's component state, as bytes — <b>only the parts that moved</b>.
+ * One entity's component state, as bytes: only the parts that moved.
  *
- * <p><b>The component owns the data; the entity is only an address.</b> That is Unreal's shape:
- * {@code UActorComponent} declares {@code bReplicates} and its own
- * {@code GetLifetimeReplicatedProps}, while {@code AActor} keeps a <i>cached pointer list</i>
- * ({@code ReplicatedComponents}) and no copy of anything. Ours held the data on the entity instead —
- * three {@code SynchedEntityData} fields on one entity class — which meant a prefab that only draws
- * a model still carried an animation slot and a movement mode, and adding a fourth kind of state
- * meant editing an entity class nobody but us can subclass.
+ * <p>The component owns the data; the entity is only an address. That is Unreal's shape: {@code UActorComponent}
+ * declares {@code bReplicates} and its own {@code GetLifetimeReplicatedProps}, while {@code AActor} keeps only a cached
+ * pointer list ({@code ReplicatedComponents}). (State on the entity, as {@code SynchedEntityData} fields, made a
+ * model-only prefab carry an animation slot and a movement mode, and each new kind of state an edit to our entity
+ * class.)
  *
- * <p><b>Addressed by position at both levels.</b> A component is a slot number; a value inside it is
- * a bit in a mask. Both sides build the same tree from the same prefab and run the same classes, so
- * the numbering is already agreed and sending names would be paying to say what the receiver knows.
- * {@code SynchedEntityData} does the opposite and spends two bytes per value per message on an id
- * and a serialiser index; the mask spends one or two bytes for the whole component however many
- * values it has, which is what makes forty fields affordable.
+ * <p>Addressed by position at both levels: a component is a slot number, a value inside it a bit in a mask. Both sides
+ * build the same tree and run the same classes, so the numbering is agreed and names would say what the receiver
+ * knows. {@code SynchedEntityData} spends two bytes per value per message on an id and serialiser index; the mask
+ * spends one or two for the whole component, which makes forty fields affordable.
  *
- * <p>The slot walk is <b>mount order, then depth first, then component order</b>. Mount order comes
- * from the replicated mount list rather than from the live instance map, because a mount that is
- * repointed is removed and re-inserted and would move to the end of that map on one side only.
+ * <p>The slot walk is mount order, then depth first, then component order. Mount order comes from the replicated mount
+ * list, not the live instance map, where a repointed mount is removed and re-inserted and would move to the end on one
+ * side only.
  *
- * <h2>Layout</h2>
+ * <p>Layout:
+ *
  * <pre>
  * varint  header   = (slotCount &lt;&lt; 1) | full
  * per slot:
@@ -41,27 +38,20 @@ import java.util.List;
  *     the fields in mask order
  * </pre>
  *
- * <p><b>Why a full message differs at all.</b> A delta is only ever read by a build identical to the
- * one that wrote it, so it carries no self-description. The two places that is not true — a save
- * written by an older build, and the snapshot a joining client is sent — carry the digest, so a
- * schema that was reordered or retyped is <b>skipped and logged</b> instead of decoded into the
- * wrong fields. Taken over a prefix of the field list, so appending a field leaves older saves
- * readable.
+ * <p>Why a full message differs: a delta is only read by the build that wrote it, so it carries no self-description.
+ * The snapshot a joining client is sent carries a digest per slot, so a reordered or retyped schema is skipped and
+ * logged instead of decoded into the wrong fields. The digest is over the writer's prefix of the field list, so a
+ * reader with fields appended still reads what was written without them.
  *
- * <p><b>Absence is the message.</b> A slot not present in a delta did not change; a field not in the
- * mask did not change. That is why every recipient starts from a full snapshot: a stream of
- * differences is worthless to somebody who missed the beginning, which is exactly what
- * {@code SynchedEntityData}'s pairing bundle exists to solve too.
+ * <p>Absence is the message: a slot missing from a delta, or a field missing from a mask, did not change. So every
+ * recipient starts from a full snapshot, as {@code SynchedEntityData}'s pairing bundle does.
  */
 public final class ESStateWire {
 
     /**
-     * Where a slot's body is built before its length is known, reused per thread.
-     *
-     * <p>Per thread rather than one static, because a single-player world runs the integrated server
-     * and its client in one process. It <b>is</b> held across the schema's write, so the one rule is
-     * that no field writer may call back into {@link #write} — nothing does, and a custom field that
-     * needed to would have to bring its own buffer.
+     * Where a slot's body is built before its length is known, reused per thread (a single-player world runs the
+     * integrated server and its client in one process). Held across the schema's write, so no field writer may call
+     * back into {@link #write}; a custom field that needed to would have to bring its own buffer.
      */
     private static final ThreadLocal<ESStateBytes> BODY = ThreadLocal.withInitial(() -> new ESStateBytes(32));
 
@@ -70,8 +60,7 @@ public final class ESStateWire {
     /**
      * Writes every slot whose mask is non-zero.
      *
-     * @param masks one per slot, parallel to {@code slots} — what {@code ESStateSync} computed, or
-     *              the schema's save mask when writing a save
+     * @param masks one per slot, parallel to {@code slots}, as {@code ESStateSync} computed them
      * @param full  include each slot's schema fingerprint, for a reader that might not share it
      * @return how many slots were written; zero means the caller has nothing to send
      */
@@ -110,12 +99,9 @@ public final class ESStateWire {
     }
 
     /**
-     * Applies one entity's message to whatever this side has built.
-     *
-     * <p>A slot the reader does not have is <b>skipped by its length</b> rather than abandoning the
-     * rest: the two sides can legitimately differ for a moment — a mount arrived and its tree has
-     * not been built yet — and losing every later component because an earlier one was missing would
-     * make that moment permanent for them.
+     * Applies one entity's message to whatever this side has built. A slot the reader does not have is skipped by its
+     * length rather than abandoning the rest: the sides may differ for a moment (a mount arrived, its tree not built
+     * yet), and losing every later component would make that moment permanent for them.
      *
      * @return true when every slot in the message found a component, so the caller knows whether
      *         this copy is behind and should ask for the whole thing again
@@ -125,8 +111,8 @@ public final class ESStateWire {
     }
 
     /**
-     * The same, for a message the server says is true at {@code frame} — which each component that
-     * took a slot is told once it has read it ({@link ESComponent#stateReceived}).
+     * The same, for a message the server says is true at {@code frame}; each component that took its slot is told
+     * ({@link ESComponent#stateReceived}).
      */
     public static boolean apply(List<ESComponent> slots, ESStateBytes in, long frame) {
         int header = in.varInt();
@@ -147,18 +133,16 @@ public final class ESStateWire {
                 }
                 in.popLimit(limit);
             }
-            // trusted or not, the length is the frame: a component that read the wrong number of
-            // bytes must not shift every slot after it
+            // the length is the frame: a component that read the wrong number of bytes must not shift every slot after
+            // it
             in.readerIndex(end);
         }
         return complete;
     }
 
     /**
-     * Advances past one entity's message without applying it.
-     *
-     * <p>What lets a bundle be split up by the receiver before it knows whether it can decode any of
-     * it: the slot frames are enough to find the end.
+     * Advances past one entity's message without applying it: the slot frames are enough to find the end, so a bundle
+     * can be split up before the receiver knows whether it can decode any of it.
      */
     public static void skip(ESStateBytes in) {
         int count = in.varInt() >>> 1;
@@ -171,8 +155,7 @@ public final class ESStateWire {
     /** @return whether the component took the slot */
     private static boolean readSlot(ESComponent component, boolean full, ESStateBytes in, int slotIndex) {
         if (!component.acceptsState()) {
-            // predicting these values itself; see ESComponent.acceptsState. Stepped over by its
-            // frame, so the components after it are unaffected
+            // predicting these values itself (ESComponent.acceptsState); stepped over by its frame
             return false;
         }
         ESStateSchema<ESComponent> schema = component.stateSchema();
@@ -180,9 +163,8 @@ public final class ESStateWire {
             int fieldCount = in.varInt();
             short digest = (short) in.i16();
             if (fieldCount > schema.size() || schema.digest(fieldCount) != digest) {
-                // the writer described a different shape. Decoding anyway would put one field's
-                // bytes into another's, which is the one failure this format can still have and the
-                // one it must never have silently
+                // the writer had a different shape: decoding would put one field's bytes into another's, the one
+                // failure this format can still have, and it must never be silent
                 EntityStudio.LOGGER.error(
                         "[es] slot {} ({}) was written with {} fields whose shape "
                                 + "this build does not share — skipping it rather than decoding it "

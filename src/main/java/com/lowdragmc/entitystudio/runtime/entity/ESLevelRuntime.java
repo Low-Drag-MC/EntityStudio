@@ -17,8 +17,8 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Everything EntityStudio is running in one level.</b> Unreal's {@code UWorldSubsystem} slot,
- * Unity's {@code Scene} + {@code SceneManager}.
+ * Everything EntityStudio is running in one level — Unreal's {@code UWorldSubsystem} slot, Unity's {@code Scene} +
+ * {@code SceneManager}.
  *
  * <pre>
  * ESLevelRuntime    per level      — this class
@@ -28,68 +28,43 @@ import org.jetbrains.annotations.Nullable;
  * ESComponent       per behaviour
  * </pre>
  *
- * <p>It exists because there were <b>two</b> parallel per-level static tables — the entity runtimes
- * and the outbound state queue — that had to be created, swept and forgotten in lockstep by
- * agreement rather than by structure. Two tables keyed the same way, with two {@code forget} methods
- * called from one event handler, is a thing that stays correct exactly as long as everybody
- * remembers both.
+ * <p>One object, so the per-level records (entity runtimes, outbound state, placed prefabs) are created, swept and
+ * forgotten together by structure rather than by agreement between parallel tables. It also owns teardown: trees are
+ * released, so components are told, rather than dropped from a map.
  *
- * <p>It is also where <b>teardown</b> finally has an owner. Freeing an entity's trees used to be
- * {@code table.remove(id)} and nothing else, so a component was never told its tree had gone: no
- * {@code onDetach}, no chance to release anything it had bound. A map entry disappearing is not a
- * lifecycle.
+ * <p>Keyed per level, not per side: entity ids are unique only within a level, and {@code LevelTickEvent.Post} fires
+ * per {@code ServerLevel}, so a table shared by every dimension would be swept by whichever ticked last and rebuild the
+ * others' runtimes every tick.
  *
- * <p><b>Keyed per level, not per side.</b> Entity ids are only unique within a level, and
- * {@code LevelTickEvent.Post} fires once per {@code ServerLevel} per tick — so a table shared by
- * every dimension gets swept by whichever one ticked last, and every runtime belonging to the others
- * is destroyed and rebuilt on the next tick, round the loop, forever.
- *
- * <p>Each level's entity map is touched only by the thread that owns that level, so it needs no
- * synchronisation; the outer one is concurrent because the client thread and the integrated server
- * thread both reach it.
+ * <p>Each level's entity map is touched only by the thread that owns the level, so needs no synchronisation; the
+ * outer map is concurrent because the client thread and the integrated server thread both reach it.
  */
 public final class ESLevelRuntime {
 
     /**
      * One runtime per level. Identity-keyed: a reloaded level is a different level.
      *
-     * <p>⚠️ <b>It holds the {@link Level} strongly</b>, so one missed {@link #unload} retains an
-     * entire world — its chunks, its block entities, every entity in it — with nothing in a heap dump
-     * naming this mod. {@link #activeLevelCount()} is how that would be noticed.
+     * <p>Holds the {@link Level} strongly, so one missed {@link #unload} retains a whole world with nothing in a heap
+     * dump naming this mod; {@link #activeLevelCount()} is how that would be noticed.
      *
-     * <p>⚠️ <b>A weak key would not help</b>, which is worth writing down because it is the obvious
-     * idea. The value reaches the key: {@code ESLevelRuntime → ESEntityRuntime → Entity →
-     * Entity.level}. A {@code WeakHashMap} holds its values strongly, so a value that reaches its own
-     * key keeps the entry alive for ever and the weak key buys nothing at all. Making it work would
-     * mean forbidding anything in the value from reaching a {@code Level}, which is a much larger
-     * constraint than getting the lifecycle right.
+     * <p>A weak key would not help: the value reaches the key ({@code ESLevelRuntime → ESEntityRuntime → Entity →
+     * Entity.level}), and a {@code WeakHashMap} holds values strongly, so the entry lives for ever. Forbidding the value
+     * from reaching a {@code Level} is a far larger constraint than getting the lifecycle right.
      */
     private static final Map<Level, ESLevelRuntime> LEVELS = new ConcurrentHashMap<>();
 
     private final Level level;
     /**
-     * entity id -> its trees.
-     *
-     * <p><b>Keyed by {@code int}, not by {@code Integer}</b>, and that is not a micro-preference.
-     * {@link #isTracked} is consulted for <b>every entity in the world, every tick</b> — it is the
-     * guard that exists to make an entity carrying nothing cost nothing — and a {@code Map<Integer,…>}
-     * boxes the id on every one of those calls, for every id above 127. Five thousand entities at
-     * twenty ticks a second is a hundred thousand short-lived {@code Integer}s a second to answer
-     * "no".
-     *
-     * <p>Unordered where this used to be a {@code LinkedHashMap}: nothing iterates it in an order
-     * that means anything (a sweep, an unload, a count), unlike the per-entity mount maps where the
-     * order <i>is</i> the slot order.
+     * entity id -> its trees. Keyed by {@code int}, not {@code Integer}: {@link #isTracked} is asked for every entity
+     * in the world every tick, and a {@code Map<Integer,…>} would box every id above 127 on each call, a hundred
+     * thousand {@code Integer}s a second at five thousand entities, to answer "no". Unordered: nothing iterates it in an
+     * order that means anything, unlike the per-entity mount maps whose order is the slot order.
      */
     private final Int2ObjectMap<ESEntityRuntime> entities = new Int2ObjectOpenHashMap<>();
 
     /**
-     * This tick's outbound state for this level.
-     *
-     * <p>{@code ESStateSync} owns what it <i>means</i>; the storage is the level's, for the same
-     * reason {@code ESEntityRuntime} holds the inbox rather than a second table keyed by entity: a
-     * per-level record belongs to the per-level object, and a second table keyed the same way is a
-     * second thing to create, sweep and forget.
+     * This tick's outbound state for this level. {@code ESStateSync} owns what it means; the storage is the level's, as
+     * a per-level record belongs to the per-level object rather than to a second table.
      */
     @Nullable
     private ESStateSync.Pending pending;
@@ -125,9 +100,8 @@ public final class ESLevelRuntime {
     }
 
     /**
-     * Advances every placed tree by one tick. Once per level tick, on either side.
-     *
-     * <p>⚠️ Over a copy: a tree's script may spawn another placed prefab or take its own down.
+     * Advances every placed tree by one tick. Once per level tick, on either side. Over a copy: a tree's script may
+     * place another prefab or take its own down.
      */
     public static void tickPlaced(Level level) {
         ESLevelRuntime runtime = existing(level);
@@ -147,10 +121,10 @@ public final class ESLevelRuntime {
     }
 
     /**
-     * The level's runtime, or null — never makes one. ⚠️ Every lookup goes through here: {@link #unload} takes the level's
-     * out of {@link #LEVELS} before it releases the trees, and a tree being released asks about its body (a state tree
-     * stopping finds its nodes' components) — a lookup that made a runtime put one back for the level going away, and kept
-     * the whole world alive.
+     * The level's runtime, or null — never makes one. Every lookup must come here, not to {@link #of}: {@link #unload}
+     * takes the level out of {@link #LEVELS} before releasing the trees, and a tree being released asks about its body
+     * (a state tree stopping finds its nodes' components). A lookup that made a runtime put one back for the level going
+     * away and kept the whole world alive.
      */
     @Nullable
     public static ESLevelRuntime existing(Level level) {
@@ -170,20 +144,15 @@ public final class ESLevelRuntime {
     }
 
     /**
-     * Advances one entity's trees. Called from the entity tick, on whichever side is running it.
-     *
-     * <p>Entities that carry nothing cost one map lookup on the attachment and return — which is
-     * every entity in the world, so it has to stay that cheap.
+     * Advances one entity's trees. Called from the entity tick, on whichever side is running it. An entity carrying
+     * nothing costs one attachment lookup, and that is most entities, so it has to stay that cheap.
      */
     @Nullable
     public static ESEntityRuntime tick(Entity entity) {
         if (entity.isRemoved()) {
-            // ⚠️ It has already been told, by EntityLeaveLevelEvent, inside setRemoved. Without this
-            // a tick that lands after the removal — and one can, because an entity is removed from
-            // inside its own tick and the tick list is walked over a snapshot — reads the mounts
-            // attachment, which is still on the corpse, and builds the whole tree back for something
-            // that no longer exists. It then sits in this table until a sweep notices. Found by
-            // putting a log line in that sweep for one afternoon: a KILLED pig, back in the table.
+            // already released by EntityLeaveLevelEvent inside setRemoved. A tick can still land after the removal
+            // (an entity is removed inside its own tick, and the tick list is walked over a snapshot), and would read
+            // the mounts still on the corpse and build the whole tree back until a sweep noticed
             return null;
         }
         ESLevelRuntime runtime = of(entity.level());
@@ -195,11 +164,10 @@ public final class ESLevelRuntime {
                 return null;
             }
             if (existing.hasPendingMessages()) {
-                // state arrived before the mount list did. Dropping the runtime here would throw the
-                // message away silently and leave this copy stale about everything in it
+                // state arrived before the mount list did; dropping the runtime would silently lose it
                 return existing;
             }
-            // it used to carry something and no longer does — and it is told so
+            // it used to carry something and no longer does, and its trees are told
             existing.releaseAll();
             runtime.entities.remove(entity.getId());
             return null;
@@ -210,17 +178,15 @@ public final class ESLevelRuntime {
         StudioProfiler.beginEntityTick(clientSide);
         int componentTicks = forEntity.sync(mounts);
         StudioProfiler.endEntityTick(clientSide, componentTicks);
-        // ⚠️ Right after the tree is built, in the same tick — the same place and the same reason
-        // the state inbox is drained: a remote call is handled before the entity tick and may name
-        // a tree this tick has only just made.
+        // right after the build, as the state inbox is drained: a remote call is handled before the entity tick and may
+        // name a tree this tick has only just made
         ESRpc.deliverPending(entity);
         return forEntity;
     }
 
     /**
-     * <b>Builds this entity's trees now</b>, without ticking them — what a spawn calls to reach its tree at once,
-     * to set what it was spawned with and put it into play ({@code StudioEntities.spawn}). The tick that follows
-     * finds them built and only runs them.
+     * Builds this entity's trees now without ticking them, so a spawn can reach its tree at once to set what it was
+     * spawned with and put it into play ({@code StudioEntities.spawn}). The next tick finds them built and runs them.
      */
     @Nullable
     public static ESEntityRuntime buildNow(Entity entity) {
@@ -239,17 +205,14 @@ public final class ESLevelRuntime {
      * created it. Nothing else should use this: a runtime exists because an entity carries a mount.
      */
     public static ESEntityRuntime forIncomingState(Entity entity) {
-        // ⚠️ int overload. Java picks it because an int argument needs no boxing, so this resolves to
-        // Int2ObjectMap.computeIfAbsent(int, IntFunction) rather than Map's — declaring the lambda
-        // parameter as Integer, or the map as Map<Integer,…>, would silently put the box back
+        // the int overload, Int2ObjectMap.computeIfAbsent(int, IntFunction): declaring the lambda parameter as
+        // Integer, or the map as Map<Integer,…>, would silently put the boxing back
         return of(entity.level()).entities.computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
     }
 
     /**
-     * Whether this entity has trees that still need tearing down.
-     *
-     * <p>The tick guard needs this as well as "does it declare anything": removing the last mount
-     * leaves an entity with no content and a live tree, and only a tick can free it.
+     * Whether this entity has trees that still need tearing down. The tick guard needs this as well as "does it carry
+     * anything": removing the last mount leaves no content and a live tree, and only a tick can free it.
      */
     public static boolean isTracked(Entity entity) {
         ESLevelRuntime runtime = existing(entity.level());
@@ -257,23 +220,18 @@ public final class ESLevelRuntime {
     }
 
     /**
-     * <b>This entity is finished — free its trees now, telling them first.</b>
+     * This entity is finished: free its trees now, telling them first. Driven by {@code EntityLeaveLevelEvent}, which
+     * Minecraft fires synchronously inside {@code Entity.setRemoved} on both sides (through
+     * {@code LevelCallback.onTrackingEnd}), so for whatever ends an entity outright the trees are gone before anything
+     * can ask about them again. On the client it is the only despawn hook there is.
      *
-     * <p>Driven by {@code EntityLeaveLevelEvent}, which Minecraft fires <b>synchronously inside
-     * {@code Entity.setRemoved}</b> and on <b>both</b> logical sides ({@code ClientLevel:1131},
-     * {@code ServerLevel:1820}, both through {@code LevelCallback.onTrackingEnd}) — so for everything
-     * that ends an entity outright, the trees are gone before anything can ask about them again. The
-     * client half is the one that had no other honest answer: entities appear and vanish there because
-     * the server said so, and nothing in that has a despawn hook of its own.
-     *
-     * <p>⚠️ It is <b>half</b> of the story. The other order — a chunk unloading, which untracks its
-     * entities before it removes them — never reaches here, and {@link #prune} is what ends those.
-     * That split is explained once, there.
+     * <p>Half of the story: a chunk unloading untracks its entities before removing them and never reaches here;
+     * {@link #prune} ends those, and explains the split.
      */
     public static void forget(Level level, int entityId) {
         ESLevelRuntime runtime = existing(level);
         if (runtime == null) {
-            return; // this level has never carried anything — every entity in the world hits this
+            return; // a level that never carried anything; every entity in the world hits this
         }
         ESEntityRuntime entityRuntime = runtime.entities.remove(entityId);
         if (entityRuntime != null) {
@@ -341,33 +299,22 @@ public final class ESLevelRuntime {
     // ---- teardown ----
 
     /**
-     * <b>Frees the trees of anything that has been removed.</b> Once per level tick.
+     * Frees the trees of anything that has been removed. Once per level tick.
      *
-     * <p>⚠️ <b>Not a backstop for {@link #forget}, and finding that out is the whole of this
-     * design.</b> Minecraft removes an entity in two different orders, and neither of these two can
-     * see both:
+     * <p>Not a backstop for {@link #forget}: Minecraft removes an entity in two orders, and each method sees one.
      *
      * <ul>
-     *   <li><b>Removal drives the untrack</b> — killed, discarded. {@code setRemoved} sets the reason
-     *       and <i>then</i> calls the level callback, so {@code EntityLeaveLevelEvent} arrives with
-     *       {@code isRemoved()} already true and {@link #forget} takes it on the spot.
-     *   <li><b>The untrack drives the removal</b> — a chunk unloading. The section goes inaccessible
-     *       first, so the event arrives while the entity is <b>still alive</b>, and only afterwards
-     *       is it removed with {@code UNLOADED_TO_CHUNK}. There is no second event. This is what
-     *       catches it, a tick later.
+     *   <li>Removal drives the untrack (killed, discarded): {@code setRemoved} sets the reason and then calls the level
+     *       callback, so {@code EntityLeaveLevelEvent} arrives with {@code isRemoved()} true and {@link #forget} takes
+     *       it.
+     *   <li>The untrack drives the removal (a chunk unloading): the section goes inaccessible first, so the event
+     *       arrives while the entity is still alive, and it is removed afterwards ({@code UNLOADED_TO_CHUNK}) with no
+     *       second event. This catches it a tick later. It is how most entities end, not an edge case.
      * </ul>
      *
-     * <p>The second is not an edge case — it is how every entity in an unloading chunk ends, which is
-     * most of them. This was first written as an audit that logged whenever it found anything, on the
-     * assumption that {@link #forget} covered everything; it logged three times on the first run of
-     * every suite, which is how the second order was found.
-     *
-     * <p>⚠️ <b>The predicate is {@code isRemoved()}, and changing it to that fixed a real bug.</b> It
-     * used to ask whether the <i>level</i> could still find the id — which is also false for an
-     * entity that is alive and merely untracked, because it moved into a section whose chunk is not
-     * loaded. That entity had its trees destroyed and rebuilt behind its back, losing every playhead
-     * and every blueprint variable it held, silently. It asks the entity now, which is the question
-     * it always meant.
+     * <p>The predicate is the entity's {@code isRemoved()}, not whether the level can still find the id: that is also
+     * false for an entity alive but untracked (moved into a section whose chunk is not loaded), whose trees were then
+     * rebuilt behind its back, silently losing every playhead and blueprint variable.
      */
     public static void prune(Level level) {
         ESLevelRuntime runtime = LEVELS.get(level);
@@ -378,8 +325,6 @@ public final class ESLevelRuntime {
                 runtime.entities.int2ObjectEntrySet().iterator();
         while (it.hasNext()) {
             ESEntityRuntime entityRuntime = it.next().getValue();
-            // asked of the entity, not of the level: the level also stops answering for one that is
-            // alive and merely untracked, and that one is coming back
             if (entityRuntime.entity().isRemoved()) {
                 entityRuntime.releaseAll();
                 it.remove();
@@ -388,17 +333,15 @@ public final class ESLevelRuntime {
     }
 
     /**
-     * A level that unloaded takes everything with it — ids mean nothing once it is gone.
+     * A level that unloaded takes everything with it; ids mean nothing once it is gone.
      *
-     * <p><b>The only thing that removes an entry from {@link #LEVELS}</b>, which makes it the one
-     * call standing between us and a retained world. Minecraft fires {@code LevelEvent.Unload} on
-     * both sides and on every path that ends a level: {@code Minecraft.setLevel} for the level being
-     * replaced when a player changes dimension ({@code Minecraft:2126}), {@code Minecraft.disconnect}
-     * ({@code :2173}), and {@code MinecraftServer.stopServer} per level ({@code :630}).
+     * <p>The only thing that removes an entry from {@link #LEVELS}, so the one call between us and a retained world.
+     * Minecraft fires {@code LevelEvent.Unload} on both sides on every path that ends a level: a dimension change
+     * ({@code Minecraft.setLevel}), {@code Minecraft.disconnect}, and {@code MinecraftServer.stopServer} per level.
      *
-     * <p>⚠️ On the server it also fires mid-game, for a simulation's sandbox ({@code Sandboxes}, doc 63):
-     * what is let go here must be that level's alone. A mod that unloads a dimension at runtime without
-     * the event would leave an entry here, and {@link #activeLevelCount()} is how that would be noticed.
+     * <p>On the server it also fires mid-game for a simulation's sandbox ({@code Sandboxes}, doc 63), so what is let go
+     * here must be that level's alone. A mod that unloads a dimension without the event would leave an entry here, which
+     * {@link #activeLevelCount()} would show.
      */
     public static void unload(Level level) {
         ESLevelRuntime runtime = LEVELS.remove(level);
@@ -415,10 +358,9 @@ public final class ESLevelRuntime {
         }
         runtime.placed.clear();
         runtime.pending = null;
-        // and the remote calls still waiting for trees on it: nothing on a level that is going away
-        // will build one
+        // remote calls waiting for trees on it: nothing on a level going away will build one
         ESRpc.clearPending(level);
-        // whatever made one again while the trees came down (a tree spawning or placing something as it goes)
+        // in case something made a runtime again while the trees came down (a tree spawning or placing as it goes)
         LEVELS.remove(level);
     }
 
@@ -429,20 +371,13 @@ public final class ESLevelRuntime {
     }
 
     /**
-     * Every tree-carrying entity in one level, for a pass that visits all of them.
+     * Every tree-carrying entity in one level, for the frame pass (a tick is handed its entity by
+     * {@code EntityTickEvent}; a frame has to go and find them).
      *
-     * <p>The frame pass needs this and the tick pass does not: a tick arrives per entity from
-     * {@code EntityTickEvent}, so it is handed its subject. A frame arrives once for the whole game
-     * and has to go and find them.
-     *
-     * <p>⚠️ <b>The live collection, not a copy</b>, and the invariant that makes that safe is worth
-     * naming rather than hoping for: <b>only the tick path ever adds to or removes from this map</b>
-     * ({@link #tick}, {@link #forget}, {@link #prune}, {@link #unload}), every one of which is a
-     * different event, and on the client every one of them is on the same thread as the frame pass —
-     * so they cannot interleave with it. A component that reached one of those from inside
-     * {@code updateFrame} would be modifying a map that is being iterated, and fastutil does not
-     * promise to fail fast about it. A defensive copy of every carrying entity, once per frame, is
-     * the kind of allocation this layer has spent two rounds removing.
+     * <p>The live collection, not a copy, to avoid an allocation per frame. Safe because nothing adds to or removes from
+     * this map during the frame pass: the methods that do run from ticks, packets, spawns and level events, on the
+     * client on the frame pass's own thread. A component that reached one of them from inside {@code updateFrame} would
+     * modify the map mid-iteration, and fastutil does not promise to fail fast.
      */
     public static Collection<ESEntityRuntime> tracked(Level level) {
         ESLevelRuntime runtime = LEVELS.get(level);
@@ -450,22 +385,16 @@ public final class ESLevelRuntime {
     }
 
     /**
-     * <b>Drops every tree in this level, so the next tick builds them again</b> — the authoring
-     * loop's reload, see {@link ESReloadPrefabsPayload}.
-     *
-     * <p>Nothing here rebuilds anything: {@code ESEntityRuntime.sync} runs every tick and rebuilds
-     * any mount it has no tree for, so dropping is the whole of it. The mounts themselves are entity
-     * data and are untouched, which is why a reload keeps the character on the player's back.
-     *
-     * <p>⚠️ Iterating the live collection is safe here for the reason {@link #tracked} gives:
-     * {@code releaseAll} empties each runtime's own trees and never adds to or removes from this map.
+     * Drops every tree in this level so the next tick builds them again — the authoring loop's reload, see
+     * {@link ESReloadPrefabsPayload}. Dropping is all of it: {@code ESEntityRuntime.sync} rebuilds every tick any mount
+     * it has no tree for. The mounts are entity data and stay, so a reload keeps the character on the player's back.
      *
      * @return how many carrying entities were reloaded
      */
     public static int reloadPrefabs(Level level) {
         int reloaded = 0;
-        // a copy: releasing ends overlaps, and an End handler that discards an entity takes it out of the
-        // live map this would be walking
+        // over a copy, unlike the frame pass: releasing ends overlaps, and an End handler that discards an entity
+        // takes it out of the live map
         for (ESEntityRuntime runtime : List.copyOf(tracked(level))) {
             runtime.releaseAll();
             reloaded++;

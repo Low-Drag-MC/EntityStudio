@@ -9,10 +9,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * The receiving half of {@link ESReloadPrefabsPayload} — see it for why this exists.
- *
- * <p>Its own class rather than a third entry in {@code ESStateNetwork}, which is about component
- * state and says so: a reload is an authoring convenience and shares nothing with it but the event.
+ * The receiving half of {@link ESReloadPrefabsPayload}. Not in {@code ESStateNetwork}, which is about component state:
+ * a reload is an authoring convenience and shares nothing with it but the event.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class ESReloadNetwork {
@@ -27,12 +25,8 @@ public final class ESReloadNetwork {
     }
 
     /**
-     * Drops this client's trees. The next tick rebuilds them, from whatever the library says now — and what was derived
-     * from more than its own asset is derived again ({@code ESAssets.reloaded}), as on the server.
-     *
-     * <p>⚠️ Every level this client has a runtime table for and not just the player's, for the same
-     * reason the server end does it per level: a tree in a level nobody is standing in is still a
-     * tree that was built from the old prefab.
+     * Drops the trees in the player's level; the next tick rebuilds them from whatever the library holds now. What was
+     * derived from more than its own asset is derived again ({@code ESAssets.reloaded}), as on the server.
      */
     private static void reload(ESReloadPrefabsPayload payload, IPayloadContext context) {
         ESAssets.reloaded();

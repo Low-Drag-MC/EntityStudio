@@ -10,12 +10,9 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * Wires the two component-state payloads to the side that handles each.
- *
- * <p>Registration is common — the event is — while the handlers are not: the downstream one belongs
- * to {@code ESStateReceiver} and the upstream one to the server, which is why it is here rather than
- * next to the client's. A network id whose handler lives somewhere unrelated is one rename away from
- * silence, so both ends are named in one place.
+ * Wires the two component-state payloads to the side that handles each: the downstream one to
+ * {@code ESStateReceiver}, the upstream resync request to the server, here. Both named in one place, because a network
+ * id whose handler lives somewhere unrelated is one rename away from silence.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class ESStateNetwork {
@@ -30,20 +27,16 @@ public final class ESStateNetwork {
     }
 
     /**
-     * Answers "send me that entity's whole state again".
-     *
-     * <p>Answered only for entities the asker is already being sent updates about, so a client that
-     * asks about something it cannot see learns nothing it did not already know. The asking side
-     * rate limits itself; this side simply does not answer questions it would not have volunteered
-     * the answer to.
+     * Answers "send me that entity's whole state again", only for an entity the asker is already sent updates about,
+     * so asking about something unseen teaches nothing. The asking side rate limits itself.
      */
     private static void resync(ESStateResyncPayload payload, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer asker) || !(asker.level() instanceof ServerLevel level)) {
             return;
         }
         Entity target = level.getEntity(payload.entityId());
-        // "would this have been volunteered to them anyway" — which for a player asking about
-        // themselves is yes, even though nobody tracks themselves
+        // "would this have been volunteered anyway": yes for a player asking about themselves, though nobody tracks
+        // themselves
         if (target == null || !ESStateSync.isTold(level, target, asker)) {
             return;
         }

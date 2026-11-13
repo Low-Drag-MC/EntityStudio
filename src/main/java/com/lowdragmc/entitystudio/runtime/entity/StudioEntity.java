@@ -21,23 +21,14 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * An entity that <b>is a prefab instance</b> (design doc 17 D1): it carries one prefab reference,
- * and the client instantiates that tree and renders it. Everything an entity can look like — which
- * meshes, which bone a sword hangs off, which blueprint drives it — is a property of the prefab,
- * not of this class.
+ * An entity that is a prefab instance (design doc 17 D1): its {@link ESMount#BODY} mount names one prefab, and both
+ * sides build that tree. Everything it can look like (which meshes, which bone a sword hangs off, which blueprint drives
+ * it) is the prefab's, not this class's.
  *
- * <p>Replication is graded, cheapest first: the <b>baseline</b> is {@link #prefabRef()} — the
- * overwhelming majority of entities are exactly their prefab, and for them one string is the whole
- * appearance — and on top of it sits <b>component state</b>, which is <b>opt-in</b> and carries only
- * what a client genuinely cannot derive ({@code ESComponent.replicatesState}). Replicating
- * everything by default is the standard route to a slow server.
- *
- * <p>Assets are never replicated and never touched by the server (doc 16 §4.1): every synched field
- * is a string or a small tag, and every mesh, clip and graph lives on the client that draws it.
- *
- * <p>Authored context values ride in one {@code CompoundTag}. Derived values (speed, grounded) are
- * deliberately <b>not</b> in there: each client recomputes them from entity state it already
- * receives (doc 16 §2.2).
+ * <p>Replication is graded, cheapest first: the baseline is {@link #prefabRef()} (most entities are exactly their
+ * prefab, and one name is their whole appearance); on top sits component state, opt-in and carrying only what a client
+ * cannot derive ({@code ESComponent.replicatesState}). Replicating everything by default is the route to a slow server.
+ * Assets themselves never travel (doc 16 §4.1).
  */
 // IESEntity comes from the mixin on Entity at runtime; declared here so our own code can call it
 // without the compiler needing to know about the mixin
@@ -47,9 +38,8 @@ public class StudioEntity extends Entity implements StudioBodied {
     public static final String ANIMATION_BLUEPRINT = "animation_blueprint";
 
     /**
-     * <b>The turn beyond its yaw</b> — the pitch and roll a body nothing drives has nowhere else to hold, and a
-     * prefab spawned turned needs ({@code StudioEntities.spawn}). Identity for everything else, which is every
-     * body spawned upright: they stand exactly as before.
+     * The turn beyond its yaw: the pitch and roll a prefab spawned turned needs ({@code StudioEntities.spawn}) and a
+     * body nothing drives has nowhere else to hold. Identity for every body spawned upright.
      */
     private static final EntityDataAccessor<Quaternionf> TILT =
             SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.QUATERNION);
@@ -60,8 +50,8 @@ public class StudioEntity extends Entity implements StudioBodied {
     private boolean saved = true;
 
     /**
-     * <b>The box of a body a mover moves, when its prefab says no other</b> — Unreal's {@code ACharacter}, which has
-     * its capsule whether or not anybody sized it. A {@code BodyShapeComponent} replaces it ({@code BodyShapes}).
+     * The box of a body a mover moves, when its prefab says no other — as Unreal's {@code ACharacter} has its capsule
+     * whether or not anybody sized it. A {@code BodyShapeComponent} replaces it ({@code BodyShapes}).
      */
     public static final EntityDimensions CHARACTER_BOX = EntityDimensions.scalable(0.8f, 1.9f);
 
@@ -74,11 +64,11 @@ public class StudioEntity extends Entity implements StudioBodied {
     // ---- its box: a character's, or none
 
     /**
-     * <b>A body a mover moves has a box; any other has none</b> — Unreal's split between a character, whose
-     * capsule is its root, and a plain actor, which collides with what its components say and nothing else. So a
-     * vortex, a prop or an effect is not in the way, is not picked by the crosshair through a box of air, and does
-     * not stop an arrow; its colliders do what colliders do. Asked again whenever its trees change
-     * ({@code ESEntityRuntime.build}) and by the mover every tick ({@code BodyShapes.applyIfChanged}).
+     * A body a mover moves has a box; any other has none — Unreal's split between a character, whose capsule is its
+     * root, and a plain actor, which collides only where its components say. So a vortex, a prop or an effect is not in
+     * the way, not picked by the crosshair through a box of air, and does not stop an arrow; its colliders still work.
+     * Asked again whenever its trees change ({@code ESEntityRuntime.build}) and by the mover every tick
+     * ({@code BodyShapes.applyIfChanged}).
      */
     @Override
     public EntityDimensions getDimensions(Pose pose) {
@@ -86,8 +76,8 @@ public class StudioEntity extends Entity implements StudioBodied {
     }
 
     /**
-     * With no box there is nothing to cull by: not culled at all, as vanilla's {@code Display} with no culling size
-     * is not ({@code Display.updateCulling}); with one, as any entity.
+     * With no box there is nothing to cull by, so it is not culled, as vanilla's {@code Display} with no culling size is
+     * not ({@code Display.updateCulling}); with one, as any entity.
      */
     @Override
     public void refreshDimensions() {
@@ -96,9 +86,8 @@ public class StudioEntity extends Entity implements StudioBodied {
     }
 
     /**
-     * Drawn out to where a body a block across would be — vanilla's {@code Display} at its default view range — when
-     * there is no box to measure the distance by. ⚠️ Vanilla's own test scales with the box, and a box of nothing
-     * is drawn at no distance at all.
+     * With no box, drawn out to where a body a block across would be (vanilla's {@code Display} at its default view
+     * range): vanilla's own test scales with the box, and a box of nothing would be drawn at no distance at all.
      */
     @Override
     public boolean shouldRenderAtSqrDistance(double distance) {
@@ -115,8 +104,8 @@ public class StudioEntity extends Entity implements StudioBodied {
     }
 
     /**
-     * ⚠️ With no box, lit from a little above its feet, not at them — where its eyes are: a body resting on the ground (a
-     * crate, a post held at its foot) sits a hair into the block under it, and drawn by that block's light it is black.
+     * With no box, lit from a little above its feet (where its eyes are): a body resting on the ground (a crate, a post
+     * held at its foot) sits a hair into the block under it, and lit by that block it is black.
      */
     @Override
     public Vec3 getLightProbePosition(float partialTicks) {
@@ -146,8 +135,8 @@ public class StudioEntity extends Entity implements StudioBodied {
     }
 
     /**
-     * Keeps it on the server — set before it is added to the level, as {@code Marker} is kept there by its type
-     * ({@code clientTrackingRange(0)}); this is the same, for one body rather than a kind.
+     * Keeps it on the server; set before it is added to the level. As {@code Marker} is kept there by its type
+     * ({@code clientTrackingRange(0)}), for one body rather than a kind.
      */
     public void setServerOnly(boolean serverOnly) {
         this.serverOnly = serverOnly;
@@ -173,8 +162,8 @@ public class StudioEntity extends Entity implements StudioBodied {
     }
 
     /**
-     * Its yaw, then its {@link #tilt} — when nothing drives it. A mover that drives the body owns all three angles
-     * and the tilt is not asked.
+     * Its yaw, then its {@link #tilt}, when nothing drives it; a driving mover owns all three angles and the tilt is not
+     * asked.
      */
     @Override
     public Quaternionf esLocalOrientation(float partialTicks, Quaternionf dest) {
@@ -191,14 +180,9 @@ public class StudioEntity extends Entity implements StudioBodied {
     // ---- tier 1: the prefab
 
     /**
-     * The prefab this entity <b>is</b>, or empty.
-     *
-     * <p><b>Derived from the {@link ESMount#BODY} mount, not a field.</b> It was its own replicated
-     * string, and the only thing that ever turned it into a tree was a client-side table — so an
-     * entity's own prefab and a prefab attached to it were two mechanisms, the server had one of
-     * them, and a component that needed to exist on both sides (a mover) could live in neither.
-     * There is one mechanism now: prefabs are attached to entities, and this is the one that is the
-     * entity.
+     * The prefab this entity is, or null. Derived from the {@link ESMount#BODY} mount, not a field: as its own
+     * replicated string, turned into a tree only by a client-side table, it made an entity's own prefab and an attached
+     * one two mechanisms, and a component needed on both sides (a mover) could live in neither.
      */
     @Nullable
     public ResourceLocation prefabRef() {
@@ -209,31 +193,20 @@ public class StudioEntity extends Entity implements StudioBodied {
         body.setPrefabRef(prefabRef);
     }
 
-    // ---- client-side smoothing: NOT HERE ANY MORE ----
+    // ---- client-side smoothing lives elsewhere, for every entity ----
     //
     // Keeping vanilla's replicated position off a driven body is `EntityMixin.lerpTo` and
     // `LivingEntityMixin.lerpTo`; drawing a watched body is `MovementComponent.presentReplicated`, from
-    // the server's frames; spending a correction's offset is `ESEntityTicker.smoothProxy`. All of them
-    // apply to every entity rather than to this class.
-    //
-    // ⚠️ Keeping a copy here was not merely redundant — it was the reason the generic path was never
-    // written. A mover is a component on a prefab, so a *player* wearing a character is the ordinary
-    // case, and on every watching client that player's mover was drawn by a path only this class had.
+    // the server's frames; spending a correction's offset is `ESEntityTicker.smoothProxy`. A copy here
+    // once kept the generic path from being written, and a player wearing a character (the ordinary case)
+    // was drawn by a path only this class had.
 
     // ---- server-side behaviour
 
     /**
-     * The movement component describing this entity, or null while nothing attached to it has one.
-     *
-     * <p><b>Found on an attached prefab, not held in a field.</b> It was a field, and the reason
-     * given was that the server had no tree — which stopped being true when the server got trees
-     * (doc 17 §3'). What the field cost was the whole shape of the framework: movement became
-     * something {@code StudioEntity} had and no other entity could, so every capability built on it
-     * was reachable only by spawning our own entity type. A mover is a component; something puts it
-     * on a prefab, and something attaches that prefab here.
-     *
-     * <p>Looked up rather than cached because the trees change — a mount can arrive, be repointed,
-     * or go away — and a cache of this would be invalidated by all three, silently.
+     * The character mover describing this entity, or null while nothing attached to it has one. Found on an attached
+     * prefab, not held in a field (see {@link ESEntityRuntime#mover}), so any entity can move, not only ours; looked up
+     * rather than cached because a mount can arrive, be repointed or go away.
      */
     @Nullable
     public CharacterMovementComponent movement() {
@@ -241,11 +214,9 @@ public class StudioEntity extends Entity implements StudioBodied {
     }
 
     /**
-     * <b>Nothing here ticks the mover.</b> The mover is a component on an attached prefab, and the
-     * trees are pumped by {@link ESEntityTicker} on {@code EntityTickEvent.Post} — after this. So
-     * this is where intent is <i>pushed</i>, and the tick that consumes it happens immediately
-     * afterwards. Ticking it here as well is what "moving at twice the speed it animates at" looks
-     * like from the outside.
+     * Nothing here ticks the mover: the trees are pumped by {@link ESEntityTicker} on {@code EntityTickEvent.Post},
+     * right after this. Ticking it here as well would move the body at twice the speed it animates at. Server side, it
+     * hands the tree what arrived before the tree existed ({@link StudioBody#applyPendingToTree}).
      */
     @Override
     public void tick() {
@@ -264,15 +235,11 @@ public class StudioEntity extends Entity implements StudioBodied {
     }
 
     /**
-     * The body's own step when its shape says one ({@code BodyShapeComponent.overridesStepHeight}), otherwise half a
-     * block and a bit, so the entity can walk up a slab or a stair like anything else.
-     *
-     * <p>{@code Entity} returns 0 and only {@code LivingEntity} overrides it, so without this a
-     * StudioEntity is stopped dead by a single step — which reads as "the movement component is
-     * broken" rather than as "this class is not a LivingEntity". A living host takes the shape's step through
-     * its {@code STEP_HEIGHT} attribute ({@code BodyShapes.applyStepHeight}); this one has no attributes, so it
-     * reads the shape itself — before, it said 0.6 whatever the shape said, and a spider's 1.0 never reached it
-     * (doc 50 §4.10 ①).
+     * The body's own step when its shape says one ({@code BodyShapeComponent.overridesStepHeight}), otherwise 0.6, so
+     * it walks up a slab or a stair. {@code Entity} returns 0 (only {@code LivingEntity} overrides it), and a single step
+     * would stop it dead, which reads as a broken mover. A living host takes the shape's step through its
+     * {@code STEP_HEIGHT} attribute ({@code BodyShapes.applyStepHeight}); this one has no attributes, so it reads the
+     * shape itself.
      */
     @Override
     public float maxUpStep() {
@@ -290,18 +257,7 @@ public class StudioEntity extends Entity implements StudioBodied {
         return hasBox() || VanillaHits.aimsAtVolumes(this);
     }
 
-    /**
-     * <b>Persistence is the same bytes as replication.</b>
-     *
-     * <p>One representation, three uses: sent when it changes, sent in full to a player who starts
-     * tracking, and written here. What was stored instead was two {@code CompoundTag}s that only this
-     * class knew the shape of — so saving a new kind of component state meant editing this class,
-     * which is the whole problem the component-owned form exists to remove.
-     *
-     * <p>Restored on the tick after load rather than here: the trees are built by
-     * {@link ESLevelRuntime}, and a blob applied before there is anything to apply it to would
-     * address slots that do not exist yet. {@link ESStateSync#restore} is idempotent and retried.
-     */
+    /** Saved as the components' persisted state — see {@link StudioBody#read}. */
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         body.read(tag);
@@ -312,18 +268,12 @@ public class StudioEntity extends Entity implements StudioBodied {
         body.write(tag);
     }
 
-    /**
-     * ⚠️ Held rather than inherited — see {@link StudioBody}. There are two studio entity classes
-     * and Java has one superclass.
-     */
+    /** Held rather than inherited: there are two studio entity classes and Java has one superclass. */
     private final StudioBody body = new StudioBody(this);
 
     /**
-     * Play this blueprint instead of the prefab's own.
-     *
-     * <p>Written onto the component the moment there is one — it is the component's state, and the
-     * component is what replicates it. This used to write a tag on the entity that the client then
-     * matched back to a component by name.
+     * Play this blueprint instead of the prefab's own. Written onto the blueprint component the moment there is one:
+     * it is the component's state, and the component replicates it.
      */
     public void setBlueprintOverride(String blueprintRef) {
         body.setBlueprintOverride(blueprintRef);
@@ -335,12 +285,9 @@ public class StudioEntity extends Entity implements StudioBodied {
     }
 
     /**
-     * Sets a variable the animation graph reads by name — "is rolling", "charge".
-     *
-     * <p>Straight onto the blueprint component's context, which is what replicates it — the
-     * component's own, so a server that never builds a pose graph still carries and sends the
-     * value. Unlike the blueprint reference there is nothing to defer to: by the time anything sets
-     * one of these the entity has been in the world for at least a tick.
+     * Sets a variable the animation graph reads by name ("is rolling", "charge"), straight onto the blueprint
+     * component's context, which replicates it: a server that never builds a pose graph still carries and sends it.
+     * Not deferred like the blueprint reference: by the time anything sets one the entity has been in the world a tick.
      *
      * @return false when this entity has no animation blueprint component, so a command can say so
      */

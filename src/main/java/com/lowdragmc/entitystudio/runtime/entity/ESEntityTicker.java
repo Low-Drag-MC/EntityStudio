@@ -22,15 +22,13 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 /**
- * Drives every entity's prefab trees, on both sides.
+ * Drives every entity's prefab trees, on both sides, and ends them when their entity or level goes.
  *
- * <p>{@code EntityTickEvent.Post} rather than an injection into {@code Entity.tick}, because the
- * two are not equivalent: the event fires at the <i>call site</i> in {@code tickNonPassenger}, so it
- * reaches the eight vanilla families that override {@code tick()} without calling {@code super}
- * (displays, markers, item frames, paintings, minecarts, TNT, falling blocks, end crystals) — on
- * which a mount was previously accepted, replicated, and then silently ignored for ever. It also
- * genuinely runs after the whole tick, where the injection ran before AI and before {@code move()},
- * since every subclass that matters calls {@code super.tick()} first.
+ * <p>{@code EntityTickEvent.Post} rather than an injection into {@code Entity.tick}: the event fires at the call site
+ * in {@code tickNonPassenger}, so it reaches the vanilla families that override {@code tick()} without calling
+ * {@code super} (displays, markers, item frames, paintings, minecarts, TNT, falling blocks, end crystals), on which a
+ * mount was otherwise accepted, replicated and silently ignored. It also runs after the whole tick, where an injection
+ * into {@code Entity.tick} runs before AI and {@code move()}, as subclasses call {@code super.tick()} first.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class ESEntityTicker {
@@ -40,9 +38,8 @@ public final class ESEntityTicker {
     @SubscribeEvent
     public static void onEntityTick(EntityTickEvent.Post event) {
         Entity entity = event.getEntity();
-        // The overwhelming majority of entities carry nothing, so this is the fast path out — but it
-        // cannot be "has content" alone: the tick is also what tears the trees down, and an entity
-        // whose last mount was just removed has no content and still has a tree.
+        // the fast path out for the many entities that carry nothing, but not on "has content" alone: the tick also
+        // tears the trees down, and an entity whose last mount was just removed has no content and still a tree
         if (!(entity instanceof IESEntity studio)) {
             return;
         }
@@ -55,10 +52,8 @@ public final class ESEntityTicker {
     /** Its trees' tick: built if they are not, run, and what they publish sent or taken in. */
     public static void tickTrees(Entity entity) {
         ESEntityRuntime runtime = ESLevelRuntime.tick(entity);
-        // after the trees ran, so what is published is this tick's answer and not last tick's —
-        // which is what the movement mode used to cost when the entity published it before the pump.
-        // The runtime is passed down rather than looked up again: this is the per-entity per-tick
-        // path, and the lookup is two map reads that the pump has already done.
+        // after the trees ran, so what is published is this tick's answer, not last tick's. The runtime is passed
+        // down rather than looked up again on this per-entity per-tick path
         if (runtime == null) {
             return;
         }
@@ -71,10 +66,9 @@ public final class ESEntityTicker {
     }
 
     /**
-     * The drawing's own clock, for <b>any</b> entity carrying a mover: a correction's offset spent a
-     * little, and a watched body's look eased toward what vanilla said ({@code EntityMixin}).
-     *
-     * <p>The autonomous copy's look is skipped because it is not being told it — it steers it.
+     * The drawing's own clock, for any entity with a driving mover: a correction's offset spent a little, and a watched
+     * body's look eased toward what vanilla said ({@code EntityMixin}). Not the autonomous copy's look, which it steers
+     * rather than is told.
      */
     private static void smoothProxy(Entity entity) {
         var mover = ESEntityRuntime.drivingMover(entity);
@@ -88,39 +82,27 @@ public final class ESEntityTicker {
     }
 
     /**
-     * <b>An entity is finished — free its trees, now.</b>
+     * An entity is leaving its level's tracking: free its trees now if it is gone. {@code EntityLeaveLevelEvent} fires
+     * synchronously inside {@code Entity.setRemoved}, on both sides; on the client it is the only despawn hook there is.
      *
-     * <p>{@code EntityLeaveLevelEvent} fires synchronously inside {@code Entity.setRemoved}, on
-     * <b>both</b> sides ({@code ClientLevel:1131}, {@code ServerLevel:1820}). The client half is the
-     * one that had no other honest answer: entities appear and vanish there because the server said
-     * so, and none of that has a despawn hook of its own. Nobody had looked for this event; it exists.
-     *
-     * <p>⚠️⚠️ <b>The {@code isRemoved()} guard is the whole of getting this right.</b> The event means
-     * "this level's storage stopped <i>tracking</i> it", which is not "it stopped existing" — an
-     * entity that moves into a section whose chunk is not loaded is untracked and perfectly alive, and
-     * will be tracked again. Ending its trees there throws away every playhead, blueprint variable and
-     * movement mode it held, and hands back null in the same tick. That is not hypothetical: ungated,
-     * it made {@code StudioEntity.movement()} null in the middle of {@code MovementProxyGameTest}'s
-     * teleport case. {@code setRemoved} writes the reason before calling the level callback, so the
-     * guard is exact.
-     *
-     * <p>Which also means this sees only one of the two orders an entity can end in;
-     * {@code ESLevelRuntime.prune} sees the other, and explains the split.
+     * <p>The {@code isRemoved()} guard is what makes this right. The event means "this level stopped tracking it", not
+     * "it stopped existing": an entity that moves into a section whose chunk is not loaded is untracked, alive, and will
+     * be tracked again, and ending its trees would throw away every playhead, blueprint variable and movement mode it
+     * held. {@code setRemoved} writes the reason before calling the level callback, so the guard is exact. So this sees
+     * only one of the two orders an entity can end in; {@code ESLevelRuntime.prune} sees the other.
      */
     @SubscribeEvent
     public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
         Entity entity = event.getEntity();
-        // ⚠️ Every leave, not only a removal: an entity this level stopped tracking is not in it to be
-        // overlapped either, and nothing would tick the volumes that noticed it to say so. Unreal ends
-        // an actor's overlaps when it is unregistered for the same reason. Before the trees go, so a
-        // handler still finds the entity's own volumes where they were.
+        // every leave, not only a removal: an untracked entity is not there to be overlapped, and nothing would tick
+        // the volumes that noticed it to say so (Unreal ends an actor's overlaps when it is unregistered). Before the
+        // trees go, so a handler still finds the entity's own volumes where they were
         OverlapLedger.endEverythingWith(entity);
         if (entity.isRemoved()) {
             ESLevelRuntime.forget(event.getLevel(), entity.getId());
         } else {
-            // untracked and alive: its trees stay, and so would its volumes, where it was — a trigger
-            // would find one there on its next update. Out until it ticks again and places them: the
-            // prefab's, and a swing's own Shape, which no tree holds.
+            // untracked and alive: its trees stay, but its volumes leave the world, or a trigger would find one where
+            // it was. Back when it ticks again: the prefab's, and a swing's own Shape, which no tree holds
             for (var volume : Body.of(entity).volumes()) {
                 volume.leaveWorld();
             }
@@ -131,50 +113,39 @@ public final class ESEntityTicker {
     /** Flushes this tick's outbound state, then frees anything that has been removed since. */
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
-        // before the sweep: the tick's changes are collected per entity and sent per player, so the
-        // sending happens once, here, after every entity has had its say
+        // after every entity has had its say: changes are collected per entity and sent once per player
         ESStateSync.flush(event.getLevel());
-        // a remote call held for a tree that never comes is aged out here, not left for good
+        // a remote call held for a tree that never comes is aged out, not left for good
         ESRpc.expirePending(event.getLevel().isClientSide);
         StudioProfiler.onLevelTick(
                 event.getLevel().isClientSide, event.getLevel().getGameTime());
-        // ⚠️ Per level and not per entity: a mob carrying a poison is rare, and the per-entity path
-        // above is the one that exists to make an entity carrying nothing cost nothing.
+        // per level, not per entity: a mob carrying a poison is rare, and the per-entity path must stay free for
+        // entities carrying nothing
         PlainBodyEffects.tick(event.getLevel());
-        // the prefabs standing in the level by themselves — a target actor, its reticle — on either side
+        // the prefabs standing in the level by themselves (a target actor, its reticle), on either side
         ESLevelRuntime.tickPlaced(event.getLevel());
-        // the other half of onEntityLeaveLevel, not a fallback for it: this is what ends the
-        // entities of an unloading chunk, which are untracked before they are removed and so reach
-        // that event while still alive. See ESLevelRuntime.prune.
+        // the other half of onEntityLeaveLevel, not a fallback: ends the entities of an unloading chunk, which reach
+        // that event still alive. See ESLevelRuntime.prune
         ESLevelRuntime.prune(event.getLevel());
     }
 
-    /**
-     * A level that unloaded takes everything with it — ids mean nothing once it is gone.
-     *
-     * <p>One call, not two. The trees and the outbound state queue used to be separate per-level
-     * tables that had to be forgotten in step by agreement; they are one object now, so there is no
-     * longer a second one to forget.
-     */
+    /** A level that unloaded takes everything with it; ids mean nothing once it is gone. */
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof Level level) {
             ESLevelRuntime.unload(level);
-            // ⚠️ Here rather than in its own handler, so the two cannot get out of step — and
-            // because this one owns NATIVE memory: a level whose collision world is not released
-            // leaks off-heap, where no heap dump will name this mod.
+            // in this handler so the two cannot get out of step. It owns native memory: an unreleased collision world
+            // leaks off-heap, where no heap dump names this mod
             CollisionWorld.unload(level);
-            // and the ragdolls' scene: native bodies too, the trees' own already let go of above (doc 56 §20)
+            // the ragdolls' scene: native bodies too, the trees' own already let go of above (doc 56 §20)
             LevelPhysicsScene.unload(level);
-            // ⚠️ And the attack windows of that level, AFTER the trees: releasing them is what closes
-            // a window properly, and this is the backstop for one that somehow was not — see
-            // OpenAttackWindows.unload, which is where the reasoning lives.
+            // after the trees, whose release closes their windows properly; this is the backstop (see
+            // OpenAttackWindows.unload)
             OpenAttackWindows.unload(level);
-            // and the poisons on that level's ordinary mobs: entity ids mean nothing once it is gone
+            // the poisons on that level's ordinary mobs
             PlainBodyEffects.unload(level);
-            // and its navigation data — sections of a level nobody can path in any more
             NavigationSystem.unload(level);
-            // and its perception — listeners and sources of a level nobody perceives in any more (doc 50 §6)
+            // perception listeners and sources (doc 50 §6)
             PerceptionSystem.unload(level);
         }
     }

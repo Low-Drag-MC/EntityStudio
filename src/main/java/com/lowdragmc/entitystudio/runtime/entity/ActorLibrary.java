@@ -10,12 +10,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>How far one actor is from another, and whether it is in front</b> — Unreal's {@code AActor} distance and dot product
- * functions ({@code Actor.h:1712-1738}, {@code Actor.cpp:6662-6709}), on any entity: a Minecraft entity is our actor.
+ * How far one actor is from another, and whether it is in front — Unreal's {@code AActor} distance and dot product
+ * functions, on any entity: a Minecraft entity is our actor.
  *
- * <p>⭐ Worked out in doubles from where the two stand, as Unreal's are in its double vectors. A graph's own vectors are
- * floats, and ten million blocks out a position in one is a whole block: two positions taken into a graph and subtracted
- * there put a body three blocks off at 5° some twenty degrees out either way.
+ * <p>Worked out in doubles from where the two stand, as Unreal's are in its double vectors. A graph's own vectors are
+ * floats, and ten million blocks out a float position is a whole block coarse: two positions taken into a graph and
+ * subtracted there put a body three blocks off at 5° some twenty degrees out either way.
  *
  * <p>Unreal's Z is Minecraft's Y: "horizontal" leaves Y out and "vertical" is Y alone — the world's, whichever way a
  * body's gravity points, as Unreal's are its world Z. Where an actor is is where it stands ({@link Entity#position()}),
@@ -161,12 +161,13 @@ public final class ActorLibrary {
     }
 
     /**
-     * The two dot products, as {@code Actor.cpp:6687-6709} has them: the way the actor faces — never levelled — dotted with
-     * the way to the other, levelled first when {@code horizontal}; that way too short to be a direction is 0.
+     * The two dot products, as Unreal's {@code GetDotProductTo} and {@code GetHorizontalDotProductTo} compute them: the
+     * way the actor faces (never levelled) dotted with the way to the other, levelled first when {@code horizontal}; a
+     * way too short to be a direction gives 0.
      */
     private static float dotTo(@Nullable Entity actor, @Nullable Entity otherActor, boolean horizontal) {
         if (actor == null) {
-            // Unreal calls on a None target: "Accessed None", and the return value left at zero — -2 is OtherActor's
+            // Unreal's call on None: "Accessed None", the return value left at 0. -2 is for a missing OtherActor
             return nobody(horizontal ? "Get Horizontal Dot Product To" : "Get Dot Product To");
         }
         if (otherActor == null) {
@@ -184,9 +185,10 @@ public final class ActorLibrary {
     }
 
     /**
-     * An actor function called on nobody: said once — Unreal's "Accessed None" — and answered 0, its return value
-     * untouched. Unwired, the actor is the script's own body, and a graph with none (an effect's calculation, an editor
-     * preview) reached here silently and read every answer as the actor standing at the other.
+     * An actor function called on nobody: warned once (Unreal's "Accessed None") and answered 0, its return value
+     * untouched. Unwired, the actor is the script's own body; in a graph that runs for no body (an effect's
+     * calculation, an editor preview) this used to pass silently, every answer reading as the actor standing at the
+     * other.
      */
     private static float nobody(String function) {
         WarnOnce.warn(
@@ -208,11 +210,11 @@ public final class ActorLibrary {
     }
 
     /**
-     * Unreal's {@code GetActorForwardVector}: straight ahead of the body, as it is turned now — +Z at rest.
+     * Unreal's {@code GetActorForwardVector}: straight ahead of the body as it is turned now, +Z at rest.
      *
-     * <p>⚠️ A body: a player with no mover of ours faces where vanilla's body angle is ({@code yBodyRot}), which trails
-     * where they look by up to 50° standing (15° blocking) — where Unreal's default player pawn faces its controller. The
-     * body is not the look (the facing ruling); where it looks is its look, a different question.
+     * <p>The body, not the look, on purpose: a player with no mover of ours faces vanilla's body angle
+     * ({@code yBodyRot}), which trails the look by up to 50° standing (15° blocking), where Unreal's default player pawn
+     * faces its controller.
      */
     private static Vector3f forwardOf(Entity actor) {
         return IESEntity.of(actor).esOrientation(1f, new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));

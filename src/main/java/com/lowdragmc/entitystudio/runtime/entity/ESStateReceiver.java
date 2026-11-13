@@ -8,42 +8,34 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * The receiving end of {@link ESStatePayload}: <b>applied at once when this side is describing the
- * same tree, held until the next tick when it is not.</b>
+ * The receiving end of {@link ESStatePayload}: applied at once when this side describes the same tree, held until the
+ * next tick when it does not.
  *
- * <p>A slot is a position, so the two sides have to agree about what is in each one. They usually
- * do, and then the message is applied where it arrives. They can legitimately disagree for a tick —
- * a mount arrives in the pairing bundle and its prefab is instantiated by the entity tick that
- * follows, a component adds objects from its own tick — and during that window the server's slot 0 and this side's slot
- * 0 can be different components. Each message therefore carries the shape its slot numbers were
- * numbered against ({@code ESEntityRuntime.shapeHash}); a mismatch is <b>held, not
- * applied</b>, because decoding it would interpret one component's field mask against another
- * component's schema and there would be nothing to see afterwards but wrong values.
+ * <p>A slot is a position, so the sides must agree what is in each. They may disagree for a tick (a mount arrives in
+ * the pairing bundle and its tree is built by the following entity tick; a component adds objects from its own tick),
+ * when the server's slot 0 and this side's can be different components. Each message carries the shape its slots were
+ * numbered against ({@code ESEntityRuntime.shapeHash}), and a mismatch is held, not applied: decoding would read one
+ * component's mask against another's schema and leave only wrong values.
  *
- * <p>Held messages are replayed straight after {@code ESLevelRuntime.tick} in the same client
- * tick, so the ordinary case — a client joining, a mount arriving — costs no latency and no round
- * trip. Only when a message still cannot be applied after that does this copy ask the server for
- * the whole state again; that request is the price of sending differences rather than whole states,
- * and it is only ever paid when something genuinely went wrong. See {@link ESStateResyncPayload}.
- *
- * <p>Held on {@code ESEntityRuntime} rather than in a table of its own — that is already
- * the per-entity per-level record, and it is swept when the entity goes.
+ * <p>Held messages are replayed straight after {@code ESLevelRuntime.tick} in the same client tick, so the ordinary
+ * case (a client joining, a mount arriving) costs no latency and no round trip. A message that still cannot be
+ * applied then, or a component that stops refusing broadcasts, makes this copy ask for the whole state again
+ * ({@link ESStateResyncPayload}), the price of sending differences. Held on {@code ESEntityRuntime}, the per-entity record already swept when the entity goes.
  */
 public final class ESStateReceiver {
 
     private ESStateReceiver() {}
 
     /**
-     * Splits a bundle up and applies or queues each entity's part. Runs on the client's main thread
-     * — {@code IPayloadContext} hands it over already scheduled, so the tree is not being walked by
-     * the render thread at the same time.
+     * Splits a bundle up and applies or queues each entity's part. On the client's main thread ({@code IPayloadContext}
+     * hands it over already scheduled), so the tree is not walked by the render thread at the same time.
      */
     static void receive(ESStatePayload payload, IPayloadContext context) {
         Level level = context.player().level();
         byte[] message = payload.message();
         ESStateBytes in = ESStateBytes.reading(message);
-        // the frame all of it is true at — the heartbeat the watched bodies' timeline runs on, and
-        // what each of them files what it is told under (ESStateSync.flush)
+        // the frame it is all true at: the heartbeat of the watched bodies' timeline, and what each files its state
+        // under (ESStateSync.flush)
         long frame = in.varLong();
         ESLevelRuntime.of(level).timeline().heard(frame);
         int count = in.varInt();
@@ -55,27 +47,27 @@ public final class ESStateReceiver {
             int end = in.readerIndex();
             Entity entity = level.getEntity(entityId);
             if (entity == null) {
-                // unreachable in practice: ServerEntity.addPairing sends the spawn bundle before it
-                // fires the event that sends the first state, and the stream is ordered
+                // unreachable in practice: ServerEntity.addPairing sends the spawn bundle before the first state, and
+                // the stream is ordered
                 continue;
             }
             ESEntityRuntime handle = ESLevelRuntime.forIncomingState(entity);
             if (handle.hasPendingMessages() || !applyOne(handle, in, start, end, frame)) {
-                // either something older is still waiting — and a difference is only meaningful
-                // after the ones before it — or this side is not describing the same tree yet
+                // something older is still waiting (a delta means something only after the ones before it), or this
+                // side does not describe the same tree yet
                 handle.receive(frame, Arrays.copyOfRange(message, start, end));
             }
         }
     }
 
     /**
-     * Applies whatever is queued for this entity. Called from the entity tick, client side, and
-     * <b>after</b> the trees have been brought up to date.
+     * Applies whatever is queued for this entity. Called from the entity tick, client side, after the trees have been
+     * brought up to date.
      */
     public static void apply(Entity entity, ESEntityRuntime handle) {
         boolean stuck = drain(handle);
-        // a component that was refusing broadcasts and has stopped — see ESComponent.acceptsState —
-        // missed everything decided while it refused, and nothing will mention it again
+        // a component that has stopped refusing broadcasts (ESComponent.acceptsState) missed everything decided while
+        // it refused, and nothing will mention it again
         boolean caughtUp = false;
         var slots = handle.replicating();
         for (int i = 0; i < slots.size(); i++) {

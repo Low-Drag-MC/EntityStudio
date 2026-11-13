@@ -8,16 +8,12 @@ import net.minecraft.nbt.Tag;
 import org.joml.Vector3f;
 
 /**
- * {@link ESStateValues} over a {@link CompoundTag} — the only place the save format touches NBT.
+ * {@link ESStateValues} over a {@link CompoundTag}, the only place the save format touches NBT. Over the wire's bytes
+ * it buys what a save needs: a rename or reorder costs one field, not the whole component, because the key is the
+ * name; and {@code /data get entity} shows the state.
  *
- * <p>What this buys over the bytes the wire uses is not compactness, which a save does not need, but
- * two things it does: <b>a rename or a reorder costs one field instead of the whole component</b>,
- * because the key is the name; and {@code /data get entity} shows the state, which is the difference
- * between diagnosing "why did this boss come back stuck in a roll" and guessing.
- *
- * <p>Absent keys are answered with the fallback the caller passed, which every field kind supplies
- * as its own current value — so a field added since the save keeps its default rather than being
- * zeroed by a tag that never mentioned it.
+ * <p>An absent key answers the fallback the caller passed, which every field kind supplies as its current value, so a
+ * field added since the save keeps its default rather than being zeroed.
  */
 final class ESStateNbt implements ESStateValues {
 

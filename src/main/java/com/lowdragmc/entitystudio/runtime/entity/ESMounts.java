@@ -8,12 +8,9 @@ import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The set of prefabs one entity carries — the value stored in its data attachment.
- *
- * <p>Immutable, and replaced wholesale on every change. That is the same reasoning
- * a handful of entries re-sent whole is cheaper
- * than making a general delta protocol correct, and it converges — a client that missed an
- * intermediate state still ends up with the right set.
+ * The set of prefabs one entity carries, the value stored in its data attachment. Immutable and replaced wholesale on
+ * every change: a handful of entries re-sent whole is cheaper than making a delta protocol correct, and it converges —
+ * a client that missed an intermediate state still ends up with the right set.
  */
 public record ESMounts(List<ESMount> mounts) {
 
@@ -25,12 +22,9 @@ public record ESMounts(List<ESMount> mounts) {
             ESMount.STREAM_CODEC.apply(ByteBufCodecs.list()).map(ESMounts::new, ESMounts::mounts);
 
     /**
-     * Deduplicated by id on the way in, last entry winning — the same rule {@link #with} follows.
-     *
-     * <p>The write path cannot produce a duplicate, but a decoded value can: hand-edited NBT, or a
-     * third party writing the attachment directly. Two entries with one id make the instance sync
-     * alternate between them, tearing down and rebuilding both trees every tick forever, which is a
-     * bad way to find out.
+     * Deduplicated by id on the way in, last entry winning, as {@link #with} does. The write path cannot produce a
+     * duplicate, but a decoded value can (hand-edited NBT, a third party writing the attachment), and two entries with
+     * one id would make the tree sync alternate between them, rebuilding both every tick.
      */
     public ESMounts {
         mounts = mounts == null ? List.of() : dedupe(mounts);
@@ -50,7 +44,7 @@ public record ESMounts(List<ESMount> mounts) {
         return mounts.isEmpty();
     }
 
-    /** By index: asked several times a tick for every body (who drives it), and a walk makes nothing. */
+    /** By index, so no iterator: asked several times a tick for every body (who drives it). */
     @Nullable
     public ESMount find(String id) {
         for (int i = 0; i < mounts.size(); i++) {

@@ -10,17 +10,14 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Putting a prefab into the level, on a body of its own</b> — Unreal's {@code SpawnActor} with its deferred
- * finish ({@code BeginDeferredActorSpawnFromClass} / {@code FinishSpawningActor}, {@code GameplayStatics.cpp:856,
- * :891}): a {@link StudioEntity} whose body is the prefab, standing where it is told and turned as it is told,
- * with what it was spawned with set on its tree before its first tick — which is where its scripts'
- * {@code Begin Play} runs.
+ * Puts a prefab into the level on a body of its own — Unreal's {@code SpawnActor} with its deferred finish
+ * ({@code BeginDeferredActorSpawnFromClass} / {@code FinishSpawningActor}): a {@link StudioEntity} whose body is the
+ * prefab, placed and turned as told, with what it was spawned with set on its tree before its scripts' Begin Play.
  *
- * <p>A body because a body is what Minecraft tracks: it is sent to every player near it and to one who comes
- * near later, taken back when it goes, moved for them when it moves, and its components' state and calls go the
- * way every body's do. What keeps it light is what it leaves out — no box but what its prefab's body shape gives
- * it, and not saved unless asked ({@link Options}). A tree put in a level with no body at all
- * ({@code LocalPrefabs}) is for what only one machine ever sees.
+ * <p>A body because a body is what Minecraft tracks: sent to every player near it now or later, taken back when it
+ * goes, moved for them when it moves, and its components' state and calls go the way every body's do. It stays light
+ * by what it leaves out: no box but what its prefab's body shape gives, and not saved unless asked ({@link Options}). A
+ * tree put in a level with no body at all ({@code LocalPrefabs}) is for what only one machine ever sees.
  */
 public final class StudioEntities {
 
@@ -29,8 +26,8 @@ public final class StudioEntities {
     /**
      * How it is spawned.
      *
-     * @param serverOnly told to no player — Unreal's actor that does not replicate ({@code bReplicates = false},
-     *                   {@code Actor.cpp:289}); its prefab still runs on the server
+     * @param serverOnly told to no player — Unreal's actor that does not replicate ({@code bReplicates = false}); its
+     *                   prefab still runs on the server
      * @param saved      written with its chunk, and back when the world loads — a thing a script puts up for a
      *                   moment is not
      */
@@ -74,8 +71,8 @@ public final class StudioEntities {
         body.setServerOnly(options.serverOnly());
         body.setSaved(options.saved());
         level.addFreshEntity(body);
-        // after it is in the level: the prefab is a mount, a synced attachment, and one set on a body that is in
-        // no level yet reaches nobody (see /es spawn)
+        // after it is in the level: the prefab is a mount, a synced attachment, and one set on a body in no level yet
+        // reaches nobody
         body.setPrefabRef(prefab);
         ESLevelRuntime.buildNow(body);
         PrefabInstance tree = ESEntityRuntime.instance(body, ESMount.BODY);
@@ -86,9 +83,8 @@ public final class StudioEntities {
         if (beforeBeginPlay != null) {
             beforeBeginPlay.accept(tree);
         }
-        // and into play, before the spawn returns — Unreal's PostActorConstruction dispatches BeginPlay there
-        // (Actor.cpp:4529). A client's copy begins on its first tick, once it has arrived, as Unreal's does after
-        // its initial properties (:4699)
+        // into play before the spawn returns, as Unreal's PostActorConstruction dispatches BeginPlay. A client's copy
+        // begins on its first tick once it has arrived, as Unreal's does after its initial properties
         tree.beginPlay();
         return body;
     }

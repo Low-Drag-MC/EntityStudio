@@ -23,49 +23,30 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A studio entity that is alive</b> — the same thing as {@link StudioEntity} with Minecraft's
- * living machinery underneath it (doc 33 §22).
+ * A studio entity that is alive: {@link StudioEntity} with Minecraft's living machinery underneath (doc 33 §22).
  *
- * <h2>⚠️⚠️⚠️ Why a second class rather than making the first one live</h2>
+ * <p>A second class rather than making the first live, because {@code LivingEntity} is not free: attributes, health,
+ * hurt animation, fall damage, drowning, potion effects, equipment, armour, death and swing timers, paid by every entity
+ * of the class every tick. Props, platforms and decorations never fight and are meant to number in the thousands (the
+ * renderer's benchmark runs 1510). So two types share one body ({@link StudioBody}) and an author picks by whether the
+ * thing has health — Unreal's {@code AActor} / {@code ACharacter} split, for the same reason.
  *
- * <p>Because {@code LivingEntity} is not free. It brings an attribute map, health, a hurt animation,
- * fall damage, drowning, potion effects, equipment slots, an armour value, a death sequence and a
- * hand-swing timer — and <b>every entity of that class pays for all of it, every tick</b>. A prop, a
- * moving platform, a decorative creature and the vertical slice's test subject are studio entities
- * that will never fight, and there are meant to be a thousand of them: the renderer's own benchmark
- * runs 1510. Making them all living so that the ones that fight can be would be the wrong way round.
+ * <p>What being alive buys: a health bar ({@code es:health} is a view of it, doc 33 §17); a {@code hurt()} that means
+ * something, from any attacker, with death, drops and a death message; an attribute map for
+ * {@code VanillaAttributeBridge} to push onto and a damage formula to capture from; and the vanilla takeover dials
+ * (armour, resistance, absorption, the hurt cooldown, doc 33 §18).
  *
- * <p>⇒ Two types, one shared body ({@link StudioBody}), and an author picks by whether the thing has
- * health. Unreal's split is the same one — {@code AActor} and {@code ACharacter} — and for the same
- * reason.
- *
- * <h2>What being alive buys, concretely</h2>
- *
- * <ul>
- *   <li><b>A health bar.</b> {@code es:health} is a view of it (doc 33 §17), so a studio entity
- *       could not have one at all until now: the whole damage pipeline ended at a number nothing
- *       could see.</li>
- *   <li><b>{@code hurt()} means something.</b> It can be attacked by a player's sword, by a zombie,
- *       by an effect of ours, by another mod — and it can die, drop, and print a death message.</li>
- *   <li><b>An attribute map.</b> Which is what {@code VanillaAttributeBridge} pushes our numbers
- *       onto, and what a damage formula captures off a target.</li>
- *   <li><b>Everything the vanilla takeover dials are about</b> (doc 33 §18) — armour, resistance,
- *       absorption, the hurt cooldown. A body that is not living has none of them to dial.</li>
- * </ul>
- *
- * <p>⚠️ It is <b>not</b> a {@code Mob}: no brain, no goals, no pathfinding. Those belong to the AI
- * layer (doc 33 §5), and a studio entity's behaviour is a script or an ability — bolting vanilla's
- * goal selector on underneath would give it two minds.
+ * <p>Not a {@code Mob}: no brain, goals or pathfinding. Behaviour is a script or an ability, and vanilla's goal selector
+ * underneath would give it two minds.
  */
 public class StudioLivingEntity extends LivingEntity implements StudioBodied {
 
     private final StudioBody body = new StudioBody(this);
 
     /**
-     * ⚠️ Its own equipment, because {@code LivingEntity} demands the four slots exist and a studio
-     * entity has no inventory of its own. Empty is honest — it wears what its prefab draws — and it
-     * keeps {@code getArmorValue()} at zero unless something deliberately puts a piece on, which is
-     * what a damage formula capturing {@code es:armor} off it will read.
+     * Its own equipment, because {@code LivingEntity} demands the slots exist and a studio entity has no inventory.
+     * Empty: it wears what its prefab draws, and {@code getArmorValue()} (what a damage formula capturing
+     * {@code es:armor} reads) stays zero unless something deliberately puts a piece on.
      */
     private final Map<EquipmentSlot, ItemStack> equipment = new EnumMap<>(EquipmentSlot.class);
 
@@ -78,11 +59,8 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
     }
 
     /**
-     * What it starts with.
-     *
-     * <p>⚠️ Twenty health and a player's reach of movement speed, because the thing an author is
-     * most likely to build with this is a character — and a default that made every one of them a
-     * one-hit-kill would be a number everybody overrides and nobody meant.
+     * What it starts with: twenty health and a player's movement speed, because what an author most likely builds with
+     * this is a character, and a one-hit-kill default would be a number everybody overrides.
      */
     public static AttributeSupplier.Builder createAttributes() {
         return LivingEntity.createLivingAttributes()
@@ -97,11 +75,7 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
         super.defineSynchedData(builder);
     }
 
-    /**
-     * <b>Nothing here ticks the mover</b> — the trees are pumped by {@link ESEntityTicker} on
-     * {@code EntityTickEvent.Post}, after this. Ticking it here as well is what "moving at twice the
-     * speed it animates at" looks like from the outside.
-     */
+    /** Nothing here ticks the mover — see {@link StudioEntity#tick}. */
     @Override
     public void tick() {
         super.tick();
@@ -111,14 +85,11 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
     }
 
     /**
-     * ⚠️⚠️ <b>Vanilla's own walking is off.</b> {@code LivingEntity.travel} applies movement speed,
-     * friction and gravity of its own, and a studio entity's movement comes from a
-     * {@link CharacterMovementComponent} on its prefab — two movers on one body is the
-     * "moving at twice the speed" bug in its other form. Gravity is left to {@code Entity}'s own
-     * handling via the mover, as it is for a mounted player.
-     *
-     * <p>⚠️ A body with <b>no</b> mover falls back to vanilla's, so a studio living entity with a
-     * bare prefab still stands on the floor instead of hanging in the air.
+     * Vanilla's own walking is off whenever a running {@link CharacterMovementComponent} is found on the body
+     * ({@code ESEntityRuntime.mover}, which also falls back to one on an observing mount): {@code LivingEntity.travel}
+     * applies speed, friction and gravity of its own, and two movers on one body move it at twice the speed it animates
+     * at. The mover applies gravity itself, from the entity's {@code getGravity()}. With no mover it falls back to
+     * vanilla's, so a bare prefab still stands on the floor instead of hanging in the air.
      */
     @Override
     public void travel(Vec3 input) {

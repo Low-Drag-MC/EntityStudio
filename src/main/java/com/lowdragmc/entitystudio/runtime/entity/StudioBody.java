@@ -11,24 +11,15 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Everything "a studio entity" is, that is not a superclass</b> — held by the entity rather than
- * inherited, because there are two of them and Java has one superclass.
+ * Everything "a studio entity" is that is not a superclass, held by the entity rather than inherited.
  *
- * <h2>⚠️ Why this is a field and not a base class</h2>
+ * <p>A field, not a base class: {@link StudioEntity} is an {@code Entity} and {@link StudioLivingEntity} a
+ * {@code LivingEntity}, and the second exists because of what its superclass brings. A common ancestor is impossible,
+ * and the alternative is a second copy — and copies in this project have drifted apart silently before.
  *
- * <p>{@link StudioEntity} is an {@code Entity} and {@link StudioLivingEntity} is a
- * {@code LivingEntity}, and the second one exists precisely <i>because</i> of what its superclass
- * brings — health, an attribute map, a {@code hurt()} that means something. So the shared part
- * cannot be a common ancestor, and the alternative is a second copy.
- *
- * <p>This project has been bitten by the second copy enough times to name them:
- * {@code ColliderGizmo} against {@code ColliderOutlines}, and the two montage renderers. Both drifted
- * and both drifted <b>silently</b>. Sixty lines held once is cheaper than sixty lines held twice.
- *
- * <p>⚠️ Almost everything a studio entity does is already entity-agnostic —
- * {@link ESEntityRuntime}'s statics work on any {@code Entity}, and the mount plumbing comes from a
- * mixin on {@code Entity} itself. What is actually <b>held</b> is the two things that arrive before
- * the tree exists, which is what this class is.
+ * <p>Almost everything a studio entity does is already entity-agnostic ({@link ESEntityRuntime}'s statics work on any
+ * {@code Entity}; the mount plumbing is a mixin on {@code Entity}). What is held here is what arrives before the tree
+ * exists: saved state and a spawn's blueprint.
  */
 public final class StudioBody {
 
@@ -45,12 +36,7 @@ public final class StudioBody {
         this.entity = entity;
     }
 
-    /**
-     * The prefab this entity <b>is</b>, or empty.
-     *
-     * <p><b>Derived from the {@link ESMount#BODY} mount, not a field.</b> There is one mechanism:
-     * prefabs are attached to entities, and this is the one that <i>is</i> the entity.
-     */
+    /** The prefab this entity is, or null: the {@link ESMount#BODY} mount's. */
     @Nullable
     public ResourceLocation prefabRef() {
         ESMount body = IESEntity.of(entity).esMounts().stream()
@@ -69,10 +55,8 @@ public final class StudioBody {
     }
 
     /**
-     * The movement component describing this entity, or null while nothing attached to it has one.
-     *
-     * <p>Looked up rather than cached because the trees change — a mount can arrive, be repointed,
-     * or go away — and a cache of this would be invalidated by all three, silently.
+     * The character mover describing this entity, or null. Looked up rather than cached: a mount can arrive, be
+     * repointed or go away, and a cache would go stale silently.
      */
     @Nullable
     public CharacterMovementComponent movement() {
@@ -86,12 +70,8 @@ public final class StudioBody {
     }
 
     /**
-     * Puts what arrived before the tree existed onto the tree. Server side, from the tick.
-     *
-     * <p>Two things land in that gap and they are the same shape: a saved blob, and the blueprint a
-     * spawn command asked for. Both are set on an entity whose prefab has not been instantiated yet
-     * — the mount is a synced attachment, and the tree is built by the tick that follows — so both
-     * wait here rather than being lost.
+     * Puts what arrived before the tree existed onto the tree. Server side, from the tick. Saved state and a spawn's
+     * blueprint are both set before the prefab is built (the tree comes with the following tick), so both wait here.
      */
     public void applyPendingToTree() {
         if (pendingBlueprint != null) {
@@ -108,12 +88,11 @@ public final class StudioBody {
     }
 
     /**
-     * <b>Persistence is the same bytes as replication.</b> One representation, three uses: sent when
-     * it changes, sent in full to a player who starts tracking, and written here.
+     * Reads the components' persisted state, saved with the same schema that replicates them (in named form, see
+     * {@link ESStateSync#capture}), so a new kind of component state needs no edit to the entity classes.
      *
-     * <p>Restored on the tick after load rather than at read time: the trees are built by
-     * {@link ESLevelRuntime}, and a blob applied before there is anything to apply it to would
-     * address slots that do not exist yet. {@link ESStateSync#restore} is idempotent and retried.
+     * <p>Restored on a tick after load, not here: the trees are built by {@link ESLevelRuntime}, and applied now the
+     * state would address slots that do not exist yet. {@link ESStateSync#restore} is idempotent and retried.
      */
     public void read(CompoundTag tag) {
         savedState = tag.getCompound("state");
@@ -128,10 +107,8 @@ public final class StudioBody {
     }
 
     /**
-     * Play this blueprint instead of the prefab's own.
-     *
-     * <p>Written onto the component the moment there is one — it is the component's state, and the
-     * component is what replicates it.
+     * Play this blueprint instead of the prefab's own: written onto the component the moment there is one (it is the
+     * component's state, and the component replicates it), held until then.
      */
     public void setBlueprintOverride(String blueprintRef) {
         if (blueprintRef == null || blueprintRef.isEmpty()) {
