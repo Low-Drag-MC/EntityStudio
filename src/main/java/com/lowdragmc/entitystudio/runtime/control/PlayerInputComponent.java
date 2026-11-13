@@ -29,117 +29,52 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A person's controls, as a component — and the script that says what they mean.</b>
+ * A person's controls, and the scripts that say what they mean. Mounted on a player with a driving policy, it makes
+ * the player's movement EntityStudio's: predicted locally, sent upstream, rolled back if the server disagrees.
  *
- * <p>Put this on a prefab, mount that prefab on a player with a policy that drives them, and the
- * player's movement is EntityStudio's: the mover simulates locally the tick the key goes down, sends
- * the request upstream, and rolls back if the server disagrees. Take it off and the player is a
- * vanilla player again.
+ * <p>Neither this class nor anything under it knows what a key means: the scripts read whatever actions are bound and
+ * write whatever a request can carry. (It used to hold five numbers a sampler filled, so every new control meant
+ * editing the sampler, the flags, the request and the wire format.)
  *
- * <p><b>What changed, and it is the point of the whole refactor:</b> this used to hold five numbers
- * a sampler wrote into it — forward, strafe, two angles and a fixed set of flag bits — so the answer
- * to "make holding C go prone" was "edit the sampler, the flags, the request, the wire format". Now
- * it runs a {@linkplain #script script}: the graph reads whatever actions are bound and writes
- * whatever the request can carry, and neither this class nor anything under it knows what any key
- * means.
+ * <p>No client imports: actions are read through {@link ActionSource}, which the client installs, so a dedicated
+ * server loads a prefab carrying this instead of dropping it. Off the steering client every action reads as silent,
+ * which is correct: the server is told what was asked for over the wire.
  *
- * <p><b>Still no client imports.</b> The graph asks {@link ActionSource} what an action is worth,
- * and the client installs the answerer. Reading a {@code KeyMapping} happens in
- * {@code client/input}, on the one side that has a keyboard. That split is what lets a dedicated
- * server load a prefab containing this rather than silently dropping the component and everything
- * under it.
+ * <p>In Unreal's terms this is {@code UEnhancedInputComponent}, which has no behaviour of its own either: the binding
+ * table ({@code BindAction}, here the listeners of {@link #ON_INPUT_ACTION}) and the dispatch to the bindings whose
+ * action fired ({@code ProcessInputStack}, here that event's action filter). The context stack is
+ * {@code ESInputRuntime}'s, the control rotation and the locks {@link ControllerComponent}'s, and
+ * {@link #produceInput} filling a {@link MoveIntentBuilder} is {@code OnProduceInput} filling an
+ * {@code FMoverInputCmdContext}.
  *
- * <p>On a server, or on a client that is not the one this player is sitting at, every action reads
- * as silent and the script contributes nothing. That is correct rather than defensive: the server is
- * told what was asked for over the wire, and another client has no business guessing.
+ * <p>Which keys are live is not decided here. In Unreal's template the character only binds actions and the
+ * PlayerController pushes the contexts, so they do not belong on the binding component. They are not on
+ * {@link ControllerComponent} either, which is a deliberate deviation: {@code AddMappingContext} is callable by
+ * anything, and here what pushes contexts is a weapon on a hand, an ability, a vehicle — none of them the thing
+ * steering the body. So a context is declared by an {@code input_context} component, however many. Adding this
+ * component brings one along ({@code ESComponentType#companions}) so a fresh prefab still walks.
  *
- * <h2>What it is, in Unreal's names</h2>
+ * <p>Two things are stated here rather than by a script: the control rotation, on every request, because a request is
+ * a level and the frame its push is measured in has to travel with it; and the facing, from Unreal's two flags
+ * ({@link #orientRotationToMovement}, {@link #maintainLastInputOrientation}), applied after the script so a script's
+ * Orientation Intent wins.
  *
- * <p>It is {@code UEnhancedInputComponent}, and that class has no behaviour of its own either — its
- * entire content is a list of {@code FEnhancedInputActionEventBinding}, built by {@code BindAction}
- * and dispatched by {@code UEnhancedPlayerInput::ProcessInputStack}. Line for line:
+ * <p>To extend from Java, subclass, register with {@link #declare}, and override the narrowest of
+ * {@link #produceOrientation}, {@link #onProduceInput} and {@link #onSteeringInterrupted}.
  *
- * <table>
- *   <tr><th>here</th><th>Unreal 5.8</th></tr>
- *   <tr><td>{@code ESInputRuntime}</td><td>{@code UEnhancedInputLocalPlayerSubsystem} — owns the
- *       context stack and evaluates every action any pushed context mentions</td></tr>
- *   <tr><td>{@link #indexEntries}</td><td>{@code BindAction} — the binding table, built once when
- *       the script loads rather than once per tick</td></tr>
- *   <tr><td>the filter in {@link #produceInput}</td><td>{@code ProcessInputStack} — dispatch to the
- *       bindings whose action fired</td></tr>
- *   <tr><td><b>{@code InputContextComponent}, not this class</b></td>
- *       <td>{@code APlayerController::DefaultMappingContexts} + {@code AddMappingContext}</td></tr>
- *   <tr><td><b>{@link ControllerComponent}, not this class</b></td>
- *       <td>{@code AController} — the control rotation and the two input locks</td></tr>
- *   <tr><td>{@link #produceInput} filling a {@code MoveIntentBuilder}</td>
- *       <td>{@code OnProduceInput} filling an {@code FMoverInputCmdContext}</td></tr>
- * </table>
- *
- * <p>So "it just runs the input action nodes in a script" is accurate, and it is what the engine
- * this is modelled on does — a blueprint's {@code K2Node_EnhancedInputAction} <i>compiles</i> to a
- * {@code BindAction} call, and its exec pins are the delegate.
- *
- * <h2>⚠️ Which keys are live is NOT decided here</h2>
- *
- * <p>There was a {@code context} field on this class for exactly one commit, justified by a claim
- * about Unreal that <b>the engine's own source contradicts</b>. In UE 5.8
- * ({@code Templates/TP_ThirdPerson/.../TP_ThirdPersonPlayerController.h}) the mapping contexts are
- * a {@code TArray} on the <b>PlayerController</b> — whose class comment is literally "Manages input
- * mappings" — pushed from {@code SetupInputComponent()}, and
- * {@code ATP_ThirdPersonCharacter::SetupPlayerInputComponent} does nothing but {@code BindAction}.
- * <b>The thing that binds actions never pushes a context.</b>
- *
- * <p>⚠️ <b>Nor does it go on {@link ControllerComponent} now that one exists.</b> Unreal's default
- * list does live on the controller, but {@code AddMappingContext} is callable by anything, and here
- * anything is what wants it: a weapon prefab mounted on a hand, an ability, a vehicle. None of those
- * is "the thing steering the body". One rule instead: <b>a context is declared by an
- * {@code input_context} component</b>, however many of them, and this class only ever says what an
- * action <i>means</i>. Adding this component brings one along
- * ({@code ESComponentType#companions}) so that a fresh prefab still walks.
- *
- * <p>The one thing that is not the script's and <i>is</i> stated here: the control rotation, put on
- * every request unconditionally, because a request is a level and the frame its forward is measured
- * in has to travel with it. <b>Owning</b> that rotation — accumulating asks, clamping the pitch,
- * turning the entity, refusing to when the look is locked — is {@link ControllerComponent}'s, and
- * was this class's until it existed.
- *
- * <p>And the second: <b>which way the body is asked to face</b>, from the two flags Unreal keeps on
- * its example character ({@link #orientRotationToMovement}, {@link #maintainLastInputOrientation}),
- * applied after the script so a script's own Orientation Intent wins.
- *
- * <h2>Extending it from Java</h2>
- *
- * <p>Subclass it, and register the subclass under its own id with {@link #declare}. Then override
- * the narrowest of:
- * <ul>
- *   <li>{@link #produceOrientation} — face some other way; everything else is still gathered;</li>
- *   <li>{@link #onProduceInput} — Unreal's {@code OnProduceInput}: call super and change what it
- *       gathered, or gather it yourself;</li>
- *   <li>{@link #onSteeringInterrupted} — forget whatever your own rule remembers.</li>
- * </ul>
- * <p>{@link #produceInput} is final, as Unreal's entry is marked "do not override".
- *
- * <h2>Not persisted, not replicated — except the authoring</h2>
- *
- * <p>The script reference is the prefab; what was pressed a tick ago is not.
- * The one place a press has to travel — client to server — has a channel of its own
- * ({@code MovePayloads.Input}) carrying the sanitised, sequenced, redundantly-repeated form a
- * rollback can be indexed by. Replicating the keys as component state as well would be the same
- * information twice, arriving a tick apart, with nothing saying which is authoritative.
+ * <p>The authored flags are saved; what was pressed is neither saved nor replicated. Presses reach the server on
+ * their own channel ({@code MovePayloads.Input}), sanitised and sequenced so a rollback can index them; replicating
+ * the keys as component state as well would be the same information twice, a tick apart, with nothing saying which
+ * is authoritative.
  */
 public class PlayerInputComponent extends InputProducerComponent implements ScriptInputHost, ESEvent.Timed {
 
     public static final String TYPE = "player_input";
 
     /**
-     * <b>A steered frame, as the scripts on this prefab hear it</b> — Unreal's {@code UEnhancedInputComponent}
-     * binding actions to functions on the actor blueprint. Every frame this body is steered, each script's
-     * {@code Input Action} entries run whose action did something; the firing is this component, which owns
-     * the frame cache the handlers write into and the control rotation they accumulate.
-     *
-     * <p>⚠️ <b>The script is not here.</b> It is a {@code ScriptComponent} — Unreal's actor blueprint — which
-     * also runs on the server and answers to montages and hits, none of which is input. This component is only
-     * the binding.
+     * A steered frame, as this prefab's scripts hear it: each {@code Input Action} entry whose action did something
+     * runs. Unreal's {@code BindAction}. The scripts are not here: they are {@code ScriptComponent}s (the actor
+     * blueprint), which also run on the server and answer montages and hits; this is only the binding.
      */
     public static final ESEvent<PlayerInputComponent, PlayerInputComponent> ON_INPUT_ACTION = ESEvent.builder(
                     "entitystudio:player_input/input_action",
@@ -168,23 +103,18 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * <b>The component type a player input component is declared with</b> — this class's, and the
-     * one a subclass registers under its own id:
+     * The component type a player input component is declared with — this class's, and a subclass's under its own
+     * id:
      *
      * <pre>{@code
      * ESComponents.register(PlayerInputComponent.declare("mymod:lock_on_input", LockOnInput::new));
      * }</pre>
      *
-     * <p>⚠️⚠️ Through here rather than {@code ESComponents.register(id, factory)}, because what is
-     * declared is not decoration. {@code FrameVisibility.ALWAYS} is what runs the scripts in first
-     * person at all (nothing draws the local player's own tree, so the default visibility would
-     * never call {@link #updateFrame} for the person holding the mouse), and the companions are what
-     * make a freshly added component actually bind a key. A subclass registered the short way
-     * would lose both, silently.
-     *
-     * <p>The subclass must answer its own id from {@link #type()}; that is checked here, on a sample,
-     * because a subclass that inherits this class's answer saves as {@code player_input} and loads
-     * back as this class — with every override gone and nothing to say so.
+     * <p>Not {@code ESComponents.register(id, factory)}, which would silently lose two things:
+     * {@code FrameVisibility.ALWAYS}, without which nothing runs the scripts in first person (nothing draws the local
+     * player's own tree, so {@link #updateFrame} would never be called), and the companions that make a new component
+     * bind a key. A subclass must also answer its own id from {@link #type()}, or it saves as {@code player_input} and
+     * loads back as this class with every override gone.
      */
     public static ESComponentType declare(String id, Supplier<? extends PlayerInputComponent> factory) {
         String answered = factory.get().type();
@@ -202,37 +132,22 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
 
     // ---- producing ----
     //
-    // ⭐ Three layers, in Unreal's shape (MoverExamplesCharacter.h:60-68, .cpp:138-146):
-    //
-    //   produceInput          final. ProduceInput_Implementation, "Do not override". Bookkeeping that
-    //                         has to hold however a subclass produces: noticing interrupted steering.
-    //   onProduceInput        protected. OnProduceInput, "override for native types". The whole of
-    //                         what this component asks for; call super and change what it gathered,
-    //                         or don't and gather it yourself.
-    //   produceOrientation    protected. The orientation block of that same method
-    //                         (MoverExamplesCharacter.cpp:221-246), split out so a subclass that only
-    //                         faces differently does not have to take the rest of the method with it.
-    //
-    // ⚠️ The third layer is ours. Unreal's example has the block inline and a subclass that wants a
-    // different facing overrides OnProduceInput and overwrites OrientationIntent after Super — which
-    // still works here, since the builder's facing is last-writer-wins.
+    // Unreal's layers (MoverExamplesCharacter): produceInput is final ("do not override"), onProduceInput is
+    // OnProduceInput, and produceOrientation is ours: its orientation block split out, so a subclass that only faces
+    // differently need not take the rest. Unreal's way still works here too (override OnProduceInput and overwrite the
+    // facing after super), since the builder's facing is last-writer-wins.
 
     /**
-     * <b>The entry, not the extension point</b> — override {@link #onProduceInput} instead.
-     *
-     * <p>Final because what it does has to hold for every subclass: it notices a tick this component
-     * had nothing to say for, and tells {@link #onSteeringInterrupted} before the next one it does.
-     * "Had nothing to say" is measured on the builder ({@link MoveIntentBuilder#contributions()})
-     * rather than asked of the subclass, so an override cannot get it wrong by forgetting to report.
+     * The entry; override {@link #onProduceInput} instead. Final so that a gap in steering reaches
+     * {@link #onSteeringInterrupted} for every subclass, measured on the builder rather than reported by the
+     * subclass, so an override cannot get it wrong by forgetting.
      */
     @Override
     public final void produceInput(int simTick, MoveIntentBuilder out) {
         if (simTick != lastProducedTick + 1 && !interruptionReported) {
-            // A gap in the ticks this answered for is steering that was interrupted — a driver who
-            // got off, a prediction session that restarted its numbering, a tick nothing was asked.
-            // Anything remembered belongs to the request that ended. ONCE per gap, however long
-            // the gap is: a component with no script is silent every tick, and a hook promised
-            // "steering stopped" should not hear it twenty times a second.
+            // a gap in the ticks answered for is interrupted steering (a driver got off, a prediction session
+            // restarted its numbering). Once per gap: a component with no script is silent every tick, and should not
+            // be told "steering stopped" twenty times a second
             onSteeringInterrupted();
             interruptionReported = true;
         }
@@ -245,75 +160,50 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * <b>What this component asks for, this tick.</b> Unreal's {@code OnProduceInput}. Override to
-     * change it: call {@code super} and then change what was gathered — {@link MoveIntentBuilder}
-     * is last-writer-wins for the facing and the look, additive for the push — or do not, and
-     * gather it yourself.
+     * What this component asks for this tick — Unreal's {@code OnProduceInput}. Override to change it: call super and
+     * change what was gathered ({@link MoveIntentBuilder} is last-writer-wins for the facing and the look, additive
+     * for the push), or gather it yourself.
      *
-     * <p>The default states where the controller is looking, runs whichever input events fired, and
-     * then asks for a facing ({@link #produceOrientation}). The two halves answer two different
-     * questions and only one of them belongs in a graph:
+     * <p>The look, and that there is a controller at all, is stated here every tick: a request is a level, the frame
+     * its push is measured in has to travel with it, and it raises {@code MoveFlags.LOOK}, which is how everything
+     * downstream tells "somebody is aiming" from "this is where the body faces". None of that is an author's decision,
+     * so none of it is a node an author could forget to wire. Everything else comes from input events: nothing fired
+     * means the request asks for nothing, which is a stop, with no release handler needed.
      *
-     * <ul>
-     *   <li><b>The look, and that there is a controller at all, is said here</b> — unconditionally,
-     *       every tick. A request is a <i>level</i>: it states this tick completely, and the frame
-     *       forward and strafe are measured in has to travel with them or the push cannot be
-     *       reconstructed. It is also what raises {@code MoveFlags.LOOK}, which is how everything
-     *       downstream tells "somebody is aiming here" from "this is just where the body faces".
-     *       None of that is a decision an author makes, so none of it is a node an author can
-     *       forget to wire.</li>
-     *   <li><b>Everything else is an event.</b> Hold W and Move's {@code Triggered} fires every
-     *       tick, so Set Movement Input (Move) runs every tick. Let go and nothing fires, so the request says
-     *       "steering, asking for nothing" — which <i>is</i> a stop, because the builder is reset
-     *       each tick and an absent flag is an unset flag. No release handler, no per-tick entry.
-     *       </li>
-     * </ul>
+     * <p>Nothing pressed costs one {@code isEmpty()}; the shape this replaced walked the whole graph twenty times a
+     * second to find no key down.
      *
-     * <p>⚠️ <b>Nothing pressed costs one {@code isEmpty()}.</b> That is the whole point of the shape
-     * this replaced: there was a fixed {@code On Produce Input} entry that walked the entire graph
-     * twenty times a second to discover that no key was down.
-     *
-     * <p>⚠️ With no script listening and nothing asked from outside, this says nothing at all —
-     * which is also a tick of interrupted steering as far as {@link #produceInput} is concerned. A
-     * subclass that produces from Java, with no script, overrides this and does not call super.
+     * <p>With no script listening and nothing asked from outside, this says nothing, which {@link #produceInput}
+     * counts as interrupted steering. A subclass producing from Java overrides this without calling super.
      */
     protected void onProduceInput(int simTick, MoveIntentBuilder out) {
         boolean external = outside.touched();
         if (!anyScriptListens() && !external) {
-            // no script, no opinion — which is what a component nobody has finished configuring
-            // should be, rather than a thing that actively asks for zero. Unless somebody else's
-            // script asked this body for something since the last tick: that is an opinion too.
+            // no opinion, rather than asking for zero: a component nobody finished configuring stays out of the way
             return;
         }
         out.look(controlYaw(), controlPitch());
-        // Unreal's OnProduceInput spending what the handlers cached: the last frame's levels, every
-        // frame's buttons (IntentFrames)
+        // what the handlers cached: the last frame's levels, every frame's buttons (IntentFrames)
         var character = out.peekCharacter();
         float forwardBefore = character == null ? 0f : character.forward;
         float strafeBefore = character == null ? 0f : character.strafe;
         own.drainInto(out);
-        // what this body's own handlers pushed is a person's keys, and a quick release and press of them is the
-        // double tap vanilla sprints on (MoveFlags.TAPPED) — not the look stated every tick, not what another
-        // object's script pushes through the outside channel, not another producer on the same body: a path
-        // follower's stop and go is no double tap (G3a review M1)
+        // only this body's own handlers are a person's keys, whose release and press is vanilla's sprint double tap
+        // (MoveFlags.TAPPED); an outside script's push or another producer's is not — a path follower's stop and go
+        // is no double tap
         character = out.peekCharacter();
         if (character != null && (character.forward != forwardBefore || character.strafe != strafeBefore)) {
             out.tapped();
         }
         if (external) {
-            // after the body's own handlers, so a script that reaches in from outside has the
-            // last word on the levels; the buttons union either way. Then forgotten: an outside
-            // write is a statement, not a frame that goes on being true, so what nobody asks again
-            // by the next tick is not asked
+            // after the own handlers, so an outside script has the last word on the levels; then forgotten — what
+            // nobody asks again by the next tick is not asked
             outside.drainInto(out);
             outside.clear(controlYaw(), controlPitch());
         }
-        // Last, over everything gathered: the facing is read off the push, so it runs after the
-        // push is complete — for the same reason it comes last in Unreal's method.
+        // the facing is read off the push, so after it, as in Unreal's method
         produceOrientation(out);
-        // and then, when the body stands on something that moves, everything re-expressed in the
-        // frame of that something — last of all, as in Unreal's method, because it re-expresses
-        // whatever came before it
+        // last, as in Unreal's method: everything above re-expressed relative to the platform underfoot
         if (useBaseRelativeMovement) {
             relativeToMovementBase(out);
         }
@@ -358,42 +248,24 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * <b>Which way to ask the body to face</b>, given everything gathered this tick. The orientation
-     * block of Unreal's {@code AMoverExamplesCharacter::OnProduceInput}
-     * ({@code MoverExamplesCharacter.cpp:221-246}): the push, or the control rotation, and the last
-     * of those after the push stops — {@link #orientRotationToMovement} and
-     * {@link #maintainLastInputOrientation} choose.
+     * Which way to ask the body to face — the orientation block of Unreal's {@code OnProduceInput}, chosen by
+     * {@link #orientRotationToMovement} and {@link #maintainLastInputOrientation}. Override to face some other way (a
+     * lock-on, a vehicle facing its velocity), writing with {@link MoveIntentBuilder#orientTo} and its siblings.
      *
-     * <p>Override to face some other way — a lock-on that faces its target, a vehicle that faces
-     * its velocity. Write the answer with {@link MoveIntentBuilder#orientTo} or
-     * {@link MoveIntentBuilder#orientToYaw}; {@link MoveIntentBuilder#orientToNothing} asks for no
-     * turn at all. Everything to decide from is readable on {@code out}: the push
-     * ({@link MoveIntentBuilder#peekCharacter()}), the look ({@link MoveIntentBuilder#yaw()},
-     * {@link MoveIntentBuilder#pitch()}), whether anyone is looking at all
-     * ({@code MoveFlags.LOOK} in {@link MoveIntentBuilder#flags()}).
-     *
-     * <p>⚠️ <b>{@link MoveIntentBuilder#orientationDecided()} is true when a script's
-     * Orientation Intent already spoke this tick.</b> The default leaves that alone; an override
-     * should too, unless overruling the script is the point.
-     *
-     * <p>A rule with a memory keeps it in its own fields and forgets it in
-     * {@link #onSteeringInterrupted} — the default's is {@link OrientationPolicy}'s.
+     * <p>{@link MoveIntentBuilder#orientationDecided()} is true when a script's Orientation Intent already spoke this
+     * tick; leave it alone unless overruling the script is the point. A rule with a memory forgets it in
+     * {@link #onSteeringInterrupted}, as the default's ({@link OrientationPolicy}) does.
      */
     protected void produceOrientation(MoveIntentBuilder out) {
         orientation.apply(out, orientRotationToMovement, maintainLastInputOrientation);
     }
 
     /**
-     * <b>Steering stopped</b> — a tick went by that this component asked nothing for. Called by
-     * {@link #produceInput} <b>once per gap</b>, on the first tick that does not follow the last
-     * one this component spoke for, and always before anything is produced for it — so a memory
-     * cleared here is never used again. (Also once before the very first tick: there was no
-     * steering before it either.)
-     *
-     * <p>The default forgets the direction {@link #maintainLastInputOrientation} would otherwise
-     * resume: it belongs to the request that ended, and resuming it turns the body toward wherever
-     * somebody was heading minutes ago. Ours, not Unreal's — its example never forgets
-     * {@code LastAffirmativeOrientationIntent}, and has no rollback session to restart.
+     * Steering stopped: called once per gap in the ticks this component spoke for (and before the first), before
+     * anything is produced for the next. The default forgets the direction {@link #maintainLastInputOrientation}
+     * would resume: it belongs to the request that ended, and resuming it turns the body toward wherever somebody
+     * was heading minutes ago. Ours, not Unreal's — its example never forgets it, having no rollback session to
+     * restart.
      */
     protected void onSteeringInterrupted() {
         orientation.forget();
@@ -502,28 +374,16 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * <b>Runs the author's graph — all of it, every frame, whenever an action did something.</b>
+     * Runs the scripts' input entries, every frame an action did something — the only place they run. The handlers
+     * write into {@link #own}, a frame cache {@link #onProduceInput} spends per tick (Unreal's
+     * {@code CachedMoveInputIntent}).
      *
-     * <p>This is the <b>only</b> place a script runs. An action's events are raised by the
-     * evaluation that happens once per rendered frame, so this is simply "the handler runs when the
-     * event happens" — there is nothing else for an author to know, and nothing to choose.
+     * <p>A frame begins even when nothing fired: letting go stops the character because the frame asked for nothing,
+     * not because a release handler wrote a zero. Below about 20 fps a tick can hold no frame; the last frame's
+     * answer stands, so a held key reads as held ({@link IntentFrames}).
      *
-     * <p>What a handler writes goes into {@link #own}, not into the request: the request is per
-     * simulation tick and is assembled from those frames by {@link #onProduceInput}. That indirection
-     * is Unreal's ({@code CachedMoveInputIntent} written by the Enhanced Input handlers, spent by
-     * {@code OnProduceInput}) and it is what lets there be one clock up here.
-     *
-     * <p>⚠️ <b>A frame begins even when nothing fired.</b> Letting go of a key stops the character
-     * because this frame asked for nothing, not because a release handler wrote a zero — the same
-     * "the request is a level, rebuilt from nothing" rule, moved one layer out.
-     *
-     * <p>⚠️ <b>A frame that never happens keeps the previous one's answer.</b> Below about 20 fps a
-     * simulation tick can contain no frame at all; the last frame's push and buttons are still there,
-     * so the tick reads a held key as held rather than as released ({@link IntentFrames}).
-     *
-     * <p>⚠️⚠️ <b>Only for the body this client is steering</b> — see {@link #steeredHere}, asked
-     * first both for correctness and because at most one entity on a client answers yes, which is
-     * what keeps this hook off every other entity's asset lookup.
+     * <p>Only for the body this client steers ({@link #steeredHere}), asked first: at most one entity on a client
+     * answers yes, which keeps this hook off every other entity's asset lookup.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
@@ -534,11 +394,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         own.beginFrame(controlYaw(), controlPitch());
         frameDeltaSeconds = deltaSeconds;
         steeredFrame.broadcast(this);
-        // ⚠️ Here rather than from a frame hook on the controller itself. The handlers above ask
-        // for turns and this spends them, so the two have to happen in that order — and two
-        // components each with their own hook would settle the order by document position.
-        // Unreal has the same single caller for the same reason: TickActor runs
-        // ProcessPlayerInput and then UpdateRotation (which asks nothing of a frame nobody turned).
+        // after the handlers that asked for turns: one caller fixes the order, as Unreal's TickActor does
         ControllerComponent controller = controller();
         if (controller != null) {
             controller.updateRotation();
@@ -546,18 +402,15 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * <b>What the author's graph wrote, frame by frame since the last tick.</b> Unreal's
-     * {@code CachedMoveInputIntent} and the buttons it keeps beside it — see {@link IntentFrames}.
-     * Every frame writes the same {@link MoveIntentBuilder} API a producer writes a request with, so
-     * a node does not know which of the two it is writing.
+     * What the scripts wrote, frame by frame since the last tick — Unreal's {@code CachedMoveInputIntent}. Written
+     * through the same {@link MoveIntentBuilder} a producer writes a request with, so a node does not know which of
+     * the two it writes.
      */
     private final IntentFrames own = new IntentFrames();
 
     /**
-     * <b>What other objects' scripts asked of this body</b> since the last simulation tick — see
-     * {@link ScriptInputHost#externalIntent()}. Filed by the frame each write arrived in, taken and
-     * forgotten by {@link #produceInput}, so it works the same on a server (a script there steering an
-     * entity it does not ride) as on the steering client.
+     * What other objects' scripts asked of this body since the last tick ({@link ScriptInputHost#externalIntent()}).
+     * Works the same on a server, where a script may steer an entity it does not ride.
      */
     private final IntentFrames outside = new IntentFrames();
 
@@ -568,16 +421,9 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     private static int inputFrame;
 
     /**
-     * The controller of the body these handlers are steering, or null.
-     *
-     * <p>⚠️⚠️⚠️ <b>Turning the view used to be this class's own job</b> — an accumulator, a pitch
-     * clamp and an {@code Entity.turn} — and that was {@code AController}'s work living on
-     * {@code UEnhancedInputComponent}, which in the engine holds nothing but a table of
-     * {@code BindAction}s. It moved to {@link ControllerComponent}; this is how the handlers still
-     * reach it.
-     *
-     * <p>Found per frame rather than cached: the tree is editable while
-     * it runs, and at most one entity on a client gets this far ({@link #steeredHere}).
+     * The controller of the body these handlers steer, or null. Turning the view used to be done here, which was
+     * {@code AController}'s work on the binding component; it is {@link ControllerComponent}'s now. Found per frame:
+     * the tree is editable while it runs.
      */
     @Nullable
     ControllerComponent controller() {
@@ -585,41 +431,21 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * <b>Whether the person at this keyboard is the one steering this body.</b>
+     * Whether the person at this keyboard steers this body.
      *
-     * <p>⚠️⚠️ <b>The tick side never needed to ask and the frame side does, and that asymmetry is
-     * the bug this exists for.</b> {@link #produceInput} is <i>pulled</i> by a mover, and a mover
-     * only pulls when it is the copy doing the predicting — so a component riding a prefab on
-     * somebody else's player is simply never asked. {@code updateFrame} is <i>pushed</i>, by the
-     * frame driver, over every tree on every tracked entity, with nothing in between.
+     * <p>Needed by the frame side only: {@link #produceInput} is pulled by a mover, and only the predicting copy
+     * pulls, but {@code updateFrame} is pushed to every tree. Without this, every other player wearing the prefab
+     * would read this machine's keyboard and turn with its mouse — invisible in single player.
      *
-     * <p>So without this, on a client watching four other players wearing this prefab: each of their
-     * components reads {@link ActionSource}, which is <b>this machine's</b> keyboard and has exactly
-     * one instance because there is exactly one keyboard, and turns <b>their</b> body. Moving the
-     * mouse would swing every other player on screen. It is invisible in single player, it needs a
-     * second client and a mouse to see, and nothing about it would point here.
-     *
-     * <p>{@link MovementRole#simulates()} rather than "is the host the local player", because that
-     * is the sentence: a copy that <b>decides</b> what its body does, as against one that is told.
-     * On a client the only such copy is the one this person is driving ({@code AUTONOMOUS}), which
-     * is what makes this the right gate; the same words are also true of a server's, so nothing that
-     * calls this hook directly on an authority has to know about the distinction. A tree with no
-     * host at all — a document open in the editor — answers no, which is also what
-     * {@link #produceInput} does there.
-     *
-     * <p>Public for the debugger, which says "made on somebody else's machine" with the answer the frame hook
-     * acts on rather than a second guess at it.
+     * <p>Asked as {@link MovementRole#simulates()} — a copy that decides what its body does — rather than "is the host
+     * the local player": on a client only the copy this person drives does, the same words hold on a server, and a
+     * tree with no host (the editor) answers no, as {@link #produceInput} does there. Public for the debugger.
      */
     public boolean steeredHere() {
         return steeredHere(hostEntity());
     }
 
-    /**
-     * {@link #steeredHere()} of a body rather than of one of its components — the same answer for every
-     * component on it, since it is a question about the body's driving mover. ⚠️ The one function: the input,
-     * input context and controller debuggers all ask this ({@code InputMadeOn.of}), so they cannot come to
-     * disagree about whether the input is made here.
-     */
+    /** {@link #steeredHere()} of a body. The input debuggers ask this too ({@code InputMadeOn.of}), so they agree. */
     public static boolean steeredHere(@Nullable Entity host) {
         if (host == null) {
             return false;
@@ -654,9 +480,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * Whether any script on the tree has an {@code Input Action} entry to run — whether anything listens to
-     * {@link #ON_INPUT_ACTION}. ⚠️ A switched-off script does not claim the body: it lets go of what it listened
-     * to when it stops, and "deaf but steering" would be a stop.
+     * Whether any script has an {@code Input Action} entry to run. A switched-off script lets go of what it listened
+     * to: "deaf but steering" would be a stop.
      */
     private boolean anyScriptListens() {
         return !steeredFrame.isEmpty();
@@ -665,9 +490,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     // ---- for the debugger: reads of what is already here ----
 
     /**
-     * How many {@code Input Action} entries are listening — {@link #anyScriptListens} as a count. ⚠️ Zero is the
-     * silent failure the debugger exists to name: {@link #onProduceInput} then says nothing, and the mover is asked
-     * for nothing, unless another object's script writes to this body.
+     * How many {@code Input Action} entries listen. Zero is the silent failure the debugger names: the mover is asked
+     * for nothing unless another object's script writes to this body.
      */
     public int inputListenerCount() {
         return steeredFrame.size();
@@ -699,9 +523,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * ⚠️ <b>This frame, not the request.</b> A node writing here is writing what this frame asked
-     * for; {@link #onProduceInput} turns the frames into the tick's request. Non-null whenever there
-     * is a host at all, which is what lets every writing node work from one clock.
+     * This frame's cache, not the request: {@link #onProduceInput} turns the frames into the tick's request.
+     * Non-null whenever there is a host, so every writing node works from one clock.
      */
     @Override
     public MoveIntentBuilder intent() {
@@ -709,10 +532,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * Filed under the frame the write arrives in ({@link IntentFrames#at}): on this client, a write
-     * from a later frame than the last one starts a new frame of outside writes, so a script pushing
-     * this body every frame pushes it as far at 30 fps as at 144. A server has no frames, so what
-     * arrives there between two ticks is one.
+     * Filed under the frame the write arrives in ({@link IntentFrames#at}), so a script pushing every frame pushes as
+     * far at 30 fps as at 144. A server has no frames: everything between two ticks is one.
      */
     @Override
     public MoveIntentBuilder externalIntent() {
@@ -722,19 +543,13 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * Where the controller is looking, taken from the host entity.
+     * Where the controller looks: the host's own angles, which for the local player are the camera (vanilla applies
+     * the mouse to them, keeping smoothing, spyglass sensitivity and inverted-Y; {@code ClientLookDelta} decides the
+     * same).
      *
-     * <p>The entity's own angles, which for the local player is exactly the camera — vanilla applies
-     * the mouse to them every frame. Reading them rather than intercepting the mouse is what keeps
-     * cinematic smoothing, spyglass sensitivity and inverted-Y working; see
-     * {@code client/input/ClientLookDelta} for the same decision made once more.
-     *
-     * <p>⚠️ <b>Read here rather than through {@link ControllerComponent#controlYaw()}, even though
-     * that is the same number from the same place.</b> A request has to state the frame its forward
-     * is measured in whether or not this prefab carries a controller, and a prefab authored before
-     * that component existed carries none: routing the read through it would leave every such prefab
-     * stating a control rotation of zero, which is not "no opinion" — it is a body walking towards
-     * world north whatever the camera does.
+     * <p>Read here rather than through {@link ControllerComponent#controlYaw()}, though it is the same number: a prefab
+     * authored before that component existed carries none, and would state a look of zero — walking towards world
+     * north whatever the camera does.
      */
     @Override
     public float controlYaw() {

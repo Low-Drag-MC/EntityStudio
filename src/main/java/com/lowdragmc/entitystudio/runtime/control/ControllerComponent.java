@@ -20,69 +20,31 @@ import org.joml.Vector2fc;
 import org.joml.Vector3f;
 
 /**
- * <b>Who is steering this body, and what they are allowed to do.</b> Unreal's {@code AController},
- * plus the rotation half of {@code APlayerController}.
+ * Who steers this body: the control rotation and the two input locks. Unreal's {@code AController}, plus the
+ * rotation half of {@code APlayerController}.
  *
- * <p>Two things live here and nothing else does:
+ * <p>Its own component because both are the controller's in Unreal. Before it existed the locks sat on
+ * {@code MovementComponent} (a {@code UMoverComponent}, which has no such API) and the control rotation on
+ * {@link PlayerInputComponent} (a {@code UEnhancedInputComponent}, which only binds actions). The division on a
+ * body is now the engine's:
  *
  * <ul>
- *   <li><b>The control rotation</b> — where whoever is steering is aiming. Handlers ask for turns
- *       ({@link #addYawInput}, {@link #addPitchInput}), they accumulate, and {@link #updateRotation}
- *       spends them once. Unreal's {@code RotationInput} → {@code UpdateRotation} →
- *       {@code SetControlRotation}, term for term.
- *   <li><b>The two input locks</b> — {@link #setIgnoreMoveInput} and {@link #setIgnoreLookInput},
- *       counters, exactly {@code AController}'s.
+ *   <li>this, {@code AController}: the control rotation and the two ignore counters;
+ *   <li>{@link PlayerInputComponent}, {@code UEnhancedInputComponent}: what an action means;
+ *   <li>{@code InputContextComponent}, a pushed mapping context: which keys are live;
+ *   <li>{@code MovementComponent}, {@code UMoverComponent}: simulating what was asked for.
  * </ul>
  *
- * <h2>Why it is its own component</h2>
+ * <p>A component, where Unreal has an actor that possesses a pawn and can be handed another (possessing resets the
+ * locks and turns the control rotation to the pawn). Here it travels with the body, so changing bodies changes
+ * controllers, and nothing a rider presses reaches what they ride: locking a driver does not stop their vehicle.
+ * Accepted on purpose — a prefab tree has one root, and nothing in this project is two objects pointing at each
+ * other. Which body a person steers is answered by the mount flags ({@code ESMountFlags.CONTROL},
+ * {@code ESEntityRuntime.drivingController}).
  *
- * <p>Because both of those are the <b>controller's</b> in Unreal and neither is the mover's or the
- * input component's, and for a while here they were. The locks were on {@code MovementComponent} —
- * a {@code UMoverComponent} that has no such API in the engine — and the control rotation was on
- * {@link PlayerInputComponent}, which is {@code UEnhancedInputComponent}, whose entire content there
- * is a table of {@code BindAction}s. Both were put there because <i>we had no controller object at
- * all</i>, which is a reason to build one rather than a reason to keep spreading it.
- *
- * <p>So the division on a body is now the engine's:
- *
- * <table>
- *   <tr><th>here</th><th>Unreal</th><th>owns</th></tr>
- *   <tr><td><b>this</b></td><td>{@code AController}</td>
- *       <td>control rotation, the two ignore counters</td></tr>
- *   <tr><td>{@link PlayerInputComponent}</td><td>{@code UEnhancedInputComponent}</td>
- *       <td>what an action <i>means</i> — which script runs</td></tr>
- *   <tr><td>{@code InputContextComponent}</td><td>a pushed mapping context</td>
- *       <td>which keys are live at all</td></tr>
- *   <tr><td>{@code MovementComponent}</td><td>{@code UMoverComponent}</td>
- *       <td>simulating what was asked for</td></tr>
- * </table>
- *
- * <h2>⚠️ A component, where Unreal has a separate actor</h2>
- *
- * <p>{@code AController} is an {@code AActor} that <b>possesses</b> a pawn and can be handed a
- * different one — get in a car, switch character, spectate after dying. The new pawn starts clean:
- * possessing it resets the locks ({@code ClientRestart} → {@code ResetIgnoreInputFlags},
- * {@code PlayerController.cpp:820}) and turns the control rotation to the pawn's ({@code :893}), and
- * from then on the pawn reads its locks off that controller ({@code Pawn.cpp:810-812}). A component
- * travels with the body instead, so changing bodies here changes controllers.
- *
- * <p>⚠️ So one thing does not carry over: a player riding something steers it with nothing of
- * ours. Their own body's controller is still theirs — its view lock still holds the camera — but no
- * rider's input reaches what they ride, and locking a driver does not stop their vehicle, where
- * locking a controller that possessed one would.
- *
- * <p>That is a real difference and it is the honest one to accept: a prefab tree has one root, and
- * "two independent objects that point at each other" is not something this project has anywhere.
- * What possession <i>does</i> answer — which body a person is steering — is already answered by the
- * mount flags ({@code ESMountFlags.CONTROL}) and read through
- * {@code ESEntityRuntime.drivingController}.
- *
- * <h2>Not persisted, not replicated</h2>
- *
- * <p>Nothing here is authored, so nothing is saved; and nothing is replicated either, which is
- * Unreal's call too — replicating a counter would make a lock a byte on the wire, let a rollback
- * undo one, and give a client taking its own lock a second writer to fight. The server reaches a
- * player's copy by calling instead: see {@link #clientIgnoreMoveInput}.
+ * <p>Neither saved nor replicated, as in Unreal: a replicated counter would put a lock on the wire, let a rollback
+ * undo one, and give a client taking its own lock a second writer. The server reaches a player's copy by RPC
+ * ({@link #clientIgnoreMoveInput}).
  */
 @ScriptClass(category = "es_controller")
 public class ControllerComponent extends ESComponent {
@@ -97,13 +59,11 @@ public class ControllerComponent extends ESComponent {
     // ---- control rotation ----
 
     /**
-     * <b>Where the steering is aimed</b>, degrees, Minecraft's convention — Unreal's
-     * {@code GetControlRotation}.
+     * Where the steering is aimed, degrees, Minecraft's convention — Unreal's {@code GetControlRotation}.
      *
-     * <p>⚠️ <b>Stored on the entity, not in a field here.</b> Minecraft's camera <i>is</i> the local
-     * player's rotation: vanilla writes the mouse into it every frame, and reading it back is what
-     * keeps cinematic smoothing, spyglass sensitivity and inverted-Y working for free. A second copy
-     * kept here would be the same number twice with nothing saying which one the renderer believes.
+     * <p>Read off the entity, not kept here: a player's rotation is the camera. Vanilla writes the mouse into it every
+     * frame, which keeps smoothing, spyglass sensitivity and inverted-Y working; a second copy here would be the same
+     * number twice with nothing saying which one the renderer believes.
      */
     public float controlYaw() {
         Entity host = hostEntity();
@@ -146,26 +106,15 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * <b>Points the steering somewhere outright</b> — Unreal's {@code SetControlRotation}.
+     * Points the steering outright. Absolute, so it does not compose; {@link #addYawInput} is the one that does.
      *
-     * <p>For the things that decide where you are looking rather than nudge it: a cutscene framing a
-     * shot, a lock-on snapping to a target, a spawn facing you down a corridor. Absolute, so it does
-     * not compose and is not meant to; {@link #addYawInput} is the one that composes.
+     * <p>Not gated by the look lock, as Unreal's is not: the lock is about input, and a cutscene that took the camera
+     * in order to aim it must still aim it. Nor limited by the camera's pitch limit, which is the input's, applied in
+     * {@link #updateRotation}.
      *
-     * <p>⚠️ <b>Not gated by the look lock.</b> Unreal's is not either, and the asymmetry is the
-     * point: the lock is about <i>input</i> — a mouse that stops being listened to — and a cutscene
-     * that took the camera in order to aim it would be unable to aim it.
-     *
-     * <p>⚠️⚠️ <b>Not through {@code Entity.turn}</b>, which takes vanilla's mouse units and scales
-     * them by {@code 0.15} — handing it a difference in degrees moves the camera fifteen percent of
-     * the way there and leaves it looking almost the wrong direction. Written directly instead, and
-     * that means doing by hand the two things {@code turn} would have done: clamping the pitch, and
-     * advancing the previous-frame angles the renderer interpolates from. Without the second, an
-     * outright cut is drawn as a one-frame pan from wherever the camera used to be.
-     *
-     * <p>⚠️ The camera's own pitch limit ({@code CameraComponent}) does <b>not</b> apply here,
-     * for the same reason the lock does not: it is the input's limit, applied in
-     * {@link #updateRotation}, which is where Unreal's camera manager gets its say too.
+     * <p>Not through {@code Entity.turn}, which takes mouse units (scaled by 0.15) and would move the camera a
+     * fraction of the way. So the pitch clamp and the previous-frame angles are set here; without the latter a cut is
+     * drawn as a one-frame pan.
      */
     public void setControlRotation(float yaw, float pitch) {
         Entity host = hostEntity();
@@ -179,22 +128,12 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * <b>Asks the view to turn</b> — Unreal's {@code AddYawInput}, including where it checks the
-     * lock.
+     * Asks the view to turn, in vanilla's mouse units — Unreal's {@code AddYawInput}. Accumulated so handlers
+     * compose, and spent by {@link #updateRotation}.
      *
-     * <p>Accumulated rather than applied, so that two handlers that both want to turn compose; spent
-     * by {@link #updateRotation} at the end of the frame that asked.
-     *
-     * <p>⚠️ <b>Vanilla's units, not degrees.</b> {@code Entity.turn} scales by {@code 0.15} on the
-     * way in and these are the numbers it takes, so handing a mouse axis straight through is exactly
-     * what the game would have done by itself.
-     *
-     * <p>⚠️⚠️ <b>The lock is checked here</b>, which is the line
-     * {@code RotationInput.Yaw += !IsLookInputIgnored() ? Val : 0.0f} in
-     * {@code PlayerController.cpp:6087}. It used to be checked only where vanilla's mouse becomes a
-     * turn ({@code MouseHandlerMixin}), and that left a hole with no symptom to search for: a prefab
-     * whose script consumes the mouse itself bypasses that mixin entirely, so a held camera turned
-     * anyway for exactly the authors who had done the most work.
+     * <p>The look lock is checked here, as Unreal's {@code RotationInput.Yaw += !IsLookInputIgnored() ? Val : 0}
+     * does. It used to be checked only in {@code MouseHandlerMixin}, which a script reading the mouse itself never
+     * passes through, so a held camera turned anyway for exactly those prefabs.
      */
     public void addYawInput(float value) {
         if (!isLookInputIgnored()) {
@@ -210,20 +149,13 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * <b>Spends everything asked for since the last call, once.</b> Unreal's
-     * {@code APlayerController::UpdateRotation}: take {@code RotationInput} as a delta, let the
-     * camera manager have its say, apply, zero.
+     * Spends the turns asked for since the last call — Unreal's {@code APlayerController::UpdateRotation}. Through
+     * {@code Entity.turn}, not {@code setYRot}: it also advances the previous-frame angles the renderer interpolates
+     * from (without them the camera jitters at every frame rate but the tick rate) and clamps the pitch.
      *
-     * <p>⚠️ <b>{@code Entity.turn}, not {@code setYRot}.</b> It is the method that also advances
-     * {@code xRotO}/{@code yRotO} — the previous-frame angles the renderer interpolates from — and a
-     * camera moved without them jitters at every frame rate but the tick rate. It is also where the
-     * pitch is clamped to ±90, which is not ours to reinvent.
-     *
-     * <p>Called by {@link PlayerInputComponent} at the end of the frame it ran handlers on, rather
-     * than from a frame hook here: the two have to happen in that order, and two components each
-     * with their own hook would decide the order by document position. Unreal has the same single
-     * caller for the same reason — {@code TickActor} runs {@code ProcessPlayerInput} and then
-     * {@code UpdateRotation}.
+     * <p>Called by {@link PlayerInputComponent} after the frame's handlers rather than from a frame hook here, so the
+     * order does not depend on where the two components sit in the prefab. Unreal has the single caller for the same
+     * reason: {@code TickActor} runs {@code ProcessPlayerInput}, then {@code UpdateRotation}.
      */
     public void updateRotation() {
         if (rotationInputYaw == 0f && rotationInputPitch == 0f) {
@@ -264,12 +196,9 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * <b>As much of the asked-for pitch as this prefab's camera allows</b>, then the turn.
-     *
-     * <p>The clamp is Unreal's {@code PlayerCameraManager->ProcessViewRotation}, which is likewise
-     * inside {@code UpdateRotation} and likewise the camera's opinion rather than the controller's.
-     * The arithmetic is {@link CameraComponent#allowedPitchDelta}, which is where a test can
-     * reach it; costs one component lookup on the one body being steered.
+     * The turn, its pitch limited by this prefab's camera: the camera's opinion, not the controller's, as Unreal's
+     * {@code ProcessViewRotation} inside {@code UpdateRotation}. The arithmetic is
+     * {@link CameraComponent#allowedPitchDelta}, where a test can reach it.
      */
     static void turn(Entity host, float yaw, float pitch) {
         CameraComponent camera = ESEntityRuntime.find(host, CameraComponent.class);
@@ -297,11 +226,9 @@ public class ControllerComponent extends ESComponent {
      * player taken on the server is Client Ignore Move Input.
      *
      * @param newMoveInput true takes a lock, false gives one back
-     * @implNote Unreal's arithmetic, term for term ({@code Controller.cpp:175-178}):
-     * {@code IgnoreMoveInput = Max(IgnoreMoveInput + (b ? +1 : -1), 0)}. It gates
-     * {@code MovementComponent.addInputVector} and nothing else, as Unreal's gates {@code AddMovementInput}: one flag
-     * for four decisions is how a stun ends up eating a mechanic nobody connected to it — which is what the boolean
-     * this replaced did.
+     * @implNote Unreal's counter, term for term ({@code Controller.cpp:175}). Gates
+     * {@code MovementComponent.addInputVector} and nothing else, as Unreal's gates {@code AddMovementInput}: the
+     * boolean this replaced decided several things at once, and a stun ate mechanics nobody had connected to it.
      */
     @ScriptCallable
     public void setIgnoreMoveInput(boolean newMoveInput) {
@@ -328,10 +255,8 @@ public class ControllerComponent extends ESComponent {
      * it plays. This holds the camera, which is a much more noticeable thing.
      *
      * @param newLookInput true takes a lock, false gives one back
-     * @implNote Read where a mouse movement would become a turn: {@link #addYawInput} for a prefab that handles the
-     * mouse itself, {@code MouseHandlerMixin} for one that lets vanilla do it. Unreal's gameplay ability plugin never
-     * touches it — GameplayAbilities has no reference to {@code SetIgnoreLookInput}; it blocks ability bindings, not
-     * the view.
+     * @implNote Read in {@link #addYawInput} and {@code MouseHandlerMixin}. Unreal's GameplayAbilities never takes it:
+     * it blocks ability bindings, not the view.
      */
     @ScriptCallable
     public void setIgnoreLookInput(boolean newLookInput) {
@@ -364,16 +289,12 @@ public class ControllerComponent extends ESComponent {
     private int ignoreMoveInput;
     private int ignoreLookInput;
 
-    /**
-     * How many locks on walking are held — the counter behind {@link #isMoveInputIgnored}, for the debugger:
-     * "locked twice, released once" is the stuck camera {@code /es lock reset} exists for, and a yes/no cannot
-     * say it.
-     */
+    /** How many locks on walking are held, for the debugger: "taken twice, released once" needs the count. */
     public int ignoreMoveInputCount() {
         return ignoreMoveInput;
     }
 
-    /** How many locks on the view are held — {@link #ignoreMoveInputCount}'s twin. */
+    /** How many locks on the view are held. */
     public int ignoreLookInputCount() {
         return ignoreLookInput;
     }
@@ -391,10 +312,9 @@ public class ControllerComponent extends ESComponent {
      * @param ignore true takes a lock, false gives one back
      * @return whether it was taken or sent — false only for a player's body on another player's machine, where there
      * is nothing to do
-     * @implNote Routed by {@code RpcKind.CLIENT}, to the owning player — the player themself. The one controller a
-     * client reads is its own player's ({@code ESClientInput}); any other body's controller is read where it is, so its
-     * lock is taken here. Unreal's is on {@code APlayerController} alone and not {@code BlueprintCallable}, so its
-     * callers make that choice.
+     * @implNote Sent with {@code RpcKind.CLIENT} to the player whose body this is: a client reads only its own
+     * player's controller ({@code ESClientInput}). Unreal's is on {@code APlayerController} alone and not
+     * Blueprint-callable, leaving the choice to its callers; here it is made once.
      */
     @ScriptCallable
     public boolean clientIgnoreMoveInput(boolean ignore) {
@@ -439,15 +359,14 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * Whether this is on a player's own body — the one controller a client reads, so the one whose input that
-     * player's machine makes. Not whether a player owns the body (a tamed wolf's walk is its AI's, on the server),
-     * nor drives it (a vehicle's controller is read by its own mover, on the server).
+     * On a player's own body: the only controller whose input a client makes. Not whether a player owns or drives the
+     * body — a tamed wolf's walk is its AI's and a vehicle's controller is read by its own mover, both on the server.
      */
     private boolean onAPlayer() {
         return hostEntity() instanceof Player;
     }
 
-    /** The remote calls the three above send, by the names they are declared under. */
+    /** The remote calls the three above send. */
     static final String IGNORE_MOVE = "ignore_move";
 
     static final String IGNORE_LOOK = "ignore_look";
@@ -469,10 +388,9 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * ⚠️ <b>Locks do not survive the prefab being taken off.</b> A controller that goes away while
-     * holding one would leave a player unable to walk with nothing left to release it — the
-     * counters are on this object, so removing it removes the only way back. Unreal's equivalent is
-     * {@code UnPossess}, after which the pawn asks a null controller and is not ignored.
+     * Releases the locks: they live on this object, so once it is gone nothing could, and the player would be left
+     * unable to walk. Unreal's equivalent is {@code UnPossess}, after which the pawn asks a null controller and is
+     * not ignored.
      */
     @Override
     public void onDisable() {
@@ -482,20 +400,12 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * The controller on this prefab, or null when it carries none.
+     * The controller on this prefab, or null. Within one prefab: a sword mounted on a hand does not hold the
+     * wielder's camera ({@code ESEntityRuntime.drivingController} answers who steers the entity).
      *
-     * <p>Within one prefab rather than across the entity's mounts, which is the "one actor, one
-     * controller" relationship: a sword prefab mounted on a hand does not get to hold the wielder's
-     * camera. {@code ESEntityRuntime.drivingController} is the other question — "who is steering
-     * this entity" — and ranks mounts the way {@code drivingMover} does.
-     *
-     * <p>⚠️ Filtered on the author's switch ({@code isEnabled}) rather than on {@code isActive},
-     * which is what the entity-level searches use. {@code isActive} additionally means "in a running
-     * tree", and this lookup has two callers that are legitimately outside one — the editor, holding
-     * objects that have never been instantiated, and {@code MovementComponent.producers()}'s
-     * neighbour, which does not ask either. A controller that stops running has released its locks
-     * anyway ({@link #onDisable}), so the filter is about <i>which</i> controller answers, not about
-     * whether a stale one can hold the body.
+     * <p>Filtered on {@code isEnabled}, not {@code isActive} as the entity-level searches are: {@code isActive} also
+     * means "in a running tree", and the editor asks of objects never instantiated. A controller that stops running
+     * has released its locks anyway ({@link #onDisable}), so the filter only decides which controller answers.
      */
     @Nullable
     public static ControllerComponent of(@Nullable ESObject root) {
@@ -503,13 +413,8 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * Where a component should start looking for its controller: the whole prefab when there is one,
-     * and otherwise whatever object it is on.
-     *
-     * <p>⚠️ The fallback is not only for tests. A component's {@code tree()} is null until the
-     * prefab is instantiated onto something, and the editor holds objects in exactly that state —
-     * so a lookup that insisted on a tree would answer "no controller" while one is sitting in the
-     * hierarchy next to it.
+     * Where a component looks for its controller: the whole prefab, or its own object before the prefab is
+     * instantiated (the editor holds objects like that).
      */
     @Nullable
     public static ESObject searchRoot(@Nullable PrefabInstance tree, @Nullable ESObject owner) {

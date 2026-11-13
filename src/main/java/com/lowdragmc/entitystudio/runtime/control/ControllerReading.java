@@ -6,12 +6,9 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 
 /**
- * <b>What the server reads off a controller</b>: its own two lock counters. The rest of a controller —
- * where it aims — is the body's rotation, which the client already has.
- *
- * <p>Unreal's {@code AController::DisplayDebug} prints only {@code CONTROLLER <name> Pawn <name>}
- * ({@code Controller.cpp:720-738}); the counters are ours to add, because a lock taken on the wrong side is
- * the one controller fault nothing else shows — see {@link ControllerDebugSnapshot}.
+ * What the debugger reads off a controller on the server: its two lock counters (its aim is the body's rotation,
+ * which the client has). Unreal's {@code AController::DisplayDebug} prints only the controller's and pawn's names;
+ * the counters are ours, because a lock taken on the wrong side shows nowhere else.
  */
 public final class ControllerReading implements ComponentReading<ControllerComponent, ControllerDebugSnapshot> {
 
