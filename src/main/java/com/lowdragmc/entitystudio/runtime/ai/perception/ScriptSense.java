@@ -22,9 +22,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
 
 /**
- * <b>A sense written as a graph</b> — Unreal's {@code UAISense_Blueprint} ({@code AISense_Blueprint.cpp}): an
- * {@code es_sense} asset, made into a level's sense the first time a listener's config names it
- * ({@link ScriptSenseConfig}). Its id is the asset's reference.
+ * A sense written as a graph — Unreal's {@code UAISense_Blueprint}: an {@code es_sense} asset, made into a level's
+ * sense the first time a listener's config names it ({@link ScriptSenseConfig}). Its id is the asset's reference.
  *
  * <ul>
  *   <li>A listener coming, changing or going runs its graph's entry for it there and then — a listener coming asks for
@@ -74,8 +73,8 @@ public final class ScriptSense extends AISense {
         this.settings = SenseCodec.settingsOf(payload);
         this.runner = EsScriptRunner.of(SenseCodec.graphOf(payload), EsSenseGraph::new);
         if (runner != null) {
-            // ⚠️ a flow that throws stops there and is said once, as an ability's: retiring the runner would take the
-            // sense away from every listener in the level for one odd body (perception P2 review M2)
+            // a flow that throws stops there and is said once, as an ability's: retiring the runner would take the
+            // sense away from every listener in the level for one odd body
             runner.keepFailuresInTheirFlow(id, payload, "server");
         }
     }
@@ -177,7 +176,7 @@ public final class ScriptSense extends AISense {
             return null;
         }
         EsSenseNodes.Run run = new EsSenseNodes.Run(this, events, listener, body);
-        // ⚠️ in the level: a run with no world has every trace, overlap and report do nothing (P2 review H1)
+        // in the level: a run with no world has every trace, overlap and report do nothing
         active.executeNow(ScriptContext.inLevel(system.level(), run), entries);
         return run;
     }

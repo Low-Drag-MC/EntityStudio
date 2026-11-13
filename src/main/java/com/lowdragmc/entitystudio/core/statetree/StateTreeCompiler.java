@@ -26,19 +26,19 @@ import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Editor data in, a runnable tree out</b> — Unreal's {@code FStateTreeCompiler} ({@code StateTreeCompiler.cpp}), ported
- * in its order and with its messages, so a tree that compiles there compiles here and lays out the same:
+ * Editor data in, a runnable tree out — Unreal's {@code FStateTreeCompiler}, ported in its order and with its messages,
+ * so a tree that compiles there compiles here and lays out the same:
  *
  * <ol>
  *   <li>context data and root parameters become binding sources;</li>
  *   <li>states, depth first, pre-order — the top states that are not subtrees first, then each {@link StateType#SUBTREE}
- *       state's tree; one frame per parentless state ({@code :812-986});</li>
- *   <li>evaluators, then global tasks, their bindings and the global completion mask ({@code :1015-1118});</li>
- *   <li>per state: parameters, the required event, tasks, completion mask, bindings ({@code :1120-1420});</li>
+ *       state's tree; one frame per parentless state;</li>
+ *   <li>evaluators, then global tasks, their bindings and the global completion mask;</li>
+ *   <li>per state: parameters, the required event, tasks, completion mask, bindings;</li>
  *   <li>the property functions bound into a struct become nodes as its bindings are made: after the nodes of its group, or
- *       before a state's tasks for its parameters ({@code :1243-1266, :1864-2098});</li>
- *   <li>per state: enter conditions, then each transition — resolved, checked, its conditions ({@code :1422-1797});</li>
- *   <li>per state: considerations ({@code :1799-1862});</li>
+ *       before a state's tasks for its parameters;</li>
+ *   <li>per state: enter conditions, then each transition — resolved, checked, its conditions;</li>
+ *   <li>per state: considerations;</li>
  *   <li>link.</li>
  * </ol>
  *
@@ -114,7 +114,7 @@ public final class StateTreeCompiler {
         schema = data.schema;
         bindingsCompiler = new StateTreePropertyBindingCompiler(bindings, log);
 
-        // ---- Unreal's CompilePublic: the parameters (StateTreeCompiler.cpp:752-810) ----
+        // ---- Unreal's CompilePublic: the parameters (CreateParameters) ----
         // the tree's own copy: what its bindings resolve against must not change when the editor's bag does
         StateTreePropertyBag rootParameters;
         try {
@@ -130,7 +130,7 @@ public final class StateTreeCompiler {
                 data.rootParametersId));
         structValues.put(data.rootParametersId, rootParameters);
 
-        // ---- Unreal's CompileInternalImpl: the context data, then the rest (StateTreeCompiler.cpp:526-678) ----
+        // ---- Unreal's CompileInternalImpl: the context data, then the rest ----
         List<StateTreeSchema.ContextDataDesc> context = schema.contextData();
         for (int i = 0; i < context.size(); i++) {
             StateTreeSchema.ContextDataDesc desc = context.get(i);
@@ -185,7 +185,7 @@ public final class StateTreeCompiler {
 
     /**
      * Refuses a tree holding a node whose type this build does not have ({@link StateTreeUnknownNode}) — Unreal's asset with a
-     * missing node struct, which does not run ({@code StateTree.cpp:817}). Every such node is named, not just the first.
+     * missing node struct, which {@code UStateTree::Link} refuses to run. Every such node is named, not just the first.
      */
     private boolean checkNodesKnown(StateTreeEditorData data) {
         List<StateTreeEditorNode<?>> all = new ArrayList<>(data.evaluators);
@@ -220,7 +220,7 @@ public final class StateTreeCompiler {
     // States
     // =====================================================================================================================
 
-    /** {@code StateTreeCompiler.cpp:812-851}. */
+    /** Unreal's {@code CreateStates}. */
     private boolean createStates() {
         for (StateTreeEditorState subTree : editorData.subTrees) {
             if (subTree != null && subTree.type != StateType.SUBTREE) {
@@ -241,8 +241,7 @@ public final class StateTreeCompiler {
                     return false;
                 }
                 // Unreal's TArray::Pop takes the last pushed, and Append pushes the children in order; an ArrayDeque
-                // takes
-                // no null, where Unreal's loop skips one
+                // takes no null, where Unreal's loop skips one
                 for (StateTreeEditorState child : state.children) {
                     if (child != null) {
                         stack.push(child);
@@ -254,7 +253,7 @@ public final class StateTreeCompiler {
         return true;
     }
 
-    /** {@code StateTreeCompiler.cpp:853-986}. */
+    /** Unreal's {@code CreateStateRecursive}. */
     private boolean createStateRecursive(StateTreeEditorState state, int parent) {
         log.scopeState(state);
         String where = state.name;
@@ -325,7 +324,7 @@ public final class StateTreeCompiler {
     // Global nodes
     // =====================================================================================================================
 
-    /** {@code StateTreeCompiler.cpp:1015-1050}. */
+    /** Unreal's {@code CreateEvaluators}. */
     private boolean createEvaluators() {
         boolean ok = true;
         evaluatorsBegin = nodes.size();
@@ -352,7 +351,7 @@ public final class StateTreeCompiler {
         return ok && createBindingsForNodes(created, evaluatorsBegin);
     }
 
-    /** {@code StateTreeCompiler.cpp:1052-1118}. */
+    /** Unreal's {@code CreateGlobalTasks}. */
     private boolean createGlobalTasks() {
         boolean ok = true;
         globalTasksBegin = nodes.size();
@@ -394,7 +393,7 @@ public final class StateTreeCompiler {
     // State tasks and parameters
     // =====================================================================================================================
 
-    /** {@code StateTreeCompiler.cpp:1120-1420}. */
+    /** Unreal's {@code CreateStateTasksAndParameters}. */
     private boolean createStateTasksAndParameters() {
         boolean ok = true;
         int[] nextBit = new int[states.size()];
@@ -415,7 +414,7 @@ public final class StateTreeCompiler {
                 ok = false;
                 continue;
             }
-            // a subtree's are the subtree's parameters, found where its frame says (StateTreeCompiler.cpp:1177-1184)
+            // a subtree's are the subtree's parameters, found where its frame says
             Source parametersSource =
                     state.type == StateType.SUBTREE ? Source.SUBTREE_PARAMETER : Source.STATE_PARAMETER;
             StateTreeBindableStructDesc paramsDesc = new StateTreeBindableStructDesc(
@@ -450,8 +449,7 @@ public final class StateTreeCompiler {
                 continue;
             }
             if (state.type != StateType.SUBTREE) {
-                // StateTreeCompiler.cpp:1243-1266: the functions bound into the parameters come before the state's
-                // tasks
+                // the functions bound into the parameters come before the state's tasks, as in Unreal
                 int functionsBegin = nodes.size();
                 if (!createPropertyFunctionsForStruct(state.parametersId)) {
                     ok = false;
@@ -535,7 +533,7 @@ public final class StateTreeCompiler {
     // Enter conditions and transitions
     // =====================================================================================================================
 
-    /** {@code StateTreeCompiler.cpp:1422-1476}. */
+    /** Unreal's {@code CreateStateEnterConditions}. */
     private boolean createStateEnterConditions(int handle) {
         StateTreeCompactState compact = states.get(handle);
         StateTreeEditorState state = sourceStates.get(handle);
@@ -557,7 +555,7 @@ public final class StateTreeCompiler {
         return true;
     }
 
-    /** {@code StateTreeCompiler.cpp:1478-1797}. */
+    /** Unreal's {@code CreateStateTransitions}. */
     private boolean createStateTransitions() {
         boolean ok = true;
         for (int handle = 0; handle < states.size(); handle++) {
@@ -601,14 +599,12 @@ public final class StateTreeCompiler {
                 }
                 compact.linkedState = target;
             } else if (state.type == StateType.LINKED_ASSET) {
-                // StateTreeCompiler.cpp:1554-1592
                 if (state.linkedAsset != null && state.linkedAsset.equals(editorData.ref)) {
                     log.error(where, "It is not allowed to link to the same tree, as it might create infinite loop.");
                     ok = false;
                     continue;
                 }
-                // an asset not found — none, or one being compiled further up a loop of assets — is Unreal's null
-                // pointer
+                // an asset not found (none, or one being compiled further up a loop of assets) is Unreal's null pointer
                 StateTree asset = state.linkedAsset == null ? null : editorData.assets.get(state.linkedAsset);
                 if (asset != null) {
                     if (asset.schema() == null) {
@@ -641,7 +637,7 @@ public final class StateTreeCompiler {
                 compactTransition.trigger = transition.trigger;
                 compactTransition.priority = transition.priority;
                 if (transition.trigger == TransitionTrigger.ON_DELEGATE) {
-                    // ⏳ delegates (doc 52 §2.2 point 7): nothing can be bound to one yet
+                    // delegates are not done yet (doc 52 §2.2 point 7): nothing can be bound to one
                     log.error(
                             where,
                             "On Delegate Transition to '" + transition.state.name
@@ -757,7 +753,7 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * {@code StateTreeCompiler.cpp:988-1013}: indents clamped 0–4, the first operand Copy, the first indent 0. {@code path}
+     * Unreal's {@code CreateConditions}: indents clamped 0–4, the first operand Copy, the first indent 0. {@code path}
      * places them in messages and binding descriptions: the state's {@code /EnterConditions}, or its {@code /Transition[i]}.
      */
     private boolean createConditions(StateTreeEditorState state, String path, List<StateTreeEditorNode<?>> conditions) {
@@ -784,7 +780,7 @@ public final class StateTreeCompiler {
         return Math.max(0, Math.min(indent, MAX_EXPRESSION_INDENT));
     }
 
-    /** {@code StateTreeCompiler.cpp:2450-2486}. */
+    /** Unreal's {@code CreateCondition}. */
     private boolean createCondition(
             StateTreeEditorState state,
             String path,
@@ -819,7 +815,7 @@ public final class StateTreeCompiler {
     // Considerations
     // =====================================================================================================================
 
-    /** {@code StateTreeCompiler.cpp:1799-1862}, {@code :2488-2551}. */
+    /** Unreal's {@code CreateStateConsiderations}, the calls under it down to {@code CreateConsideration} inlined. */
     private boolean createStateConsiderations() {
         boolean ok = true;
         for (int handle = 0; handle < states.size(); handle++) {
@@ -890,7 +886,7 @@ public final class StateTreeCompiler {
     // Nodes
     // =====================================================================================================================
 
-    /** {@code StateTreeCompiler.cpp:2622-2674}. */
+    /** Unreal's {@code CreateTask}. */
     private boolean createTask(
             @Nullable StateTreeEditorState state, StateTreeEditorNode<?> editorNode, Source source, int stateHandle) {
         int index = nodes.size();
@@ -906,8 +902,9 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * {@code StateTreeCompiler.cpp:2100-2277}, {@code :2553-2620}: the data's classes checked, the node and its data copied,
-     * state links resolved, the node's own {@code compile} run, and its instance data registered as a binding source.
+     * Unreal's {@code CreateNode} and {@code CreateNodeInstanceData}, then {@code CompileAndValidateNode}: the data's
+     * classes checked, the node and its data copied, state links resolved, the node's own {@code compile} run, and its
+     * instance data registered as a binding source.
      */
     @Nullable
     private StateTreeBindableStructDesc createNode(
@@ -1029,7 +1026,7 @@ public final class StateTreeCompiler {
         return true;
     }
 
-    /** {@code StateTreeCompiler.cpp:2553-2620}. */
+    /** Unreal's {@code CompileAndValidateNode}. */
     private boolean compileAndValidateNode(
             @Nullable StateTreeEditorState state,
             StateTreeBindableStructDesc desc,
@@ -1144,7 +1141,7 @@ public final class StateTreeCompiler {
 
     private record ResolvedLink(int handle, SelectionFallback fallback) {}
 
-    /** {@code StateTreeCompiler.cpp:2326-2448}; null on an error (logged). */
+    /** Unreal's {@code ResolveTransitionStateAndFallback}; null on an error (logged). */
     @Nullable
     private ResolvedLink resolveTransitionStateAndFallback(
             @Nullable StateTreeEditorState source, StateTreeStateLink link) {
@@ -1248,8 +1245,8 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * {@code StateTreeCompiler.cpp:1864-1945}: each created node's input and output batches — the property functions bound
-     * into it made first, after the group's nodes, for its input batch to run.
+     * Unreal's {@code CreateBindingsForNodes}: each created node's input and output batches — the property functions
+     * bound into it made first, after the group's nodes, for its input batch to run.
      */
     private boolean createBindingsForNodes(List<StateTreeEditorNode<?>> editorNodes, int nodesBegin) {
         boolean ok = true;
@@ -1280,8 +1277,8 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * {@code StateTreeCompiler.cpp:2022-2047}: the property functions bound into {@code structId}, in the bindings' order,
-     * each one's own functions made before it. False on an error (logged).
+     * Unreal's {@code CreatePropertyFunctionsForStruct}: the property functions bound into {@code structId}, in the
+     * bindings' order, each one's own functions made before it. False on an error (logged).
      */
     private boolean createPropertyFunctionsForStruct(UUID structId) {
         for (StateTreeEditorPropertyBinding binding : editorData.bindings) {
@@ -1296,9 +1293,9 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * {@code StateTreeCompiler.cpp:2049-2098}: a property function as a node of the tree — its own functions first, its data
-     * made from its defaults for each run of it (Unreal's evaluation scope data), and its input batch, which runs no
-     * functions.
+     * Unreal's {@code CreatePropertyFunction}: a property function as a node of the tree — its own functions first, its
+     * data made from its defaults for each run of it (Unreal's evaluation scope data), and its input batch, which runs
+     * no functions.
      */
     private boolean createPropertyFunction(StateTreeEditorNode<?> editorNode) {
         if (!functionsInProgress.add(editorNode.id)) {
@@ -1337,9 +1334,10 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * {@code StateTreeCompiler.cpp:1947-2020}: the bindings of one struct validated, then its input batch — running the tree's
-     * nodes {@code [functionsBegin, functionsEnd)} first, the property functions bound into the struct — and (for a node) its
-     * output batch, which runs none. Null on an error; else {input batch, output batch}, {@code -1} for none.
+     * Unreal's {@code CreateBindingsForStruct}: the bindings of one struct validated, then its input batch — running
+     * the tree's nodes {@code [functionsBegin, functionsEnd)} first, the property functions bound into the struct — and
+     * (for a node) its output batch, which runs none. Null on an error; else {input batch, output batch}, {@code -1} for
+     * none.
      */
     @Nullable
     private int[] createBindingsForStruct(
@@ -1385,7 +1383,7 @@ public final class StateTreeCompiler {
         return path.withSegments(segments);
     }
 
-    /** {@code StateTreeCompiler.cpp:2833-3188}. */
+    /** Unreal's {@code GetAndValidateBindings}. */
     private boolean getAndValidateBindings(
             StateTreeBindableStructDesc target,
             @Nullable Object targetValue,
@@ -1437,9 +1435,8 @@ public final class StateTreeCompiler {
                 ok = false;
                 continue;
             }
-            // StateTreeCompiler.cpp:2931-2963: the paths learn the classes of the objects they go through from the
-            // values
-            // (a binding made through an Object field holding a Foo resolves into Foo's fields)
+            // the paths learn the classes of the objects they go through from the values, as in Unreal (a binding
+            // made through an Object field holding a Foo resolves into Foo's fields)
             StringBuilder error = new StringBuilder();
             PropertyBindingPath sourcePathFromValue = binding.sourcePath();
             Object sourceValue = structValues.get(sourceId);
@@ -1502,9 +1499,8 @@ public final class StateTreeCompiler {
                                 + " is not output property.");
                 output = false;
             }
-            // StateTreeCompiler.cpp:3042-3057: a binding to or from an any-enum copies into or out of its value — which
-            // is
-            // what lets one bind an enum of any type to it
+            // a binding to or from an any-enum copies into or out of its value, as in Unreal: that is what lets one
+            // bind an enum of any type to it
             StateTreeEditorPropertyBinding fixed = new StateTreeEditorPropertyBinding(
                     toAnyEnumValue(source.layout(), sourcePathFromValue),
                     toAnyEnumValue(target.layout(), targetPathFromValue),
@@ -1516,8 +1512,7 @@ public final class StateTreeCompiler {
         }
         if (target.layout() instanceof StateTreePropertyAccess.BagLayout(StateTreePropertyBag bag)) {
             // a bag node's properties: no Input of one can be optional — Unreal's Blueprint variables have no way to
-            // say
-            // so (52-research/ue-blueprint-nodes.md §7.3)
+            // say so (52-research/ue-blueprint-nodes.md §7.3)
             for (StateTreePropertyBag.Entry entry : bag.entries()) {
                 if (!PropertyBindingPath.isSegmentName(entry.name())) {
                     // a path is saved as its text: such a name would come back as other segments
@@ -1563,10 +1558,11 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * {@code StateTreeCompiler.cpp:3125-3183} for one property: an Input not bound (and not optional) is an error; a Context
-     * not bound is bound to the context item of its class — its name the tie-break — unless the node finds it itself
-     * ({@link StateTreeNodeBase#findsContext}); else it is an error, as one that cannot hold an object. {@code property} is
-     * the segment the auto-binding's path is made of: a bag property's carries its id, so that binding follows a rename.
+     * The usage checks at the end of Unreal's {@code GetAndValidateBindings}, for one property: an Input not bound (and
+     * not optional) is an error; a Context not bound is bound to the context item of its class — its name the
+     * tie-break — unless the node finds it itself ({@link StateTreeNodeBase#findsContext}); else it is an error, as one
+     * that cannot hold an object. {@code property} is the segment the auto-binding's path is made of: a bag property's
+     * carries its id, so that binding follows a rename.
      */
     private boolean checkUsage(
             StateTreeBindableStructDesc target,
@@ -1642,8 +1638,8 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * Unreal's {@code AcceptTaskInstanceData} ({@code StateTreePropertyBindings.cpp:21-27}) — its {@code StateParameter} is
-     * the kind of both a state's and a subtree's parameters.
+     * Unreal's {@code AcceptTaskInstanceData} — its {@code StateParameter} is the kind of both a state's and a
+     * subtree's parameters.
      */
     private static boolean acceptsTaskInstanceData(Source target) {
         return target != Source.STATE_PARAMETER
@@ -1653,8 +1649,8 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * Unreal's {@code FindContextData} ({@code StateTreeEditorData.cpp:495-553}): the context items of a class the property
-     * can hold; with several, the closest name.
+     * Unreal's {@code UStateTreeEditorData::FindContextData}: the context items of a class the property can hold; with
+     * several, the closest name.
      */
     @Nullable
     private StateTreeSchema.ContextDataDesc findContextData(Class<?> type, String nameHint) {
@@ -1711,7 +1707,7 @@ public final class StateTreeCompiler {
     }
 
     // =====================================================================================================================
-    // What a binding may read — StateTreeEditorData.cpp:340-481, :1268-1564, :1686-1808
+    // What a binding may read — Unreal's GetAccessibleStructsInExecutionPath, VisitStateNodes, VisitGlobalNodes
     // =====================================================================================================================
 
     /** {@link StateTreeEditorStructs#accessible}, as ids. */
@@ -1724,7 +1720,7 @@ public final class StateTreeCompiler {
     }
 
     // =====================================================================================================================
-    // Completion masks — StateTreeCompiler.cpp:363-432
+    // Completion masks
     // =====================================================================================================================
 
     private record MaskResult(int mask, int bufferIndex, int firstBitOffset, int fullEndBit) {}

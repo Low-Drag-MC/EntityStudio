@@ -12,11 +12,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.Unit;
 
 /**
- * <b>What the state tree debugger asks the server</b> (doc 55): the run recorded while its tab is open, the breakpoints to stop
- * at — Unreal's {@code FStateTreeDebuggerBreakpoint}s, kept by the run's recording and shared by every debugger looking at it
- * — and Resume and Step once one has.
+ * What the state tree debugger asks the server (doc 55): the run recorded while its tab is open, the breakpoints to stop at
+ * — Unreal's {@code FStateTreeDebuggerBreakpoint}s, kept by the run's recording and shared by every debugger looking at it —
+ * and Resume and Step once one has.
  *
- * <p>⚠️ The three that can freeze the world, or let it go on, need what {@code /tick} needs: operator level 3.
+ * <p>The three that can freeze the world, or let it go on, need what {@code /tick} needs: operator level 3.
  */
 public final class StateTreeDebugCommands {
 

@@ -6,9 +6,9 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where a running tree is</b> — Unreal's {@code FStateTreeExecutionState} ({@code StateTreeExecutionTypes.h:1123-1289}):
- * its active frames (the first the root frame), pending delayed transitions, random stream, scheduled tick requests and
- * statuses. Start and Stop wipe it ({@link StateTreeInstanceData#reset}).
+ * Where a running tree is — Unreal's {@code FStateTreeExecutionState}: its active frames (the first the root frame),
+ * pending delayed transitions, random stream, scheduled tick requests and statuses. Start and Stop wipe it
+ * ({@link StateTreeInstanceData#reset}).
  */
 public final class StateTreeExecutionState {
 
@@ -32,7 +32,7 @@ public final class StateTreeExecutionState {
     @Nullable
     StateTreeExecutionExtension executionExtension;
 
-    /** Unreal's {@code FStateTreeTransitionDelayedState} ({@code StateTreeExecutionTypes.h:708-744}). */
+    /** Unreal's {@code FStateTreeTransitionDelayedState}. */
     static final class DelayedTransition {
         final int stateId;
         final int transitionIndex;
@@ -122,7 +122,7 @@ public final class StateTreeExecutionState {
         return scheduledHandles;
     }
 
-    /** {@code StateTreeExecutionTypes.cpp:104-110}. */
+    /** Unreal's {@code AddScheduledTickRequest}. */
     int addScheduledTickRequest(StateTreeScheduledTick tick) {
         int handle = newScheduledTickHandle();
         scheduledTickRequests.add(new ScheduledTickRequest(handle, tick));
@@ -130,7 +130,7 @@ public final class StateTreeExecutionState {
         return handle;
     }
 
-    /** {@code StateTreeExecutionTypes.cpp:112-122}: true when it changed. */
+    /** Unreal's {@code UpdateScheduledTickRequest}: true when it changed. */
     boolean updateScheduledTickRequest(int handle, StateTreeScheduledTick tick) {
         for (int i = 0; i < scheduledTickRequests.size(); i++) {
             if (scheduledTickRequests.get(i).handle() == handle) {
@@ -145,7 +145,7 @@ public final class StateTreeExecutionState {
         return false;
     }
 
-    /** {@code StateTreeExecutionTypes.cpp:124-133}: swap-removed; true when it was there. */
+    /** Unreal's {@code RemoveScheduledTickRequest}: swap-removed; true when it was there. */
     boolean removeScheduledTickRequest(int handle) {
         for (int i = 0; i < scheduledTickRequests.size(); i++) {
             if (scheduledTickRequests.get(i).handle() == handle) {
@@ -161,7 +161,9 @@ public final class StateTreeExecutionState {
         return false;
     }
 
-    /** {@code StateTreeExecutionTypes.cpp:135-175}: one as is; else the first every-frame, first next-frame, fastest rate. */
+    /**
+     * Unreal's {@code CacheScheduledTickRequest}: one as is; else the first every-frame, first next-frame, fastest rate.
+     */
     void recacheScheduledTickRequest() {
         if (scheduledTickRequests.isEmpty()) {
             cachedScheduledTickRequest = StateTreeScheduledTick.sleep();

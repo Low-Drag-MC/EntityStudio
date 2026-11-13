@@ -4,7 +4,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>A body touched</b> — Unreal's {@code FAITouchEvent} ({@code AISense_Touch.h:13-38}).
+ * A body touched — Unreal's {@code FAITouchEvent}.
  *
  * @param touchReceiver the body touched — whose perception perceives it
  * @param otherActor    who touched it — the stimulus's source

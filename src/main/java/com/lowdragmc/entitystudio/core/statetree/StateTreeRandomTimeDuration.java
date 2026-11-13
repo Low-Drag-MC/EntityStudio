@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * <b>A transition's delay</b> — Unreal's {@code FStateTreeRandomTimeDuration} ({@code StateTreeTypes.h:532-594}): a
- * duration and a random variance in hundredths of a second, 16 bits each (at most 655.35 s), rounded as Unreal rounds.
+ * A transition's delay — Unreal's {@code FStateTreeRandomTimeDuration}: a duration and a random variance in hundredths of
+ * a second, 16 bits each (at most 655.35 s), rounded as Unreal rounds.
  */
 public final class StateTreeRandomTimeDuration {
 

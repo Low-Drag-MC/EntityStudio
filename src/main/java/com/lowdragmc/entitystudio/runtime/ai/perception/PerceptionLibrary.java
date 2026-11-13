@@ -23,12 +23,12 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
 
 /**
- * <b>Perception from a script</b> (doc 50 §6) — Unreal's static Blueprint functions: {@code UAISense_Hearing::
- * ReportNoiseEvent}, {@code AActor::MakeNoise}, {@code UAISense_Damage::ReportDamageEvent}, {@code UAISense_Touch::
- * ReportTouchEvent}, {@code UAISense_Prediction::RequestPawnPredictionEvent}, {@code UAIPerceptionSystem::
- * ReportPerceptionEvent}, {@code RegisterPerceptionStimuliSource} and {@code GetSenseClassForStimulus}; and a team
- * event, which Unreal reports from C++ alone. Each report has a Java twin of the same name taking the level and the
- * event. Server only, as perception is.
+ * Perception from a script (doc 50 §6) — Unreal's static Blueprint functions:
+ * {@code UAISense_Hearing::ReportNoiseEvent}, {@code AActor::MakeNoise}, {@code UAISense_Damage::ReportDamageEvent},
+ * {@code UAISense_Touch::ReportTouchEvent}, {@code UAISense_Prediction::RequestPawnPredictionEvent},
+ * {@code UAIPerceptionSystem::ReportPerceptionEvent}, {@code RegisterPerceptionStimuliSource} and
+ * {@code GetSenseClassForStimulus}; and a team event, which Unreal reports from C++ alone. Each report has a Java
+ * twin of the same name taking the level and the event. Server only, as perception is.
  *
  * <p>As Unreal's, a report for a sense nobody in the level has is dropped: there is nobody to hear it.
  */

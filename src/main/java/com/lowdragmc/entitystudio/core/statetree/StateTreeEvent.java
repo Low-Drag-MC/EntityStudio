@@ -4,12 +4,11 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Something sent to a running tree</b> — Unreal's {@code FStateTreeEvent} ({@code StateTreeEvents.h:48-95}): a gameplay
- * tag, a payload (any object — its class is its "struct", matched with {@code isInstance} as Unreal's {@code IsChildOf}),
- * and where it came from.
+ * Something sent to a running tree — Unreal's {@code FStateTreeEvent}: a gameplay tag, a payload (any object — its class
+ * is its "struct", matched with {@code isInstance} as Unreal's {@code IsChildOf}), and where it came from.
  *
- * <p>The queue holds each sent event as a {@link Shared}, compared by <i>identity</i> ({@code StateTreeEvents.h:154-157}):
- * two events with the same tag and payload are two events.
+ * <p>The queue holds each sent event as a {@link Shared}, compared by identity as Unreal's shared event is: two events
+ * with the same tag and payload are two events.
  *
  * @param tag     the tag, or {@link GameplayTag#NONE}
  * @param payload the payload, or null

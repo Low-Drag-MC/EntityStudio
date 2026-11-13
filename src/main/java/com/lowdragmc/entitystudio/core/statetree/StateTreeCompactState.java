@@ -6,8 +6,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A compiled state</b> — Unreal's {@code FCompactStateTreeState} ({@code StateTreeTypes.h:774-1039}): ranges into the tree's
- * arrays and flags worked out once (doc 52 research A.2). States are stored depth first, pre-order: a state's descendants are
+ * A compiled state — Unreal's {@code FCompactStateTreeState}: ranges into the tree's arrays and flags worked out once
+ * (doc 52 research A.2). States are stored depth first, pre-order: a state's descendants are
  * {@code [childrenBegin, childrenEnd)}, and a child's next sibling is that child's {@code childrenEnd}.
  */
 public final class StateTreeCompactState {
@@ -136,26 +136,26 @@ public final class StateTreeCompactState {
         return depth;
     }
 
-    /** {@code StateTreeTypes.h:797-800}. */
+    /** Unreal's {@code ShouldTickTasks}. */
     boolean shouldTickTasks(boolean hasEvents) {
         return hasTickTasks || (hasEvents && hasTickTasksOnlyOnEvents);
     }
 
-    /** {@code StateTreeTypes.h:803-806}. */
+    /** Unreal's {@code ShouldTickTransitions}. */
     boolean shouldTickTransitions(boolean hasEvents, boolean hasDelegates) {
         return hasTickTriggerTransitions
                 || (hasEvents && hasEventTriggerTransitions)
                 || (hasDelegates && hasDelegateTriggerTransitions);
     }
 
-    /** {@code StateTreeTypes.h:815-820}. */
+    /** Unreal's {@code ShouldTickCompletionTransitions}. */
     boolean shouldTickCompletionTransitions(boolean succeeded, boolean failed) {
         return hasCompletedTriggerTransitions
                 || (hasSucceededTriggerTransitions && succeeded)
                 || (hasFailedTriggerTransitions && failed);
     }
 
-    /** {@code StateTreeTypes.h:791-794}. */
+    /** Unreal's {@code DoesRequestTickTasks}. */
     boolean doesRequestTickTasks(boolean hasEvents) {
         return cachedRequestTick || (hasEvents && cachedRequestTickOnlyOnEvents);
     }

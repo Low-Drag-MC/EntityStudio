@@ -8,13 +8,13 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * <b>Which Linked Asset states run another tree</b> — Unreal's {@code FStateTreeReferenceOverrides}
- * ({@code StateTreeReference.h:177-255}): per state tag, the tree and parameters a Linked Asset state with that tag runs
- * instead of its own asset when it is made ({@link StateTreeExecutionContext#setLinkedStateTreeOverrides}).
+ * Which Linked Asset states run another tree — Unreal's {@code FStateTreeReferenceOverrides}: per state tag, the tree and
+ * parameters a Linked Asset state with that tag runs instead of its own asset when it is made
+ * ({@link StateTreeExecutionContext#setLinkedStateTreeOverrides}).
  */
 public final class StateTreeReferenceOverrides {
 
-    /** Unreal's {@code FStateTreeReferenceOverrideItem} ({@code :129-175}): a state tag and the reference its state runs. */
+    /** Unreal's {@code FStateTreeReferenceOverrideItem}: a state tag and the reference its state runs. */
     public record Item(GameplayTag stateTag, StateTreeReference stateTreeReference) {}
 
     private final List<Item> overrideItems = new ArrayList<>();
@@ -40,8 +40,8 @@ public final class StateTreeReferenceOverrides {
     }
 
     /**
-     * Unreal's {@code AddOverride} on any list of rows by state tag ({@code StateTreeReference.h:188-221}): {@code item}
-     * where the row for its tag is, else one more at the end.
+     * Unreal's {@code AddOverride} on any list of rows by state tag: {@code item} where the row for its tag is, else one
+     * more at the end.
      */
     public static <T> void put(List<T> rows, T item, Function<T, GameplayTag> tagOf) {
         for (int i = 0; i < rows.size(); i++) {
@@ -54,8 +54,8 @@ public final class StateTreeReferenceOverrides {
     }
 
     /**
-     * Unreal's {@code RemoveOverride} on any list of rows by state tag ({@code StateTreeReference.h:224-238}): the row
-     * for {@code stateTag} taken off, the last one moved into its place ({@code RemoveAtSwap}); false when none.
+     * Unreal's {@code RemoveOverride} on any list of rows by state tag: the row for {@code stateTag} taken off, the last
+     * one moved into its place ({@code RemoveAtSwap}); false when none.
      */
     public static <T> boolean remove(List<T> rows, GameplayTag stateTag, Function<T, GameplayTag> tagOf) {
         for (int i = 0; i < rows.size(); i++) {

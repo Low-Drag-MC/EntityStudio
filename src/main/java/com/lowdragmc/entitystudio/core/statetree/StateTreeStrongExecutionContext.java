@@ -7,11 +7,11 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A weak handle, pinned for a while</b> — Unreal's {@code TStateTreeStrongExecutionContext}
- * ({@code StateTreeAsyncExecutionContext.h:56-232}, {@code .cpp:18-494}): what a {@link StateTreeWeakExecutionContext}
- * refers to, held for as long as this object is, with the calls a node makes between ticks. Each call checks that the
- * remembered frame, state and node are still active ({@link #getActivePathInfo}) — a state that left, a frame that ended or
- * a node not entered yet make it do nothing and say so. A read-only one throws on any write (Unreal's has no write calls).
+ * A weak handle, pinned for a while — Unreal's {@code TStateTreeStrongExecutionContext}: what a
+ * {@link StateTreeWeakExecutionContext} refers to, held for as long as this object is, with the calls a node makes between
+ * ticks. Each call checks that the remembered frame, state and node are still active ({@link #getActivePathInfo}) — a
+ * state that left, a frame that ended or a node not entered yet make it do nothing and say so. A read-only one throws on
+ * any write (Unreal's has no write calls).
  */
 public final class StateTreeStrongExecutionContext {
 
@@ -80,12 +80,15 @@ public final class StateTreeStrongExecutionContext {
         return owner != null && tree != null && storage != null;
     }
 
-    /** {@code StateTreeAsyncExecutionContext.h:213-217}. */
+    /**
+     * Unreal's {@code IsValid}: the owner, tree and instance data are still there and, unless it was made outside every
+     * frame, its path is still active.
+     */
     public boolean isValid() {
         return isValidInstanceStorage() && (frameId == 0 || getActivePathInfo().isValid());
     }
 
-    /** {@code StateTreeAsyncExecutionContext.cpp:331-393}. */
+    /** Unreal's {@code GetActivePathInfo}. */
     public ActivePathInfo getActivePathInfo() {
         if (!isValidInstanceStorage()) {
             return ActivePathInfo.INVALID;
@@ -180,7 +183,7 @@ public final class StateTreeStrongExecutionContext {
         }
     }
 
-    /** {@code StateTreeAsyncExecutionContext.cpp:61-73}. */
+    /** Unreal's {@code SendEvent}. */
     public boolean sendEvent(GameplayTag tag, @Nullable Object payload, String origin) {
         checkWrite();
         if (!isValid()) {
@@ -197,7 +200,7 @@ public final class StateTreeStrongExecutionContext {
         return true;
     }
 
-    /** {@code StateTreeAsyncExecutionContext.cpp:76-98}: buffered for the next transitions. */
+    /** Unreal's {@code RequestTransition}: buffered for the next transitions. */
     public boolean requestTransition(int targetState, TransitionPriority priority, SelectionFallback fallback) {
         checkWrite();
         if (!getActivePathInfo().isValid()) {
@@ -211,9 +214,9 @@ public final class StateTreeStrongExecutionContext {
     }
 
     /**
-     * {@code StateTreeAsyncExecutionContext.cpp:175-254}: the remembered task's status raised to Succeeded or Failed; when that
-     * completes its state (or the global tasks), the next tick handles it. False when the node is not a task of that state
-     * or of the global tasks.
+     * Unreal's {@code FinishTask}: the remembered task's status raised to Succeeded or Failed; when that completes its state
+     * (or the global tasks), the next tick handles it. False when the node is not a task of that state or of the global
+     * tasks.
      */
     public boolean finishTask(FinishTaskType type) {
         checkWrite();
@@ -251,7 +254,7 @@ public final class StateTreeStrongExecutionContext {
         return true;
     }
 
-    /** {@code StateTreeAsyncExecutionContext.cpp:256-273}. */
+    /** Unreal's {@code UpdateScheduledTickRequest}. */
     public boolean updateScheduledTickRequest(int handle, StateTreeScheduledTick tick) {
         checkWrite();
         if (!isValid()) {
@@ -264,14 +267,14 @@ public final class StateTreeStrongExecutionContext {
     }
 
     /**
-     * {@code StateTreeAsyncExecutionContext.cpp:275-301}: the node's input bindings copied now. True with none; false when the
-     * path is not active, or a source cannot be read outside a tick (the owner, external data) — the rest still copied.
+     * Unreal's {@code CopyInputBindings}: the node's input bindings copied now. True with none; false when the path is not
+     * active, or a source cannot be read outside a tick (the owner, external data) — the rest still copied.
      */
     public boolean copyInputBindings() {
         return copyBindings(false);
     }
 
-    /** {@code StateTreeAsyncExecutionContext.cpp:303-329}: the node's output bindings copied out now. */
+    /** Unreal's {@code CopyOutputBindings}: the node's output bindings copied out now. */
     public boolean copyOutputBindings() {
         return copyBindings(true);
     }
@@ -294,9 +297,8 @@ public final class StateTreeStrongExecutionContext {
         StateTreePropertyBindings bindings = path.frame().tree.bindings;
         StateTreePropertyBindings.Batch compiled = bindings.batch(batch);
         if (compiled != null && compiled.hasFunctions()) {
-            // StateTreeAsyncExecutionContext.cpp:414-419: a property function runs on an execution context, which there
-            // is
-            // none of here
+            // a property function runs on an execution context, which there is none of here; Unreal's
+            // CopyBindingBatchForAsync refuses the batch too
             return false;
         }
         boolean ok = true;

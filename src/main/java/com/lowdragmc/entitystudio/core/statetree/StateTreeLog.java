@@ -4,7 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * <b>Where a state tree says what went wrong</b> — Unreal's {@code STATETREE_LOG} warnings and errors. The default goes to the
+ * Where a state tree says what went wrong — Unreal's {@code STATETREE_LOG} warnings and errors. The default goes to the
  * log; a test puts its own in to count what it expects (Unreal's {@code AddExpectedError}).
  */
 public interface StateTreeLog {

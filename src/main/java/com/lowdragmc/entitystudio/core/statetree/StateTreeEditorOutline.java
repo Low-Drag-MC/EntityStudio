@@ -11,7 +11,7 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The Outliner's rules</b> — Unreal's compact state tree ({@code SCompactTreeView}, {@code SCompactTreeEditorView}): which
+ * The Outliner's rules — Unreal's compact state tree ({@code SCompactTreeView}, {@code SCompactTreeEditorView}): which
  * states a search keeps, and which states link into a selection or are linked to by it.
  */
 public final class StateTreeEditorOutline {
@@ -19,9 +19,9 @@ public final class StateTreeEditorOutline {
     private StateTreeEditorOutline() {}
 
     /**
-     * The states a search keeps — Unreal's {@code SCompactTreeView} filter ({@code SCompactTreeView.cpp:268-362}): the text
-     * split at white space, a state whose name contains any of the words (case not minded) kept with its whole subtree and
-     * every state above it. Null when there are no words: nothing is filtered.
+     * The states a search keeps — Unreal's {@code SCompactTreeView} filter: the text split at white space, a state whose
+     * name contains any of the words (case not minded) kept with its whole subtree and every state above it. Null when
+     * there are no words: nothing is filtered.
      */
     @Nullable
     public static Set<UUID> search(StateTreeEditorData data, String text) {
@@ -74,7 +74,7 @@ public final class StateTreeEditorOutline {
     public record Links(Set<UUID> in, Set<UUID> out) {}
 
     /**
-     * Unreal's {@code GetLinkStates} for each selected state ({@code StateTreeViewModel.cpp:870-913}), joined: in = every
+     * Unreal's {@code GetLinkStates} for each selected state, joined: in = every
      * other state that is a Linked state onto it, or else has any transition — on or off — to it; out = its linked subtree
      * when it is a Linked state, and every transition's target (its own, when it goes to itself).
      */

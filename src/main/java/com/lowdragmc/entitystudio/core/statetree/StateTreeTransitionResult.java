@@ -4,8 +4,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateChangeType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 
 /**
- * <b>What a transition is, as a node sees it in Enter / Exit</b> — Unreal's {@code FStateTreeTransitionResult}
- * ({@code StateTreeExecutionTypes.h:1305-1379}).
+ * What a transition is, as a node sees it in Enter / Exit — Unreal's {@code FStateTreeTransitionResult}.
  */
 public final class StateTreeTransitionResult {
 

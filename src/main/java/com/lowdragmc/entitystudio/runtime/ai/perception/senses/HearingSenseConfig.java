@@ -5,9 +5,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>How a listener hears</b> — Unreal's {@code UAISenseConfig_Hearing} ({@code AISenseConfig_Hearing.h:17-45}). Its
- * range defaults to the 3000 cm Unreal's constructor sets ({@code AISense.cpp:252}) — the 768 in {@code BaseGame.ini} is
- * never read, the property not being {@code config} — and to enemies only.
+ * How a listener hears — Unreal's {@code UAISenseConfig_Hearing}. Its range defaults to the 3000 cm Unreal's
+ * constructor sets (the 768 in {@code BaseGame.ini} is never read, the property not being {@code config}), and to
+ * enemies only.
  */
 public class HearingSenseConfig extends AISenseConfig {
 

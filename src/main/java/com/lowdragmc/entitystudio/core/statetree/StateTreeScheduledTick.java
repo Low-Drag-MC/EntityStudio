@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * <b>When a tree wants its next tick</b> — Unreal's {@code FStateTreeScheduledTick}
- * ({@code StateTreeExecutionTypes.h:811-861}, {@code .cpp:214-262}): a delta time — 0 every frame, 1e-4 the next frame
- * only, a larger value a tick rate, ≥ 8388608 asleep until something wakes it — and the reason, for the debugger.
+ * When a tree wants its next tick — Unreal's {@code FStateTreeScheduledTick}: a delta time — 0 every frame, 1e-4 the next
+ * frame only, a larger value a tick rate, ≥ 8388608 asleep until something wakes it — and the reason, for the debugger.
  */
 public record StateTreeScheduledTick(float nextDeltaTime, Reason reason) {
 
@@ -12,7 +11,7 @@ public record StateTreeScheduledTick(float nextDeltaTime, Reason reason) {
     /** Unreal's {@code UE_KINDA_SMALL_NUMBER}. */
     private static final float NEXT_FRAME = 1.0e-4f;
 
-    /** Unreal's {@code ETickReason} ({@code StateTreeExecutionTypes.h:783-808}). */
+    /** Unreal's {@code ETickReason}. */
     public enum Reason {
         NONE,
         SCHEDULED_TICK_REQUEST,

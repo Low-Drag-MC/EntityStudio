@@ -8,9 +8,8 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the editor does to a tree</b> — the edits of Unreal's {@code FStateTreeViewModel} ({@code StateTreeViewModel.cpp})
- * and Details panels, as operations on the edited data alone: the editor wraps each in one undo step and runs
- * {@link StateTreeEditorValidation} after it.
+ * What the editor does to a tree — the edits of Unreal's {@code FStateTreeViewModel} and Details panels, as operations
+ * on the edited data alone: the editor wraps each in one undo step and runs {@link StateTreeEditorValidation} after it.
  */
 public final class StateTreeEditorOps {
 
@@ -29,9 +28,9 @@ public final class StateTreeEditorOps {
     // =====================================================================================================================
 
     /**
-     * Unreal's "+ Add State" ({@code SStateTreeView.cpp:752-783}, {@code StateTreeViewModel.cpp:1622-1687}): with a top state
-     * selected, a child of it (opened); with another state, a sibling right after it; with none, the last child of the first
-     * top state — or the first top state itself when the tree has none.
+     * Unreal's "+ Add State" ({@code SStateTreeView::HandleAddStateButton}, the view model's {@code AddState}): with a top
+     * state selected, a child of it (opened); with another state, a sibling right after it; with none, the last child of
+     * the first top state — or the first top state itself when the tree has none.
      */
     public static StateTreeEditorState addState(StateTreeEditorData data, @Nullable StateTreeEditorState selected) {
         if (selected == null) {
@@ -49,8 +48,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Add Sibling State ({@code StateTreeViewModel.cpp:1655-1683}): right after {@code state}; after a top state, a new
-     * top-level subtree.
+     * Add Sibling State (the view model's {@code AddState}): right after {@code state}; after a top state, a new top-level
+     * subtree.
      */
     public static StateTreeEditorState addSiblingState(StateTreeEditorData data, StateTreeEditorState state) {
         StateTreeEditorState added = newState();
@@ -61,7 +60,7 @@ public final class StateTreeEditorOps {
         return added;
     }
 
-    /** Add Child State ({@code StateTreeViewModel.cpp:1689-1708}): the last child; the parent opened to show it. */
+    /** Add Child State ({@code AddChildState}): the last child; the parent opened to show it. */
     public static StateTreeEditorState addChildState(StateTreeEditorState parent) {
         StateTreeEditorState added = newState();
         added.parent = parent;
@@ -70,10 +69,7 @@ public final class StateTreeEditorOps {
         return added;
     }
 
-    /**
-     * A new state: no name — Unreal's {@code None}, which the editor opens for renaming — and Unreal's defaults
-     * ({@code StateTreeState.h:419-428}).
-     */
+    /** A new state: no name — Unreal's {@code None}, which the editor opens for renaming — and Unreal's defaults. */
     private static StateTreeEditorState newState() {
         return new StateTreeEditorState("");
     }
@@ -83,8 +79,8 @@ public final class StateTreeEditorOps {
     // =====================================================================================================================
 
     /**
-     * Unreal's {@code RemoveContainedChildren} ({@code StateTreeViewModel.cpp:208-243}): those of {@code states} none of whose
-     * ancestors are among them, in the order given — the selection's, which Unreal copies, moves and duplicates in.
+     * Unreal's {@code RemoveContainedChildren}: those of {@code states} none of whose ancestors are among them, in the
+     * order given — the selection's, which Unreal copies, moves and duplicates in.
      */
     public static List<StateTreeEditorState> topMost(Collection<StateTreeEditorState> states) {
         Set<StateTreeEditorState> among = identitySet(states);
@@ -113,7 +109,7 @@ public final class StateTreeEditorOps {
     // =====================================================================================================================
 
     /**
-     * Delete ({@code StateTreeViewModel.cpp:1734-1788}): the top-most of {@code states}, with everything under them. Nothing
+     * Delete ({@code RemoveSelectedStates}): the top-most of {@code states}, with everything under them. Nothing
      * that pointed at them is touched — {@link StateTreeEditorValidation} drops the bindings into what went, and a
      * transition to a state that went keeps its id, shown as one that cannot be found.
      */
@@ -125,9 +121,9 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Move ({@code StateTreeViewModel.cpp:2437-2570}): the top-most of {@code states}, in their order, before, into (as the
-     * first children) or after {@code target}; before or after a top state, they become top-level subtrees. Their ids stay,
-     * so transitions and bindings stay valid. Refused — nothing moved — when {@code target} is one of them or under one.
+     * Move ({@code MoveSelectedStates}): the top-most of {@code states}, in their order, before, into (as the first
+     * children) or after {@code target}; before or after a top state, they become top-level subtrees. Their ids stay, so
+     * transitions and bindings stay valid. Refused — nothing moved — when {@code target} is one of them or under one.
      */
     public static boolean moveStates(
             StateTreeEditorData data, Collection<StateTreeEditorState> states, StateTreeEditorState target, Drop drop) {
@@ -161,7 +157,7 @@ public final class StateTreeEditorOps {
         return true;
     }
 
-    /** State Enabled ({@code StateTreeViewModel.cpp:2033-2054}). */
+    /** State Enabled ({@code SetSelectedStatesEnabled}). */
     public static void setEnabled(Collection<StateTreeEditorState> states, boolean enabled) {
         for (StateTreeEditorState state : states) {
             state.enabled = enabled;
@@ -173,10 +169,11 @@ public final class StateTreeEditorOps {
     // =====================================================================================================================
 
     /**
-     * A state's Type changed ({@code StateTreeState.cpp:125-148, 200-240}): one that was Linked or Linked Asset has its
-     * parameters and overrides cleared first; a Group has no tasks; a Linked or Linked Asset state is entered itself, has no
-     * tasks and its parameters follow what it links (their layout fixed — it follows the type, no flag); only a Linked state
-     * keeps a subtree link, only a Linked Asset one an asset. The single task is left as it is, as Unreal leaves it.
+     * A state's Type changed ({@code UStateTreeState::PreEditChange} and {@code PostEditChangeChainProperty}): one that
+     * was Linked or Linked Asset has its parameters and overrides cleared first; a Group has no tasks; a Linked or Linked
+     * Asset state is entered itself, has no tasks and its parameters follow what it links (their layout fixed — it
+     * follows the type, no flag); only a Linked state keeps a subtree link, only a Linked Asset one an asset. The single
+     * task is left as it is, as Unreal leaves it.
      */
     public static void setType(StateTreeEditorData data, StateTreeEditorState state, StateTreeTypes.StateType type) {
         if (state.type == type) {
@@ -207,8 +204,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * A Linked state pointed at {@code link}'s subtree — Unreal's {@code SetLinkedState} ({@code StateTreeState.cpp:658-673}):
-     * no tasks, no asset, entered itself, and its parameters made its subtree's ({@link #updateParametersFromLinkedSubtree}).
+     * A Linked state pointed at {@code link}'s subtree — Unreal's {@code SetLinkedState}: no tasks, no asset, entered
+     * itself, and its parameters made its subtree's ({@link #updateParametersFromLinkedSubtree}).
      */
     public static void setLinkedState(StateTreeEditorData data, StateTreeEditorState state, StateTreeStateLink link) {
         state.linkedSubtree = link;
@@ -219,10 +216,9 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * A Linked Asset state pointed at the asset {@code ref} — Unreal's {@code SetLinkedStateAsset}
-     * ({@code StateTreeState.cpp:675-690}): no tasks, no subtree, entered itself, and its parameters made the asset's
-     * ({@link #updateParametersFromLinkedSubtree}). Another asset not found now is Unreal's null pointer: no parameters —
-     * what the last one gave is not this one's.
+     * A Linked Asset state pointed at the asset {@code ref} — Unreal's {@code SetLinkedStateAsset}: no tasks, no subtree,
+     * entered itself, and its parameters made the asset's ({@link #updateParametersFromLinkedSubtree}). Another asset not
+     * found now is Unreal's null pointer: no parameters — what the last one gave is not this one's.
      */
     public static void setLinkedStateAsset(StateTreeEditorData data, StateTreeEditorState state, @Nullable String ref) {
         boolean another = !Objects.equals(state.linkedAsset, ref);
@@ -239,10 +235,9 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * The parameters a Linked or Linked Asset state's follow — Unreal's {@code GetDefaultParameters}
-     * ({@code StateTreeState.cpp:533-553}): its subtree's, its asset's root parameters as compiled now, or none. ⚠️ The
-     * bags themselves — the subtree state's own, the compiled tree's that the components running it share — to be read,
-     * not changed.
+     * The parameters a Linked or Linked Asset state's follow — Unreal's {@code GetDefaultParameters}: its subtree's, its
+     * asset's root parameters as compiled now, or none. The bags themselves — the subtree state's own, the compiled
+     * tree's that the components running it share — to be read, not changed.
      */
     @Nullable
     public static StateTreePropertyBag defaultParameters(StateTreeEditorData data, StateTreeEditorState state) {
@@ -264,9 +259,9 @@ public final class StateTreeEditorOps {
 
     /**
      * A Linked or Linked Asset state's parameters made the ones it follows again — Unreal's
-     * {@code UpdateParametersFromLinkedSubtree} ({@code StateTreeState.cpp:482-493}): their layout and ids, its overridden
-     * values kept and the overrides of properties gone dropped; nothing to follow, none at all. ⚠️ A Linked Asset state
-     * whose asset is named but not found now keeps what it has: Unreal's pointer is null only once the asset is gone, our
+     * {@code UpdateParametersFromLinkedSubtree}: their layout and ids, its overridden values kept and the overrides of
+     * properties gone dropped; nothing to follow, none at all. A Linked Asset state whose asset is named but not found
+     * now keeps what it has: Unreal's pointer is null only once the asset is gone, our
      * reference also finds nothing while the asset is not on this side, does not compile, or is being compiled further up
      * (assets linking each other) — clearing then would lose its overrides (doc 52 §4.19.7).
      */
@@ -283,7 +278,7 @@ public final class StateTreeEditorOps {
 
     /**
      * A Linked or Linked Asset state's parameter given a value of its own, or given back to the one it follows — Unreal's
-     * {@code SetParametersPropertyOverridden} ({@code StateTreeState.cpp:495-531}): given back, it takes the followed value
+     * {@code SetParametersPropertyOverridden}: given back, it takes the followed value
      * again and the binding into exactly it goes (one into a part of it stays, as Unreal's).
      */
     public static void setParametersPropertyOverridden(
@@ -306,8 +301,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * A new transition ({@code StateTreeState.cpp:289-316}): when the state completes, to the top state it hangs from —
-     * Unreal's {@code GetRootState} (:556-564), which walks past a Subtree state too.
+     * A new transition, as {@code UStateTreeState::PostEditChangeChainProperty} sets one up: when the state completes, to
+     * the top state it hangs from — Unreal's {@code GetRootState}, which walks past a Subtree state too.
      */
     public static StateTreeEditorTransition addTransition(StateTreeEditorState state) {
         StateTreeEditorTransition transition = new StateTreeEditorTransition();
@@ -319,9 +314,8 @@ public final class StateTreeEditorOps {
 
     /**
      * Whether a leaf state with no transition of its own for a completion {@code trigger} is shown leaving it to its parent
-     * rather than going back to the root — Unreal's {@code HasParentTransitionForTrigger}
-     * ({@code SStateTreeViewRow.cpp:1809-1820}): the triggers of every ancestor's transitions together, switched off or not,
-     * cover all of {@code trigger}.
+     * rather than going back to the root — Unreal's {@code HasParentTransitionForTrigger}: the triggers of every
+     * ancestor's transitions together, switched off or not, cover all of {@code trigger}.
      */
     public static boolean parentHandles(StateTreeEditorState state, int trigger) {
         int combined = 0;
@@ -333,7 +327,7 @@ public final class StateTreeEditorOps {
         return (combined & trigger) == trigger;
     }
 
-    /** A transition's trigger changed: a completion trigger has no delay ({@code StateTreeState.cpp:275-279}). */
+    /** A transition's trigger changed: a completion trigger has no delay, as Unreal's state clears it. */
     public static void setTrigger(StateTreeEditorTransition transition, int trigger) {
         transition.trigger = trigger;
         if ((trigger & StateTreeTypes.TransitionTrigger.ON_STATE_COMPLETED) != 0) {
@@ -373,9 +367,9 @@ public final class StateTreeEditorOps {
 
     /**
      * A copied function binding and the bindings into its functions' inputs ({@code chain}, the first the function binding)
-     * as pasted onto {@code target} — Unreal's Paste Binding ({@code StateTreeBindingExtension.cpp:1236-1258}) of a clipboard
-     * whose function nodes got new ids ({@code StateTreeEditorDataClipboardHelpers.cpp:99-181}): each function a copy of its
-     * own, its inputs as they were set, the bindings into it moved onto the copy; what they read is left as it was.
+     * as pasted onto {@code target} — Unreal's Paste Binding of a clipboard whose function nodes got new ids
+     * ({@code FScopedEditorDataFixer}): each function a copy of its own, its inputs as they were set, the bindings into it
+     * moved onto the copy; what they read is left as it was.
      */
     public static List<StateTreeEditorPropertyBinding> pastedFunctionBindings(
             List<StateTreeEditorPropertyBinding> chain, PropertyBindingPath target) {
@@ -411,7 +405,7 @@ public final class StateTreeEditorOps {
 
     /**
      * The bindings into {@code ids}, in order — and into the functions bound into them, however deep, as Unreal's clipboard
-     * takes a copied node's functions' bindings along ({@code StateTreeEditorDataClipboardHelpers.cpp:215-233}).
+     * takes a copied node's functions' bindings along ({@code FClipboardEditorData::Append}).
      */
     private static List<StateTreeEditorPropertyBinding> bindingsIntoIds(StateTreeEditorData data, Set<UUID> ids) {
         boolean grew;
@@ -436,14 +430,14 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * New ids for copies of states ({@code StateTreeViewModel.cpp:139-205}): each state, its parameters, every node in it and
+     * New ids for copies of states ({@code FixStateAfterDuplication}): each state, its parameters, every node in it and
      * every transition get new ids, the ids derived from them (a node's struct, an event) moving with them; the links among
      * the copies follow — transition targets, linked subtrees, a link a node holds — and links to states outside the copies
      * are left as they were. Of {@code bindings}, those whose target is in the copies come back with both ends moved to the
      * new ids where they were in the copies.
      *
      * <p>Unlike Unreal's, transitions and node structs are mapped too: Unreal leaves a binding from a copied transition's
-     * event, or to a copied node's own properties, pointing at the original ({@code StateTreeViewModel.cpp:192-199}).
+     * event, or to a copied node's own properties, pointing at the original.
      */
     public static List<StateTreeEditorPropertyBinding> reidentify(
             List<StateTreeEditorState> copies, List<StateTreeEditorPropertyBinding> bindings) {
@@ -501,8 +495,7 @@ public final class StateTreeEditorOps {
     /**
      * The bindings into the copies, moved onto them ({@link #reidentify}, {@link #reidentifyNodes}): each function bound in
      * them a copy of its own first, with new ids — Unreal's {@code FScopedEditorDataFixer} fixes a binding's function node as
-     * it does a copied node ({@code StateTreeEditorDataClipboardHelpers.cpp:171-178}) — so the bindings into its inputs
-     * move onto the copy as well, and the original keeps its own.
+     * it does a copied node — so the bindings into its inputs move onto the copy as well, and the original keeps its own.
      */
     private static List<StateTreeEditorPropertyBinding> remapBindings(
             Map<UUID, UUID> map, List<StateTreeEditorPropertyBinding> bindings) {
@@ -537,7 +530,7 @@ public final class StateTreeEditorOps {
         return out;
     }
 
-    /** Paste As Siblings ({@code StateTreeViewModel.cpp:1816-1836}): right after {@code anchor}; a top state's are subtrees. */
+    /** Paste As Siblings ({@code PasteStatesFromClipboard}): right after {@code anchor}; a top state's are subtrees. */
     public static void insertAfter(
             StateTreeEditorData data, StateTreeEditorState anchor, List<StateTreeEditorState> copies) {
         List<StateTreeEditorState> siblings = siblingsOf(data, anchor);
@@ -548,7 +541,9 @@ public final class StateTreeEditorOps {
         }
     }
 
-    /** Paste As Children ({@code StateTreeViewModel.cpp:1838-1851}): after {@code parent}'s children; the parent opened. */
+    /**
+     * Paste As Children ({@code PasteStatesAsChildrenFromClipboard}): after {@code parent}'s children; the parent opened.
+     */
     public static void insertAsChildren(StateTreeEditorState parent, List<StateTreeEditorState> copies) {
         parent.children.addAll(copies);
         for (StateTreeEditorState copy : copies) {
@@ -578,8 +573,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Unreal's node picker search ({@code SStateTreeNodeTypePicker.cpp:409-455}): the text split at white space, every word
-     * in {@code name} — any case; no words matches everything.
+     * Unreal's node picker search ({@code SStateTreeNodeTypePicker::OnSearchBoxTextChanged}): the text split at white
+     * space, every word in {@code name} — any case; no words matches everything.
      */
     public static boolean searchMatches(String search, String name) {
         String lower = name.toLowerCase(Locale.ROOT);
@@ -591,7 +586,7 @@ public final class StateTreeEditorOps {
         return true;
     }
 
-    /** "Add Node" ({@code StateTreeEditorNodeUtils.cpp:657-686}): a new node of {@code entry} at the end. */
+    /** "Add Node" ({@code OnArrayNodePicked}): a new node of {@code entry} at the end. */
     public static StateTreeEditorNode<?> addNode(List<StateTreeEditorNode<?>> list, StateTreeNodeTypes.Entry entry) {
         StateTreeEditorNode<?> node = new StateTreeEditorNode<>(entry.create());
         list.add(node);
@@ -599,9 +594,9 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * "Replace With" ({@code StateTreeEditorNodeDetails.cpp:2383-2402}, {@code StateTreeEditorNode.cpp:13-31}): the node at
-     * {@code index} made anew as {@code entry}, with a new id — only its place in the expression (indent, operand) kept. What
-     * was bound into the old one goes at the next validation.
+     * "Replace With" ({@code FStateTreeEditorNodeDetails::OnNodePicked}, {@code FStateTreeEditorNode::Reset}): the node at
+     * {@code index} made anew as {@code entry}, with a new id — only its place in the expression (indent, operand) kept.
+     * What was bound into the old one goes at the next validation.
      */
     public static StateTreeEditorNode<?> replaceNode(
             List<StateTreeEditorNode<?>> list, int index, StateTreeNodeTypes.Entry entry) {
@@ -617,9 +612,9 @@ public final class StateTreeEditorOps {
 
     /**
      * The brackets around item {@code index} of a condition or consideration list — Unreal's {@code GetOpenParens} /
-     * {@code GetCloseParens} ({@code StateTreeEditorNodeDetails.cpp:1355-1440}, {@code SStateTreeViewRow.cpp:1670-1722}): from
-     * its depth and the next one's, each the indent plus one but 0 for the first item and after the last — so two conditions
-     * read {@code IF (A AND B)}. {@code [open, close]}.
+     * {@code GetCloseParens} (in Details and on the tree's rows): from its depth and the next one's, each the indent plus
+     * one but 0 for the first item and after the last — so two conditions read {@code IF (A AND B)}.
+     * {@code [open, close]}.
      */
     public static int[] parentheses(List<StateTreeEditorNode<?>> list, int index) {
         int current = index == 0 ? 0 : depth(list, index);
@@ -632,12 +627,12 @@ public final class StateTreeEditorOps {
         return (node == null ? 0 : node.expressionIndent) + 1;
     }
 
-    /** Indent ± ({@code StateTreeEditorNodeDetails.cpp:1330-1335}): 0 to {@code MaxExpressionIndent − 1}. */
+    /** Indent ± ({@code FStateTreeEditorNodeDetails::SetIndent}): 0 to {@code MaxExpressionIndent − 1}. */
     public static void setIndent(StateTreeEditorNode<?> node, int indent) {
         node.expressionIndent = Math.max(0, Math.min(indent, StateTreeCompiler.MAX_EXPRESSION_INDENT - 1));
     }
 
-    /** Rename ({@code StateTreeEditorNodeDetails.cpp:1839-1896}), the state names' rule: trimmed, and not empty. */
+    /** Rename (Details' {@code HandleVerifyNameChanged}), the state names' rule: trimmed, and not empty. */
     public static boolean renameNode(StateTreeEditorNode<?> node, String name) {
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty() || node.getNode() == null) {
@@ -674,10 +669,10 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * New ids for copies of nodes and transitions — Unreal's {@code FScopedEditorDataFixer}
-     * ({@code StateTreeEditorDataClipboardHelpers.cpp:99-181}): each node (its own struct's id with it), each transition (its
-     * event's with it) and the transitions' conditions; of {@code bindings}, those into them come back moved, a source among
-     * them moved too and one outside left as it was. A state a node or transition links to is left as it was.
+     * New ids for copies of nodes and transitions — Unreal's {@code FScopedEditorDataFixer}: each node (its own struct's id
+     * with it), each transition (its event's with it) and the transitions' conditions; of {@code bindings}, those into them
+     * come back moved, a source among them moved too and one outside left as it was. A state a node or transition links to
+     * is left as it was.
      */
     public static List<StateTreeEditorPropertyBinding> reidentifyNodes(
             List<StateTreeEditorNode<?>> nodes,
@@ -707,8 +702,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Why a paste is refused — Unreal's toasts ({@code StateTreeEditorDataClipboardHelpers.cpp:293-378}) — and the node it
-     * is refused for, when it is one node's fault.
+     * Why a paste is refused — Unreal's toasts ({@code FClipboardEditorData::ProcessBuffer}) — and the node it is refused
+     * for, when it is one node's fault.
      */
     public record PasteRefusal(Reason reason, @Nullable StateTreeNodeBase node) {
         public enum Reason {
@@ -753,8 +748,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * {@link #canPasteNodes} for Paste As Nodes and Transitions — no base ({@code StateTreeViewModel.cpp:1257-1294}): any
-     * whole node the schema allows, the transitions' conditions whole conditions it allows.
+     * {@link #canPasteNodes} for Paste As Nodes and Transitions — no base ({@code PasteNodesToStates}): any whole node the
+     * schema allows, the transitions' conditions whole conditions it allows.
      */
     @Nullable
     public static PasteRefusal canPasteIntoStates(
@@ -801,15 +796,18 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Paste on a node ({@code StateTreeEditorNodeDetails.cpp:907-1068}): the node at {@code index} overwritten by the first
-     * copy, the rest put after it. The copies must have their new ids already ({@link #reidentifyNodes}).
+     * Paste on a node ({@code FStateTreeEditorNodeDetails::OnPasteNodes}): the node at {@code index} overwritten by the
+     * first copy, the rest put after it. The copies must have their new ids already ({@link #reidentifyNodes}).
      */
     public static void pasteNodes(List<StateTreeEditorNode<?>> list, int index, List<StateTreeEditorNode<?>> copies) {
         list.set(index, copies.getFirst());
         list.addAll(index + 1, copies.subList(1, copies.size()));
     }
 
-    /** Paste on a transition ({@code StateTreeTransitionDetails.cpp:756-919}): {@link #pasteNodes} for transitions. */
+    /**
+     * Paste on a transition ({@code FStateTreeTransitionDetails::OnPasteTransitions}): {@link #pasteNodes} for
+     * transitions.
+     */
     public static void pasteTransitions(
             List<StateTreeEditorTransition> list, int index, List<StateTreeEditorTransition> copies) {
         list.set(index, copies.getFirst());
@@ -817,8 +815,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Where a chip's item sits in its state — Unreal's {@code FStateTreeStateNodeEditorHandle}
-     * ({@code StateTreeViewModel.cpp:265-336}): the list it is in and its place, or for the single task neither list.
+     * Where a chip's item sits in its state — Unreal's {@code FStateTreeStateNodeEditorHandle}: the list it is in and its
+     * place, or for the single task neither list.
      */
     public record ItemHandle(
             StateTreeEditorState state,
@@ -884,9 +882,9 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Where Alt+click on a transition's chip, or its Navigate, goes — Unreal's {@code GetTransitionToState}
-     * ({@code StateTreeViewModel.cpp:915-942}): the state a Goto names, the parent, the next selectable sibling, the parent's
-     * next selectable sibling; nothing for None, Succeeded, Failed or a state that is gone.
+     * Where Alt+click on a transition's chip, or its Navigate, goes — Unreal's {@code GetTransitionToState}: the state a
+     * Goto names, the parent, the next selectable sibling, the parent's next selectable sibling; nothing for None,
+     * Succeeded, Failed or a state that is gone.
      */
     @Nullable
     public static StateTreeEditorState navigationTarget(
@@ -902,8 +900,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Duplicate ({@code StateTreeEditorNodeDetails.cpp:2297-2364}): a copy with new ids at the node's place — so above it —
-     * and the bindings into the original copied onto it.
+     * Duplicate ({@code FStateTreeEditorNodeDetails::OnDuplicateNode}): a copy with new ids at the node's place — so
+     * above it — and the bindings into the original copied onto it.
      */
     public static StateTreeEditorNode<?> duplicateNode(
             StateTreeEditorData data, List<StateTreeEditorNode<?>> list, int index) {
@@ -928,7 +926,7 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * A node dragged onto another state's row ({@code StateTreeViewModel.cpp:1296-1372}): taken out of where it is and put at
+     * A node dragged onto another state's row (the view model's {@code MoveNode}): taken out of where it is and put at
      * the end of the target's tasks, enter conditions or considerations by its kind — the same node, its id and bindings
      * kept. False, nothing moved, onto the state it is in or for a node that has no such list.
      */
@@ -952,9 +950,9 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Paste As Nodes and Transitions ({@code StateTreeViewModel.cpp:1257-1294, 2601-2703}): into each state, copies of the
-     * clipboard's conditions (as enter conditions), considerations, tasks and transitions, each state its own copies with
-     * new ids; evaluators are left out. {@code copies} makes a fresh copy of what the clipboard holds for each state.
+     * Paste As Nodes and Transitions ({@code PasteNodesToStates}, {@code PasteNodesToState}): into each state, copies of
+     * the clipboard's conditions (as enter conditions), considerations, tasks and transitions, each state its own copies
+     * with new ids; evaluators are left out. {@code copies} makes a fresh copy of what the clipboard holds for each state.
      */
     public static void pasteNodesAndTransitions(
             StateTreeEditorData data, List<StateTreeEditorState> states, Supplier<CopiedNodes> copies) {
@@ -1019,12 +1017,12 @@ public final class StateTreeEditorOps {
     // parameters
     // =====================================================================================================================
 
-    /** What Unreal's "+" calls a new property ({@code PropertyBagDetails.cpp:3255-3277}). */
+    /** What Unreal's "+" calls a new property ({@code FPropertyBagDetails::MakeAddPropertyWidget}). */
     public static final String NEW_PARAMETER = "NewProperty";
 
-    /** Characters a name may not have — Unreal's {@code MinimalInvalidNameCharacters} ({@code PropertyBag.cpp:1378}). */
+    /** Characters a name may not have — Unreal's {@code MinimalInvalidNameCharacters}. */
     private static final String INVALID_NAME_CHARACTERS = "\"'/.:&!?~\\\n\r\t@#(){}[]<>=;^%$`";
-    /** Characters a name loses for {@code _} as it is committed — Unreal's {@code InvalidNameCharacters} (:1379). */
+    /** Characters a name loses for {@code _} as it is committed — Unreal's {@code InvalidNameCharacters}. */
     private static final String SANITIZED_NAME_CHARACTERS = " \"',/.:|&!?~\\\n\r\t@#(){}[]<>=;^%$`+*";
 
     /**
@@ -1048,7 +1046,7 @@ public final class StateTreeEditorOps {
         return name;
     }
 
-    /** Why a name is refused — Unreal's {@code OnVerifyTextChanged} ({@code PropertyBagDetails.cpp:1662-1702}). */
+    /** Why a name is refused — Unreal's property bag details' {@code OnVerifyTextChanged}. */
     public enum NameRefusal {
         /** "Name is empty". */
         EMPTY,
@@ -1076,7 +1074,7 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Unreal's {@code IsPropertyNameValid} ({@code PropertyBag.cpp:3505-3513}): not empty, none of the characters a name may
+     * Unreal's {@code IsPropertyNameValid}: not empty, none of the characters a name may
      * not have — what a name read from a file is warned about.
      */
     public static boolean isParameterNameValid(String name) {
@@ -1092,7 +1090,7 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Unreal's {@code SanitizePropertyName} ({@code PropertyBag.cpp:3515-3534}): each of {@code SANITIZED_NAME_CHARACTERS}
+     * Unreal's {@code SanitizePropertyName}: each of {@code SANITIZED_NAME_CHARACTERS}
      * becomes {@code _}; an empty name becomes {@code Property}.
      */
     public static String sanitizeParameterName(String typed) {
@@ -1118,10 +1116,10 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * A property renamed — Unreal's commit of the name ({@code PropertyBagDetails.cpp:1704-1731}): sanitized, and refused as
-     * {@link #checkParameterName} says. Its id stays, so do the bindings: every binding path that starts at it — as a source or
-     * a target — is renamed with it (Unreal finds them again by the segment's id in {@code UpdateBindings},
-     * {@code StateTreeEditorData.cpp:1179-1228}). {@code bagId} is the bag's struct id. False when nothing changed.
+     * A property renamed — Unreal's commit of the name in the property bag details: sanitized, and refused as
+     * {@link #checkParameterName} says. Its id stays, so do the bindings: every binding path that starts at it — as a
+     * source or a target — is renamed with it (Unreal finds them again by the segment's id in {@code UpdateBindings}).
+     * {@code bagId} is the bag's struct id. False when nothing changed.
      */
     public static boolean renameParameter(
             StateTreeEditorData data, UUID bagId, StateTreePropertyBag bag, String oldName, String typed) {
@@ -1157,7 +1155,7 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * A property's new type — Unreal's "Changed property type" ({@code PropertyBag.cpp:1191-1241}): its value kept for the same
+     * A property's new type — Unreal's "Changed property type" ({@code CopyMatchingValues}): its value kept for the same
      * type, converted between numbers (a bool counts as one; to a float as a double, else as a whole number) and kept for an
      * object of the new class; anything else the type's default. Its id stays; bindings from it are left for the compiler to
      * refuse, as Unreal's. False when there is no such property.
@@ -1193,8 +1191,8 @@ public final class StateTreeEditorOps {
     // =====================================================================================================================
 
     /**
-     * What a new theme colour is — Unreal's {@code FStateTreeEditorColor()} ({@code StateTreeEditorTypes.h:49-53, 86}): a new
-     * id, no name, grey {@code (0.4, 0.4, 0.4)} linear, which is {@code #AAAAAA}.
+     * What a new theme colour is — Unreal's {@code FStateTreeEditorColor()}: a new id, no name, grey
+     * {@code (0.4, 0.4, 0.4)} linear, which is {@code #AAAAAA}.
      */
     public static final int NEW_COLOR_RGB = 0xAAAAAA;
 
@@ -1262,7 +1260,7 @@ public final class StateTreeEditorOps {
 
     /**
      * The links a node keeps — a task that says where to go — anywhere in its own fields, its data's or its run-time data's:
-     * Unreal's {@code CollectStateLinks} ({@code StateTreeViewModel.cpp:126-158}) walks every property down, through structs,
+     * Unreal's {@code CollectStateLinks} walks every property down, through structs,
      * arrays, sets and maps; a reference to another object is not walked into.
      */
     private static void relinkFields(@Nullable Object holder, Map<UUID, UUID> map) {
@@ -1303,7 +1301,6 @@ public final class StateTreeEditorOps {
             }
         } else if (value instanceof StateTreePropertyBag bag) {
             // a graph node's properties, as Unreal's CollectStateLinks walks a Blueprint node's object
-            // (StateTreeViewModel.cpp:125-157)
             for (StateTreePropertyBag.Entry entry : bag.entries()) {
                 relinkValue(entry.value(), map);
             }

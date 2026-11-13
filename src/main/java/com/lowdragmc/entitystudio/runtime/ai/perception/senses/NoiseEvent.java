@@ -4,7 +4,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>A noise</b> — Unreal's {@code FAINoiseEvent} ({@code AISense_Hearing.h:14-61}).
+ * A noise — Unreal's {@code FAINoiseEvent}.
  *
  * @param location   where it was made
  * @param loudness   how loud: a listener hears it as far as its hearing range times this

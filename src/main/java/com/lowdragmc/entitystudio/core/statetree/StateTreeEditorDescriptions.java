@@ -7,10 +7,9 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the editor says about a node in a tree</b> — Unreal's {@code UStateTreeEditorData::GetNodeDescription}
- * ({@code StateTreeEditorData.cpp:878-907}) and the binding lookup a description reads: a node's title (its name, else what
- * it says it does, else its type's name), and where a property is bound from ({@code Source.path}, the source by the name
- * Unreal gives its bindable struct, {@code :1296-1796}).
+ * What the editor says about a node in a tree — Unreal's {@code UStateTreeEditorData::GetNodeDescription} and the
+ * binding lookup a description reads: a node's title (its name, else what it says it does, else its type's name), and
+ * where a property is bound from ({@code Source.path}, the source by the name Unreal gives its bindable struct).
  */
 public final class StateTreeEditorDescriptions {
 
@@ -103,10 +102,10 @@ public final class StateTreeEditorDescriptions {
     private static final ThreadLocal<Set<UUID>> DESCRIBING = ThreadLocal.withInitial(HashSet::new);
 
     /**
-     * Where a function binding reads from — Unreal's {@code GetPropertyPathDisplayName} for a property function's path
-     * ({@code StateTreeEditorPropertyBindings.cpp:270-325}): what the function says it works out — its inputs as they are
-     * bound, so nested functions read {@code ((A + B) / C)} — else its name; and the path after it, but for a single Output,
-     * which is left unsaid. "???" for a function of a type this build does not have.
+     * Where a function binding reads from — Unreal's {@code GetPropertyPathDisplayName} for a property function's path:
+     * what the function says it works out — its inputs as they are bound, so nested functions read {@code ((A + B) / C)}
+     * — else its name; and the path after it, but for a single Output, which is left unsaid. "???" for a function of a
+     * type this build does not have.
      */
     public static StateTreeText functionSource(StateTreeEditorData data, StateTreeEditorPropertyBinding binding) {
         StateTreeEditorNode<?> function = binding.function();

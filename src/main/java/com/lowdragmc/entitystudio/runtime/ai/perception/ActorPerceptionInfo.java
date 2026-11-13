@@ -8,9 +8,9 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a listener knows of one body</b> — Unreal's {@code FActorPerceptionInfo}
- * ({@code AIPerceptionComponent.h:49-179}): the last stimulus of each sense, and whether the body was hostile or friendly
- * when it was first perceived (Unreal decides that once, on creating the entry, and so does this).
+ * What a listener knows of one body — Unreal's {@code FActorPerceptionInfo}: the last stimulus of each sense, and
+ * whether the body was hostile or friendly when it was first perceived (Unreal decides that once, on creating the
+ * entry, and so does this).
  *
  * <p>A sense that never perceived the body has no entry — Unreal's defaulted stimulus, which is never valid.
  */
@@ -57,7 +57,7 @@ public final class ActorPerceptionInfo {
     }
 
     /**
-     * <b>Where it was last perceived</b> — Unreal's {@code GetLastStimulusLocation}: the youngest stimulus, a sensed one
+     * Where it was last perceived — Unreal's {@code GetLastStimulusLocation}: the youngest stimulus, a sensed one
      * before one that was not, the dominant sense's before all while it is sensed; null when none happened.
      */
     @Nullable

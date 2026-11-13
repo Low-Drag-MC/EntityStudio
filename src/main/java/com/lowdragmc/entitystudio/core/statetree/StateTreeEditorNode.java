@@ -6,11 +6,10 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A node as the editor keeps it</b> — Unreal's {@code FStateTreeEditorNode} ({@code StateTreeEditorNode.h}): the node
- * object, its instance data (made from the node's {@link StateTreeNodeBase#getInstanceDataType} — or its
- * {@link StateTreeNodeBase#getInstanceDataBag} — when added, then edited),
- * its execution runtime data, the id bindings name it by, and — for conditions and considerations — how it joins the one
- * before it.
+ * A node as the editor keeps it — Unreal's {@code FStateTreeEditorNode}: the node object, its instance data (made from
+ * the node's {@link StateTreeNodeBase#getInstanceDataType} — or its {@link StateTreeNodeBase#getInstanceDataBag} — when
+ * added, then edited), its execution runtime data, the id bindings name it by, and — for conditions and considerations —
+ * how it joins the one before it.
  *
  * <p>The compiler copies the node and the data ({@link StateTreeStructs#copy}), as Unreal's copies the structs: what is
  * changed here after compiling does not reach the compiled tree.
@@ -91,7 +90,7 @@ public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
 
     /**
      * The node's name, else what the node calls itself ({@link StateTreeNodeBase#getTypeName}), else its type's — Unreal's
-     * {@code GetName} ({@code StateTreeEditorNode.cpp:201-234}): what the compiler's messages and the running node go by.
+     * {@code GetName}: what the compiler's messages and the running node go by.
      * The editor shows {@link StateTreeEditorDescriptions#nodeName}, translated.
      */
     public String getName() {

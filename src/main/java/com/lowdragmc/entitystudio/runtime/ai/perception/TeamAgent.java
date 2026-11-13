@@ -4,17 +4,17 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>Something on a team</b> — Unreal's {@code IGenericTeamAgentInterface} ({@code GenericTeamAgentInterface.h:81-97}),
- * carried by a component on a body: the {@code ai_controller} is one, as Unreal's {@code AAIController} is. A body is on
- * the team of the first active agent in its trees; a body with none is on whatever team it was put on
- * ({@link Teams#setTeam}), or on none, and every other side takes it as neutral ({@link Teams#attitude}).
+ * Something on a team — Unreal's {@code IGenericTeamAgentInterface}, carried by a component on a body: the
+ * {@code ai_controller} is one, as Unreal's {@code AAIController} is. A body is on the team of the first active agent
+ * in its trees; a body with none is on whatever team it was put on ({@link Teams#setTeam}), or on none, and every other
+ * side takes it as neutral ({@link Teams#attitude}).
  *
  * <p>Unreal casts the actor itself, so a pawn is no agent unless its class says so and its AI controller's team does not
- * reach it; a body here is its components, and the controller on it is what answers for it.
+ * reach it; a body here is its components, and the controller on it answers for it.
  *
- * <p>⚠️ An agent of a mod's own must not ask vanilla's {@code isAlliedTo} — nor {@link Teams#attitude} with the server's
- * vanilla-allies switch on — from {@link #attitudeTowards}: vanilla's question comes back here ({@code EntityMixin}), and
- * round it would go for ever.
+ * <p>An agent of a mod's own must not ask vanilla's {@code isAlliedTo} — nor {@link Teams#attitude} with the server's
+ * vanilla-allies switch on — from {@link #attitudeTowards}: vanilla's question comes back here ({@code EntityMixin})
+ * and would recurse for ever.
  */
 public interface TeamAgent {
 

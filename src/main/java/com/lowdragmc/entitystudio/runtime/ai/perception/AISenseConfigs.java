@@ -10,7 +10,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 /**
- * <b>A sense config on disk</b>: its sense's id and its own {@code @Configurable} fields, as {@code InputCodecs} keeps a
+ * A sense config on disk: its sense's id and its own {@code @Configurable} fields, as {@code InputCodecs} keeps a
  * trigger. Registered for the base type ({@code ESAccessors}), so an {@code ai_perception}'s
  * {@code List<AISenseConfig>} keeps whichever kinds it holds.
  *

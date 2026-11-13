@@ -5,7 +5,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /**
- * <b>The property functions every tree has</b> — Unreal's {@code StateTreeModule/Private/PropertyFunctions/}: logic on two
+ * The property functions every tree has — Unreal's {@code StateTreeModule/Private/PropertyFunctions/}: logic on two
  * bools (And, Or, XOr) and Not; arithmetic on numbers and on whole numbers — Add, Subtract, Multiply, Divide (by 0 is 0),
  * Invert, Absolute; Make Interval; Make and Break Transform. Their inputs are Parameters, set in the editor or bound; what
  * they work out is their Output.
@@ -49,7 +49,7 @@ public final class StateTreePropertyFunctions {
         /** The operation's word, as its description says it. */
         abstract String operationKey();
 
-        /** {@code StateTreeBooleanAlgebraPropertyFunctions.cpp:14-29}: {@code (Left op Right)}. */
+        /** Unreal's {@code GetDescriptionForOperation}: {@code (Left op Right)}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             BoolOperationData data =
@@ -123,7 +123,7 @@ public final class StateTreePropertyFunctions {
             data.result = !data.input;
         }
 
-        /** {@code StateTreeBooleanAlgebraPropertyFunctions.cpp:88-101}: {@code (Not Input)}, "Not" subdued. */
+        /** As Unreal's {@code GetDescription}: {@code (Not Input)}, "Not" subdued. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             NotData data = context.instanceData() instanceof NotData d ? d : new NotData();
@@ -171,7 +171,7 @@ public final class StateTreePropertyFunctions {
         /** The operation's sign, as its description says it. */
         abstract String sign();
 
-        /** {@code StateTreeNodeDescriptionHelpers.h:77-94}: {@code (Left op Right)}. */
+        /** Unreal's {@code GetDescriptionForMathOperation}: {@code (Left op Right)}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             FloatOperationData data =
@@ -224,7 +224,7 @@ public final class StateTreePropertyFunctions {
         }
     }
 
-    /** Unreal's {@code FStateTreeDivideFloatPropertyFunction}: by 0 is 0 ({@code StateTreeFloatPropertyFunctions.cpp:30-41}). */
+    /** Unreal's {@code FStateTreeDivideFloatPropertyFunction}: by 0 is 0, as there. */
     public static class DivideFloat extends FloatOperation {
         @Override
         float apply(float left, float right) {
@@ -265,7 +265,7 @@ public final class StateTreePropertyFunctions {
         /** What its description calls the function. */
         abstract StateTreeText function();
 
-        /** {@code StateTreeNodeDescriptionHelpers.h:100-111}: {@code Function(Input)}. */
+        /** Unreal's {@code GetDescriptionForSingleParameterFunc}: {@code Function(Input)}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             SingleFloatData data = context.instanceData() instanceof SingleFloatData d ? d : new SingleFloatData();
@@ -387,7 +387,7 @@ public final class StateTreePropertyFunctions {
         }
     }
 
-    /** Unreal's {@code FStateTreeDivideIntPropertyFunction}: by 0 is 0 ({@code StateTreeIntPropertyFunctions.cpp:30-41}). */
+    /** Unreal's {@code FStateTreeDivideIntPropertyFunction}: by 0 is 0, as there. */
     public static class DivideInt extends IntOperation {
         @Override
         int apply(int left, int right) {
@@ -494,7 +494,7 @@ public final class StateTreePropertyFunctions {
             data.result.max = data.max;
         }
 
-        /** {@code StateTreeIntervalPropertyFunctions.cpp:19-35}: {@code [Min, Max]}. */
+        /** As Unreal's {@code GetDescription}: {@code [Min, Max]}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             MakeIntervalData data = context.instanceData() instanceof MakeIntervalData d ? d : new MakeIntervalData();

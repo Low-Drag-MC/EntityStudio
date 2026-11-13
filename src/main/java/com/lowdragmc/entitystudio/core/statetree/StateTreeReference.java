@@ -7,9 +7,9 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A tree and the values it is run with</b> — Unreal's {@code FStateTreeReference} ({@code StateTreeReference.h:17-117},
- * {@code StateTreeReference.cpp}): the tree, its global parameters in the tree's layout, and which of them are set here — the
- * others follow the tree's defaults. A value, as Unreal's struct is: {@link #copy} where Unreal copies it.
+ * A tree and the values it is run with — Unreal's {@code FStateTreeReference}: the tree, its global parameters in the
+ * tree's layout, and which of them are set here — the others follow the tree's defaults. A value, as Unreal's struct is:
+ * {@link #copy} where Unreal copies it.
  */
 public final class StateTreeReference {
 
@@ -19,7 +19,7 @@ public final class StateTreeReference {
     private StateTreePropertyBag parameters = new StateTreePropertyBag();
     private final List<UUID> propertyOverrides = new ArrayList<>();
 
-    /** Unreal's {@code MakeStateTreeReference} ({@code StateTreeFunctionLibrary.cpp:20-25}): {@code tree}, its parameters. */
+    /** Unreal's {@code UStateTreeFunctionLibrary::MakeStateTreeReference}: {@code tree}, its parameters. */
     public static StateTreeReference of(@Nullable StateTree tree) {
         StateTreeReference reference = new StateTreeReference();
         reference.setStateTree(tree);
@@ -49,7 +49,7 @@ public final class StateTreeReference {
     }
 
     /**
-     * Unreal's {@code SyncParameters} ({@code :8-34}): the tree's layout, each overridden value carried over as a Linked
+     * Unreal's {@code SyncParameters}: the tree's layout, each overridden value carried over as a Linked
      * state's are ({@link StateTreePropertyBag#migrateWithOverrides}); the overrides of properties gone dropped. No tree, no
      * parameters.
      */
@@ -63,8 +63,8 @@ public final class StateTreeReference {
     }
 
     /**
-     * Unreal's {@code RequiresParametersSync} ({@code :36-85}): the parameters are not the tree's layout, or one not set here
-     * no longer has the tree's value; with no tree, there are parameters.
+     * Unreal's {@code RequiresParametersSync}: the parameters are not the tree's layout, or one not set here no longer has
+     * the tree's value; with no tree, there are parameters.
      */
     public boolean requiresParametersSync() {
         if (stateTree == null) {
@@ -84,7 +84,7 @@ public final class StateTreeReference {
         return false;
     }
 
-    /** Unreal's {@code ConditionallySyncParameters} ({@code :87-95}): synced when they need to be, and said so. */
+    /** Unreal's {@code ConditionallySyncParameters}: synced when they need to be, and said so. */
     public void conditionallySyncParameters() {
         if (requiresParametersSync()) {
             syncParameters();
@@ -98,8 +98,8 @@ public final class StateTreeReference {
     }
 
     /**
-     * Unreal's {@code SetPropertyOverridden} ({@code :97-108}): a parameter set here, or let follow the tree again — its value
-     * then the tree's.
+     * Unreal's {@code SetPropertyOverridden}: a parameter set here, or let follow the tree again — its value then the
+     * tree's.
      */
     public void setPropertyOverridden(UUID propertyId, boolean overridden) {
         if (overridden) {

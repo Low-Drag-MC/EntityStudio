@@ -4,17 +4,16 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What every node of a state tree is</b> — Unreal's {@code FStateTreeNodeBase} ({@code StateTreeNodeBase.h}): the node
- * itself, which a compiled tree shares between every entity running it and so must not change while running, plus the
- * classes of the per-run data it keeps.
+ * What every node of a state tree is — Unreal's {@code FStateTreeNodeBase}: the node itself, which a compiled tree shares
+ * between every entity running it and so must not change while running, plus the classes of the per-run data it keeps.
  *
  * <ul>
- *   <li><b>Instance data</b> ({@link #getInstanceDataType}): made from the tree's defaults each time the node's state is
- *       entered as a new instance, kept while the state is re-selected; read in callbacks with
+ *   <li>Instance data ({@link #getInstanceDataType}): made from the tree's defaults each time the node's state is entered
+ *       as a new instance, kept while the state is re-selected; read in callbacks with
  *       {@link StateTreeExecutionContext#getInstanceData}. Its fields are the node's properties — bindable by
  *       {@link StateTreeProperty} category.</li>
- *   <li><b>Execution runtime data</b> ({@link #getExecutionRuntimeDataType}): from Start to Stop, kept while the node is
- *       inactive ({@code StateTreeNodeBase.h:99-108}).</li>
+ *   <li>Execution runtime data ({@link #getExecutionRuntimeDataType}): from Start to Stop, kept while the node is
+ *       inactive.</li>
  * </ul>
  *
  * <p>Java API first (doc 52 §2.2): a task, condition or evaluator is a subclass; the editor and graph-written nodes sit on
@@ -38,8 +37,8 @@ public abstract class StateTreeNodeBase {
 
     /**
      * What the node is called when it has no name of its own, or null for its registered type's name. Unreal's
-     * {@code FStateTreeEditorNode::GetName} ({@code StateTreeEditorNode.cpp:201-234}) answers a Blueprint node with its
-     * Blueprint class's display name; a node written as a graph answers with its graph's.
+     * {@code FStateTreeEditorNode::GetName} answers a Blueprint node with its Blueprint class's display name; a node
+     * written as a graph answers with its graph's.
      */
     @Nullable
     public String getTypeName() {
@@ -67,7 +66,7 @@ public abstract class StateTreeNodeBase {
 
     /**
      * What the node keeps of its own that comes from what it is made from, brought up to it as it is now — Unreal's
-     * reinstancing of a Blueprint node's object as its class compiles ({@code KismetReinstanceUtilities.cpp:3332},
+     * reinstancing of a Blueprint node's object as its class compiles ({@code CopyPropertiesForUnrelatedObjects} with
      * {@code bDoDelta}): what no author changed from the defaults it last followed takes the new ones. Validation calls it
      * on every node; nothing for a node made of nothing else. Its instance data bag follows apart
      * ({@link StateTreePropertyBag#reconcile}).
@@ -85,12 +84,11 @@ public abstract class StateTreeNodeBase {
 
     /**
      * A node whose instance data is a {@link StateTreePropertyBag} — Unreal's Blueprint node, whose instance data is an
-     * object of the Blueprint's class ({@code StateTreeTaskBlueprintBase.h:173-207}): the bag a new instance starts as (a copy
-     * is taken), each property's usage with it. ⚠️ A property's id must stay the same from one call to the next — it is what
-     * the node's data and the bindings follow it by through renames — so a layout made on each call takes its ids from
-     * something kept (a graph's variable). Null when its layout cannot be told now (what it is made from cannot be read): the
-     * bag it has is kept as it is and the tree does not compile. Only asked of a node whose {@link #getInstanceDataType} is
-     * {@link StateTreePropertyBag}.
+     * object of the Blueprint's class: the bag a new instance starts as (a copy is taken), each property's usage with it. A
+     * property's id must stay the same from one call to the next — it is what the node's data and the bindings follow it by
+     * through renames — so a layout made on each call takes its ids from something kept (a graph's variable). Null when its
+     * layout cannot be told now (what it is made from cannot be read): the bag it has is kept as it is and the tree does not
+     * compile. Only asked of a node whose {@link #getInstanceDataType} is {@link StateTreePropertyBag}.
      */
     @Nullable
     public StateTreePropertyBag getInstanceDataBag() {
@@ -99,9 +97,9 @@ public abstract class StateTreeNodeBase {
 
     /**
      * Whether the node fills its Context property {@code property} itself when nothing is bound to it — rather than its being
-     * bound to the context item of its class, or an error when there is none. ⚠️ Not Unreal's: a node written as a graph
-     * finds a component-typed Context variable on the owner as a Java node's external data is found (doc 52 §4.1.1,
-     * ruling 1); Unreal's Blueprint node can be handed only the context's own objects.
+     * bound to the context item of its class, or an error when there is none. Not Unreal's (doc 52 §4.1.1, ruling 1): a
+     * node written as a graph finds a component-typed Context variable on the owner as a Java node's external data is
+     * found; Unreal's Blueprint node can be handed only the context's own objects.
      */
     public boolean findsContext(String property) {
         return false;
@@ -110,7 +108,7 @@ public abstract class StateTreeNodeBase {
     /**
      * Whether the editor shows the Parameter {@code property} of the node's data bag — an Input, an Output or a Context is
      * always shown. Every one by default; a node written as a graph shows the variables its graph shows in the tree, as
-     * Unreal's Blueprint node shows its instance-editable ones ({@code StateTreeEditorNodeDetails.cpp:1135-1178}).
+     * Unreal's Blueprint node shows its instance-editable ones.
      */
     public boolean showsParameter(String property) {
         return true;
@@ -131,8 +129,8 @@ public abstract class StateTreeNodeBase {
     }
 
     /**
-     * Unreal's {@code Compile} ({@code StateTreeNodeBase.h:129-132}): checks the node's settings while the tree compiles, its
-     * messages errors when the result is {@link ValidationResult#INVALID} and warnings otherwise.
+     * Unreal's {@code Compile}: checks the node's settings while the tree compiles, its messages errors when the result is
+     * {@link ValidationResult#INVALID} and warnings otherwise.
      */
     public ValidationResult compile(CompileContext context) {
         return ValidationResult.NOT_VALIDATED;
@@ -174,9 +172,8 @@ public abstract class StateTreeNodeBase {
     public static final String ICON_TAG = "es:tag";
 
     /**
-     * Unreal's {@code GetDescription} ({@code StateTreeNodeBase.h:144-158}): what the node says it does, its settings and
-     * bindings filled in — the title the editor shows when the node has no name of its own. Null (or empty) for none: the
-     * editor shows the type's name.
+     * Unreal's {@code GetDescription}: what the node says it does, its settings and bindings filled in — the title the
+     * editor shows when the node has no name of its own. Null (or empty) for none: the editor shows the type's name.
      */
     @Nullable
     public StateTreeText getDescription(DescriptionContext context) {
@@ -219,9 +216,9 @@ public abstract class StateTreeNodeBase {
     }
 
     /**
-     * Unreal's {@code OnBindingChanged} ({@code StateTreeNodeBase.h}, editor only): a binding to one of this node's properties
-     * was made ({@code source} its source) or removed ({@code source} the empty path), so a node can follow what it is bound
-     * to, as Enum Compare takes on the bound enum. {@code instanceData} is the node's data as edited.
+     * Unreal's {@code OnBindingChanged} (editor only): a binding to one of this node's properties was made ({@code source}
+     * its source) or removed ({@code source} the empty path), so a node can follow what it is bound to, as Enum Compare
+     * takes on the bound enum. {@code instanceData} is the node's data as edited.
      */
     public void onBindingChanged(
             UUID id,

@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * <b>An evaluator: a value the whole tree reads</b> — Unreal's {@code FStateTreeEvaluatorBase}
- * ({@code StateTreeEvaluatorBase.h:20-39}): started with the tree, ticked every tick before any task, stopped with it; its
- * properties are binding sources for every node.
+ * An evaluator: a value the whole tree reads — Unreal's {@code FStateTreeEvaluatorBase}: started with the tree, ticked
+ * every tick before any task, stopped with it; its properties are binding sources for every node.
  */
 public abstract class StateTreeEvaluatorBase extends StateTreeNodeBase {
 

@@ -18,16 +18,16 @@ import java.util.function.LongSupplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What one run of a tree did, recorded for the debugger</b> — Unreal's StateTree trace channel ({@code StateTreeTrace.cpp},
- * research {@code ue-debugger.md} §1), for one instance: the execution context writes an event where Unreal's
+ * What one run of a tree did, recorded for the debugger — Unreal's StateTree trace channel (research
+ * {@code ue-debugger.md} §1), for one instance: the execution context writes an event where Unreal's
  * {@code UE_STATETREE_DEBUG_*} macros do, and the debugger reads them back.
  *
- * <p>⚠️ <b>Only while somebody debugs the run</b>: {@link StateTreeInstanceData#trace()} is null otherwise, and every call site
- * asks first, as Unreal's macros test the channel — so a tree nobody watches pays one null check per site and writes nothing.
+ * <p>Only while somebody debugs the run: {@link StateTreeInstanceData#trace()} is null otherwise, and every call site asks
+ * first, as Unreal's macros test the channel — so a tree nobody watches pays one null check per site and writes nothing.
  *
- * <p><b>Phases are written lazily</b>, as Unreal's are ({@code StateTreeTrace.cpp:446-582}): a phase that is opened is only
- * written when something happens inside it, and its close only if its open was — so a tick in which nothing happened is not a
- * column of empty folders. Everything else is written as it happens.
+ * <p>Phases are written lazily, as Unreal's are: a phase that is opened is only written when something happens inside it,
+ * and its close only if its open was — so a tick in which nothing happened is not a column of empty folders. Everything
+ * else is written as it happens.
  *
  * <p>Kept for {@value #RETAIN_TICKS} ticks, {@value #MAX_EVENTS} events at most: a reading takes the last few ticks, and the
  * debugger keeps the history on its side.
@@ -40,8 +40,8 @@ public final class StateTreeTrace {
     public static final int MAX_EVENTS = 20_000;
 
     /**
-     * A breakpoint on an element of a tree — Unreal's {@code FStateTreeDebuggerBreakpoint} ({@code StateTreeDebuggerTypes.h
-     * :17-24}): a state or a task entered or exited, a transition applied; the element by its editor id.
+     * A breakpoint on an element of a tree — Unreal's {@code FStateTreeDebuggerBreakpoint}: a state or a task entered or
+     * exited, a transition applied; the element by its editor id.
      */
     public record Breakpoint(Type type, UUID element) {
         /** Unreal's {@code EStateTreeBreakpointType}. */
@@ -115,7 +115,10 @@ public final class StateTreeTrace {
 
     // ------------------------------------------------------------------------------------------------- recording
 
-    /** The run starting ({@code PUSH}, a new execution) or stopping ({@code POP}) — Unreal's instance event (EC:1557, 1743). */
+    /**
+     * The run starting ({@code PUSH}, a new execution) or stopping ({@code POP}) — Unreal's instance event, sent in its
+     * {@code Start} and {@code Stop}.
+     */
     void instance(StateTreeTraceEventType type, StateTree tree) {
         if (type == StateTreeTraceEventType.PUSH) {
             execution++;
@@ -220,7 +223,7 @@ public final class StateTreeTrace {
         boolean override = customOverride;
         customText = null;
         customOverride = false;
-        // Unreal's Override: the node's own words instead of its data (StateTreeTrace.cpp:604-607)
+        // Unreal's Override: the node's own words instead of its data
         List<Property> rows = override ? null : StateTreeTraceText.export(data);
         add(
                 kind,
@@ -309,8 +312,8 @@ public final class StateTreeTrace {
     }
 
     /**
-     * What the node being run says of itself on its next event — Unreal's {@code SET_NODE_CUSTOM_TRACE_TEXT}
-     * ({@code StateTreeNodeBase.h:14-24}): {@code override} instead of its data, else beside it.
+     * What the node being run says of itself on its next event — Unreal's {@code SET_NODE_CUSTOM_TRACE_TEXT}:
+     * {@code override} instead of its data, else beside it.
      */
     void setCustomText(String text, boolean override) {
         customText = customText == null || override ? text : customText + text;
@@ -404,7 +407,7 @@ public final class StateTreeTrace {
     public static final int MAX_BREAKPOINTS = 256;
 
     /**
-     * One breakpoint set or taken off — the debugger's toggle. ⚠️ One at a time, not the debugger's whole set: two debuggers
+     * One breakpoint set or taken off — the debugger's toggle. One at a time, not the debugger's whole set: two debuggers
      * looking at the same run share its breakpoints, and each sending the set it has would take the other's off.
      */
     public void setBreakpoint(Breakpoint breakpoint, boolean on) {
@@ -440,9 +443,9 @@ public final class StateTreeTrace {
     }
 
     /**
-     * Unreal's breakpoint test ({@code StateTreeDebuggerTypes.cpp:267-307}): a state or a task's Entered or Exited, a
-     * transition's Applying. ⚠️ Tested as the event is written, not when the debugger reads it — Unreal's is found a frame or
-     * more after, as its editor reads the trace, and the game is paused late (ue-debugger.md §6 #1).
+     * Unreal's breakpoint test ({@code FStateTreeDebuggerBreakpoint::IsMatchingEvent}): a state or a task's Entered or
+     * Exited, a transition's Applying. Tested as the event is written, not when the debugger reads it — Unreal's is found a
+     * frame or more after, as its editor reads the trace, and the game is paused late (ue-debugger.md §6 #1).
      */
     private void checkBreakpoints(StateTreeTraceEvent event) {
         if (breakpoints.isEmpty() || hit != null || event.tree() == null) {

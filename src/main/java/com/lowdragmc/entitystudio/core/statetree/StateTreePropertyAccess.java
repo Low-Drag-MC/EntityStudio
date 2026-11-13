@@ -12,12 +12,12 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Finding, reading and copying a property along a path</b> — the Java side of Unreal's
- * {@code FPropertyBindingBindingCollection} property access ({@code PropertyBindingBindingCollection.cpp}): a
- * {@link PropertyBindingPath} resolved once against a struct's layout (fields by reflection, or a property bag's names), then
- * read and written on live objects; and a binding's copy rules ({@link CopyType}, doc 52 §3.1). A Java array copies up to the
- * shorter length, as Unreal's C array of numbers does; Unreal's C array of structs copies only its first element
- * ({@code CopyScriptStruct}'s {@code ArrayDim} of 1), which we do not reproduce (doc 52 §3.2).
+ * Finding, reading and copying a property along a path — the Java side of Unreal's
+ * {@code FPropertyBindingBindingCollection} property access: a {@link PropertyBindingPath} resolved once against a struct's
+ * layout (fields by reflection, or a property bag's names), then read and written on live objects; and a binding's copy
+ * rules ({@link CopyType}, doc 52 §3.1). A Java array copies up to the shorter length, as Unreal's C array of numbers does;
+ * Unreal's C array of structs copies only its first element ({@code CopyScriptStruct}'s {@code ArrayDim} of 1), which we do
+ * not reproduce (doc 52 §3.2).
  */
 public final class StateTreePropertyAccess {
 
@@ -135,9 +135,8 @@ public final class StateTreePropertyAccess {
     }
 
     /**
-     * Resolves {@code path} against a value of {@code layout} — Unreal's {@code ResolveIndirectionsWithValue}
-     * ({@code PropertyBindingPath.cpp:284-715}): through a reference, the class of the object it holds; an index past the end
-     * of a list or an array fails.
+     * Resolves {@code path} against a value of {@code layout} — Unreal's {@code ResolveIndirectionsWithValue}: through a
+     * reference, the class of the object it holds; an index past the end of a list or an array fails.
      */
     @Nullable
     public static ResolvedPath resolveWithValue(
@@ -146,9 +145,10 @@ public final class StateTreePropertyAccess {
     }
 
     /**
-     * Unreal's {@code UpdateSegmentsFromValue} ({@code PropertyBindingPath.cpp:95-140}): the path resolved against a value,
-     * each segment given the class of the object it went through by reference, or none where it went through a struct held
-     * by value or ends — and, as {@link #refresh}, a bag's property's name and id now. Null when it does not resolve.
+     * Unreal's {@code UpdateSegmentsFromValue} (and the {@code UpdateSegmentsFromIndirections} it calls): the path resolved
+     * against a value, each segment given the class of the object it went through by reference, or none where it went
+     * through a struct held by value or ends — and, as {@link #refresh}, a bag's property's name and id now. Null when it
+     * does not resolve.
      */
     @Nullable
     public static PropertyBindingPath updateSegmentsFromValue(
@@ -163,8 +163,8 @@ public final class StateTreePropertyAccess {
 
     /**
      * The path with each segment through a bag naming its property as it is called now and holding its id — Unreal's
-     * {@code UpdateSegmentsFromIndirections} after a resolve that handles redirects ({@code PropertyBindingPath.cpp:335-432}):
-     * how a binding follows a renamed property. Null when it does not resolve; the path itself when nothing changed.
+     * {@code UpdateSegmentsFromIndirections} after a resolve that handles redirects ({@code bHandleRedirects}): how a binding
+     * follows a renamed property. Null when it does not resolve; the path itself when nothing changed.
      */
     @Nullable
     public static PropertyBindingPath refresh(Layout layout, PropertyBindingPath path) {
@@ -264,9 +264,9 @@ public final class StateTreePropertyAccess {
             if (i == segments.size() - 1) {
                 break;
             }
-            // what the next segment is looked up in — PropertyBindingPath.cpp:536-711: a struct held by value is its
-            // own
-            // type; through a reference, the object's class when there is a value, else the class the segment remembers
+            // what the next segment is looked up in, as in Unreal's ResolveIndirectionsWithValue: a struct held by
+            // value is its own type; through a reference, the object's class when there is a value, else the class the
+            // segment remembers
             Class<?> instanceType = null;
             if (next instanceof StateTreePropertyBag bag) {
                 current = new BagLayout(bag);
@@ -352,8 +352,8 @@ public final class StateTreePropertyAccess {
             }
             value = bag.get(step.name());
         } else if (step.field() != null) {
-            // an object of another class than the path was made for: Unreal's GetAddress fails the indirection
-            // (PropertyBindingBindingCollection.cpp:957-970) — no field of the same name looked up instead
+            // an object of another class than the path was made for: Unreal's GetAddress fails the indirection, so no
+            // field of the same name is looked up instead
             if (!step.field().getDeclaringClass().isInstance(holder)) {
                 return MISSING;
             }
@@ -511,10 +511,10 @@ public final class StateTreePropertyAccess {
     }
 
     /**
-     * Unreal's promotion table ({@code PropertyBindingTypes.cpp:57-130}): bool to every number; byte to int, long, float,
-     * double; int to long, float, double; float to int, long, double; double to int, long, float; and an enum, as the number
-     * it stands for, to every number (Unreal reads an enum's underlying byte — a Java enum's number is its ordinal). Nothing
-     * becomes an enum but the same enum. ⚠️ A Java {@code byte} is signed where Unreal's is not: 200 is -56.
+     * Unreal's promotion table ({@code GetPropertyCompatibility}): bool to every number; byte to int, long, float, double;
+     * int to long, float, double; float to int, long, double; double to int, long, float; and an enum, as the number it
+     * stands for, to every number (Unreal reads an enum's underlying byte — a Java enum's number is its ordinal). Nothing
+     * becomes an enum but the same enum. Note a Java {@code byte} is signed where Unreal's is not: 200 is -56.
      */
     public static boolean canPromote(Class<?> source, Class<?> target) {
         if (Enum.class.isAssignableFrom(source)) {
@@ -571,11 +571,11 @@ public final class StateTreePropertyAccess {
     }
 
     /**
-     * <b>Copies one bound value</b> — Unreal's {@code CopyProperty}: {@code sourceValue} (read at the source's path) into the
+     * Copies one bound value — Unreal's {@code CopyProperty}: {@code sourceValue} (read at the source's path) into the
      * target's path, by value ({@link StateTreeStructs#copyValue}: a struct or container is not shared). A missing source
      * (a null object or an index past the end on its path) writes null into an object reference and succeeds, as Unreal's
-     * {@code CopyObject} does ({@code PropertyBindingBindingCollection.cpp:1062-1068, 1096-1101}); otherwise it fails. False
-     * too when the target path is missing or a fixed-size target does not fit a promoted list.
+     * {@code CopyObject} case of {@code PerformCopy} does; otherwise it fails. False too when the target path is missing or
+     * a fixed-size target does not fit a promoted list.
      */
     @SuppressWarnings("unchecked")
     public static boolean copy(@Nullable Object sourceValue, Object targetRoot, ResolvedPath target, CopyType type) {
@@ -726,13 +726,12 @@ public final class StateTreePropertyAccess {
     }
 
     /**
-     * <b>Clears a bound value</b> — Unreal's {@code ResetObjects} / {@code PerformResetObjects}
-     * ({@code PropertyBindingBindingCollection.cpp:1288-1381}), by how the binding copies: an object reference to null
-     * ({@code CopyObject}); a struct back to its defaults ({@code CopyStruct}); a list, map, set or string emptied
-     * ({@code CopyComplex}); a fixed-size list's elements cleared, its length kept ({@code CopyFixedArray}); an array's
-     * elements cleared unless they are plain values ({@link #isPlain}) — Unreal's C array of structs or objects only gets
-     * its first element cleared, we clear them all; numbers, bools, enums and promoted copies untouched. False only when the
-     * target path no longer resolves, which the caller skips.
+     * Clears a bound value — Unreal's {@code ResetObjects} / {@code PerformResetObjects}, by how the binding copies: an
+     * object reference to null ({@code CopyObject}); a struct back to its defaults ({@code CopyStruct}); a list, map, set
+     * or string emptied ({@code CopyComplex}); a fixed-size list's elements cleared, its length kept
+     * ({@code CopyFixedArray}); an array's elements cleared unless they are plain values ({@link #isPlain}) — Unreal's C
+     * array of structs or objects only gets its first element cleared, we clear them all; numbers, bools, enums and
+     * promoted copies untouched. False only when the target path no longer resolves, which the caller skips.
      */
     @SuppressWarnings("unchecked")
     public static boolean reset(Object targetRoot, ResolvedPath target, CopyType type) {

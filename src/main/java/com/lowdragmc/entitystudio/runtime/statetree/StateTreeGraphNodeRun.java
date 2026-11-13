@@ -43,9 +43,9 @@ import net.minecraft.locale.Language;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One node made of a state tree node graph, running</b> — Unreal's Blueprint node instance ({@code UStateTree*BlueprintBase}
- * object, {@code 52-research/ue-blueprint-nodes.md} §4–§6): the graph's runner, the node's properties synced with its
- * variables around each call, the weak context it reaches its tree through from anywhere else, and the waits it started.
+ * One node made of a state tree node graph, running — Unreal's Blueprint node instance (a {@code UStateTree*BlueprintBase}
+ * object): the graph's runner, the node's properties synced with its variables around each call, the weak context it
+ * reaches its tree through from anywhere else, and the waits it started.
  * Kept with what it runs for ({@link StateTreeGraphNodes#runFor}): a task's or an evaluator's data — a state entered anew
  * gets a new one, a re-selection that keeps the state keeps it — or a condition's or a consideration's runtime data, one per
  * tree instance, started afresh at each question.
@@ -240,11 +240,10 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     }
 
     /**
-     * Lets go of what the node started — its waits and timers — and its weak context: Unreal's task {@code ExitState}
-     * ({@code StateTreeTaskBlueprintBase.cpp:63-78}); also as an evaluator's Tree Stop ends and after each question.
-     * ⚠️ What its graph bound with Bind Event goes too, an evaluator's waits at Tree Stop, and a global node's when the
-     * tree drops its data ({@link #dropped}) — not Unreal's (doc 52 §4.4.1, deviations 8–9; §4.6). Its async tasks:
-     * {@link #beginTask}.
+     * Lets go of what the node started — its waits and timers — and its weak context: Unreal's task {@code ExitState}; also
+     * as an evaluator's Tree Stop ends and after each question. Not Unreal's (doc 52 §4.4.1, deviations 8–9; §4.6): what its
+     * graph bound with Bind Event goes too, an evaluator's waits at Tree Stop, and a global node's when the tree drops its
+     * data ({@link #dropped}). Its async tasks: {@link #beginTask}.
      */
     void leave() {
         live = false;
@@ -274,10 +273,10 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     }
 
     /**
-     * What a node of the graph says it does in the tree editor — Unreal's {@code GetDescription}
-     * ({@code StateTreeNodeBlueprintBase.cpp:137-161}, editor only): Get Description run on a clean slate with a copy of the
-     * node's properties as edited and the formatting {@code context} asks for, Get Description for a variable reading where
-     * {@code context} says each is bound from; on no body. Blank when it answers nothing, or throws.
+     * What a node of the graph says it does in the tree editor — Unreal's {@code GetDescription} (editor only): Get
+     * Description run on a clean slate with a copy of the node's properties as edited and the formatting {@code context}
+     * asks for, Get Description for a variable reading where {@code context} says each is bound from; on no body. Blank
+     * when it answers nothing, or throws.
      */
     String describe(StateTreePropertyBag data, StateTreeNodeBase.DescriptionContext context) {
         List<NodeModel> entries = entries(EsStateTreeNodes.GetDescription.class);
@@ -430,10 +429,10 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     }
 
     /**
-     * Unreal's {@code GetPropertyDescriptionByPropertyName} ({@code StateTreeNodeBlueprintBase.cpp:164-187}) — what a graph's
-     * Get Description for a variable asks ({@link EsStateTreeNodes.GetPropertyDescription}), hidden from graphs as Unreal's
-     * is: inside Get Description, where the node's property is bound from in the tree, else its value as Unreal's Details
-     * write it ({@link #exportText}); nothing anywhere else, as in a game Unreal built without its editor.
+     * Unreal's {@code GetPropertyDescriptionByPropertyName} — what a graph's Get Description for a variable asks
+     * ({@link EsStateTreeNodes.GetPropertyDescription}), hidden from graphs as Unreal's is: inside Get Description, where
+     * the node's property is bound from in the tree, else its value as Unreal's Details write it ({@link #exportText});
+     * nothing anywhere else, as in a game Unreal built without its editor.
      */
     public String getPropertyDescriptionByPropertyName(String propertyName) {
         if (describing == null || bag == null || propertyName == null) {
@@ -464,10 +463,9 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     }
 
     /**
-     * A value as Unreal's Details write a property ({@code ExportText} with {@code PPF_PropertyWindow}): True or False
-     * ({@code PropertyBool.cpp:349-365}); a float or a double with six decimals ({@code LexToString}'s {@code %f},
-     * {@code UnrealTypeTraits.h:115-116}); an enum by its name in words, as Unreal's by its display name
-     * ({@code EnumProperty.cpp:163-166}); a tag by its name and an object by its own; None for nothing.
+     * A value as Unreal's Details write a property ({@code ExportText} with {@code PPF_PropertyWindow}): True or False; a
+     * float or a double with six decimals ({@code LexToString}'s {@code %f}); an enum by its name in words, as Unreal's by
+     * its display name; a tag by its name and an object by its own; None for nothing.
      */
     static String exportText(@Nullable Object value) {
         if (value == null) {
@@ -588,7 +586,7 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
         return latentActions.get(node);
     }
 
-    /** ⚠️ Not once the node has left: nothing would ever take a wait started then back. */
+    /** Not once the node has left: nothing would ever take a wait started then back. */
     @Override
     public void putLatentAction(UUID node, @Nullable LatentAction action) {
         if (action == null) {
@@ -604,7 +602,7 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
      * A custom event of the graph called — through {@code Call Custom Script Event}, {@code Create Event}'s handle, a timer
      * set by event: its entries run while the node runs, as a Blueprint object's events do — there and then, called from
      * inside a flow of the node too, before the calling node goes on, as Unreal's call; its Exit State clears the timers
-     * that would call one later ({@code StateTreeTaskBlueprintBase.cpp:70-74}).
+     * that would call one later, as Unreal's task {@code ExitState} does.
      *
      * @return whether the graph has it — true even when the node has left
      */
@@ -647,11 +645,11 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     // ---- tasks: the waits that are subscriptions, not timers ----
 
     /**
-     * Holds a task and starts it. ⚠️ Not let go when the node leaves: Unreal's Blueprint node cancels its latent actions
-     * and timers as it leaves, and nothing else — a node's async tasks are its author's to end in Exit State
-     * ({@code StateTreeTaskBlueprintBase.h:32-33}) — but let go once the tree drops the node's data ({@link #dropped}),
-     * where Unreal's go with the collected object. Refused, and the task cancelled, once the node has left — a flow that
-     * goes on after it stopped its own tree: nothing would take the task back.
+     * Holds a task and starts it. Not let go when the node leaves: Unreal's Blueprint node cancels its latent actions and
+     * timers as it leaves, and nothing else — a node's async tasks are its author's to end in Exit State, as Unreal's
+     * Blueprint task's Enter State says of gameplay tasks — but let go once the tree drops the node's data
+     * ({@link #dropped}), where Unreal's go with the collected object. Refused, and the task cancelled, once the node has
+     * left — a flow that goes on after it stopped its own tree: nothing would take the task back.
      */
     @Override
     public boolean beginTask(ScriptTask task) {

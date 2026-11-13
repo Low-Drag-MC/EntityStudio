@@ -14,9 +14,9 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A node's data written out for the trace</b> — Unreal's {@code SerializeDebugDataToArchive} ({@code StateTreeTrace.cpp
- * :584-634}): every field, the ones the node keeps to itself too (Unreal exports transient properties as well), as it is at
- * the event. Rows rather than Unreal's {@code ExportText} string: a struct's fields one level deeper, a list's items under it.
+ * A node's data written out for the trace — Unreal's {@code SerializeDebugDataToArchive}: every field, the ones the node
+ * keeps to itself too (Unreal exports transient properties as well), as it is at the event. Rows rather than Unreal's
+ * {@code ExportText} string: a struct's fields one level deeper, a list's items under it.
  *
  * <p>Bounded, as a reading crosses the wire every few ticks: {@value #MAX_DEPTH} levels, {@value #MAX_ROWS} rows, values cut
  * at {@value #MAX_VALUE} characters.
@@ -142,8 +142,8 @@ public final class StateTreeTraceText {
 
     /**
      * An event as Unreal's trace writes one — "(Tag: 'X', Payload: 'Y')", its double space before Payload left out — or empty
-     * with neither: a transition's required event, the events a pass is triggered with ({@code StateTreeTraceTypes.cpp
-     * :142-162}, EC:5433-5478).
+     * with neither: a transition's required event, the events a pass is triggered with (Unreal's
+     * {@code FStateTreeTraceTransitionEvent::GetValueString} and {@code DebugGetEventsAsString}).
      */
     static String event(@Nullable GameplayTag tag, @Nullable Class<?> payload) {
         boolean hasTag = tag != null && tag.isValid();

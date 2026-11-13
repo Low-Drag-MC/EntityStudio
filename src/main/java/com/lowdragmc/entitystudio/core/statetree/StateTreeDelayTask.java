@@ -4,10 +4,10 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>Delay</b> — Unreal's {@code FStateTreeDelayTask} ({@code Tasks/StateTreeDelayTask.h/.cpp}): waits Duration seconds,
- * give or take Random Deviation, then succeeds — or for ever. It does not keep the tree ticking: it asks for a tick when its
- * time is up ({@code AddScheduledTickRequest}), so the tree sleeps in between. The wait is drawn when the state is entered,
- * from the global random, not the tree's seeded stream ({@link #fRandRange}).
+ * Delay — Unreal's {@code FStateTreeDelayTask}: waits Duration seconds, give or take Random Deviation, then succeeds — or
+ * for ever. It does not keep the tree ticking: it asks for a tick when its time is up ({@code AddScheduledTickRequest}), so
+ * the tree sleeps in between. The wait is drawn when the state is entered, from the global random, not the tree's seeded
+ * stream ({@link #fRandRange}).
  */
 public class StateTreeDelayTask extends StateTreeTaskBase {
 
@@ -30,7 +30,7 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
         int scheduledTickHandle;
     }
 
-    /** {@code StateTreeDelayTask.cpp:10-15}: does not ask for every-frame ticks, reads its inputs once, as it enters. */
+    /** As Unreal's: does not ask for every-frame ticks, reads its inputs once, as it enters. */
     public StateTreeDelayTask() {
         consideredForScheduling = false;
         shouldCopyBoundPropertiesOnTick = false;
@@ -42,7 +42,6 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
         return Data.class;
     }
 
-    /** {@code StateTreeDelayTask.cpp:17-30}. */
     @Override
     public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         Data data = context.getInstanceData(this, Data.class);
@@ -54,7 +53,6 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
         return StateTreeRunStatus.RUNNING;
     }
 
-    /** {@code StateTreeDelayTask.cpp:32-49}. */
     @Override
     public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
         Data data = context.getInstanceData(this, Data.class);
@@ -69,7 +67,7 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
         return StateTreeRunStatus.RUNNING;
     }
 
-    /** {@code StateTreeDelayTask.cpp:51-55}: the request given back, waiting or not. */
+    /** The request given back, waiting or not. */
     @Override
     public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         Data data = context.getInstanceData(this, Data.class);
@@ -77,8 +75,8 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
     }
 
     /**
-     * Unreal's ({@code StateTreeDelayTask.cpp:58-120}): {@code Delay 1.0}, {@code Delay 2.5 ±0.5} (the deviation only when not
-     * nearly zero), {@code Delay Forever} — a bound value as where it is bound from.
+     * As Unreal's: {@code Delay 1.0}, {@code Delay 2.5 ±0.5} (the deviation only when not nearly zero),
+     * {@code Delay Forever} — a bound value as where it is bound from.
      */
     @Override
     public StateTreeText getDescription(DescriptionContext context) {
@@ -113,7 +111,7 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
         return ICON_TIME;
     }
 
-    /** Unreal's {@code MakeCustomTickRate}: the rate, or every frame for none ({@code StateTreeExecutionTypes.cpp:229-237}). */
+    /** Unreal's {@code MakeCustomTickRate}: the rate, or every frame for none. */
     private static StateTreeScheduledTick customTickRate(float seconds) {
         return StateTreeScheduledTick.customTickRate(seconds, StateTreeScheduledTick.Reason.SCHEDULED_TICK_REQUEST);
     }

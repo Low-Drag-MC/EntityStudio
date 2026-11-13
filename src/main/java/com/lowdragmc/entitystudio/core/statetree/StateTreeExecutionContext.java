@@ -16,8 +16,9 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Runs a tree for one owner</b> — Unreal's {@code FStateTreeExecutionContext} ({@code StateTreeExecutionContext.cpp},
- * "EC" below), ported function by function from the specs in {@code docs/design/52-research/} (doc 52 §3.1).
+ * Runs a tree for one owner — Unreal's {@code FStateTreeExecutionContext}, ported function by function (doc 52 §3.1)
+ * from doc 52's research specs. Below, "spec" is {@code ue-selection-enter-exit.md}, "transitions spec"
+ * {@code ue-transitions-events-scheduling.md}, and L.n the linked-state quirks numbered in {@code ue-linked-states.md}.
  *
  * <p>Made per call, as Unreal's is: {@code new StateTreeExecutionContext(owner, tree, instanceData)} then {@link #start},
  * {@link #tick} or {@link #stop}. Everything that lasts lives in the {@link StateTreeInstanceData}.
@@ -27,9 +28,9 @@ import org.jetbrains.annotations.Nullable;
 public class StateTreeExecutionContext {
 
     /**
-     * What {@link #start} may be given — Unreal's {@code FStartParameters} ({@code StateTreeExecutionContext.h:440-471}):
-     * global parameters, a random seed, the extension that wakes the tree, another tree's event queue, and a state to start
-     * in by tag instead of the root ({@code startStateTag}, matched exactly or hierarchically).
+     * What {@link #start} may be given — Unreal's {@code FStartParameters}: global parameters, a random seed, the extension
+     * that wakes the tree, another tree's event queue, and a state to start in by tag instead of the root
+     * ({@code startStateTag}, matched exactly or hierarchically).
      */
     public record StartParameters(
             @Nullable StateTreePropertyBag globalParameters,
@@ -99,7 +100,7 @@ public class StateTreeExecutionContext {
     private final Object[] contextData;
     /**
      * Linked Asset states that run another tree by their tag — Unreal's {@code LinkedAssetStateTreeOverrides}: this
-     * context's, not the instance data's (ST-33).
+     * context's, not the instance data's (test ST-33).
      */
     private StateTreeReferenceOverrides linkedAssetStateTreeOverrides = new StateTreeReferenceOverrides();
 
@@ -127,7 +128,7 @@ public class StateTreeExecutionContext {
     private SelectStateResult currentSelection;
     /**
      * The selection being made or entered — Unreal's {@code CurrentlyProcessedTemporaryStorage}: what a weak context made
-     * now remembers, to find the frames of it that are not running yet (a linked asset's, LK-09).
+     * now remembers, to find the frames of it that are not running yet (a linked asset's, test LK-09).
      */
     @Nullable
     private SelectStateResult temporaryStorage;
@@ -159,8 +160,7 @@ public class StateTreeExecutionContext {
     }
 
     // =====================================================================================================================
-    // The debugger's trace — Unreal's UE_STATETREE_DEBUG_* macros: each a no-op unless the run is recorded
-    // (StateTreeTrace)
+    // The debugger's trace — Unreal's UE_STATETREE_DEBUG_* macros: no-ops unless the run is recorded (StateTreeTrace)
     // =====================================================================================================================
 
     /** Whether the run is being recorded for the debugger — what a node asks before it words {@link #setNodeCustomTraceText}. */
@@ -169,9 +169,9 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * What the node being run says of itself on its next trace event — Unreal's {@code SET_NODE_CUSTOM_TRACE_TEXT}
-     * ({@code StateTreeNodeBase.h:14-24}): {@code override} shows it instead of the node's data, else beside it. A built-in
-     * condition writes the test it made ("5 > 3").
+     * What the node being run says of itself on its next trace event — Unreal's {@code SET_NODE_CUSTOM_TRACE_TEXT}:
+     * {@code override} shows it instead of the node's data, else beside it. A built-in condition writes the test it made
+     * ("5 > 3").
      */
     public void setNodeCustomTraceText(boolean override, String text) {
         if (storage.trace != null) {
@@ -230,7 +230,7 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** ⚠️ A message that has to be put together is put together under {@link #isTracing()}: nothing is built for nobody. */
+    /** A message that has to be put together is put together under {@link #isTracing()}: nothing is built for nobody. */
     private void traceLog(StateTreeTraceEvent.Verbosity verbosity, String message) {
         if (storage.trace != null) {
             storage.trace.log(verbosity, message);
@@ -244,8 +244,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code SetUpdatePhaseInExecutionState} (EC:1441-1459): the run's phase, the old one's trace scope closed and
-     * the new one's opened.
+     * Unreal's {@code SetUpdatePhaseInExecutionState}: the run's phase, the old one's trace scope closed and the new one's
+     * opened.
      */
     private void setUpdatePhase(UpdatePhase phase) {
         StateTreeExecutionState exec = exec();
@@ -262,9 +262,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Where a requested transition came from — Unreal's {@code FStateTreeTransitionSource} ({@code StateTreeExecutionTypes.h
-     * :599-660}): one of an asset's ({@code index} its compiled index), one asked for from outside the pass, or the run's own
-     * jump back to the root.
+     * Where a requested transition came from — Unreal's {@code FStateTreeTransitionSource}: one of an asset's
+     * ({@code index} its compiled index), one asked for from outside the pass, or the run's own jump back to the root.
      */
     record TransitionSource(
             StateTreeTraceEvent.SourceType type, StateTree tree, int index, int target, TransitionPriority priority) {
@@ -292,10 +291,10 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code SetLinkedStateTreeOverrides} (EC:1197-1282): a copy of {@code overrides} is what this context's Linked
-     * Asset states look up as they are made ({@link #getLinkedStateTreeOverrideForTag}) — each tree ready to run, handing the
-     * context it needs (this tree's to it, L.17), with a schema of this tree's class. One that is not ⇒ its error, and no
-     * overrides at all: the ones set before taken off too. The extension is told when they changed.
+     * Unreal's {@code SetLinkedStateTreeOverrides}: a copy of {@code overrides} is what this context's Linked Asset states
+     * look up as they are made ({@link #getLinkedStateTreeOverrideForTag}) — each tree ready to run, handing the context it
+     * needs (this tree's to it, L.17), with a schema of this tree's class. One that is not ⇒ its error, and no overrides at
+     * all: the ones set before taken off too. The extension is told when they changed.
      */
     public void setLinkedStateTreeOverrides(@Nullable StateTreeReferenceOverrides overrides) {
         if (!isValid()) {
@@ -340,8 +339,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code GetLinkedStateTreeOverrideForTag} (EC:1284-1295): the first override whose tag {@code stateTag} is, or
-     * is under — Unreal's {@code MatchesTag}, though its item says "exact tag" (L.16); null when none.
+     * Unreal's {@code GetLinkedStateTreeOverrideForTag}: the first override whose tag {@code stateTag} is, or is under —
+     * Unreal's {@code MatchesTag}, though its item says "exact tag" (L.16); null when none.
      */
     @Nullable
     public StateTreeReference getLinkedStateTreeOverrideForTag(GameplayTag stateTag) {
@@ -375,8 +374,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code SetGlobalParameters} (EC:3526-3536): the run's global parameters made {@code parameters} — only when
-     * they are the tree's own struct; false, and nothing set, otherwise.
+     * Unreal's {@code SetGlobalParameters}: the run's global parameters made {@code parameters} — only when they are the
+     * tree's own struct; false, and nothing set, otherwise.
      */
     public boolean setGlobalParameters(StateTreePropertyBag parameters) {
         if (!rootTree.defaultParameters.sameStruct(parameters)) {
@@ -390,9 +389,9 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code CollectActiveExternalData} (EC:3415-3450): every active frame given its tree's external data — one
-     * running the same tree as the frame before it shares that one's; kept until a Stop or a new collector. False when a
-     * tree's cannot be collected.
+     * Unreal's {@code CollectActiveExternalData}: every active frame given its tree's external data — one running the same
+     * tree as the frame before it shares that one's; kept until a Stop or a new collector. False when a tree's cannot be
+     * collected.
      */
     private boolean collectActiveExternalData() {
         if (activeExternalCollected) {
@@ -412,8 +411,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code CollectExternalData} (EC:3452-3524): {@code tree}'s external data, collected once by this context —
-     * null when the collector fails, asked again next time (EC:3478-3484), or when a required item is missing, which is kept.
+     * Unreal's {@code CollectExternalData}: {@code tree}'s external data, collected once by this context — null when the
+     * collector fails, asked again next time, or when a required item is missing, which is kept.
      */
     @Nullable
     private Object[] collectExternalData(StateTree tree) {
@@ -437,14 +436,14 @@ public class StateTreeExecutionContext {
     }
 
     // =====================================================================================================================
-    // Start / Stop / Tick — doc 52 research ue-selection-enter-exit.md D
+    // Start / Stop / Tick — spec D
     // =====================================================================================================================
 
     public StateTreeRunStatus start() {
         return start(StartParameters.DEFAULT);
     }
 
-    /** Unreal's {@code Start} (EC:1461-1673, spec D.1). */
+    /** Unreal's {@code Start} (spec D.1). */
     public StateTreeRunStatus start(StartParameters params) {
         if (!isValid()) {
             log.warning("StateTree: Start failed — the tree is not ready to run.");
@@ -467,18 +466,18 @@ public class StateTreeExecutionContext {
             if (params.sharedEventQueue() != null) {
                 storage.setSharedEventQueue(params.sharedEventQueue());
             }
-            // EC:1508-1511: the parameters given when they are the tree's own struct — the same ids, not only the same
-            // names (said) — else its defaults
+            // the parameters given when they are the tree's own struct — the same ids, not only the same names, the
+            // mismatch logged — else its defaults
             if (params.globalParameters() == null || !setGlobalParameters(params.globalParameters())) {
                 setGlobalParameters(rootTree.defaultParameters);
             }
             exec.randomStream.initialize(params.randomSeed() != null ? params.randomSeed() : (int) System.nanoTime());
 
             SelectStateResult selection = new SelectStateResult();
-            // EC:1520-1521: the start's selection, made and entered, is the one weak contexts made in it remember
+            // the start's selection, made and entered, is the one weak contexts made in it remember
             temporaryStorage = selection;
             int initId = storage.generateUniqueId();
-            // GetSelectStartStateInfo (EC:258-294): the root, or the tagged state under its top state
+            // Unreal's GetSelectStartStateInfo: the root, or the tagged state under its top state
             int startState = StateTreeStateHandle.INVALID;
             int frameRoot = StateTreeStateHandle.INVALID;
             if (params.startStateTag() != null) {
@@ -512,7 +511,7 @@ public class StateTreeExecutionContext {
                         "Start: Failed to collect external data ('" + owner + "' using StateTree '" + rootTree + "')");
                 return StateTreeRunStatus.FAILED;
             }
-            // the run's creation traced first, then the phase (EC:1556-1563)
+            // the run's creation traced first, then the phase, as Unreal's
             if (storage.trace != null) {
                 storage.trace.instance(StateTreeTraceEventType.PUSH, rootTree);
             }
@@ -600,7 +599,7 @@ public class StateTreeExecutionContext {
         return stop(StateTreeRunStatus.STOPPED);
     }
 
-    /** Unreal's {@code Stop} (EC:1675-1752, spec D.2): deferred while the tree is busy. */
+    /** Unreal's {@code Stop} (spec D.2): deferred while the tree is busy. */
     public StateTreeRunStatus stop(StateTreeRunStatus completionStatus) {
         if (!isValid()) {
             log.warning("Stop: StateTree context is not initialized properly ('" + owner + "' using StateTree '"
@@ -640,7 +639,7 @@ public class StateTreeExecutionContext {
                 result = status;
             }
             exec.treeRunStatus = status;
-            // traced before the data goes, which every event's information needs (EC:1740-1743)
+            // traced before the data goes, which every event's information needs, as Unreal's
             if (storage.trace != null) {
                 storage.trace.activeStates(List.of());
                 storage.trace.phasePop(UpdatePhase.STOP_TREE);
@@ -659,7 +658,7 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** Unreal's {@code Tick} (EC:1812-1831): update tasks, then transitions. */
+    /** Unreal's {@code Tick}: update tasks, then transitions. */
     public StateTreeRunStatus tick(float deltaTime) {
         boolean wasAllowed = allowedToScheduleNextTick;
         allowedToScheduleNextTick = false;
@@ -749,7 +748,7 @@ public class StateTreeExecutionContext {
         return result;
     }
 
-    /** EC:1873-1963 (spec D.4). */
+    /** Unreal's {@code TickUpdateTasksInternal} (spec D.4). */
     private void tickUpdateTasksInternal(float deltaTime) {
         StateTreeExecutionState exec = exec();
         if (exec.requestedStop != StateTreeRunStatus.UNSET) {
@@ -773,7 +772,7 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** EC:1965-2033 (spec D.5): up to five transitions in one tick. */
+    /** Unreal's {@code TickTriggerTransitionsInternal} (spec D.5): up to five transitions in one tick. */
     private void tickTriggerTransitionsInternal() {
         tracePhasePush(UpdatePhase.TICK_TRANSITIONS, null, StateTreeStateHandle.INVALID);
         try {
@@ -795,7 +794,7 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** One iteration of the loop (EC:1980-2032): false to stop iterating — the tree finished, or a state runs. */
+    /** One iteration of that five-transition loop: false to stop iterating — the tree finished, or a state runs. */
     private boolean applyTriggeredTransition() {
         StateTreeExecutionState exec = exec();
         if (triggerTransitions()) {
@@ -820,9 +819,8 @@ public class StateTreeExecutionContext {
                         }
                     }
                     clearFrames(exec, before);
-                    // ⚠️ not Unreal's: it traces no active states here, and its timeline goes on showing the states the
-                    // tree
-                    // just left until somebody stops it (ue-debugger.md §6 #18)
+                    // not Unreal's: it traces no active states here, and its timeline goes on showing the states the
+                    // tree just left until somebody stops it (ue-debugger.md §6 #18)
                     traceActiveStates();
                     requested = null;
                     return false;
@@ -838,7 +836,7 @@ public class StateTreeExecutionContext {
                 tracePhasePop(UpdatePhase.APPLY_TRANSITIONS);
             }
         }
-        // ⏳ delegates: Unreal goes on while delegates were broadcast
+        // delegates are not ported yet: Unreal also goes on while delegates were broadcast
         return exec.lastTickStatus != StateTreeRunStatus.RUNNING;
     }
 
@@ -846,7 +844,7 @@ public class StateTreeExecutionContext {
     // Update tasks — spec D.4
     // =====================================================================================================================
 
-    /** EC:4747-4921, in its trace scope (EC:4755). */
+    /** Unreal's {@code TickTasks}, in its trace scope. */
     private StateTreeRunStatus tickTasks(float deltaTime) {
         tracePhasePush(UpdatePhase.TICKING_TASKS, null, StateTreeStateHandle.INVALID);
         try {
@@ -887,10 +885,10 @@ public class StateTreeExecutionContext {
                     StateTreeCompactState state = tree.states[handle];
                     StateTreeTasksStatus.View status = frame.status(handle);
                     currentState = handle;
-                    // Unreal's scoped state (EC:4814): what its tasks did this tick nests under it
+                    // Unreal's scoped state: what its tasks did this tick nests under it
                     traceState(StateTreeTraceEventType.PUSH, tree, handle);
-                    // ⚠️ never a subtree's root, whose parameters are a Linked state's: a subtree's parameters have no
-                    // bindings of their own (StateTreeCompiler.cpp:1243, ours the same), its Linked state's copied here
+                    // never a subtree's root, whose parameters are a Linked state's: a subtree's parameters have no
+                    // bindings of their own (Unreal's compiler, ours the same), its Linked state's copied here
                     if (state.copyParameterBindingsOnTick && state.parameterBindingsBatch >= 0) {
                         StateTreeStateInstanceData data = frame.stateData.get(stateId);
                         if (data != null && data.parameters != null) {
@@ -947,7 +945,7 @@ public class StateTreeExecutionContext {
         return states;
     }
 
-    /** EC:4923-5037: one state's (or the global) tasks. */
+    /** Unreal's {@code TickTasks(FTickTaskArguments)}: one state's (or the global) tasks. */
     private boolean tickTaskRange(
             StateTreeExecutionFrame frame,
             int stateId,
@@ -1019,9 +1017,9 @@ public class StateTreeExecutionContext {
     // =====================================================================================================================
 
     /**
-     * EC:4349-4537. {@code onActiveInstances}: the frame runs already, its globals started as it is entered — Unreal's
-     * {@code StartGlobalsForFrameOnActiveInstances}; else they start while it is selected ({@code ...WithValidation}), which
-     * its trace tells apart by the phase.
+     * Unreal's {@code StartGlobalsForFrameInternal}. {@code onActiveInstances}: the frame runs already, its globals started
+     * as it is entered — Unreal's {@code StartGlobalsForFrameOnActiveInstances}; else they start while it is selected
+     * ({@code ...WithValidation}), which its trace tells apart by the phase.
      */
     private StateTreeRunStatus startGlobalsForFrame(
             StateTreeExecutionFrame frame, StateTreeTransitionResult transition, boolean onActiveInstances) {
@@ -1083,9 +1081,9 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * EC:4629-4720: global tasks exit in reverse, then evaluators stop in reverse. {@code onActiveInstances} as
-     * {@link #startGlobalsForFrame}: a running frame's ({@code StopGlobalsForFrameOnActiveInstances}), or one a selection
-     * started ({@code ...WithValidation}).
+     * Unreal's {@code StopGlobalsForFrameInternal}: global tasks exit in reverse, then evaluators stop in reverse.
+     * {@code onActiveInstances} as {@link #startGlobalsForFrame}: a running frame's
+     * ({@code StopGlobalsForFrameOnActiveInstances}), or one a selection started ({@code ...WithValidation}).
      */
     private void stopGlobalsForFrame(
             StateTreeExecutionFrame frame, StateTreeTransitionResult transition, boolean onActiveInstances) {
@@ -1114,7 +1112,7 @@ public class StateTreeExecutionContext {
                         return null;
                     });
                     copyOutputBindings(task, data);
-                    // the transition's status, not the task's own — as Unreal traces it (EC:4679)
+                    // the transition's status, not the task's own — as Unreal traces it
                     traceTask(StateTreeTraceEventType.ON_EXITED, tree, t, data, tr.currentRunStatus);
                 }
                 frame.activeNodeIndex = t - 1;
@@ -1138,7 +1136,7 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** EC:4261-4302. */
+    /** Unreal's {@code TickEvaluatorsAndGlobalTasksForFrame}. */
     private StateTreeRunStatus tickGlobalsForFrame(StateTreeExecutionFrame frame, float deltaTime) {
         StateTreeExecutionFrame savedFrame = currentFrame;
         int savedState = currentState;
@@ -1186,14 +1184,15 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** EC:5734-6386. */
+    /** Unreal's {@code TriggerTransitions}. */
     private boolean triggerTransitions() {
         return triggerTransitions(-1);
     }
 
     /**
-     * EC:5734-6386; {@code completedSubtreeParentFrameIndex}, when not −1, is the frame whose Linked state a sub-frame just
-     * completed (step 6): the pass runs again from that frame up, the sub-frame's own transitions not looked at again.
+     * Unreal's {@code TriggerTransitions}; {@code completedSubtreeParentFrameIndex}, when not −1, is the frame whose Linked
+     * state a sub-frame just completed (step 6): the pass runs again from that frame up, the sub-frame's own transitions not
+     * looked at again.
      */
     private boolean triggerTransitions(int completedSubtreeParentFrameIndex) {
         StateTreeExecutionState exec = exec();
@@ -1203,12 +1202,12 @@ public class StateTreeExecutionContext {
         if (storage.trace != null && storage.eventQueue.hasEvents()) {
             traceLog(StateTreeTraceEvent.Verbosity.LOG, "Trigger transitions with events: " + eventsAsString());
         }
-        // EC:5758: what was asked for before is let go
+        // what was asked for before is let go
         if (requested != null) {
             releaseSelection(requested.selection);
         }
         requested = null;
-        // set when this pass handed over to the one for the frame above: that one ends the phase (EC:5766-5779)
+        // set when this pass handed over to the one for the frame above: that one ends the phase
         boolean fromSubtree = false;
         try {
             // 1. buffered requests
@@ -1245,8 +1244,7 @@ public class StateTreeExecutionContext {
             }
 
             // 3. handlers, deepest frame first, leaf to root — from the frame above a completed sub-frame when there is
-            // one:
-            // "We do not want to evaluate the transition from that sub-frame." (EC:5864-5867)
+            // one: "We do not want to evaluate the transition from that sub-frame." (Unreal's comment)
             List<Handler> handlers = new ArrayList<>();
             if (!exec.activeFrames.isEmpty()) {
                 boolean hasEvents = storage.eventQueue.hasEvents();
@@ -1307,7 +1305,7 @@ public class StateTreeExecutionContext {
                 int savedState = currentState;
                 currentFrame = frame;
                 currentState = handler.state();
-                // Unreal's scoped state per handler (EC:5951)
+                // Unreal's scoped state per handler
                 traceState(StateTreeTraceEventType.PUSH, frame.tree, handler.state());
                 try {
                     StateTree tree = frame.tree;
@@ -1449,11 +1447,9 @@ public class StateTreeExecutionContext {
                                 exec.requestedStop = StateTreeRunStatus.priority(exec.requestedStop, g);
                                 break;
                             }
-                            // EC:6168-6189 (GlobalTasksCompleteOwningFrame, on by default): a linked asset's global
-                            // tasks
+                            // Unreal's GlobalTasksCompleteOwningFrame, on by default: a linked asset's global tasks
                             // complete the Linked Asset state that runs it, and the search starts there — the asset's
-                            // own
-                            // states not looked at
+                            // own states not looked at
                             StateTreeExecutionFrame parentFrame = exec.activeFrames.get(fi - 1);
                             if (completeEnteringState(parentFrame, g)) {
                                 completed = g;
@@ -1497,7 +1493,7 @@ public class StateTreeExecutionContext {
                                     continue;
                                 }
                                 currentState = handle;
-                                // a scope per state whose completion transitions are looked at (EC:6243)
+                                // a scope per state whose completion transitions are looked at, as Unreal's
                                 tracePhasePush(UpdatePhase.TRIGGER_TRANSITIONS, tree, handle);
                                 try {
                                     for (int k = 0; k < state.transitionsNum; k++) {
@@ -1568,7 +1564,7 @@ public class StateTreeExecutionContext {
                                 new TransitionArgs())) {
                             requested.source = toRoot;
                         } else {
-                            // Unreal's error row (EC:6324) is the log's: a component's log is traced as it writes
+                            // Unreal's error trace row is this log line: a component's log is traced as it writes
                             log.error("Failed to select root state. Stopping the tree with failure.");
                             exec.requestedStop =
                                     StateTreeRunStatus.priority(exec.requestedStop, StateTreeRunStatus.FAILED);
@@ -1580,7 +1576,7 @@ public class StateTreeExecutionContext {
             }
 
             // 6. Succeeded or Failed from a sub-frame completes the state that entered it, not the tree: that state is
-            // marked completed and the pass runs again from its frame (EC:6335-6377)
+            // marked completed and the pass runs again from its frame
             if (requested != null
                     && StateTreeStateHandle.isCompletion(requested.transition.targetState)
                     && processSubtreeCompletion) {
@@ -1606,8 +1602,7 @@ public class StateTreeExecutionContext {
         } finally {
             allowDirectTransitions = wasAllowed;
             // the events are for this whole phase: the pass a sub-frame's completion handed over to clears them, not
-            // this
-            // one, or the frame above would not see them (EC:5766-5779)
+            // this one, or the frame above would not see them (as Unreal's)
             if (!fromSubtree && storage.owningEventQueue) {
                 storage.eventQueue.clearEventsForCurrentTransitionProcessingPhase();
             }
@@ -1617,8 +1612,8 @@ public class StateTreeExecutionContext {
 
     /**
      * The state that entered the frame below — {@code frame}'s last active one — completed with {@code status}, as a linked
-     * asset's global tasks completing (EC:6168-6189) or a sub-frame's Succeeded / Failed (EC:6335-6377) complete it; false
-     * when the frame has no active state.
+     * asset's global tasks completing or a sub-frame's Succeeded / Failed complete it; false when the frame has no active
+     * state.
      */
     private boolean completeEnteringState(StateTreeExecutionFrame frame, StateTreeRunStatus status) {
         int linkedState = frame.activeStates.isEmpty() ? StateTreeStateHandle.INVALID : frame.activeStates.last();
@@ -1632,7 +1627,7 @@ public class StateTreeExecutionContext {
 
     /**
      * The events waiting, as the trace's "Trigger transitions with events" line writes them — Unreal's
-     * {@code DebugGetEventsAsString} (EC:5433-5478), its double space before "Payload" left out.
+     * {@code DebugGetEventsAsString}, its double space before "Payload" left out.
      */
     private String eventsAsString() {
         StringBuilder out = new StringBuilder();
@@ -1648,7 +1643,10 @@ public class StateTreeExecutionContext {
         return out.toString();
     }
 
-    /** EC:170-209: which events a transition is tested with; a single null for a tick trigger. */
+    /**
+     * Unreal's {@code GetTriggerTransitionEvent}: which events a transition is tested with; a single null for a tick
+     * trigger.
+     */
     private List<StateTreeEvent.Shared> triggerEvents(
             StateTreeCompactTransition transition, @Nullable StateTreeEvent.Shared transitionEvent) {
         List<StateTreeEvent.Shared> out = new ArrayList<>();
@@ -1665,7 +1663,7 @@ public class StateTreeExecutionContext {
         } else if (TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_TICK)) {
             out.add(null);
         }
-        // ⏳ OnDelegate
+        // OnDelegate: delegates are not ported yet
         return out;
     }
 
@@ -1693,7 +1691,7 @@ public class StateTreeExecutionContext {
         TransitionSource source;
     }
 
-    /** EC:5501-5678. */
+    /** Unreal's {@code RequestTransitionInternal} (spec B.2). */
     private boolean requestTransitionInternal(
             StateTreeExecutionFrame sourceFrame,
             int sourceStateId,
@@ -1733,11 +1731,9 @@ public class StateTreeExecutionContext {
             return false;
         }
         if (requested != null && requested.selection != null) {
-            // the selection this one takes the place of is not entered (EC:5560-5594): its frames made for it are
-            // stopped,
-            // newest first, and this one's frames for other roots take their "entered" marks over as if it had been the
-            // only
-            // one
+            // the selection this one takes the place of is not entered: its frames made for it are stopped, newest
+            // first, and this one's frames for other roots take their "entered" marks over as if it had been the
+            // only one
             SelectStateResult saved = temporaryStorage;
             temporaryStorage = requested.selection;
             try {
@@ -1764,10 +1760,10 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * A selection another took the place of (EC:5560-5594): its frames made for it, from the last selected back to the first
-     * that runs already, are stopped — a linked asset's whose globals started, with Stopped. ⚠️ A frame for another root of
-     * the same tree gives its "entered" mark back instead of stopping the globals it shares with the running frame (doc 52
-     * §3.11, deviation ①).
+     * A selection another took the place of, as in Unreal's {@code RequestTransitionInternal}: its frames made for it, from
+     * the last selected back to the first that runs already, are stopped — a linked asset's whose globals started, with
+     * Stopped. Not Unreal's: a frame for another root of the same tree gives its "entered" mark back instead of stopping the
+     * globals it shares with the running frame (doc 52 §3.11, deviation ①).
      */
     private void stopReplacedSelection(SelectStateResult old) {
         for (int i = old.selectedFrames.size() - 1; i >= 0; i--) {
@@ -1790,7 +1786,7 @@ public class StateTreeExecutionContext {
 
     /**
      * A selection dropped — entered, or never to be: what its linked assets' frames that are not running hold is told it is
-     * dropped. ⚠️ Not Unreal's in the cases it starts a linked asset's globals and never stops them (L.9 — a completion or a
+     * dropped. Not Unreal's in the cases it starts a linked asset's globals and never stops them (L.9 — a completion or a
      * None transition took its place, a completed state above it refused it, entering broke off before it): as there, no
      * Exit State, but the data is let go as doc 52 §4.6 lets a node's go.
      */
@@ -1823,8 +1819,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * <b>Asks for a transition</b> — Unreal's {@code RequestTransition} (EC:2176-2239, spec D.7): applied at once from inside
-     * the transition pass (a task's {@code triggerTransitions}), otherwise buffered for the next one.
+     * Asks for a transition — Unreal's {@code RequestTransition} (spec D.7): applied at once from inside the transition pass
+     * (a task's {@code triggerTransitions}), otherwise buffered for the next one.
      */
     public void requestTransition(int targetState, TransitionPriority priority, SelectionFallback fallback) {
         if (!isValid()) {
@@ -1959,7 +1955,7 @@ public class StateTreeExecutionContext {
             return copy;
         }
 
-        /** The same with other selection rules — a linked asset's own (EC:7889-7890). */
+        /** The same with other selection rules — a linked asset's own, as Unreal's. */
         SelectArgs withRules(int rules) {
             SelectArgs copy = copy();
             copy.selectionRules = rules;
@@ -2034,8 +2030,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * EC:6600-6888 (spec B.3): the selection being made is the one a weak context made in it remembers — Unreal scopes it
-     * where each selection is made (EC:1520-1521, 2904, 5559).
+     * Unreal's {@code SelectState} (spec B.3): the selection being made is the one a weak context made in it remembers —
+     * Unreal scopes it where each selection is made (in Start, ForceTransition and RequestTransitionInternal).
      */
     private boolean selectState(SelectArgs args, SelectStateResult result) {
         SelectStateResult saved = temporaryStorage;
@@ -2101,7 +2097,7 @@ public class StateTreeExecutionContext {
         int targetFrameId = 0;
         if (sourceFrame.hasRoot(tree, path[0])) {
             targetFrameId = sourceFrame.frameId;
-            // EC:6755-6769: the active states of the frames before the source's, as they are
+            // the active states of the frames before the source's, as they are
             int currentFrameId = 0;
             for (ActiveState active : args.activeStates) {
                 if (currentFrameId != active.frameId()) {
@@ -2114,7 +2110,7 @@ public class StateTreeExecutionContext {
                 result.selectedStates.add(active);
             }
         } else {
-            // EC:6771-6834: the target is not under the source frame's root — a frame up the path, or another root
+            // the target is not under the source frame's root — a frame up the path, or another root
             int found = sourceStates.size() - 1;
             boolean foundRootState = false;
             boolean foundStateTree = false;
@@ -2181,7 +2177,7 @@ public class StateTreeExecutionContext {
         return false;
     }
 
-    /** EC:6904-7418 (spec B.4): one state of the path per call. */
+    /** Unreal's {@code SelectStateInternal} (spec B.4): one state of the path per call. */
     private boolean selectStateInternal(SelectArgs args, InternalArgs internal, SelectStateResult result) {
         if (internal.missingStatesToReachTarget().size() == 0) {
             return true;
@@ -2202,8 +2198,7 @@ public class StateTreeExecutionContext {
         try {
             boolean newFrame = false;
             if (internal.missingSourceStates().isEmpty() && internal.missingSourceFrameId() == 0) {
-                // EC:6979-7007: going down from what is selected; a state that is not under it starts a frame of its
-                // own
+                // going down from what is selected; a state that is not under it starts a frame of its own
                 if (result.selectedStates.isEmpty()) {
                     return false;
                 }
@@ -2230,7 +2225,7 @@ public class StateTreeExecutionContext {
                     return false;
                 }
                 int nextFrameId = missingFrameId;
-                // EC:7019-7038: a top state that is not the frame's root — another root of the tree — gets a new frame
+                // a top state that is not the frame's root — another root of the tree — gets a new frame
                 if ((!internal.missingSourceStates().isEmpty()
                                 && !StateTreeStateHandle.isValid(state.parent)
                                 && missingFrame.rootState != handle)
@@ -2256,10 +2251,10 @@ public class StateTreeExecutionContext {
             }
             StateTreeExecutionFrame nextFrame =
                     findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1), result);
-            // EC:7084: from here on, a state event binding reads this selection's events
+            // from here on, a state event binding reads this selection's events
             SelectStateResult savedSelection = currentSelection;
             currentSelection = result;
-            // Unreal's "Try Enter 'State'" (EC:7086)
+            // Unreal's "Try Enter 'State'" trace scope
             tracePhasePush(UpdatePhase.STATE_SELECTION, tree, handle);
             try {
                 boolean isTarget = internal.missingStatesToReachTarget().size() <= 1;
@@ -2271,9 +2266,8 @@ public class StateTreeExecutionContext {
                         && internal.missingActiveStates().get(0).frameId() == nextFrame.frameId;
                 boolean completed = nextFrame.status(handle).isCompleted();
                 boolean createNew = decideNew(args.selectionRules, inActive, isTarget, completed);
-                // EC:7115-7160: the asset a Linked Asset state runs — a kept one the asset its frame runs now, and kept
-                // only
-                // while its parameters are still that asset's; a new one the override for its tag, when it may have one
+                // the asset a Linked Asset state runs — a kept one the asset its frame runs now, and kept only while
+                // its parameters are still that asset's; a new one the override for its tag, when it may have one
                 StateTree nextAsset = null;
                 StateTreePropertyBag overrideParameters = null;
                 if (state.type == StateType.LINKED_ASSET) {
@@ -2356,10 +2350,10 @@ public class StateTreeExecutionContext {
                     }
                     boolean ok;
                     if (state.type == StateType.LINKED) {
-                        // EC:7352-7356: target or not, on into its subtree — its own selection behavior is not read
+                        // target or not, on into its subtree — its own selection behavior is not read
                         ok = selectStateInternalLinked(args, next, result, tree, state, handle, createNew);
                     } else if (state.type == StateType.LINKED_ASSET) {
-                        // EC:7357-7361: the same, into its asset
+                        // the same, into its asset
                         ok = selectStateInternalLinkedAsset(args, next, result, tree, handle, nextAsset, createNew);
                     } else if (!isTarget) {
                         ok = selectStateInternal(args, next, result);
@@ -2397,9 +2391,9 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * <b>On into a Linked state's subtree</b> — Unreal's {@code SelectStateInternal_Linked} (EC:7557-7698): the subtree runs
-     * in a frame of its own, not global, rooted at the subtree; a Linked state kept keeps its frame. The subtree's root is
-     * then selected as the first state of that frame.
+     * On into a Linked state's subtree — Unreal's {@code SelectStateInternal_Linked}: the subtree runs in a frame of its own,
+     * not global, rooted at the subtree; a Linked state kept keeps its frame. The subtree's root is then selected as the
+     * first state of that frame.
      */
     private boolean selectStateInternalLinked(
             SelectArgs args,
@@ -2464,19 +2458,19 @@ public class StateTreeExecutionContext {
                 forcedPath ? next.missingStatesToReachTarget() : IntView.of(root));
         boolean ok = selectStateInternal(args, inner, result);
         if (!ok) {
-            // ⏳ delegates: Unreal also drops the frame's listeners here (CleanFrame); the frame itself stays among the
-            // selection's temporaries, as Unreal's
+            // delegates are not ported yet: Unreal also drops the frame's listeners here (CleanFrame); the frame itself
+            // stays among the selection's temporaries, as Unreal's
             result.selectedFrames.remove(result.selectedFrames.size() - 1);
         }
         return ok;
     }
 
     /**
-     * <b>On into a Linked Asset state's tree</b> — Unreal's {@code SelectStateInternal_LinkedAsset} (EC:7700-7915): the asset
-     * runs in a global frame of its own rooted at its first state, its global parameters the Linked Asset state's, its states
-     * selected by its own rules — "a transition outside the frame should not impact the current frame". A new frame's
-     * evaluators and global tasks start before its states are selected, so their data is there for the selection; they are
-     * stopped when they cannot start or no state of it can be selected. A kept Linked Asset state keeps its frame.
+     * On into a Linked Asset state's tree — Unreal's {@code SelectStateInternal_LinkedAsset}: the asset runs in a global
+     * frame of its own rooted at its first state, its global parameters the Linked Asset state's, its states selected by its
+     * own rules — "a transition outside the frame should not impact the current frame". A new frame's evaluators and global
+     * tasks start before its states are selected, so their data is there for the selection; they are stopped when they
+     * cannot start or no state of it can be selected. A kept Linked Asset state keeps its frame.
      */
     private boolean selectStateInternalLinkedAsset(
             SelectArgs args,
@@ -2549,14 +2543,10 @@ public class StateTreeExecutionContext {
                 return false;
             }
             // L.28: the parameters it hands the asset must be the asset's root parameters — Unreal checks it as it lays
-            // the
-            // instance data out (EC:2506-2514) and refuses to Link a tree whose linked asset changed them
-            // (StateTree.cpp
-            // :1159-1171); an asset saved again since this tree was compiled fails here, cleanly. Only this selection's
-            // copy
-            // is the instance's to be: one that runs and is made again (L.7) takes the asset's defaults as it is
-            // entered
-            // (EC:2617-2644) — which fit, whatever the old one held
+            // the instance data out (UpdateInstanceData) and refuses to link a tree whose linked asset changed them
+            // (UStateTree::PatchBindings); an asset saved again since this tree was compiled fails here, cleanly. Only
+            // this selection's copy is the instance's to be: one that runs and is made again (L.7) takes the asset's
+            // defaults as it is entered (UpdateInstanceData) — which fit, whatever the old one held
             StateTreePropertyBag handed = storage.temporaryParameters(parent.frameId, linkedAssetHandle);
             if (handed != null && !handed.sameStruct(asset.defaultParameters)) {
                 log.error("SelectStateInternal_LinkedAsset: The parameters on state '"
@@ -2593,15 +2583,15 @@ public class StateTreeExecutionContext {
             if (isNew) {
                 stopTemporaryEvaluatorsAndGlobalTasks(frame, StateTreeRunStatus.STOPPED);
             }
-            // ⏳ delegates: Unreal also drops the frame's listeners here (CleanFrame)
+            // delegates are not ported yet: Unreal also drops the frame's listeners here (CleanFrame)
             result.selectedFrames.remove(result.selectedFrames.size() - 1);
         }
         return ok;
     }
 
     /**
-     * Unreal's {@code StartTemporaryEvaluatorsAndGlobalTasks} (EC:4573-4581): a linked asset's frame's evaluators and global
-     * tasks started while it is being selected, as a change, the run going on.
+     * Unreal's {@code StartTemporaryEvaluatorsAndGlobalTasks}: a linked asset's frame's evaluators and global tasks started
+     * while it is being selected, as a change, the run going on.
      */
     private StateTreeRunStatus startTemporaryEvaluatorsAndGlobalTasks(StateTreeExecutionFrame frame) {
         StateTreeTransitionResult transition = new StateTreeTransitionResult();
@@ -2611,8 +2601,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code StopTemporaryEvaluatorsAndGlobalTasks} (EC:4735-4745): what the selection started stopped — they could
-     * not all start, nothing of the asset could be selected, or another selection took this one's place.
+     * Unreal's {@code StopTemporaryEvaluatorsAndGlobalTasks}: what the selection started stopped — they could not all start,
+     * nothing of the asset could be selected, or another selection took this one's place.
      */
     private void stopTemporaryEvaluatorsAndGlobalTasks(StateTreeExecutionFrame frame, StateTreeRunStatus status) {
         StateTreeTransitionResult transition = new StateTreeTransitionResult();
@@ -2623,8 +2613,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code PreventRecursionCheck} (EC:7510-7522): whether a frame of this selection — the part copied from the
-     * active path included — is rooted at {@code root} of {@code tree} already.
+     * Unreal's {@code PreventRecursionCheck}: whether a frame of this selection — the part copied from the active path
+     * included — is rooted at {@code root} of {@code tree} already.
      */
     private boolean preventRecursionCheck(StateTree tree, int root, SelectStateResult result) {
         for (int frameId : result.selectedFrames) {
@@ -2637,9 +2627,9 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code SelectedFrameLinkedFrame} (EC:7524-7554): the frame a kept Linked state keeps — the next active frame
-     * — or null for a new one: a new state, or a frame of that root whose global tasks completed under the rule that
-     * completed states are made again (a linked subtree's frame has none, so it is always kept).
+     * Unreal's {@code SelectedFrameLinkedFrame}: the frame a kept Linked state keeps — the next active frame — or null for a
+     * new one: a new state, or a frame of that root whose global tasks completed under the rule that completed states are
+     * made again (a linked subtree's frame has none, so it is always kept).
      */
     @Nullable
     private StateTreeExecutionFrame selectedFrameLinkedFrame(
@@ -2663,7 +2653,7 @@ public class StateTreeExecutionContext {
         return list.isEmpty() ? list : list.subList(1, list.size());
     }
 
-    /** EC:7092-7113 (spec B.5). */
+    /** Whether the state is selected as a new instance, as in Unreal's {@code SelectStateInternal} (spec B.5). */
     private static boolean decideNew(int rules, boolean inActive, boolean isTarget, boolean completed) {
         int both = SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES
                 | SelectionRules.COMPLETED_TRANSITION_STATES_CREATE_NEW_STATES;
@@ -2680,7 +2670,10 @@ public class StateTreeExecutionContext {
         return !inActive;
     }
 
-    /** EC:7420-7506 (spec B.11): states shared by the source's path and the target's are kept as they are. */
+    /**
+     * Unreal's {@code SelectStateFromSourceInternal} (spec B.11): states shared by the source's path and the target's are
+     * kept as they are.
+     */
     @Nullable
     private Boolean selectStateFromSourceInternal(
             SelectArgs args,
@@ -2737,8 +2730,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * EC:7206-7255 (spec B.6): the events a state with a required event could be entered with; a single null when none is
-     * needed, or none matched and prerequisites are not checked.
+     * As Unreal's {@code SelectStateInternal} (spec B.6): the events a state with a required event could be entered with; a
+     * single null when none is needed, or none matched and prerequisites are not checked.
      */
     private List<StateTreeEvent.Shared> requiredEventCandidates(
             SelectArgs args,
@@ -2752,7 +2745,7 @@ public class StateTreeExecutionContext {
             list.add(null);
             return list;
         }
-        // the transition's own target, of its tree (EC:7213-7215): never a linked root (L.27)
+        // the transition's own target, of its tree: never a linked root (L.27)
         boolean canUseTransitionEvent =
                 args.transitionEvent != null && args.targetTree == tree && args.targetState == handle && isTarget;
         if (canUseTransitionEvent && state.requiredEventToEnter.matches(args.transitionEvent.get())) {
@@ -2772,7 +2765,8 @@ public class StateTreeExecutionContext {
 
     /**
      * Spec B.8: the target picks its leaf by its selection behavior. A children selector on a state with none enters the state
-     * itself; one with children selects among them in its trace scope (EC:7925-8100).
+     * itself; one with children selects among them in its trace scope (Unreal's
+     * {@code SelectStateInternal_TrySelectChildren*}).
      */
     private boolean selectByBehavior(
             SelectArgs args,
@@ -2907,7 +2901,7 @@ public class StateTreeExecutionContext {
         return new InternalArgs(next.missingActiveStates(), 0, List.of(), next.tree(), IntView.of(child));
     }
 
-    /** EC:8150-8285 (spec B.8.7), in its trace scope (EC:8162). */
+    /** Unreal's {@code SelectStateInternal_TryFollowTransitions} (spec B.8.7), in its trace scope. */
     private boolean tryFollowTransitions(
             SelectArgs args, SelectStateResult result, StateTree tree, StateTreeCompactState state, int handle) {
         tracePhasePush(UpdatePhase.TRY_SELECT_BEHAVIOR, tree, handle);
@@ -3002,7 +2996,7 @@ public class StateTreeExecutionContext {
         return success;
     }
 
-    /** EC:5278-5392 (spec B.9): a state's utility, 0 without considerations. */
+    /** Unreal's {@code EvaluateUtilityWithValidation} (spec B.9): a state's utility, 0 without considerations. */
     private float utilityScore(StateTreeExecutionFrame frame, StateTree tree, int handle) {
         StateTreeCompactState state = tree.states[handle];
         if (state.considerationsNum == 0) {
@@ -3057,8 +3051,9 @@ public class StateTreeExecutionContext {
     // =====================================================================================================================
 
     /**
-     * EC:5055-5181: indent = parentheses, no short circuit; a condition whose bindings cannot be copied makes the whole
-     * expression false. {@code onActive}: the transition pass; else selection, whose copy stops at the first missing source.
+     * Unreal's {@code TestAllConditionsInternal}: indent = parentheses, no short circuit; a condition whose bindings cannot be
+     * copied makes the whole expression false. {@code onActive}: the transition pass; else selection, whose copy stops at the
+     * first missing source.
      */
     private boolean testAllConditions(
             @Nullable StateTreeExecutionFrame frame,
@@ -3071,7 +3066,7 @@ public class StateTreeExecutionContext {
             return true;
         }
         StateTree tree = frame != null ? frame.tree : rootTree;
-        // the scope Unreal opens for them, the enter conditions' or a transition's (EC:5071)
+        // the scope Unreal opens for them, the enter conditions' or a transition's
         tracePhasePush(phase, null, StateTreeStateHandle.INVALID);
         ExpressionOperand[] operands = new ExpressionOperand[5];
         boolean[] values = new boolean[5];
@@ -3092,10 +3087,9 @@ public class StateTreeExecutionContext {
                     if (condition.bindingsBatch >= 0 && data != null) {
                         boolean copied = copyBatch(tree, condition.bindingsBatch, data, !onActive);
                         if (!copied) {
-                            // EC:5107-5116
                             traceCondition(StateTreeTraceEventType.INTERNAL_FORCED_FAILURE, tree, index, data);
-                            // Unreal's warning row after it (EC:5112) is the log's: a component's log is traced as it
-                            // writes
+                            // Unreal's warning trace row after it is this log line: a component's log is traced
+                            // as it writes
                             log.warning(
                                     "Evaluation forced to false: source data cannot be accessed (e.g. enter conditions "
                                             + "trying to access inactive parent state)");
@@ -3138,7 +3132,7 @@ public class StateTreeExecutionContext {
         return values[0];
     }
 
-    /** EC:5183-5269: an enter condition's own state-change callbacks. */
+    /** Unreal's {@code RunAllConditionsInternal}: an enter condition's own state-change callbacks. */
     private void runConditionCallbacks(
             StateTreeExecutionFrame frame,
             StateTreeCompactState state,
@@ -3184,14 +3178,14 @@ public class StateTreeExecutionContext {
     // Exit / Enter / StateCompleted — spec C
     // =====================================================================================================================
 
-    /** EC:3904-4084 (spec C.1). */
+    /** Unreal's {@code ExitState} (spec C.1). */
     private void exitState(@Nullable SelectStateResult selection, StateTreeTransitionResult transition) {
         StateTreeExecutionState exec = exec();
         if (exec.activeFrames.isEmpty()) {
             return;
         }
         copyAllBindingsOnActiveInstancesForExit();
-        // in its trace scope (EC:3932)
+        // in its trace scope, as Unreal's
         tracePhasePush(UpdatePhase.EXIT_STATES, null, StateTreeStateHandle.INVALID);
         try {
             exitStateInScope(selection, transition);
@@ -3252,7 +3246,7 @@ public class StateTreeExecutionContext {
                                 return null;
                             });
                             copyOutputBindings(task, data);
-                            // the transition's status, not the task's own — as Unreal traces it (EC:4046)
+                            // the transition's status, not the task's own — as Unreal traces it
                             traceTask(StateTreeTraceEventType.ON_EXITED, tree, t, data, transition.currentRunStatus);
                         }
                         frame.activeNodeIndex = t - 1;
@@ -3282,10 +3276,8 @@ public class StateTreeExecutionContext {
             if (!frameCommon) {
                 exec.activeFrames.remove(fi);
                 // its states' data goes with it, and in a transition a linked asset's frame's own globals' (E4);
-                // globals a
-                // frame for another root took over are told as the transition gives them up (updateInstanceData), the
-                // rest
-                // as the tree ends (clearFrames)
+                // globals a frame for another root took over are told as the transition gives them up
+                // (updateInstanceData), the rest as the tree ends (clearFrames)
                 frame.dropStates();
                 if (selection != null && !globalsInUse(frame.globalInstances, selection)) {
                     frame.dropOwnGlobals();
@@ -3328,12 +3320,15 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** EC:226-233: the delayed transitions of a state that left. */
+    /** Unreal's {@code CleanState}: the delayed transitions of a state that left. */
     private void cleanState(int stateId) {
         exec().delayedTransitions.removeIf(delayed -> delayed.stateId == stateId);
     }
 
-    /** EC:3245-3332 (ExitState copy): inputs of active evaluators, and of active tasks that copy on exit, before any Exit. */
+    /**
+     * Unreal's {@code CopyAllBindingsOnActiveInstances} for ExitState: inputs of active evaluators, and of active tasks that
+     * copy on exit, before any Exit.
+     */
     private void copyAllBindingsOnActiveInstancesForExit() {
         for (StateTreeExecutionFrame frame : exec().activeFrames) {
             StateTree tree = frame.tree;
@@ -3359,7 +3354,7 @@ public class StateTreeExecutionContext {
                     currentState = handle;
                     try {
                         if (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) {
-                            // EC:3302-3311: what a linked state hands its subtree, as it is about to be left
+                            // what a linked state hands its subtree, as it is about to be left
                             copyLinkedParameterBindings(frame, stateId, state);
                         }
                         for (int t = state.tasksBegin;
@@ -3380,7 +3375,10 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** EC:2374-2729 (spec C.2): kept states keep their data, new ones get the tree's defaults, the rest goes. */
+    /**
+     * Unreal's {@code UpdateInstanceData} (spec C.2): kept states keep their data, new ones get the tree's defaults, the rest
+     * goes.
+     */
     private void updateInstanceData(SelectStateResult selection) {
         for (int i = 0; i < selection.selectedStates.size(); i++) {
             ActiveState s = selection.selectedStates.get(i);
@@ -3389,11 +3387,11 @@ public class StateTreeExecutionContext {
                 continue;
             }
             if (findActiveFrame(frame.frameId) == null) {
-                // EC:2502-2546
+                // a frame entered now: one made for another root gets the tree's defaults for its globals again
+                // (StateTreeExecutionFrame.borrowedGlobals)
                 Object[] borrowed = frame.resetBorrowedGlobals();
                 if (borrowed != null && !globalsInUse(borrowed, selection)) {
-                    // the frame they came from has been left: ⚠️ not Unreal's, whose dropped objects run on until they
-                    // are
+                    // the frame they came from has been left: not Unreal's, whose dropped objects run on until they are
                     // collected (doc 52 §4.6)
                     StateTreeExecutionFrame.dropData(borrowed);
                 }
@@ -3401,12 +3399,12 @@ public class StateTreeExecutionContext {
             if (!frame.activeStates.containsId(s.stateId()) || !frame.stateData.containsKey(s.stateId())) {
                 StateTreeStateInstanceData data = new StateTreeStateInstanceData(frame.tree, s.handle());
                 if (s.handle() == frame.rootState && frame.rootParametersElsewhere()) {
-                    // EC:2585-2599: a subtree entered through a Linked state has no parameters of its own — its nodes
-                    // read the Linked state's
+                    // a subtree entered through a Linked state has no parameters of its own — its nodes read the
+                    // Linked state's
                     data.parameters = null;
                 } else {
-                    // EC:2603-2668: a new state takes the parameters its selection made; a Linked Asset state that has
-                    // none (kept, or made again while active, L.7) the asset's below it, as they are by default
+                    // a new state takes the parameters its selection made; a Linked Asset state that has none (kept, or
+                    // made again while active, L.7) the asset's below it, as they are by default
                     StateTreePropertyBag temporary = storage.consumeTemporaryParameters(frame.frameId, s.handle());
                     if (temporary != null) {
                         data.parameters = temporary;
@@ -3454,7 +3452,7 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** EC:3545-3626 (spec C.3). */
+    /** Unreal's {@code CaptureNewStateEvents} (spec C.3). */
     private void captureNewStateEvents(SelectStateResult selection) {
         List<StateTreeEvent.Shared> inUse = new ArrayList<>();
         for (StateTreeExecutionState.DelayedTransition delayed : exec().delayedTransitions) {
@@ -3495,12 +3493,12 @@ public class StateTreeExecutionContext {
         }
     }
 
-    /** EC:3634-3897 (spec C.4). */
+    /** Unreal's {@code EnterState} (spec C.4). */
     private StateTreeRunStatus enterState(@Nullable SelectStateResult selection, StateTreeTransitionResult transition) {
         try {
             return enterStateInternal(selection, transition);
         } finally {
-            // EC:3648
+            // however it ends, as Unreal's scope exit
             storage.resetTemporaryInstances();
         }
     }
@@ -3523,8 +3521,8 @@ public class StateTreeExecutionContext {
         int currentFrameId = 0;
         StateTreeExecutionFrame savedFrame = currentFrame;
         int savedState = currentState;
-        // in its trace scope (EC:3681) — closed whatever happens, where an early return in Unreal leaves it open (§6
-        // #17)
+        // in its trace scope — closed whatever happens, where an early return in Unreal leaves it open
+        // (ue-debugger.md §6 #17)
         tracePhasePush(UpdatePhase.ENTER_STATES, null, StateTreeStateHandle.INVALID);
         try {
             for (ActiveState s : selection.selectedStates) {
@@ -3572,8 +3570,7 @@ public class StateTreeExecutionContext {
                 tr.currentState = s.handle();
                 tr.changeType = sustained ? StateChangeType.SUSTAINED : StateChangeType.CHANGED;
                 if (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) {
-                    // EC:3787-3796: what a linked state hands its subtree is copied again as it is entered, sustained
-                    // too
+                    // what a linked state hands its subtree is copied again as it is entered, sustained too
                     copyLinkedParameterBindings(frame, s.stateId(), state);
                 }
                 traceState(StateTreeTraceEventType.ON_ENTERING, tree, s.handle());
@@ -3605,7 +3602,7 @@ public class StateTreeExecutionContext {
                         }
                     }
                 }
-                // after its tasks, the one that failed too (EC:3883)
+                // after its tasks, the one that failed too, as Unreal's
                 traceState(StateTreeTraceEventType.ON_ENTERED, tree, s.handle());
                 if (result == StateTreeRunStatus.FAILED) {
                     break;
@@ -3621,7 +3618,7 @@ public class StateTreeExecutionContext {
         return result;
     }
 
-    /** EC:4091-4154 (spec C.6): every active state of every frame, leaf to root, tasks in reverse. */
+    /** Unreal's {@code StateCompleted} (spec C.6): every active state of every frame, leaf to root, tasks in reverse. */
     private void stateCompleted() {
         StateTreeExecutionState exec = exec();
         if (exec.activeFrames.isEmpty()) {
@@ -3629,7 +3626,7 @@ public class StateTreeExecutionContext {
         }
         StateTreeExecutionFrame savedFrame = currentFrame;
         int savedState = currentState;
-        // in its trace scope (EC:4103)
+        // in its trace scope, as Unreal's
         tracePhasePush(UpdatePhase.STATE_COMPLETED, null, StateTreeStateHandle.INVALID);
         try {
             for (int fi = exec.activeFrames.size() - 1; fi >= 0; fi--) {
@@ -3667,8 +3664,8 @@ public class StateTreeExecutionContext {
     // =====================================================================================================================
 
     /**
-     * <b>Completes a task from inside its own callback</b> — Unreal's {@code FinishTask} (EC:2246-2306): only the node being
-     * called; its status goes up to Succeeded or Failed, and the tree looks at it at its next transitions.
+     * Completes a task from inside its own callback — Unreal's {@code FinishTask}: only the node being called; its status goes
+     * up to Succeeded or Failed, and the tree looks at it at its next transitions.
      */
     public void finishTask(StateTreeTaskBase task, FinishTaskType type) {
         if (currentNode != task || currentFrame == null) {
@@ -3697,7 +3694,7 @@ public class StateTreeExecutionContext {
     // Events — transitions spec B
     // =====================================================================================================================
 
-    /** Unreal's {@code SendEvent} (EC:918-938): queued for the next transitions; wakes a sleeping tree. */
+    /** Unreal's {@code SendEvent}: queued for the next transitions; wakes a sleeping tree. */
     public void sendEvent(GameplayTag tag, @Nullable Object payload, String origin) {
         if (!isValid()) {
             log.warning("StateTree: SendEvent on a tree that is not ready.");
@@ -3768,8 +3765,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * <b>A handle to reach this tree later</b> — Unreal's {@code MakeWeakExecutionContext}: made in a node's callback, it
-     * remembers that node, its state and its frame (see {@link StateTreeWeakExecutionContext}).
+     * A handle to reach this tree later — Unreal's {@code MakeWeakExecutionContext}: made in a node's callback, it remembers
+     * that node, its state and its frame (see {@link StateTreeWeakExecutionContext}).
      */
     public StateTreeWeakExecutionContext makeWeakExecutionContext() {
         return new StateTreeWeakExecutionContext(this);
@@ -3781,8 +3778,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code GetCurrentlyProcessedStateSelection} (EC:4303-4309): the selection being made, else the requested
-     * transition's — "use the current transition request first (for linked frame)".
+     * Unreal's {@code GetCurrentlyProcessedStateSelection}: the selection being made, else the requested transition's — "use
+     * the current transition request first (for linked frame)".
      */
     @Nullable
     SelectStateResult currentlyProcessedStateSelection() {
@@ -3793,14 +3790,14 @@ public class StateTreeExecutionContext {
         return currentNode != null ? currentNode.nodeIndex : -1;
     }
 
-    /** EC:945-954. */
+    /** Unreal's {@code ScheduleNextTick}. */
     private void scheduleNextTick(StateTreeScheduledTick.Reason reason) {
         if (allowedToScheduleNextTick && rootTree.isScheduledTickAllowed() && exec().executionExtension != null) {
             exec().executionExtension.scheduleNextTick(reason);
         }
     }
 
-    /** Unreal's {@code GetNextScheduledTick} (EC:409-570, transitions spec D.2). */
+    /** Unreal's {@code GetNextScheduledTick} (transitions spec D.2). */
     public StateTreeScheduledTick getNextScheduledTick() {
         if (!isValid()) {
             return StateTreeScheduledTick.sleep();
@@ -3883,7 +3880,7 @@ public class StateTreeExecutionContext {
     // Node data and bindings
     // =====================================================================================================================
 
-    /** <b>A node's instance data</b>, read in its callback — Unreal's {@code GetInstanceData}; null for a node with none. */
+    /** A node's instance data, read in its callback — Unreal's {@code GetInstanceData}; null for a node with none. */
     @Nullable
     public Object getInstanceData(StateTreeNodeBase node) {
         if (node == currentNode) {
@@ -3923,8 +3920,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * An item of external data a node linked — Unreal's {@code GetExternalData} (ECH:671-697): the one of the tree of the frame
-     * being processed, a linked asset's its own.
+     * An item of external data a node linked — Unreal's {@code GetExternalData}: the one of the tree of the frame being
+     * processed, a linked asset's its own.
      */
     @SuppressWarnings("unchecked")
     public <T> T getExternalData(StateTreeLinker.Handle<T> handle) {
@@ -3983,11 +3980,10 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * <b>One batch of copies into {@code target}</b> — Unreal's {@code CopyBatchInternal} (EC:3346-3412): the property
-     * functions the batch runs first, each on data fresh from the tree's defaults — Unreal's evaluation scope, put up for the
-     * batch and taken down after it — then the copies, which read what they worked out. On the active instances every copy
-     * is made, a failed one too; {@code withValidation} stops at the first source that is not there now (EC:3384-3399). False
-     * when a copy failed.
+     * One batch of copies into {@code target} — Unreal's {@code CopyBatchInternal}: the property functions the batch runs
+     * first, each on data fresh from the tree's defaults — Unreal's evaluation scope, put up for the batch and taken down
+     * after it — then the copies, which read what they worked out. On the active instances every copy is made, a failed one
+     * too; {@code withValidation} stops at the first source that is not there now. False when a copy failed.
      */
     private boolean copyBatch(StateTree tree, int batchIndex, Object target, boolean withValidation) {
         StateTreePropertyBindings.Batch batch = tree.bindings.batch(batchIndex);
@@ -4012,8 +4008,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code EvaluatePropertyFunctionsInternal} (EC:5406-5430): in order — a function's own functions before it —
-     * its inputs copied in (a copy that fails is let be, as Unreal's), then its {@code execute}.
+     * Unreal's {@code EvaluatePropertyFunctionsInternal}: in order — a function's own functions before it — its inputs copied
+     * in (a copy that fails is let be, as Unreal's), then its {@code execute}.
      */
     private void evaluatePropertyFunctions(EvaluationScope scope, boolean withValidation) {
         StateTree tree = scope.tree;
@@ -4029,7 +4025,8 @@ public class StateTreeExecutionContext {
 
     /**
      * The data of the property functions one batch runs — Unreal's {@code FEvaluationScopeInstanceContainer}: nodes
-     * {@code [begin, end)} of {@code tree}, each made from the tree's defaults (EC:241-251), gone with the batch.
+     * {@code [begin, end)} of {@code tree}, each made from the tree's defaults (as Unreal's
+     * {@code InitEvaluationScopeInstanceData}), gone with the batch.
      */
     private static final class EvaluationScope {
         final StateTree tree;
@@ -4050,8 +4047,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * A property function's data as it is now — EC:2790-2810: in the scopes put up, from the latest, the one of this tree
-     * that holds it; null outside the batch it runs for.
+     * A property function's data as it is now, as Unreal's {@code GetDataView} finds it: in the scopes put up, from the
+     * latest, the one of this tree that holds it; null outside the batch it runs for.
      */
     @Nullable
     private Object propertyFunctionData(StateTree tree, int nodeIndex) {
@@ -4091,12 +4088,12 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * EC:7162-7204: while a state is selected its parameters exist — the active ones, else a temporary copy of its defaults
-     * — and its parameter bindings are copied into them, so its enter conditions and its children can read them. ⚠️ As
-     * Unreal: when the state is active and is selected as a new instance, the bindings land in the active instance and the
-     * new one starts from the defaults (doc 52 §3.2). A subtree's root reads its parameters where its frame says
-     * ({@link StateTreeExecutionFrame#rootParameters}) — entered through a Linked state, they are the Linked state's, which
-     * its selection made already.
+     * As Unreal's {@code SelectStateInternal}: while a state is selected its parameters exist — the active ones, else a
+     * temporary copy of its defaults — and its parameter bindings are copied into them, so its enter conditions and its
+     * children can read them. A quirk kept as Unreal's: when the state is active and is selected as a new instance, the
+     * bindings land in the active instance and the new one starts from the defaults (doc 52 §3.2). A subtree's root reads
+     * its parameters where its frame says ({@link StateTreeExecutionFrame#rootParameters}) — entered through a Linked state,
+     * they are the Linked state's, which its selection made already.
      */
     private void updateSelectionParameters(
             StateTreeExecutionFrame frame,
@@ -4111,11 +4108,10 @@ public class StateTreeExecutionContext {
             boolean subtreeRoot = state.type == StateType.SUBTREE && handle == frame.rootState;
             StateTreePropertyBag parameters =
                     subtreeRoot ? frame.rootParameters(storage) : stateParameters(frame, handle);
-            // EC:7170-7174: none, or none to see — an empty bag is no struct, so Unreal makes one even for a state that
-            // runs,
-            // which a Linked Asset state made again while it runs (L.7) then takes, a linked override's values with it
+            // none, or none to see — an empty bag is no struct, so Unreal makes one even for a state that runs, which a
+            // Linked Asset state made again while it runs (L.7) then takes, a linked override's values with it
             if (parameters == null || !subtreeRoot && parameters.size() == 0) {
-                // EC:7175-7192: a linked override's parameters, else the state's template
+                // a linked override's parameters, else the state's template
                 parameters = overrideParameters != null
                         ? overrideParameters.copy()
                         : state.parameters != null ? state.parameters.copy() : new StateTreePropertyBag();
@@ -4127,7 +4123,7 @@ public class StateTreeExecutionContext {
                 }
             }
             if (state.parameterBindingsBatch >= 0) {
-                // the copy may fail — by design, as Unreal's (EC:7200-7202)
+                // the copy may fail — by design, as Unreal's
                 copyBatchWithValidation(frame.tree, state.parameterBindingsBatch, parameters);
             }
         } finally {
@@ -4137,8 +4133,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * Unreal's {@code CopyBatchWithValidation} (EC:3340-3412): stops at the first source that is not there now — a state that
-     * is not active, an event not being tested — and says so; the copies before it stay done.
+     * Unreal's {@code CopyBatchWithValidation}: stops at the first source that is not there now — a state that is not active,
+     * an event not being tested — and says so; the copies before it stay done.
      */
     private boolean copyBatchWithValidation(StateTree tree, int batchIndex, Object target) {
         return copyBatch(tree, batchIndex, target, true);
@@ -4183,7 +4179,7 @@ public class StateTreeExecutionContext {
                 return handle.index() < contextData.length ? contextData[handle.index()] : null;
             }
             case EXTERNAL -> {
-                // the frame's tree's (Unreal's ExternalDataBaseIndex, EC:2813-2815)
+                // the frame's tree's (Unreal's ExternalDataBaseIndex)
                 Object[] external = frame != null && frame.externalData != null
                         ? frame.externalData
                         : collectExternalData(frame != null ? frame.tree : rootTree);
@@ -4202,7 +4198,7 @@ public class StateTreeExecutionContext {
                 return globals == null ? null : globals[global.tree.globalInstanceIndex(handle.index())];
             }
             case SUBTREE_PARAMETER -> {
-                // only the frame's own root's (Unreal checks it, IDC:390)
+                // only the frame's own root's (Unreal's GetDataView checks it)
                 return frame == null || handle.stateHandle() != frame.rootState ? null : frame.rootParameters(storage);
             }
             case TASK -> {

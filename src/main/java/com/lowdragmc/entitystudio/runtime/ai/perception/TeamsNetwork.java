@@ -25,7 +25,7 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
  * The team settings tables both sides read off the same library, as collision settings are; a team's members travel
  * with the bodies ({@code ESAttachments.TEAM}, the AI controller's replicated team).
  *
- * <p>⚠️ What a server said lasts only while the client plays there ({@link #forgetServer}), as the ability cheats'; a
+ * <p>What a server said lasts only while the client plays there ({@link #forgetServer}), as the ability cheats'; a
  * world this process hosts is not told — its server's overrides are these very ones.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)

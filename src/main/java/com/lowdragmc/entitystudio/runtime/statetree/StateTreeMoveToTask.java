@@ -26,10 +26,9 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Move To</b> — Unreal's {@code FStateTreeMoveToTask} ({@code GameplayStateTree Tasks/StateTreeMoveToTask.h/.cpp}): the body's
- * AI controller moves it to Destination, or to Target Actor — followed as it moves, or its place when entered, as Track
- * Moving Goal says — succeeding when it gets there and failing when it cannot. Doc 52 research
- * {@code ue-builtin-nodes.md} §1.3.
+ * Move To — Unreal's {@code FStateTreeMoveToTask} (GameplayStateTree): the body's AI controller moves it to Destination,
+ * or to Target Actor — followed as it moves, or its place when entered, as Track Moving Goal says — succeeding when it
+ * gets there and failing when it cannot.
  *
  * <p>Unreal's task drives a {@code UAITask_MoveTo}; what of it the task reaches is {@link Move}. It does not tick, but for one
  * case: Destination bound, Track Moving Goal on or bound, no Target Actor possible — then it is ticked, its bindings copied
@@ -111,7 +110,7 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         Move move;
     }
 
-    /** {@code StateTreeMoveToTask.cpp:16-21}. */
+    /** The flags Unreal's constructor sets. */
     public StateTreeMoveToTask() {
         shouldCallTick = false;
         shouldCopyBoundPropertiesOnTick = false;
@@ -124,8 +123,8 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
     }
 
     /**
-     * Unreal's ({@code StateTreeMoveToTask.cpp:188-203}): {@code Move To} and where Target Actor, else Destination, is bound
-     * from — nothing more when neither is bound.
+     * As Unreal's: {@code Move To} and where Target Actor, else Destination, is bound from — nothing more when neither is
+     * bound.
      */
     @Override
     public StateTreeText getDescription(DescriptionContext context) {
@@ -145,8 +144,8 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
     }
 
     /**
-     * {@code StateTreeMoveToTask.cpp:167-185}: ticked only when Destination is bound and may move, and no Target Actor can
-     * take its place.
+     * As Unreal's {@code Compile}: ticked only when Destination is bound and may move, and no Target Actor can take its
+     * place.
      */
     @Override
     public ValidationResult compile(CompileContext context) {
@@ -160,7 +159,10 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         return ValidationResult.VALID;
     }
 
-    /** {@code StateTreeMoveToTask.cpp:23-29}: the flags the compile decided, and the controller asked for. */
+    /**
+     * The flags the compile decided, as Unreal's {@code Link} restores them; the controller is asked for here as
+     * external data (Unreal's is a Context property of the instance data).
+     */
     @Override
     public boolean link(StateTreeLinker linker) {
         controller = linker.linkExternalData(AIControllerComponent.class);
@@ -169,7 +171,6 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         return true;
     }
 
-    /** {@code StateTreeMoveToTask.cpp:31-47}. */
     @Override
     public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         Data data = context.getInstanceData(this, Data.class);
@@ -181,7 +182,7 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         return performMoveTask(context, ai, data);
     }
 
-    /** {@code StateTreeMoveToTask.cpp:49-68}: a moving Destination sent again once it moved far enough. */
+    /** A moving Destination sent again once it moved far enough. */
     @Override
     public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
         Data data = context.getInstanceData(this, Data.class);
@@ -201,7 +202,7 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         return StateTreeRunStatus.RUNNING;
     }
 
-    /** {@code StateTreeMoveToTask.cpp:70-81}: a move still under way is cancelled — with no word of how it ended. */
+    /** A move still under way is cancelled — with no word of how it ended. */
     @Override
     public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         Data data = context.getInstanceData(this, Data.class);
@@ -211,7 +212,7 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         data.move = null;
     }
 
-    /** Unreal's {@code PerformMoveTask} ({@code StateTreeMoveToTask.cpp:95-164}). */
+    /** Unreal's {@code PerformMoveTask}. */
     protected StateTreeRunStatus performMoveTask(
             StateTreeExecutionContext context, AIControllerComponent ai, Data data) {
         MoveRequest request;
@@ -257,7 +258,7 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         return StateTreeRunStatus.FAILED;
     }
 
-    /** Unreal's {@code PrepareMoveToTask} ({@code StateTreeMoveToTask.cpp:83-93}): the move there is, or a new one, set up. */
+    /** Unreal's {@code PrepareMoveToTask}: the move there is, or a new one, set up. */
     @Nullable
     protected Move prepareMoveToTask(AIControllerComponent ai, @Nullable Move existing, MoveRequest request) {
         Move move = existing != null ? existing : new Move(ai);
@@ -266,10 +267,10 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
     }
 
     /**
-     * <b>One move</b> — the part of Unreal's {@code UAITask_MoveTo} ({@code AITask_MoveTo.cpp}) a Move To reaches: set up with
-     * a request, made on the controller, and finished by how the move ended — Success, or why not — or cancelled with no
-     * word. A move another asked for that takes its place is not its end: it waits, as Unreal's does
-     * ({@code OnRequestFinished}, :285-313), unless a script forced it.
+     * One move — the part of Unreal's {@code UAITask_MoveTo} a Move To reaches: set up with a request, made on the
+     * controller, and finished by how the move ended — Success, or why not — or cancelled with no word. A move another
+     * asked for that takes its place is not its end: it waits, as Unreal's does ({@code OnRequestFinished}), unless a
+     * script forced it.
      */
     public static final class Move {
 
@@ -322,21 +323,21 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
             finished.add(listener);
         }
 
-        /** Unreal's {@code ReadyForActivation} → {@code Activate} (:115-124) — no task queue here, so at once. */
+        /** Unreal's {@code ReadyForActivation} → {@code Activate} — no task queue here, so at once. */
         void readyForActivation() {
             state = State.ACTIVE;
             requestId = PathFollower.INVALID_REQUEST;
             conditionalPerformMove();
         }
 
-        /** Unreal's {@code ConditionalPerformMove} (:126-138). */
+        /** Unreal's {@code ConditionalPerformMove}. */
         void conditionalPerformMove() {
             performMove();
         }
 
         /**
-         * Unreal's {@code PerformMove} (:140-182): no longer listening to the move it replaces — whose end is not this
-         * one's — and listening again once a move is made; one ended at once is answered here.
+         * Unreal's {@code PerformMove}: no longer listening to the move it replaces — whose end is not this one's — and
+         * listening again once a move is made; one ended at once is answered here.
          */
         private void performMove() {
             resetObservers();
@@ -358,7 +359,7 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
             }
         }
 
-        /** Unreal's {@code OnRequestFinished} (:285-313). */
+        /** Unreal's {@code OnRequestFinished}. */
         private void onRequestFinished(long id, PathFollowingResult result) {
             if (state != State.ACTIVE || id != requestId) {
                 return;
@@ -374,8 +375,8 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         }
 
         /**
-         * Unreal's {@code FinishMoveTask} (:85-113): no longer listening, the move stopped if still going — its stopping is
-         * not heard — then told, once.
+         * Unreal's {@code FinishMoveTask}: no longer listening, the move stopped if still going — its stopping is not heard
+         * — then told, once.
          */
         private void finishMoveTask(PathFollowingResult.Code code) {
             resetObservers();
@@ -388,8 +389,8 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
         }
 
         /**
-         * Unreal's {@code ExternalCancel} → {@code OnDestroy} (:264-283): no longer listening, then the move stopped — so
-         * nobody is told, and the state left is not finished by it.
+         * Unreal's {@code ExternalCancel} → {@code OnDestroy}: no longer listening, then the move stopped — so nobody is
+         * told, and the state left is not finished by it.
          */
         void externalCancel() {
             if (state == State.FINISHED) {

@@ -6,9 +6,9 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One thing a traced run did</b> — Unreal's trace event variant ({@code FStateTreeTraceEventVariantType},
- * {@code StateTreeTraceTypes.h:341-351}) as {@link StateTreeTrace} records it: what kind, what it says happened, and the element of
- * the tree it is about, by its compiled index in {@link #tree}.
+ * One thing a traced run did — Unreal's trace event variant ({@code FStateTreeTraceEventVariantType}) as
+ * {@link StateTreeTrace} records it: what kind, what it says happened, and the element of the tree it is about, by its
+ * compiled index in {@link #tree}.
  *
  * <p>Which fields mean something depends on the {@link Kind}:
  * <ul>
@@ -60,8 +60,8 @@ public record StateTreeTraceEvent(
     }
 
     /**
-     * Unreal's {@code EStateTreeTransitionSourceType} ({@code StateTreeExecutionTypes.h:587-593}); its display names are the
-     * debugger's lang keys ({@code es.state_tree.debugger.source.*}).
+     * Unreal's {@code EStateTreeTransitionSourceType}; its display names are the debugger's lang keys
+     * ({@code es.state_tree.debugger.source.*}).
      */
     public enum SourceType {
         UNSET,

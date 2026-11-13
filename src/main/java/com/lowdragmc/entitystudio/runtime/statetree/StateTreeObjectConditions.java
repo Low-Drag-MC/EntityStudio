@@ -11,9 +11,8 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The object conditions every tree has</b> — Unreal's {@code StateTreeObjectConditions} ({@code Conditions/StateTreeObjectConditions.h},
- * {@code .cpp}): an object is there, two objects are the same one, an object is of a class; each {@code ^ invert}. The
- * objects are bound — nothing saved can point at one.
+ * The object conditions every tree has — Unreal's {@code StateTreeObjectConditions}: an object is there, two objects are
+ * the same one, an object is of a class; each {@code ^ invert}. The objects are bound — nothing saved can point at one.
  */
 public final class StateTreeObjectConditions {
 
@@ -33,7 +32,7 @@ public final class StateTreeObjectConditions {
         return !(object instanceof Destroyable destroyable) || !destroyable.isDestroyed();
     }
 
-    /** Unreal's {@code FStateTreeObjectIsValidCondition} — "Object Is Valid" ({@code .cpp:16-21}). */
+    /** Unreal's {@code FStateTreeObjectIsValidCondition} — "Object Is Valid". */
     public static class IsValid extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.invert")
         public boolean invert;
@@ -54,7 +53,7 @@ public final class StateTreeObjectConditions {
             return isValid(context.getInstanceData(this, Data.class).object) ^ invert;
         }
 
-        /** Unreal's ({@code .cpp:24-32}): {@code [Not] Is Object Valid} — the operands not shown. */
+        /** As Unreal's: {@code [Not] Is Object Valid} — the operands not shown. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             return description(invert, "es.state_tree.desc.object_is_valid");
@@ -68,8 +67,8 @@ public final class StateTreeObjectConditions {
     }
 
     /**
-     * Unreal's {@code FStateTreeObjectEqualsCondition} — "Object Equals" ({@code .cpp:39-44}): the same object, or both none —
-     * not asked whether either is still there.
+     * Unreal's {@code FStateTreeObjectEqualsCondition} — "Object Equals": the same object, or both none — not asked whether
+     * either is still there.
      */
     public static class Equals extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.invert")
@@ -95,7 +94,7 @@ public final class StateTreeObjectConditions {
             return (data.left == data.right) ^ invert;
         }
 
-        /** Unreal's ({@code .cpp:47-55}): {@code [Not] Is Object Equals}. */
+        /** As Unreal's: {@code [Not] Is Object Equals}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             return description(invert, "es.state_tree.desc.object_equals");
@@ -103,8 +102,8 @@ public final class StateTreeObjectConditions {
     }
 
     /**
-     * Unreal's {@code FStateTreeObjectIsChildOfClassCondition} — "Object Class Is" ({@code .cpp:62-75}): an object of the class
-     * or one under it; false with either missing, whether or not the object is still there.
+     * Unreal's {@code FStateTreeObjectIsChildOfClassCondition} — "Object Class Is": an object of the class or one under it;
+     * false with either missing, whether or not the object is still there.
      */
     public static class ClassIs extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.invert")
@@ -132,7 +131,7 @@ public final class StateTreeObjectConditions {
             return result ^ invert;
         }
 
-        /** Unreal's ({@code .cpp:78-86}): {@code [Not] Is Child Of Class}. */
+        /** As Unreal's: {@code [Not] Is Child Of Class}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             return description(invert, "es.state_tree.desc.object_class_is");

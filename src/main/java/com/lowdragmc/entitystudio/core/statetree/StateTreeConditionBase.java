@@ -4,8 +4,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluat
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
 
 /**
- * <b>A condition: a state's way in, a transition's gate</b> — Unreal's {@code FStateTreeConditionBase}
- * ({@code StateTreeConditionBase.h:20-75}).
+ * A condition: a state's way in, a transition's gate — Unreal's {@code FStateTreeConditionBase}.
  *
  * <p>Conditions are joined left to right with {@link #operand}, and grouped by indent — "parentheses" — as Unreal's
  * expression is ({@link StateTreeExecutionContext}). Its instance data is made fresh from the defaults for every

@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.core.statetree;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One active state's data</b> — the slots Unreal gives each state in its instance-data stack (doc 52 research A.2
+ * One active state's data — the slots Unreal gives each state in its instance-data stack (doc 52 research A.2
  * {@code InstanceDataNum}): its parameters, the event it was entered with (when it requires one), and each task's instance
  * data, made from the tree's defaults when the state is entered as a new instance.
  */

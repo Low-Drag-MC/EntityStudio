@@ -27,7 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
- * <b>What a state tree file can name, and how its values behave</b> (doc 52 §3.4), registered at common setup on both
+ * What a state tree file can name, and how its values behave (doc 52 §3.4), registered at common setup on both
  * sides — explicitly, as every type registry here is: a node type a file names before its class was touched would load as
  * an unknown node and the tree would not compile.
  *
@@ -157,8 +157,7 @@ public final class StateTreeBuiltins {
         // a curve's keys are edited in place: each copy of a node its own, as Unreal's curve is a struct
         StateTreeStructs.registerCopier(RichCurve.class, RichCurve::copy);
         // property functions — Unreal's StateTreeModule ones, then GameplayStateTree's; their icon the colour of the
-        // pin of
-        // what they work out
+        // pin of what they work out
         StateTreePropertyFunctionBase.setTypeColors(type -> {
             TypeHandle handle = EsVarTypes.handleFor(type);
             return handle == null ? null : handle.getTypeColor();
@@ -257,8 +256,7 @@ public final class StateTreeBuiltins {
                 StateTreeActorPropertyFunctions.GetActorLocation.class,
                 StateTreeActorPropertyFunctions.GetActorLocation::new);
         // nodes written as graphs (doc 52 §4.1): one hidden type each — Unreal's Blueprint wrappers, which its picker
-        // never
-        // lists; their graphs become its entries (doc 52 §4.5 #5)
+        // never lists; their graphs become its entries (doc 52 §4.5 #5)
         StateTreeNodeTypes.register(GRAPH_TASK, StateTreeGraphTask.class, StateTreeGraphTask::new, "", true);
         StateTreeNodeTypes.register(
                 GRAPH_CONDITION, StateTreeGraphCondition.class, StateTreeGraphCondition::new, "", true);
@@ -313,8 +311,7 @@ public final class StateTreeBuiltins {
         StateTreeStructs.registerCopier(BlockPos.class, BlockPos::immutable);
         StateTreeStructs.registerCopier(Tag.class, Tag::copy);
         // what a component's override of an object or a component parameter keeps (StateTreeComponent): mutable, so a
-        // copy
-        // is a new one
+        // copy is a new one
         StateTreeStructs.registerCopier(ESObjectRef.class, ESObjectRef::copy);
         StateTreeStructs.registerCopier(ESComponentRef.class, ESComponentRef::copy);
     }

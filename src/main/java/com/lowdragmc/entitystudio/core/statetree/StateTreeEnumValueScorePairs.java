@@ -5,10 +5,9 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A score for each value of an enum</b> — Unreal's {@code FStateTreeEnumValueScorePairs}
- * ({@code StateTreeCommonConsiderations.h:111-163}): what an Enum Input consideration scores its input by, the first pair
- * holding the input's value giving the score. Kept to the enum its input is bound to ({@link #initialize}): bound to another,
- * or to none, the pairs go.
+ * A score for each value of an enum — Unreal's {@code FStateTreeEnumValueScorePairs}: what an Enum Input consideration
+ * scores its input by, the first pair holding the input's value giving the score. Kept to the enum its input is bound to
+ * ({@link #initialize}): bound to another, or to none, the pairs go.
  *
  * <p>A pair is keyed by the enum's constant itself, as {@link StateTreeAnyEnum} is (Unreal keys it by the number, with the
  * name beside it in the editor).
@@ -91,8 +90,7 @@ public final class StateTreeEnumValueScorePairs {
     }
 
     /**
-     * Unreal's {@code Initialize} ({@code StateTreeCommonConsiderations.h:150-160}): kept to {@code newEnum} — the pairs
-     * emptied when it is another enum, or none.
+     * Unreal's {@code Initialize}: kept to {@code newEnum} — the pairs emptied when it is another enum, or none.
      */
     public void initialize(@Nullable Class<? extends Enum<?>> newEnum) {
         if (enumType != newEnum || newEnum == null) {

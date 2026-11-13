@@ -7,10 +7,10 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A compiled tree's bindings</b> — Unreal's {@code FStateTreePropertyBindings} / {@code FPropertyBindingBindingCollection}:
- * the structs bindings read from, and batches of copies run when Unreal runs them ({@link StateTreeExecutionContext}). An
- * <b>input</b> batch copies into a node's data or a state's parameters from elsewhere; an <b>output</b> batch (Unreal 5.7)
- * copies a node's Output properties out to where they are bound.
+ * A compiled tree's bindings — Unreal's {@code FStateTreePropertyBindings} / {@code FPropertyBindingBindingCollection}: the
+ * structs bindings read from, and batches of copies run when Unreal runs them ({@link StateTreeExecutionContext}). An input
+ * batch copies into a node's data or a state's parameters from elsewhere; an output batch (Unreal 5.7) copies a node's
+ * Output properties out to where they are bound.
  */
 public final class StateTreePropertyBindings {
 
@@ -175,7 +175,7 @@ public final class StateTreePropertyBindings {
     // ---- copying ----
 
     /**
-     * <b>One copy</b> — Unreal's {@code CopyProperty}: for an input copy from {@code external} into {@code nodeData}; for an
+     * One copy — Unreal's {@code CopyProperty}: for an input copy from {@code external} into {@code nodeData}; for an
      * output copy from {@code nodeData} out to {@code external}. False when {@code external} is null, the copy did not
      * resolve, or {@link StateTreePropertyAccess#copy} fails.
      */

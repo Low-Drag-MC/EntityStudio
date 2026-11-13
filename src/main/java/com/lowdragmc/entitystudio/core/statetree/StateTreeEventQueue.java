@@ -7,18 +7,17 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The events waiting for a tree's next transitions</b> — Unreal's {@code FStateTreeEventQueue}
- * ({@code StateTreeEvents.h:175-261}, {@code StateTreeEvents.cpp}).
+ * The events waiting for a tree's next transitions — Unreal's {@code FStateTreeEventQueue}.
  *
  * <p>Ported with its array semantics, since they change what a transition sees first (doc 52 research,
  * {@code ue-transitions-events-scheduling.md} B.2): sending appends; at most {@link #MAX_ACTIVE_EVENTS}, the newest dropped;
- * an event with neither tag nor payload refused; {@link #consumeEvent} removes by identity with a <i>swap</i> (the last event
+ * an event with neither tag nor payload refused; {@link #consumeEvent} removes by identity with a swap (the last event
  * takes its place); {@link #forEachEvent} removing in place keeps the order; clearing for a transition phase swap-removes
  * every event not marked pending for the next one.
  */
 public final class StateTreeEventQueue {
 
-    /** {@code StateTreeEvents.h:181}. */
+    /** Unreal's {@code MaxActiveEvents}. */
     public static final int MAX_ACTIVE_EVENTS = 64;
 
     private final List<StateTreeEvent.Shared> events = new ArrayList<>();
@@ -31,7 +30,7 @@ public final class StateTreeEventQueue {
         CONSUME
     }
 
-    /** Unreal's {@code SendEvent} ({@code StateTreeEvents.cpp:37-58}); false when refused. {@code owner} is for the message. */
+    /** Unreal's {@code SendEvent}; false when refused. {@code owner} is for the message. */
     public boolean sendEvent(
             @Nullable Object owner, GameplayTag tag, @Nullable Object payload, String origin, StateTreeLog log) {
         // GetNameSafe / FGameplayTag::ToString print None for nothing
@@ -54,7 +53,7 @@ public final class StateTreeEventQueue {
         return true;
     }
 
-    /** Unreal's {@code ConsumeEvent} ({@code StateTreeEvents.cpp:60-67}): every entry that is this event, swap-removed. */
+    /** Unreal's {@code ConsumeEvent}: every entry that is this event, swap-removed. */
     public boolean consumeEvent(StateTreeEvent.Shared event) {
         boolean removed = false;
         int i = 0;
@@ -86,8 +85,8 @@ public final class StateTreeEventQueue {
     }
 
     /**
-     * Unreal's {@code ClearEventsForCurrentTransitionProcessingPhase} ({@code StateTreeEvents.cpp:69-81}): swap-removes every
-     * event not pending for the next phase; the kept ones lose the mark, so the next clear removes them.
+     * Unreal's {@code ClearEventsForCurrentTransitionProcessingPhase}: swap-removes every event not pending for the next
+     * phase; the kept ones lose the mark, so the next clear removes them.
      */
     public void clearEventsForCurrentTransitionProcessingPhase() {
         int i = 0;

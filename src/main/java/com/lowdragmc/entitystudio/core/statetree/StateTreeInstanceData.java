@@ -10,13 +10,13 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Everything one entity's run of a tree keeps</b> — Unreal's {@code FStateTreeInstanceData} /
- * {@code FStateTreeInstanceStorage} ({@code StateTreeInstanceData.h:150-445}): the execution state with its frames and their
- * data, the event queue, buffered transition requests, the global parameters, and the id counter (kept by Start and Stop).
+ * Everything one entity's run of a tree keeps — Unreal's {@code FStateTreeInstanceData} /
+ * {@code FStateTreeInstanceStorage}: the execution state with its frames and their data, the event queue, buffered
+ * transition requests, the global parameters, and the id counter (kept by Start and Stop).
  */
 public final class StateTreeInstanceData {
 
-    /** {@code StateTreeInstanceData.cpp:581-592}: at most this many requests wait; the next one is dropped. */
+    /** As Unreal's {@code AddTransitionRequest}: at most this many requests wait; the next one is dropped. */
     public static final int MAX_TRANSITION_REQUESTS = 32;
 
     StateTreeExecutionState executionState = new StateTreeExecutionState();
@@ -72,15 +72,14 @@ public final class StateTreeInstanceData {
     }
 
     /**
-     * The run's global parameters made a copy of {@code parameters} — Unreal's {@code SetGlobalParameters}
-     * ({@code StateTreeInstanceData.cpp:736-744}), with no check: {@link StateTreeExecutionContext#setGlobalParameters} is the
-     * one that checks they are the tree's.
+     * The run's global parameters made a copy of {@code parameters} — Unreal's {@code SetGlobalParameters}, with no check:
+     * {@link StateTreeExecutionContext#setGlobalParameters} is the one that checks they are the tree's.
      */
     public void setGlobalParameters(StateTreePropertyBag parameters) {
         globalParameters = parameters.copy();
     }
 
-    /** Unreal's {@code GenerateUniqueId} ({@code StateTreeInstanceData.cpp:746-761}): never 0. */
+    /** Unreal's {@code GenerateUniqueId}: never 0. */
     int generateUniqueId() {
         uniqueIdCounter++;
         if (uniqueIdCounter == 0) {
@@ -101,8 +100,8 @@ public final class StateTreeInstanceData {
 
     /**
      * A node of {@code tree}'s Start-to-Stop data, made from the tree's defaults the first time it is asked for — Unreal's
-     * execution runtime data, one block per asset the run has a frame of, kept until Reset ({@code StateTreeInstanceData.cpp
-     * :626-650}; Unreal makes a block as the asset's first frame is made — same values).
+     * execution runtime data, one block per asset the run has a frame of, kept until Reset (Unreal makes the block as the
+     * asset's first frame is made, {@code AddExecutionRuntimeData} — same values).
      */
     @Nullable
     Object executionRuntimeData(StateTree tree, int nodeIndex) {
@@ -147,8 +146,7 @@ public final class StateTreeInstanceData {
     }
 
     /**
-     * Unreal's {@code Reset} ({@code StateTreeInstanceData.cpp:769-786}): everything but the id counter; a shared event queue
-     * is neither emptied nor given up.
+     * Unreal's {@code Reset}: everything but the id counter; a shared event queue is neither emptied nor given up.
      */
     public void reset() {
         executionState = new StateTreeExecutionState();

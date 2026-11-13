@@ -28,7 +28,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 /**
- * <b>Where the game tells perception what happened</b> (doc 50 §6): a server level ticking; a body coming into a level
+ * Where the game tells perception what happened (doc 50 §6): a server level ticking; a body coming into a level
  * and leaving it — a source of sight, as Unreal's pawns; a vanilla game event, as a noise; a body hurt, to its own
  * damage sense; the server going away. A level unloading takes its perception with it in
  * {@code ESEntityTicker.onLevelUnload}, with everything else per level.
@@ -47,8 +47,8 @@ public final class PerceptionEvents {
     }
 
     /**
-     * A body added to a level. ⚠️ Last of every handler: another mod's may still cancel the add, and a body that never
-     * came in must not be paired (perception review M1).
+     * A body added to a level. Last of every handler: another mod's may still cancel the add, and a body that never
+     * came in must not be paired.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onEntityJoin(EntityJoinLevelEvent event) {
@@ -59,9 +59,9 @@ public final class PerceptionEvents {
     }
 
     /**
-     * A body the level stopped tracking. ⚠️ Forgotten only when it is removed: alive, it was untracked — its chunk
+     * A body the level stopped tracking. Forgotten only when it is removed: alive, it was untracked — its chunk
      * stopped ticking, or it walked into one not loaded — and it is tracked again later with no event of its own, so
-     * sight finds it again round its listeners as before (perception review L5).
+     * sight finds it again round its listeners as before.
      */
     @SubscribeEvent
     public static void onEntityLeave(EntityLeaveLevelEvent event) {
@@ -72,7 +72,7 @@ public final class PerceptionEvents {
     }
 
     /**
-     * <b>A vanilla game event, heard as a noise</b> (doc 50 §6.3 ①, {@code perception.hearGameEvents}): one of
+     * A vanilla game event, heard as a noise (doc 50 §6.3 ①, {@code perception.hearGameEvents}): one of
      * vanilla's vibrations ({@code #vibrations}) with a body behind it, as loud as 1, carrying as far as the event does —
      * its notification radius, 16 for nearly all — by the rules a vibration listener applies
      * ({@code VibrationSystem.User.isValidVibration}): not a spectator's, not one a sneaking body's careful step keeps
@@ -109,7 +109,7 @@ public final class PerceptionEvents {
     }
 
     /**
-     * <b>A body hurt, perceived by itself</b> (doc 50 §6.3 ②, {@code perception.reportDamage}): what got through
+     * A body hurt, perceived by itself (doc 50 §6.3 ②, {@code perception.reportDamage}): what got through
      * ({@code LivingDamageEvent.Post}, nothing for a hurt that came to nothing — Unreal's {@code ActualDamage != 0}),
      * from where it came — the projectile or the attacker — to where it landed, its attacker the source; a hurt
      * nobody did is not perceived, as Unreal's.

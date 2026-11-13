@@ -8,9 +8,8 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The Statistics tab's lines</b> — Unreal's {@code UStateTree::CalculateEstimatedMemoryUsage}
- * ({@code StateTree.cpp:1357-1572}) as its tab prints it ({@code StateTreeEditorModeToolkit.cpp:589-619}), counts without
- * the memory (doc 52 §3.6, §3.9).
+ * The Statistics tab's lines — Unreal's {@code UStateTree::CalculateEstimatedMemoryUsage} as its editor mode's
+ * Statistics tab prints it, counts without the memory (doc 52 §3.6, §3.9).
  */
 public final class StateTreeEditorStatistics {
 
@@ -34,14 +33,13 @@ public final class StateTreeEditorStatistics {
      *     <li>State Tree Max — what one run holds at most: the tree's own state, its evaluators and global tasks, and the
      *     heaviest state line with the linked subtrees under it;</li>
      *     <li>Evaluators, GlobalTask — how many there are;</li>
-     *     <li>Shared Data — always 0: Unreal 5.8 gives conditions, considerations and property functions evaluation-scope data
-     *     ({@code StateTreeCompiler.cpp:76-95}), as this runtime does, so nothing is shared;</li>
-     *     <li>State &lt;name&gt; — a compiled top state (a subtree is one wherever it sits,
-     *     {@code StateTreeCompiler.cpp:829-846}), in the order Unreal's walk first needs it — a linked subtree's at the
-     *     first state linking to it: its tasks (once — Unreal counts them twice), one for its parameters (every state's are
-     *     instance data, {@code StateTreeCompiler.cpp:1162-1175}), and its heaviest child's, down the tree. Unreal picks the
-     *     heaviest child by memory; here by nodes. A subtree linked from under a top state is not in that state's line —
-     *     only in State Tree Max ({@code StateTree.cpp:1471-1482}).</li>
+     *     <li>Shared Data — always 0: Unreal 5.8's compiler gives conditions, considerations and property functions
+     *     evaluation-scope data, as this runtime does, so nothing is shared;</li>
+     *     <li>State &lt;name&gt; — a compiled top state (a subtree is one wherever it sits), in the order Unreal's walk
+     *     first needs it — a linked subtree's at the first state linking to it: its tasks (once — Unreal counts them
+     *     twice), one for its parameters (every state's are instance data), and its heaviest child's, down the tree.
+     *     Unreal picks the heaviest child by memory; here by nodes. A subtree linked from under a top state is not in that
+     *     state's line — only in State Tree Max.</li>
      * </ul>
      * Unreal's Instance Overhead (memory only) and Extensions (none here) are left out.
      */
@@ -59,7 +57,7 @@ public final class StateTreeEditorStatistics {
             }
             rolled[i] = states[i].tasksNum + (states[i].parameters != null ? 1 : 0) + child;
         }
-        // a line per state the walk needs, in its order, with the subtrees linked under it (StateTree.cpp:1386-1421)
+        // a line per state the walk needs, in its order, with the subtrees linked under it
         Map<Integer, Integer> linked = new LinkedHashMap<>();
         List<int[]> links = new ArrayList<>();
         for (int i = 0; i < states.length; i++) {
@@ -73,7 +71,7 @@ public final class StateTreeEditorStatistics {
                 links.add(new int[] {top, states[i].linkedState});
             }
         }
-        // the heaviest link of a top state, last link first (StateTree.cpp:1471-1482)
+        // the heaviest link of a top state, last link first, as Unreal's walk does
         for (int k = links.size() - 1; k >= 0; k--) {
             int[] link = links.get(k);
             linked.put(link[0], Math.max(linked.get(link[0]), rolled[link[1]] + linked.get(link[1])));

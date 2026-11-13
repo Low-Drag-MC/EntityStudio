@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.core.statetree;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where the trees a tree links are found</b> — what stands for Unreal's {@code UStateTree*} on a Linked Asset state: the
+ * Where the trees a tree links are found — what stands for Unreal's {@code UStateTree*} on a Linked Asset state: the
  * asset, by its reference, asked for the tree it compiles to now each time (doc 52 §4.19.2). An asset compiled again is then
- * picked up by whatever links it, as Unreal's object is compiled in place (L.29).
+ * picked up by whatever links it, as Unreal's object is compiled in place.
  */
 @FunctionalInterface
 public interface StateTreeAssets {

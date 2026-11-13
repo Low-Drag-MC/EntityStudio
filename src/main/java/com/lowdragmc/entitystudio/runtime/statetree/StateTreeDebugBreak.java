@@ -16,11 +16,11 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A state tree stopped at a breakpoint</b> (doc 55) — Unreal pauses play-in-editor ({@code SStateTreeDebuggerView.cpp
- * :994-1001}); here the world is frozen, as {@code /tick freeze} freezes it, the tick the breakpoint hit in let finish. The
- * debugger's Resume lets it go on, its Step runs one tick and freezes it again.
+ * A state tree stopped at a breakpoint (doc 55) — Unreal pauses play-in-editor ({@code SStateTreeDebuggerView}); here the
+ * world is frozen, as {@code /tick freeze} freezes it, the tick the breakpoint hit in let finish. The debugger's Resume lets
+ * it go on, its Step runs one tick and freezes it again.
  *
- * <p>⚠️ Only a freeze the debugger made is undone by it: a world an operator froze by hand stays frozen, and a breakpoint that
+ * <p>Only a freeze the debugger made is undone by it: a world an operator froze by hand stays frozen, and a breakpoint that
  * hits in it only stops the debugger's view there.
  *
  * <p>Also what lets go of recordings whose debuggers stopped holding them without a word ({@link
@@ -99,7 +99,7 @@ public final class StateTreeDebugBreak {
 
     /**
      * A simulation's Resume, which Unreal's breakpoints answer to as well: the world let go whoever froze it, and every
-     * breakpoint stopped at with it. ⚠️ Every one: a breakpoint hit while the world was frozen already — in a Frame Skip,
+     * breakpoint stopped at with it. Every one: a breakpoint hit while the world was frozen already — in a Frame Skip,
      * in a tree on a player, whom a freeze does not stop — holds no freeze, but its hit would keep its tree from ever
      * stopping again.
      */
@@ -139,13 +139,13 @@ public final class StateTreeDebugBreak {
     }
 
     /**
-     * ⚠️ The server's own tick, which goes on while the world is frozen — what lets a recording nobody reads go, and the
+     * The server's own tick, which goes on while the world is frozen — what lets a recording nobody reads go, and the
      * freeze with it, whatever became of its body.
      */
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
-        // ⚠️ the component that froze the world is among the traced: held, it is never let go of by the weak set
+        // the component that froze the world is among the traced: held, it is never let go of by the weak set
         if (TRACED.isEmpty() || server.getTickCount() % SWEEP_TICKS != 0) {
             return;
         }
@@ -166,7 +166,7 @@ public final class StateTreeDebugBreak {
         }
     }
 
-    /** ⚠️ The server going: nothing of it kept, and a freeze it made is the server's own to forget. */
+    /** The server going: nothing of it kept, and a freeze it made is the server's own to forget. */
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         TRACED.clear();

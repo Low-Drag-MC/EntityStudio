@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.ai.perception;
 
 /**
- * <b>A sense asset's class defaults</b> — what Unreal shows in the Details panel of a {@code UAISense_Blueprint}
- * ({@code AISense.h:24-37}, the three {@code EditDefaultsOnly} flags), kept beside its graph.
+ * A sense asset's class defaults, kept beside its graph — the three {@code EditDefaultsOnly} flags Unreal shows in
+ * the Details panel of a {@code UAISense_Blueprint}.
  *
  * @param notifyType                     whether its listeners are told every stimulus or only a change
  * @param wantsNewPawnNotification       whether its {@code On New Pawn} is told of every living body that comes in

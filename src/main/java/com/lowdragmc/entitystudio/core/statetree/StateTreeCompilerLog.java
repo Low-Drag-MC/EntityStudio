@@ -7,8 +7,8 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What compiling a tree had to say</b> — Unreal's {@code FStateTreeCompilerLog}: infos, warnings and errors, for the editor
- * to show where they belong.
+ * What compiling a tree had to say — Unreal's {@code FStateTreeCompilerLog}: infos, warnings and errors, for the editor to
+ * show where they belong.
  */
 public final class StateTreeCompilerLog {
 

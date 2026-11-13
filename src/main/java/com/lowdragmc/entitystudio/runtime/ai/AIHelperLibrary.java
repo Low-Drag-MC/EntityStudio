@@ -23,7 +23,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>AI, from a script</b> — Unreal's {@code UAIBlueprintHelperLibrary} (doc 50 §5.11): the controller of a body, Simple
+ * AI, from a script — Unreal's {@code UAIBlueprintHelperLibrary} (doc 50 §5.11): the controller of a body, Simple
  * Move To, the path being followed, and whether a location, a direction or a rotation is a real one. Its AI MoveTo is
  * {@link AIMoveToTask}.
  *

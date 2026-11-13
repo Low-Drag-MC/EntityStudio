@@ -26,18 +26,17 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a state tree node graph's payload says of a node made of it</b> — Unreal's Blueprint class as a StateTree node
- * sees it ({@code 52-research/ue-blueprint-nodes.md} §1, §3, §7): its settings; its variables, each a property of the
- * node — its id, name, type, default, what it is to the tree and whether a Parameter is shown; and which entries it has,
- * which decide what the node calls (Unreal's {@code bHas*}). Read once per payload, which a save replaces rather than
- * changes.
+ * What a state tree node graph's payload says of a node made of it — Unreal's Blueprint class as a StateTree node sees
+ * it: its settings; its variables, each a property of the node — its id, name, type, default, what it is to the tree and
+ * whether a Parameter is shown; and which entries it has, which decide what the node calls (Unreal's {@code bHas*}). Read
+ * once per payload, which a save replaces rather than changes.
  */
 public final class StateTreeGraphSignature {
 
     /**
      * One variable as a property of the node: its graph name, and the property's — the same but for the characters a
-     * binding path cannot hold ({@code .}, {@code [}, {@code ]}), each a {@code _}, as Unreal's property bag sanitizes a
-     * name ({@code PropertyBag.cpp:3515-3534}).
+     * binding path cannot hold ({@code .}, {@code [}, {@code ]}), each a {@code _}, as Unreal's property bag sanitizes
+     * a name.
      */
     public record Variable(
             UUID id,
@@ -165,7 +164,7 @@ public final class StateTreeGraphSignature {
         return entries.contains(entry);
     }
 
-    /** The node's properties as a bag, each at its default — ⚠️ shared: copy it before changing anything. */
+    /** The node's properties as a bag, each at its default — shared: copy it before changing anything. */
     public StateTreePropertyBag layout() {
         return layout;
     }

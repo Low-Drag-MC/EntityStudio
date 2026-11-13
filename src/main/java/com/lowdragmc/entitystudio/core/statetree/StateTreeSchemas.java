@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every kind of tree a file can be</b> — Unreal's schema classes, picked when an asset is made (doc 52 §2.2: one is
+ * Every kind of tree a file can be — Unreal's schema classes, picked when an asset is made (doc 52 §2.2: one is
  * built in, Java adds others): an id, the class, how to make one. A schema id nobody registered loads as a
  * {@link StateTreeUnknownSchema}.
  */

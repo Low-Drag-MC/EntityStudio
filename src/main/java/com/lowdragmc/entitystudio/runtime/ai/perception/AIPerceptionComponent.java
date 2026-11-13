@@ -37,29 +37,25 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>What a body perceives</b> (doc 50 §6) — Unreal's {@code UAIPerceptionComponent}: a list of senses, each with its
- * own dials ({@link AISenseConfig}), and what they have perceived of each body — the last stimulus of each sense
+ * What a body perceives (doc 50 §6) — Unreal's {@code UAIPerceptionComponent}: a list of senses, each with its own
+ * dials ({@link AISenseConfig}), and what they have perceived of each body — the last stimulus of each sense
  * ({@link ActorPerceptionInfo}).
  *
  * <p>Its senses are its level's ({@link PerceptionSystem}), which runs them and hands this the stimuli; it has no tick
  * of its own, as Unreal's has none. Server only, as Unreal's: a client's copy perceives nothing.
  *
- * <h2>Telling</h2>
- *
- * <p>Unreal's four, as events and as Java delegates: {@link #ON_TARGET_PERCEPTION_UPDATED} for a body whose
- * perception changed — every stimulus of a sense that tells every one (hearing, damage), only gaining and losing for one
- * that tells of changes (sight, a sense asset set so);
- * {@link #ON_TARGET_PERCEPTION_INFO_UPDATED} the same with the body's number, told even for a body gone from the world;
- * {@link #ON_PERCEPTION_UPDATED} once for all those of a pass; {@link #ON_TARGET_PERCEPTION_FORGOTTEN} for a body
- * forgotten ({@code perception.forgetStaleActors}, Forget All).
- *
- * <h2>Who it is</h2>
+ * <p>Unreal's four notifications, as events and as Java delegates: {@link #ON_TARGET_PERCEPTION_UPDATED} for a body
+ * whose perception changed — every stimulus of a sense that tells every one (hearing, damage), only gaining and losing
+ * for one that tells of changes (sight, a sense asset set so); {@link #ON_TARGET_PERCEPTION_INFO_UPDATED} the same with
+ * the body's number, told even for a body gone from the world; {@link #ON_PERCEPTION_UPDATED} once for all those of a
+ * pass; {@link #ON_TARGET_PERCEPTION_FORGOTTEN} for a body forgotten ({@code perception.forgetStaleActors}, Forget
+ * All).
  *
  * <p>Its body is the one its tree is on; its team is that body's ({@link Teams#teamOf} — the {@code ai_controller}
  * beside it, as Unreal's listener takes its owner's), asked each time it matters. The senses on are taken when it
- * starts listening — with a config at least, as Unreal's — and each time {@link #requestStimuliListenerUpdate} is asked;
- * changing the {@code ai_controller}'s team asks it, so whatever decided affiliation decides it again (Unreal's
- * controller does not, {@code AIController.cpp:1222}).
+ * starts listening — with a config at least, as Unreal's — and each time {@link #requestStimuliListenerUpdate} is
+ * asked. Changing the {@code ai_controller}'s team asks it, so whatever decided affiliation decides it again; Unreal's
+ * {@code AAIController::SetGenericTeamId} does not (a {@code @todo} there).
  */
 @ScriptClass(category = "es_ai/es_perception")
 public class AIPerceptionComponent extends ESComponent {
@@ -78,7 +74,7 @@ public class AIPerceptionComponent extends ESComponent {
     /** A body forgotten — Unreal's {@code FActorPerceptionForgetUpdatedDelegate}. */
     public record TargetPerceptionForgotten(Entity actor) {}
 
-    /** <b>Perception Updated</b> — Unreal's {@code OnPerceptionUpdated}: the bodies one pass of stimuli changed. */
+    /** Perception Updated — Unreal's {@code OnPerceptionUpdated}: the bodies one pass of stimuli changed. */
     public static final ESEvent<AIPerceptionComponent, PerceptionUpdated> ON_PERCEPTION_UPDATED = ESEvent.builder(
                     "entitystudio:ai_perception/perception_updated",
                     "es.event.ai_perception.perception_updated",
@@ -98,7 +94,7 @@ public class AIPerceptionComponent extends ESComponent {
             .build();
 
     /**
-     * <b>Target Perception Updated</b> — Unreal's {@code OnTargetPerceptionUpdated}: a body, and the stimulus its sense
+     * Target Perception Updated — Unreal's {@code OnTargetPerceptionUpdated}: a body, and the stimulus its sense
      * keeps of it now. Successfully Sensed says whether it is perceived or lost.
      */
     public static final ESEvent<AIPerceptionComponent, TargetPerceptionUpdated> ON_TARGET_PERCEPTION_UPDATED =
@@ -117,7 +113,7 @@ public class AIPerceptionComponent extends ESComponent {
                     .param("stimulus", AIStimulus.class, "es.event.param.stimulus", TargetPerceptionUpdated::stimulus)
                     .build();
 
-    /** <b>Target Perception Info Updated</b> — Unreal's {@code OnTargetPerceptionInfoUpdated}: told for a gone body too. */
+    /** Target Perception Info Updated — Unreal's {@code OnTargetPerceptionInfoUpdated}: told for a gone body too. */
     public static final ESEvent<AIPerceptionComponent, TargetPerceptionInfoUpdated> ON_TARGET_PERCEPTION_INFO_UPDATED =
             ESEvent.builder(
                             "entitystudio:ai_perception/target_perception_info_updated",
@@ -139,7 +135,7 @@ public class AIPerceptionComponent extends ESComponent {
                             TargetPerceptionInfoUpdated::stimulus)
                     .build();
 
-    /** <b>Target Perception Forgotten</b> — Unreal's {@code OnTargetPerceptionForgotten}. */
+    /** Target Perception Forgotten — Unreal's {@code OnTargetPerceptionForgotten}. */
     public static final ESEvent<AIPerceptionComponent, TargetPerceptionForgotten> ON_TARGET_PERCEPTION_FORGOTTEN =
             ESEvent.builder(
                             "entitystudio:ai_perception/target_perception_forgotten",
@@ -241,7 +237,7 @@ public class AIPerceptionComponent extends ESComponent {
     }
 
     /**
-     * <b>Gives it {@code config}</b> — Unreal's {@code ConfigureSense}: the config of that sense it had is replaced, or
+     * Gives it {@code config} — Unreal's {@code ConfigureSense}: the config of that sense it had is replaced, or
      * this one added; listening, the sense is made, turned on as the config says, and told.
      */
     public void configureSense(AISenseConfig config) {
@@ -269,8 +265,8 @@ public class AIPerceptionComponent extends ESComponent {
 
     /**
      * Starts listening in its body's level — Unreal's {@code OnRegister}: the senses its configs name, on as they say;
-     * with no config, not at all ({@code AIPerceptionComponent.cpp:198}) unless {@code anyway} — a listener with no
-     * senses is one nobody's team change reaches.
+     * with no config, not at all, as there, unless {@code anyway} — a listener with no senses is one nobody's team
+     * change reaches.
      */
     private void startListening(boolean anyway) {
         Entity body = hostEntity();
@@ -318,12 +314,11 @@ public class AIPerceptionComponent extends ESComponent {
     }
 
     /**
-     * <b>Stores the stimuli waiting, and tells</b> — Unreal's {@code ProcessStimuli} ({@code AIPerceptionComponent.cpp:
-     * 482-625}), step for step: a lost stimulus of a body it does not know is nothing; a body it first perceives gets an
-     * entry, hostile or friendly as it is then; a sensed stimulus replaces the stored one if it is younger or stronger; a
-     * lost one marks the stored one no longer sensed, age 0; one that expired is let be — and with forgetting on, a body
-     * no sense perceives any more is forgotten. A body whose perception changed is told, every stimulus for an event
-     * sense, gaining and losing only for sight.
+     * Stores the stimuli waiting, and tells — Unreal's {@code ProcessStimuli}, step for step: a lost stimulus of a body
+     * it does not know is nothing; a body it first perceives gets an entry, hostile or friendly as it is then; a sensed
+     * stimulus replaces the stored one if it is younger or stronger; a lost one marks the stored one no longer sensed,
+     * age 0; one that expired is let be — and with forgetting on, a body no sense perceives any more is forgotten. A
+     * body whose perception changed is told, every stimulus for an event sense, gaining and losing only for sight.
      */
     void processStimuli() {
         if (stimuliToProcess.isEmpty()) {
@@ -402,7 +397,7 @@ public class AIPerceptionComponent extends ESComponent {
     }
 
     /**
-     * <b>Ages every stimulus by {@code seconds}</b> — Unreal's {@code AgeStimuli}: one that has just passed its
+     * Ages every stimulus by {@code seconds} — Unreal's {@code AgeStimuli}: one that has just passed its
      * expiration age, and was perceived — or is of a sense that tells only of changes — is marked expired where it is
      * kept, and queued again so that an event sense tells it as no longer sensed. A body gone from the world is let go of
      * first — Unreal's {@code RemoveDeadData}. Whether any expired.
@@ -413,7 +408,6 @@ public class AIPerceptionComponent extends ESComponent {
             ActorPerceptionInfo info = it.next();
             if (info.target() == null) {
                 // gone from the world: let go of, saying nothing — Unreal's RemoveDeadData, which its getters ask for
-                // (perception review H2)
                 it.remove();
                 continue;
             }

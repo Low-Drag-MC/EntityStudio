@@ -16,19 +16,18 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>Hearing</b> (doc 50 §6) — Unreal's {@code UAISense_Hearing} ({@code AISense_Hearing.cpp:123-187}): a noise reported
+ * Hearing (doc 50 §6) — Unreal's {@code UAISense_Hearing}: a noise reported
  * ({@code PerceptionLibrary.reportNoiseEvent}, Make Noise) — and, unless the server turns it off, every vanilla game
  * event with a body behind it ({@code PerceptionEvents}) — is heard by each listener with hearing that it reaches.
  *
  * <p>A noise reaches a listener whose eyes are within its hearing range times the loudness, and — when the noise has a
- * max range — within that times the loudness ({@code :143-155}); whose switches take the noise's maker; and, for one of
- * vanilla's, that wool does not muffle ({@link #muffled}, vanilla's {@code VibrationSystem.Listener.isOccluded}). It is
- * heard after the distance over the speed of sound, 0 by default — at the next tick, as Unreal's delivers strictly after
- * its time.
+ * max range — within that times the loudness, as Unreal's {@code Update} checks; whose switches take the noise's
+ * maker; and, for one of vanilla's, that wool does not muffle ({@link #muffled}). It is heard after the distance over
+ * the speed of sound, 0 by default — at the next tick, as Unreal's delivers strictly after its time.
  *
- * <p>⚠️ Ours, not Unreal's: whether a listener takes the maker is asked of the listener's body about the maker
- * ({@link Teams#attitude}), as sight asks — Unreal's hearing compares the two team numbers, so two bodies on no team are
- * friendly to each other's ears and neutral to each other's eyes. One answer for both senses here.
+ * <p>Ours, not Unreal's: whether a listener takes the maker is asked of the listener's body about the maker
+ * ({@link Teams#attitude}), as sight asks. Unreal's hearing compares the two team numbers, so two bodies on no team are
+ * friendly to each other's ears and neutral to each other's eyes; here one answer serves both senses.
  */
 public final class HearingSense extends AISense {
 
@@ -83,8 +82,7 @@ public final class HearingSense extends AISense {
                 continue;
             }
             for (NoiseEvent noise : heard) {
-                // ⚠️ a vibration is not heard by its own maker: every step of its own would otherwise be news to it
-                // (perception review A4)
+                // a vibration is not heard by its own maker: every step of its own would otherwise be news to it
                 if (noise.instigator().isRemoved() || noise.vibration() && noise.instigator() == listener.body()) {
                     continue;
                 }
@@ -115,7 +113,7 @@ public final class HearingSense extends AISense {
     }
 
     /**
-     * <b>Whether wool muffles a noise</b> — vanilla's {@code VibrationSystem.Listener.isOccluded}, its rule exactly: from
+     * Whether wool muffles a noise — vanilla's {@code VibrationSystem.Listener.isOccluded}, its rule exactly: from
      * the middle of the noise's block, nudged a hair to each of six sides, to the middle of the listener's; muffled when
      * every one of the six meets a block that occludes vibrations.
      */

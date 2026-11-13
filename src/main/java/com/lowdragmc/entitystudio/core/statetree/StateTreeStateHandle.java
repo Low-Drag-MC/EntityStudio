@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * <b>A state of a compiled tree, by index</b> — Unreal's {@code FStateTreeStateHandle} ({@code StateTreeTypes.h:275-330}),
- * kept as a plain {@code int}: the index into {@link StateTree#states}, {@link #ROOT} being the main tree's root, or one of
- * the special values. As Unreal's, the three completion handles are <i>valid</i> handles; "a state" is
- * {@code isValid && !isCompletion}.
+ * A state of a compiled tree, by index — Unreal's {@code FStateTreeStateHandle}, kept as a plain {@code int}: the index
+ * into {@link StateTree#states}, {@link #ROOT} being the main tree's root, or one of the special values. As Unreal's, the
+ * three completion handles are valid handles; "a state" is {@code isValid && !isCompletion}.
  */
 public final class StateTreeStateHandle {
 

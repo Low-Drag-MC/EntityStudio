@@ -5,8 +5,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>How a listener sees</b> — Unreal's {@code UAISenseConfig_Sight} ({@code AISenseConfig_Sight.h:17-64}), its defaults
- * in blocks ({@code BaseGame.ini:219-225}: 3000 / 3500 cm, 90°, enemies only).
+ * How a listener sees — Unreal's {@code UAISenseConfig_Sight}, with {@code BaseGame.ini}'s defaults in blocks
+ * (3000 / 3500 cm, 90°, enemies only).
  */
 public class SightSenseConfig extends AISenseConfig {
 

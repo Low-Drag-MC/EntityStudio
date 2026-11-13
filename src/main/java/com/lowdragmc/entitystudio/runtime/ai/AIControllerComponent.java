@@ -47,7 +47,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>An AI steering a body</b> — Unreal's {@code AAIController} (doc 50 §5.4, §5.5, §5.11): asks for moves, focuses on
+ * An AI steering a body — Unreal's {@code AAIController} (doc 50 §5.4, §5.5, §5.11): asks for moves, focuses on
  * things, and is told when a move ends.
  *
  * <p>A {@link ControllerComponent}, so everything that asks "who steers this body" — the mover's input locks, the
@@ -55,10 +55,8 @@ import org.joml.Vector3fc;
  * {@code path_following}'s, carried out by the {@code nav_mover} beside it, as Unreal's controller hands them to its
  * {@code UPathFollowingComponent}.
  *
- * <h2>Moving</h2>
- *
- * <p>{@link #moveTo} as Unreal's: a request with no goal is refused; a place is first put on the ground a body could
- * stand on (refused when there is none); a body already there gets a move that ends at once,
+ * <p>Moving: {@link #moveTo} as Unreal's — a request with no goal is refused; a place is first put on the ground a
+ * body could stand on (refused when there is none); a body already there gets a move that ends at once,
  * {@code SUCCESS | ALREADY_AT_GOAL}; otherwise the path — found on a worker by default, so the move waits for it
  * (doc 50 §4.13 ②). Not as Unreal's (§5.5): one set of defaults whichever way a move is asked for
  * ({@link MoveRequest}); a move that cannot be made is only the answer, and still ends the one under way and stops the
@@ -70,26 +68,22 @@ import org.joml.Vector3fc;
  * {@code bStopAILogicOnUnposses}, on unless set off), and it asks for no move until switched on again. Its body dying
  * switches it off (doc 52 §4.18.7), as Unreal's controller of a dead pawn lets it go.
  *
- * <h2>Focus</h2>
- *
- * <p>Three priorities, Unreal's: {@link #FOCUS_DEFAULT} &lt; {@link #FOCUS_MOVE} &lt; {@link #FOCUS_GAMEPLAY}. The
- * highest one set is where it looks — the control rotation, levelled unless it is a living body it looks at. Moving,
- * the move's focus is a point well ahead along the way (or the goal body, when the move strafes). Applied by the
- * {@code nav_mover}, which writes the look into its request; without one, nothing looks. With nothing to look at, it
- * looks where the body faces — Unreal's {@code bSetControlRotationFromPawnOrientation} — or, that switched off, keeps
- * looking where it last looked.
+ * <p>Focus: three priorities, Unreal's: {@link #FOCUS_DEFAULT} &lt; {@link #FOCUS_MOVE} &lt;
+ * {@link #FOCUS_GAMEPLAY}. The highest one set is where it looks — the control rotation, levelled unless it is a
+ * living body it looks at. Moving, the move's focus is a point well ahead along the way (or the goal body, when the
+ * move strafes). Applied by the {@code nav_mover}, which writes the look into its request; without one, nothing looks.
+ * With nothing to look at, it looks where the body faces — Unreal's {@code bSetControlRotationFromPawnOrientation} —
+ * or, that switched off, keeps looking where it last looked.
  *
  * <p>The body faces the way it goes, as every body here does (the facing ruling: the target is always the way it
  * moves). How far it may stray from where it looks is its turn generator's leash — at 0° it keeps facing what it looks
  * at, which is Unreal's character with {@code bUseControllerRotationYaw}; at vanilla's 50° it is dragged round once
  * the look is past that; at 180° it never is.
  *
- * <h2>From a script</h2>
- *
- * <p>Unreal's Blueprint face of the controller (§5.11): Move To Actor / Location with Unreal's pins, Stop Movement,
- * the move's status, Set Focus / Set Focal Point / Clear Focus at the gameplay priority as Unreal's are, and the
- * {@link #ON_MOVE_COMPLETED Move Completed} event. What Unreal's sets in the editor is set in the Inspector: the default
- * filter, strafing for AI MoveTo, the look with nothing to look at.
+ * <p>From a script, Unreal's Blueprint face of the controller (§5.11): Move To Actor / Location with Unreal's pins,
+ * Stop Movement, the move's status, Set Focus / Set Focal Point / Clear Focus at the gameplay priority as Unreal's
+ * are, and the {@link #ON_MOVE_COMPLETED Move Completed} event. What Unreal's sets in the editor is set in the
+ * Inspector: the default filter, strafing for AI MoveTo, the look with nothing to look at.
  */
 @ScriptClass(category = "es_ai")
 public class AIControllerComponent extends ControllerComponent implements TeamAgent, BodyDeath {
@@ -111,10 +105,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     public record MoveCompleted(long requestId, PathFollowingResult result) {}
 
     /**
-     * <b>A move ended</b> — Unreal's {@code ReceiveMoveCompleted} ({@code AIController.h:238-240}): its id, as Move To
-     * Actor / Location handed it back, and how it went. Partial Path says it ended at the end of a path that stopped
-     * short of its goal — Blocked here, where Unreal's says Success (doc 50 §5.5 deviation 2). The server's, where AI
-     * runs.
+     * A move ended — Unreal's {@code ReceiveMoveCompleted}: its id, as Move To Actor / Location handed it back, and how
+     * it went. Partial Path says it ended at the end of a path that stopped short of its goal — Blocked here, where
+     * Unreal's says Success (doc 50 §5.5 deviation 2). The server's, where AI runs.
      */
     public static final ESEvent<AIControllerComponent, MoveCompleted> ON_MOVE_COMPLETED = ESEvent.builder(
                     "entitystudio:ai_controller/move_completed",
@@ -233,9 +226,8 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
 
     @Override
     public void onDisable() {
-        // letting go of the body, as Unreal's controller unpossessing does (AIController.cpp:541-572): the move it
-        // asked
-        // for ends, its focus goes, and — unless told otherwise — the brain beside it stops
+        // letting go of the body, as Unreal's OnUnPossess does: the move it asked for ends, its focus goes, and —
+        // unless told otherwise — the brain beside it stops
         PathFollowingComponent following = pathFollowing();
         if (following != null) {
             following.abortMove(PathFollowingResult.OWNER_FINISHED, PathFollower.ANY_REQUEST);
@@ -328,14 +320,14 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     // ---- moving ----
 
     /**
-     * <b>Moves the body</b> — Unreal's {@code MoveTo}. A move under way ends {@code ABORTED | NEW_REQUEST}; its body
+     * Moves the body — Unreal's {@code MoveTo}. A move under way ends {@code ABORTED | NEW_REQUEST}; its body
      * carries on along its way until the new path comes.
      */
     public MoveRequestResult moveTo(MoveRequest request) {
         return move(request, 0);
     }
 
-    /** <b>To a body</b>, wherever it goes — Unreal's {@code MoveToActor}, with {@link MoveRequest}'s defaults. */
+    /** To a body, wherever it goes — Unreal's {@code MoveToActor}, with {@link MoveRequest}'s defaults. */
     public MoveRequestResult moveToActor(Entity goal) {
         return move(MoveRequest.toActor(goal), PathFollowingResult.FORCED_SCRIPT);
     }
@@ -385,7 +377,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
         return move(request, PathFollowingResult.FORCED_SCRIPT);
     }
 
-    /** <b>To a place</b> — Unreal's {@code MoveToLocation}, with {@link MoveRequest}'s defaults. */
+    /** To a place — Unreal's {@code MoveToLocation}, with {@link MoveRequest}'s defaults. */
     public MoveRequestResult moveToLocation(Vec3 goal) {
         return move(MoveRequest.toLocation(goal), PathFollowingResult.FORCED_SCRIPT);
     }
@@ -517,9 +509,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * <b>Moves it to {@code team}</b> — Unreal's {@code SetGenericTeamId}, which leaves its perception as it was
-     * ({@code AIController.cpp:1222}, "@todo notify perception system"); the perception beside it takes the new team
-     * here at once ({@link AIPerceptionComponent#requestStimuliListenerUpdate}).
+     * Moves it to {@code team} — Unreal's {@code SetGenericTeamId}, which leaves its perception as it was ("@todo
+     * notify perception system"); the perception beside it takes the new team here at once
+     * ({@link AIPerceptionComponent#requestStimuliListenerUpdate}).
      */
     @Override
     public void setTeam(@Nullable GameplayTag team) {
@@ -567,7 +559,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * <b>Its perception told a pass's bodies</b> — Unreal's {@code ActorsPerceptionUpdated}, empty there and here: for a
+     * Its perception told a pass's bodies — Unreal's {@code ActorsPerceptionUpdated}, empty there and here: for a
      * Java controller of a game's own to answer.
      */
     public void actorsPerceptionUpdated(List<Entity> updatedActors) {}
@@ -636,8 +628,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     private MoveRequestResult move(MoveRequest request, int replacedFlags) {
         if (!isActive()) {
             // let go of its body: nothing here would carry a move out — Unreal's controller with no pawn has no
-            // movement
-            // component to ask (PathFollowingComponent.cpp:370-374)
+            // movement component to ask, and its RequestMove refuses
             return MoveRequestResult.FAILED;
         }
         listen();
@@ -666,10 +657,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
         if (asked.goalActor() == null && asked.projectGoalOnNavigation()) {
             // put on the ground first, as Unreal's — with pathfinding or without; refused when there is none near. But
             // ground not built yet is not ground known to be missing: a move that finds its way is made, the goal put
-            // on what is built of its ground for now, and for good once all of it is built (doc 50 §5.8 review C10,
-            // D4) — handed on as asked, to be put on the ground from there. A straight walk has no searches to put it
-            // on
-            // the ground later: it is refused, as Unreal's (review C11)
+            // on what is built of its ground for now, and for good once all of it is built (doc 50 §5.8) — handed on
+            // as asked, to be put on the ground from there. A straight walk has no searches to put it on the ground
+            // later: it is refused, as Unreal's
             Vec3 goal = asked.goalLocation();
             if (!asked.usePathfinding() || PathFollowingComponent.goalGroundBuilt(system, goal, agent)) {
                 Vec3 on = PathFollowingComponent.projectGoal(system, agent, asked.filter(), goal);
@@ -687,8 +677,8 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
             }
         }
         if (PathFollowingComponent.hasReached(host, forNow)) {
-            // the move under way ends as any replaced move does: a script's forced (Unreal's MoveToLocation aborts it
-            // ForcedScript | NewRequest before asking, AIController.cpp:592-631)
+            // the move under way ends as any replaced move does: a script's forced (Unreal's MoveToActor and
+            // MoveToLocation abort it ForcedScript | NewRequest before asking)
             long id = following.requestMoveWithImmediateFinish(
                     PathFollowingResult.of(PathFollowingResult.Code.SUCCESS, PathFollowingResult.ALREADY_AT_GOAL),
                     replacedFlags);
@@ -706,7 +696,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
                     .withQuerier(host);
             if (awaitsGround) {
                 // its ground not all built: asked for as the one a worker finds is, needing no ground at its end — the
-                // ground for it may be in what is not built yet (review D1)
+                // ground for it may be in what is not built yet
                 query = query.withRequireNavigableEndLocation(false);
             }
             query = following.recordedIfWatched(query);
@@ -731,7 +721,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
 
     // ---- focus ----
 
-    /** <b>Looks at {@code actor}</b> at {@code priority} — Unreal's {@code SetFocus}; null clears it. */
+    /** Looks at {@code actor} at {@code priority} — Unreal's {@code SetFocus}; null clears it. */
     public void setFocus(@Nullable Entity actor, int priority) {
         int at = slot(priority);
         focusActors[at] = actor;
@@ -752,7 +742,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
         setFocus(newFocus, FOCUS_GAMEPLAY);
     }
 
-    /** <b>Looks at {@code point}</b> at {@code priority} — Unreal's {@code SetFocalPoint}. */
+    /** Looks at {@code point} at {@code priority} — Unreal's {@code SetFocalPoint}. */
     public void setFocalPoint(Vec3 point, int priority) {
         int at = slot(priority);
         focusActors[at] = null;
@@ -900,7 +890,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * <b>The control rotation toward the focus</b> — Unreal's {@code UpdateControlRotation}: from the eyes to the
+     * The control rotation toward the focus — Unreal's {@code UpdateControlRotation}: from the eyes to the
      * focal point; levelled unless the focus is a living body. {yaw, pitch} in Minecraft's degrees. Nothing to look at:
      * null — the look goes back to where the body faces, Unreal's {@code bSetControlRotationFromPawnOrientation} — or,
      * that switched off, the look it last wrote.

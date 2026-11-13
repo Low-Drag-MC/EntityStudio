@@ -21,12 +21,11 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every sense anyone has declared</b> (doc 50 §6.3) — Unreal's sense classes, by id: what each level's
+ * Every sense anyone has declared (doc 50 §6.3) — Unreal's sense classes, by id: what each level's
  * {@link PerceptionSystem} makes one of, and what an {@code ai_perception}'s list offers a config of.
  *
  * <p>By id, never by index: a saved config is its sense's id and its own fields. Unreal numbers its senses in the
- * order they were first used ({@code AISense.cpp:91-101}) and so must never put a number anywhere it lasts; here
- * nothing does.
+ * order they were first used and so must never put a number anywhere it lasts; here nothing does.
  */
 public final class AISenses {
 
@@ -121,7 +120,7 @@ public final class AISenses {
             });
             sources = List.copyOf(SENSE_SOURCES);
         }
-        // ⚠️ outside the lock: a source is an editor's library, which may read files — a level's thread asking what
+        // outside the lock: a source is an editor's library, which may read files — a level's thread asking what
         // is declared should not wait on it
         for (Supplier<? extends Collection<String>> source : sources) {
             for (String id : source.get()) {

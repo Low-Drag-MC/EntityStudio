@@ -8,10 +8,9 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The comparisons every tree has</b> — Unreal's {@code StateTreeCommonConditions}
- * ({@code Conditions/StateTreeCommonConditions.h}, {@code .cpp}) and {@code StateTreeConditionHelpers.h}: compare two ints,
- * two numbers, two bools, two enum values, a distance, two names, and a random roll. Left (Source) is an Input — it must be
- * bound — Right (Target) a value set in the editor; the result {@code ^ invert}.
+ * The comparisons every tree has — Unreal's {@code StateTreeCommonConditions} and {@code StateTreeConditionHelpers.h}:
+ * compare two ints, two numbers, two bools, two enum values, a distance, two names, and a random roll. Left (Source) is an
+ * Input — it must be bound — Right (Target) a value set in the editor; the result {@code ^ invert}.
  */
 public final class StateTreeCommonConditions {
 
@@ -49,7 +48,7 @@ public final class StateTreeCommonConditions {
             };
         }
 
-        /** Unreal's plain-text operator ({@code StateTreeNodeDescriptionHelpers.cpp:36-58}). */
+        /** Unreal's plain-text operator ({@code StateTreeNodeDescriptionHelpers}). */
         public String symbol() {
             return switch (this) {
                 case LESS -> "<";
@@ -63,8 +62,8 @@ public final class StateTreeCommonConditions {
     }
 
     /**
-     * Unreal's plain-text "Not" a test's trace text starts with when it is inverted — {@code GetInvertText}
-     * ({@code StateTreeNodeDescriptionHelpers.cpp:68-83}), two spaces after it as Unreal writes it.
+     * Unreal's plain-text "Not" a test's trace text starts with when it is inverted — {@code GetInvertText}, two spaces
+     * after it as Unreal writes it.
      */
     static String notText(boolean invert) {
         return invert ? "Not  " : "";
@@ -103,14 +102,14 @@ public final class StateTreeCommonConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeCommonConditions.cpp:58-62)
+                // Unreal's trace text
                 context.setNodeCustomTraceText(
                         true, notText(invert) + data.left + " " + operator.symbol() + " " + data.right);
             }
             return operator.compare(data.left, data.right) ^ invert;
         }
 
-        /** Unreal's ({@code StateTreeCommonConditions.cpp:68-93}): {@code [Not] Left op Right}. */
+        /** As Unreal's: {@code [Not] Left op Right}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -159,7 +158,7 @@ public final class StateTreeCommonConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeCommonConditions.cpp:114-118)
+                // Unreal's trace text
                 context.setNodeCustomTraceText(
                         true,
                         notText(invert) + StateTreeTraceText.number(data.left) + " " + operator.symbol() + " "
@@ -168,7 +167,7 @@ public final class StateTreeCommonConditions {
             return operator.compare(data.left, data.right) ^ invert;
         }
 
-        /** Unreal's ({@code StateTreeCommonConditions.cpp:124-153}): {@code [Not] Left op Right}, one to three decimals. */
+        /** As Unreal's: {@code [Not] Left op Right}, one to three decimals. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -213,7 +212,7 @@ public final class StateTreeCommonConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeCommonConditions.cpp:164-167)
+                // Unreal's trace text
                 context.setNodeCustomTraceText(
                         true,
                         notText(invert) + StateTreeTraceText.format(data.left) + " is "
@@ -222,7 +221,7 @@ public final class StateTreeCommonConditions {
             return (data.left == data.right) ^ invert;
         }
 
-        /** Unreal's ({@code StateTreeCommonConditions.cpp:173-200}): {@code [Not] Left is Right}. */
+        /** As Unreal's: {@code [Not] Left is Right}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -245,8 +244,8 @@ public final class StateTreeCommonConditions {
     }
 
     /**
-     * Unreal's {@code FStateTreeCompareEnumCondition} ({@code StateTreeCommonConditions.cpp:207-217}): the same constant on
-     * both sides ({@link StateTreeAnyEnum}). Left takes any enum; Right follows Left's enum ({@link #onBindingChanged}).
+     * Unreal's {@code FStateTreeCompareEnumCondition}: the same constant on both sides ({@link StateTreeAnyEnum}). Left takes
+     * any enum; Right follows Left's enum ({@link #onBindingChanged}).
      */
     public static class CompareEnum extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.invert")
@@ -262,8 +261,8 @@ public final class StateTreeCommonConditions {
         }
 
         /**
-         * Unreal's ({@code StateTreeCommonConditions.cpp:263-302}): Left bound to another enum is reset to that enum's first
-         * constant, Left unbound (or bound to no enum) to none; Right is reset whenever its enum is no longer Left's.
+         * As Unreal's: Left bound to another enum is reset to that enum's first constant, Left unbound (or bound to no enum)
+         * to none; Right is reset whenever its enum is no longer Left's.
          */
         @Override
         public void onBindingChanged(
@@ -312,17 +311,14 @@ public final class StateTreeCommonConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeCommonConditions.cpp:211-214)
+                // Unreal's trace text
                 context.setNodeCustomTraceText(
                         true, notText(invert) + enumName(data.left) + " is " + enumName(data.right));
             }
             return data.left.equals(data.right) ^ invert;
         }
 
-        /**
-         * Unreal's ({@code StateTreeCommonConditions.cpp:220-261}): {@code [Not] Left is Right}, each the constant's name or
-         * "None".
-         */
+        /** As Unreal's: {@code [Not] Left is Right}, each the constant's name or "None". */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -345,8 +341,8 @@ public final class StateTreeCommonConditions {
     }
 
     /**
-     * Unreal's {@code FStateTreeCompareDistanceCondition} ({@code StateTreeCommonConditions.cpp:321-338}): the distance from
-     * Source to Target against Distance — compared squared, so a negative Distance counts as its size, and Equal is exact.
+     * Unreal's {@code FStateTreeCompareDistanceCondition}: the distance from Source to Target against Distance — compared
+     * squared, so a negative Distance counts as its size, and Equal is exact.
      */
     public static class CompareDistance extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.operator")
@@ -385,7 +381,7 @@ public final class StateTreeCommonConditions {
             double left = data.source.distanceToSqr(data.target);
             double right = data.distance * data.distance;
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeCommonConditions.cpp:329-335)
+                // Unreal's trace text
                 context.setNodeCustomTraceText(
                         true,
                         notText(invert) + "Distance "
@@ -397,10 +393,7 @@ public final class StateTreeCommonConditions {
             return operator.compare(left, right) ^ invert;
         }
 
-        /**
-         * Unreal's ({@code StateTreeCommonConditions.cpp:341-381}): {@code [Not] Distance from Source to Target op Distance}, a
-         * place as {@code X= Y= Z=}.
-         */
+        /** As Unreal's: {@code [Not] Distance from Source to Target op Distance}, a place as {@code X= Y= Z=}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -431,10 +424,7 @@ public final class StateTreeCommonConditions {
         }
     }
 
-    /**
-     * Unreal's {@code FStateTreeCompareNameCondition} ({@code StateTreeCommonConditions.cpp:388-398}): two names, Unreal's way
-     * ({@link #namesEqual}).
-     */
+    /** Unreal's {@code FStateTreeCompareNameCondition}: two names, Unreal's way ({@link #namesEqual}). */
     public static class CompareName extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.invert")
         public boolean invert;
@@ -463,13 +453,13 @@ public final class StateTreeCommonConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeCommonConditions.cpp:392-395)
+                // Unreal's trace text
                 context.setNodeCustomTraceText(true, notText(invert) + asName(data.left) + " is " + asName(data.right));
             }
             return namesEqual(data.left, data.right) ^ invert;
         }
 
-        /** Unreal's ({@code StateTreeCommonConditions.cpp:401-428}): {@code [Not] Left is Right}, no name being "None". */
+        /** As Unreal's: {@code [Not] Left is Right}, no name being "None". */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -491,7 +481,7 @@ public final class StateTreeCommonConditions {
 
     /**
      * Unreal's {@code FStateTreeRandomCondition}: a roll in [0, 1] under the threshold. As Unreal's, the global random — not
-     * the tree's seeded stream ({@code StateTreeCommonConditions.cpp:435-445}).
+     * the tree's seeded stream.
      */
     public static class Random extends StateTreeConditionBase {
         public static class Data {
@@ -510,7 +500,7 @@ public final class StateTreeCommonConditions {
             Data data = context.getInstanceData(this, Data.class);
             float value = fRand();
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeCommonConditions.cpp:440-442)
+                // Unreal's trace text
                 context.setNodeCustomTraceText(
                         true,
                         "Random value " + StateTreeTraceText.number(value) + " < "
@@ -520,8 +510,8 @@ public final class StateTreeCommonConditions {
         }
 
         /**
-         * Unreal's ({@code StateTreeCommonConditions.cpp:463-465}): {@code Random [0..1] < Threshold}. Unreal's plain text
-         * says {@code &lt;} (an escape meant for its rich text); ours says {@code <} in both.
+         * As Unreal's: {@code Random [0..1] < Threshold}. Unreal's plain text says {@code &lt;} (an escape meant for its rich
+         * text); ours says {@code <} in both.
          */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
@@ -536,8 +526,8 @@ public final class StateTreeCommonConditions {
         }
 
         /**
-         * Unreal's {@code FMath::FRand} ({@code GenericPlatformMath.h:612-617}): 24 random bits over 2²⁴ − 1, so 1 itself can
-         * come up — a threshold of 1 fails once in about sixteen million.
+         * Unreal's {@code FMath::FRand}: 24 random bits over 2²⁴ − 1, so 1 itself can come up — a threshold of 1 fails once
+         * in about sixteen million.
          */
         static float fRand() {
             int randMax = 0x00FFFFFF;

@@ -8,7 +8,7 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The pieces nodes describe themselves with</b> — Unreal's {@code StateTreeNodeDescriptionHelpers}
+ * The pieces nodes describe themselves with — Unreal's {@code StateTreeNodeDescriptionHelpers}
  * ({@code ue-builtin-nodes.md} §0.3): "Not", the comparison operators, true / false, "exactly", tags, tag containers and
  * queries cut short, a value or where it is bound from.
  */
@@ -23,10 +23,7 @@ public final class StateTreeDescriptions {
         return bound != null ? bound : unbound.get();
     }
 
-    /**
-     * Unreal's {@code GetInvertText} ({@code StateTreeNodeDescriptionHelpers.cpp:68-83}): nothing, or "Not" subdued and a
-     * space (Unreal puts two).
-     */
+    /** Unreal's {@code GetInvertText}: nothing, or "Not" subdued and a space (Unreal puts two). */
     public static StateTreeText invert(boolean invert) {
         return invert
                 ? StateTreeText.join(
@@ -34,7 +31,7 @@ public final class StateTreeDescriptions {
                 : StateTreeText.EMPTY;
     }
 
-    /** Unreal's {@code GetOperatorText} (:14-58), subdued. */
+    /** Unreal's {@code GetOperatorText}, subdued. */
     public static StateTreeText operator(ComparisonOperator operator) {
         String symbol =
                 switch (operator) {
@@ -48,12 +45,12 @@ public final class StateTreeDescriptions {
         return StateTreeText.literal(symbol).subdued();
     }
 
-    /** Unreal's {@code GetBoolText} (:85-88). */
+    /** Unreal's {@code GetBoolText}. */
     public static StateTreeText bool(boolean value) {
         return StateTreeText.translatable(value ? "es.state_tree.desc.true" : "es.state_tree.desc.false");
     }
 
-    /** Unreal's {@code GetMathOperationText} (:207-217): {@code (Left Operation Right)}, the operation subdued. */
+    /** Unreal's {@code GetMathOperationText}: {@code (Left Operation Right)}, the operation subdued. */
     public static StateTreeText mathOperation(StateTreeText operation, StateTreeText left, StateTreeText right) {
         return StateTreeText.join(
                 StateTreeText.literal("("),
@@ -65,12 +62,12 @@ public final class StateTreeDescriptions {
                 StateTreeText.literal(")"));
     }
 
-    /** Unreal's {@code GetSingleParamFunctionText} (:219-226): {@code Function(Input)}, the function subdued. */
+    /** Unreal's {@code GetSingleParamFunctionText}: {@code Function(Input)}, the function subdued. */
     public static StateTreeText singleParamFunction(StateTreeText function, StateTreeText input) {
         return StateTreeText.join(function.subdued(), StateTreeText.literal("("), input, StateTreeText.literal(")"));
     }
 
-    /** Unreal's {@code GetIntervalText} (:107-124): {@code [Min, Max]}, the comma subdued. */
+    /** Unreal's {@code GetIntervalText}: {@code [Min, Max]}, the comma subdued. */
     public static StateTreeText interval(StateTreeText min, StateTreeText max) {
         return StateTreeText.join(
                 StateTreeText.literal("["),
@@ -81,7 +78,7 @@ public final class StateTreeDescriptions {
                 StateTreeText.literal("]"));
     }
 
-    /** Unreal's {@code GetExactMatchText} (:178-185): nothing, or "exactly" subdued and a space. */
+    /** Unreal's {@code GetExactMatchText}: nothing, or "exactly" subdued and a space. */
     public static StateTreeText exactly(boolean exact) {
         return exact
                 ? StateTreeText.join(
@@ -97,7 +94,7 @@ public final class StateTreeDescriptions {
     }
 
     /**
-     * Unreal's {@code GetGameplayTagContainerAsText} (:126-158): "Empty", or the tags joined by ", " until the text passes
+     * Unreal's {@code GetGameplayTagContainerAsText}: "Empty", or the tags joined by ", " until the text passes
      * {@code approxMaxLength}, then "..." — the ", " written before the test, so an overflow reads "A.B, ...".
      */
     public static StateTreeText tagContainer(@Nullable GameplayTagContainer container, int approxMaxLength) {
@@ -122,7 +119,7 @@ public final class StateTreeDescriptions {
     }
 
     /**
-     * Unreal's {@code GetGameplayTagQueryAsText} (:160-176): "Empty", or the query as written, cut at 120 characters with
+     * Unreal's {@code GetGameplayTagQueryAsText}: "Empty", or the query as written, cut at 120 characters with
      * "..." (Unreal ignores the length it is given and always cuts at 120).
      */
     public static StateTreeText tagQuery(@Nullable GameplayTagQuery query) {

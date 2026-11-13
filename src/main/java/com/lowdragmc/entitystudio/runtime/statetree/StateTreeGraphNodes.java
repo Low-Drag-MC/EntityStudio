@@ -30,11 +30,11 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the four nodes made of a graph share</b> ({@link StateTreeGraphTask}, {@link StateTreeGraphCondition},
+ * What the four nodes made of a graph share ({@link StateTreeGraphTask}, {@link StateTreeGraphCondition},
  * {@link StateTreeGraphEvaluator}, {@link StateTreeGraphConsideration}) — Unreal's Blueprint wrapper structs
- * ({@code FStateTreeBlueprintTaskWrapper} …, {@code 52-research/ue-blueprint-nodes.md} §1.3): the graph asset found on the
- * side asking, checked as the tree compiles and kept — the payload it was compiled with is what runs, whatever is saved
- * over it later (doc 52 §4.1.1, ruling 2) — and the runs ({@link #runFor}).
+ * ({@code FStateTreeBlueprintTaskWrapper} …): the graph asset found on the side asking, checked as the tree compiles and
+ * kept — the payload it was compiled with is what runs, whatever is saved over it later (doc 52 §4.1.1, ruling 2) — and
+ * the runs ({@link #runFor}).
  */
 public final class StateTreeGraphNodes {
 
@@ -91,7 +91,7 @@ public final class StateTreeGraphNodes {
 
     /**
      * The graph's icon — Unreal's wrapper {@code GetIconName} answers its class's, unset by default, so a node of a graph
-     * shows none unless the graph sets one ({@code StateTreeTaskBlueprintBase.cpp:225-249}).
+     * shows none unless the graph sets one.
      */
     static String iconName(GraphNode node) {
         StateTreeGraphSignature signature = signatureOf(node);
@@ -105,7 +105,7 @@ public final class StateTreeGraphNodes {
     }
 
     /**
-     * What a node of the graph is called — Unreal's Blueprint class display name ({@code StateTreeEditorNode.cpp:219-224}):
+     * What a node of the graph is called — Unreal's Blueprint class display name ({@code FStateTreeEditorNode::GetName}):
      * the graph's Display Name, else its asset's file name in words, as Unreal's is the class name's
      * ({@code NameToDisplayString}). Null when the graph cannot be read: the node's type's name, as Unreal's wrapper without
      * an instance object goes by its struct's.
@@ -154,11 +154,10 @@ public final class StateTreeGraphNodes {
     }
 
     /**
-     * What a node of the graph says it does — Unreal's wrapper {@code GetDescription}
-     * ({@code StateTreeTaskBlueprintBase.cpp:211-223}, {@code StateTreeNodeBlueprintBase.cpp:137-161}): the graph's
-     * Description, else what its Get Description answers for the node as edited ({@code context}); none when neither says
-     * anything, and the editor goes by {@link #typeName}, as Unreal's falls back to the class's display name. Asked for rich
-     * text, either is read as Unreal's rich text block reads it ({@link StateTreeText#markup}).
+     * What a node of the graph says it does — Unreal's wrapper {@code GetDescription}, which asks the Blueprint node's: the
+     * graph's Description, else what its Get Description answers for the node as edited ({@code context}); none when
+     * neither says anything, and the editor goes by {@link #typeName}, as Unreal's falls back to the class's display name.
+     * Asked for rich text, either is read as Unreal's rich text block reads it ({@link StateTreeText#markup}).
      */
     @Nullable
     static StateTreeText description(GraphNode node, @Nullable StateTreeNodeBase.DescriptionContext context) {
@@ -318,8 +317,8 @@ public final class StateTreeGraphNodes {
     /**
      * The picker's entries for a node of {@code kind} made of a graph: one per graph of that kind in the library on the side
      * asking, but those whose settings keep them out of it — Unreal's picker lists each Blueprint class of the base, and a
-     * Blueprint's "Generate Abstract Class" keeps it out ({@code ue-blueprint-nodes.md} §9.1). Each called what a node of it
-     * goes by, filed under its graph's Category, a new one made by {@code make}.
+     * Blueprint's "Generate Abstract Class" keeps it out. Each called what a node of it goes by, filed under its graph's
+     * Category, a new one made by {@code make}.
      */
     static List<StateTreeNodeTypes.Entry> entries(
             StateTreeNodeTypes.Type type,

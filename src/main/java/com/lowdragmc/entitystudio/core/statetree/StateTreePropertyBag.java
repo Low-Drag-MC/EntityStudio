@@ -9,7 +9,7 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A bag of named, typed values made in the editor</b> — Unreal's {@code FInstancedPropertyBag}: a tree's global parameters,
+ * A bag of named, typed values made in the editor — Unreal's {@code FInstancedPropertyBag}: a tree's global parameters,
  * a state's parameters, and the instance data of a node whose properties are not a Java class's
  * ({@link StateTreeNodeBase#getInstanceDataBag}). Each property has an id that stays through renames and new types (Unreal's
  * {@code FPropertyBagPropertyDesc::ID}, which a binding path's segment keeps as its {@code PropertyGuid}), a name, a
@@ -164,7 +164,7 @@ public final class StateTreePropertyBag {
     /**
      * The property a binding path's segment names: the one with its id — through renames, and two that swapped names —
      * else the one with its name (a path made in another tree, or before it knew the id). Unreal looks by name first and by
-     * id only when the name is gone ({@code PropertyBindingPath.cpp:345-360}), which a swap fools.
+     * id only when the name is gone ({@code ResolveIndirectionsWithValue}), which a swap fools.
      */
     @Nullable
     public Entry entryFor(String name, @Nullable UUID id) {
@@ -290,10 +290,10 @@ public final class StateTreePropertyBag {
     private static final Object NOT_CARRIED = new Object();
 
     /**
-     * {@code had}'s value as a property of type {@code wanted} — Unreal's {@code CopyMatchingValues}
-     * ({@code PropertyBag.cpp:1158-1240}): as it is when the types are compatible — the same, or an object that is the wanted
-     * class; converted between two numbers, a bool counted as one — to a float through a double, else through a 64-bit
-     * integer, a float cut towards zero and a bool true for anything but 0; else {@link #NOT_CARRIED}.
+     * {@code had}'s value as a property of type {@code wanted} — Unreal's {@code CopyMatchingValues}: as it is when the
+     * types are compatible — the same, or an object that is the wanted class; converted between two numbers, a bool
+     * counted as one — to a float through a double, else through a 64-bit integer, a float cut towards zero and a bool true
+     * for anything but 0; else {@link #NOT_CARRIED}.
      */
     private static Object carried(Entry had, StateTreePropertyType wanted) {
         StateTreePropertyType was = had.type;
@@ -328,8 +328,9 @@ public final class StateTreePropertyBag {
     }
 
     /**
-     * The same struct, as Unreal's property bags are one struct when they have the same properties — ids included
-     * ({@code StructUtils.cpp:52-82}): {@link #sameLayout} and the same ids, in order.
+     * The same struct, as Unreal's property bags are one struct when they have the same properties — ids included (the
+     * bag struct is found by {@code CalcPropertyDescArrayHash}, which hashes each id): {@link #sameLayout} and the same
+     * ids, in order.
      */
     public boolean sameStruct(StateTreePropertyBag other) {
         return sameLayout(other) && sameIds(other);
@@ -355,14 +356,14 @@ public final class StateTreePropertyBag {
     /**
      * This bag made {@code layout}'s — its properties, in its order, under its names, types and usages — each value kept
      * from the property it was before when the type is the same, else the layout's: Unreal's instance object made again for
-     * a node's class that changed, the values it can take carried over ({@code StateTreeEditorNodeUtils.cpp:612-655}). The
+     * a node's class that changed, the values it can take carried over ({@code ConditionalUpdateNodeInstanceData}). The
      * property it was is the one with the same id — so a rename keeps the value — else, for one taken away and made again,
      * the one with the same name, as Unreal's matches a Blueprint's properties by name; that one is the property a binding
      * path finds too ({@link #entryFor}).
      *
      * <p>A value still at the {@link #archetype} it followed is no author's: it takes the layout's — a new default reaches
      * it, as Unreal's reinstancing copies a node object's properties only where they differ from its old class default
-     * ({@code KismetReinstanceUtilities.cpp:3332}, {@code bDoDelta}). The layout is the archetype from then on.
+     * ({@code CopyPropertiesForUnrelatedObjects}, {@code bDoDelta}). The layout is the archetype from then on.
      */
     public void reconcile(StateTreePropertyBag layout) {
         StateTreePropertyBag was = archetype;

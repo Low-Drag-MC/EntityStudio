@@ -11,13 +11,12 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * <b>What every edit of a tree is followed by</b> — Unreal's {@code ValidateStateTree}
- * ({@code StateTreeEditingSubsystem.cpp:121-384}, run by every {@code UpdateAsset}): the states' parents set again,
- * duplicated ids made unique, a bag node's data made its node's layout again, linked states' parameters made what they
- * link again, bindings following renamed properties and those into what is gone dropped, link names caught up with the
- * states they name, what the schema forbids cleared, the theme colours kept whole. It never fixes what an author should
- * see is broken: a binding whose <i>source</i> is gone stays (Unreal's {@code AutoRemoveSourcePathInvalidEditorBindings}
- * is off), a transition to a state that is gone keeps its id.
+ * What every edit of a tree is followed by — Unreal's {@code ValidateStateTree}, run by every {@code UpdateAsset}: the
+ * states' parents set again, duplicated ids made unique, a bag node's data made its node's layout again, linked states'
+ * parameters made what they link again, bindings following renamed properties and those into what is gone dropped, link
+ * names caught up with the states they name, what the schema forbids cleared, the theme colours kept whole. It never
+ * fixes what an author should see is broken: a binding whose source is gone stays (Unreal's
+ * {@code AutoRemoveSourcePathInvalidEditorBindings} is off), a transition to a state that is gone keeps its id.
  */
 public final class StateTreeEditorValidation {
 
@@ -26,11 +25,11 @@ public final class StateTreeEditorValidation {
     /**
      * Runs every step in Unreal's order but for three: bag nodes are made their layout first (Unreal does it at load,
      * {@code CallPostLoadOnNodes}); linked states' parameters follow what they link before the bindings are looked at —
-     * Unreal makes them follow as it happens ({@code OnStateParametersChanged}, {@code StateTreeEditorMode.cpp:137-158}; a
-     * linked asset's compile, {@code StateTreeState.cpp:115-121}), before the edit's validation, so a binding into a
-     * parameter that went is dropped by that same validation; and bindings are updated before the invalid ones are dropped —
-     * Unreal drops then updates ({@code StateTreeEditingSubsystem.cpp:357-358}), resolving with redirects in both; here the
-     * dropping sees renames already followed, so the same bindings go.
+     * Unreal makes them follow as it happens (the editor mode's {@code OnStateParametersChanged}; a linked asset's
+     * compile, {@code UStateTreeState::OnTreeCompiled}), before the edit's validation, so a binding into a parameter that
+     * went is dropped by that same validation; and bindings are updated before the invalid ones are dropped — Unreal drops
+     * then updates, resolving with redirects in both; here the dropping sees renames already followed, so the same
+     * bindings go.
      */
     public static void validate(StateTreeEditorData data) {
         data.reparentStates();
@@ -49,8 +48,7 @@ public final class StateTreeEditorValidation {
      * is a bag ({@link StateTreeNodeBase#getInstanceDataBag}) gets its node's layout again — properties added, gone, renamed
      * or retyped where it is made from, the values that still fit kept and those no author changed at the new defaults
      * ({@link StateTreePropertyBag#reconcile}): Unreal's {@code CallPostLoadOnNodes} making a node's instance object again
-     * for a class that changed ({@code StateTreeEditorData.cpp:1247-1266}). A node that cannot tell its layout now keeps the
-     * bag it has.
+     * for a class that changed. A node that cannot tell its layout now keeps the bag it has.
      */
     public static void refreshNodeBags(StateTreeEditorData data) {
         forEachNode(data, node -> {
@@ -75,7 +73,7 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * Unreal's {@code UpdateBindings} ({@code StateTreeEditorData.cpp:1179-1228}): every binding's paths resolved with
+     * Unreal's {@code UpdateBindings}: every binding's paths resolved with
      * redirects and written back — a segment through a bag names its property as it is called now, by its id
      * ({@link StateTreePropertyAccess#refresh}) — so a property renamed keeps what is bound to and from it. A path that does
      * not resolve is left as it is, for the next steps and the compiler to judge.
@@ -155,8 +153,8 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * Unreal's {@code FixDuplicateIDs} ({@code StateTreeEditorData.cpp:910-1074}): a node whose id another already has gets a
-     * new one, and the bindings into the first are copied onto it ({@code CopyBindings}).
+     * Unreal's {@code FixDuplicateIDs}: a node whose id another already has gets a new one, and the bindings into the
+     * first are copied onto it ({@code CopyBindings}).
      *
      * <p>States and transitions too, which Unreal leaves: its own copies always get new ones, so only a file written by
      * hand could repeat one — and a repeated state id makes every link to it ambiguous.
@@ -188,10 +186,8 @@ public final class StateTreeEditorValidation {
         if (copies.isEmpty()) {
             return;
         }
-        // Unreal's CopyBindingsInternal (StateTreeEditorPropertyBindings.cpp:123-157): a function binding is made again
-        // with a
-        // new function of the same type, as its defaults, and what was bound into the old function copied onto the new
-        // one
+        // Unreal's CopyBindingsInternal: a function binding is made again with a new function of the same type, as its
+        // defaults, and what was bound into the old function copied onto the new one
         List<UUID[]> pending = new ArrayList<>();
         copies.forEach((from, tos) -> tos.forEach(to -> pending.add(new UUID[] {from, to})));
         List<StateTreeEditorPropertyBinding> existing = List.copyOf(data.bindings);
@@ -244,10 +240,9 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * Unreal's {@code RemoveInvalidBindings} ({@code StateTreeEditorData.cpp:1230-1245}): a binding whose target struct is
-     * gone, or whose target path no longer resolves in it, is dropped — resolved against the struct's value where there is
-     * one, so an element past the end of a list made shorter goes, as does a path onto the struct itself
-     * ({@code PropertyBindingBindingCollection.cpp:235-252}).
+     * Unreal's {@code RemoveInvalidBindings}: a binding whose target struct is gone, or whose target path no longer
+     * resolves in it, is dropped — resolved against the struct's value where there is one, so an element past the end of a
+     * list made shorter goes, as does a path onto the struct itself (Unreal allows no copy onto a whole struct).
      *
      * <p>A binding into a node of a type this build does not have is kept: the node is kept as it was read
      * ({@link StateTreeUnknownNode}) to be saved back whole, and so is what is bound into it. Unreal drops both — its node is
@@ -293,7 +288,7 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * Unreal's {@code ValidateLinkedStates} ({@code StateTreeEditingSubsystem.cpp:139-190}): a link to a state takes the
+     * Unreal's {@code ValidateLinkedStates}: a link to a state takes the
      * state's current name; a link to a state that is gone is left as it is, for the picker to show it cannot be found.
      */
     public static void refreshLinkNames(StateTreeEditorData data) {
@@ -317,7 +312,7 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * Unreal's {@code UpdateLinkedStateParameters} ({@code StateTreeEditingSubsystem.cpp:283-296}): every Linked and Linked
+     * Unreal's {@code UpdateLinkedStateParameters}: every Linked and Linked
      * Asset state's parameters made what it links again ({@link StateTreeEditorOps#updateParametersFromLinkedSubtree}) — a
      * subtree's parameter added, renamed, retyped or taken away, an asset compiled with others; a Linked state whose subtree
      * is gone has none, a Linked Asset state whose asset is not found now keeps what it has.
@@ -331,7 +326,7 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * Unreal's {@code UStateTreeEditorSchema::Validate} ({@code StateTreeEditorSchema.cpp:13-76}): what the schema does not
+     * Unreal's {@code UStateTreeEditorSchema::Validate}: what the schema does not
      * allow is cleared — evaluators, enter conditions, considerations, and the task list a state does not use: under a
      * one-task schema its tasks (its single task named after the state), else its single task. No schema, no change.
      */
@@ -362,9 +357,9 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * After an edit of the theme ({@code StateTreeEditorData.cpp:262-280}): a theme left with no colour gets the default one
-     * back, and a state whose colour is gone goes back to the default one's id — drawn in the default colour even when the
-     * theme no longer has it ({@link StateTreeEditorData#colorOf}).
+     * After an edit of the theme, as Unreal's {@code PostEditChangeChainProperty} on {@code Colors}: a theme left with no
+     * colour gets the default one back, and a state whose colour is gone goes back to the default one's id — drawn in the
+     * default colour even when the theme no longer has it ({@link StateTreeEditorData#colorOf}).
      */
     public static void fixColors(StateTreeEditorData data) {
         if (data.colors.isEmpty()) {

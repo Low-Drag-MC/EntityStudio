@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.ai;
 
 /**
- * <b>What decides what an AI does</b> — Unreal's {@code UBrainComponent} ({@code BrainComponent.h}), the part of it an AI
- * controller drives: the state tree component is one, as Unreal's {@code UStateTreeComponent} is. An AI controller finds the
- * one beside it as Unreal's finds its own ({@code FindComponentByClass<UBrainComponent>}).
+ * What decides what an AI does — the part of Unreal's {@code UBrainComponent} an AI controller drives. The state tree
+ * component is one, as Unreal's {@code UStateTreeComponent} is. An AI controller finds the one beside it as Unreal's
+ * does ({@code FindComponentByClass<UBrainComponent>}).
  */
 public interface BrainComponent {
 

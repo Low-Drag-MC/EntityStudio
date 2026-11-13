@@ -6,8 +6,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>A body telling its team about an enemy</b> — Unreal's {@code FAITeamStimulusEvent} ({@code AISense_Team.h:13-49}):
- * where the broadcaster stands and what team it is on are taken when it is made, as Unreal's constructor does.
+ * A body telling its team about an enemy — Unreal's {@code FAITeamStimulusEvent}: where the broadcaster stands and
+ * what team it is on are taken when it is made, as Unreal's constructor does.
  *
  * @param broadcaster       who tells
  * @param enemy             whom about — the stimulus's source

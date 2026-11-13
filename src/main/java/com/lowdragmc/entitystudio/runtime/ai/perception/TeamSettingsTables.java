@@ -19,7 +19,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Reads every team settings table in the asset library</b> and declares what they hold ({@link Teams#declare}) —
+ * Reads every team settings table in the asset library and declares what they hold ({@link Teams#declare}) —
  * doc 52 §4.19.21, the way {@code CollisionSettingsTables} reads collision settings.
  *
  * <p>Both sides, at startup, and again on the server before a level starts: the library on disk is what an integrated
@@ -71,7 +71,7 @@ public final class TeamSettingsTables {
     }
 
     /**
-     * <b>After the editor wrote a table</b>: the library is read again, and what the editor declared on the way is taken
+     * After the editor wrote a table: the library is read again, and what the editor declared on the way is taken
      * back — so the teams declared are exactly what is on disk, as after a start.
      */
     public static void reload() {

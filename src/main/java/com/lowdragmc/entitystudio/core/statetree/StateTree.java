@@ -11,9 +11,9 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A compiled state tree</b> — Unreal's {@code UStateTree} ({@code StateTree.h:133}): the states, transitions and nodes laid
- * out flat by {@link StateTreeCompiler}, their default data, the bindings and the schema. Shared by every entity that runs
- * it, so nothing in it changes once {@link #link} has run; per-run data lives in a {@link StateTreeInstanceData}.
+ * A compiled state tree — Unreal's {@code UStateTree}: the states, transitions and nodes laid out flat by
+ * {@link StateTreeCompiler}, their default data, the bindings and the schema. Shared by every entity that runs it, so
+ * nothing in it changes once {@link #link} has run; per-run data lives in a {@link StateTreeInstanceData}.
  *
  * <p>Nodes are laid out evaluators, global tasks, every state's tasks in state order, then each state's enter conditions and
  * its transitions' conditions, then considerations (doc 52 research A.1) — so along any root-to-leaf path a deeper state's
@@ -111,10 +111,10 @@ public final class StateTree {
     }
 
     /**
-     * <b>Gets it ready to run</b> — Unreal's {@code Link} ({@code StateTree.cpp:783}): each node links the external data it
-     * needs, the bindings' paths resolve, and the enabled tasks' flags are worked out ({@code UpdateRuntimeFlags},
-     * {@code StateTree.cpp:919-1026}; the transitions' come from the compiler). False when a node or a binding cannot, or a
-     * Linked or Linked Asset state's parameters are not what it links.
+     * Gets it ready to run — Unreal's {@code Link}: each node links the external data it needs, the bindings' paths
+     * resolve, and the enabled tasks' flags are worked out ({@code UpdateRuntimeFlags}; the transitions' come from the
+     * compiler). False when a node or a binding cannot, or a Linked or Linked Asset state's parameters are not what it
+     * links.
      */
     public boolean link(StateTreeLog log) {
         externalData.clear();
@@ -135,9 +135,8 @@ public final class StateTree {
             ready = false;
             return false;
         }
-        // StateTree.cpp:1138-1171: a Linked state's parameters are its subtree's, a Linked Asset state's its asset's
-        // root
-        // parameters as compiled now — the same struct
+        // as Unreal's PatchBindings checks: a Linked state's parameters are its subtree's, a Linked Asset state's its
+        // asset's root parameters as compiled now — the same struct
         for (StateTreeCompactState state : states) {
             if (state.type == StateTreeTypes.StateType.LINKED && StateTreeStateHandle.isValid(state.linkedState)) {
                 StateTreeCompactState linked = states[state.linkedState];
@@ -209,24 +208,24 @@ public final class StateTree {
         }
     }
 
-    /** Unreal's {@code ShouldTickGlobalTasks} ({@code StateTree.h:323-326}). */
+    /** Unreal's {@code ShouldTickGlobalTasks}. */
     boolean shouldTickGlobalTasks(boolean hasEvents) {
         return hasGlobalTickTasks || (hasEvents && hasGlobalTickTasksOnlyOnEvents);
     }
 
-    /** Unreal's {@code DoesRequestTickGlobalTasks} ({@code StateTree.h:317-320}). */
+    /** Unreal's {@code DoesRequestTickGlobalTasks}. */
     boolean doesRequestTickGlobalTasks(boolean hasEvents) {
         return cachedRequestGlobalTick || (hasEvents && cachedRequestGlobalTickOnlyOnEvents);
     }
 
-    /** Linked and ready to run, with a state at least — Unreal's {@code IsReadyToRun} ({@code StateTree.cpp:48-59}). */
+    /** Linked and ready to run, with a state at least — Unreal's {@code IsReadyToRun}. */
     public boolean isReadyToRun() {
         return states.length > 0 && ready;
     }
 
     /**
-     * Unreal's {@code HasCompatibleContextData} ({@code StateTree.cpp:245-264}): {@code other} — the tree a run started with —
-     * hands this one the context it needs: as many items, each of {@code other}'s the same class as this one's or a subclass.
+     * Unreal's {@code HasCompatibleContextData}: {@code other} — the tree a run started with — hands this one the context
+     * it needs: as many items, each of {@code other}'s the same class as this one's or a subclass.
      */
     public boolean hasCompatibleContextData(StateTree other) {
         List<StateTreeSchema.ContextDataDesc> mine = schema.contextData();
@@ -371,8 +370,8 @@ public final class StateTree {
     }
 
     /**
-     * The state with this tag, matched exactly or hierarchically — Unreal's {@code GetStateHandleFromGameplayTag}
-     * ({@code StateTree.cpp:100-150}): breadth first, each level in order.
+     * The state with this tag, matched exactly or hierarchically — Unreal's {@code GetStateHandleFromGameplayTag}: breadth
+     * first, each level in order.
      */
     public int findStateByTag(GameplayTag tag, boolean exact) {
         ArrayDeque<Integer> queue = new ArrayDeque<>();
@@ -418,7 +417,8 @@ public final class StateTree {
     /**
      * Where a global node's data is among a frame's globals ({@code globalInstances}) — Unreal's {@code GlobalInstanceData}
      * index: the evaluators', then the global tasks'. The evaluators' property functions come between them in the nodes
-     * ({@code StateTreeCompiler.cpp:1041-1049}) and keep no data there: theirs is made for each run of them.
+     * (Unreal's {@code CreateEvaluators} makes them as it binds the evaluators) and keep no data there: theirs is made for
+     * each run of them.
      */
     int globalInstanceIndex(int nodeIndex) {
         return nodeIndex < evaluatorsEnd() ? nodeIndex - evaluatorsBegin : evaluatorsNum + nodeIndex - globalTasksBegin;

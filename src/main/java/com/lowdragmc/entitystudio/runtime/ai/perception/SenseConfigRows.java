@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>One row of an {@code ai_perception}'s sense list</b>: which sense, then that sense's own dials — the shape
+ * One row of an {@code ai_perception}'s sense list: which sense, then that sense's own dials — the shape
  * {@code InputChains} gives a trigger, since the list is polymorphic over a registry ({@link AISenses}). A sense another
  * mod declares is offered and edited with no code here: its {@code @Configurable} fields are its rows.
  */

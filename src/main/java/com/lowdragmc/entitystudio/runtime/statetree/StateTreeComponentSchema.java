@@ -7,11 +7,11 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The tree a {@code state_tree} component runs</b> — Unreal's {@code UStateTreeComponentSchema}
- * ({@code StateTreeComponentSchema.h}, {@code .cpp}): the one context is the entity the component is on, of the class the
- * asset says ({@code ContextActorClass}, which lets bindings reach that class's fields); any node kind is allowed; it may
- * sleep between ticks unless the asset says not ({@code ScheduledTickPolicy}). Doc 52 §2.2: there is no separate AI schema —
- * what Unreal's AI schema adds as context (the controller) a node asks for as external data (the {@code ai_controller}).
+ * The tree a {@code state_tree} component runs — Unreal's {@code UStateTreeComponentSchema}: the one context is the
+ * entity the component is on, of the class the asset says ({@code ContextActorClass}, which lets bindings reach that
+ * class's fields); any node kind is allowed; it may sleep between ticks unless the asset says not
+ * ({@code ScheduledTickPolicy}). Doc 52 §2.2: there is no separate AI schema — what Unreal's AI schema adds as context (the
+ * controller) a node asks for as external data (the {@code ai_controller}).
  */
 public class StateTreeComponentSchema extends StateTreeSchema {
 
@@ -28,7 +28,7 @@ public class StateTreeComponentSchema extends StateTreeSchema {
 
     /**
      * The class the tree expects its owner to be — Unreal's {@code ContextActorClass}; a body of another class does not run
-     * it ({@code StateTreeComponentSchema.cpp:155-187}). Its full Java name.
+     * it ({@code SetContextRequirements}). Its full Java name.
      */
     @Configurable(name = "es.state_tree.schema.owner_class", tips = "es.state_tree.schema.owner_class.tips")
     public String ownerClass = Entity.class.getName();
@@ -47,7 +47,7 @@ public class StateTreeComponentSchema extends StateTreeSchema {
     @Nullable
     private transient List<ContextDataDesc> context;
 
-    /** {@link #ownerClass} as a class — {@code Entity} when it names none (Unreal's {@code PostLoad}, :82-86). */
+    /** {@link #ownerClass} as a class — {@code Entity} when it names none, as Unreal's {@code PostLoad} takes AActor. */
     public Class<? extends Entity> ownerClass() {
         if (resolvedOwnerClass == null || !ownerClass.equals(resolvedFrom)) {
             resolvedOwnerClass = entityClass(ownerClass);
@@ -66,7 +66,7 @@ public class StateTreeComponentSchema extends StateTreeSchema {
         return context;
     }
 
-    /** {@code StateTreeComponentSchema.cpp:58-70}. */
+    /** Unreal's {@code IsScheduledTickAllowed}: allowed unless the policy denies it. */
     @Override
     public boolean isScheduledTickAllowed() {
         return scheduledTickPolicy != ScheduledTickPolicy.DENIED;

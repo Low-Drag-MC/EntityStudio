@@ -6,10 +6,10 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A reference to a state</b> — Unreal's {@code FStateTreeStateLink} ({@code StateTreeTypes.h:1290-1340}): what a
- * transition goes to, or a node's own "go there" property. Edited as a kind ({@link TransitionType}) and, for Goto State, a
- * state's id; the compiler fills in the handle and the fallback ({@code StateTreeCompiler.cpp:2326-2448}), also for links
- * inside a node's instance data or the node itself ({@code StateTreeCompiler.cpp:2563-2589}).
+ * A reference to a state — Unreal's {@code FStateTreeStateLink}: what a transition goes to, or a node's own "go there"
+ * property. Edited as a kind ({@link TransitionType}) and, for Goto State, a state's id; the compiler fills in the handle
+ * and the fallback ({@code ResolveTransitionStateAndFallback}), also for links inside a node's instance data or the node
+ * itself (the {@code ValidateStateLinks} of {@code CompileAndValidateNode}).
  */
 @StateTreeStruct
 public final class StateTreeStateLink {

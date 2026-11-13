@@ -23,11 +23,10 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Sight</b> (doc 50 §6) — Unreal's {@code UAISense_Sight} ({@code AISense_Sight.cpp}): every listener with it looks,
- * every tick, at the bodies that are sources of it — every living body (Unreal's every pawn) and whatever a
- * {@code perception_stimuli_source} adds.
+ * Sight (doc 50 §6) — Unreal's {@code UAISense_Sight}: every listener with it looks, every tick, at the bodies that are
+ * sources of it — every living body (Unreal's every pawn) and whatever a {@code perception_stimuli_source} adds.
  *
- * <h2>A look, Unreal's ({@code ComputeVisibility}, {@code :515-586})</h2>
+ * <p>A look is Unreal's {@code ComputeVisibility}:
  *
  * <ol>
  *   <li>a body seen, still within the config's auto-success range of where it was last seen, is seen again without
@@ -43,13 +42,11 @@ import org.jetbrains.annotations.Nullable;
  * not seen, it is told as lost only if it was seen. Which bodies a listener looks at at all is its affiliation switches,
  * decided when the two first meet and when the listener refreshes — Unreal's.
  *
- * <h2>The budget</h2>
- *
- * <p>The cone costs nothing; looks do. All listeners together make at most {@code perception.sightTracesPerTick} looks
- * and spend at most {@code sightBudgetMicros} a tick — Unreal's {@code MaxTracesPerTick} and {@code MaxTimeSlicePerTick},
- * the first scaled to the same number a second at twenty ticks. Who looks first is Unreal's score: the ticks since the
- * pair last looked, plus how near the body is (60 within 3 blocks, falling to 10 at the radius). A pair not looked at
- * keeps what it last saw.
+ * <p>The budget: the cone costs nothing; looks do. All listeners together make at most
+ * {@code perception.sightTracesPerTick} looks and spend at most {@code sightBudgetMicros} a tick — Unreal's
+ * {@code MaxTracesPerTick} and {@code MaxTimeSlicePerTick}, the first scaled to the same number a second at twenty
+ * ticks. Who looks first is Unreal's score: the ticks since the pair last looked, plus how near the body is (60 within
+ * 3 blocks, falling to 10 at the radius). A pair not looked at keeps what it last saw.
  *
  * <p>Ours, not Unreal's: the bodies a listener looks at are found round it — those within its larger radius, from the
  * level's own entity sections, every {@link #GATHER_EVERY} ticks and for a new source at once — where Unreal pairs
@@ -170,8 +167,8 @@ public final class SightSense extends AISense {
 
     /**
      * Its team or its senses changed: what it may see is decided again for every body it has met, and whether every
-     * listener that has met its body may see it — Unreal's rebuild ({@code OnListenerUpdateImpl}, {@code :908-943}),
-     * which re-registers it as a target too (perception review A2).
+     * listener that has met its body may see it — as Unreal's {@code OnListenerUpdateImpl} rebuilds, re-registering it
+     * as a target too.
      */
     @Override
     public void onListenerUpdate(PerceptionListener listener) {
@@ -187,7 +184,8 @@ public final class SightSense extends AISense {
             }
         }
         if (!listener.hasSense(ID)) {
-            // ⚠️ dropped without telling anything lost, as Unreal's SetSenseEnabled drops them (AISense_Sight.cpp:1011)
+            // dropped without telling anything lost, as Unreal's SetSenseEnabled drops them
+            // (RemoveAllQueriesByListener)
             queries.remove(listener);
             gathered.remove(listener);
             return;
@@ -269,7 +267,7 @@ public final class SightSense extends AISense {
                     query.inBoxAt = now;
                 }
             }
-            // ⚠️ every pair, every tick: nothing made here but what changes something — a lost or seen stimulus
+            // every pair, every tick: nothing made here but what changes something — a lost or seen stimulus
             Vec3 eyes = listener.location();
             Vec3 look = listener.direction();
             double cos = peripheralCos(config);
@@ -383,9 +381,9 @@ public final class SightSense extends AISense {
     }
 
     /**
-     * <b>Whether {@code target} is in the cone</b> — Unreal's {@code FAISystem::CheckIsTargetInSightCone}
-     * ({@code AIHelpers.cpp:57-78}): from a point {@code backward offset} behind the eyes, no nearer than the near
-     * clipping radius and no farther than {@code radius}, and strictly within the peripheral angle.
+     * Whether {@code target} is in the cone — Unreal's {@code FAISystem::CheckIsTargetInSightCone}: from a point
+     * {@code backward offset} behind the eyes, no nearer than the near clipping radius and no farther than
+     * {@code radius}, and strictly within the peripheral angle.
      */
     private static boolean inSightCone(
             Vec3 eyes,
@@ -426,7 +424,7 @@ public final class SightSense extends AISense {
     }
 
     /**
-     * <b>Sight's own look</b>, where the body says nothing for itself — Unreal's default trace, with Minecraft's rules
+     * Sight's own look, where the body says nothing for itself — Unreal's default trace, with Minecraft's rules
      * for who can be seen: a spectator or a dying body never; a living body only within {@code radius} times vanilla's
      * {@code getVisibilityPercent} of the listener (invisibility, sneaking, the listener's own kind of head worn), two
      * blocks at least, as {@code TargetingConditions} has it; then no block between the eyes and the middle of the body,

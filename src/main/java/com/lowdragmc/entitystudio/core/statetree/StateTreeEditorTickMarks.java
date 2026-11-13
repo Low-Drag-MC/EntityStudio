@@ -4,9 +4,9 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Why a state or a task ticks, as the editor marks it</b> — Unreal's flag on a state's row
- * ({@code SStateTreeViewRow::MakeFlagsWidget}, {@code SStateTreeViewRow.cpp:1166-1276}) and its mark on a task's header in
- * Details ({@code StateTreeEditorNodeDetails.cpp:752-837}). A state's is read from the last compile — what runs — so it is
+ * Why a state or a task ticks, as the editor marks it — Unreal's flag on a state's row
+ * ({@code SStateTreeViewRow::MakeFlagsWidget}) and its mark on a task's header in Details
+ * ({@code FStateTreeEditorNodeDetails::MakeFlagsWidget}). A state's is read from the last compile — what runs — so it is
  * behind an edit until the next compile, as Unreal's.
  */
 public final class StateTreeEditorTickMarks {
@@ -39,7 +39,7 @@ public final class StateTreeEditorTickMarks {
 
     /**
      * The state's mark in {@code compiled} — none for a state that did not compile (new since), or for one that only ticks
-     * for delegates (Unreal: "not considered ticking", {@code :1261-1266}).
+     * for delegates (Unreal: "not considered ticking").
      */
     public static StateMark stateMark(@Nullable StateTree compiled, UUID stateId) {
         if (compiled == null) {
@@ -50,7 +50,7 @@ public final class StateTreeEditorTickMarks {
             return StateMark.NONE;
         }
         StateTreeCompactState state = compiled.state(handle);
-        // the gate: DoesRequestTickTasks(true) || ShouldTickTransitions(true, true) (StateTreeTypes.h:791-806)
+        // the gate: DoesRequestTickTasks(true) || ShouldTickTransitions(true, true)
         if (!(state.hasCustomTickRate
                 || state.cachedRequestTick
                 || state.cachedRequestTickOnlyOnEvents

@@ -6,9 +6,9 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /**
- * <b>A place, a turn and a size</b> — Unreal's {@code FTransform} ({@code Math/TransformNonVectorized.h}): a rotation, a
- * translation and a scale per axis; a new one is the identity. What Make Transform works out and Break Transform takes
- * apart. The translation is a place in the world, as a state tree's every position is ({@link Vec3}, doubles).
+ * A place, a turn and a size — Unreal's {@code FTransform}: a rotation, a translation and a scale per axis; a new one is
+ * the identity. What Make Transform works out and Break Transform takes apart. The translation is a place in the world, as
+ * a state tree's every position is ({@link Vec3}, doubles).
  */
 @StateTreeStruct
 public final class StateTreeTransform {

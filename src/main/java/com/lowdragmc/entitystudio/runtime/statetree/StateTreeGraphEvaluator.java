@@ -17,9 +17,8 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An evaluator written as a graph</b> — Unreal's {@code FStateTreeBlueprintEvaluatorWrapper}
- * ({@code StateTreeEvaluatorBlueprintBase.cpp:22-75}): Tree Start takes the context, Tick uses it, Tree Stop lets it go
- * — and, not Unreal's, what its graph started with it ({@link #treeStop}).
+ * An evaluator written as a graph — Unreal's {@code FStateTreeBlueprintEvaluatorWrapper}: Tree Start takes the context,
+ * Tick uses it, Tree Stop lets it go — and, not Unreal's, what its graph started with it ({@link #treeStop}).
  */
 public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements StateTreeGraphNodes.GraphNode {
 
@@ -90,7 +89,7 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
                 : ValidationResult.INVALID;
     }
 
-    /** Unreal's {@code TreeStart} ({@code StateTreeEvaluatorBlueprintBase.cpp:22-31}): the context taken, Tree Start run. */
+    /** Unreal's {@code TreeStart}: the context taken, Tree Start run. */
     @Override
     public void treeStart(StateTreeExecutionContext context) {
         StateTreeGraphNodeRun run = runOf(context, true);
@@ -110,9 +109,9 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
     }
 
     /**
-     * Unreal's {@code TreeStop} ({@code :33-42}): Tree Stop run, the context let go — on data the tree gave its defaults
-     * again too, before any Tick made its run. ⚠️ Not Unreal's (doc 52 §4.4.1, deviation 8): its waits, timers and bindings
-     * go too — Unreal's last until the dropped object is collected.
+     * Unreal's {@code TreeStop}: Tree Stop run, the context let go — on data the tree gave its defaults again too, before
+     * any Tick made its run. Not Unreal's (doc 52 §4.4.1, deviation 8): its waits, timers and bindings go too — Unreal's
+     * last until the dropped object is collected.
      */
     @Override
     public void treeStop(StateTreeExecutionContext context) {
@@ -126,7 +125,7 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
     /**
      * The run kept with this tree's instance, made the first time — at Tree Start, the context taken; or, for data the tree
      * gave its defaults again (a transition to another root), at the next Tick or Tree Stop, with none: Unreal's object made
-     * then has none ({@code :44-50} caches nothing).
+     * then has none (its {@code Tick} caches nothing).
      */
     @Nullable
     private StateTreeGraphNodeRun runOf(StateTreeExecutionContext context, boolean starting) {

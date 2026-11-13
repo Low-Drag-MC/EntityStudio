@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * <b>The small enums and flags of a state tree</b> — Unreal's {@code StateTreeTypes.h} / {@code StateTreeExecutionTypes.h},
- * names and order kept (doc 52 §1).
+ * The small enums and flags of a state tree — Unreal's {@code StateTreeTypes.h} / {@code StateTreeExecutionTypes.h}, names
+ * and order kept (doc 52 §1).
  */
 public final class StateTreeTypes {
 
     private StateTreeTypes() {}
 
-    /** Unreal's {@code EStateTreeStateChangeType} ({@code StateTreeExecutionTypes.h:86-96}). */
+    /** Unreal's {@code EStateTreeStateChangeType}. */
     public enum StateChangeType {
         NONE,
         /** The state was entered or exited: a new instance, fresh data. */
@@ -17,7 +17,7 @@ public final class StateTreeTypes {
         SUSTAINED
     }
 
-    /** Unreal's {@code EStateTreeStateType} ({@code StateTreeTypes.h:153-169}). */
+    /** Unreal's {@code EStateTreeStateType}. */
     public enum StateType {
         STATE,
         /** A state that only groups others — the runtime treats it as any state. */
@@ -30,7 +30,7 @@ public final class StateTreeTypes {
         SUBTREE
     }
 
-    /** Unreal's {@code EStateTreeStateSelectionBehavior} ({@code StateTreeTypes.h:172-198}). */
+    /** Unreal's {@code EStateTreeStateSelectionBehavior}. */
     public enum SelectionBehavior {
         /** Cannot be selected — and blocks every selection that would pass through it. */
         NONE,
@@ -45,7 +45,7 @@ public final class StateTreeTypes {
         TRY_FOLLOW_TRANSITIONS
     }
 
-    /** Unreal's {@code EStateTreeTaskCompletionType} ({@code StateTreeTasksStatus.h:16-22}): how tasks complete a state. */
+    /** Unreal's {@code EStateTreeTaskCompletionType}: how tasks complete a state. */
     public enum TasksCompletion {
         /** Every considered task done. */
         ALL,
@@ -62,14 +62,14 @@ public final class StateTreeTypes {
         MULTIPLY
     }
 
-    /** Unreal's {@code EStateTreeConditionEvaluationMode} ({@code StateTreeExecutionTypes.h:99-111}): debugger forcing. */
+    /** Unreal's {@code EStateTreeConditionEvaluationMode}: debugger forcing. */
     public enum ConditionEvaluationMode {
         EVALUATED,
         FORCED_TRUE,
         FORCED_FALSE
     }
 
-    /** Unreal's {@code EStateTreeTransitionPriority} ({@code StateTreeTypes.h:245-272}); compared by order. */
+    /** Unreal's {@code EStateTreeTransitionPriority}; compared by order. */
     public enum TransitionPriority {
         NONE,
         LOW,
@@ -83,7 +83,7 @@ public final class StateTreeTypes {
         }
     }
 
-    /** Unreal's {@code EStateTreeSelectionFallback} ({@code StateTreeTypes.h:596-605}). */
+    /** Unreal's {@code EStateTreeSelectionFallback}. */
     public enum SelectionFallback {
         NONE,
         /** When the target cannot be selected, its later siblings in order. */
@@ -94,13 +94,13 @@ public final class StateTreeTypes {
     public enum ReactivateRule {
         DEFAULT,
         FORCE_CHANGED,
-        /** ⚠️ Only works inside Try Follow Transitions, as Unreal's (the tree's rules are OR-ed back in elsewhere). */
+        /** Only works inside Try Follow Transitions, as Unreal's (the tree's rules are OR-ed back in elsewhere). */
         FORCE_SUSTAINED
     }
 
     /**
      * Unreal's {@code EStateTreeTransitionType} — what a transition is authored to go to, resolved to a state handle and a
-     * fallback at compile ({@code StateTreeCompiler.cpp:2326-2447}).
+     * fallback at compile ({@code ResolveTransitionStateAndFallback}).
      */
     public enum TransitionType {
         NONE,
@@ -115,13 +115,13 @@ public final class StateTreeTypes {
     }
 
     /**
-     * Unreal's {@code EStateTreeUpdatePhase} ({@code StateTreeExecutionTypes.h:25-48}), in its order: the three a run is in
+     * Unreal's {@code EStateTreeUpdatePhase}, in its order: the three a run is in
      * ({@link StateTreeExecutionState#currentPhase}) and the scopes the trace nests its events in ({@link StateTreeTrace}).
      *
      * <p>Two are never opened, as Unreal's default never writes them: {@link #TICKING_GLOBAL_TASKS} only when its cvar
-     * {@code bTickGlobalNodesFollowingTreeHierarchy} is off — on, the globals tick inside Tick Tasks, as here
-     * ({@code StateTreeExecutionContext.cpp:45, 1914-1929}); {@link #EVALUATE_UTILITY} only around considerations, which are not
-     * traced, so it never has anything in it ({@code :5294}).
+     * {@code bTickGlobalNodesFollowingTreeHierarchy} (default on) is off — on, the globals tick inside Tick Tasks, as
+     * here (the branch is in {@code TickUpdateTasksInternal}); {@link #EVALUATE_UTILITY} only around considerations
+     * ({@code EvaluateUtilityWithValidation}), which are not traced, so it never has anything in it.
      */
     public enum UpdatePhase {
         UNSET("Unset"),
@@ -160,7 +160,7 @@ public final class StateTreeTypes {
         FAILED
     }
 
-    /** Unreal's {@code EStateTreeNodeFormatting} ({@code StateTreeNodeBase.h:39-57}): how a description is to be written. */
+    /** Unreal's {@code EStateTreeNodeFormatting}: how a description is to be written. */
     public enum NodeFormatting {
         /** Marked up, no nesting: {@code <b>…</>} bold (what the node does), {@code <s>…</>} subdued (the words between). */
         RICH_TEXT,
@@ -168,7 +168,7 @@ public final class StateTreeTypes {
         TEXT
     }
 
-    /** Unreal's {@code EStateTreeTransitionTrigger} bit flags ({@code StateTreeTypes.h:216-242}). */
+    /** Unreal's {@code EStateTreeTransitionTrigger} bit flags. */
     public static final class TransitionTrigger {
         public static final int NONE = 0;
         public static final int ON_STATE_SUCCEEDED = 0x1;
@@ -185,10 +185,7 @@ public final class StateTreeTypes {
         }
     }
 
-    /**
-     * Unreal's {@code EStateTreeStateSelectionRules} bit flags ({@code StateTreeTypes.h:108-133}); the schema's default is
-     * the first two.
-     */
+    /** Unreal's {@code EStateTreeStateSelectionRules} bit flags; the schema's default is the first two. */
     public static final class SelectionRules {
         public static final int NONE = 0;
         /** A completed active state on the selection is created again — a new instance. */

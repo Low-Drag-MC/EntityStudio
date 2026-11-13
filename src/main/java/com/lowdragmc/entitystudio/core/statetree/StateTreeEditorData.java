@@ -9,9 +9,9 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A tree as edited</b> — Unreal's {@code UStateTreeEditorData} ({@code StateTreeEditorData.h:393-446}): the schema, the top
- * states ("subtrees"), the global evaluators and tasks, the root parameters and the bindings. {@link StateTreeCompiler} turns
- * it into a {@link StateTree}.
+ * A tree as edited — Unreal's {@code UStateTreeEditorData}: the schema, the top states ("subtrees"), the global
+ * evaluators and tasks, the root parameters and the bindings. {@link StateTreeCompiler} turns it into a
+ * {@link StateTree}.
  */
 public final class StateTreeEditorData {
 
@@ -28,8 +28,8 @@ public final class StateTreeEditorData {
     /** The bindings, in the order added ({@link #addPropertyBinding(StateTreeEditorPropertyBinding)}). */
     public final List<StateTreeEditorPropertyBinding> bindings = new ArrayList<>();
     /**
-     * The theme colours states are drawn in — Unreal's {@code Colors} ({@code StateTreeEditorData.h:431-433}); an emptied
-     * theme gets the default one back ({@link StateTreeEditorValidation#fixColors}).
+     * The theme colours states are drawn in — Unreal's {@code Colors}; an emptied theme gets the default one back
+     * ({@link StateTreeEditorValidation#fixColors}).
      */
     public final List<StateTreeEditorColor> colors = new ArrayList<>(List.of(StateTreeEditorColor.defaultColor()));
     /**
@@ -90,9 +90,8 @@ public final class StateTreeEditorData {
     }
 
     /**
-     * A binding: an input one replaces any with the same target ({@code PropertyBindingBindingCollection.cpp:45-53}); an output
-     * one is only added — one Output may be copied out to several places ({@code AddOutputBinding},
-     * {@code StateTreeEditorPropertyBindings.cpp:48-60}).
+     * A binding: an input one replaces any with the same target, as Unreal's {@code AddBinding}; an output one is only
+     * added — one Output may be copied out to several places ({@code AddOutputBinding}).
      */
     public void addPropertyBinding(StateTreeEditorPropertyBinding binding) {
         if (!binding.output()) {
@@ -102,7 +101,7 @@ public final class StateTreeEditorData {
     }
 
     /**
-     * Unreal's {@code AddFunctionBinding} ({@code StateTreeEditorPropertyBindings.cpp:23-46}): {@code function} bound in place
+     * Unreal's {@code AddFunctionBinding}: {@code function} bound in place
      * of where {@code target} is bound from — a binding to {@code target} itself replaced — the binding's source the path
      * {@code sourceSegments} in the function's data. What was bound into a function it replaces goes at the next validation.
      *

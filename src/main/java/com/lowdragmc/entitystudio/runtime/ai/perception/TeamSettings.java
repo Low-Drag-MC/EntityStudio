@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import java.util.List;
 
 /**
- * <b>A team settings table</b> — the {@code es_team_settings} asset (doc 52 §4.19.21): the teams a project names, each
+ * A team settings table — the {@code es_team_settings} asset (doc 52 §4.19.21): the teams a project names, each
  * with whether its members may hurt each other, and how teams take each other where that is not the default (the same
  * team friendly, another hostile).
  *

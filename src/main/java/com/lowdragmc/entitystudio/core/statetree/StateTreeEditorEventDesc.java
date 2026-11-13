@@ -4,8 +4,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The event a transition or a state waits for, as edited</b> — Unreal's editor {@code FStateTreeEventDesc}
- * ({@code StateTreeState.h:26-66}): a tag, a payload class, and whether selecting with it consumes it.
+ * The event a transition or a state waits for, as edited — Unreal's editor {@code FStateTreeEventDesc}: a tag, a
+ * payload class, and whether selecting with it consumes it.
  */
 public final class StateTreeEditorEventDesc {
 

@@ -7,10 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * <b>The scores every tree has</b> — Unreal's {@code StateTreeCommonConsiderations}
- * ({@code Considerations/StateTreeCommonConsiderations.h}, {@code .cpp}).
- */
+/** The scores every tree has — Unreal's {@code StateTreeCommonConsiderations}. */
 public final class StateTreeCommonConsiderations {
 
     private StateTreeCommonConsiderations() {}
@@ -33,7 +30,7 @@ public final class StateTreeCommonConsiderations {
             return context.getInstanceData(this, Data.class).constant;
         }
 
-        /** Unreal's ({@code StateTreeCommonConsiderations.cpp:63-80}): the constant, one or two decimals. */
+        /** As Unreal's: the constant, one or two decimals. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -43,10 +40,9 @@ public final class StateTreeCommonConsiderations {
     }
 
     /**
-     * <b>A number scored through a curve</b> — Unreal's {@code FStateTreeFloatInputConsideration}
-     * ({@code StateTreeCommonConsiderations.h:72-109}, {@code .cpp:12-60}): the input placed in its range (0 at the lower bound,
-     * 1 at the upper, clamped), read through the {@link #responseCurve}. What a distance, a health fraction or a cooldown
-     * worked out elsewhere is bound into.
+     * A number scored through a curve — Unreal's {@code FStateTreeFloatInputConsideration}: the input placed in its range
+     * (0 at the lower bound, 1 at the upper, clamped), read through the {@link #responseCurve}. What a distance, a health
+     * fraction or a cooldown worked out elsewhere is bound into.
      */
     public static class FloatInput extends StateTreeConsiderationBase {
 
@@ -69,7 +65,6 @@ public final class StateTreeCommonConsiderations {
             return Data.class;
         }
 
-        /** {@code StateTreeCommonConsiderations.cpp:52-60}. */
         @Override
         public float getScore(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
@@ -80,8 +75,8 @@ public final class StateTreeCommonConsiderations {
         }
 
         /**
-         * Unreal's ({@code StateTreeCommonConsiderations.cpp:13-49}): {@code Input in Interval}, "in" subdued — each where it
-         * is bound from, else the input with one or two decimals and the range as {@code [Min, Max]}.
+         * As Unreal's: {@code Input in Interval}, "in" subdued — each where it is bound from, else the input with one or two
+         * decimals and the range as {@code [Min, Max]}.
          */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
@@ -104,9 +99,9 @@ public final class StateTreeCommonConsiderations {
     }
 
     /**
-     * Unreal's {@code FStateTreeEnumInputConsideration} ({@code StateTreeCommonConsiderations.cpp:90-186}): the score of the
-     * first pair holding the input's value, 0 when none does. The input takes any enum; the pairs follow its enum
-     * ({@link #onBindingChanged}) — bound to another enum, or unbound, they are emptied.
+     * Unreal's {@code FStateTreeEnumInputConsideration}: the score of the first pair holding the input's value, 0 when none
+     * does. The input takes any enum; the pairs follow its enum ({@link #onBindingChanged}) — bound to another enum, or
+     * unbound, they are emptied.
      */
     public static class EnumInput extends StateTreeConsiderationBase {
         public static class Data {
@@ -136,8 +131,8 @@ public final class StateTreeCommonConsiderations {
         }
 
         /**
-         * Unreal's ({@code StateTreeCommonConsiderations.cpp:109-132}), where Unreal asserts that the pairs are of the input's
-         * enum — an error here — and then refuses two pairs of one value.
+         * Unreal's {@code Compile}, where Unreal asserts that the pairs are of the input's enum — an error here — and then
+         * refuses two pairs of one value.
          */
         @Override
         public ValidationResult compile(CompileContext context) {
@@ -157,8 +152,8 @@ public final class StateTreeCommonConsiderations {
         }
 
         /**
-         * Unreal's ({@code StateTreeCommonConsiderations.cpp:134-175}): Input bound to another enum is reset to its first
-         * constant, unbound to none; the pairs are emptied whenever their enum is no longer the input's.
+         * As Unreal's: Input bound to another enum is reset to its first constant, unbound to none; the pairs are emptied
+         * whenever their enum is no longer the input's.
          */
         @Override
         public void onBindingChanged(
@@ -195,7 +190,7 @@ public final class StateTreeCommonConsiderations {
             return (Class<? extends Enum<?>>) value.enumType();
         }
 
-        /** Unreal's ({@code StateTreeCommonConsiderations.cpp:177-186}): where the input is bound from, else nothing. */
+        /** As Unreal's: where the input is bound from, else nothing. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             StateTreeText input = context.boundTo("input");

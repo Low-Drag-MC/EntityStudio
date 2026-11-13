@@ -6,8 +6,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * <b>What a node's property is for, as far as bindings go</b> — Unreal's {@code Category} metadata on a node's instance data
- * ({@code StateTreePropertyBindings.cpp:35-68}). A field with no annotation is a {@link Usage#PARAMETER}.
+ * What a node's property is for, as far as bindings go — Unreal's {@code Category} metadata on a node's instance data,
+ * read by {@code GetUsageFromMetaData}. A field with no annotation is a {@link Usage#PARAMETER}.
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.FIELD)
@@ -23,7 +23,7 @@ public @interface StateTreeProperty {
 
     /**
      * Unreal's {@code AllowAnyBinding} meta on an {@link StateTreeAnyEnum}: any enum may be bound to it — without it only the
-     * enum it holds ({@code StateTreeBindingExtension.cpp:545-649}).
+     * enum it holds (the binding extension's {@code DeterminePropertiesCompatibilityInternal}).
      */
     boolean allowAnyBinding() default false;
 

@@ -10,12 +10,12 @@ import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the server reads off a state tree</b> (doc 55) — the run is the server's alone (unless it runs on clients too), so
- * a client shows it only through this: its active states and status, and while the debugger records it
+ * What the server reads off a state tree (doc 55) — the run is the server's alone (unless it runs on clients too), so a
+ * client shows it only through this: its active states and status, and while the debugger records it
  * ({@link StateTreeDebugCommands#RECORD}) the events of the last few ticks — a little more than the time since the reading
  * before, so none falls between two; the client tells the overlap apart by their numbers.
  *
- * <p>⚠️ Reading it does not record it: {@code F3 + E} reads every component of the body under the crosshair, and a glance at
+ * <p>Reading it does not record it: {@code F3 + E} reads every component of the body under the crosshair, and a glance at
  * a mob is not a reason to trace its every tick.
  */
 public final class StateTreeReading implements ComponentReading<StateTreeComponent, StateTreeDebugSnapshot> {

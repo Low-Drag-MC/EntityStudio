@@ -11,9 +11,9 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The structs an edited tree offers to bindings</b> — Unreal's {@code UStateTreeEditorData} visitors
- * ({@code StateTreeEditorData.cpp:340-481, :1268-1610, :1686-1808}): every struct a binding can name, in Unreal's order, and
- * which of them a given target may read — what the compiler checks and what the editor's binding menu lists.
+ * The structs an edited tree offers to bindings — Unreal's {@code UStateTreeEditorData} visitors: every struct a binding
+ * can name, in Unreal's order, and which of them a given target may read — what the compiler checks and what the editor's
+ * binding menu lists.
  *
  * <p>The property functions bound into a struct come right before it, each one's own before it
  * ({@code VisitStructBoundPropertyFunctions}): found through the bindings, so a function whose binding is gone is no struct.
@@ -130,10 +130,9 @@ public final class StateTreeEditorStructs {
 
     /**
      * Whether a Linked Asset state's bindings keep a linked override from running another tree in its place — Unreal's
-     * {@code bCanOverrideLinkedAssetAtRuntime} made false ({@code StateTreeCompiler.cpp:935-951}) and the Details warning
-     * "Override will be disabled because of the binding(s)." ({@code StateTreeStateDetails.cpp:513-534}): it has a tag (an
-     * override finds it by), and a binding into one of its own structs ({@code VisitStateBindings}) reads or writes its
-     * parameters.
+     * {@code bCanOverrideLinkedAssetAtRuntime} made false by its compiler, and the Details warning "Override will be
+     * disabled because of the binding(s).": it has a tag (an override finds it by), and a binding into one of its own
+     * structs ({@code VisitStateBindings}) reads or writes its parameters.
      */
     public static boolean linkedAssetOverrideDisabled(StateTreeEditorData data, StateTreeEditorState state) {
         if (state.type != StateType.LINKED_ASSET || !state.tag.isValid()) {
@@ -172,7 +171,7 @@ public final class StateTreeEditorStructs {
     }
 
     /**
-     * Unreal's {@code VisitStructBoundPropertyFunctions} ({@code StateTreeEditorData.cpp:1566-1610}): of the bindings into
+     * Unreal's {@code VisitStructBoundPropertyFunctions}: of the bindings into
      * {@code structId}, in order, each function's own bound functions, then its data and its node struct. A function bound
      * — by a file written by hand — into itself or one of its own is not gone into again.
      */
@@ -331,8 +330,9 @@ public final class StateTreeEditorStructs {
     }
 
     /**
-     * {@code StateTreeEditorData.cpp:419-447}: the first of the state's transitions with a condition that is the target — or,
-     * for a function, that the function belongs to ({@link #isPropertyFunctionOwnedByNode}) — or null.
+     * The owning-transition check of Unreal's {@code GetAccessibleStructsInExecutionPath}: the first of the state's
+     * transitions with a condition that is the target — or, for a function, that the function belongs to
+     * ({@link #isPropertyFunctionOwnedByNode}) — or null.
      */
     @Nullable
     private static StateTreeEditorTransition owningTransition(
@@ -350,10 +350,10 @@ public final class StateTreeEditorStructs {
     }
 
     /**
-     * Unreal's {@code IsPropertyFunctionOwnedByNode} ({@code StateTreeEditorData.cpp:58-77}), as it is: up the chain from the
-     * function, a binding at a time in order — and true as soon as any binding at all is into {@code nodeId}, whether or not
-     * it is on that chain. ⚠️ Unreal's own slip, kept (doc 52 §4.18.5): a function's inputs are offered the event of the
-     * first transition whose condition has any binding, not only their own one's.
+     * Unreal's {@code IsPropertyFunctionOwnedByNode}, as it is: up the chain from the function, a binding at a time in
+     * order — and true as soon as any binding at all is into {@code nodeId}, whether or not it is on that chain. Unreal's
+     * own slip, kept (doc 52 §4.18.5): a function's inputs are offered the event of the first transition whose condition
+     * has any binding, not only their own one's.
      */
     static boolean isPropertyFunctionOwnedByNode(StateTreeEditorData data, UUID nodeId, UUID functionId) {
         UUID chain = functionId;

@@ -18,14 +18,14 @@ import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Bindings as the editor makes them</b> — Unreal's binding extension in Details ({@code 52-research/ue-binding-ui.md}):
+ * Bindings as the editor makes them — Unreal's binding extension in Details ({@code 52-research/ue-binding-ui.md}):
  * which rows take a binding, what a row's binding button says, what the binding menu offers — struct by struct in Unreal's
  * order, the members whose type fits — and the edits: bind, remove, promote to a parameter, copy and paste, the reset arrow.
  * The editor's panels only draw what this says, so every rule is here, where a test can reach it.
  */
 public final class StateTreeEditorBindings {
 
-    /** How deep the menu looks into a member's members — Unreal's {@code MaxDepth} ({@code IPropertyAccessEditor.h:271}). */
+    /** How deep the menu looks into a member's members — Unreal's {@code MaxDepth} for property access. */
     private static final int MAX_DEPTH = 10;
 
     private StateTreeEditorBindings() {}
@@ -35,7 +35,7 @@ public final class StateTreeEditorBindings {
     // =====================================================================================================================
 
     /**
-     * A row a binding can be made to — Unreal's {@code CanBindToProperty} ({@code StateTreeBindingExtension.cpp:822-856}).
+     * A row a binding can be made to — Unreal's {@code CanBindToProperty}.
      *
      * @param usage           the top-level property's: an Output's row makes output bindings
      * @param type            the property's type, or null when the path does not resolve
@@ -241,8 +241,8 @@ public final class StateTreeEditorBindings {
     public record Shown(Look look, StateTreeText text, StateTreeText tooltip) {}
 
     /**
-     * Unreal's {@code FCachedBindingData::UpdateData} ({@code PropertyBindingExtension.cpp:530-744}): no text and a "Bind …"
-     * tooltip for a row with no binding, else {@code Source.Path} by the names the properties show, with its {@link Look}.
+     * Unreal's {@code FCachedBindingData::UpdateData}: no text and a "Bind …" tooltip for a row with no binding, else
+     * {@code Source.Path} by the names the properties show, with its {@link Look}.
      * An Output bound to several parameters shows each, the error icon when any is wrong, each one's tooltip on its own line
      * (Unreal shows the first alone, {@code FindBinding} — doc 52 §3.8.5).
      */
@@ -325,9 +325,8 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * A function binding's button — Unreal's {@code GetPropertyFunctionText} / {@code GetPropertyFunctionTooltipText}
-     * ({@code StateTreeBindingExtension.cpp:660-690}): what the function says it works out, as the source; the path after
-     * it when its Output is not its only one.
+     * A function binding's button — Unreal's {@code GetPropertyFunctionText} / {@code GetPropertyFunctionTooltipText}:
+     * what the function says it works out, as the source; the path after it when its Output is not its only one.
      */
     private static Shown shownFunction(
             StateTreeEditorData data,
@@ -375,7 +374,7 @@ public final class StateTreeEditorBindings {
 
     /**
      * A path by the names its properties show ({@link #displayName}), {@code [i]} after an element — Unreal's segment
-     * {@code DisplayName} ({@code PropertyBindingPath.cpp:184-229}); a path that does not resolve by its names as written.
+     * {@code DisplayName}; a path that does not resolve by its names as written.
      */
     public static StateTreeText displayPath(
             StateTreeEditorData data, StateTreeEditorStructs.Struct struct, PropertyBindingPath path) {
@@ -411,7 +410,7 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * Unreal's {@code FName::NameToDisplayString} ({@code UnrealNames.cpp}): words split before a capital or a run of digits
+     * Unreal's {@code FName::NameToDisplayString}: words split before a capital or a run of digits
      * (a run of capitals and digits kept together: {@code Scale3D} reads {@code Scale 3D}), {@code _} a space, a bool's
      * leading {@code b} dropped, the first letter of each word upper case — but for the small words Unreal keeps lower case
      * after the first ({@code In}, {@code As}, {@code To}…).
@@ -507,9 +506,9 @@ public final class StateTreeEditorBindings {
     // =====================================================================================================================
 
     /**
-     * Whether a source of {@code source}'s type may be bound to {@code target} — Unreal's {@code ArePropertiesCompatible}
-     * ({@code StateTreeBindingExtension.cpp:545-649}, {@code PropertyBindingTypes.cpp:16-144}): an Output's the other way
-     * round; an enum to an any-enum only when it takes any enum or holds that enum; else the copy rules.
+     * Whether a source of {@code source}'s type may be bound to {@code target} — Unreal's {@code ArePropertiesCompatible}:
+     * an Output's the other way round; an enum to an any-enum only when it takes any enum or holds that enum; else the
+     * copy rules.
      */
     public static boolean fits(StateTreeEditorData data, StateTreePropertyType source, Target target) {
         StateTreePropertyType type = target.type();
@@ -533,9 +532,9 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * Whether a whole struct may be bound to {@code target} — Unreal's {@code CanBindToContextStruct}
-     * ({@code StateTreeBindingExtension.cpp:439-497}): never to an Output; only a context, the tree's parameters or an event
-     * (a node's data, a node, a state's parameters never); then its type the target's, or a class under the target's.
+     * Whether a whole struct may be bound to {@code target} — Unreal's {@code CanBindToContextStruct}: never to an Output;
+     * only a context, the tree's parameters or an event (a node's data, a node, a state's parameters never); then its type
+     * the target's, or a class under the target's.
      */
     public static boolean wholeFits(StateTreeEditorData data, StateTreeEditorStructs.Struct source, Target target) {
         if (target.output() || target.type() == null) {
@@ -577,9 +576,9 @@ public final class StateTreeEditorBindings {
             List<Member> members) {}
 
     /**
-     * Unreal's binding menu for {@code targetPath} ({@code SPropertyBinding.cpp:583-688} over
-     * {@code GetAccessibleStructsInExecutionPath}): the sections in order of first appearance, each struct that can be bound
-     * whole or has a member that fits — an Output's only the tree's and the states' parameters.
+     * Unreal's binding menu for {@code targetPath} ({@code SPropertyBinding}'s menu over
+     * {@code GetAccessibleStructsInExecutionPath}): the sections in order of first appearance, each struct that can be
+     * bound whole or has a member that fits — an Output's only the tree's and the states' parameters.
      */
     public static List<Section> sources(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
@@ -596,15 +595,13 @@ public final class StateTreeEditorBindings {
             }
             if (struct.nodeStruct()) {
                 // a node's own fields: its runtime flags, never a source the compiler takes — Unreal offers a node
-                // struct
-                // only for its editable fields and compiles it a source only for a property ref or a delegate, neither
-                // here
+                // struct only for its editable fields and compiles it a source only for a property ref or a delegate,
+                // neither here
                 continue;
             }
             if (struct.kind() == Source.PROPERTY_FUNCTION) {
-                // a function bound already is no source to pick (StateTreeBindingExtension.cpp:476-479, 510-514): the
-                // menu
-                // offers functions afresh, in its last section
+                // a function bound already is no source to pick, as in Unreal's binding extension: the menu offers
+                // functions afresh, in its last section
                 continue;
             }
             StateTreePropertyAccess.Layout layout = StateTreeEditorStructs.layoutOf(data, struct);
@@ -632,7 +629,7 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * A struct's place — Unreal's {@code StatePath} ({@code StateTreeEditorData.cpp:1290-1800}): {@code Global}, a state's
+     * A struct's place — Unreal's {@code StatePath}: {@code Global}, a state's
      * path, {@code {path}/EnterConditions} for its enter event and enter conditions, {@code {path}/Considerations},
      * {@code {path}/Transition[i]} for a transition's event and conditions.
      */
@@ -661,10 +658,10 @@ public final class StateTreeEditorBindings {
     public static final String PROPERTY_FUNCTIONS = StateTreeCompiler.PROPERTY_FUNCTIONS;
 
     /**
-     * A property function the menu offers — Unreal's template ({@code EnumerateBindablePropertyFunctionNodes},
-     * {@code StateTreeEditorData.cpp:555-608}), filed under its category: picked whole when its one Output fits
-     * ({@code StateTreeBindingExtension.cpp:469-493}); else by one of its Outputs or what is under one that does
-     * ({@code :504-528}). Paths start at its {@link #functionTemplateId}; a pick makes a new function of {@code type}.
+     * A property function the menu offers — Unreal's template ({@code EnumerateBindablePropertyFunctionNodes}), filed
+     * under its category: picked whole when its one Output fits; else by one of its Outputs or what is under one that
+     * does, as Unreal's binding extension offers it. Paths start at its {@link #functionTemplateId}; a pick makes a new
+     * function of {@code type}.
      */
     public record FunctionChoice(
             StateTreeNodeTypes.Type type,
@@ -688,7 +685,7 @@ public final class StateTreeEditorBindings {
 
     /**
      * What the menu's last section offers for {@code targetPath}: each function with something that fits. None on an
-     * Output's row ({@code StateTreeBindingExtension.cpp:441-445}): an output binding cannot write into a function.
+     * Output's row, as in Unreal: an output binding cannot write into a function.
      */
     public static List<FunctionChoice> functions(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
@@ -712,7 +709,7 @@ public final class StateTreeEditorBindings {
                         List.of()));
                 continue;
             }
-            // only its Outputs, and what is under them (:516-529)
+            // only its Outputs, and what is under them
             List<Member> members = new ArrayList<>();
             for (Field field : bindableFields(instanceType)) {
                 StateTreeProperty meta = field.getAnnotation(StateTreeProperty.class);
@@ -745,9 +742,9 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * A function picked in the menu — Unreal's {@code AddFunctionBinding} through the extension's {@code AddBindingInternal}
-     * ({@code StateTreeBindingExtension.cpp:215-252}): a new function of {@code type} bound to the row from {@code segments}
-     * of its data, replacing what was bound there; what was bound into a function it replaces goes at the next validation.
+     * A function picked in the menu — Unreal's {@code AddFunctionBinding} through the extension's
+     * {@code AddBindingInternal}: a new function of {@code type} bound to the row from {@code segments} of its data,
+     * replacing what was bound there; what was bound into a function it replaces goes at the next validation.
      */
     public static StateTreeEditorNode<?> bindFunction(
             StateTreeEditorData data,
@@ -770,7 +767,7 @@ public final class StateTreeEditorBindings {
     /** A cell of Unreal's Bindings tab: its words, and the error icon's tooltip when something is wrong. */
     public record Cell(StateTreeText text, @Nullable StateTreeText error) {}
 
-    /** A line of Unreal's Bindings tab ({@code SPropertyBindingView.cpp:65-198}): Source | Path | Target | Path. */
+    /** A line of Unreal's Bindings tab ({@code SPropertyBindingView}): Source | Path | Target | Path. */
     public record TableRow(
             StateTreeEditorPropertyBinding binding,
             Cell sourceStruct,
@@ -793,9 +790,8 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * A struct's cell — {@code FStateTreeBindableStructDesc::ToString()} ({@code StateTreeTypes.cpp:141-155}): its kind and
-     * {@code 'StatePath/Name'}, e.g. {@code Task 'Root/Combat/Move To'}; "???" with "Struct is missing!" when the tree has no
-     * struct by that id ({@code SPropertyBindingView.cpp:45-48, 129-139}).
+     * A struct's cell — {@code FStateTreeBindableStructDesc::ToString()}: its kind and {@code 'StatePath/Name'}, e.g.
+     * {@code Task 'Root/Combat/Move To'}; "???" with "Struct is missing!" when the tree has no struct by that id.
      */
     public static Cell structCell(StateTreeEditorData data, @Nullable UUID structId) {
         StateTreeEditorStructs.Struct struct = structId == null ? null : StateTreeEditorStructs.find(data, structId);
@@ -813,10 +809,9 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * A path's cell — {@code FPropertyBindingPath::ToString()} ({@code PropertyBindingPath.cpp:184-229}): its steps by the
-     * names they show, {@code [i]} after an element; empty for a whole struct. The error icon with "Could not find a valid
-     * property from the binding path." when the struct is gone, or the path is not empty and leads nowhere
-     * ({@code SPropertyBindingView.cpp:142-156}).
+     * A path's cell — {@code FPropertyBindingPath::ToString()}: its steps by the names they show, {@code [i]} after an
+     * element; empty for a whole struct. The error icon with "Could not find a valid property from the binding path."
+     * when the struct is gone, or the path is not empty and leads nowhere.
      */
     public static Cell pathCell(StateTreeEditorData data, PropertyBindingPath path) {
         StateTreeEditorStructs.Struct struct =
@@ -837,7 +832,7 @@ public final class StateTreeEditorBindings {
                 resolves ? null : StateTreeText.translatable("es.state_tree.bindings.path_invalid"));
     }
 
-    /** Unreal's {@code EStateTreeBindableStructSource} display names ({@code StateTreePropertyBindings.h:26-52}). */
+    /** Unreal's {@code EStateTreeBindableStructSource} display names. */
     public static StateTreeText kindName(StateTreeDataHandle.Source kind) {
         return StateTreeText.translatable(
                 switch (kind) {
@@ -861,9 +856,8 @@ public final class StateTreeEditorBindings {
     public static final String GLOBAL = "Global";
 
     /**
-     * A layout's members that fit or lead to one that does, in Unreal's order ({@code FillPropertyMenu},
-     * {@code SPropertyBinding.cpp:695-1073}): a bag's in its order, an event's tag, payload and origin, a class's
-     * {@link #bindableFields}.
+     * A layout's members that fit or lead to one that does, in Unreal's order ({@code FillPropertyMenu}): a bag's in its
+     * order, an event's tag, payload and origin, a class's {@link #bindableFields}.
      */
     private static List<Member> members(
             StateTreeEditorData data,
@@ -980,9 +974,9 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * A class's fields a binding may name in the editor, its own first, then its base's — Unreal's {@code IsPropertyBindable}
-     * ({@code PropertyBindingExtension.cpp:1189-1209}: editable, and public or allowed private access): a field shown in
-     * Details ({@link Configurable}, {@link StateTreeProperty}) or a public one.
+     * A class's fields a binding may name in the editor, its own first, then its base's — Unreal's
+     * {@code IsPropertyBindable} (editable, and public or allowed private access): a field shown in Details
+     * ({@link Configurable}, {@link StateTreeProperty}) or a public one.
      */
     public static List<Field> bindableFields(Class<?> type) {
         List<Field> out = new ArrayList<>();
@@ -998,7 +992,7 @@ public final class StateTreeEditorBindings {
 
     /**
      * A field of an event's payload as Details lists it, and the class it opens onto — Unreal's
-     * {@code FStateTreeEventPayloadDetails} ({@code StateTreeEventDescDetails.cpp:24-198}).
+     * {@code FStateTreeEventPayloadDetails}.
      *
      * @param opens the class whose fields are under it, or null: a value with no fields to show, a list, or a class already
      *              open above it
@@ -1048,12 +1042,11 @@ public final class StateTreeEditorBindings {
     // =====================================================================================================================
 
     /**
-     * A pick in the menu — Unreal's "Set Binding" ({@code SPropertyBinding.cpp:1208}, around the extension's
-     * {@code AddBinding}, {@code PropertyBindingExtension.cpp:400-455}): {@code source} bound to the row, replacing the
-     * binding there; on an Output's row an output binding added beside those there — Unreal's {@code AddOutputBinding}
-     * ({@code StateTreeEditorPropertyBindings.cpp:48-61}): one Output copied out to each parameter it is bound to. The same
-     * parameter twice is not added again (Unreal adds it again: the same copy made twice). The paths learn the classes they
-     * go through from the values (Unreal's {@code UpdateSegmentsForNewlyAddedBinding}); the node bound to hears of it.
+     * A pick in the menu — Unreal's "Set Binding" (around the extension's {@code AddBinding}): {@code source} bound to the
+     * row, replacing the binding there; on an Output's row an output binding added beside those there — Unreal's
+     * {@code AddOutputBinding}: one Output copied out to each parameter it is bound to. The same parameter twice is not
+     * added again (Unreal adds it again: the same copy made twice). The paths learn the classes they go through from the
+     * values (Unreal's {@code UpdateSegmentsForNewlyAddedBinding}); the node bound to hears of it.
      */
     public static void bind(StateTreeEditorData data, PropertyBindingPath source, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
@@ -1104,8 +1097,8 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * Unreal's {@code OnPropertyBindingChanged} fan-out ({@code StateTreeEditorData.cpp:664-667}): the node whose data the
-     * binding goes into hears of it ({@link StateTreeNodeBase#onBindingChanged}).
+     * Unreal's {@code OnPropertyBindingChanged} fan-out: the node whose data the binding goes into hears of it
+     * ({@link StateTreeNodeBase#onBindingChanged}).
      */
     private static void bindingChanged(
             StateTreeEditorData data, PropertyBindingPath source, PropertyBindingPath target) {
@@ -1133,9 +1126,9 @@ public final class StateTreeEditorBindings {
     public record Destination(StateTreeEditorStructs.Struct struct, String heading) {}
 
     /**
-     * Unreal's Promote to Parameter destinations ({@code CanCreateParameter}, {@code StateTreeEditorData.cpp:610-631}): of the
-     * structs the row can read, the tree's parameters and the parameters of states on the way that are not Linked or Linked
-     * Asset. None when the row's type does not resolve.
+     * Unreal's Promote to Parameter destinations ({@code CanCreateParameter}): of the structs the row can read, the tree's
+     * parameters and the parameters of states on the way that are not Linked or Linked Asset. None when the row's type
+     * does not resolve.
      */
     public static List<Destination> promoteDestinations(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
@@ -1158,9 +1151,9 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * Whether Promote to Parameter is a submenu — Unreal's: when the row can read more than one struct
-     * ({@code PropertyBindingExtension.cpp:1444, 1459}), the property functions counted among them as Unreal's menu has
-     * them ({@code AppendBindablePropertyFunctionStructs}); else a single entry.
+     * Whether Promote to Parameter is a submenu — Unreal's: when the row can read more than one struct, the property
+     * functions counted among them as Unreal's menu has them ({@code AppendBindablePropertyFunctionStructs}); else a
+     * single entry.
      */
     public static boolean promoteIsSubmenu(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
@@ -1171,9 +1164,9 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * Unreal's {@code PromoteToParameter} ({@code PropertyBindingExtension.cpp:838-920}): a parameter named after the
-     * property — made unique as Unreal's names are ({@link #uniqueName}) — of its type, holding its value, and the property
-     * bound to it. The name given, or null when nothing was done.
+     * Unreal's {@code PromoteToParameter}: a parameter named after the property — made unique as Unreal's names are
+     * ({@link #uniqueName}) — of its type, holding its value, and the property bound to it. The name given, or null when
+     * nothing was done.
      */
     @Nullable
     public static String promote(StateTreeEditorData data, Destination destination, PropertyBindingPath targetPath) {
@@ -1196,7 +1189,7 @@ public final class StateTreeEditorBindings {
                 new PropertyBindingPath(destination.struct().id(), List.of(new PropertyBindingPath.Segment(name, -1)));
         PropertyBindingPath sourceWithTypes = withValueTypes(data, source);
         data.bindings.removeIf(existing -> samePath(existing.targetPath(), targetPath));
-        // a plain binding even from an Output: the compiler makes it an output one (PropertyBindingExtension.cpp:915)
+        // a plain binding even from an Output, as Unreal's PromoteToParameter adds: the compiler makes it an output one
         data.bindings.add(new StateTreeEditorPropertyBinding(sourceWithTypes, withValueTypes(data, targetPath), false));
         bindingChanged(data, sourceWithTypes, targetPath);
         return name;
@@ -1210,9 +1203,10 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * Unreal's unique name for a promoted parameter ({@code PropertyBindingTypes.cpp:146-160}, {@code FName(Name, Index++)}):
-     * the name if it is free, else its number counted on — {@code Duration} → {@code Duration_0} → {@code Duration_1},
-     * {@code Value_2} → {@code Value_3} — names compared as Unreal's, case not minded.
+     * Unreal's unique name for a promoted parameter ({@code CreateUniquelyNamedPropertiesInPropertyBag},
+     * {@code FName(Name, Index++)}): the name if it is free, else its number counted on — {@code Duration} →
+     * {@code Duration_0} → {@code Duration_1}, {@code Value_2} → {@code Value_3} — names compared as Unreal's, case not
+     * minded.
      */
     public static String uniqueName(StateTreePropertyBag bag, String name) {
         String base = name;
@@ -1248,7 +1242,7 @@ public final class StateTreeEditorBindings {
     // copy and paste
     // =====================================================================================================================
 
-    /** Why Paste Binding is refused — Unreal's toasts ({@code StateTreeBindingExtension.cpp:1104-1233}). */
+    /** Why Paste Binding is refused — Unreal's toasts. */
     public enum PasteRefusal {
         /** "Source Struct {0} is not accessible from Target Struct {1}." */
         NOT_ACCESSIBLE,
@@ -1310,9 +1304,9 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * A copied function binding's checks ({@code StateTreeBindingExtension.cpp:1067-1080, 1160-1235}): a function is always
-     * one the row can read (Unreal looks its template up, which every row has); its Output must fit — never an Output's row,
-     * which cannot write into a function. Its name in the message is its type's, as Unreal's is its struct's.
+     * A copied function binding's checks, as Unreal's Paste Binding makes them: a function is always one the row can read
+     * (Unreal looks its template up, which every row has); its Output must fit — never an Output's row, which cannot
+     * write into a function. Its name in the message is its type's, as Unreal's is its struct's.
      */
     @Nullable
     private static PasteCheck checkFunctionPaste(
@@ -1340,8 +1334,8 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * What Copy Binding takes — Unreal's clipboard of one binding ({@code StateTreeEditorDataClipboardHelpers.cpp:215-233}):
-     * the binding, and for a function's the bindings into its inputs and its own functions', however deep.
+     * What Copy Binding takes — Unreal's clipboard of one binding ({@code FClipboardEditorData::Append}): the binding, and
+     * for a function's the bindings into its inputs and its own functions', however deep.
      */
     public static List<StateTreeEditorPropertyBinding> copied(
             StateTreeEditorData data, StateTreeEditorPropertyBinding binding) {
@@ -1354,8 +1348,8 @@ public final class StateTreeEditorBindings {
     }
 
     /**
-     * Paste Binding ({@code StateTreeBindingExtension.cpp:1036-1262}): what is bound to the row taken away (an Output's every
-     * binding too, {@code :1238}), then the copied source bound to it, as an Output's when it is one.
+     * Paste Binding: what is bound to the row taken away (an Output's every binding too), then the copied source bound to
+     * it, as an Output's when it is one.
      */
     public static void paste(
             StateTreeEditorData data, StateTreeEditorPropertyBinding copied, PropertyBindingPath targetPath) {
@@ -1365,7 +1359,7 @@ public final class StateTreeEditorBindings {
     /**
      * {@link #paste(StateTreeEditorData, StateTreeEditorPropertyBinding, PropertyBindingPath)} of what Copy Binding took
      * ({@link #copied}): a function binding pasted with copies of its functions — new ids, their inputs as they were set —
-     * and the bindings into them ({@code :1236-1258}).
+     * and the bindings into them.
      */
     public static void paste(
             StateTreeEditorData data, List<StateTreeEditorPropertyBinding> copied, PropertyBindingPath targetPath) {
@@ -1406,9 +1400,9 @@ public final class StateTreeEditorBindings {
 
     /**
      * What the row holds when nothing set it: a parameter's type's own value, a node's data as a new node has it. A Linked or
-     * Linked Asset state's parameter — Unreal's {@code FPropertyBagInstanceDataDetails::IsDefaultValue} / {@code ResetToDefault}
-     * ({@code PropertyBagDetails.cpp:2455-2540}) — goes back to the value it follows, and only one set here as a whole:
-     * one that is not, or an element of one, has none to go back to (MISSING).
+     * Linked Asset state's parameter — Unreal's {@code FPropertyBagInstanceDataDetails::IsDefaultValue} /
+     * {@code ResetToDefault} — goes back to the value it follows, and only one set here as a whole: one that is not, or an
+     * element of one, has none to go back to (MISSING).
      */
     public static Object defaultAt(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
@@ -1454,7 +1448,7 @@ public final class StateTreeEditorBindings {
                 && !StateTreeStructs.valueEquals(fallback, value);
     }
 
-    /** Unreal's "Reset to Default" ({@code PropertyHandleImpl.cpp:1173}): the row's value its default again. */
+    /** Unreal's "Reset to Default": the row's value its default again. */
     public static boolean resetToDefault(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Object fallback = defaultAt(data, targetPath);
         Target target = target(data, targetPath);

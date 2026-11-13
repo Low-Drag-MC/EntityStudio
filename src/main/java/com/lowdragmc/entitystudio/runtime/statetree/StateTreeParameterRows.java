@@ -25,7 +25,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A parameter's value as a Details row</b> — the editor LDLib2 has for its type, told the type (an enum's choices come from
+ * A parameter's value as a Details row — the editor LDLib2 has for its type, told the type (an enum's choices come from
  * its class), shared by the State Tree editor's parameters and the component's overrides. A list is edited in a copy and
  * handed back whole, a number handed back as the parameter's own number class; a type nothing edits (an entity: no file can
  * point at one) shows its name.
@@ -54,11 +54,10 @@ public final class StateTreeParameterRows {
             return row;
         }
         Object fallback = type.defaultValue();
-        // ⚠️ an unset value is shown as the editor's own default, never handed to it: LDLib2's editors read their value
-        // as
-        // they are built (a position's x, a stack's item) and a parameter can be unset — a type with no "none" of its
-        // own,
-        // a value saved before its type had a default, a mod's type — which crashed the game as the row was made
+        // an unset value is shown as the editor's own default, never handed to it: LDLib2's editors read their
+        // value as they are built (a position's x, a stack's item) and a parameter can be unset — a type with no
+        // "none" of its own, a value saved before its type had a default, a mod's type — which crashed the game as
+        // the row was made
         Object unset = fallback != null
                 ? fallback
                 : ((IConfiguratorAccessor<Object>) accessor).defaultValue(null, rawClass(type));
@@ -84,8 +83,8 @@ public final class StateTreeParameterRows {
     }
 
     /**
-     * Unreal's override switch before a property whose value is followed ({@code PropertyBagDetails.cpp:1566-1587}), put
-     * first on {@code row}'s line: {@code overridden} reads it, {@code change} is handed each flip, {@code tooltip} says
+     * Unreal's override switch before a property whose value is followed ({@code PropertyBagDetails}), put first on
+     * {@code row}'s line: {@code overridden} reads it, {@code change} is handed each flip, {@code tooltip} says
      * what it overrides. Its click is its own — on a list's header it must not also fold the list.
      */
     public static BooleanConfigurator addOverrideSwitch(
@@ -101,8 +100,8 @@ public final class StateTreeParameterRows {
     }
 
     /**
-     * Unreal's reset arrow on an overridden property ({@code PropertyBagDetails.cpp:1588-1606}), put last on {@code row}'s
-     * line, before its tip: shown while {@code differs} — overridden, and not at the asset's value — and {@code reset} puts
+     * Unreal's reset arrow on an overridden property ({@code PropertyBagDetails}), put last on {@code row}'s line, before
+     * its tip: shown while {@code differs} — overridden, and not at the asset's value — and {@code reset} puts
      * the asset's value back, the override staying on. Its click is its own, as the switch's, and so is its change: a row of
      * its own, as the switch is, so the editor takes it as a step of its own rather than merging it into the row's edits
      * (Unreal's "Reset {0} to default value" transaction).
@@ -127,7 +126,7 @@ public final class StateTreeParameterRows {
         arrow.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
         arrow.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
         holder.inlineContainer.addChild(arrow);
-        // ⚠️ the row's tick, not its own: a hidden element is not ticked, so it would never come back
+        // the row's tick, not its own: a hidden element is not ticked, so it would never come back
         row.addEventListener(UIEvents.TICK, e -> holder.setDisplay(Boolean.TRUE.equals(differs.get())));
         holder.setDisplay(Boolean.TRUE.equals(differs.get()));
         int at = row.lineContainer.getChildren().indexOf(row.tip);

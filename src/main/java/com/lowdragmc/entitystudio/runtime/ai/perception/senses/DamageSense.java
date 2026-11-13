@@ -8,8 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Damage</b> (doc 50 §6) — Unreal's {@code UAISense_Damage} ({@code AISense_Damage.cpp:57-108}): a body hurt
- * perceives who hurt it, whatever the distance, whoever they are — no range, no affiliation, as Unreal's. The stimulus's
+ * Damage (doc 50 §6) — Unreal's {@code UAISense_Damage}: a body hurt perceives who hurt it, whatever the distance,
+ * whoever they are — no range, no affiliation, as Unreal's. The stimulus's
  * source is who did it, its strength the damage, its place where it came from, and the receiver's place where it
  * landed.
  *

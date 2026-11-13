@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ai.perception.senses;
 
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
 
-/** <b>A listener's damage sense</b> — Unreal's {@code UAISenseConfig_Damage}: nothing of its own beyond max age. */
+/** A listener's damage sense — Unreal's {@code UAISenseConfig_Damage}: nothing of its own beyond max age. */
 public class DamageSenseConfig extends AISenseConfig {
 
     @Override

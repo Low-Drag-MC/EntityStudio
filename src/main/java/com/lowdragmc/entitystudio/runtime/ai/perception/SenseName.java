@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.ai.perception;
 import com.mojang.serialization.Codec;
 
 /**
- * <b>The name of a sense</b>, as a field type — so a field holding one is drawn as a choice among the senses there are
+ * The name of a sense, as a field type — so a field holding one is drawn as a choice among the senses there are
  * ({@link AISenses#senseIds}: the declared ones and the sense assets), as Unreal's {@code TSubclassOf<UAISense>} is a
  * choice among sense classes. Blank is none.
  *

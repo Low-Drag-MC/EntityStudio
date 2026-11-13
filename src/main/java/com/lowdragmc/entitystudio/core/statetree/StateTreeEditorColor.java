@@ -4,14 +4,14 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * <b>A theme colour</b> — Unreal's {@code FStateTreeEditorColor} ({@code StateTreeEditorTypes.h:13-88}): an id the states
- * drawn in it point at ({@link StateTreeEditorState#colorRef}), a name, and a colour without alpha.
+ * A theme colour — Unreal's {@code FStateTreeEditorColor}: an id the states drawn in it point at
+ * ({@link StateTreeEditorState#colorRef}), a name, and a colour without alpha.
  */
 public final class StateTreeEditorColor {
 
     /** The default colour's id — Unreal's empty {@code ColorRef}. */
     public static final UUID DEFAULT_ID = new UUID(0L, 0L);
-    /** Unreal's default state colour, (31, 151, 167) ({@code StateTreeEditorData.cpp:81-96}). */
+    /** Unreal's default state colour, (31, 151, 167), from its {@code CreateDefaultColor}. */
     public static final int DEFAULT_RGB = 0x1F97A7;
 
     public static final String DEFAULT_NAME = "Default Color";

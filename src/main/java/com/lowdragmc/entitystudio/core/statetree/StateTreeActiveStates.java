@@ -1,12 +1,15 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * <b>One frame's active states, root first</b> — Unreal's {@code FStateTreeActiveStates}
- * ({@code StateTreeExecutionTypes.h:315-583}): at most {@link #MAX_STATES} handles with the id each was entered under.
+ * One frame's active states, root first — Unreal's {@code FStateTreeActiveStates}: at most {@link #MAX_STATES} handles
+ * with the id each was entered under.
  */
 public final class StateTreeActiveStates {
 
-    /** {@code StateTreeExecutionTypes.h:320}. */
+    /**
+     * Unreal's {@code MaxStates}: per frame, so a run with linked frames can hold more; it also caps a tree's depth (the
+     * compiler refuses a deeper one).
+     */
     public static final int MAX_STATES = 8;
 
     private final int[] states = new int[MAX_STATES];

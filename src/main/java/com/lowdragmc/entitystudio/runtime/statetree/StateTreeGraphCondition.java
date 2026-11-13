@@ -17,11 +17,11 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A condition written as a graph</b> — Unreal's {@code FStateTreeBlueprintConditionWrapper}
- * ({@code StateTreeConditionBlueprintBase.cpp:20-45}): Test Condition asked, its Return the answer — false when the graph
- * has none or reaches none. Its data is new for every evaluation, as Unreal's default copies the Blueprint object each
- * time; the graph's runner is kept from one evaluation to the next instead of read again (doc 52 §4.1), which comes to the
- * same — every variable is given its value afresh and every node forgets what it remembered.
+ * A condition written as a graph — Unreal's {@code FStateTreeBlueprintConditionWrapper}: Test Condition asked, its Return
+ * the answer — false when the graph has none or reaches none. Its data is new for every evaluation, as Unreal's default
+ * copies the Blueprint object each time; the graph's runner is kept from one evaluation to the next instead of read again
+ * (doc 52 §4.1), which comes to the same — every variable is given its value afresh and every node forgets what it
+ * remembered.
  */
 public class StateTreeGraphCondition extends StateTreeConditionBase implements StateTreeGraphNodes.GraphNode {
 

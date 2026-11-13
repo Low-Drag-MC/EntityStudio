@@ -6,10 +6,10 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>The tag conditions every tree has</b> — Unreal's {@code StateTreeGameplayTagConditions}
- * ({@code Conditions/StateTreeGameplayTagConditions.h}, {@code .cpp}): a tag matching a tag, a container holding a tag, a
- * container holding any or all of another, a container satisfying a query; each {@code ^ invert}, and "exact" leaving a
- * tag's parents out. Matching is the tag classes' own ({@link GameplayTag#matches} and the like), as Unreal's.
+ * The tag conditions every tree has — Unreal's {@code StateTreeGameplayTagConditions}: a tag matching a tag, a container
+ * holding a tag, a container holding any or all of another, a container satisfying a query; each {@code ^ invert}, and
+ * "exact" leaving a tag's parents out. Matching is the tag classes' own ({@link GameplayTag#matches} and the like), as
+ * Unreal's.
  */
 public final class StateTreeGameplayTagConditions {
 
@@ -21,7 +21,7 @@ public final class StateTreeGameplayTagConditions {
         ALL
     }
 
-    /** Unreal's {@code FGameplayTagSingleMatchCondition} — "Matches Tag" ({@code .cpp:24-35}). */
+    /** Unreal's {@code FGameplayTagSingleMatchCondition} — "Matches Tag". */
     public static class MatchesTag extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.exact_match", tips = "es.state_tree.property.exact_match.tips")
         public boolean exactMatch;
@@ -47,7 +47,7 @@ public final class StateTreeGameplayTagConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeGameplayTagConditions.cpp:28-32)
+                // Unreal's trace text
                 context.setNodeCustomTraceText(
                         true,
                         StateTreeCommonConditions.notText(invert) + "'" + tagText(data.left) + "' matches '"
@@ -57,7 +57,7 @@ public final class StateTreeGameplayTagConditions {
             return matches ^ invert;
         }
 
-        /** Unreal's ({@code StateTreeGameplayTagConditions.cpp:38-67}): {@code [Not] Left matches [exactly] Right}. */
+        /** As Unreal's: {@code [Not] Left matches [exactly] Right}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -85,7 +85,7 @@ public final class StateTreeGameplayTagConditions {
         return exact ? "exactly " : "";
     }
 
-    /** Unreal's {@code GetGameplayTagContainerAsText} ({@code StateTreeNodeDescriptionHelpers.cpp:126-158}), 60 characters. */
+    /** Unreal's {@code GetGameplayTagContainerAsText}, 60 characters. */
     static String containerText(GameplayTagContainer container) {
         if (container.isEmpty()) {
             return "Empty";
@@ -122,8 +122,8 @@ public final class StateTreeGameplayTagConditions {
     }
 
     /**
-     * Unreal's {@code FGameplayTagMatchCondition} — "Has Tag" ({@code .cpp:75-86}). The container is a Parameter, not an Input:
-     * it need not be bound.
+     * Unreal's {@code FGameplayTagMatchCondition} — "Has Tag". The container is a Parameter, not an Input: it need not be
+     * bound.
      */
     public static class HasTag extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.exact_match", tips = "es.state_tree.property.exact_match.tips")
@@ -149,7 +149,7 @@ public final class StateTreeGameplayTagConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeGameplayTagConditions.cpp:79-83)
+                // Unreal's trace text
                 context.setNodeCustomTraceText(
                         true,
                         StateTreeCommonConditions.notText(invert) + "'"
@@ -161,7 +161,7 @@ public final class StateTreeGameplayTagConditions {
             return has ^ invert;
         }
 
-        /** Unreal's ({@code StateTreeGameplayTagConditions.cpp:89-118}): {@code [Not] Container contains [exactly] Tag}. */
+        /** As Unreal's: {@code [Not] Container contains [exactly] Tag}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -181,8 +181,8 @@ public final class StateTreeGameplayTagConditions {
     }
 
     /**
-     * Unreal's {@code FGameplayTagContainerMatchCondition} — "Has Tags" ({@code .cpp:125-150}): any or all of the other
-     * container's tags. An empty other container decides by itself — Any false, All true.
+     * Unreal's {@code FGameplayTagContainerMatchCondition} — "Has Tags": any or all of the other container's tags. An empty
+     * other container decides by itself — Any false, All true.
      */
     public static class HasTags extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.match_type")
@@ -223,7 +223,7 @@ public final class StateTreeGameplayTagConditions {
                                     : data.tagContainer.hasAll(data.otherContainer);
                     };
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeGameplayTagConditions.cpp:142-147): the match type as its value's name
+                // Unreal's trace text: the match type as its value's name
                 context.setNodeCustomTraceText(
                         true,
                         StateTreeCommonConditions.notText(invert) + "'"
@@ -237,10 +237,7 @@ public final class StateTreeGameplayTagConditions {
             return result ^ invert;
         }
 
-        /**
-         * Unreal's ({@code StateTreeGameplayTagConditions.cpp:153-184}): {@code [Not] Container contains Any|All [exactly]
-         * Other}.
-         */
+        /** As Unreal's: {@code [Not] Container contains Any|All [exactly] Other}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();
@@ -265,8 +262,8 @@ public final class StateTreeGameplayTagConditions {
     }
 
     /**
-     * Unreal's {@code FGameplayTagQueryCondition} — "Does Container Match Tag Query" ({@code .cpp:191-201}). The query is the
-     * node's own, not bindable; an empty query matches nothing.
+     * Unreal's {@code FGameplayTagQueryCondition} — "Does Container Match Tag Query". The query is the node's own, not
+     * bindable; an empty query matches nothing.
      */
     public static class MatchesQuery extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.tag_query")
@@ -290,7 +287,7 @@ public final class StateTreeGameplayTagConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             if (context.isTracing()) {
-                // Unreal's trace text (StateTreeGameplayTagConditions.cpp:195-198)
+                // Unreal's trace text
                 String query = tagQuery.isEmpty() ? "Empty" : tagQuery.toString();
                 context.setNodeCustomTraceText(
                         true,
@@ -301,7 +298,7 @@ public final class StateTreeGameplayTagConditions {
             return tagQuery.matches(data.tagContainer) ^ invert;
         }
 
-        /** Unreal's ({@code StateTreeGameplayTagConditions.cpp:204-228}): {@code [Not] Container matches Query}. */
+        /** As Unreal's: {@code [Not] Container matches Query}. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             Data data = context.instanceData() instanceof Data d ? d : new Data();

@@ -23,7 +23,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A tree's parameters as a State Tree component sets them</b> — Unreal's {@code FStateTreeReference} parameters with their
+ * A tree's parameters as a State Tree component sets them — Unreal's {@code FStateTreeReference} parameters with their
  * override flags ({@code PropertyOverrides}), as the component holds them for its own tree and for each tree of its linked
  * state tree overrides: only what is here is overridden, the rest follow the asset; each keeps to its parameter by the
  * parameter's id, so a rename in the asset keeps it ({@link #sync}). An object or a component of the component's prefab is
@@ -152,15 +152,14 @@ final class StateTreeComponentParameters {
     }
 
     /**
-     * Unreal's {@code SyncParameters} ({@code StateTreeReference.cpp:8-33}): each override keeps to its parameter by id —
-     * renamed with it — and goes when the asset no longer has it: a row given another tree loses what it set for the old
-     * one. Only one set in code before the asset was there (doc 52 §3.8.3) is matched by its name, once, and takes the
-     * parameter's id.
+     * Unreal's {@code SyncParameters}: each override keeps to its parameter by id — renamed with it — and goes when the
+     * asset no longer has it: a row given another tree loses what it set for the old one. Only one set in code before the
+     * asset was there (doc 52 §3.8.3) is matched by its name, once, and takes the parameter's id.
      */
     void sync(StateTree tree) {
         StateTreePropertyBag defaults = tree.defaultParameters();
-        // made again by id, not renamed in place: two parameters that swapped names would each find the other's name
-        // taken
+        // made again by id, not renamed in place: two parameters that swapped names would each find the other's
+        // name taken
         List<StateTreePropertyBag.Entry> kept = overrides.entries();
         overrides.clear();
         for (StateTreePropertyBag.Entry override : kept) {
@@ -180,9 +179,8 @@ final class StateTreeComponentParameters {
                 continue;
             }
             // laid out as the asset's parameter is now (Unreal re-lays the stored bag out at sync): a new type takes
-            // the
-            // value as Unreal's CopyMatchingValues does — so what the Inspector shows and the file saves is of that
-            // type
+            // the value as Unreal's CopyMatchingValues does — so what the Inspector shows and the file saves is of
+            // that type
             Object value = migrated(override, parameter);
             StateTreePropertyType type = keptType(parameter.type(), value);
             overrides.add(parameter.id(), parameter.name(), type);
@@ -201,10 +199,10 @@ final class StateTreeComponentParameters {
     }
 
     /**
-     * An override's value as {@code parameter}'s type holds it — Unreal's {@code CopyMatchingValues}
-     * ({@code PropertyBag.cpp:1158-1245}): the same type copied, a number converted, an object of the class kept — else the
-     * asset's value. An object or a component parameter keeps the reference it is kept as, or what it is set to outside the
-     * prefab while that is of the parameter's class — else none.
+     * An override's value as {@code parameter}'s type holds it — Unreal's {@code CopyMatchingValues}: the same type copied,
+     * a number converted, an object of the class kept — else the asset's value. An object or a component parameter keeps
+     * the reference it is kept as, or what it is set to outside the prefab while that is of the parameter's class — else
+     * none.
      */
     @Nullable
     private static Object migrated(StateTreePropertyBag.Entry override, StateTreePropertyBag.Entry parameter) {
@@ -325,7 +323,7 @@ final class StateTreeComponentParameters {
     /**
      * The tree's parameters as rows of {@code group} — Unreal's {@code FStateTreeReference} details: each with its override
      * switch and its value, the asset's (and not to be edited) until the switch is on; the overrides synced to the tree
-     * first. None without a tree. ⚠️ {@code group} already in its Inspector: the sync is a write, and goes where the
+     * first. None without a tree. {@code group} must already be in its Inspector: the sync is a write, and goes where the
      * component lives ({@code Configurator#write}).
      */
     void rows(ConfiguratorGroup group, @Nullable StateTree current, String idPart) {
@@ -394,8 +392,8 @@ final class StateTreeComponentParameters {
 
     /**
      * Whether the parameter {@code id} is overridden at something other than the asset's value — Unreal's
-     * {@code IsDefaultValue} false ({@code PropertyBagDetails.cpp:2455-2502}). An object or a component parameter's asset
-     * value is nothing, so it differs while it points at something.
+     * {@code IsDefaultValue} false. An object or a component parameter's asset value is nothing, so it differs while it
+     * points at something.
      */
     private boolean differsFromAsset(UUID id) {
         StateTreePropertyBag.Entry override = overrides.entry(id);
@@ -418,9 +416,8 @@ final class StateTreeComponentParameters {
         UUID id = parameter.id();
         StateTreePropertyType type = parameter.type();
         Object fallback = type.defaultValue();
-        // the row is for the type the parameter had when it was made: one the asset has given another type since shows
-        // its
-        // type's default and writes nothing — LDLib2's list row throws on a value not a list
+        // the row is for the type the parameter had when it was made: one the asset has given another type since
+        // shows its type's default and writes nothing — LDLib2's list row throws on a value not a list
         return StateTreeParameterRows.valueRow(
                 parameter.name(),
                 type,

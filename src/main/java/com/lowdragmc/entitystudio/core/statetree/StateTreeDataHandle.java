@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * <b>Where a binding reads from at run time</b> — Unreal's {@code FStateTreeDataHandle} ({@code StateTreeTypes.h},
- * {@code EStateTreeDataSourceType}): what kind of data and which one — a node index, a context item, a transition — and for
- * state-scoped data the state it belongs to.
+ * Where a binding reads from at run time — Unreal's {@code FStateTreeDataHandle} ({@code EStateTreeDataSourceType}): what
+ * kind of data and which one — a node index, a context item, a transition — and for state-scoped data the state it belongs
+ * to.
  *
  * @param source      the kind of data
  * @param index       a node index, a context or external item, a transition index…

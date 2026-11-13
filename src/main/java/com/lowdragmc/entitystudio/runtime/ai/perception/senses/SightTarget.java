@@ -5,10 +5,10 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A body that says for itself whether it is seen</b> — Unreal's {@code IAISightTargetInterface::CanBeSeenFrom}
- * ({@code AISightTargetInterface.h:19-54}): a component on the body that implements this is asked instead of sight's
- * own look ({@link SightSense#defaultCanBeSeenFrom}) once the body is within the listener's cone. It may look from as
- * many places as it likes — each look counts against sight's budget — and say how strongly it is seen.
+ * A body that says for itself whether it is seen — Unreal's {@code IAISightTargetInterface::CanBeSeenFrom}: a
+ * component on the body that implements this is asked instead of sight's own look
+ * ({@link SightSense#defaultCanBeSeenFrom}) once the body is within the listener's cone. It may look from as many
+ * places as it likes — each look counts against sight's budget — and say how strongly it is seen.
  *
  * <p>Unreal's may also answer "pending" and finish on an asynchronous trace; a look here is a few microseconds on the
  * server thread, and there is no pending.

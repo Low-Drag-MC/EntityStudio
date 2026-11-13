@@ -5,7 +5,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A body damaged</b> — Unreal's {@code FAIDamageEvent} ({@code AISense_Damage.h:13-57}).
+ * A body damaged — Unreal's {@code FAIDamageEvent}.
  *
  * @param damagedActor the body hurt — whose perception perceives it
  * @param instigator   who did it — the stimulus's source; a hurt nobody did is not perceived
@@ -23,8 +23,8 @@ public record DamageEvent(
         String tag) {
 
     /**
-     * Where it came from, falling back as Unreal's header says it does ({@code AISense_Damage.h:25-27}) — its
-     * {@code Compile} copies the missing one over the present one ({@code .cpp:38-48}), which is not followed.
+     * Where it came from, falling back as Unreal's header says it does. Its {@code FAIDamageEvent::Compile} instead
+     * copies the missing one over the present one; that is not followed.
      */
     public Vec3 resolvedLocation() {
         return location != null ? location : hitLocation != null ? hitLocation : damagedActor.position();

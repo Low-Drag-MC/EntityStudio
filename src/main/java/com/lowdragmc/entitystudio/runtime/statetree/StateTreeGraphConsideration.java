@@ -17,10 +17,9 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A consideration written as a graph</b> — Unreal's {@code FStateTreeBlueprintConsiderationWrapper}
- * ({@code StateTreeConsiderationBlueprintBase.cpp:19-34, 82-87}): Get Score asked, its Return the score — 0 when the graph
- * has none or reaches none — which the tree holds to 0..1. Data new for every evaluation, runner kept, as a condition's
- * ({@link StateTreeGraphCondition}).
+ * A consideration written as a graph — Unreal's {@code FStateTreeBlueprintConsiderationWrapper}: Get Score asked, its
+ * Return the score — 0 when the graph has none or reaches none — which the tree holds to 0..1. Data new for every
+ * evaluation, runner kept, as a condition's ({@link StateTreeGraphCondition}).
  */
 public class StateTreeGraphConsideration extends StateTreeConsiderationBase implements StateTreeGraphNodes.GraphNode {
 

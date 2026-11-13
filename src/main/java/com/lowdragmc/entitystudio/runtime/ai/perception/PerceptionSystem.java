@@ -17,12 +17,12 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A level's perception</b> (doc 50 §6) — Unreal's {@code UAIPerceptionSystem} ({@code AIPerceptionSystem.cpp}): the
- * senses, made as the first listener or source needs each; the listeners ({@code ai_perception}); the sources each
- * sense looks at; and the stimuli waiting to be delivered. Server only, as Unreal's: a client has none, and asking one
- * for a level that is not a server's is asking for nothing.
+ * A level's perception (doc 50 §6) — Unreal's {@code UAIPerceptionSystem}: the senses, made as the first listener or
+ * source needs each; the listeners ({@code ai_perception}); the sources each sense looks at; and the stimuli waiting to
+ * be delivered. Server only, as Unreal's: a client has none, and asking one for a level that is not a server's is
+ * asking for nothing.
  *
- * <h2>A tick, Unreal's order ({@code AIPerceptionSystem.cpp:160-241})</h2>
+ * <p>A tick, in the order of Unreal's {@code UAIPerceptionSystem::Tick}:
  *
  * <ol>
  *   <li>sources asked for since the last tick take effect — a source registered now is looked at next tick, as there;</li>
@@ -52,7 +52,7 @@ public final class PerceptionSystem {
      * Which senses each body was made a source of — Unreal's {@code RegisteredStimuliSources}, but for the bodies a
      * sense does not take of itself: a pawn is a source of a sense that takes every pawn by being one
      * ({@link #isSource}), and is kept here only once taken out of it ({@link #withdrawn}). So this holds the few bodies
-     * a {@code perception_stimuli_source} names, not every mob that ever came by (perception review M1, L5).
+     * a {@code perception_stimuli_source} names, not every mob that ever came by.
      */
     private final Map<Entity, Set<String>> sources = new HashMap<>();
     /** The pawns taken out of a sense that takes every pawn — Unreal's {@code UnregisterSource} of an auto-registered pawn. */
@@ -63,8 +63,8 @@ public final class PerceptionSystem {
     /** The pawns come in since the last tick, for the senses that want to know — see {@link #onNewPawn}. */
     private final List<Entity> newPawns = new ArrayList<>();
     /**
-     * ⚠️ A double, as Unreal's {@code CurrentTime}: a float's step passes the tick's 0.05 s at 2^20 s, twelve days of a
-     * level's uptime, and the clock stops — nothing delivered, nothing aged (perception review H1).
+     * A double, as Unreal's {@code CurrentTime}: a float's step passes the tick's 0.05 s at 2^20 s, twelve days of a
+     * level's uptime, and the clock stops — nothing delivered, nothing aged.
      */
     private double time;
 
@@ -114,7 +114,7 @@ public final class PerceptionSystem {
      * The level's instance of {@code id}, made the first time — Unreal's {@code RegisterSenseClass}. A sense that every
      * pawn is a source of has them all from the start ({@link #isSource}), and is told of each already in the level on
      * its first tick, as Unreal's {@code RegisterAllPawnsAsSourcesForSense} — a sense that keeps its own list of sources
-     * needs them (perception re-review M1). Null when nothing declares {@code id}.
+     * needs them. Null when nothing declares {@code id}.
      */
     @Nullable
     public AISense sense(String id) {
@@ -161,9 +161,9 @@ public final class PerceptionSystem {
             return null;
         }
         adopt(asset);
-        // ⚠️ every listener already here with it on is one of its listeners: the asset came after them — saved later,
+        // every listener already here with it on is one of its listeners: the asset came after them — saved later,
         // or found first in another tree's library — and a sense told only of listeners still to come would never
-        // know them (perception P2 review M1)
+        // know them
         for (PerceptionListener listener : List.copyOf(listeners.values())) {
             if (listener.hasSense(id)) {
                 asset.onNewListener(listener);
@@ -185,8 +185,8 @@ public final class PerceptionSystem {
     }
 
     /**
-     * The senses made, as they are now. ⚠️ A copy, as every loop over them here walks one: a sense written as a graph
-     * runs its entries inside these loops, and one that names an asset not made yet makes it (P2 review L1).
+     * The senses made, as they are now. A copy, as every loop over them here walks one: a sense written as a graph
+     * runs its entries inside these loops, and one that names an asset not made yet makes it.
      */
     public Collection<AISense> senses() {
         return List.copyOf(senses.values());
@@ -195,7 +195,7 @@ public final class PerceptionSystem {
     // ---- listeners ----
 
     /**
-     * <b>Takes {@code component} as a listener, or takes its changes</b> — Unreal's {@code UpdateListener}: a new one is
+     * Takes {@code component} as a listener, or takes its changes — Unreal's {@code UpdateListener}: a new one is
      * numbered and its eyes taken, and the senses it has are told; one already here takes its senses on again, and every
      * sense is told — sight decides again whom it may see and who may see it.
      */
@@ -278,7 +278,7 @@ public final class PerceptionSystem {
     // ---- sources ----
 
     /**
-     * <b>{@code source} is a source of {@code sense}</b> from the next tick, as Unreal's {@code RegisterSource} defers to
+     * {@code source} is a source of {@code sense} from the next tick, as Unreal's {@code RegisterSource} defers to
      * its {@code SourcesToRegister}.
      */
     public void registerSource(Entity source, String sense) {
@@ -304,7 +304,7 @@ public final class PerceptionSystem {
     }
 
     /**
-     * <b>{@code source} is gone from the level</b> — removed, not just untracked: nothing kept of it, and every sense that
+     * {@code source} is gone from the level — removed, not just untracked: nothing kept of it, and every sense that
      * had it told, as {@link #unregisterSource} does, so sight loses it where it was.
      */
     public void forgetSource(Entity source) {
@@ -382,15 +382,15 @@ public final class PerceptionSystem {
     }
 
     /**
-     * <b>A body came into the level</b> — Unreal's {@code OnNewPawn}: senses that want to know are told, and senses
-     * every body is a source of take it — both at the next tick. A body is a living one, as Unreal's pawn: what a player
-     * or a mob is; an armour stand is not one, and anything else is a source only where its
-     * {@code perception_stimuli_source} says.
+     * A body came into the level — Unreal's {@code OnNewPawn}: senses that want to know are told, and senses every body
+     * is a source of take it — both at the next tick. A body is a living one, as Unreal's pawn: what a player or a mob
+     * is; an armour stand is not one, and anything else is a source only where its {@code perception_stimuli_source}
+     * says.
      *
-     * <p>⚠️ Told a tick on, not here: this is the join event, before the body's chunk may be ready — NeoForge's own
+     * <p>Told a tick on, not here: this is the join event, before the body's chunk may be ready — NeoForge's own
      * warning is that touching the world here can deadlock chunk loading — and a sense written as a graph may do
-     * anything with the world in its {@code On New Pawn} (P2 cleanup review B1). A body whose join was cancelled after
-     * this, or that is gone by then, is not told of.
+     * anything with the world in its {@code On New Pawn}. A body whose join was cancelled after this, or that is gone
+     * by then, is not told of.
      */
     void onNewPawn(Entity body) {
         if (!isPawn(body)) {
@@ -436,7 +436,7 @@ public final class PerceptionSystem {
 
     /**
      * {@code stimulus} of {@code source} reaches {@code listener} once {@code delay} seconds have passed — strictly, so a
-     * delay of 0 arrives at the next tick's delivery, as Unreal's {@code DeliverDelayedStimuli} ({@code :511}).
+     * delay of 0 arrives at the next tick's delivery, as Unreal's {@code DeliverDelayedStimuli}.
      */
     public void registerDelayedStimulus(PerceptionListener listener, float delay, Entity source, AIStimulus stimulus) {
         delayed.add(new Delayed(time + delay, listener, source, stimulus));
@@ -444,7 +444,7 @@ public final class PerceptionSystem {
 
     private boolean deliverDelayedStimuli() {
         boolean delivered = false;
-        // ⚠️ kept in place rather than removed one by one: a hundred noises a tick heard by fifty is hundreds here
+        // kept in place rather than removed one by one: a hundred noises a tick heard by fifty is hundreds here
         int kept = 0;
         for (int i = 0; i < delayed.size(); i++) {
             Delayed waiting = delayed.get(i);
@@ -489,8 +489,8 @@ public final class PerceptionSystem {
         performSourceRegistration();
         tellNewPawns();
         boolean expired = false;
-        // ⚠️ with a hair to spare: six of the float tick add up to a hair under the float 0.3, and aging came every
-        // seventh tick (perception re-review L2)
+        // with a hair to spare: six of the float tick add up to a hair under the float 0.3, and aging would come every
+        // seventh tick
         if (nextAging <= time + 1.0E-6) {
             float rate = (float) (AGING_RATE + Math.max(0.0, time - nextAging));
             for (PerceptionListener listener : new ArrayList<>(listeners.values())) {

@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a node says about itself in the editor</b> — Unreal's rich {@code FText} of {@code GetDescription}
+ * What a node says about itself in the editor — Unreal's rich {@code FText} of {@code GetDescription}
  * ({@code ue-builtin-nodes.md} §0.3): parts in a {@link Style}, each a literal or a translation key with arguments. A node
  * knows nothing of the game's text; the editor looks the keys up and draws the parts.
  */
@@ -62,12 +62,12 @@ public final class StateTreeText {
 
     /**
      * Words marked up as {@link StateTreeTypes.NodeFormatting#RICH_TEXT} says — Unreal's tree rows read them with Slate's
-     * {@code FDefaultRichTextMarkupParser} and the tree's decorators ({@code SStateTreeViewRow.cpp:518-520}):
-     * {@code <b>…</>} bold and {@code <s>…</>} subdued, each up to the first {@code </>}; {@code &quot; &lt; &gt; &amp;} the
-     * characters they stand for. ⚠️ Not all of it Unreal's (doc 52 §4.12): its decorators strip every tag left inside a run
-     * ({@code TextStyleDecorator.cpp:36-53}) — a nested or an unclosed one vanishes — and a tag it has no decorator for is
-     * shown as written ({@code RichTextLayoutMarshaller.cpp:166-177}); here the first two stay as written and the last shows
-     * its words alone.
+     * {@code FDefaultRichTextMarkupParser} and the tree's decorators: {@code <b>…</>} bold and {@code <s>…</>} subdued,
+     * each up to the first {@code </>}; {@code &quot; &lt; &gt; &amp;} the characters they stand for.
+     *
+     * <p>Not all of it Unreal's (doc 52 §4.12): Unreal's decorators strip every tag left inside a run — a nested or an
+     * unclosed one vanishes — and a tag it has no decorator for is shown as written; here nested and unclosed tags stay
+     * as written and an unknown tag shows its words alone.
      */
     public static StateTreeText markup(String text) {
         List<StateTreeText> parts = new ArrayList<>();

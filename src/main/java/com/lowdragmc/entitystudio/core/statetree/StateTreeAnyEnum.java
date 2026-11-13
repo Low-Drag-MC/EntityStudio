@@ -4,11 +4,11 @@ import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A value of whatever enum</b> — Unreal's {@code FStateTreeAnyEnum} ({@code StateTreeAnyEnum.h}): what an Enum Compare
- * condition holds on each side. Unreal keeps the enum type and the number apart (its enums are numbers); a Java enum
- * constant carries its type, so this is the constant — two are equal when they are the same constant, Unreal's "same value
- * of the same enum". A binding to or from one copies the constant itself: the compiler binds to {@link #value} (Unreal
- * binds to {@code .Value}, {@code StateTreeCompiler.cpp:3042-3057}).
+ * A value of whatever enum — Unreal's {@code FStateTreeAnyEnum}: what an Enum Compare condition holds on each side. Unreal
+ * keeps the enum type and the number apart (its enums are numbers); a Java enum constant carries its type, so this is the
+ * constant — two are equal when they are the same constant, Unreal's "same value of the same enum". A binding to or from
+ * one copies the constant itself: the compiler binds to {@link #value}, as Unreal's {@code GetAndValidateBindings} binds
+ * to {@code .Value}.
  */
 @StateTreeStruct
 public final class StateTreeAnyEnum {

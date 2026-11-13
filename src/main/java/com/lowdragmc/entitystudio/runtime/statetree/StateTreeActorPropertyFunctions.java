@@ -10,10 +10,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * <b>The property functions on a body</b> — Unreal's {@code GameplayStateTreeModule/Private/PropertyFunctions/
- * StateTreeActorPropertyFunctions}: Get Actor Location.
- */
+/** The property functions on a body — Unreal's {@code StateTreeActorPropertyFunctions}: Get Actor Location. */
 public final class StateTreeActorPropertyFunctions {
 
     private StateTreeActorPropertyFunctions() {}
@@ -46,7 +43,7 @@ public final class StateTreeActorPropertyFunctions {
             data.output = data.input != null ? data.input.position() : Vec3.ZERO;
         }
 
-        /** {@code StateTreeActorPropertyFunctions.cpp:20-23}: {@code GetActorLocation(Input)}, "None" for no body. */
+        /** As Unreal's: {@code GetActorLocation(Input)}, "None" for no body. */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {
             return StateTreeDescriptions.singleParamFunction(

@@ -9,7 +9,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The type of a bindable property</b> — what Unreal reads off an {@code FProperty}: its class (a primitive class for a
+ * The type of a bindable property — what Unreal reads off an {@code FProperty}: its class (a primitive class for a
  * primitive field, the container's own class for a container), and for a container its element class and kind.
  */
 public record StateTreePropertyType(Class<?> type, @Nullable Class<?> elementType, Container container) {

@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the server reads off an AI perception</b> (doc 50 §6): its eyes, its senses' dials, and what it knows of each
+ * What the server reads off an AI perception (doc 50 §6): its eyes, its senses' dials, and what it knows of each
  * body — the newest first, {@link PerceptionDebugSnapshot#MAX_KNOWN} at most. Perception is the server's alone; a client
  * shows it only through this.
  */

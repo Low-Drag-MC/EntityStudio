@@ -3,8 +3,8 @@ package com.lowdragmc.entitystudio.core.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
 
 /**
- * <b>How each active task of a frame is doing, two bits a task</b> — Unreal's {@code FStateTreeTasksCompletionStatus}
- * ({@code StateTreeTasksStatus.h:45-391}, {@code .cpp}), ported bit for bit (doc 52 §3.1).
+ * How each active task of a frame is doing, two bits a task — Unreal's {@code FStateTreeTasksCompletionStatus}, ported bit
+ * for bit (doc 52 §3.1).
  *
  * <p>Per mask word {@code w} two ints, {@code first[w]} and {@code second[w]}; a task's status is
  * {@code second-bit << 1 | first-bit}: Running 00, Stopped 01, Succeeded 10, Failed 11. Each state (and the frame's global
@@ -22,7 +22,7 @@ public final class StateTreeTasksStatus {
     }
 
     /**
-     * A state's or the global tasks' place in the bits, as compiled ({@code StateTreeCompiler.cpp:372-432}).
+     * A state's or the global tasks' place in the bits, as compiled (Unreal's {@code MakeCompletionTasksMask}).
      *
      * @param mask       the bits that count for completion, already shifted to {@code bitIndex}
      * @param bufferIndex which word
@@ -47,7 +47,7 @@ public final class StateTreeTasksStatus {
             return 1 << (mask.bitIndex() + task);
         }
 
-        /** The task's status, 0..3 ({@code StateTreeTasksStatus.h:64-69}). */
+        /** The task's status, 0..3 — Unreal's {@code GetStatus}. */
         public int taskStatus(int task) {
             int w = mask.bufferIndex();
             int bit = bit(task);
@@ -64,8 +64,8 @@ public final class StateTreeTasksStatus {
         }
 
         /**
-         * Unreal's {@code SetTaskStatusWithPriority} ({@code StateTreeTasksStatus.h:212-226}): only ever goes up; returns the
-         * task's status after, and sets {@code changed[0]} when it moved.
+         * Unreal's {@code SetTaskStatusWithPriority}: only ever goes up; returns the task's status after, and sets
+         * {@code changed[0]} when it moved.
          */
         public int setTaskStatusWithPriority(int task, int status, boolean[] changed) {
             int old = taskStatus(task);
@@ -116,13 +116,13 @@ public final class StateTreeTasksStatus {
             return setTaskStatusWithPriority(task, status, null);
         }
 
-        /** Any considered task Failed ({@code StateTreeTasksStatus.h:159-162}). */
+        /** Unreal's {@code HasAnyFailed}: any considered task Failed. */
         public boolean hasAnyFailed() {
             int w = mask.bufferIndex();
             return (first[w] & second[w] & mask.mask()) != 0;
         }
 
-        /** Unreal's {@code GetCompletionStatus} ({@code StateTreeTasksStatus.h:77-106}), as a task status 0..3. */
+        /** Unreal's {@code GetCompletionStatus}, as a task status 0..3. */
         public int completionStatus() {
             int w = mask.bufferIndex();
             int f = first[w] & mask.mask();
@@ -155,12 +155,12 @@ public final class StateTreeTasksStatus {
             return StateTreeRunStatus.fromTaskStatus(completionStatus());
         }
 
-        /** Unreal's {@code IsCompleted} ({@code StateTreeTasksStatus.h:145-168}). */
+        /** Unreal's {@code IsCompleted}. */
         public boolean isCompleted() {
             return mask.control() == TasksCompletion.ALL ? hasAllCompleted() : hasAnyCompleted();
         }
 
-        /** Unreal's {@code SetCompletionStatus} ({@code StateTreeTasksStatus.h:229-242}): every counted bit to one status. */
+        /** Unreal's {@code SetCompletionStatus}: every counted bit to one status. */
         public void setCompletionStatus(int status) {
             int w = mask.bufferIndex();
             first[w] &= ~mask.mask();
@@ -174,9 +174,9 @@ public final class StateTreeTasksStatus {
         }
 
         /**
-         * Unreal's {@code ResetStatus} ({@code StateTreeTasksStatus.h:245-265}): clears the tasks' bits — or only the first
-         * bit for a state with no tasks. ⚠️ A state whose tasks all do not count keeps its counted "state bit" past its
-         * tasks, which this does not clear (Unreal's quirk, doc 52 research E.20).
+         * Unreal's {@code ResetStatus}: clears the tasks' bits — or only the first bit for a state with no tasks. A state
+         * whose tasks all do not count keeps its counted "state bit" past its tasks, which this does not clear (Unreal's
+         * quirk, doc 52 research E.20).
          */
         public void resetStatus(int numTasks) {
             int w = mask.bufferIndex();

@@ -19,8 +19,7 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Teams and how they take each other</b> — Unreal's {@code FGenericTeamId} statics
- * ({@code GenericTeamAgentInterface.h:22-64}, {@code AIInterfaces.cpp:12-53}), with a team named by a gameplay tag
+ * Teams and how they take each other — Unreal's {@code FGenericTeamId} statics, with a team named by a gameplay tag
  * ({@code team.ares}) where Unreal's is a number (doc 52 §4.19.21): readable, picked from the declared tags, and added to
  * by another mod's own tag table.
  *
@@ -33,22 +32,18 @@ import org.jetbrains.annotations.Nullable;
  * <p>Ours added (doc 50 §6.3, off unless the server says): where a side carries no team of its own, two bodies vanilla
  * calls allied — one scoreboard team, a pet and its owner — are friendly ({@code perception.vanillaAlliesAreFriendly}).
  *
- * <h2>Any entity can be on a team (doc 52 §4.19.20)</h2>
+ * <p>Any entity can be on a team (doc 52 §4.19.20). Unreal's team is its agent's: an AI controller, a pawn whose class
+ * says so. A body here is answered for by the team agent in its trees (its {@code ai_controller}); an entity with none
+ * — a vanilla mob somebody summoned, a player — is put on a team by {@link #setTeam}, which keeps it on the entity
+ * itself ({@link ESAttachments#TEAM}). One team an entity, as Unreal's and a vanilla scoreboard's: a body that sides
+ * with two teams is a team of its own, friendly to both in a table.
  *
- * <p>Unreal's team is its agent's: an AI controller, a pawn whose class says so. A body here is answered for by the team
- * agent in its trees (its {@code ai_controller}); an entity with none — a vanilla mob somebody summoned, a player — is
- * put on a team by {@link #setTeam}, which keeps it on the entity itself ({@link ESAttachments#TEAM}). One team an
- * entity, as Unreal's and a vanilla scoreboard's: a body that sides with two teams is a team of its own, friendly to
- * both in a table.
- *
- * <h2>Who may hurt whom</h2>
- *
- * <p>Unreal's engine has no answer; Lyra's is {@code ULyraTeamSubsystem::CanCauseDamage}, asked by its damage
- * execution: different teams may, the same team may not. {@link #canCauseDamage} is that much of it — Lyra's source is
- * not here to check the rest against. Ours past it: a side on no team may hurt and be hurt by anybody (an AI controller
- * left on its default is on no team, and those could not otherwise hurt each other), and a team whose members may hurt
- * each other (a table's Friendly Fire, or {@link #setFriendlyFire}, as a vanilla scoreboard team's). The graph functions
- * here are ours too: Unreal's team calls are C++ only.
+ * <p>Who may hurt whom: Unreal's engine has no answer; Lyra's is {@code ULyraTeamSubsystem::CanCauseDamage}, asked by
+ * its damage execution — different teams may, the same team may not. {@link #canCauseDamage} is that much of it
+ * (Lyra's source is not here to check the rest against). Ours past it: a side on no team may hurt and be hurt by
+ * anybody (an AI controller left on its default is on no team, and those could not otherwise hurt each other); and a
+ * team whose members may hurt each other (a table's Friendly Fire, or {@link #setFriendlyFire}, as a vanilla scoreboard
+ * team's). The graph functions here are ours too: Unreal's team calls are C++ only.
  */
 @ScriptClass(category = "es_ai/es_team")
 public final class Teams {
@@ -144,7 +139,7 @@ public final class Teams {
     }
 
     /**
-     * <b>Java's word</b> — teams and attitudes a mod declares from code, beside the tables authors write, and over them
+     * Java's word — teams and attitudes a mod declares from code, beside the tables authors write, and over them
      * where the two disagree: "Java is the first channel". Added to what Java declared before.
      */
     public static void register(TeamSettings more) {
@@ -250,12 +245,12 @@ public final class Teams {
         if (agent != null) {
             return agent.team();
         }
-        // ⚠️ asked before read: getData puts the default on an entity that had none
+        // asked before read: getData puts the default on an entity that had none
         return entity.hasData(ESAttachments.TEAM) ? entity.getData(ESAttachments.TEAM) : TeamAgent.NO_TEAM;
     }
 
     /**
-     * <b>How {@code from} takes {@code towards}</b> — Unreal's {@code FGenericTeamId::GetAttitude(ActorA, ActorB)}: by
+     * How {@code from} takes {@code towards} — Unreal's {@code FGenericTeamId::GetAttitude(ActorA, ActorB)}: by
      * {@code from}'s agent, or by the two teams for an entity put on one; neutral when either is on no team; and, where
      * the answer is neutral because a side carries no team, friendly for two bodies vanilla calls allied when the server
      * says so.
@@ -283,11 +278,11 @@ public final class Teams {
     }
 
     /**
-     * <b>Whether our teams make {@code towards} a friend of {@code from}</b>: both on a team, neither on
+     * Whether our teams make {@code towards} a friend of {@code from}: both on a team, neither on
      * {@link TeamAgent#NO_TEAM}, and {@code from} takes it as friendly. What vanilla's own allies question answers yes to
      * as well ({@code EntityMixin}), so a vanilla mob neither picks a teammate as its target nor turns on one that hurt it.
      *
-     * <p>⚠️ No team is nobody's side here, where Unreal's attitude has two of it friendly: an AI controller left on its
+     * <p>No team is nobody's side here, where Unreal's attitude has two of it friendly: an AI controller left on its
      * default would otherwise be every other default one's ally, and none of them could hurt another.
      */
     public static boolean friendsByTeam(@Nullable Entity from, @Nullable Entity towards) {
@@ -307,7 +302,7 @@ public final class Teams {
     }
 
     /**
-     * <b>What our teams say about vanilla's allies question</b>, where they have a say: {@link #friendsByTeam} when both
+     * What our teams say about vanilla's allies question, where they have a say: {@link #friendsByTeam} when both
      * are on a team, null when either is not — and then vanilla answers as it always did (a scoreboard team, a pet's
      * owner). Where both are, ours is the whole answer: two teams of ours that are not friends are not allied, a scoreboard
      * team or two illagers notwithstanding.

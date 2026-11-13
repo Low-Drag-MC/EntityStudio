@@ -4,8 +4,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriori
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A task: what a state does while it is active</b> — Unreal's {@code FStateTreeTaskBase}
- * ({@code StateTreeTaskBase.h:20-153}), flags and defaults kept.
+ * A task: what a state does while it is active — Unreal's {@code FStateTreeTaskBase}, flags and defaults kept.
  *
  * <p>Lifecycle: {@link #enterState} when the state is entered (or re-selected, if {@link #shouldStateChangeOnReselect}),
  * {@link #tick} while it runs, {@link #exitState} when it leaves, {@link #stateCompleted} when the active states complete,
@@ -15,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public abstract class StateTreeTaskBase extends StateTreeNodeBase {
 
-    /** Enter / Exit again when the state is re-selected and stays active ({@code StateTreeTaskBase.h:106-113}). */
+    /** Enter / Exit again when the state is re-selected and stays active. */
     public boolean shouldStateChangeOnReselect = true;
 
     public boolean shouldCallTick = true;
@@ -40,22 +39,21 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
      * {@code bCanEditConsideredForCompletion}; a task that sets it off keeps its own value, whatever a file says.
      */
     public boolean canEditConsideredForCompletion = true;
-    /** Bound to a task completion delegate listener. ⏳ Delegates are not ported: nothing sets or reads it. */
+    /** Bound to a task completion delegate listener. Delegates are not ported yet: nothing sets or reads it. */
     public boolean hasTaskCompletionDelegateDispatcher = false;
     /** Where its {@link #triggerTransitions} sorts among the transition handlers. */
     public TransitionPriority transitionHandlingPriority = TransitionPriority.NORMAL;
 
     /**
-     * Whether it counts towards its state's completion — Unreal's {@code IsTaskConsideredForCompletion}
-     * ({@code StateTreeEditorNodeUtils.cpp:64-79}), what the compiler builds a state's completion from:
-     * {@link #consideredForCompletion}, unless the task says otherwise — a node written as a graph, whose graph may decide
-     * it (as Unreal's reads a Blueprint node's instance object).
+     * Whether it counts towards its state's completion — Unreal's {@code IsTaskConsideredForCompletion}, what the compiler
+     * builds a state's completion from: {@link #consideredForCompletion}, unless the task says otherwise — a node written as
+     * a graph, whose graph may decide it (as Unreal's reads a Blueprint node's instance object).
      */
     public boolean isTaskConsideredForCompletion() {
         return consideredForCompletion;
     }
 
-    /** Whether an author may change that — Unreal's {@code CanEditTaskConsideredForCompletion} ({@code :96-110}). */
+    /** Whether an author may change that — Unreal's {@code CanEditTaskConsideredForCompletion}. */
     public boolean canEditTaskConsideredForCompletion() {
         return canEditConsideredForCompletion;
     }
@@ -96,7 +94,7 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
 
     public void triggerTransitions(StateTreeExecutionContext context) {}
 
-    /** Unreal's task base icon {@code Node.Task} ({@code StateTreeTaskBase.h:93-100}). */
+    /** Unreal's task base icon {@code Node.Task}. */
     @Override
     public String getIconName() {
         return ICON_TASK;

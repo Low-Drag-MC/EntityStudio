@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * <b>What a kind of tree may contain and runs with</b> — Unreal's {@code UStateTreeSchema} ({@code StateTreeSchema.h:30-135}):
- * which nodes are allowed, the context it is given, whether it may sleep between ticks, and its state selection rules.
+ * What a kind of tree may contain and runs with — Unreal's {@code UStateTreeSchema}: which nodes are allowed, the context
+ * it is given, whether it may sleep between ticks, and its state selection rules.
  *
  * <p>No separate AI schema (doc 52 §2.2: one asset, one component): the context is the tree's owner, everything else a
  * node reaches through external data (component refs). Subclasses are other kinds of tree ({@link StateTreeSchemas}).
@@ -51,8 +51,8 @@ public class StateTreeSchema {
     }
 
     /**
-     * Whether the tree may sleep between ticks — Unreal's {@code IsScheduledTickAllowed}; the component schema's default is
-     * yes ({@code StateTreeComponentSchema.cpp:24-28}).
+     * Whether the tree may sleep between ticks — Unreal's {@code IsScheduledTickAllowed}; the component schema's default
+     * is yes.
      */
     public boolean isScheduledTickAllowed() {
         return true;

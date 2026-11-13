@@ -4,8 +4,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>How one listener has one sense</b> — Unreal's {@code UAISenseConfig} ({@code AISenseConfig.h:17-63}): an entry in
- * an {@code ai_perception}'s list, of the sense's own kind ({@link AISenses}), with the sense's own dials.
+ * How one listener has one sense — Unreal's {@code UAISenseConfig}: an entry in an {@code ai_perception}'s list, of
+ * the sense's own kind ({@link AISenses}), with the sense's own dials.
  *
  * <p>Its {@code @Configurable} fields are both what the Inspector draws and what is saved ({@link AISenseConfigs}), so a
  * sense another mod adds needs no code here to be edited and kept.

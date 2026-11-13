@@ -5,10 +5,9 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One running frame of a tree</b> — Unreal's {@code FStateTreeExecutionFrame}
- * ({@code StateTreeExecutionTypes.h:982-1119}): the tree it runs, the root it started from, its active states and their
- * tasks' status bits, how far into its nodes Enter has gone ({@link #activeNodeIndex}), and — when it owns its tree's
- * evaluators and global tasks ({@link #globalFrame}) — whether those were started.
+ * One running frame of a tree — Unreal's {@code FStateTreeExecutionFrame}: the tree it runs, the root it started from, its
+ * active states and their tasks' status bits, how far into its nodes Enter has gone ({@link #activeNodeIndex}), and — when
+ * it owns its tree's evaluators and global tasks ({@link #globalFrame}) — whether those were started.
  *
  * <p>The instance data Unreal keeps in one stack lives here, per frame: the global nodes' data, and each active state's data
  * by its id (doc 52 §3.1). A frame made during a selection is "temporary" until the transition enters it.
@@ -30,7 +29,7 @@ public final class StateTreeExecutionFrame {
     /**
      * A frame made for another root of the tree reads its globals from the frame it came from while it is selected
      * (Unreal's shared {@code GlobalInstanceIndexBase}); entering it gives them the tree's defaults again, as Unreal's
-     * {@code UpdateInstanceData} does (EC:2502-2546) — the globals themselves are not restarted.
+     * {@code UpdateInstanceData} does — the globals themselves are not restarted.
      */
     boolean borrowedGlobals;
     /** The frame a frame for another root took its "entered" mark from — it goes back there if this one is not entered. */
@@ -95,14 +94,14 @@ public final class StateTreeExecutionFrame {
     }
 
     /**
-     * Unreal's {@code MakeAndAddTemporaryFrameWithNewRoot} (EC:979-1018): a global frame for another root of the same tree,
-     * taking over from {@code other} — its globals' data while selecting, and its "entered" mark, so the globals are not
-     * started again (nor stopped with the old frame).
+     * Unreal's {@code MakeAndAddTemporaryFrameWithNewRoot}: a global frame for another root of the same tree, taking over
+     * from {@code other} — its globals' data while selecting, and its "entered" mark, so the globals are not started again
+     * (nor stopped with the old frame).
      */
     static StateTreeExecutionFrame withNewRoot(int frameId, int rootState, StateTreeExecutionFrame other) {
         StateTreeExecutionFrame frame = new StateTreeExecutionFrame(other.tree, rootState, frameId, true);
         // the globals' data the other frame reads — its own, or the global frame's a linked subtree's frame reads, as
-        // Unreal's GlobalInstanceIndexBase is copied from it (EC:993)
+        // Unreal's GlobalInstanceIndexBase is copied from it
         if (other.globalsFrame.globalInstances != null) {
             frame.globalInstances = other.globalsFrame.globalInstances;
             frame.borrowedGlobals = true;
@@ -111,7 +110,6 @@ public final class StateTreeExecutionFrame {
         frame.enteredFrom = other;
         other.haveEntered = false;
         // the global parameters the other frame reads — a linked asset's root parameters, in a frame above
-        // (EC:996-1007)
         frame.globalParametersFrame = other.globalParametersFrame;
         frame.globalParametersState = other.globalParametersState;
         frame.externalData = other.externalData;
@@ -119,7 +117,7 @@ public final class StateTreeExecutionFrame {
     }
 
     /**
-     * Unreal's frame for a linked asset ({@code SelectStateInternal_LinkedAsset}, EC:7832-7853): {@code root} of
+     * Unreal's frame for a linked asset ({@code SelectStateInternal_LinkedAsset}): {@code root} of
      * {@code asset}, a global frame — its evaluators and global tasks its own — whose global parameters are the Linked Asset
      * state's ({@code linkedAssetState} in {@code parent}): "Pass the linked state's parameters as global parameters to the
      * linked asset."
@@ -133,9 +131,9 @@ public final class StateTreeExecutionFrame {
     }
 
     /**
-     * Unreal's frame for a linked subtree ({@code SelectStateInternal_Linked}, EC:7648-7674): {@code linkedRoot} of the same
-     * tree as {@code parent}, not global — its nodes read the globals and the global parameters {@code parent}'s read, and
-     * its root's parameters are the Linked state's ({@code linkedState} in {@code parent}).
+     * Unreal's frame for a linked subtree ({@code SelectStateInternal_Linked}): {@code linkedRoot} of the same tree as
+     * {@code parent}, not global — its nodes read the globals and the global parameters {@code parent}'s read, and its
+     * root's parameters are the Linked state's ({@code linkedState} in {@code parent}).
      */
     static StateTreeExecutionFrame linked(
             int frameId, int linkedRoot, StateTreeExecutionFrame parent, int linkedState) {
@@ -185,17 +183,17 @@ public final class StateTreeExecutionFrame {
         return storage.temporaryParameters(frameId, stateHandle);
     }
 
-    /** Its root's parameters — the subtree's — where {@link #rootParametersFrame} keeps them (Unreal's IDC:228-239, 282-299). */
+    /** Its root's parameters — the subtree's — read where {@link #rootParametersFrame} keeps them, as Unreal's are. */
     @Nullable
     StateTreePropertyBag rootParameters(StateTreeInstanceData storage) {
         return rootParametersFrame.parametersOf(rootParametersState, storage);
     }
 
     /**
-     * The global parameters its nodes read — the run's, or a linked asset's root parameters in a frame above (IDC:205-226).
-     * Those of a Linked Asset state made again while it runs (L.7) are still the instance it replaces until it is entered —
-     * another asset's maybe: not its asset's, they are read as none, where Unreal asserts as it copies from them
-     * ({@code PropertyBindingBindingCollection.cpp:1272-1273}).
+     * The global parameters its nodes read — the run's, or a linked asset's root parameters in a frame above. Those of a
+     * Linked Asset state made again while it runs (L.7) are still the instance it replaces until it is entered — another
+     * asset's maybe: not its asset's, they are read as none, where Unreal asserts as it copies from them (the struct
+     * {@code check} in {@code FPropertyBindingBindingCollection::CopyProperty}).
      */
     @Nullable
     StateTreePropertyBag globalParameters(StateTreeInstanceData storage) {
@@ -220,9 +218,9 @@ public final class StateTreeExecutionFrame {
 
     /**
      * Its "entered" mark back to the frame it was taken from: this frame is not to be entered — its selection failed, or
-     * another transition's took its place. ⚠️ Not Unreal's: Unreal leaves the mark with the dropped frame (a failed
+     * another transition's took its place. Not Unreal's: Unreal leaves the mark with the dropped frame (a failed
      * selection — its globals then never stopped, and started again by the next transition to the root) or stops the
-     * globals it shares with the running frame (one overridden, EC:5585) — doc 52 §3.11.
+     * globals it shares with the running frame (one overridden, in {@code RequestTransitionInternal}) — doc 52 §3.11.
      */
     void giveEnteredBack() {
         if (enteredFrom != null && haveEntered) {

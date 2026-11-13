@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.ai.perception;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>A sense</b> — Unreal's {@code UAISense} ({@code AISense.h:19-146}): one per level's {@link PerceptionSystem}, made
+ * A sense — Unreal's {@code UAISense}: one per level's {@link PerceptionSystem}, made
  * the first time a listener's config or a source asks for it ({@code RegisterSenseClass}), never taken away. It turns
  * what happens — a body coming into view, a noise reported — into {@link AIStimulus stimuli} for the listeners that have
  * it, through {@link PerceptionSystem#registerStimulus}.
@@ -76,7 +76,7 @@ public abstract class AISense {
     }
 
     /**
-     * <b>Its work</b>: looks, or handles what it was told. Returns the seconds until it is wanted again — 0 for the
+     * Its work: looks, or handles what it was told. Returns the seconds until it is wanted again — 0 for the
      * next tick, {@link #SUSPEND} for when something asks.
      */
     protected float update() {
@@ -118,7 +118,7 @@ public abstract class AISense {
      * that takes every pawn: each one already in the level when the sense is made, each one that comes in after, and one
      * put back after being taken out.
      *
-     * <p>⚠️ Not a pawn whose chunk stops and starts ticking again — Minecraft says it left and never that it came back —
+     * <p>Not a pawn whose chunk stops and starts ticking again — Minecraft says it left and never that it came back —
      * and so not a list to keep the level's sources in: {@link PerceptionSystem#isSource} is that list. Sight keeps only
      * the pairs it is looking at, and finds its bodies round each listener again every few ticks.
      */

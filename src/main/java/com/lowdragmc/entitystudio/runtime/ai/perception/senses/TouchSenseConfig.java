@@ -4,8 +4,8 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>How a listener feels a touch</b> — Unreal's {@code UAISenseConfig_Touch} ({@code AISenseConfig_Touch.h:13-23}):
- * whoever touches it, enemy, neutral or friend, unless switched off.
+ * How a listener feels a touch — Unreal's {@code UAISenseConfig_Touch}: whoever touches it, enemy, neutral or
+ * friend, unless switched off.
  */
 public class TouchSenseConfig extends AISenseConfig {
 

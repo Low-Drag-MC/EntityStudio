@@ -15,9 +15,9 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A recorded run as the debugger reads it</b> — {@link StateTreeTrace}'s events with each state, node and transition they
- * name resolved into the words Unreal's trace types say them with ({@code StateTreeTraceTypes.cpp}): a state's name and its
- * path from the root, a node's name and type, a transition's required event.
+ * A recorded run as the debugger reads it — {@link StateTreeTrace}'s events with each state, node and transition they name
+ * resolved into the words Unreal's trace types say them with: a state's name and its path from the root, a node's name
+ * and type, a transition's required event.
  */
 public final class StateTreeTraceExport {
 
@@ -213,8 +213,8 @@ public final class StateTreeTraceExport {
     }
 
     /**
-     * Unreal's {@code GetStateName} ({@code StateTreeTraceTypes.cpp:16-31}): a Linked Asset state "Name > [Asset]", a Linked
-     * state "Name > Subtree", else its name.
+     * Unreal's {@code GetStateName}: a Linked Asset state "Name > [Asset]", a Linked state "Name > Subtree", else its
+     * name.
      */
     static String stateName(StateTree tree, StateTreeCompactState state) {
         if (state.linkedAsset != null && !state.linkedAsset.isEmpty()) {
@@ -226,7 +226,10 @@ public final class StateTreeTraceExport {
         return state.name;
     }
 
-    /** Unreal's state event value ({@code StateTreeTraceTypes.cpp:258-286}): the state's names from its root, dotted. */
+    /**
+     * Unreal's state event value ({@code FStateTreeTraceStateEvent::GetValueString}): the state's names from its root,
+     * dotted.
+     */
     static String statePath(StateTree tree, int handle) {
         List<String> names = new ArrayList<>();
         for (int h = handle; StateTreeStateHandle.isValid(h) && h < tree.states.length; h = tree.states[h].parent) {
@@ -236,8 +239,9 @@ public final class StateTreeTraceExport {
     }
 
     /**
-     * A transition's required event as Unreal's transition event writes it ({@code StateTreeTraceTypes.cpp:142-162}) —
-     * "(Tag: 'X', Payload: 'Y') ", its double space before Payload left out — or empty when it requires none.
+     * A transition's required event as Unreal's transition event writes it
+     * ({@code FStateTreeTraceTransitionEvent::GetValueString}) — "(Tag: 'X', Payload: 'Y') ", its double space before
+     * Payload left out — or empty when it requires none.
      */
     static String requiredEvent(StateTreeEventDesc desc) {
         String text = StateTreeTraceText.event(desc.tag(), desc.payloadClass());

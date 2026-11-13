@@ -13,8 +13,8 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Makes its body something perception perceives</b> — Unreal's {@code UAIPerceptionStimuliSourceComponent}
- * ({@code AIPerceptionStimuliSourceComponent.h:14-53}): a source of the senses it lists. Every living body is a source
+ * Makes its body something perception perceives — Unreal's {@code UAIPerceptionStimuliSourceComponent}: a source of
+ * the senses it lists. Every living body is a source
  * of sight already, as Unreal's pawns are; this is for a body that is not one — a placed prefab, a dropped lure — and
  * for senses that look for their sources.
  *

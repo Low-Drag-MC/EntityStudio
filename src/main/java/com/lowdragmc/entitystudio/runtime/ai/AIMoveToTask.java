@@ -24,7 +24,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>AI MoveTo</b> — Unreal's {@code UAIAsyncTaskBlueprintProxy} and its node ({@code K2Node_AIMoveTo}, doc 50 §5.11):
+ * AI MoveTo — Unreal's {@code UAIAsyncTaskBlueprintProxy} and its node ({@code K2Node_AIMoveTo}, doc 50 §5.11):
  * the body its AI controller steers sent to a place or a body, and a wait for how it ends — On Success when it got there,
  * On Fail with why not.
  *
@@ -32,9 +32,9 @@ import org.joml.Vector3fc;
  * deviation 3), its filter is the controller's default, and it strafes as the controller's Allow Strafe says, as
  * Unreal's. A move asked for after it — another AI MoveTo, a Move To, Stop Movement — ends it: On Fail, Aborted.
  *
- * <p>An answer had at once — already there, or no move made — is said a tenth of a second later, as Unreal's
- * ({@code AIBlueprintHelperLibrary.cpp:189-195}): Then goes on first, and a script that asks again from On Fail or On
- * Success asks again at that pace rather than inside its own answer. The server's alone: a client's copy of the body
+ * <p>An answer had at once — already there, or no move made — is said a tenth of a second later, on a timer as
+ * Unreal's {@code CreateMoveToProxyObject} sets one: Then goes on first, and a script that asks again from On Fail or
+ * On Success asks again at that pace rather than inside its own answer. The server's alone: a client's copy of the body
  * steers nothing, and the call is skipped there — only Then goes on, as a Blueprint on a client without an AI controller.
  *
  * <p>Not as Unreal's (§5.11 deviation 1): a body no AI controller steers fails, Invalid, where Unreal's says nothing at
@@ -60,7 +60,7 @@ public final class AIMoveToTask implements ScriptTask {
     @ScriptDelegate
     public final MulticastDelegate<MoveResult> onFail = new MulticastDelegate<>();
 
-    /** How much later an answer had at once is said, seconds — Unreal's timer, {@code AIBlueprintHelperLibrary.cpp:189}. */
+    /** How much later an answer had at once is said, seconds — Unreal's timer in {@code CreateMoveToProxyObject}. */
     private static final float SOON = 0.1f;
 
     private final ScriptTaskHost host;

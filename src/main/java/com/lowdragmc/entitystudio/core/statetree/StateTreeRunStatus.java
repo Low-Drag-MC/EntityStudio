@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.core.statetree;
 import java.util.Locale;
 
 /**
- * <b>How a tree, a state or a task is doing</b> — Unreal's {@code EStateTreeRunStatus}
- * ({@code StateTreeExecutionTypes.h:53-69}). The order is Unreal's: a task status is the first four, stored in two bits
- * ({@link StateTreeTasksStatus}); {@link #priority} ranks Failed over Succeeded over Stopped over Running over Unset.
+ * How a tree, a state or a task is doing — Unreal's {@code EStateTreeRunStatus}. The order is Unreal's: a task status is
+ * the first four, stored in two bits ({@link StateTreeTasksStatus}); {@link #priority} ranks Failed over Succeeded over
+ * Stopped over Running over Unset.
  */
 public enum StateTreeRunStatus {
     RUNNING,
@@ -16,7 +16,7 @@ public enum StateTreeRunStatus {
 
     private static final StateTreeRunStatus[] VALUES = values();
 
-    /** Unreal's {@code GetPriorityRunStatus} ({@code StateTreeExecutionContext.cpp:332-343}); a tie gives {@code b}. */
+    /** Unreal's {@code GetPriorityRunStatus}; a tie gives {@code b}. */
     public static StateTreeRunStatus priority(StateTreeRunStatus a, StateTreeRunStatus b) {
         return rank(a) > rank(b) ? a : b;
     }
@@ -31,12 +31,12 @@ public enum StateTreeRunStatus {
         };
     }
 
-    /** As a task status, two bits: Unset counts as Running ({@code StateTreeExecutionContext.cpp:359-368}). */
+    /** As a task status, two bits: Unset counts as Running, as in Unreal's {@code CastToTaskStatus}. */
     public int toTaskStatus() {
         return this == UNSET ? 0 : ordinal();
     }
 
-    /** A task status back as a run status ({@code StateTreeExecutionContext.cpp:370-379}). */
+    /** A task status back as a run status — Unreal's {@code CastToRunStatus}. */
     public static StateTreeRunStatus fromTaskStatus(int taskStatus) {
         return VALUES[taskStatus & 3];
     }

@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * What a traced event says happened — Unreal's {@code EStateTreeTraceEventType} ({@code StateTreeTraceTypes.h:32-57}); its display
- * names are the debugger's lang keys ({@code es.state_tree.debugger.event.*}). Two of them are both "Completed" in Unreal
- * ({@link #ON_STATE_COMPLETED}, {@link #ON_TASK_COMPLETED}); {@link #ON_TICKING} is never traced, as Unreal's is not (its call is
- * commented out, EC:4991).
+ * What a traced event says happened — Unreal's {@code EStateTreeTraceEventType}; its display names are the debugger's
+ * lang keys ({@code es.state_tree.debugger.event.*}). Two of them are both "Completed" in Unreal
+ * ({@link #ON_STATE_COMPLETED}, {@link #ON_TASK_COMPLETED}); {@link #ON_TICKING} is never traced, as Unreal's is not
+ * (its call in the execution context is commented out).
  */
 public enum StateTreeTraceEventType {
     UNSET,

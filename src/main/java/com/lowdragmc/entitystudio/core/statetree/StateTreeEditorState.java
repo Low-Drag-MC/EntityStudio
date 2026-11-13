@@ -11,7 +11,7 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A state as edited</b> — Unreal's {@code UStateTreeState} ({@code StateTreeState.h:262-517}), fields and defaults kept.
+ * A state as edited — Unreal's {@code UStateTreeState}, fields and defaults kept.
  */
 public final class StateTreeEditorState {
 
@@ -32,13 +32,13 @@ public final class StateTreeEditorState {
 
     public float customTickRate;
     public boolean hasCustomTickRate;
-    /** Copy the parameters' bindings every tick, not only when selected ({@code StateTreeState.cpp:20}: off by default). */
+    /** Copy the parameters' bindings every tick, not only when selected (off by default, as Unreal's). */
     public boolean copyParameterBindingsOnTick;
 
     public final StateTreePropertyBag parameters = new StateTreePropertyBag();
     /**
      * Of a Linked or Linked Asset state's parameters — which follow its subtree's or its asset's — the ones given a value of
-     * its own, by id: Unreal's {@code FStateTreeStateParameters::PropertyOverrides} ({@code StateTreeState.h:211-237}).
+     * its own, by id: Unreal's {@code FStateTreeStateParameters::PropertyOverrides}.
      */
     public final List<UUID> parameterOverrides = new ArrayList<>();
     /** What bindings to the parameters name. */
@@ -66,7 +66,7 @@ public final class StateTreeEditorState {
     public UUID colorRef = StateTreeEditorColor.DEFAULT_ID;
     /**
      * Whether the editor shows its children — Unreal's {@code bExpanded}: kept with the tree, but no edit (Unreal leaves it
-     * out of the asset's hash, {@code StateTreeState.h:502-503}).
+     * out of the asset's hash).
      */
     public boolean expanded = true;
 

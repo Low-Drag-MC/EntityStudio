@@ -8,9 +8,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A listener as the perception system keeps it</b> — Unreal's {@code FPerceptionListener}
- * ({@code AIPerceptionTypes.h:246-297}): its component, where its eyes were and which way they looked when the senses
- * last ran, its team, and which senses it has on.
+ * A listener as the perception system keeps it — Unreal's {@code FPerceptionListener}: its component, where its eyes
+ * were and which way they looked when the senses last ran, its team, and which senses it has on.
  *
  * <p>The senses on are taken when it comes and each time it is told to refresh
  * ({@link AIPerceptionComponent#requestStimuliListenerUpdate}), as Unreal's are; a sense reads them from here, not from
@@ -55,9 +54,9 @@ public final class PerceptionListener {
     }
 
     /**
-     * Its team, asked of its body each time. ⚠️ Not the one taken when it came, as Unreal's: a perception starts
-     * listening as its tree is mounted, before the controller beside it can be found, and would be on no team for good;
-     * a team changed afterwards reaches it either way ({@code AIControllerComponent.setTeam}).
+     * Its team, asked of its body each time — not taken when it came, as Unreal's is: a perception starts listening as
+     * its tree is mounted, before the controller beside it can be found, and would be on no team for good. A team
+     * changed afterwards reaches it either way ({@code AIControllerComponent.setTeam}).
      */
     public GameplayTag team() {
         return component.team();

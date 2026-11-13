@@ -9,8 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Touch</b> (doc 50 §6) — Unreal's {@code UAISense_Touch} ({@code AISense_Touch.cpp:93-127}): a body touched perceives
- * who touched it, where, at strength 1 — whoever it is, unless its config switches that kind off. Nothing reports a
+ * Touch (doc 50 §6) — Unreal's {@code UAISense_Touch}: a body touched perceives who touched it, where, at strength 1 —
+ * whoever it is, unless its config switches that kind off. Nothing reports a
  * touch of itself, as in Unreal: a game, a script or Java does ({@code Report Touch Event}).
  *
  * <p>Whom it takes is decided body to body ({@link Teams#attitude}), as sight and hearing here; Unreal compares the two

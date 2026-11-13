@@ -20,9 +20,8 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A task written as a graph</b> — Unreal's {@code FStateTreeBlueprintTaskWrapper}
- * ({@code StateTreeTaskBlueprintBase.h:173-207}, {@code .cpp:146-249}): its instance data is the graph's variables
- * ({@link StateTreeGraphSignature}); each call goes to the graph's entry for it on the instance's run
+ * A task written as a graph — Unreal's {@code FStateTreeBlueprintTaskWrapper}: its instance data is the graph's
+ * variables ({@link StateTreeGraphSignature}); each call goes to the graph's entry for it on the instance's run
  * ({@link StateTreeGraphNodeRun}). What Unreal reads off the Blueprint as the tree compiles is read off the asset here —
  * whether it ticks (it has a Tick entry), the four other flags from its settings — and stays as compiled until the tree
  * compiles again.
@@ -105,8 +104,8 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     }
 
     /**
-     * Unreal's {@code Compile} ({@code StateTreeTaskBlueprintBase.cpp:186-209}): the flags the graph and its settings give
-     * — ticking only when the graph has a Tick entry, as Unreal's {@code bShouldCallTick} for a Blueprint.
+     * Unreal's {@code Compile}: the flags the graph and its settings give — ticking only when the graph has a Tick entry, as
+     * Unreal's {@code bShouldCallTick} for a Blueprint.
      */
     @Override
     public ValidationResult compile(CompileContext context) {
@@ -125,8 +124,7 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
 
     /**
      * The node's own switch, unless its graph does not let a node change it: then the graph's — Unreal's, read off the
-     * Blueprint node's instance object, which a node can only change where its class lets it
-     * ({@code StateTreeEditorNodeUtils.cpp:64-110}).
+     * Blueprint node's instance object, which a node can only change where its class lets it.
      */
     @Override
     public boolean isTaskConsideredForCompletion() {
@@ -144,8 +142,8 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
 
     /**
      * The graph's, as Unreal's Blueprint node keeps its switch on its instance object, whose archetype is the class
-     * default object ({@code StateTreeEditorNodeUtils.cpp:66}) — the one the node last followed, so a tree saved as a new
-     * default arrives is saved against the one its switch was at.
+     * default object — the one the node last followed, so a tree saved while a new default arrives is saved against the
+     * default its switch was at.
      */
     @Override
     public boolean defaultConsideredForCompletion() {
@@ -185,8 +183,8 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     }
 
     /**
-     * Unreal's {@code EnterState} ({@code StateTreeTaskBlueprintBase.cpp:38-61}): the context taken, the status back to
-     * Running, Enter State run — what it finished with there is the answer, else Running.
+     * Unreal's {@code EnterState}: the context taken, the status back to Running, Enter State run — what it finished with
+     * there is the answer, else Running.
      */
     @Override
     public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
@@ -202,7 +200,7 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
                 new StateTreeGraphNodeRun.Call(transition.copy(), 0.0f, null));
     }
 
-    /** Unreal's {@code Tick} ({@code :88-105}): no new context, no status reset. */
+    /** Unreal's {@code Tick}: no new context, no status reset. */
     @Override
     public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
         StateTreeGraphNodeRun.TaskRun run = runOf(context);
@@ -213,7 +211,7 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
                         new StateTreeGraphNodeRun.Call(null, deltaTime, null));
     }
 
-    /** Unreal's {@code ExitState} ({@code :63-78}): Exit State run, then its waits and timers let go, its context too. */
+    /** Unreal's {@code ExitState}: Exit State run, then its waits and timers let go, its context too. */
     @Override
     public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         StateTreeGraphNodeRun run = runOf(context);
@@ -226,7 +224,7 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
         run.leave();
     }
 
-    /** Unreal's {@code StateCompleted} ({@code :80-86}). */
+    /** Unreal's {@code StateCompleted}. */
     @Override
     public void stateCompleted(
             StateTreeExecutionContext context,
@@ -242,8 +240,8 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
 
     /**
      * The run kept with the node's data — made now for data the tree gave its defaults again without entering the node: a
-     * global task's on a transition to another root (Unreal's {@code UpdateInstanceData},
-     * {@code StateTreeExecutionContext.cpp:2502-2546}), whose object made then is still ticked and exited, no context cached.
+     * global task's on a transition to another root (Unreal's {@code UpdateInstanceData}), whose object made then is still
+     * ticked and exited, no context cached.
      */
     @Nullable
     private StateTreeGraphNodeRun.TaskRun runOf(StateTreeExecutionContext context) {

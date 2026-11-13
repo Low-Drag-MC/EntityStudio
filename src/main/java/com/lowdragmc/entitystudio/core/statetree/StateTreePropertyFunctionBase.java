@@ -5,10 +5,10 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A property function: a value worked out as it is read</b> — Unreal's {@code FStateTreePropertyFunctionBase}
- * ({@code StateTreePropertyFunctionBase.h}): a node bound in place of where a property is bound from, run just before the
- * bindings of the node owning that property are copied — every time they are — and its Output then copied in. The other
- * properties of its data are its inputs: set in the editor, or bound like any node's, to another function too.
+ * A property function: a value worked out as it is read — Unreal's {@code FStateTreePropertyFunctionBase}: a node bound in
+ * place of where a property is bound from, run just before the bindings of the node owning that property are copied —
+ * every time they are — and its Output then copied in. The other properties of its data are its inputs: set in the editor,
+ * or bound like any node's, to another function too.
  *
  * <p>Its data has one {@link StateTreeProperty.Usage#OUTPUT} property ({@link #singleOutput}): what the editor offers it for,
  * and hides. Its data is made from the tree's defaults for each run of it, and gone after.
@@ -43,8 +43,8 @@ public abstract class StateTreePropertyFunctionBase extends StateTreeNodeBase {
     }
 
     /**
-     * Unreal's {@code GetStructSingleOutputProperty} ({@code StateTreePropertyBindings.cpp:70-87}): the one Output field of
-     * {@code type}, or null when it has none or more than one.
+     * Unreal's {@code GetStructSingleOutputProperty}: the one Output field of {@code type}, or null when it has none or more
+     * than one.
      */
     @Nullable
     public static Field singleOutput(@Nullable Class<?> type) {

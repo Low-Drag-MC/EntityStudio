@@ -16,15 +16,15 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Debug Text</b> — Unreal's {@code FStateTreeDebugTextTask} ({@code Tasks/StateTreeDebugTextTask.h/.cpp}): while its state
- * is active, its text is drawn in the world — Text, and Bindable Text, which a binding can fill — at Offset from where the
- * Reference Actor stood as the state was entered, or at Offset itself with none. Drawn as Unreal's {@code DrawDebugString}
- * is ({@link DebugDraw#string}): for whoever plays where the tree runs — in a game they host, not from a dedicated server.
- * Leaving the state takes the strings of that actor away — with none, every string drawn at a place in the world, as
- * Unreal's empty {@code DrawDebugString} does.
+ * Debug Text — Unreal's {@code FStateTreeDebugTextTask}: while its state is active, its text is drawn in the world —
+ * Text, and Bindable Text, which a binding can fill — at Offset from where the Reference Actor stood as the state was
+ * entered, or at Offset itself with none. Drawn as Unreal's {@code DrawDebugString} is ({@link DebugDraw#string}): for
+ * whoever plays where the tree runs — in a game they host, not from a dedicated server. Leaving the state takes the strings
+ * of that actor away — with none, every string drawn at a place in the world, as Unreal's empty {@code DrawDebugString}
+ * does.
  *
- * <p>It never ticks, reads its inputs as it enters, and is never what finishes its state (Unreal's {@code bConsideredForCompletion}
- * off).
+ * <p>It never ticks, reads its inputs as it enters, and is never what finishes its state (Unreal's
+ * {@code bConsideredForCompletion} off).
  */
 public class StateTreeDebugTextTask extends StateTreeTaskBase {
 
@@ -55,7 +55,7 @@ public class StateTreeDebugTextTask extends StateTreeTaskBase {
         public String bindableText = "";
     }
 
-    /** {@code StateTreeDebugTextTask.cpp:12-23}. */
+    /** The flags Unreal's constructor sets. */
     public StateTreeDebugTextTask() {
         shouldCallTick = false;
         shouldCopyBoundPropertiesOnTick = false;
@@ -71,8 +71,7 @@ public class StateTreeDebugTextTask extends StateTreeTaskBase {
     }
 
     /**
-     * Unreal's ({@code StateTreeDebugTextTask.cpp:106-116}): {@code Debug Text "Text"} — the node's Text only, Bindable Text
-     * left out as Unreal leaves it.
+     * As Unreal's: {@code Debug Text "Text"} — the node's Text only, Bindable Text left out as Unreal leaves it.
      */
     @Override
     public StateTreeText getDescription(DescriptionContext context) {
@@ -86,7 +85,6 @@ public class StateTreeDebugTextTask extends StateTreeTaskBase {
         return ICON_TEXT;
     }
 
-    /** {@code StateTreeDebugTextTask.cpp:25-58}. */
     @Override
     public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         Data data = context.getInstanceData(this, Data.class);
@@ -106,7 +104,7 @@ public class StateTreeDebugTextTask extends StateTreeTaskBase {
         return StateTreeRunStatus.RUNNING;
     }
 
-    /** {@code StateTreeDebugTextTask.cpp:60-84}: an empty string takes the actor's strings away. */
+    /** As Unreal's: an empty string takes the actor's strings away. */
     @Override
     public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         Data data = context.getInstanceData(this, Data.class);

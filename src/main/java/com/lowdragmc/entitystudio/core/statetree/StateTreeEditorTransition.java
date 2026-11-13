@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * <b>A transition as edited</b> — Unreal's {@code FStateTreeTransition} ({@code StateTreeState.h:70-199}), defaults kept.
+ * A transition as edited — Unreal's {@code FStateTreeTransition}, defaults kept.
  */
 public final class StateTreeEditorTransition {
 
@@ -34,7 +34,7 @@ public final class StateTreeEditorTransition {
 
     public StateTreeEditorTransition() {}
 
-    /** Unreal's constructor: a state given wins over the kind ({@code StateTreeState.cpp:52-56}). */
+    /** Unreal's constructor: a state given wins over the kind. */
     public StateTreeEditorTransition(int trigger, TransitionType type, StateTreeEditorState target) {
         this.trigger = trigger;
         this.state = target != null ? StateTreeStateLink.to(target) : new StateTreeStateLink(type);

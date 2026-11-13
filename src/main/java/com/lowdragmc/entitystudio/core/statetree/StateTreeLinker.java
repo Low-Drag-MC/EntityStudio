@@ -3,8 +3,8 @@ package com.lowdragmc.entitystudio.core.statetree;
 import java.util.List;
 
 /**
- * <b>Where a node asks for the external data it reads</b> — Unreal's {@code FStateTreeLinker}: a component of the owner, a
- * log, anything the running context can hand out by class. Doc 52 §2.2's component ref: the context is only the owner;
+ * Where a node asks for the external data it reads — Unreal's {@code FStateTreeLinker}: a component of the owner, a log,
+ * anything the running context can hand out by class. Doc 52 §2.2's component ref: the context is only the owner;
  * everything else a node needs it declares here, and the host finds it by type when the tree runs.
  */
 public final class StateTreeLinker {

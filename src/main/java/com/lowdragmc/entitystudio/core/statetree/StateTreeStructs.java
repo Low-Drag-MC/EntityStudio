@@ -59,7 +59,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Copying node data by value</b> — what Unreal's struct copy constructors do for instance data, parameters and bindings
+ * Copying node data by value — what Unreal's struct copy constructors do for instance data, parameters and bindings
  * (doc 52 §3.1): a {@link StateTreeStruct} (and whatever is handed to {@link #copy}: a node, its data) is copied field by
  * field into a new object, a property bag or a JOML vector / quaternion / matrix by its own copy; a list, set, map or queue
  * into a new one of copied elements (keys of a map kept), as Unreal's {@code TArray} / {@code TSet} / {@code TMap} are; an
@@ -90,7 +90,7 @@ public final class StateTreeStructs {
     private StateTreeStructs() {}
 
     /**
-     * <b>Teaches the copy a value class</b> — a class (or interface) whose objects a state tree must copy rather than share,
+     * Teaches the copy a value class — a class (or interface) whose objects a state tree must copy rather than share,
      * and that is not a {@link StateTreeStruct} (a game's item stack, a mutable position, a list class without a no-argument
      * constructor…). Applies to its subclasses and implementations; register before trees using it compile.
      */
@@ -101,7 +101,7 @@ public final class StateTreeStructs {
     }
 
     /**
-     * <b>Teaches {@link #valueEquals} a value class</b> whose {@code equals} does not say two of its values are the same —
+     * Teaches {@link #valueEquals} a value class whose {@code equals} does not say two of its values are the same —
      * one {@linkplain #registerCopier copied} into a new object (a game's item stack) — Unreal's struct {@code Identical}.
      * Applies to its subclasses and implementations.
      */
@@ -125,10 +125,10 @@ public final class StateTreeStructs {
     }
 
     /**
-     * <b>Teaches the bindings an object type</b> — a class (or interface) whose values are references to objects that live on
-     * their own, as Unreal's {@code UObject} pointers (an entity, a level, a component): a binding whose way to such a value is
-     * gone (a null object or an index past the end on the source path) writes null into it, Unreal's {@code CopyObject}; any
-     * other value is left as it was. {@code Object} and {@code Class} are object types already.
+     * Teaches the bindings an object type — a class (or interface) whose values are references to objects that live on
+     * their own, as Unreal's {@code UObject} pointers (an entity, a level, a component): a binding whose way to such a value
+     * is gone (a null object or an index past the end on the source path) writes null into it, Unreal's {@code CopyObject};
+     * any other value is left as it was. {@code Object} and {@code Class} are object types already.
      */
     public static void registerObjectType(Class<?> type) {
         OBJECT_TYPES.add(type);
@@ -508,8 +508,8 @@ public final class StateTreeStructs {
      * A Minecraft value's default, as an Unreal struct's is its default-constructed one (a vector zero, an empty text): a
      * position at the origin, no item, no fluid, an empty text or compound, air for a block, an item or a block state —
      * what Minecraft itself has for "nothing" — or null where it has none (an entity type, a resource location: left
-     * unset, as Unreal's object reference is None). ⚠️ Without it a parameter retyped to a position held null, and the
-     * Details row's editor read its x off it (2026-10-29, a crash).
+     * unset, as Unreal's object reference is None). Without it a parameter retyped to a position held null, and the Details
+     * row's editor crashed reading its x off it.
      */
     @Nullable
     private static Object minecraftDefault(Class<?> type) {
@@ -630,9 +630,9 @@ public final class StateTreeStructs {
     }
 
     /**
-     * {@code value}, a bool or a number, as a {@code target} (boxed) — Unreal's {@code CopyMatchingValues} between numbers
-     * ({@code PropertyBag.cpp:1158-1240}), a bool counted as one: to a float through a double, else through a 64-bit
-     * integer, a float cut towards zero and a bool true for anything but 0.
+     * {@code value}, a bool or a number, as a {@code target} (boxed) — Unreal's {@code CopyMatchingValues} between numbers,
+     * a bool counted as one: to a float through a double, else through a 64-bit integer, a float cut towards zero and a
+     * bool true for anything but 0.
      */
     public static Object convertNumber(Object value, Class<?> target) {
         if (target == Float.class || target == Double.class) {

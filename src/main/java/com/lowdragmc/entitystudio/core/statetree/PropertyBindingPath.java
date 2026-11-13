@@ -8,9 +8,8 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A path to a property</b> — Unreal's {@code FPropertyBindingPath} ({@code PropertyBindingPath.h}): the id of the struct it
- * starts in (a node's instance data, the parameters, an event…) and segments, each a property name and optionally an index
- * into it: {@code Array[1].B}.
+ * A path to a property — Unreal's {@code FPropertyBindingPath}: the id of the struct it starts in (a node's instance data,
+ * the parameters, an event…) and segments, each a property name and optionally an index into it: {@code Array[1].B}.
  */
 public final class PropertyBindingPath {
 
@@ -75,8 +74,8 @@ public final class PropertyBindingPath {
     }
 
     /**
-     * Unreal's {@code FromString} ({@code PropertyBindingPath.cpp:18-88}): {@code "A.B[1].C"}, every segment non-empty; null
-     * when it does not parse. As Unreal's, a segment with both a {@code [} and a {@code ]} is a name (at least one character)
+     * Unreal's {@code FPropertyBindingPath::FromString}: {@code "A.B[1].C"}, every segment non-empty; null when it does not
+     * parse. As Unreal's, a segment with both a {@code [} and a {@code ]} is a name (at least one character)
      * and the index between the first {@code [} and the last {@code ]} (at least one character), read as C's {@code atoi}
      * reads it and refused when negative; what follows the {@code ]} is ignored. A segment without both brackets is all name.
      */
@@ -159,8 +158,8 @@ public final class PropertyBindingPath {
     }
 
     /**
-     * Unreal's {@code Includes} ({@code PropertyBindingPath.cpp:231-269}): this path is {@code other} or goes on under it — an
-     * element counting as under its whole array ({@code Items[3]} is under {@code Items}).
+     * Unreal's {@code FPropertyBindingPath::Includes}: this path is {@code other} or goes on under it — an element counting
+     * as under its whole array ({@code Items[3]} is under {@code Items}).
      */
     public boolean includes(PropertyBindingPath other) {
         if (!Objects.equals(structId, other.structId) || segments.size() < other.segments.size()) {

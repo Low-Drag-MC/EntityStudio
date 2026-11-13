@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every kind of node a tree file can name</b> — what Unreal finds by a node struct's path: an id ({@code es:delay}), the
+ * Every kind of node a tree file can name — what Unreal finds by a node struct's path: an id ({@code es:delay}), the
  * class, and how to make one. Registered in code, in the order the editor offers them, and at setup rather than as a class
  * loads: a file may name a node before anything loaded its class. An id nobody registered loads as a
  * {@link StateTreeUnknownNode}.
@@ -194,7 +194,7 @@ public final class StateTreeNodeTypes {
     // ---- what a node picker lists ----
 
     /**
-     * <b>One thing a node picker lists</b> — a type, or one of the entries a type gives in its place ({@link #registerEntries}):
+     * One thing a node picker lists — a type, or one of the entries a type gives in its place ({@link #registerEntries}):
      * a node written as a graph lists each graph of its kind, as Unreal's picker lists each Blueprint class of a node base
      * ({@code FStateTreeNodeClassCache}). Its name, where it is filed (its category's levels, top first), how to make its node,
      * and which nodes are its — what Replace With opens on.

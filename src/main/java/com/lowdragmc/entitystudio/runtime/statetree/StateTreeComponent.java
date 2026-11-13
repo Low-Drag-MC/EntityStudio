@@ -57,33 +57,27 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Runs a state tree on its body</b> (doc 52) — Unreal's {@code UStateTreeComponent} ({@code StateTreeComponent.h/.cpp}),
- * function by function: Start / Restart / Stop / Pause / Resume Logic, events, the run status and its change event, and a
- * tick that sleeps when the tree has nothing to do ({@code ScheduleTickFrame}) and is woken by whatever gives it something —
- * an event, a request, a finished task ({@link StateTreeExecutionExtension}).
+ * Runs a state tree on its body (doc 52) — Unreal's {@code UStateTreeComponent}, function by function: Start / Restart /
+ * Stop / Pause / Resume Logic, events, the run status and its change event, and a tick that sleeps when the tree has
+ * nothing to do ({@code ScheduleTickFrame}) and is woken by whatever gives it something — an event, a request, a finished
+ * task ({@link StateTreeExecutionExtension}).
  *
  * <p>One component for every tree, AI or not (doc 52 §2.2): the context is the body it is on ({@link StateTreeComponentSchema});
  * anything else a node needs it asks for as external data — a component of the body, the body itself, its level — found
  * as the tree starts, and again as it ticks and stops ({@code CollectExternalData}).
  *
- * <h2>Where it runs</h2>
- *
- * <p><b>On the server only</b> by default, as Unreal's AI trees are (their controller exists nowhere else); with
+ * <p>Where it runs: on the server only by default, as Unreal's AI trees are (their controller exists nowhere else); with
  * {@link #runsOnClients} on, on every machine that has the body, each its own copy — Unreal's plain component. A copy that
  * does not run never ticks.
  *
- * <h2>When it starts</h2>
+ * <p>When it starts: Unreal starts it at Begin Play ({@code bStartLogicAutomatically}) and ticks it from the next frame. A
+ * tree mounted on a body has no Begin Play here ({@link ESComponent#onBeginPlay}), so it begins on its first tick instead,
+ * and is ticked from the one after — the same order. A tree put in the level or spawned begins at once.
  *
- * <p>Unreal starts it at Begin Play ({@code bStartLogicAutomatically}) and ticks it from the next frame. A tree mounted on a
- * body has no Begin Play here ({@link ESComponent#onBeginPlay}), so it begins on its first tick instead, and is ticked from
- * the one after — the same order. A tree put in the level or spawned begins at once.
- *
- * <h2>A save over its asset</h2>
- *
- * <p>The tree running is stopped and the new one started, as a script saved over is ({@code ScriptComponent}): the instance
- * data belongs to the tree it was made for. Noticed when the component next ticks — a tree asleep notices when it wakes —
- * or when it is started again. An asset that does not resolve (gone, or caught mid-write) leaves the running tree as it
- * is, as Unreal's keeps the tree it holds.
+ * <p>A save over its asset: the tree running is stopped and the new one started, as a script saved over is
+ * ({@code ScriptComponent}): the instance data belongs to the tree it was made for. Noticed when the component next ticks —
+ * a tree asleep notices when it wakes — or when it is started again. An asset that does not resolve (gone, or caught
+ * mid-write) leaves the running tree as it is, as Unreal's keeps the tree it holds.
  */
 @ScriptClass(category = "es_ai/es_state_tree")
 public class StateTreeComponent extends ESComponent implements BrainComponent {
@@ -95,7 +89,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     /** What a change of run status hands over — Unreal's {@code FStateTreeRunStatusChanged}. */
     public record RunStatusChanged(StateTreeRunStatus runStatus) {}
 
-    /** <b>State Tree Run Status Changed</b> — Unreal's {@code OnStateTreeRunStatusChanged}: started, finished, stopped. */
+    /** State Tree Run Status Changed — Unreal's {@code OnStateTreeRunStatusChanged}: started, finished, stopped. */
     public static final ESEvent<StateTreeComponent, RunStatusChanged> ON_STATE_TREE_RUN_STATUS_CHANGED =
             ESEvent.builder(
                             "entitystudio:state_tree/run_status_changed",
@@ -160,10 +154,10 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     @Nullable
     private transient StateTreeExecutionContext currentContext;
     /**
-     * Unreal's {@code FTickFunction::LastIntervalTickSeconds} ({@code TickTaskManager.cpp:2825-2846}), in game ticks: when
-     * the tree ticks at an interval (anything but every frame) it is handed the time since it last ran — or since it
-     * started — so a tree woken early or slowed by a custom rate counts what passed; -1 while it ticks every frame, and
-     * after its tick was off (a tree woken from sleep counts one tick, as Unreal's).
+     * Unreal's {@code FTickFunction::LastIntervalTickSeconds}, in game ticks: when the tree ticks at an interval (anything
+     * but every frame) it is handed the time since it last ran — or since it started — so a tree woken early or slowed by
+     * a custom rate counts what passed; -1 while it ticks every frame, and after its tick was off (a tree woken from sleep
+     * counts one tick, as Unreal's).
      */
     private transient long lastIntervalTick = -1L;
     /** Whether the tick is at an interval — Unreal's {@code bWasInterval}. */
@@ -215,9 +209,8 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     @Override
     public void onDestroy() {
         stopLogic("Destroyed");
-        // ⚠️ a recording of a component that is gone — replaced by its prefab saved again, its body removed — is
-        // nobody's to
-        // look at: its breakpoints dropped, and a freeze one of them made let go of now rather than when its holds
+        // a recording of a component that is gone — replaced by its prefab saved again, its body removed — is nobody's
+        // to look at: its breakpoints dropped, and a freeze one of them made let go of now rather than when its holds
         // lapse
         Level level = level();
         if (level != null && level.getServer() != null) {
@@ -379,7 +372,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
             return;
         }
         if (currentContext != null) {
-            // inside its own tick or start: the stop waits for the end of it, in the same context (Unreal's :245-249)
+            // inside its own tick or start: the stop waits for the end of it, in the same context, as Unreal's does
             stopTree(currentContext);
             return;
         }
@@ -464,9 +457,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         }
         if (tree != runningTree) {
             // the instance data is made for one tree: one still running on it is stopped first — its states left, as
-            // Unreal's Start stops a running instance (StateTreeExecutionContext.cpp:1486-1490) — and the new one
-            // starts
-            // from nothing
+            // Unreal's Start stops a running instance — and the new one starts from nothing
             if (running) {
                 stopLogic("The State Tree asset changed");
                 if (running) {
@@ -474,7 +465,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
                     return;
                 }
             }
-            // ⚠️ the recording goes on into the new run, as it does across a reset: a debugger looking at this body is
+            // the recording goes on into the new run, as it does across a reset: a debugger looking at this body is
             // looking at it, whichever tree it runs — and a breakpoint the stop just hit has the world frozen on it
             StateTreeTrace trace = instanceData.trace();
             instanceData = new StateTreeInstanceData();
@@ -588,9 +579,8 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     // ---- linked state tree overrides ----
 
     /**
-     * One row of the linked state tree overrides — Unreal's {@code FStateTreeReferenceOverrideItem}
-     * ({@code StateTreeReference.h:129-175}): the state tag it is for, and the tree — by its asset — and the parameters such a
-     * state runs it with.
+     * One row of the linked state tree overrides — Unreal's {@code FStateTreeReferenceOverrideItem}: the state tag it is
+     * for, and the tree — by its asset — and the parameters such a state runs it with.
      */
     private final class LinkedStateTreeOverride {
         private GameplayTag stateTag;
@@ -632,10 +622,10 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's {@code SetLinkedStateTreeOverrides} ({@code StateTreeComponent.cpp:512-539}): the whole table — per state tag,
-     * the tree and parameters a Linked Asset state with that tag runs instead of its own asset — kept by each tree's asset
-     * (its name, as the asset library compiles it) and each parameter set there; refused, said, when a tree of it is not
-     * of this component's kind ({@link #fitsSchema}) or is no asset ({@link #kept}).
+     * Unreal's {@code SetLinkedStateTreeOverrides}: the whole table — per state tag, the tree and parameters a Linked Asset
+     * state with that tag runs instead of its own asset — kept by each tree's asset (its name, as the asset library compiles
+     * it) and each parameter set there; refused, said, when a tree of it is not of this component's kind
+     * ({@link #fitsSchema}) or is no asset ({@link #kept}).
      */
     public void setLinkedStateTreeOverrides(StateTreeReferenceOverrides overrides) {
         List<LinkedStateTreeOverride> table = new ArrayList<>();
@@ -658,9 +648,8 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's {@code AddLinkedStateTreeOverrides} ({@code StateTreeComponent.cpp:541-560}): {@code reference} for
-     * {@code stateTag} — the tag's row replaced where it is, else one more; refused, said, for a tree not of this
-     * component's kind, or no asset.
+     * Unreal's {@code AddLinkedStateTreeOverrides}: {@code reference} for {@code stateTag} — the tag's row replaced where it
+     * is, else one more; refused, said, for a tree not of this component's kind, or no asset.
      */
     public void addLinkedStateTreeOverrides(GameplayTag stateTag, StateTreeReference reference) {
         StateTree tree = reference.getStateTree();
@@ -771,9 +760,8 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
 
     /**
      * The table as {@code context} takes it: each row's tree compiled now and its parameters — null with no rows. A row whose
-     * asset is there and does not compile is Unreal's tree not ready to run, which the context refuses with every override
-     * ({@code StateTreeExecutionContext.cpp:1226-1232, 1263-1272}): said, and none handed over — the states run their own
-     * asset.
+     * asset is there and does not compile is Unreal's tree not ready to run, which the context refuses with every override:
+     * said, and none handed over — the states run their own asset.
      */
     @Nullable
     private StateTreeReferenceOverrides linkedOverridesForContext(StateTreeExecutionContext context) {
@@ -821,8 +809,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
      * The asset's parameters below the fields — Unreal's {@code FStateTreeReference} details: each with its override switch
      * and its value, the asset's (and not to be edited) until the switch is on. A tree compiled anew — the asset saved over,
      * or another asset picked — syncs the overrides and makes the rows again, as Unreal's details do on
-     * {@code OnPostCompile} and on a new asset ({@code StateTreeReferenceDetails.cpp:139-200}). Then the linked state tree
-     * overrides ({@link #linkedRows}).
+     * {@code OnPostCompile} and on a new asset. Then the linked state tree overrides ({@link #linkedRows}).
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
@@ -832,8 +819,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         ConfiguratorGroup linked = new ConfiguratorGroup("es.state_tree.component.linked_state_tree_overrides", false);
         linked.setId("es_st_component_linked_overrides");
         linked.setTips("es.state_tree.component.linked_state_tree_overrides.tips");
-        // ⚠️ in the Inspector before their rows: making them syncs the overrides, a write that goes where the component
-        // is
+        // in the Inspector before their rows: making them syncs the overrides, a write that goes where the component is
         father.addConfigurators(group, linked);
         StateTree[] shown = {resolveTree()};
         parameterRows(group, shown[0]);
@@ -876,11 +862,11 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's array header on the linked state tree overrides ({@code StateTreeReferenceOverridesDetails.cpp:36-40}): "+"
-     * adds a row, the empty button takes them all away — each a change the Inspector records.
+     * Unreal's array header on the linked state tree overrides: "+" adds a row, the empty button takes them all away —
+     * each a change the Inspector records.
      */
     private void linkedHeader(ConfiguratorGroup group) {
-        // ⚠️ written through the group: a running world's object may live on another thread (Configurator#write)
+        // written through the group: a running world's object may live on another thread (Configurator#write)
         Button add = smallButton("+", "es.state_tree.component.linked_override.add", () -> {
             group.write(
                     () -> linkedStateTreeOverrides.add(new LinkedStateTreeOverride(GameplayTag.NONE, AssetRef.EMPTY)));
@@ -900,7 +886,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's linked state tree overrides in Details ({@code StateTreeReferenceOverridesDetails.cpp:36-66}): a row each —
+     * Unreal's linked state tree overrides in Details ({@code FStateTreeReferenceOverridesDetails}): a row each —
      * its tag, its tree (of this component's kind only: {@link #fitsSchema}), the tree's parameters under it as the
      * component's own are — and the array element's menu on it: Insert, Delete, Duplicate.
      */
@@ -912,7 +898,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
             ConfiguratorGroup row = new ConfiguratorGroup("", false);
             // in the group first: its parameter rows sync the overrides, a write that goes where the component is
             group.addConfigurators(row);
-            // Unreal's element row is named by its tag (StateTreeReferenceOverridesDetails.cpp:55-59)
+            // Unreal's element row is named by its tag
             row.setLabel(
                     item.stateTag.isValid()
                             ? Component.literal(item.stateTag.name())
@@ -1097,7 +1083,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     /**
      * Ten seconds without a debugger asking and its hold on the recording lapses. Each asks every second while its tab is
      * open — in front or behind another — and lets go when the tab closes ({@link #stopRecording}); the lease is for one that
-     * went without a word, its client gone. ⚠️ Not two: a client that stops drawing for a moment (a screenshot taken, the
+     * went without a word, its client gone. Not two: a client that stops drawing for a moment (a screenshot taken, the
      * window dragged) asks for nothing in it.
      */
     public static final int TRACE_LEASE_TICKS = 200;
@@ -1107,12 +1093,12 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     private final transient Map<UUID, Long> traceHolders = new HashMap<>();
 
     /**
-     * <b>Records the run for a debugger</b> while it holds on — its Record command, on the server thread. {@code holder} names
-     * the debugger (one tab), so that two looking at the same run do not let go of each other's. The first starts the
-     * recording with the states active now, as Unreal's first traced event of an instance sends them
-     * ({@code StateTreeTrace.cpp:547-579}); each holds it {@value #TRACE_LEASE_TICKS} ticks longer.
+     * Records the run for a debugger while it holds on — its Record command, on the server thread. {@code holder} names the
+     * debugger (one tab), so that two looking at the same run do not let go of each other's. The first starts the recording
+     * with the states active now, as Unreal's first traced event of an instance sends them; each holds it
+     * {@value #TRACE_LEASE_TICKS} ticks longer.
      *
-     * <p>⚠️ The lease counts the server's own ticks, not the game time: a world frozen at a breakpoint stops its game time,
+     * <p>The lease counts the server's own ticks, not the game time: a world frozen at a breakpoint stops its game time,
      * and a debugger closed there would otherwise hold the recording — and the freeze — for good.
      */
     public void startRecording(MinecraftServer server, UUID holder) {
@@ -1171,7 +1157,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     // scheduling — Unreal's ScheduleTickFrame / ConditionalEnableTick / DisableTick
     // =====================================================================================================================
 
-    /** {@code StateTreeComponent.cpp:298-342}: asleep, every tick, the next tick, or at the tree's rate. */
+    /** Unreal's {@code ScheduleTickFrame}: asleep, every tick, the next tick, or at the tree's rate. */
     private void scheduleTickFrame(StateTreeScheduledTick next) {
         if (!running || paused) {
             disableTick();
@@ -1203,9 +1189,8 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's {@code FStateTreeComponentExecutionExtension} ({@code StateTreeComponent.h:25-34}): kept with the running
-     * tree, it wakes the component, and says which component a node runs under — what a node written as a graph runs its
-     * graph as ({@code StateTreeGraphNodeRun}).
+     * Unreal's {@code FStateTreeComponentExecutionExtension}: kept with the running tree, it wakes the component, and says
+     * which component a node runs under — what a node written as a graph runs its graph as ({@code StateTreeGraphNodeRun}).
      */
     public static final class Extension implements StateTreeExecutionExtension {
         private final StateTreeComponent component;
@@ -1224,7 +1209,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         }
     }
 
-    /** Unreal's {@code DisableTick}; a tick switched off forgets when it last ran ({@code SetTickFunctionEnable}, :2452-2455). */
+    /** Unreal's {@code DisableTick}; a tick switched off forgets when it last ran ({@code SetTickFunctionEnable}). */
     private void disableTick() {
         setTickEnabled(false);
         lastIntervalTick = -1L;
@@ -1241,10 +1226,9 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's {@code UStateTreeComponent::SetContextRequirements} ({@code StateTreeComponent.cpp:88-93}): the linked state
-     * tree overrides handed over — none to hand, nothing to do: a context starts with none — then
-     * {@code StateTreeComponentSchema::SetContextRequirements} (:155-208): the owner of the class the tree's schema expects,
-     * and the external data found by {@link #collectExternalData}.
+     * Unreal's {@code UStateTreeComponent::SetContextRequirements}: the linked state tree overrides handed over — none to
+     * hand, nothing to do: a context starts with none — then {@code StateTreeComponentSchema::SetContextRequirements}: the
+     * owner of the class the tree's schema expects, and the external data found by {@link #collectExternalData}.
      */
     private boolean setContextRequirements(StateTreeExecutionContext context, boolean logErrors) {
         StateTreeReferenceOverrides overrides = linkedOverridesForContext(context);
@@ -1275,7 +1259,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * {@code StateTreeComponentSchema::CollectExternalData} (:210-275): a component — the body's running one of that class,
+     * Unreal's {@code StateTreeComponentSchema::CollectExternalData}: a component — the body's running one of that class,
      * the driving mount's first ({@link ESEntityRuntime#find}), else the one handed {@code tree}'s nodes before
      * ({@link #lastExternalData}); an entity — the body, if it is one; a level — the body's. Each missing item said.
      */
@@ -1327,7 +1311,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         return issues == 0;
     }
 
-    /** {@code HasValidStateTreeReference}: why the reference cannot run, or null. */
+    /** Unreal's {@code HasValidStateTreeReference}: why the reference cannot run, or null. */
     @Nullable
     private String validReferenceError() {
         return referenceError(resolveTree());

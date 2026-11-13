@@ -13,9 +13,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>Prediction</b> (doc 50 §6) — Unreal's {@code UAISense_Prediction} ({@code AISense_Prediction.cpp:12-38}): asked, it
- * tells the asker's perception where a body will be in so many seconds — where it is now plus its velocity times that,
- * nothing cleverer — at strength 1.
+ * Prediction (doc 50 §6) — Unreal's {@code UAISense_Prediction}: asked, it tells the asker's perception where a body
+ * will be in so many seconds — where it is now plus its velocity times that, nothing cleverer — at strength 1.
  *
  * <p>Where a body is, as for sight, is the middle of its box; its velocity, {@link #velocity}.
  */
@@ -62,16 +61,16 @@ public final class PredictionSense extends AISense {
     /**
      * How fast {@code body} is moving, blocks a second — Unreal's {@code GetVelocity}: its mover's where one drives it;
      * a player's, and a mount a player steers, from what the client last sent ({@code getKnownMovement}); any other
-     * body's from how far it went last tick. ⚠️ Not a mob's {@code deltaMovement}: by the time perception runs that is next tick's, friction taken and
-     * gravity added — a zombie standing still would be foreseen sinking a block and a half a second (P2 review M1).
+     * body's from how far it went last tick. Not a mob's {@code deltaMovement}: by the time perception runs that is
+     * next tick's, friction taken and gravity added, and a zombie standing still would be foreseen sinking.
      */
     public static Vec3 velocity(Entity body) {
         MovementComponent mover = ESEntityRuntime.drivingMover(body);
         if (mover != null) {
             return new Vec3(mover.state().velocity.x, mover.state().velocity.y, mover.state().velocity.z);
         }
-        // a player, or what one rides and steers: moved between ticks by what its client sends, never in its own tick —
-        // vanilla's getKnownMovement hands either the rider's (P2 re-review M1)
+        // a player, or what one rides and steers: moved between ticks by what its client sends, never in its own tick;
+        // for either, vanilla's getKnownMovement gives the rider's
         if (body instanceof Player || body.getControllingPassenger() instanceof Player) {
             return body.getKnownMovement().scale(20.0);
         }

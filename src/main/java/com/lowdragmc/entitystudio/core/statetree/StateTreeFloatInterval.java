@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.core.statetree;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>A range of numbers</b> — Unreal's {@code FFloatInterval} ({@code TInterval<float>}, {@code Math/Interval.h}): a lower and
- * an upper bound, valid while the lower is not above the upper. What Make Interval works out, and what a Float Input
- * consideration maps its input through. A new one is not valid, as Unreal's: the lower bound the largest number, the upper the
- * lowest.
+ * A range of numbers — Unreal's {@code FFloatInterval} ({@code TInterval<float>}): a lower and an upper bound, valid while
+ * the lower is not above the upper. What Make Interval works out, and what a Float Input consideration maps its input
+ * through. A new one is not valid, as Unreal's: the lower bound the largest number, the upper the lowest.
  */
 @StateTreeStruct
 public final class StateTreeFloatInterval {
@@ -50,8 +49,8 @@ public final class StateTreeFloatInterval {
     }
 
     /**
-     * Unreal's {@code GetRangePct} ({@code UnrealMathUtility.h:1054-1066}): how far {@code x} is from the lower bound to the
-     * upper, not clamped; for bounds about the same, 1 at or past the upper and 0 before; 0 when not valid.
+     * Unreal's {@code GetRangePct}: how far {@code x} is from the lower bound to the upper, not clamped; for bounds about the
+     * same, 1 at or past the upper and 0 before; 0 when not valid.
      */
     public float getRangePct(float x) {
         if (!isValid()) {
@@ -74,7 +73,7 @@ public final class StateTreeFloatInterval {
         return 31 * Float.hashCode(min) + Float.hashCode(max);
     }
 
-    /** Unreal's {@code GetIntervalText} ({@code StateTreeNodeDescriptionHelpers.cpp:95-124}): {@code [min, max]}. */
+    /** Unreal's {@code GetIntervalText}: {@code [min, max]}. */
     @Override
     public String toString() {
         return "[" + StateTreeText.number(min, 1, 2) + ", " + StateTreeText.number(max, 1, 2) + "]";
