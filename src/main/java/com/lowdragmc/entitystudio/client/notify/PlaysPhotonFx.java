@@ -4,12 +4,9 @@ import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 
 /**
- * A notify that starts a Photon FX — {@link PlayPhotonFxNotify} and {@link TimedPhotonFxNotify}.
- *
- * <p>The two carry the same placement ({@link PlacedNotify}: bone, offset, rotation, scale) and
- * differ only in what ends the FX, so an editor that wants to <i>replay</i> them
- * ({@link PreviewFxTimeline}) can ask one interface instead of naming both classes and reading
- * their fields one at a time.
+ * A notify that starts a Photon FX — {@link PlayPhotonFxNotify} and {@link TimedPhotonFxNotify}. The two carry the
+ * same placement ({@link PlacedNotify}: bone, offset, rotation, scale) and differ in what ends the FX, so an editor
+ * replaying them ({@link PreviewFxTimeline}) asks one interface instead of naming both classes.
  */
 public interface PlaysPhotonFx extends PlacedNotify {
 
@@ -27,42 +24,35 @@ public interface PlaysPhotonFx extends PlacedNotify {
 
     /**
      * Whether the animation's playback rate multiplies into the FX's — Unreal's
-     * {@code bApplyRateScaleAsTimeDilation} ({@code AnimNotifyState_TimedNiagaraEffect.cpp:40-43},
-     * which sets the spawned component's {@code SetCustomTimeDilation(Animation->RateScale)}).
+     * {@code bApplyRateScaleAsTimeDilation}, which sets the spawned component's
+     * {@code SetCustomTimeDilation(Animation->RateScale)}.
      */
     boolean followsAnimationRate();
 
     /**
-     * The random seed the <b>editor preview</b> gives this FX, or 0 for a fresh one each time.
-     *
-     * <p>Only the preview reads it: in a world every playback should look a little different, which
-     * is what an unseeded emitter does. In the editor the opposite is wanted while scrubbing — a
-     * playhead dragged back and forth over the same frame should show the same picture, and it
-     * cannot unless the particles start from the same numbers.
+     * The random seed the editor preview gives this FX, or 0 for a fresh one each time. Only the preview reads it: in
+     * a world every playback should look a little different, but a playhead scrubbed back and forth over one frame
+     * should show the same picture, which needs the particles to start from the same numbers.
      */
     int editorSeed();
 
     /**
-     * Writes whatever this notify animates on the FX, as of {@code progress} through its window
-     * (doc 27 §10) — nothing, for a notify that animates nothing.
+     * Writes whatever this notify animates on the FX, as of {@code progress} through its window (doc 27 §10) —
+     * nothing, for a notify that animates nothing.
      *
-     * <p>⚠️ Exists for the <b>preview's replay</b>. While an animation plays, a window pushes its
-     * property animations every tick out of its own elapsed time; a paused, scrubbed preview has no
-     * elapsed time — it reconstructs a moment — so the values have to be pushed from where the
-     * playhead sits instead. Without it a scrubbed preview shows the FX at its authored value while
-     * the same frame in a world shows it driven.
+     * <p>For the preview's replay: while an animation plays, a window pushes its drives out of its own elapsed time,
+     * but a paused, scrubbed preview reconstructs a moment and has none, so the values are pushed from where the
+     * playhead sits. Without it a scrubbed preview shows the FX at its authored value while the same frame in a world
+     * shows it driven.
      */
     default void pushDrives(FxHandle fx, float progress) {}
 
     /**
-     * Whether this notify animates any of the FX's properties. False for one that does not, which is
-     * what lets a replay tick in whole batches.
+     * Whether this notify animates any of the FX's properties. False lets a replay tick in whole batches.
      *
-     * <p>⚠️ A replay has to push the values <b>as it goes</b> for a window that animates something: a
-     * particle takes its start colour, its speed and its size at the tick it is emitted, so a replay
-     * that pushed only the value the playhead stands for would emit the whole window with it — a
-     * black-to-red gradient would come out all red, and a rate ramp would emit its peak from the
-     * first tick. Nothing to push means nothing to interleave and the ticks can go in one call; see
+     * <p>For one that does, a replay has to push the values as it goes: a particle takes its start colour, speed and
+     * size at the tick it is emitted, so pushing only the playhead's value would emit the whole window with it — a
+     * black-to-red gradient would come out all red, a rate ramp would emit its peak from the first tick. See
      * {@link PreviewFxTimeline#replay}.
      */
     default boolean animatesProperties() {

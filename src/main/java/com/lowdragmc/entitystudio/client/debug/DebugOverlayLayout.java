@@ -7,27 +7,27 @@ import java.util.List;
 import java.util.function.ToIntFunction;
 
 /**
- * <b>Where the {@code F3 + E} overlay's cards go</b> — one card per body per side: the left-hand
- * components (an ability system) down the left edge, the right-hand ones (a mover) down the right, the
- * way vanilla's own F3 screen splits game from system.
+ * Where the {@code F3 + E} overlay's cards go: one card per body per side, the left-hand components (an ability
+ * system) down the left edge, the right-hand ones (a mover) down the right, the way vanilla's own F3 screen splits
+ * game from system.
  *
- * <p>⚠️⚠️ <b>Measured, never assumed.</b> The first overlay put its second column at a fixed 210
- * pixels, which a long attribute line ran straight through — and a mover card is taller and wider
- * than any ability card, so a second side made assuming worse. Every width here is the text's own,
- * and the arrangement is the first of these that fits the screen, most spread out first:
+ * <p>Measured, never assumed. The first overlay put its second column at a fixed 210 pixels, which a long attribute
+ * line ran straight through, and a mover card is taller and wider than any ability card, so a second side made assuming
+ * worse. Every width here is the
+ * text's own, and the arrangement is the first of these that fits the screen, most spread out first:
  *
  * <ol>
  *   <li>each side's cards side by side;</li>
- *   <li>the left side's stacked, the right side's still side by side — ability cards are the short
- *       ones, so they are the cheaper to stack;</li>
+ *   <li>the left side's stacked, the right side's still side by side (ability cards are the short ones, so the
+ *       cheaper to stack);</li>
  *   <li>the other way round;</li>
  *   <li>both stacked;</li>
  *   <li>and when not even that fits, both stacked with the lines wrapped to half the screen each.</li>
  * </ol>
  *
- * <p>A card taller than the room it was given ends in "… N more lines" rather than off the bottom
- * of the screen, and stacked cards share the height fairly — a long first card cannot push the one
- * under it off the screen entirely, which is what naive stacking does to "Looking at".
+ * <p>A card taller than the room it was given ends in "… N more lines" rather than off the bottom of the screen, and
+ * stacked cards share the height fairly, so a long first card cannot push the one under it ("Looking at") off the
+ * screen.
  *
  * <p>Pure arithmetic over a width function, so it is tested without a font or a window
  * ({@code DebugOverlayLayoutTest}).

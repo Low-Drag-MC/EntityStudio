@@ -13,41 +13,32 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL15;
 
 /**
- * Where deformed vertices live: <b>one buffer, shared, suballocated per subject</b>.
+ * Where deformed vertices live: one buffer, shared, suballocated per subject.
  *
- * <p>The buffer is a geometry stream like the one a mesh uploads — same sixteen bytes a vertex, same
- * meaning — so a draw that reads it is the rigid draw with a different buffer bound.
+ * <p>The buffer is a geometry stream like the one a mesh uploads (same sixteen bytes a vertex, same meaning), so a
+ * draw that reads it is the rigid draw with a different buffer bound.
  *
- * <h2>There is a budget, and Unreal no longer has one</h2>
+ * <p>There is a budget, where Unreal no longer has one: it removed its skin cache memory limit in 5.7, so five hundred
+ * characters allocate for five hundred, with no eviction and no fallback. Defensible for a game whose cast is known at
+ * build time, not for a Minecraft world that can put any number of custom mobs on screen. So a subject that does not
+ * fit is turned away and skins in the vertex shader instead. Which path a subject took therefore partly depends on
+ * how much room there was, which no screenshot shows; it is counted ({@code RenderPaths}).
  *
- * <p>Unreal removed its skin cache memory limit in 5.7: five hundred characters allocate for five
- * hundred characters, with no eviction and no fallback. Defensible for a game whose cast is known at
- * build time, and not here — a Minecraft world can put an arbitrary number of custom mobs on screen
- * and nobody sized the VRAM for it. So a subject that does not fit is <b>turned away rather than
- * accommodated</b> and skins in the vertex shader instead.
- *
- * <p>⚠️ Which means "which path a subject took" partly depends on how much room there was, and no
- * screenshot can show that. It is counted ({@code RenderPaths}) for exactly that reason.
- *
- * <h2>Slots persist across frames</h2>
- *
- * <p>Deliberately — see {@link DeformAllocator}. A subject whose bones have not moved keeps its
- * vertices and skips its dispatch entirely, which is the <b>only</b> case the benchmark found where
- * caching wins outright (doc 35 §6.5).
+ * <p>Slots persist across frames ({@link DeformAllocator}): a subject whose bones have not moved keeps its vertices and
+ * skips its dispatch, the only case where caching wins outright, and one the benchmark never exercised (doc 35 §6.5).
  */
 public final class DeformPool implements AutoCloseable {
 
     /**
-     * How much VRAM deformed geometry may hold, before it starts turning subjects away —
-     * {@code ESClientConfig}, default 64 MiB.
+     * How much VRAM deformed geometry may hold before it starts turning subjects away ({@code ESClientConfig},
+     * default 64 MiB).
      *
-     * <p>64 MiB is four million vertices: about two hundred twenty-thousand-vertex characters, or
-     * two thousand foxes. For scale, Unreal's own visualisation calls a <i>single</i> mesh over
-     * 10 MB red.
+     * <p>64 MiB is four million vertices: about two hundred characters of twenty thousand vertices, or two thousand
+     * small mobs. For scale, Unreal's own visualisation calls a single mesh over 10 MB red.
      *
-     * <p>⚠️ Read per call rather than cached, because it is a setting now. Lowering it does not
-     * shrink a pool that has already grown — {@link #ensureCapacity} only ever grows — so a change
-     * lands when the pool is next released, which is world unload or re-import.
+     * <p>Read per call because it is a setting. Lowering it does not shrink a pool that has already grown
+     * ({@link #ensureCapacity} only grows), so a change lands when the pool is next released: logging out or
+     * re-import.
      */
     public static int budgetBytes() {
         return ESClientConfig.deformPoolBudgetBytes();
@@ -62,8 +53,8 @@ public final class DeformPool implements AutoCloseable {
         private final int vertices;
         private long usedInFrame;
         /**
-         * What the contents were deformed from. A subject whose pose has not moved since this was
-         * written needs no dispatch at all — the vertices are already right.
+         * What the contents were deformed from. A subject whose pose has not moved since this was written needs no
+         * dispatch: the vertices are already right.
          */
         private long contentVersion = Long.MIN_VALUE;
 
@@ -102,10 +93,9 @@ public final class DeformPool implements AutoCloseable {
     /**
      * The stretch reserved for this owner, reserving one on first ask.
      *
-     * @param owner    identifies the subject; held by identity, so it must be the same object each
-     *                 frame for the slot to be found again
-     * @return null when there is no room, which is an ordinary answer and means "draw it the other
-     *         way"
+     * @param owner identifies the subject; held by identity, so it must be the same object each frame for the slot
+     *              to be found again
+     * @return null when there is no room: an ordinary answer meaning "draw it the other way"
      */
     @Nullable
     public Slot acquire(Object owner, int vertices) {
@@ -119,7 +109,7 @@ public final class DeformPool implements AutoCloseable {
             return existing;
         }
         if (existing != null) {
-            // the subject changed mesh — its old stretch is the wrong size and is nobody's now
+            // the subject changed mesh: its old stretch is the wrong size and is nobody's now
             allocator.free(existing.offset, existing.vertices);
             slots.remove(owner);
         }
@@ -147,9 +137,8 @@ public final class DeformPool implements AutoCloseable {
     /**
      * Grows the buffer to fit at least {@code vertices} more, up to the budget.
      *
-     * <p>⚠️ <b>Growing throws away every slot, and that is free.</b> The contents are regenerated by
-     * the next dispatch — that is what a deformation is — so there is nothing to copy. What it costs
-     * is one frame in which every subject re-dispatches, which is the cost of an ordinary frame.
+     * <p>Growing throws away every slot, and that is free: the contents are regenerated by the next dispatch, so there
+     * is nothing to copy. The cost is one frame in which every subject re-dispatches, an ordinary frame's cost.
      */
     private void ensureCapacity(int vertices) {
         if (allocator.largestFree() >= vertices) {
@@ -185,10 +174,9 @@ public final class DeformPool implements AutoCloseable {
     }
 
     /**
-     * The GL name of that buffer — what a draw binds as its geometry stream.
+     * The GL name of that buffer: what a draw binds as its geometry stream.
      *
-     * <p>Public because the whole point is that somebody else consumes it. A buffer object is
-     * untyped, so the same storage a compute pass wrote through a storage binding is read through a
+     * <p>A buffer object is untyped, so the storage a compute pass wrote through a storage binding is read through a
      * vertex array binding without a copy. It is also what a VFX system would attach to.
      */
     public int bufferId() {
@@ -216,10 +204,8 @@ public final class DeformPool implements AutoCloseable {
     /**
      * Reads deformed vertices back, four floats a vertex.
      *
-     * <p>⚠️ <b>A stall, and only a test should want one.</b> It waits for the GPU to finish, which
-     * is the thing the whole pipeline is arranged to avoid. It exists because it turns "the compute
-     * shader is skinning correctly" from something you believe about a screenshot into something a
-     * scenario compares against {@link DeformReference}.
+     * <p>A stall, and only a test should want one: it waits for the GPU to finish, which the pipeline is arranged to
+     * avoid. It lets a scenario compare the compute shader's output against {@link DeformReference}.
      */
     public float[] readBack(Slot slot) {
         if (geometry == null) {
@@ -248,7 +234,7 @@ public final class DeformPool implements AutoCloseable {
         }
     }
 
-    /** The current frame number — what a caller stamps a slot with. */
+    /** The current frame number: what a caller stamps a slot with. */
     public long frame() {
         return frame;
     }

@@ -13,25 +13,19 @@ import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where a bone was at a montage time that has passed.</b>
+ * Where a bone was at a montage time that has passed: a {@link BoneLocator} over a pose sampled at an arbitrary
+ * position of a montage rather than the live one. For the editor's effect scrub: an unattached effect notify is placed
+ * once, from the pose at the instant it fired, and a scrub replays it after the playhead has moved on. Asking the live
+ * pose there would drag the effect along with the timeline, which is not what happens when the montage is played.
  *
- * <p>A {@link BoneLocator} over a pose sampled at an arbitrary position of a montage, rather than
- * over the live one. What needs it is the editor's effect scrub: an effect notify that is not
- * attached to anything is placed <b>once</b>, from the pose at the instant it fired, and a scrub
- * replays it long after the playhead has moved on. Asking the live pose there puts the effect
- * wherever the playhead happens to be, so dragging the timeline drags the effect along with it —
- * which is not what happens when the montage is played, and so not what the author is authoring.
+ * <p>Read-only: nothing here writes to the instance (playhead, blend, section links, notify state). That is why it
+ * exists rather than "move the montage there, look, and move it back", which is indistinguishable from playing for
+ * everything that watches a montage and would fire notifies, accumulate root motion and disturb the blend once per
+ * effect per frame of a drag.
  *
- * <p>⚠️ <b>Read-only.</b> Nothing here writes to the instance: not its playhead, not its blend, not
- * its section links, not its notify state. That is the whole reason it exists rather than the
- * obvious "move the montage there, look, and move it back" — the second one is indistinguishable
- * from playing for everything that watches a montage, and would fire notifies, accumulate root
- * motion and disturb the blend once per effect per frame of a drag.
- *
- * <p>It composes what was already there: {@link MontagePose#sampleAt} is the same sampling a server
- * with no graph does, {@link ModelPose#computeFrom} is the same local-to-model walk every pose
- * takes, and {@link PoseBoneLocator} is the same locator the live pose is read through — so a bone
- * resolved here and the same bone resolved live differ only in <i>when</i>.
+ * <p>It composes what was there — {@link MontagePose#sampleAt} (the sampling a server with no graph does),
+ * {@link ModelPose#computeFrom} and {@link PoseBoneLocator} (the locator the live pose is read through) — so a bone
+ * resolved here and live differ only in when.
  */
 public final class MontagePoseAt implements IPoseSource {
 
@@ -49,11 +43,9 @@ public final class MontagePoseAt implements IPoseSource {
     }
 
     /**
-     * A locator for {@code instance}'s pose at {@code at} seconds, or null when there is not enough
-     * to pose with — no rig, no skeleton, or a montage that contributes nothing there.
-     *
-     * <p>{@code cache} is the caller's, kept across calls: it holds the clip bindings and sample
-     * cursors, which is what makes a sample O(1) rather than a scan from the first key.
+     * A locator for {@code instance}'s pose at {@code at} seconds, or null when there is not enough to pose with — no
+     * rig, no skeleton, or a montage that contributes nothing there. {@code cache} is the caller's, kept across calls:
+     * its clip bindings and sample cursors make a sample O(1) rather than a scan from the first key.
      */
     @Nullable
     public static BoneLocator of(
@@ -66,9 +58,8 @@ public final class MontagePoseAt implements IPoseSource {
             return null;
         }
         MontagePoseAt source = new MontagePoseAt(skeleton, rig, skeleton.jointCount());
-        // ⚠️ DEFAULT rather than the graph's mode: this pose is looked at, never moved with, so the
-        // travel belongs in it. Taking it out would put every bone of a lunging clip short of where
-        // the body was actually drawn — which is the error this class exists to remove.
+        // DEFAULT rather than the graph's mode: this pose is looked at, never moved with, so the travel belongs in
+        // it. Taking it out would put every bone of a lunging clip short of where the body was drawn
         if (!MontagePose.sampleAt(instance, at, skeleton, RootMotionMode.DEFAULT, source.local, cache)) {
             return null;
         }
@@ -91,10 +82,7 @@ public final class MontagePoseAt implements IPoseSource {
         return rig;
     }
 
-    /**
-     * Constant: this pose is sampled once, at construction, and never re-evaluated. Anything that
-     * caches off the version is right to cache for ever — the answer cannot change.
-     */
+    /** Constant: this pose is sampled once and never re-evaluated, so a cache keyed on the version holds for ever. */
     @Override
     public int poseVersion() {
         return 1;

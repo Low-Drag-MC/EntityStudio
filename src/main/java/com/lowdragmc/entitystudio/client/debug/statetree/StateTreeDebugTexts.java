@@ -21,9 +21,9 @@ import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>How the debugger says an event</b> — Unreal's trace types' {@code GetValueString} (a row) and {@code ToFullString} (its
- * tooltip), {@code StateTreeTraceTypes.cpp}, in this game's languages: Unreal's words where they have keys of their own, the
- * editor's names for triggers, priorities and selection behaviours.
+ * How the debugger says an event: Unreal's trace types' {@code GetValueString} (a row) and {@code ToFullString} (its
+ * tooltip), in this game's languages. Unreal's words where they have keys of their own, the editor's names for
+ * triggers, priorities and selection behaviours.
  */
 public final class StateTreeDebugTexts {
 
@@ -48,11 +48,11 @@ public final class StateTreeDebugTexts {
     }
 
     /**
-     * A row's text — Unreal's {@code GetValueString} for state, node and log rows, {@code ToFullString} for the rest
-     * ({@code SStateTreeDebuggerViewRow.cpp:193-228}).
+     * A row's text: Unreal's {@code GetValueString} for state, node and log rows, {@code ToFullString} for the rest
+     * ({@code SFrameEventViewRow::GetEventDescription}).
      *
-     * @param description what the editor calls a node — its description over its defaults, as Unreal's editor's debug
-     *                    info provider says it ({@code StateTreeEditorModule.cpp:92-145}); null for the node's name
+     * @param description what the editor calls a node: its description over its defaults, as Unreal's editor's debug
+     *                    info provider says it ({@code FStateTreeEditorDebugInfoProvider}); null for the node's name
      */
     public static Component row(Event event, Function<UUID, @Nullable Component> description) {
         return switch (event.kind()) {
@@ -67,7 +67,7 @@ public final class StateTreeDebugTexts {
         };
     }
 
-    /** A row's tooltip — Unreal's {@code ToFullString}. */
+    /** A row's tooltip: Unreal's {@code ToFullString}. */
     public static Component full(Event event) {
         return switch (event.kind()) {
             case PHASE -> phaseValue(event);
@@ -90,8 +90,8 @@ public final class StateTreeDebugTexts {
     }
 
     /**
-     * Unreal's phase value ({@code StateTreeTraceTypes.cpp:42-80}): Try Select Behavior on a state is that state's selection
-     * behaviour alone, else "Phase 'State'" or the phase.
+     * Unreal's phase value ({@code FStateTreeTracePhaseEvent::GetValueString}): Try Select Behavior on a state is that
+     * state's selection behaviour alone, else "Phase 'State'" or the phase.
      */
     private static Component phaseValue(Event event) {
         Element state = event.element();
@@ -104,7 +104,10 @@ public final class StateTreeDebugTexts {
         return Component.translatable("es.state_tree.debugger.phase_on", phase(event.phase()), state.name());
     }
 
-    /** Unreal's state tooltip ({@code :239-256}): "Type 'Path' (Selection Behavior)", the behaviour left off when None. */
+    /**
+     * Unreal's state tooltip ({@code FStateTreeTraceStateEvent::ToFullString}): "Type 'Path' (Selection Behavior)", the
+     * behaviour left off when None.
+     */
     private static Component stateFull(Event event) {
         Element state = event.element();
         if (state == null) {
@@ -130,7 +133,7 @@ public final class StateTreeDebugTexts {
         return described != null ? described : Component.literal(node.name());
     }
 
-    /** Unreal's node tooltip ({@code :203-212}): "Type 'Name (Struct)'". */
+    /** Unreal's node tooltip ({@code FStateTreeTraceNodeEvent::ToFullString}): "Type 'Name (Struct)'". */
     private static MutableComponent nodeFull(Event event) {
         Element node = event.element();
         String name = node == null ? "?" : node.name();
@@ -139,8 +142,8 @@ public final class StateTreeDebugTexts {
     }
 
     /**
-     * Unreal's transition ({@code :128-197}): "Type 'Trigger': [(Tag: 'X') ]go to State 'Target'[ (Priority: P)]", the
-     * trigger the source's kind for one no asset holds.
+     * Unreal's transition ({@code FStateTreeTraceTransitionEvent}): "Type 'Trigger': [(Tag: 'X') ]go to State
+     * 'Target'[ (Priority: P)]", the trigger the source's kind for one no asset holds.
      */
     public static Component transition(Event event) {
         Element transition = event.element();
@@ -160,7 +163,10 @@ public final class StateTreeDebugTexts {
         return sentence;
     }
 
-    /** A transition's target: the state's name, or what Unreal's handle describes itself as ({@code StateTreeTypes.cpp:101-116}). */
+    /**
+     * A transition's target: the state's name, or what Unreal's handle describes itself as
+     * ({@code FStateTreeStateHandle::Describe}).
+     */
     private static Component target(Event event) {
         if (event.target() != null) {
             return Component.literal(event.target().name());
@@ -178,7 +184,7 @@ public final class StateTreeDebugTexts {
         return Component.translatable("es.state_tree.debugger.invalid");
     }
 
-    /** A data row: "Name = Value", its depth as Unreal's four spaces ({@code SStateTreeFrameEventsView.cpp:168-266}). */
+    /** A data row: "Name = Value", its depth as Unreal's four spaces ({@code GenerateElementsForProperties}). */
     public static Component property(Property property) {
         return Component.literal("    ".repeat(property.depth()) + property.name() + " = " + property.value());
     }
@@ -201,7 +207,7 @@ public final class StateTreeDebugTexts {
                 : status(snapshot.runStatus());
     }
 
-    /** Whether an event closes a scope — no row of its own (Unreal's {@code SStateTreeFrameEventsView.cpp:392-407}). */
+    /** Whether an event closes a scope, with no row of its own (Unreal's {@code SFrameEventsView::RequestRefresh}). */
     static boolean closes(Event event) {
         return (event.kind() == Kind.STATE
                         && (event.type() == StateTreeTraceEventType.ON_ENTERED

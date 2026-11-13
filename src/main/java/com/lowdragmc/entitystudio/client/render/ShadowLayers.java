@@ -1,20 +1,18 @@
 package com.lowdragmc.entitystudio.client.render;
 
 /**
- * <b>Which faces under a body its shadow falls on</b> — {@code EntityRenderDispatcher.renderShadow}'s
- * layers, measured up the body's own up ({@link TurnedShadow}): from the face of the block the feet
- * are in, down to {@code reach} under the feet. Plain arithmetic, apart from the drawing, so the rule
- * can be pinned without a level to draw in.
+ * Which faces under a body its shadow falls on — {@code EntityRenderDispatcher.renderShadow}'s layers, measured
+ * along the body's own up ({@link TurnedShadow}): from the face of the block the feet are in, down to {@code reach}
+ * under the feet. Kept apart from the drawing so the rule can be tested without a level.
  */
 public final class ShadowLayers {
 
     private ShadowLayers() {}
 
     /**
-     * ⚠️ The feet are nudged up by a hair before they are floored. Feet resting on a face are on it to
-     * within the last bit of a coordinate, and when that bit lands them a hair inside, flooring puts
-     * them in the layer below and the face they stand on is never drawn — vanilla's {@code floor(y)}
-     * does the same the world's way up, where a body is rarely left a hair in the ground.
+     * The feet are nudged up by a hair before they are floored: feet resting on a face can land a last bit inside
+     * it, and flooring would then put them in the layer below so the face they stand on is never drawn. Vanilla's
+     * {@code floor(y)} has the same edge along the world's up, where a body is rarely left a hair in the ground.
      *
      * @param feet  how far up the body's up its feet are
      * @param face  how far up it a face is — a whole number, the up lying along an axis

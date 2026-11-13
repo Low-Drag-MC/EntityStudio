@@ -9,19 +9,15 @@ import java.util.Set;
 
 /**
  * Which drawer draws which kind of component — the client-only half of the component registry.
+ * {@link ESComponentType} says what a kind of component is and exists on both sides; this says how it is drawn and
+ * exists only where there is a screen. A kind with no drawer is not drawn: right for a movement component, and for
+ * anything a future version adds that this client cannot render.
  *
- * <p>{@link ESComponentType} says what a kind of component <i>is</i> and exists on both sides; this
- * says how it is <b>drawn</b> and exists only where there is a screen. A kind with no drawer simply
- * is not drawn, which is the correct answer for a movement component and for anything a future
- * version adds that this client does not know how to render.
- *
- * <p><b>Why this is not a field on {@link ESComponentType}</b>, which is where it belongs by every
- * other measure: {@link IComponentDrawer} names {@code PoseStack}, and
- * {@code ArchitectureGuardTest.runtimeDoesNotDependOnSceneEditorOrRendering} exists to stop
- * {@code runtime} naming {@code blaze3d} — a dedicated server has to load every component class.
- * So the association lives on this side and is keyed by {@link ESComponentType#localIndex()}: an array
- * subscript, which is what a per-component-per-frame lookup should cost. It used to hash the type
- * string, once per component, once per frame, per entity.
+ * <p>Not a field on {@link ESComponentType}, where it would otherwise belong: {@link IComponentDrawer} names
+ * {@code PoseStack}, and {@code ArchitectureGuardTest.runtimeDoesNotDependOnSceneEditorOrRendering} stops
+ * {@code runtime} naming {@code blaze3d} — a dedicated server has to load every component class. Keyed by
+ * {@link ESComponentType#localIndex()}: an array subscript, what a per-component-per-frame lookup should cost (it used
+ * to hash the type string).
  */
 public final class ComponentDrawers {
 
@@ -36,18 +32,15 @@ public final class ComponentDrawers {
                     + "' — register the type with ESComponents first, or it can never be drawn");
         }
         if (index >= byIndex.length) {
-            // grown to the registry's size rather than to this index, because the next registration
-            // is almost always for another type and would otherwise copy the array again
+            // grown to the registry's size, not this index: the next registration is almost always for another type
             byIndex = Arrays.copyOf(byIndex, Math.max(index + 1, ESComponents.count()));
         }
         byIndex[index] = drawer;
     }
 
     /**
-     * Draws a component if its kind has a drawer.
-     *
-     * <p>The unchecked cast is confined here and is safe by construction: a drawer is registered
-     * against the type its component reports, and a type maps to exactly one class.
+     * Draws a component if its kind has a drawer. The unchecked cast is safe: a drawer is registered against the type
+     * its component reports, and a type maps to exactly one class.
      */
     @SuppressWarnings("unchecked")
     public static void draw(ESComponent component, PrefabRenderContext context) {
@@ -70,8 +63,8 @@ public final class ComponentDrawers {
     }
 
     /**
-     * Where a component draws, into {@code out} ({@link IComponentDrawer#bounds}). One with no drawer draws nothing — a
-     * mover, a script, a camera — unless its kind is {@link #drawnElsewhere}: that one cannot say.
+     * Where a component draws, into {@code out} ({@link IComponentDrawer#bounds}). One with no drawer draws nothing —
+     * a mover, a script, a camera — unless its kind is {@link #drawnElsewhere}: that one cannot say.
      *
      * @return false when it cannot say
      */

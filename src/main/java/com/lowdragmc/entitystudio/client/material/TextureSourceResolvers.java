@@ -32,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
  * registry (design doc 48 §5.1). An add-on registers its resolver here next to its type; nothing in
  * the drawing code names a kind.
  *
- * <p>A resolver is asked <b>per draw</b> and is never cached by binding: the same binding on two
+ * <p>A resolver is asked per draw and is never cached by binding: the same binding on two
  * bodies can be two textures (two players' skins). One that cannot answer, and a kind with no
  * resolver at all, draws white and says so once — Unreal's {@code GWhiteTexture} for a texture
  * parameter whose texture is missing.
@@ -132,7 +132,7 @@ public final class TextureSourceResolvers {
         if (source == null) {
             return whole(ESTextureCache.get(binding.ref()), ResolvedTexture.Filter.AS_IS);
         }
-        // ⚠️ A source read before its kind was registered stays the stand-in it was read as; handing that
+        // A source read before its kind was registered stays the stand-in it was read as; handing that
         // to the kind's resolver would be a ClassCastException in the middle of a draw
         Resolver<TextureSource> resolver =
                 source instanceof UnknownTextureSource ? null : (Resolver<TextureSource>) BY_ID.get(binding.sourceId());
@@ -174,7 +174,7 @@ public final class TextureSourceResolvers {
                         source.location(),
                         source.blur() ? ResolvedTexture.Filter.LINEAR : ResolvedTexture.Filter.NEAREST));
         register(AtlasSpriteSource.TYPE, (source, context) -> {
-            // ⚠️ Through the texture manager, not the model manager: its getAtlas throws on an atlas it
+            // Through the texture manager, not the model manager: its getAtlas throws on an atlas it
             // does not own (particles, paintings, a mod's own, a typo in the editor's row), mid-draw
             if (!(Minecraft.getInstance().getTextureManager().getTexture(source.atlas(), null)
                     instanceof TextureAtlas atlas)) {

@@ -11,27 +11,21 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The effects alive on one prefab tree</b>, by who started them.
+ * The effects alive on one prefab tree, by who started them.
  *
- * <p>The answer to "what is playing on this body": a notify's effect found again by its notify's
- * name, a component's by the component, everything stopped when the tree goes. Unreal gets this
- * from the actor's component tree, where a spawned particle component is an attached child; a
- * Photon runtime is not in any tree — it is held by its own particles inside the particle engine
- * — so this is the list that stands in for that.
+ * <p>The answer to "what is playing on this body": a notify's effect found again by its notify's name, a component's
+ * by the component, everything stopped when the tree goes. Unreal gets this from the actor's component tree, where a
+ * spawned particle component is an attached child; a Photon runtime is in no tree (its particles hold it inside the
+ * particle engine), so this list stands in for that.
  *
- * <p><b>Who owns what.</b> The particle engine owns the particles and ticks them. A
- * {@link PhotonFxInstance} is a handle and owns nothing. This registry owns the handles of one tree:
- * it drops a handle whose runtime has ended whenever it is next asked anything, and stops every
- * effect when the tree is destroyed ({@link PrefabInstance#onDestroyed}). Nothing here runs per
- * frame on its own account.
+ * <p>The particle engine owns the particles and ticks them. A {@link PhotonFxInstance} is a handle and owns nothing.
+ * This registry owns the handles of one tree: it drops a handle whose runtime has ended whenever it is next asked
+ * anything, and stops every effect when the tree is destroyed ({@link PrefabInstance#onDestroyed}). Nothing here runs
+ * per frame on its own account.
  *
- * <p>Client only, one per tree. <b>{@link PrefabInstance#destroy()} is what releases it</b> — the
- * listener registered below stops every effect and drops the entry. It used to be said here that
- * the map was weak and a tree dropped without {@code destroy()} took its list with it; that was
- * false, and quietly so. The value reaches the key: an entry holds an {@link PhotonFxInstance}, which
- * holds its {@link PhotonFxExecutor}, which holds its {@link FxAnchor}, which holds the
- * {@code ESObject} whose {@code tree()} is the key. A weak map cannot collect a key its own value
- * points at, so nothing was ever released that way. The map is plain now and says what it does.
+ * <p>Client only, one per tree, released only by {@link PrefabInstance#destroy()}. The map is plain, not weak,
+ * because a weak one would release nothing: the value reaches the key ({@link PhotonFxInstance} →
+ * {@link PhotonFxExecutor} → {@link FxAnchor} → the {@code ESObject} whose {@code tree()} is the key).
  */
 public final class LivePhotonFx {
 
@@ -62,7 +56,7 @@ public final class LivePhotonFx {
     /**
      * The registry of {@code tree}, made on first use — and, on that first use, the release: the
      * tree's own end stops every effect registered here and forgets this registry. Nothing else
-     * removes an entry, so anything that only wants to <i>look</i> asks {@link #existing}.
+     * removes an entry, so anything that only wants to look asks {@link #existing}.
      */
     public static LivePhotonFx of(PrefabInstance tree) {
         LivePhotonFx found = BY_TREE.get(tree);

@@ -8,21 +8,19 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Starting an effect on a tree</b> — the one body of it, for the three things that start one:
- * an effect notify ({@code EffectNotifies}), a script's {@code Spawn FX}
- * ({@link ClientFxPlayback}) and the {@link PhotonFxPlayerComponent}.
+ * Starting an effect on a tree, in one place for everything that starts one: an effect notify
+ * ({@code PhotonFxNotifies}), a script's {@code Spawn FX} ({@link ClientFxPlayback}), the
+ * {@link PhotonFxPlayerComponent}, and a paused preview replaying its effects ({@code PreviewFxScrub}).
  *
- * <p>They differ only in what they anchor to and who they say started it; what they share is the
- * whole of the mechanism — parse the id, build an {@link PhotonFxExecutor}, give it the
- * offset/rotation/scale in the anchor's frame, start it, and hand the handle to the tree's
- * {@link LivePhotonFx} so it can be found again and stopped when the tree goes. Written out three
- * times, one copy could drop the registration (an effect nothing can stop) or the degrees→radians
- * conversion (an effect turned by 57 times what the author typed) and no test of the other two
- * would notice.
+ * <p>They differ only in what they anchor to and who they say started it. The mechanism is shared — parse the id,
+ * build a {@link PhotonFxExecutor} with the offset / rotation / scale in the anchor's frame, start it, register the
+ * handle with the tree's {@link LivePhotonFx} so it can be found again and stopped when the tree goes — because a
+ * copy could drop the registration (an effect nothing can stop) or the degrees→radians conversion and no test of the
+ * others would notice.
  *
- * <p>⚠️ <b>Nothing here checks the side</b>, and it must not: by the time a caller has a level it
- * has already answered that question, and answering it twice in two places is how the two drift.
- * {@link #levelOf} is the question — a client's level, a preview's dummy level, or none.
+ * <p>Nothing here checks the side, and it must not: a caller with a level has already answered that, and answering
+ * it twice is how the two drift. {@link #levelOf} is the question — a client's level, a preview's dummy level, or
+ * none.
  */
 public final class FxSpawns {
 
@@ -33,15 +31,14 @@ public final class FxSpawns {
     private FxSpawns() {}
 
     /**
-     * <b>Where this tree's effects go</b>: the host entity's level in a world, the level a placed
-     * tree stands in ({@link PrefabInstance#isPlaced}), the level a preview bound to the tree in an
-     * editor ({@link LivePhotonFx#bindLevel}), else none.
+     * Where this tree's effects go: the host entity's level in a world, the level a placed tree stands in
+     * ({@link PrefabInstance#isPlaced}), the level a preview bound to the tree in an editor
+     * ({@link LivePhotonFx#bindLevel}), else none.
      *
-     * <p>⚠️ Asks {@link LivePhotonFx#existing} and not {@code of}: {@code of} <i>creates</i> the
-     * registry and hangs a listener on the tree, and this is called from both sides of a
-     * single-player game — an integrated server's script must not write the client's static map
-     * from the server thread. A preview that has a level has already created its registry, because
-     * binding the level is how it said so.
+     * <p>Asks {@link LivePhotonFx#existing}, not {@code of}, which creates the registry and hangs a listener on the
+     * tree: this is called from both sides of a single-player game, and an integrated server's script must not write
+     * the client's static map from the server thread. A preview that has a level has already created its registry by
+     * binding the level.
      */
     @Nullable
     public static Level levelOf(PrefabInstance tree) {

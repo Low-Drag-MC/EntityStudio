@@ -30,14 +30,11 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 
 /**
- * What one pass of a material means to one draw: the shader's program, every texture parameter
- * resolved for this draw, the parameter values, the tint, and the state — resolved once per pass, and
- * the GL state and uniforms set from it, so the batched path, the single-subject path and the
- * pack path cannot disagree about what a material said (design doc 48 §5.3, §5.4).
- *
- * <p>It replaced a record of one texture, a tint and three switches, which was the whole of what a
- * material could reach the screen with: the shader was never read (an unlit material was lit) and
- * every parameter after the base colour was dropped.
+ * What one pass of a material means to one draw: the shader's program, every texture parameter resolved for this
+ * draw, the parameter values, the tint and the state. Resolved once per pass, with the GL state and uniforms set from
+ * it, so the batched path, the single-subject path and the pack path cannot disagree about what a material said
+ * (design doc 48 §5.3, §5.4). The record of one texture, a tint and three switches it replaced never read the shader
+ * (an unlit material was lit) and dropped every parameter after the base colour.
  *
  * @see #discardBelow where a blend mode becomes a number, the one place the fragment stage is kept
  *      free of a mode enum
@@ -50,10 +47,9 @@ public final class DrawMaterial {
     /**
      * What an unassigned material slot draws as: the missing texture, untinted, two-sided.
      *
-     * <p>Unassigned renders visibly unassigned rather than silently falling back to whatever the
-     * mesh file happened to carry (Unity {@code sharedMaterials} semantics), so the point is to be
-     * seen — which means two-sided, because a slot that is wrong on one side and invisible on the
-     * other is harder to notice than one that is simply wrong.
+     * <p>Unassigned renders visibly unassigned rather than silently falling back to whatever the mesh file carried
+     * (Unity {@code sharedMaterials} semantics), so the point is to be seen: two-sided, because a slot wrong on one
+     * side and invisible on the other is harder to notice than one that is simply wrong.
      */
     private static final MaterialData UNASSIGNED =
             MaterialData.defaultMaterial("").withTwoSided(true).withCutoff(BLEND_FLOOR);
@@ -61,9 +57,8 @@ public final class DrawMaterial {
     private static final ResolvedTexture[] NO_TEXTURES = new ResolvedTexture[0];
 
     /**
-     * What never changes for a shader — its texture parameters and their rectangle uniforms, and the
-     * parameters that go up as values — worked out once, so resolving a pass every frame is the textures
-     * and nothing else.
+     * What never changes for a shader (its texture parameters and their rectangle uniforms, and the parameters that go
+     * up as values), worked out once, so resolving a pass every frame is the textures and nothing else.
      */
     private record Layout(MaterialParam[] textures, String[] rects, MaterialParam[] values) {
 
@@ -110,8 +105,8 @@ public final class DrawMaterial {
     private final BatchKey batchKey;
 
     /**
-     * @param base when not null, what the {@code BaseColor} parameter samples instead of its binding —
-     *             only {@link #asLit} passes one
+     * @param base when not null, what the {@code BaseColor} parameter samples instead of its binding (only
+     *             {@link #asLit} passes one)
      */
     private DrawMaterial(
             MaterialData material,
@@ -131,7 +126,7 @@ public final class DrawMaterial {
         int packIndex = -1;
         for (int i = 0; i < params.length; i++) {
             MaterialParam param = params[i];
-            // whatever its binding means — a file by name, or a source the game supplies for this draw,
+            // whatever its binding means (a file by name, or a source the game supplies for this draw),
             // asked per draw and never cached by binding: the same one on two bodies is two
             textures[i] = base != null && param.name().equals(BuiltinShaders.BASE_COLOR)
                     ? base
@@ -163,9 +158,9 @@ public final class DrawMaterial {
     /**
      * Resolves one pass for this draw.
      *
-     * @param overlay  whether it is an overlay — what the overlay rules (no shadow, a draw distance) apply to
+     * @param overlay  whether it is an overlay, which the overlay rules (no shadow, a draw distance) apply to
      * @param packItem the item a shader pack is told this pass is, or null
-     * @param order    the pass's place among the section's passes — what a batch draws them in
+     * @param order    the pass's place among the section's passes, the order a batch draws them in
      */
     public static DrawMaterial of(
             MaterialData material,
@@ -182,9 +177,8 @@ public final class DrawMaterial {
     }
 
     /**
-     * This pass as {@code es:lit} draws it — its main texture and its tint — for when its own shader's
-     * program could not be built. Drawn rather than dropped: a material whose GLSL is broken should
-     * look plain, not vanish.
+     * This pass as {@code es:lit} draws it (its main texture and its tint), for when its own shader's program could not
+     * be built. Drawn rather than dropped: a material whose GLSL is broken should look plain, not vanish.
      */
     public DrawMaterial asLit(MaterialDrawContext context) {
         if (shader == BuiltinShaders.LIT) {
@@ -255,7 +249,7 @@ public final class DrawMaterial {
         return order;
     }
 
-    /** Whether this material blends with what is behind it — what a batcher and a pack program choose by. */
+    /** Whether this material blends with what is behind it: what a batcher and a pack program choose by. */
     public boolean blends() {
         return blend == BlendMode.TRANSLUCENT || blend == BlendMode.ADDITIVE;
     }
@@ -271,19 +265,17 @@ public final class DrawMaterial {
     }
 
     /**
-     * The alpha a pixel has to reach to survive, for a mode — <b>Minecraft's own table</b>.
+     * The alpha a pixel has to reach to survive, for a mode: Minecraft's own table.
      *
-     * <p>Of the entity shaders the game ships, only the three genuinely opaque ones
-     * ({@code rendertype_entity_solid}, {@code _alpha}, {@code _no_outline}) keep every pixel; every
-     * cutout <b>and every translucent</b> one opens with {@code if (color.a < 0.1) discard;}. So "it
-     * blends" does not mean "it keeps its invisible pixels" here.
+     * <p>Of the entity shaders the game ships, only the three genuinely opaque ones ({@code rendertype_entity_solid},
+     * {@code _alpha}, {@code _no_outline}) keep every pixel; every cutout and every translucent one opens with
+     * {@code if (color.a < 0.1) discard;}. So "it blends" does not mean "it keeps its invisible pixels" here.
      *
-     * <p>⚠️⚠️⚠️ This read "a mode that does not mask discards nothing", which sent zero for
-     * translucent — and an undiscarded pixel still <b>writes depth</b>, so the invisible half of
-     * every quad hid whatever was drawn after it: the water behind a character, and the shadow under
-     * its own feet. It reads as a depth bug and is not one; depth writes are what the game does with
-     * its own translucent entities. Six of the nine glTF sources in the dev library say
-     * {@code alphaMode: BLEND}, the shipped example characters among them.
+     * <p>Sending zero for translucent ("a mode that does not mask discards nothing") was wrong: an undiscarded pixel
+     * still writes depth, so the invisible half of every quad hid whatever was drawn after it, such as the water behind
+     * a character and the shadow under its own feet. It reads as a depth bug and is not one; depth writes are what the
+     * game does with its own translucent entities. Six of the nine glTF sources in the dev library say
+     * {@code alphaMode: BLEND}.
      */
     static float discardBelow(BlendMode blend, float cutoff) {
         return switch (blend) {
@@ -296,14 +288,13 @@ public final class DrawMaterial {
     // ---- what it does to GL
 
     /**
-     * Sets the fixed-function state a pass runs with: the material's culling and blending, the shader's
-     * depth test and depth write, then whatever the shader's program sets up beyond them (a glint's
-     * texture matrix and blend function). Undone by {@link #clearState()}.
+     * Sets the fixed-function state a pass runs with: the material's culling and blending, the shader's depth test and
+     * depth write, then whatever the shader's program sets up beyond them (a glint's texture matrix and blend
+     * function). Undone by {@link #clearState()}.
      *
-     * <p>⚠️ The depth state is the shader's, never the material's — a material that could turn off
-     * depth testing would be a material that draws a character through a wall, and Unreal draws the
-     * same line ({@code FMaterialInstanceBasePropertyOverrides} is blend mode, two-sidedness and the
-     * mask clip value, and nothing else about the pipeline).
+     * <p>The depth state is the shader's, never the material's: a material that could turn off depth testing could
+     * draw a character through a wall. Unreal draws the same line: {@code FMaterialInstanceBasePropertyOverrides}
+     * covers blend mode, two-sidedness, the mask clip value and some shading options, but nothing about depth.
      */
     public void applyState() {
         if (twoSided) {
@@ -337,7 +328,7 @@ public final class DrawMaterial {
         program.setup();
     }
 
-    /** Puts back what {@link #applyState()} changed — the state every entity draw expects to find. */
+    /** Puts back what {@link #applyState()} changed: the state every entity draw expects to find. */
     public void clearState() {
         program.clear();
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
@@ -370,9 +361,9 @@ public final class DrawMaterial {
             if (uniform == null || value == null) {
                 continue;
             }
-            // ⚠️ An override kept from another shader (withShader keeps them) or written by an older
-            // version of this one can be of another type — and a uniform set with more components than it
-            // has overflows its buffer. What the shader declares is what goes up.
+            // An override kept from another shader (withShader keeps them) or written by an older version
+            // of this one can be of another type, and a uniform set with more components than it has
+            // overflows its buffer. What the shader declares is what goes up.
             if (value.type() != param.type()) {
                 value = param.defaultValue();
             }
@@ -392,9 +383,9 @@ public final class DrawMaterial {
     }
 
     /**
-     * What may share an instanced draw: the same shader, the same textures as resolved, the same state,
-     * the same place among the passes, and the same parameter values <b>but the tint</b>, which every
-     * instance carries for itself — so a crowd one script tints one by one is still one draw.
+     * What may share an instanced draw: the same shader, textures as resolved, state, place among the passes, and
+     * parameter values except the tint, which every instance carries for itself, so a crowd one script tints one by one
+     * is still one draw.
      */
     private static final class BatchKey {
         private final DrawMaterial of;
@@ -438,7 +429,7 @@ public final class DrawMaterial {
             return hash;
         }
 
-        /** Textures are compared resolved, and the tint is per instance — so the values left. */
+        /** Textures are compared resolved and the tint is per instance, so the values left. */
         private static boolean sameValuesButTint(DrawMaterial x, DrawMaterial y) {
             if (x.material == y.material) {
                 return true;

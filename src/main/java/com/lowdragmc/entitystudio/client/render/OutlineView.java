@@ -6,10 +6,10 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>What F3+B draws of ours, F3+V to change it</b> (doc 56 §20.13) — the user: "F3+B 显示的东西有些太多了". Vanilla's
- * hitboxes are F3+B's own and always there; ours are in three groups, each a question of its own, and seeing all of them at
- * once around a ragdoll with hair is a tangle. Each press the next; said in the chat, as vanilla's F3 combos say theirs.
- * Pressed with hitboxes hidden, F3+V shows them, in the view it is on. On this machine, for this session.
+ * What F3+B draws of ours, F3+V to change it (doc 56 §20.13). Vanilla's hitboxes are F3+B's own and always there; ours
+ * are in three groups, each answering its own question, and all of them at once around a ragdoll with hair is a
+ * tangle. Each press moves to the next view and says so in the chat, as vanilla's F3 combos do. Pressed with hitboxes
+ * hidden, F3+V shows them in the current view. Per machine, for this session.
  */
 public enum OutlineView {
     /** Everything below */

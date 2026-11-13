@@ -12,42 +12,35 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Photon FX Player</b> — plays one Photon FX at the object it sits on: Unity's
- * {@code ParticleSystem} on a GameObject, Unreal's {@code UNiagaraComponent} on an actor. The
- * object's transform is the FX's; there is no offset here because there is no need for one — move
+ * Photon FX Player — plays one Photon FX at the object it sits on: Unity's {@code ParticleSystem} on a GameObject,
+ * Unreal's {@code UNiagaraComponent} on an actor. The object's transform is the FX's; there is no offset here — move
  * the object.
  *
- * <p><b>Client only</b>, and <b>not because of where it is registered</b>. A dedicated server never
- * has the class, but an integrated server shares the client's process and the client's registry,
- * so "only the client registers it" would leave a single-player world building the real thing on
- * the server thread. What keeps it off a server tree is
- * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType#clientOnly()} on its
- * registration plus {@code PrefabInstance.demoteClientOnly} / {@code ESObject.addComponent}, which
- * put an {@code UnknownComponent} in its slot — data intact — whenever the tree's host is on a
- * server level. Nothing on it replicates: a server-side script that wants an effect on a body asks
- * a client through {@code es_client_rpc}, and the client's script calls {@link #play()}. That is
- * the split the notify types keep too (doc 27 §9.5).
+ * <p>Client only, and not because of where it is registered: a dedicated server never has the class, but an
+ * integrated server shares the client's process and registry, so "only the client registers it" would leave a
+ * single-player world building the real thing on the server thread. What keeps it off a server tree is
+ * {@link ESComponentType#clientOnly()} on its registration plus {@code PrefabInstance.demoteClientOnly} /
+ * {@code ESObject.addComponent}, which put an {@code UnknownComponent} in its slot, data intact, whenever the tree's
+ * host is on a server level. Nothing on it replicates: a server-side script that wants an effect on a body asks a
+ * client through {@code es_client_rpc}, and the client's script calls {@link #play()} — the split the notify types
+ * keep too (doc 27 §9.5).
  *
- * <p>The component owns at most one {@link PhotonFxInstance} at a time and is that instance's
- * {@link PhotonFxSource.Component source} in the tree's {@link LivePhotonFx}, so a script's
- * <i>Get Component FX</i> finds it and the tree's end stops it. Where it plays: the host entity's
- * level in a world, the level a placed tree stands in, the level a preview bound to the tree
- * ({@link LivePhotonFx#bindLevel}) in an editor — a preview that bound none shows nothing, and says
- * so once.
+ * <p>It owns at most one {@link PhotonFxInstance} at a time and is that instance's
+ * {@link PhotonFxSource.Component source} in the tree's {@link LivePhotonFx}, so a script's Get Component FX finds
+ * it and the tree's end stops it. It plays where {@link FxSpawns#levelOf} says; a preview that bound no level
+ * ({@link LivePhotonFx#bindLevel}) shows nothing, and says so once.
  */
 public final class PhotonFxPlayerComponent extends ESComponent implements FxPlayer, BoundedRenderer {
 
     public static final String TYPE = "fx_player";
 
     /**
-     * The Photon FX id, {@code namespace:path} under {@code assets/<ns>/fx/}; drawn as a search, not
-     * a text field.
+     * The Photon FX id, {@code namespace:path} under {@code assets/<ns>/fx/}; drawn as a search, not a text field.
      *
-     * <p>⚠️ The <b>key stays {@code "effect"}</b> while the field is called {@code fx}: this
-     * component is in prefabs an author has already saved, and the key is what a saved tree carries.
-     * Renaming it would leave those components loading with no FX at all — a silent blank, not an
-     * error. The two notify types are a different case: their <i>type ids</i> changed with this
-     * rename, so nothing of theirs loads to be blanked ({@code es:timed_photon_fx}).
+     * <p>The key stays {@code "effect"} while the field is called {@code fx}: saved prefabs carry the key, and renaming
+     * it would load those components with no FX at all — a silent blank, not an error. The two notify types are a
+     * different case: their type ids changed with the rename ({@code es:timed_photon_fx}), so nothing of theirs loads
+     * to be blanked.
      */
     @Persisted(key = "effect")
     private String fx = "";
@@ -92,9 +85,9 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
     }
 
     /**
-     * Unreal's {@code SetAsset}: the same FX changes nothing; another one takes what was showing down at once, and
-     * starts if the old one was playing or the component plays on enable — from the Inspector as from a script. No FX
-     * starts nothing ({@code NiagaraComponent.cpp:4675}).
+     * Unreal's {@code UNiagaraComponent::SetAsset}: the same FX changes nothing; another one takes what was showing
+     * down at once, and starts if the old one was playing or the component plays on enable — from the Inspector as
+     * from a script. No FX starts nothing.
      */
     @Override
     public void setFx(String fx) {
@@ -235,19 +228,17 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
             }
             return;
         }
-        // ⚠️ The level is asked BEFORE Photon is: a server tree never carries this component
-        // (a client-only kind is demoted to an UnknownComponent), and this is the second lock on
-        // the same door — Photon loading an FX compiles shaders, and off the render thread that
-        // poisons every material it has. An editor preview's dummy level counts as the client,
-        // which it is.
+        // The level is asked before Photon is. A server tree never carries this component (a client-only kind is
+        // demoted), so this is a second lock on the same door: Photon loading an FX compiles shaders, and off the
+        // render thread that poisons every material it has. An editor preview's dummy level counts as the client.
         if (!level.isClientSide()) {
             return;
         }
         instance =
                 FxSpawns.spawn(level, fx, new ObjectAnchor(object), attached, new PhotonFxSource.Component(this), tree);
         if (instance == null) {
-            // an FX this client cannot make — a mistyped id, a pack it lacks — is not retried every frame: Photon
-            // opens the resource again and says so again each time. Said once there; Set FX Asset starts over
+            // an FX this client cannot make (a mistyped id, a pack it lacks) is not retried every frame: Photon would
+            // open the resource and log again each time. Set FX Asset starts over
             playing = false;
         } else {
             instance.setDrawDistances(bounds);

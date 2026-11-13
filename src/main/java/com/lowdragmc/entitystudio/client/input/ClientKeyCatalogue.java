@@ -8,13 +8,10 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 
 /**
- * What keys this machine can offer an author, read from the running game.
- *
- * <p>⚠️ <b>{@code Options.keyMappings} rather than a list written here</b>, and the difference is
- * the point: that registry is what every mod appends its bindings to, so another mod's key is
- * offerable without this file knowing it exists. It is also the exact registry {@link ClientKeys}
- * resolves a {@code vanilla:} spec against — a hand-written list would start out equal to it and
- * drift, and a name that no longer resolves is a binding that silently never fires.
+ * What keys this machine can offer an author, read from the running game. {@code Options.keyMappings} rather than a
+ * list written here: every mod appends its bindings to it, so another mod's key is offerable, and it is the registry
+ * {@link ClientKeys} resolves a {@code vanilla:} spec against — a hand-written list would drift, and a name that no
+ * longer resolves is a binding that silently never fires.
  */
 final class ClientKeyCatalogue implements KeyCatalogue.Source {
 
@@ -37,11 +34,9 @@ final class ClientKeyCatalogue implements KeyCatalogue.Source {
     }
 
     /**
-     * Every physical key, built once from {@code InputConstants}' own table.
-     *
-     * <p>Enumerated by asking the game rather than by listing them, so it is exactly the set
-     * {@code InputConstants.getKey(name)} will accept — an offered name that does not round-trip
-     * would be a binding that never fires, with the asset looking perfectly correct.
+     * Every physical key, built once by asking {@code InputConstants} rather than listing them, so every name offered
+     * is one {@code InputConstants.getKey(name)} accepts — one that did not round-trip would be a binding that never
+     * fires, with the asset looking correct.
      */
     private static final List<String> RAW_KEYS = buildRawKeys();
 

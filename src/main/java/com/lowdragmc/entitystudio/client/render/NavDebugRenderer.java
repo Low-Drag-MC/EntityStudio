@@ -26,22 +26,22 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
- * <b>What the navigation debug view draws</b> (doc 50 G1, §5.6):
+ * What the navigation debug view draws (doc 50 G1, §5.6):
  *
  * <ul>
- *   <li><b>the cells</b> ({@code /es nav show}, F3+R's second setting) — a filled square on each floor, coloured by its
- *       ground: green ordinary ground, blue water, orange to red the kinds that hurt, purple a door or gate; darker
- *       with less than two blocks of room above it. A yellow outline with a post for a ladder or scaffolding cell with
- *       nothing under it, a cyan one for the surface of deep water. F3+R's third setting ({@code show … regions})
- *       colours every cell by its region instead (doc 50 §5.12) — a colour a region, none of them ground's green;</li>
- *   <li><b>the search of the body looked at</b> — a small square on every node it reached, blue for the cheapest to red
- *       for the dearest: filled when it was expanded, an outline when it was still waiting in the open list;</li>
- *   <li><b>the paths being followed</b> — a line through each path's points, coloured by how the body gets to each
- *       (white walk, yellow jump, orange drop, cyan climb, blue swim, purple door); where it is steered — the point
- *       walked to as it is really aimed for — large and green, with a green line from the body to it; a ring at the
- *       goal as wide as the body has to be near it, a red cross where a partial path stops short; the old path a body
- *       carries on along while its own is found, dim; and over each body what it is doing and how its last move
- *       ended. The search's own path, magenta, only when the body is not on it.</li>
+ *   <li>the cells ({@code /es nav show}, F3+R's second setting): a filled square on each floor, coloured by its ground
+ *       (green ordinary ground, blue water, orange to red the kinds that hurt, purple a door or gate), darker with less
+ *       than two blocks of room above it. A yellow outline with a post for a ladder or scaffolding cell with nothing
+ *       under it, a cyan one for the surface of deep water. F3+R's third setting ({@code show … regions}) colours every
+ *       cell by its region instead (doc 50 §5.12), a colour a region, none of them ground's green;</li>
+ *   <li>the search of the body looked at: a small square on every node it reached, blue for the cheapest to red for the
+ *       dearest, filled when it was expanded, an outline when it was still waiting in the open list;</li>
+ *   <li>the paths being followed: a line through each path's points, coloured by how the body gets to each (see
+ *       {@link #kindColour}); where it is steered (the point walked to as it is really aimed for) large and green, with
+ *       a green line from the body to it; a ring at the goal as wide as the body has to be near it, a red cross where a
+ *       partial path stops short; the old path a body carries on along while its own is found, dim; and over each body
+ *       what it is doing and how its last move ended. The search's own path, magenta, only when the body is not on
+ *       it.</li>
  * </ul>
  *
  * <p>Depth-tested, like Unreal's navmesh view: a floor behind a wall is behind the wall.
@@ -50,8 +50,8 @@ public final class NavDebugRenderer {
 
     /**
      * Cells and nodes farther than this from the camera are not drawn: as far as the farthest cells are sent. What is
-     * sent is bounded already — the cells by the radius asked for, the paths by the viewer's reach — and a camera
-     * high over a maze is farther from it than either.
+     * sent is bounded already (the cells by the radius asked for, the paths by the viewer's reach), and a camera high
+     * over a maze is farther from it than either.
      */
     private static final double DRAW_DISTANCE = NavDebug.MAX_RADIUS + 16;
 
@@ -203,7 +203,7 @@ public final class NavDebugRenderer {
             if (!near(eye, bx + 8, by + 8, bz + 8, DRAW_DISTANCE + 14)) {
                 continue;
             }
-            // by region: every cell a square, a rung and the surface of deep water too — each is in a region
+            // by region: every cell a square, a rung and the surface of deep water too, as each is in a region
             char[] regions = level > 0 ? NavDebugView.regions(key) : null;
             // a coarser level's group is its cell's: coloured by that cell and the group, the same over every section
             int shift = Math.max(0, level - 1);
@@ -296,8 +296,8 @@ public final class NavDebugRenderer {
     }
 
     /**
-     * The path the search gave, and where it was asked from and to — only when the body is not following that very
-     * path, which the path layer draws already: the move done or given up, or a newer path it was given otherwise.
+     * The path the search gave, and where it was asked from and to, only when the body is not following that very path
+     * (which the path layer draws already): the move done or given up, or a newer path given otherwise.
      */
     private static void searchPath(VertexConsumer lines, Matrix4f pose, Vec3 eye, NavDebugPayloads.Trace trace) {
         NavDebugView.Body body = NavDebugView.body(trace.entityId());
@@ -365,8 +365,8 @@ public final class NavDebugRenderer {
                     POINT_HALF,
                     dim ? dim(argb) : argb);
         }
-        // where it is steered: the point walked to as it is really aimed for — a doorway's or a ladder's clear middle,
-        // the goal itself on the last stretch — with a line from the body to it
+        // where it is steered: the point walked to as it is really aimed for (a doorway's or a ladder's clear middle,
+        // the goal itself on the last stretch), with a line from the body to it
         double[] aim = body.aim();
         if (aim.length == 3) {
             float x = (float) (aim[0] - eye.x);
@@ -440,8 +440,8 @@ public final class NavDebugRenderer {
     }
 
     /**
-     * Over the body: what it is doing, how its last move ended, and — the one looked at — its search; one line over
-     * another on the screen, whichever way the body is looked at. ⚠️ Not vanilla's floating text a line at a time: that
+     * Over the body: what it is doing, how its last move ended, and for the one looked at its search; one line over
+     * another on the screen, whichever way the body is looked at. Not vanilla's floating text a line at a time: that
      * stacks them in the world, and from above they fall on top of each other.
      */
     private static void label(
@@ -467,7 +467,7 @@ public final class NavDebugRenderer {
         poseStack.scale(LABEL_SCALE, -LABEL_SCALE, LABEL_SCALE);
         Matrix4f pose = poseStack.last().pose();
         // as a name tag is drawn: its backing, and the words faintly, through everything; then the words where they
-        // can be seen. ⚠️ Not the backing and the words in one depth-tested pass — the two are a hair apart, and from
+        // can be seen. Not the backing and the words in one depth-tested pass: the two are a hair apart, and from
         // above half of every line lost to the backing in front of it.
         int backing = (int) (minecraft.options.getBackgroundOpacity(0.25f) * 255f) << 24;
         for (int pass = 0; pass < 2; pass++) {
@@ -538,7 +538,7 @@ public final class NavDebugRenderer {
         cross(lines, pose, px, py + PATH_LIFT, pz, POINT_HALF, argb);
     }
 
-    /** One line in any direction — its normal worked out, nothing allocated. */
+    /** One line in any direction: its normal worked out, nothing allocated. */
     private static void segment(
             VertexConsumer buffer,
             Matrix4f pose,
@@ -560,7 +560,7 @@ public final class NavDebugRenderer {
         }
     }
 
-    /** One axis-aligned line, its normal given — every frame, for every cell: nothing allocated. */
+    /** One line, its normal given; called for every cell, so nothing is allocated. */
     private static void line(
             VertexConsumer buffer,
             Matrix4f pose,
@@ -586,8 +586,8 @@ public final class NavDebugRenderer {
     }
 
     /**
-     * Regions' colours: told apart from each other, none of them ordinary ground's green — a square in region view is
-     * never mistaken for one in ground view — and none near white, which a path's lines are.
+     * Regions' colours: told apart from each other, none of them ordinary ground's green (so a square in region view is
+     * never mistaken for one in ground view), and none near white, which a path's lines are.
      */
     private static final int[] REGION_COLOURS = {
         0xE04040, 0xE08030, 0xE0D040, 0x40C0E0, 0x4060E0, 0x9050E0, 0xE040C0, 0xF0A0A0, 0xA0A0F0, 0xC08050, 0xB06030,
@@ -595,8 +595,8 @@ public final class NavDebugRenderer {
     };
 
     /**
-     * Region or group {@code region} of the unit {@code key} — a section, or a coarser level's cell — 's colour: the same
-     * every frame, most likely not its neighbours'.
+     * The colour of region or group {@code region} of the unit {@code key} (a section, or a coarser level's cell): the
+     * same every frame, most likely not its neighbours'.
      */
     static int regionColour(long key, int region) {
         long mixed = (key * 0x9E3779B97F4A7C15L) ^ (region * 0xC2B2AE3D27D4EB4FL);
@@ -614,7 +614,7 @@ public final class NavDebugRenderer {
         } else if (NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD)) {
             rgb = 0xC0E040;
         } else {
-            // the area's own colour, Unreal's DrawColor — an add-on's area draws in what it registered
+            // the area's own colour, Unreal's DrawColor: an add-on's area draws in what it registered
             rgb = NavAreas.byIndex(NavCell.area(cell)).color();
         }
         if (NavCell.headroom(cell) < 32) {

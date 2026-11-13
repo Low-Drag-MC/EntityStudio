@@ -17,17 +17,17 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One row of what a tick did</b> — an event, or one of its data rows — and how a tick's events become rows: Unreal's frame
- * events tree ({@code SStateTreeFrameEventsView.cpp:297-422}, ue-debugger.md §3.6). An event that opens a scope (a phase, a
- * state entering, exiting or being ticked) takes the rows after it until the event that closes it, which makes no row of its
- * own; a scope that ends empty is dropped.
+ * One row of what a tick did (an event, or one of its data rows), and how a tick's events become rows: Unreal's frame
+ * events tree ({@code SFrameEventsView::RequestRefresh}, ue-debugger.md §3.6). An event that opens a scope (a phase, a
+ * state entering, exiting or being ticked) takes the rows after it until the event that closes it, which makes no row
+ * of its own; a scope that ends empty is dropped.
  *
- * <p>⚠️ But for one thing: a state entered or exited is kept when nothing happened in it, where Unreal drops it (§6 #7) — a
- * state with no tasks never appears under its Enter States.
+ * <p>But for one thing: a state entered or exited is kept when nothing happened in it. Unreal drops it, so there a
+ * state with no tasks never appears under its Enter States (§6 #7).
  */
 public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTreeFrameEventRow> {
 
-    /** Unreal's row colours ({@code StateTreeStyle.cpp:84-104}): its accents the debugger's own, and the plain foreground. */
+    /** Unreal's row colours ({@code FStateTreeStyle}): its accents the debugger's own, and the plain foreground. */
     private static final int GREEN = StateTreeDebugSource.GREEN;
 
     private static final int RED = StateTreeDebugSource.RED;
@@ -135,7 +135,7 @@ public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTre
                     && (event.kind() == Kind.TASK
                             || event.kind() == Kind.EVALUATOR
                             || event.kind() == Kind.CONDITION)) {
-                // the node's own words, as Unreal's Verbose log row under it (SStateTreeFrameEventsView.cpp:258-264)
+                // the node's own words, as Unreal's Verbose log row under it (GenerateElementsForProperties)
                 row.children.add(new StateTreeFrameEventRow(
                         null,
                         row,
@@ -154,7 +154,7 @@ public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTre
         return root;
     }
 
-    /** Unreal's row icon ({@code SStateTreeDebuggerViewRow.cpp:65-165}), as a glyph and its colour; null for none. */
+    /** Unreal's row icon ({@code SFrameEventViewRow::CreateImageForEvent}) as a glyph and its colour; null for none. */
     @Nullable
     static Component icon(Event event) {
         return switch (event.kind()) {

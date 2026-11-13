@@ -37,11 +37,11 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The debugger, in a window of its own</b> — the {@link DebugPanels}, with the Hierarchy on the left and the tabs
- * on the right.
+ * The debugger in a window of its own: the {@link DebugPanels}, with the Hierarchy on the left and the tabs on the
+ * right.
  *
  * <pre>
- * ┌ EntityStudio Debugger ──────────────────────────────────────────────── 📌 ▣ ✕ ┐
+ * ┌ EntityStudio Debugger ──────────────────────────────────────────────── pin ▣ ✕ ┐
  * │ Hierarchy             │ [Animation Blueprint · pig #12 ✕] [… · zombie #40 ✕]   │
  * │ ▾ World               │  pig  #12 › body › Root                                │
  * │   ▾ pig  #12          │  this client's copy                                    │
@@ -52,10 +52,10 @@ import org.jetbrains.annotations.Nullable;
  * └───────────────────────┴────────────────────────────────────────────────────────┘
  * </pre>
  *
- * <p>⚠️ <b>A second operating-system window</b> ({@link ModularUIWindow}), so it can sit on another monitor
- * above the game — watching a number change <i>while playing</i> is the use. It is undecorated (a decorated
- * window's move gesture runs a modal loop inside {@code glfwPollEvents}, freezing the game), so the title bar,
- * the move gesture ({@link #setDragArea}), the pin and the close are ours.
+ * <p>A second operating-system window ({@link ModularUIWindow}), so it can sit on another monitor above the game:
+ * watching a number change while playing is the use. It is undecorated (a decorated window's move gesture runs a
+ * modal loop inside {@code glfwPollEvents}, freezing the game), so the title bar, the move gesture
+ * ({@link #setDragArea}), the pin and the close are ours.
  */
 public final class DebuggerWindow extends ModularUIWindow {
 
@@ -65,18 +65,18 @@ public final class DebuggerWindow extends ModularUIWindow {
     private static final int CASCADE_STEP = 28;
 
     /**
-     * Where the last one was put, and whether it was pinned — for the session, not on disk: a debugger
-     * you re-place on your second monitor every time is one you stop opening.
+     * Where the last one was put, and whether it was pinned, for the session (not on disk): a debugger you re-place
+     * on your second monitor every time is one you stop opening.
      */
     private record Placement(int x, int y, int width, int height, boolean alwaysOnTop) {}
 
     /** A size of {@code 0} = not placed yet: sized from the game window, see {@link #open()}. */
     private static Placement lastPlacement = new Placement(Integer.MIN_VALUE, Integer.MIN_VALUE, 0, 0, false);
     /**
-     * The first window's share of the game window, each way. ⚠️ A share, not pixels: the GUI scale is the
-     * game window's, so a fixed 900×520 was 450×260 at scale 2 and a postage stamp at the 4 a 4K screen
-     * picks — too small for a blueprint's graph beside its Live pane, whose floating Details and minimap
-     * then covered the graph and took the presses meant for it. The editor's window opens at 0.8.
+     * The first window's share of the game window, each way. A share, not pixels: the GUI scale is the game
+     * window's, so a fixed 900×520 was 450×260 at scale 2 and a postage stamp at the 4 a 4K screen picks, too small
+     * for a blueprint's graph beside its Live pane, whose floating Details and minimap then covered the graph and
+     * took the presses meant for it. The editor's window opens at 0.8.
      */
     private static final double DEFAULT_SHARE = 0.6;
 
@@ -161,9 +161,9 @@ public final class DebuggerWindow extends ModularUIWindow {
     }
 
     /**
-     * <b>The editor's theme</b> — whatever its {@code AppearanceSettings} say, or {@code ore} when no
-     * editor is open. This window is ours and sits beside our editor; LDLib2's own UI debugger pins
-     * itself to {@code MODERN} for a reason that does not transfer (it inspects other mods' UIs).
+     * The editor's theme: whatever its {@code AppearanceSettings} say, or {@code ore} when no editor is open. This
+     * window is ours and sits beside our editor; LDLib2's own UI debugger pins itself to {@code MODERN} for a reason
+     * that does not transfer (it inspects other mods' UIs).
      */
     private static ResourceLocation theme() {
         ESEditor editor = ESEditor.current();
@@ -186,12 +186,11 @@ public final class DebuggerWindow extends ModularUIWindow {
         super(ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheet(theme()))), TITLE);
         root.layout(l -> l.flexDirection(FlexDirection.COLUMN));
         root.addChild(buildTitleBar());
-        // ⚠️ THE line that makes the window movable: an undecorated window has no platform title bar
+        // the line that makes the window movable: an undecorated window has no platform title bar
         setDragArea(titleBar);
         root.addChild(buildPanes());
 
-        // F3 in here would otherwise open LDLib2's UI debugger on this window — a debugger debugging a
-        // debugger, never what anybody meant
+        // F3 in here would otherwise open LDLib2's UI debugger on this window
         getModularUI().setAllowDebugMode(false);
         // follow the editor's UI if there is one, so a live theme change reaches this window too
         ESEditor editor = ESEditor.current();
@@ -199,11 +198,11 @@ public final class DebuggerWindow extends ModularUIWindow {
             setStyleSource(editor.getModularUI());
         }
 
-        // ⚠️ On TICK, which rides this window's frame (RenderFrameEvent.Post, low priority — after the
-        // frame's animation is joined, so a section may read a client component's evaluated state).
+        // on TICK, which rides this window's frame (RenderFrameEvent.Post, low priority: after the frame's
+        // animation is joined, so a section may read a client component's evaluated state)
         root.addEventListener(UIEvents.TICK, e -> update());
-        // ⚠️⚠️ And once now: a window empty until its first tick flashes empty every time it opens, and
-        // one that is never presented (headless, minimised) would stay empty for ever.
+        // and once now: a window empty until its first tick flashes empty every time it opens, and one that is
+        // never presented (headless, minimised) would stay empty for ever
         update();
     }
 
@@ -297,9 +296,9 @@ public final class DebuggerWindow extends ModularUIWindow {
     }
 
     /**
-     * Puts the hint back in the tab pane when the last tab has gone. ⚠️ Here, a tick later, rather than as the
-     * last tab closes: that runs while the tab is still in its pane, and a pane split around it at that moment
-     * has no container to take the hint — it then collapsed back into one, and the hint never came back.
+     * Puts the hint back in the tab pane when the last tab has gone. Here, a tick later, rather than as the last tab
+     * closes: that runs while the tab is still in its pane, and a pane split around it at that moment has no
+     * container to take the hint (it then collapsed back into one, and the hint never came back).
      */
     private void keepHint() {
         if (!panels.hasTabs() && emptyView.getViewContainer() == null && tabPane.getViewContainer() != null) {
@@ -323,9 +322,9 @@ public final class DebuggerWindow extends ModularUIWindow {
     }
 
     /**
-     * ⚠️ Remembered from {@link #restoredBounds()} rather than the live window: closing a maximised one
-     * should reopen where it was before it was maximised. And every section let go of — an animation
-     * blueprint's records its instance only while somebody watches.
+     * Remembered from {@link #restoredBounds()} rather than the live window: closing a maximised one should reopen
+     * where it was before it was maximised. And every section let go of: an animation blueprint's records its
+     * instance only while somebody watches.
      */
     @Override
     public void onDestroyed() {
@@ -454,8 +453,8 @@ public final class DebuggerWindow extends ModularUIWindow {
     }
 
     /**
-     * What the title bar is made of — named rather than counted: the first version of this window had no
-     * title bar at all and so could not be moved.
+     * What the title bar is made of, named rather than counted: the first version of this window had no title bar at
+     * all and so could not be moved.
      */
     public String titleBarForTests() {
         if (titleBar.getParent() == null) {

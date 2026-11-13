@@ -18,10 +18,10 @@ import org.joml.Matrix4fc;
 
 /**
  * One render type's meshes kept on the GPU, each drawn under a model matrix of its own: the type's state and shader set up
- * once, then a matrix, a colour and a draw a mesh — for outlines drawn in hundreds of places a frame, where writing their
+ * once, then a matrix, a colour and a draw a mesh. For outlines drawn in hundreds of places a frame, where writing their
  * vertices again each frame was most of the frame.
  *
- * <p>⚠️ Drawn at once, not batched: what the buffer source holds must be drawn first ({@code endBatch}), or it lands on top.
+ * <p>Drawn at once, not batched: what the buffer source holds must be drawn first ({@code endBatch}), or it lands on top.
  */
 public final class ModelPass {
 
@@ -97,7 +97,7 @@ public final class ModelPass {
     }
 
     /**
-     * Draws gathered while the buffer source is being written — a mesh, a matrix, a colour each — and made together after
+     * Draws gathered while the buffer source is being written (a mesh, a matrix, a colour each) and made together after
      * it is drawn: a drawer that walks the world writing lines cannot also draw meshes in the middle of it.
      */
     public static final class Queue {

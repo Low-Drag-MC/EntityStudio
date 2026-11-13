@@ -4,17 +4,14 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import java.nio.ByteBuffer;
 
 /**
- * <b>The same skinning as {@code es_skin.comp}, in Java.</b>
+ * The same skinning as {@code es_skin.comp}, in Java.
  *
- * <p>This exists to be an oracle, and it is the single most valuable piece of testing in the
- * renderer: the deformation output is a buffer, so it can be read back and compared against a number
- * somebody computed independently. Without that, "the compute shader is skinning correctly" is
- * something you look at a screenshot and believe.
+ * <p>A test oracle: the deformation output is a buffer, so it can be read back and compared against a number computed
+ * independently. Without that, "the compute shader is skinning correctly" is a belief based on a screenshot.
  *
- * <p><b>It models the lossy parts, not the ideal maths.</b> The GPU reads eight-bit weights and an
- * eight-bit packed normal and writes an eight-bit packed normal back; an oracle that worked in full
- * precision would disagree with a correct shader and agree with several wrong ones. So the packing
- * conventions here are GLSL's, exactly:
+ * <p>It models the lossy parts, not the ideal maths. The GPU reads eight-bit weights and an eight-bit packed normal
+ * and writes an eight-bit packed normal back; a full-precision oracle would disagree with a correct shader and agree
+ * with several wrong ones. So the packing conventions here are GLSL's, exactly:
  *
  * <ul>
  *   <li>{@code unpackSnorm4x8}: {@code clamp(b / 127.0, -1, 1)}</li>
@@ -22,10 +19,8 @@ import java.nio.ByteBuffer;
  *   <li>{@code packSnorm4x8}: {@code round(clamp(v, -1, 1) * 127.0)}</li>
  * </ul>
  *
- * <p>⚠️ <b>Not a fallback path.</b> {@code CpuSkinner} is the fallback and works in floats on the
- * unpacked mesh; this one is deliberately useless for drawing and exists only to be compared
- * against. Two implementations of the same thing are a liability unless one of them is checking the
- * other, which is what these two are doing.
+ * <p>Not a fallback path: {@code CpuSkinner} is the fallback and works in floats on the unpacked mesh. This one exists
+ * only to be compared against: two implementations of the same thing are a liability unless one checks the other.
  */
 public final class DeformReference {
 
@@ -37,8 +32,8 @@ public final class DeformReference {
      * @param geometry the geometry stream as {@code MeshStreams} wrote it, positioned at vertex zero
      * @param skin     the skin stream, likewise
      * @param palette  three vec4 rows per bone, as the pool holds them
-     * @return four floats a vertex, exactly the layout the pool holds: x, y, z, and the packed
-     *         normal reinterpreted as a float — which is what reading the pool back yields
+     * @return four floats a vertex, the layout the pool holds: x, y, z, and the packed normal reinterpreted as a float
+     *         (what reading the pool back yields)
      */
     public static float[] skin(ByteBuffer geometry, ByteBuffer skin, float[] palette, int vertexCount) {
         float[] out = new float[vertexCount * 4];
@@ -100,12 +95,10 @@ public final class DeformReference {
     }
 
     /**
-     * How far apart two deformed vertices are, in blocks — what a comparison reports rather than a
-     * bare "not equal".
+     * How far apart two deformed vertices are, in blocks, so a comparison reports more than "not equal".
      *
-     * <p>⚠️ Compares positions only. The normal is eight bits a component, so two arithmetically
-     * equivalent orders of operations can land a unit apart on it and neither is wrong; a position
-     * is a float and should agree to within rounding.
+     * <p>Positions only: the normal is eight bits a component, so two arithmetically equivalent orders of operations
+     * can land a unit apart on it and neither is wrong. A position is a float and should agree to within rounding.
      */
     public static float positionDistance(float[] expected, float[] actual, int vertex) {
         float dx = expected[vertex * 4] - actual[vertex * 4];

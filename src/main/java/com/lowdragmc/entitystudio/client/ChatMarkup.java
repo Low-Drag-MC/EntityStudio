@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
  * Chat lines with their keywords picked out, written inline: {@code {c:/es spawn x}} is a command, copied on click
  * the way vanilla's {@code /seed} is (shift-click puts it in the chat box); {@code {k:F5}} a key or button;
  * {@code {n:Physics Assets}} something to find by name — an asset, a panel, a setting. No nesting. A line starting
- * with ⚠ is a caution and is drawn in its own colour.
+ * with {@code ⚠} is a caution and is drawn in its own colour.
  */
 public final class ChatMarkup {
 

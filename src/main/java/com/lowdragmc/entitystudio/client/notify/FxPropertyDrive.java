@@ -9,18 +9,16 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>A number animated over a notify window as keyframed curves</b> — the numeric half of
- * {@link FxDrive} (doc 27 §10): a scalar slot, a three-channel one, or the object's own transform,
- * drawn on the timeline under the notify and sampled at the window's {@code 0..1} every tick.
+ * A number animated over a notify window as keyframed curves — the numeric half of {@link FxDrive} (doc 27 §10): a
+ * scalar slot, a three-channel one, or the object's own transform, drawn on the timeline under the notify and sampled
+ * at the window's {@code 0..1}.
  *
- * <p>⚠️ <b>Our curves, Photon's appliers.</b> The channels are {@link ClipCurve} — the same float
- * curve the clip and montage timelines already edit — and the typed write is Photon's own
- * ({@code AnimatedPropertyType.apply}, reached through {@link FxHandle#drive}), so a
- * {@code NUMBER_FUNCTION} slot receives a {@code NumberFunction} and an {@code INT} slot an
- * {@code Integer} without this class knowing any of it. Photon's {@code NumberFunction} cannot be
- * loaded headless at all (its static init wants a Minecraft registry), so a data model built on it
- * would take every JUnit test of this sampling down with it — which is also why a <b>colour</b>,
- * which is a Photon function and nothing else, is a different class ({@link FxColorDrive}).
+ * <p>Our curves, Photon's appliers. The channels are {@link ClipCurve}, the curve the clip and montage timelines
+ * already edit, and the typed write is Photon's own ({@code AnimatedPropertyType.apply}, through
+ * {@link FxHandle#drive}), so a {@code NUMBER_FUNCTION} slot receives a {@code NumberFunction} and an {@code INT} slot
+ * an {@code Integer} without this class knowing. Photon's {@code NumberFunction} cannot be loaded headless (its static
+ * init wants a Minecraft registry), so a data model built on it would take every JUnit test of this sampling down —
+ * which is also why a colour, a Photon function and nothing else, is a different class ({@link FxColorDrive}).
  *
  * @param object   the name the author gave the object in the FX editor
  * @param property Photon's own property identity — see {@link FxDrive#property()}
@@ -35,11 +33,9 @@ public record FxPropertyDrive(String object, String property, ClipCurve[] channe
     }
 
     /**
-     * A drive holding {@code values} flat — one curve per value, one key each.
-     *
-     * <p>What a freshly bound row starts as, seeded from the <b>FX's own authored value</b>
-     * ({@code AnimatedPropertyType.capture}), so adding a row changes nothing on screen until the
-     * author moves a key. It is also what Photon's timeline does when a property is added to a track.
+     * A drive holding {@code values} flat — one curve per value, one key each. What a freshly bound row starts as,
+     * seeded from the FX's own authored value ({@code AnimatedPropertyType.capture}), so adding a row changes nothing
+     * on screen until the author moves a key; Photon's timeline does the same when a property is added to a track.
      */
     public static FxPropertyDrive seeded(String object, String property, float[] values, Interpolation interp) {
         ClipCurve[] channels = new ClipCurve[values == null ? 0 : values.length];
@@ -55,8 +51,8 @@ public record FxPropertyDrive(String object, String property, ClipCurve[] channe
     }
 
     /**
-     * ⚠️ A clone: a record hands out its array component by reference, and these curves are the
-     * saved state of a notify every body playing the clip shares.
+     * A clone: a record hands out its array component by reference, and these curves are the saved state of a notify
+     * every body playing the clip shares.
      */
     @Override
     public ClipCurve[] channels() {
@@ -94,12 +90,9 @@ public record FxPropertyDrive(String object, String property, ClipCurve[] channe
     }
 
     /**
-     * Samples every channel at {@code progress} into the first {@link #channelCount()} cells of
-     * {@code out}.
-     *
-     * <p>{@code progress} is the window's own {@code 0..1} — 0 when it opens, 1 when it closes — and
-     * a curve holds its end keys outside its key range ({@code CurveSampling}), so a curve authored
-     * over part of the window simply holds before and after.
+     * Samples every channel at {@code progress} into the first {@link #channelCount()} cells of {@code out}.
+     * {@code progress} is the window's own {@code 0..1}, and a curve holds its end keys outside its key range
+     * ({@code CurveSampling}), so a curve authored over part of the window holds before and after.
      *
      * @return {@code out}, for chaining into a write
      */
@@ -115,14 +108,13 @@ public record FxPropertyDrive(String object, String property, ClipCurve[] channe
     private static final float[] scratch = new float[1];
 
     /**
-     * Drives the property on {@code fx} at {@code progress}. False when nothing was written: an
-     * incomplete row, or one whose FX has no such object or property — or has one of another width,
-     * because an FX can be re-authored under a notify that names it.
+     * Drives the property on {@code fx} at {@code progress}. False when nothing was written: an incomplete row, or one
+     * whose FX has no such object or property, or one of another width (an FX can be re-authored under a notify that
+     * names it).
      *
-     * <p>⚠️ {@code out} may be longer than this drive and is shared with the other drives of the
-     * window, so how many of its cells are this property's is passed along rather than implied. The
-     * cell a one-channel drive leaves untouched holds <b>another drive's</b> last value, and a
-     * three-channel property handed that would follow a curve on x and something unrelated on y.
+     * <p>{@code out} may be longer than this drive and is shared with the window's other drives, so the width is
+     * passed along rather than implied: a cell a one-channel drive leaves untouched holds another drive's last value,
+     * and a three-channel property handed it would follow a curve on x and something unrelated on y.
      */
     @Override
     public boolean push(FxHandle fx, float progress, float[] out) {

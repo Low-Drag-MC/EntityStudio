@@ -22,12 +22,12 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * <b>Every pose source's section</b> — an animation component, an animation blueprint: whether it is
- * posing anything and whether the pose reaches the body. Shown above the blueprint's own section for a
- * blueprint, alone for a plain animation component.
+ * Every pose source's section (an animation component, an animation blueprint): whether it is posing anything and
+ * whether the pose reaches the body. Shown above the blueprint's own section for a blueprint, and above the clip
+ * player's for a plain animation component.
  *
- * <p>Client only, and said so: the server does not run poses (doc 16 §4.1), so this is this machine's
- * copy — which is the copy the body is drawn from.
+ * <p>Client only, and said so: the server does not run poses (doc 16 §4.1), so this is this machine's copy, the one
+ * the body is drawn from.
  */
 public final class PoseSourceDebugger implements ComponentDebugger<PoseSourceComponent> {
 
@@ -54,7 +54,7 @@ public final class PoseSourceDebugger implements ComponentDebugger<PoseSourceCom
         into.add(new DebugLine("Pose", HEADING));
         int joints = skeleton.jointCount();
         int bound = source.boundBoneCount();
-        // ⚠️ fewer bound than the skeleton has is a joint with no object to move — often deliberate (a
+        // fewer bound than the skeleton has is a joint with no object to move — often deliberate (a
         // helper joint nothing hangs off), sometimes a rename that broke the binding; worth the colour
         into.add(new DebugLine(
                 "  " + joints + " joints, " + bound + " bound to objects", bound < joints ? MODIFIED : WHITE));

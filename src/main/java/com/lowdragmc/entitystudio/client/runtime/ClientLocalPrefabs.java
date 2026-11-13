@@ -15,9 +15,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>The client's two passes over the prefabs standing in its level by themselves</b> ({@link LocalPrefabs}):
- * each one's frame, and drawing it where it stands. Making, ticking and taking them down is the level's, on
- * either side.
+ * The client's two passes over the prefabs standing in its level by themselves ({@link LocalPrefabs}): each one's
+ * frame, and drawing it where it stands. Making, ticking and taking them down is the level's, on either side.
  *
  * <p>Each is drawn the way a mounted tree is — its place and turn, then the models' half turn
  * ({@link PrefabInstance#MODEL_HALF_TURN}) — so a prefab looks the same standing here as worn by a body.

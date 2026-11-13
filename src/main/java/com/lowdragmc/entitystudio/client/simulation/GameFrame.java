@@ -90,7 +90,7 @@ public final class GameFrame {
             return;
         }
         copiedAt = frame;
-        // ⚠️ the scope first: making or resizing a target binds the window's framebuffer on the way out
+        // the scope first: making or resizing a target binds the window's framebuffer on the way out
         try (var ignored = RenderTargetScope.capture()) {
             if (target == null || target.width != main.width || target.height != main.height) {
                 if (target == null) {
@@ -114,7 +114,7 @@ public final class GameFrame {
                     target.height,
                     GL11.GL_COLOR_BUFFER_BIT,
                     GL11.GL_NEAREST);
-            // ⚠️ the world leaves the main target's alpha wherever it likes: opaque, or the view would blend it away
+            // the world leaves the main target's alpha wherever it likes: opaque, or the view would blend it away
             target.bindWrite(false);
             RenderSystem.colorMask(false, false, false, true);
             RenderSystem.clearColor(0, 0, 0, 1);

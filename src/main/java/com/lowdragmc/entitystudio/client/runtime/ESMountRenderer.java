@@ -22,27 +22,21 @@ import org.joml.Quaternionf;
 /**
  * Draws whatever a living entity is carrying, on top of (or instead of) its own model.
  *
- * <p>{@code RenderLivingEvent} rather than a mixin: it is cancellable, which is exactly what
- * {@code ESMountFlags.HIDE_HOST_RENDER} needs, and it costs nothing for the entities that carry
- * nothing.
+ * <p>{@code RenderLivingEvent} rather than a mixin: it is cancellable, which is what
+ * {@code ESMountFlags.HIDE_HOST_RENDER} needs, and it costs nothing for the entities that carry nothing.
  *
- * <p><b>Its real boundary is "hosts whose renderer extends {@code LivingEntityRenderer}"</b>, which
- * is not the same as "living entities" and is the tempting way to get it wrong. An Ender Dragon is a
- * {@code LivingEntity} drawn by a plain {@code EntityRenderer}, so it fires no event. Mount on one
- * of those and the tree is built, ticked, and never drawn. {@code StudioEntity} was in that position
- * until its own renderer started calling {@link #drawMounts} — which is why that method is public,
- * and it is the same code either way. Covering the rest takes a mixin on the render dispatcher,
- * which would also supply the cancellable point {@code HIDE_HOST_RENDER} needs there.
+ * <p>Its real boundary is "hosts whose renderer extends {@code LivingEntityRenderer}", which is not the same as
+ * "living entities". An Ender Dragon is a {@code LivingEntity} drawn by a plain {@code EntityRenderer}, so it fires no
+ * event: mount on one and the tree is built, ticked, and never drawn. {@code StudioEntity} was in that position until
+ * its own renderer called {@link #drawMounts}, which is why that method is public; it is the same code either way.
+ * Covering the rest takes a mixin on the render dispatcher, which would also supply the cancellable point
+ * {@code HIDE_HOST_RENDER} needs there.
  *
- * <p>The trees themselves are neither created nor freed here — that happens on the entity tick
- * ({@code ESLevelRuntime}) — and neither is <b>pose evaluation</b>, which used to be. It ran from
- * inside this method, which meant a tree drawn twice in one frame (the inventory doll) advanced
- * twice, and "an entity off screen has no moving playhead" was true because of where the call sat.
- * It is {@code ESFrameDriver}'s now, once per frame. What is left here is
- * {@link ESEntityRuntime#noteDrawn(float)} — the answer to "was anyone looking", and now also "how
- * big was it", which is what the update rate is chosen from — and a catch-up for the entity about
- * to be drawn: on the frame something comes into view the driver ran it unseen, and the catch-up
- * runs what that skipped before it is drawn.
+ * <p>The trees are neither created nor freed here (the entity tick does that, {@code ESEntityTicker}), and poses are
+ * not evaluated here: that is {@code ESFrameDriver}'s, once per frame. What is left is
+ * {@link ESEntityRuntime#noteDrawn(float)} — "was anyone looking", and "how big was it", which the update rate is
+ * chosen from — and a catch-up for the entity about to be drawn: on the frame something comes into view the driver ran
+ * it unseen, and the catch-up runs what that skipped before it is drawn.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESMountRenderer {
@@ -52,17 +46,15 @@ public final class ESMountRenderer {
     /**
      * Cancelled before the vanilla model when any mount asks for the host to be hidden.
      *
-     * <p><b>Any</b> mount, deliberately: hiding the host is an effect on the <i>entity</i>, and one
-     * prefab that wants to be the body is not overruled by another that only wants to hang off it.
+     * <p>Any mount, deliberately: hiding the host is an effect on the entity, and one prefab that wants to be the body
+     * is not overruled by another that only wants to hang off it.
      *
-     * <p>Cancelling takes the entity's whole layer stack with it — name tag, armour, held items,
-     * the red damage flash — which is why it is opt-in per mount rather than implied by carrying
-     * anything at all.
+     * <p>Cancelling takes the entity's whole layer stack with it — name tag, armour, held items, the red damage flash —
+     * which is why it is opt-in per mount rather than implied by carrying anything at all.
      *
-     * <p>⚠️ <b>Only when that mount's tree actually built.</b> A prefab this client does not have
-     * resolves to nothing, and hiding the host for it would turn a missing asset into an invisible
-     * entity — the same event with none of the evidence. Showing the vanilla model instead is the
-     * degradation {@code es_mp_missing_prefab} pins.
+     * <p>Only when that mount's tree actually built. A prefab this client does not have resolves to nothing, and
+     * hiding the host for it would turn a missing asset into an invisible entity with none of the evidence. Showing
+     * the vanilla model instead is the degradation {@code es_mp_missing_prefab} pins.
      */
     @SubscribeEvent
     public static void onRenderPre(RenderLivingEvent.Pre<?, ?> event) {
@@ -98,9 +90,8 @@ public final class ESMountRenderer {
     /**
      * The additive case: the entity drew itself, and its mounts go on top.
      *
-     * <p>No check for a replacing mount is needed. {@code LivingEntityRenderer.render} returns the
-     * moment {@code Pre} is cancelled, so this never runs for a host that took that branch — an
-     * earlier version guarded against a double draw that cannot happen.
+     * <p>No check for a replacing mount is needed: {@code LivingEntityRenderer.render} returns the moment {@code Pre}
+     * is cancelled, so this never runs for a host that took that branch.
      */
     @SubscribeEvent
     public static void onRenderPost(RenderLivingEvent.Post<?, ?> event) {
@@ -117,8 +108,7 @@ public final class ESMountRenderer {
     }
 
     /**
-     * Draws every prefab attached to an entity — including the one that <b>is</b> the entity
-     * ({@link ESMount#BODY}).
+     * Draws every prefab attached to an entity, including the one that is the entity ({@link ESMount#BODY}).
      *
      * <p>Public because {@code StudioEntity} is not a {@code LivingEntity}, so the
      * {@code RenderLivingEvent} hooks above never fire for it and its own renderer has to call this.
@@ -138,9 +128,11 @@ public final class ESMountRenderer {
      * @param allowInstancing true only in the world pass. The batcher is flushed once a frame at
      *                        AFTER_ENTITIES, and the living-entity hooks also fire outside that pass
      *                        — the inventory doll most obviously — where a queued instance is never
-     *                        flushed and is then drawn on the next world flush against the GUI's
-     *                        matrix. An {@code EntityRenderer} is only ever the world pass, and it
-     *                        is where the instancing that makes 1510 entities one draw call lives.
+     *                        flushed and is then drawn on the next frame's world flush against the
+     *                        world camera with the GUI's 30x mirrored matrix. The editor's preview
+     *                        passes false for the same reason. An {@code EntityRenderer} is only ever
+     *                        the world pass, and it is where the instancing that makes 1510 entities
+     *                        one draw call lives.
      */
     public static void drawMounts(
             IESEntity studio,
@@ -153,7 +145,7 @@ public final class ESMountRenderer {
         if (handle == null || handle.isEmpty()) {
             return;
         }
-        // ⚠️ FIRST, before the catch-up below touches a tree and before anything reads a pose. The
+        // First, before the catch-up below touches a tree and before anything reads a pose. The
         // frame pass starts its workers and walks away, so this is where the frame finally waits for
         // them — normally a null check, because the terrain drawn in between took longer than they did.
         ESAnimParallel.await();
@@ -174,57 +166,51 @@ public final class ESMountRenderer {
         // one per call rather than one per mount: an entity wearing four prefabs faces one way
         Quaternionf orientation = new Quaternionf();
         // in the world a renderer out of view or out of its draw distances is skipped, in a shader pack's shadow pass
-        // one
-        // out of its draw distances — the same world, seen from the sun
+        // one out of its draw distances — the same world, seen from the sun
         RenderBounds.Cull cull = RenderBounds.cullFor(entity, IrisCompat.isShadowPass());
         for (ESMount mount : studio.esMounts()) {
             PrefabInstance instance = handle.instance(mount.id());
             // A hidden mount is skipped here and nowhere else: it keeps its tree, its components and
-            // its control over the host, and only stops being drawn. ⚠️ Its playhead keeps moving,
-            // unlike an entity that walked off screen: "was anyone looking" is answered per ENTITY
+            // its control over the host, and only stops being drawn. Its playhead keeps moving,
+            // unlike an entity that walked off screen: "was anyone looking" is answered per entity
             // (noteDrawn below), and a hidden mount belongs to an entity that is being drawn.
             if (instance == null || mount.hidesSelfRender()) {
                 continue;
             }
             poseStack.pushPose();
-            // The whole orientation, not just the yaw — a body that banks has to be drawn banked,
-            // and there is no field on a Minecraft entity to read that from, which is why the answer
-            // comes from the mover that is DRIVING the entity (IESEntity.esOrientation) and falls back
-            // to the vanilla body angle when nothing is. ⚠️ Driving, not merely present: a mover on a
-            // mount without CONTROL only watches, and its yaw follows where it is going rather than
-            // where the host faces, so anything worn additively used to swim against the body.
+            // The whole orientation, not just the yaw: a body that banks has to be drawn banked, and
+            // no field on a Minecraft entity holds that, so the answer comes from the mover that is
+            // driving the entity (IESEntity.esOrientation), falling back to the vanilla body angle
+            // when nothing is. Driving, not merely present: a mover on a mount without CONTROL only
+            // watches, and its yaw follows where it is going rather than where the host faces, so
+            // anything worn additively used to swim against the body.
             //
-            // BODY, not look: a living entity's head turns freely while its body follows at a
-            // limited rate, so reading yRot made a mount swing a full quarter turn while the host it
-            // hangs on barely moved. LivingEntityRenderer uses yBodyRot for the same reason.
+            // Body, not look: a living entity's head turns freely while its body follows at a
+            // limited rate, so reading yRot made a mount swing a quarter turn while the host barely
+            // moved. LivingEntityRenderer uses yBodyRot for the same reason.
             //
-            // The extra half turn is the MODEL's convention rather than the orientation's: Minecraft
+            // The extra half turn is the model's convention rather than the orientation's: Minecraft
             // models face −Z, so a body facing yaw is drawn at 180 − yaw. Applied after the
-            // orientation, in model space, exactly where LivingEntityRenderer.setupRotations puts it.
+            // orientation, in model space, where LivingEntityRenderer.setupRotations puts it.
             //
-            // ⚠️ The LOCAL orientation — the angles against the body's own up (doc 43). A body whose
-            // up is not the world's has already been turned into its frame by the time anything
-            // draws it (EntityRenderDispatcherMixin), vanilla model and all; the world orientation
-            // here would turn it twice. A doll in a screen is drawn outside that frame, and upright.
+            // The local orientation, the angles against the body's own up (doc 43). A body whose up
+            // is not the world's has already been turned into its frame by the time anything draws
+            // it (EntityRenderDispatcherMixin), vanilla model and all; the world orientation here
+            // would turn it twice. A doll in a screen is drawn outside that frame, and upright.
             poseStack.mulPose(studio.esLocalOrientation(partialTicks, orientation));
-            // ⚠️ Both of the lines here are shared with PrefabInstance.toHostSpace, which is how the
-            // camera layer finds where a mounted object ended up without drawing it. The scale is
-            // shared as a method and the half turn as a constant — see MODEL_HALF_TURN for why it
-            // cannot simply be written out in both places.
+            // The half turn and the scale below are shared with PrefabInstance.toHostSpace, which is
+            // how the camera layer finds where a mounted object ended up without drawing it: the
+            // scale as a method, the half turn as a constant (see MODEL_HALF_TURN for why).
             poseStack.mulPose(Axis.YP.rotationDegrees(PrefabInstance.MODEL_HALF_TURN));
             //
-            // ⚠️ poseStack.scale rather than folding it into a matrix: it deliberately leaves the
+            // poseStack.scale rather than folding it into a matrix: it deliberately leaves the
             // normal matrix alone for a uniform positive scale, and multiplying one in would light
             // every mounted mesh differently.
             float scale = instance.hostScale();
             if (scale != 1f) {
                 poseStack.scale(scale, scale, scale);
             }
-            // allowInstancing=false: the batcher is flushed once a frame at AFTER_ENTITIES, and this
-            // hook also fires outside that pass — the inventory doll, most obviously. An instance
-            // queued there is never flushed by the GUI, then gets drawn on the next frame's world
-            // flush against the world camera using the GUI's 30x mirrored matrix. The editor's
-            // preview passes false for exactly this reason.
+            // allowInstancing: see the @param above
             PrefabRenderWalk.render(
                     instance.root(),
                     new PrefabRenderContext(poseStack, bufferSource, packedLight, allowInstancing, null, cull));

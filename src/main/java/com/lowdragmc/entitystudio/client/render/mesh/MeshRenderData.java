@@ -18,28 +18,24 @@ import org.lwjgl.system.MemoryUtil;
  * One {@link Mesh} on the GPU: three vertex streams, one index buffer, and the sections that say
  * where each submesh sits in them.
  *
- * <p><b>Per mesh, not per submesh.</b> What this replaced allocated a vertex array, a vertex buffer
- * and an index buffer for every submesh, so a five-material character cost fifteen GL objects and
- * fifteen state changes to draw. Here a submesh is an offset — {@link MeshSection} — and drawing one
- * is {@code glDrawElementsBaseVertex} against buffers that were already bound for the one before it.
+ * <p>Per mesh, not per submesh. A vertex array, vertex buffer and index buffer per submesh made a five-material
+ * character fifteen GL objects and fifteen state changes to draw. Here a submesh is an offset ({@link MeshSection}),
+ * drawn with {@code glDrawElementsBaseVertex}.
  *
- * <p>Driven with plain GL rather than {@code BufferBuilder}/{@code VertexBuffer}: those are built
- * around rebuilding geometry every frame and their typed vertex API cannot express joint indices,
- * so using them would mean fighting the assumption this class exists to break.
+ * <p>Plain GL rather than {@code BufferBuilder}/{@code VertexBuffer}: those are built around rebuilding geometry every
+ * frame, and their typed vertex API cannot express joint indices.
  *
- * <h2>Why the geometry stream is separate</h2>
- *
- * <p>So that something else can supply it. A {@link Binding#DEFORMED} draw reads the deformation
- * pool in place of {@link #geometryBuffer} and <b>changes nothing else</b> — same static stream,
- * same indices, same sections, same lighting. That is the seam Unreal calls a passthrough vertex
- * factory, and it is a buffer substitution rather than a second kind of renderer.
+ * <p>The geometry stream is separate so something else can supply it. A {@link Binding#DEFORMED} draw reads the
+ * deformation pool in place of {@link #geometryBuffer} and changes nothing else: same static stream, indices,
+ * sections and lighting. That is the seam Unreal calls a passthrough vertex factory, a buffer substitution rather than
+ * a second kind of renderer.
  */
 public final class MeshRenderData implements AutoCloseable {
 
     private final MeshStreams streams;
     private final int geometryBuffer;
     private final int staticBuffer;
-    /** -1 for a mesh with no joint influences — it allocates no skin stream at all. */
+    /** -1 for a mesh with no joint influences: it allocates no skin stream at all. */
     private final int skinBuffer;
 
     private final int indexBuffer;
@@ -54,10 +50,9 @@ public final class MeshRenderData implements AutoCloseable {
     }
 
     /**
-     * @param deformed positions and normals to upload in place of the mesh's own, per submesh, or
-     *                 null for the mesh as authored. A deformed copy's geometry stream is hinted
-     *                 {@code GL_DYNAMIC_DRAW} because {@link #updateGeometry} rewrites it whenever
-     *                 the weights move; a shared one is never rewritten at all.
+     * @param deformed positions and normals to upload in place of the mesh's own, per submesh, or null for the mesh
+     *                 as authored. A deformed copy's geometry stream is hinted {@code GL_DYNAMIC_DRAW} because
+     *                 {@link #updateGeometry} rewrites it whenever the weights move; a shared one is never rewritten.
      */
     public MeshRenderData(Mesh mesh, @Nullable MeshStreams.Deformed[] deformed) {
         RenderSystem.assertOnRenderThread();
@@ -76,15 +71,12 @@ public final class MeshRenderData implements AutoCloseable {
                 upload(streams.indexBytes(), streams::writeIndices, GL15.GL_ARRAY_BUFFER, GL15.GL_STATIC_DRAW);
     }
 
-    /** The arrangement these buffers were built from — sections, counts, strides. */
+    /** The arrangement these buffers were built from: sections, counts, strides. */
     public MeshStreams streams() {
         return streams;
     }
 
-    /**
-     * The buffer holding positions and normals — public because it is what a deformation pass reads,
-     * and what a deformed draw substitutes for.
-     */
+    /** The buffer holding positions and normals: what a deformation pass reads, and a deformed draw substitutes for. */
     public int geometryBuffer() {
         return geometryBuffer;
     }
@@ -97,37 +89,36 @@ public final class MeshRenderData implements AutoCloseable {
     /**
      * The buffer holding UVs and vertex colours.
      *
-     * <p>Public for the same reason {@link #geometryBuffer()} is, one level further out: a shader
-     * pack's entity program wants these two attributes as well, and it is the <b>same bytes</b> —
-     * the compatibility path binds this stream into a vertex array of its own rather than
-     * converting anything ({@code IrisMeshData}).
+     * <p>Public because a shader pack's entity program wants these two attributes as well, as the same bytes: the
+     * compatibility path binds this stream into a vertex array of its own rather than converting anything
+     * ({@code IrisMeshData}).
      */
     public int staticBuffer() {
         return staticBuffer;
     }
 
-    /** The mesh's own triangle order — what a vertex array built elsewhere still has to point at. */
+    /** The mesh's own triangle order: what a vertex array built elsewhere still has to point at. */
     public int indexBuffer() {
         return indexBuffer;
     }
 
-    /** Bytes of VRAM this mesh occupies — what a memory report and a test both want. */
+    /** Bytes of VRAM this mesh occupies, for a memory report and a test. */
     public int gpuBytes() {
         return streams.geometryBytes() + streams.staticBytes() + streams.skinBytes() + streams.indexBytes();
     }
 
     // ------------------------------------------------------------------ drawing
 
-    /** How a draw gets its vertices — which streams are bound, and therefore which shader fits. */
+    /** How a draw gets its vertices: which streams are bound, and therefore which shader fits. */
     public enum Binding {
-        /** Geometry and surface, straight from this mesh — a static prop. */
+        /** Geometry and surface, straight from this mesh: a static prop. */
         RIGID(ESVertexFormats.MESH, true, false),
         /** The above plus joints and weights: the vertex shader deforms as it draws. */
         SKINNED(ESVertexFormats.SKINNED, true, true),
         /**
-         * <b>The surface only.</b> Position and normal come from the deformation pool, fetched in
-         * the shader by vertex id — see {@link ESVertexFormats#DEFORMED}. Twelve bytes a vertex
-         * bound instead of thirty-six, and a crowd of separately-deformed subjects still batches.
+         * The surface only. Position and normal come from the deformation pool, fetched in the shader by vertex id
+         * ({@link ESVertexFormats#DEFORMED}): twelve bytes a vertex bound instead of thirty-six, and a crowd of
+         * separately deformed subjects still batches.
          */
         DEFORMED(ESVertexFormats.DEFORMED, false, false);
 
@@ -150,28 +141,25 @@ public final class MeshRenderData implements AutoCloseable {
     /**
      * Draws one section. The caller has already bound its shader and set its uniforms.
      *
-     * @param instances how many copies; 1 issues an ordinary draw rather than an instanced one, so
-     *                  the single-subject path does not pay for machinery it is not using
+     * @param instances how many copies; 1 issues an ordinary draw rather than an instanced one
      */
     public void draw(MeshSection section, Binding binding, int instances) {
         draw(section, binding, instances, -1);
     }
 
     /**
-     * @param indexOverride a different index buffer holding the same sections in the same places —
-     *                      a depth-sorted order ({@code SortedMeshes}) — or -1 for the mesh's own.
-     *                      ⚠️ Bound while OUR vertex array is current, because the element binding is
-     *                      that array's state: doing it with array 0 bound is what took the process
-     *                      down with a driver crash once already.
+     * @param indexOverride a different index buffer holding the same sections in the same places (a depth-sorted
+     *                      order, {@code SortedMeshes}), or -1 for the mesh's own. Bound while our vertex array is
+     *                      current, because the element binding is that array's state: doing it with array 0 bound
+     *                      once took the process down with a driver crash.
      */
     public void draw(MeshSection section, Binding binding, int instances, int indexOverride) {
         if (closed || instances <= 0 || section.indexCount() == 0) {
             return;
         }
         GlStateManager._glBindVertexArray(vertexArray(binding));
-        // ⚠️ Unconditional, not "only when overridden": the binding is the vertex array's own state,
-        // so a sorted draw would leave the next unsorted one reading somebody else's order. One GL
-        // call to make the draw say what it means instead of depending on what came before it.
+        // Unconditional, not "only when overridden": the binding is the vertex array's own state, so
+        // a sorted draw would leave the next unsorted one reading somebody else's order.
         GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indexOverride >= 0 ? indexOverride : indexBuffer);
         if (instances == 1) {
             GL32.glDrawElementsBaseVertex(
@@ -200,15 +188,13 @@ public final class MeshRenderData implements AutoCloseable {
     }
 
     /**
-     * Wires one vertex array: for each attribute the shader will look for, bind the stream it lives
-     * in and let {@link VertexFormatElement#setupBufferState} create the pointer.
+     * Wires one vertex array: for each attribute the shader will look for, bind the stream it lives in and let
+     * {@link VertexFormatElement#setupBufferState} create the pointer.
      *
-     * <p>⚠️ <b>Vanilla's own setup, deliberately.</b> It is what decides that a NORMAL is normalised
-     * and a non-float UV is an integer attribute, and those two decisions are exactly the ones that
-     * are invisible when wrong — a normal read unnormalised lights the model from a direction that
-     * moves with it, and a joint index read as a float picks the wrong bone for every joint above
-     * zero. Calling {@code glVertexAttribPointer} by hand here would mean restating those rules and
-     * being right about them for ever.
+     * <p>Vanilla's own setup on purpose: it decides that a NORMAL is normalised and a non-float UV is an integer
+     * attribute, decisions that are invisible when wrong. A normal read unnormalised lights the model from a direction
+     * that moves with it, and a joint index read as a float picks the wrong bone for every joint above zero. Calling
+     * {@code glVertexAttribPointer} by hand would mean restating those rules and staying right about them.
      */
     private int buildVertexArray(Binding binding) {
         VertexFormat format = binding.format;
@@ -246,8 +232,8 @@ public final class MeshRenderData implements AutoCloseable {
             attribute(format, "Weights", ESVertexFormats.WEIGHTS, MeshStreams.WEIGHTS_OFFSET, MeshStreams.SKIN_STRIDE);
         }
 
-        // the element array binding is part of the vertex array's state, so this is the last thing
-        // it needs and nothing has to re-bind it per draw
+        // the element array binding is part of the vertex array's state, so it is made while this
+        // array is bound (draw sets it again each time, for a sorted order)
         GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
         GlStateManager._glBindVertexArray(0);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
@@ -272,19 +258,16 @@ public final class MeshRenderData implements AutoCloseable {
     /**
      * Fills a new buffer object.
      *
-     * <p>⚠️⚠️⚠️ <b>Every upload here goes through {@code GL_ARRAY_BUFFER}, including the index
-     * buffer, and that is not a tidiness choice.</b> The {@code GL_ELEMENT_ARRAY_BUFFER} binding is
-     * <i>part of the bound vertex array's state</i>, not a global. Uploading indices through it
-     * while somebody else's vertex array happens to be bound rewrites <i>their</i> index binding —
-     * and this constructor runs on first draw, which in the editor is in the middle of LDLib2's
-     * scene renderer with one of vanilla's {@code VertexBuffer} arrays bound. Its next
-     * {@code glDrawElements} then read indices from client memory at address zero and the driver
-     * took the process down with it: a native crash in {@code nvoglv64.dll}, with a Java stack
-     * pointing at vanilla's own batching and nothing of ours in it.
+     * <p>Every upload here goes through {@code GL_ARRAY_BUFFER}, including the index buffer, and that is not tidiness.
+     * The {@code GL_ELEMENT_ARRAY_BUFFER} binding is part of the bound vertex array's state, not a global. Uploading
+     * indices through it while somebody else's vertex array is bound rewrites their index binding, and this
+     * constructor runs on first draw, which in the editor is inside LDLib2's scene renderer with one of vanilla's
+     * {@code VertexBuffer} arrays bound. Its next {@code glDrawElements} then read indices from client memory at
+     * address zero: a native crash in {@code nvoglv64.dll}, with a Java stack in vanilla's batching and nothing of
+     * ours in it.
      *
-     * <p>A buffer object is untyped, so storage created through one target is usable through any
-     * other. The element binding is made exactly once, inside {@link #buildVertexArray}, where the
-     * vertex array it belongs to is the one we just created.
+     * <p>A buffer object is untyped, so storage created through one target is usable through any other. The element
+     * binding is only ever made with one of our own vertex arrays bound ({@link #buildVertexArray} and draw).
      */
     private static int upload(int bytes, Writer writer, int target, int usage) {
         int buffer = GlStateManager._glGenBuffers();
@@ -305,8 +288,8 @@ public final class MeshRenderData implements AutoCloseable {
     /**
      * Rewrites the geometry stream from a deformed copy of the mesh.
      *
-     * <p>Only the geometry stream can change — a deformation moves vertices, it never adds or
-     * removes them, and it never touches a UV.
+     * <p>Only the geometry stream can change: a deformation moves vertices, never adds or removes them, and never
+     * touches a UV.
      */
     public void updateGeometry(Mesh mesh, MeshStreams.Deformed[] deformed) {
         if (closed) {
@@ -325,16 +308,14 @@ public final class MeshRenderData implements AutoCloseable {
     }
 
     /**
-     * Puts the vertex array binding back to none — <b>and tells vanilla so</b>.
+     * Puts the vertex array binding back to none, and tells vanilla so.
      *
-     * <p>⚠️ {@code BufferUploader} remembers which of its immediate-mode {@code VertexBuffer}s it
-     * bound last and skips the bind when the next draw wants the same one. Binding our own array and
-     * then array 0 behind its back leaves that memory stale, so the next vanilla immediate draw with
-     * the <i>same vertex format</i> as the last one before us is issued against array 0 and draws
-     * nothing. That is exactly one line batch: the editor's ground grid is flushed before the body,
-     * so the skeleton editor's bone lines — same {@code POSITION_COLOR_NORMAL} format, flushed after
-     * it — vanished without an error, while the transform gizmo, which alternates two formats and so
-     * always re-binds, kept working and made the loss look like anything but this.
+     * <p>{@code BufferUploader} remembers which of its immediate-mode {@code VertexBuffer}s it bound last and skips the
+     * bind when the next draw wants the same one. Binding our own array and then array 0 behind its back leaves that
+     * memory stale, so the next vanilla immediate draw with the same vertex format as the last one before us is issued
+     * against array 0 and draws nothing. The skeleton editor's bone lines (same {@code POSITION_COLOR_NORMAL} format as
+     * the ground grid flushed before the body) vanished without an error, while the transform gizmo, which alternates
+     * two formats and so always re-binds, kept working.
      */
     private static void unbind() {
         GlStateManager._glBindVertexArray(0);

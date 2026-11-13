@@ -73,7 +73,7 @@ public final class FreeCamera {
 
     private static final WeakReference<Entity> NO_ONE = new WeakReference<>(null);
     /**
-     * Cut to, its eyes to be set once more at the camera's next setup. ⚠️ Weakly: a logout cuts back to the player and
+     * Cut to, its eyes to be set once more at the camera's next setup. Weakly: a logout cuts back to the player and
      * leaves no setup to let go of it — held, it would keep the whole old level.
      */
     private static WeakReference<Entity> settling = NO_ONE;
@@ -141,10 +141,10 @@ public final class FreeCamera {
     }
 
     /**
-     * ⚠️ A cut, not a glide: the camera eases the height it lifts what it looks through by towards that body's eyes, a
-     * tick at a time — from the player's to a marker's nothing the view would sink a block and a half, and back it would
-     * rise from the feet. ⚠️ Set again at the camera's next setup: till then it eases towards the one it last looked
-     * through, and a tick in between undid half of it.
+     * A cut, not a glide: the camera eases its eye height towards the eyes of what it looks through, a tick at a
+     * time — from the player's to a marker's nothing the view would sink a block and a half, and back it would rise
+     * from the feet. Set again at the camera's next setup: till then it eases towards the one it last looked through,
+     * and a tick in between undid half of it.
      */
     private static void eyesAt(Entity looked) {
         CameraAccessor camera =

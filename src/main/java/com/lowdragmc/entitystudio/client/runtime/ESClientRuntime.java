@@ -64,11 +64,10 @@ public final class ESClientRuntime {
     /**
      * Caches keyed on asset identity have to be dropped when the assets go away.
      *
-     * <p>Both of these hold a whole compiled or deserialised graph per blueprint reference, and both
-     * are keyed by reference rather than by anything that changes when a project is closed — so
-     * without this, opening a second project keeps everything the first one ever loaded, for the
-     * life of the process. A leak does not make a test fail, which is why it is worth wiring up
-     * rather than noting.
+     * <p>{@code SharedEventGraphs} and {@code SharedBindings} hold a whole compiled or deserialised graph per blueprint
+     * reference, keyed by reference rather than by anything that changes when a project is closed; without this,
+     * opening a second project keeps everything the first one ever loaded, for the life of the process. A leak does
+     * not make a test fail, which is why it is wired up rather than noted.
      */
     @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
     public static final class GameBus {
@@ -78,7 +77,7 @@ public final class ESClientRuntime {
         public static void onLoggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
             SharedEventGraphs.clear();
             SharedBindings.invalidateAll();
-            // and the render side, which had no caller at all — see ESRenderCaches
+            // and the render side's caches (ESRenderCaches)
             ESRenderCaches.releaseAll();
             // and the input stack: a context pushed by a prefab in a world we have left would keep
             // its bindings, so the first key pressed in the next world would still be bound to an
@@ -136,17 +135,14 @@ public final class ESClientRuntime {
         private ModBus() {}
 
         /**
-         * Component registration has to happen before anything deserialises a prefab: an
-         * unregistered type is silently DROPPED on load ({@code ESComponents.create} warns and
-         * returns null), so a late registration does not fail loudly — it produces a tree that is
-         * quietly missing its renderers.
+         * Component registration has to happen before anything deserialises a prefab: an unregistered type loads as
+         * an inert {@code UnknownComponent}, so a late registration does not fail loudly; it produces a tree whose
+         * renderers quietly draw nothing.
          */
         @SubscribeEvent
         public static void onClientSetup(FMLClientSetupEvent event) {
             event.enqueueWork(() -> {
                 ESClientComponents.register();
-                // where a movement correction lands. Common code owns the endpoint (LDLib2 scans
-                // for @RPCPacket on a dedicated server too); this is the client saying where to put it
                 // what a graph may call: the pure maths core can supply, plus the host queries
                 // only this layer can (velocity, facing) — a mod adds its own the same way
                 NativeMath.registerAll();
@@ -192,10 +188,10 @@ public final class ESClientRuntime {
         }
 
         /**
-         * ⚠️ <b>Both studio types, one renderer.</b> An {@code EntityType} whose class is registered
-         * but whose renderer is not compiles, loads, and then throws the first time one is drawn —
-         * the same shape as forgetting {@code EntityAttributeCreationEvent} (doc 33 §22.3), and the
-         * reason a living studio entity was spawnable only from a game test until this line existed.
+         * Both studio types, one renderer. An {@code EntityType} whose class is registered but whose renderer is not
+         * compiles, loads, and then throws the first time one is drawn — the same shape as forgetting
+         * {@code EntityAttributeCreationEvent} (doc 33 §22.3). Before this line a living studio entity could be spawned
+         * only from a game test.
          */
         @SubscribeEvent
         public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -223,22 +219,21 @@ public final class ESClientRuntime {
                 event.getPoseStack(),
                 Minecraft.getInstance().renderBuffers().bufferSource(),
                 event.getCamera().getPosition());
-        // ⚠️ Deform BEFORE the flush: everything the entity pass queued has to be written and made
+        // Deform before the flush: everything the entity pass queued has to be written and made
         // visible by a memory barrier before a draw reads it. One batch, one barrier.
         DeformScheduler.runQueuedWork();
         InstanceBatcher.flush();
 
-        // ⚠️ The upkeep belongs here and not on the components' teardown: these buffers are
+        // The upkeep belongs here and not on the components' teardown: these buffers are
         // client-side and a renderer component is not, so "whose side is this" stays a question the
         // tree answers rather than a class reaching across it.
         MorphedMeshes.endFrame(); // deformed copies nobody drew this frame go back (doc 31 §3.3)
         SortedMeshes.endFrame(); // and the depth-sorted index buffers, on the same rule
         RenderPaths.endFrame();
         DeformScheduler.endFrame();
-        // ⚠️ The shadow pass runs BEFORE this stage in the same frame, so its count is complete by
-        // now. That it can be rolled from here at all is the point: the shadow pass has no event of
-        // its own on NeoForge, but the draws it makes are ours and they are counted where they
-        // happen (doc 37 §2.3).
+        // The shadow pass runs before this stage in the same frame, so its count is complete by
+        // now. It has no event of its own on NeoForge, but the draws it makes are ours and are
+        // counted where they happen, so they can be rolled from here (doc 37 §2.3).
         IrisDrawCall.endFrame();
         IrisMeshData.endFrame();
 
@@ -259,13 +254,7 @@ public final class ESClientRuntime {
                 event.getPoseStack(), Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
     }
 
-    /**
-     * The client tree's tick pump, and the thing that frees instances when an entity despawns.
-     *
-     * <p>Prefab instances are per-entity state and nothing else frees them. The tick half is newer:
-     * this table used to be advanced only by the renderer, so structure existed only where somebody
-     * was looking.
-     */
+    /** Does nothing: the client trees are ticked, and freed when their entity goes, by {@code ESEntityTicker}. */
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel().isClientSide) {

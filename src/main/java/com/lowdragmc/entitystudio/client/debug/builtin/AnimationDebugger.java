@@ -19,18 +19,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>A single clip player's section</b> — the animation component, below the Pose Source section every pose source
- * has: which clip, whether it resolved and on which rig, where its playhead is, and the notify states it has open.
+ * A single clip player's section, below the Pose Source section every pose source has: which clip, whether it
+ * resolved and on which rig, where its playhead is, and the notify states it has open.
  *
  * <p>Unreal's {@code showdebug animation} for a skeletal mesh playing one animation: the sequence player's line
- * ({@code AnimNode_SequencePlayer.cpp:145-152}, {@code ('Walk' Play Time: 1.230)}) and the instance's
- * {@code Active Notify States: N} with each one's name, class and duration ({@code AnimInstance.cpp:1528-1546}).
- * Where Unreal stops at the play time, this gives the length, the rate and whether it loops beside it — the three
- * things that decide where the playhead goes next — and says why a body stands in its bind pose when the clip or
- * the rig did not resolve, which Unreal's line writes only as {@code NULL}.
+ * ({@code FAnimNode_SequencePlayerBase::GatherDebugData}, {@code ('Walk' Play Time: 1.230)}) and the instance's
+ * {@code Active Notify States: N} with each one's name, class and duration ({@code UAnimInstance::DisplayDebug}).
+ * Where Unreal stops at the play time, this adds the length, the rate and whether it loops — the three things that
+ * decide where the playhead goes next — and says why a body stands in its bind pose when the clip or the rig did not
+ * resolve, which Unreal's line writes only as {@code NULL}.
  *
  * <p>Client only, and said so by the tab: the server does not run poses (doc 16 §4.1), and the playhead is not
- * replicated — this machine's copy is the one the body is drawn from.
+ * replicated; this machine's copy is the one the body is drawn from.
  */
 public final class AnimationDebugger implements ComponentDebugger<AnimationComponent> {
 
@@ -110,8 +110,8 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
     /**
      * Reads the component without resolving anything — what {@link #describe} shows.
      *
-     * <p>⚠️ The open states are found by walking the clip's notifies only when a window is open, which is rarely
-     * and briefly: a frame of a clip with none open costs one count.
+     * <p>The open states are found by walking the clip's notifies only when a window is open, which is rare and
+     * brief: a frame of a clip with none open costs one count.
      */
     public static Playback playback(AnimationComponent component) {
         Clip clip = component.resolvedClip();
@@ -176,7 +176,7 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
             into.add(new DebugLine("  not looked up yet", DIM));
             return;
         }
-        // ⚠️ "missing" and not "not loaded": the lookup is retried, backing off (AssetRetry), so a library that
+        // "missing" and not "not loaded": the lookup is retried, backing off (AssetRetry), so a library that
         // indexes late still gets there — and one that never will is worth the colour
         into.add(new DebugLine(
                 "Clip  " + name + (playback.clipFound() ? "" : "  missing (retrying)"),
@@ -194,7 +194,7 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
             return;
         }
         into.add(new DebugLine("  " + playhead(playback), playheadColour(playback)));
-        // ⚠️ a track naming a joint this rig does not have is skipped, not an error (Unity's late binding) —
+        // a track naming a joint this rig does not have is skipped, not an error (Unity's late binding) —
         // often a helper joint nothing hangs off, sometimes a rename that broke the clip
         into.add(new DebugLine(
                 "  " + playback.boundTracks() + " of " + playback.tracks() + " tracks bound to "

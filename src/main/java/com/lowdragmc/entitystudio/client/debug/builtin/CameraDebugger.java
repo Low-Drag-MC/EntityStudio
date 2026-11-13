@@ -26,19 +26,17 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every camera's section</b> — Unreal's {@code APlayerCameraManager::DisplayDebug}
- * ({@code PlayerCameraManager.cpp:1122-1148}): which camera is in charge and of what view target, then the
- * point of view the frame was drawn from ({@code CamLoc}, {@code CamRot}, {@code FOV}); and what Unreal keeps
- * on the manager and we keep on the camera — its pitch limits, with the view held at one said so.
+ * Every camera's section, Unreal's {@code APlayerCameraManager::DisplayDebug}: which camera is in charge and of what
+ * view target, then the point of view the frame was drawn from ({@code CamLoc}, {@code CamRot}, {@code FOV}); and what
+ * Unreal keeps on the manager and we keep on the camera, its pitch limits, saying so when the view is held at one.
  *
- * <p>Client only, and nothing to ask the server: a camera replicates nothing ({@link CameraComponent}'s
- * class note) and a server has no view. A body this client is not looking through has no view here either:
- * the window says only that ({@link #NOT_LOOKED_THROUGH}, the spring arm's words too), and {@code F3 + E} nothing
- * at all — a card for every player in sight would otherwise carry a line saying it has no view.
+ * <p>Client only, and nothing to ask the server: a camera replicates nothing ({@link CameraComponent}'s class note)
+ * and a server has no view. A body this client is not looking through has no view here either: the window says only
+ * that ({@link #NOT_LOOKED_THROUGH}, the spring arm's words too), and {@code F3 + E} nothing at all, or a card for
+ * every player in sight would carry a line saying it has no view.
  *
- * <p>⚠️ <b>Which camera is in charge</b> is the first one found on whatever this client looks through
- * ({@code ESCameraDriver}); a second camera on the same body is ignored without a word anywhere else, so this
- * is where it is said.
+ * <p>The camera in charge is the first one found on whatever this client looks through ({@code ESCameraDriver}); a
+ * second camera on the same body is ignored without a word anywhere else, so this is where it is said.
  */
 public final class CameraDebugger implements ComponentDebugger<CameraComponent> {
 
@@ -236,7 +234,7 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
                     "  yaw " + degrees(pov.yaw()) + "  pitch " + degrees(pov.pitch()) + "  roll " + degrees(pov.roll()),
                     WHITE));
         }
-        // ⚠️ 0 is "no opinion", not a value: the player's slider, which vanilla still widens and narrows
+        // 0 is "no opinion", not a value: the player's slider, which vanilla still widens and narrows
         into.add(new DebugLine(
                 seen.fov() > 0f
                         ? "  fov " + number(seen.fov()) + "  (the camera's)"

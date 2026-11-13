@@ -11,25 +11,21 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which properties of an FX object a notify can animate</b>, and how wide each one is — asked of
- * Photon, never decided here.
+ * Which properties of an FX object a notify can animate, and how wide each one is — asked of Photon, never decided
+ * here.
  *
- * <p>Photon already answers "what can be animated on this kind of object": every
- * {@link FXObjectType#animatableProperties()} is the object's local transform plus one entry per
- * declared runtime slot, memoized, and each entry knows its channel count and how to write itself
- * ({@link AnimatedPropertyType#apply}). A drive stores that entry's {@code path()} and finds it again
- * through here — both while authoring (over the <i>asset</i>, before anything plays) and every tick
- * it is pushed (over the playing object).
+ * <p>Every {@link FXObjectType#animatableProperties()} is the object's local transform plus one entry per declared
+ * runtime slot, and each entry knows its channel count and how to write itself ({@link AnimatedPropertyType#apply}). A
+ * drive stores that entry's {@code path()} and finds it again through here, both while authoring (over the asset,
+ * before anything plays) and every tick it is pushed (over the playing object).
  *
- * <p>⚠️ <b>Colour is the one Photon does not count in channels.</b> A {@code COLOR} slot
- * ({@code startColor}, {@code colorOverLifetime.color}, a beam's colour…) is a gradient of ARGB
- * stops on Photon's own timeline, so its {@code channelCount()} is 0 and its
- * {@code apply(target, float[])} is an empty method. A notify animates one as <b>Photon's own colour
- * or gradient</b> ({@code FxColorDrive}), sampled at the window's progress and written through the
- * same door Photon's own gradient uses ({@code ColorPropertyType.applyFunction}) — which takes the
- * {@link #COLOR_CHANNELS} a colour is made of, or {@link #HDR_COLOR_CHANNELS} for an HDR slot. Those
- * two are the only place that number is written down, for the producer ({@code FxColorDrive}) and
- * the door ({@code PhotonFxInstance.drive}) both.
+ * <p>Colour is the one Photon does not count in channels. A {@code COLOR} slot ({@code startColor},
+ * {@code colorOverLifetime.color}, a beam's colour…) is a gradient of ARGB stops on Photon's timeline, so its
+ * {@code channelCount()} is 0 and its {@code apply(target, float[])} does nothing. A notify animates one as Photon's
+ * own colour or gradient ({@code FxColorDrive}), sampled at the window's progress and written through
+ * {@code ColorPropertyType.applyFunction}, as Photon's own gradient is. The sample has {@link #COLOR_CHANNELS}
+ * channels, or {@link #HDR_COLOR_CHANNELS} for an HDR slot. Those two constants are the only place that number is written down, for
+ * the producer ({@code FxColorDrive}) and the door ({@code PhotonFxInstance.drive}) both.
  *
  * @see FxProperties for how a property is spelled
  */
@@ -99,16 +95,15 @@ public final class FxPropertyTypes {
     }
 
     /**
-     * <b>The property's authored value</b>, one float per channel — what a freshly bound drive holds
-     * flat, so adding a row changes nothing until the author moves a key. Null for no such property.
+     * The property's authored value, one float per channel — what a freshly bound drive holds flat, so adding a row
+     * changes nothing until the author moves a key. Null for no such property.
      *
-     * <p>Read off the <b>asset</b>, which is the only thing an editor row has: for a transform that is
-     * what the FX's author placed the object at, and for a slot the authored config value (a function
-     * slot's value at its own {@code t=0}). It is what Photon seeds a new timeline property from too.
+     * <p>Read off the asset, which is all an editor row has: for a transform where the FX's author placed the object,
+     * for a slot the authored config value (a function slot's value at its own {@code t=0}). It is what Photon seeds a
+     * new timeline property from too.
      *
-     * <p>⚠️ Null for a <b>colour</b>, whose authored value is a Photon function rather than numbers:
-     * a colour drive seeds itself from {@code ColorPropertyType.captureHDRColor} and holds that
-     * function, not four floats.
+     * <p>Null for a colour, whose authored value is a Photon function rather than numbers: a colour drive seeds itself
+     * from {@code ColorPropertyType.captureHDRColor} and holds that function.
      */
     public static float @Nullable [] capture(String fxId, String object, @Nullable String property) {
         FXObject target = authored(fxId, object);
@@ -127,8 +122,8 @@ public final class FxPropertyTypes {
     }
 
     /**
-     * The object as the FX <b>asset</b> holds it — the author's own objects only, which is also the
-     * rule the animation system follows when it is playing ({@code PhotonFxInstance.object}).
+     * The object as the FX asset holds it — the author's own objects only, the rule the animation system follows when
+     * it is playing too ({@code PhotonFxInstance.object}).
      */
     @Nullable
     public static FXObject authored(String fxId, @Nullable String object) {

@@ -11,7 +11,7 @@ import java.util.WeakHashMap;
 import org.joml.Matrix4f;
 
 /**
- * <b>Where a skinned mesh draws</b> ({@link SkinnedMeshDrawer#bounds}): Unreal's two answers for one, the physics asset's
+ * Where a skinned mesh draws ({@link SkinnedMeshDrawer#bounds}): Unreal's two answers for one, the physics asset's
  * bodies where their bones are, or the mesh's own box moved with its root. On the render thread.
  */
 final class SkinBounds {
@@ -109,11 +109,11 @@ final class SkinBounds {
     }
 
     /**
-     * Unreal's fallback: the mesh's box as imported — its bind pose — carried as its root joint carries the bind pose now
-     * ({@code RootOffset}, and the whole of {@code TransformBy(LocalToWorld)}: a turned or scaled rig turns and scales
-     * it), as a ball round it — a body turned on its side, swimming or lying, leaves its standing box, and a ball turned
-     * is still itself. The root is the component's Root Bone when it is one of the joints, else the first joint, as
-     * Unreal's is the reference skeleton's first bone.
+     * Unreal's fallback: the mesh's box as imported (its bind pose), carried as its root joint carries the bind pose
+     * now ({@code RootOffset}, and the whole of {@code TransformBy(LocalToWorld)}: a turned or scaled rig turns and
+     * scales it), as a ball round it — a body turned on its side, swimming or lying, leaves its standing box, and a
+     * ball turned is still itself. The root is the component's Root Bone when it is one of the joints, else the first
+     * joint, as Unreal's is the reference skeleton's first bone.
      */
     static void addMoved(SkinnedMeshRendererComponent component, Mesh mesh, Matrix4f[] bones, RenderBox out) {
         float[] box = mesh.bounds();
@@ -130,7 +130,7 @@ final class SkinBounds {
         }
     }
 
-    /** The joint a mesh's bind box is carried by, kept per mesh for the root it was asked with */
+    /** The joint a mesh's bind box is carried by, kept per mesh for the root it was asked with. */
     private record Root(String name, int joint) {}
 
     private static final Map<Mesh, Root> ROOTS = new WeakHashMap<>();

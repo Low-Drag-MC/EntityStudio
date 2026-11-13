@@ -7,29 +7,25 @@ import java.util.List;
 /**
  * Draws a prefab tree: walk it, and let every renderer component queue itself (design doc 17 §2).
  *
- * <p>This one function is the whole of "an entity renders a prefab instance" (D1). Which meshes
- * exist, which bone they follow and what material they use are all properties of the tree, so a
- * sword mounted on a hand and a body mesh are the same case and the renderer has no idea which is
- * which.
+ * <p>This one function is the whole of "an entity renders a prefab instance" (D1). Which meshes exist, which bone they
+ * follow and what material they use are properties of the tree, so a sword mounted on a hand and a body mesh are the
+ * same case to the renderer.
  *
- * <p><b>Three separate reasons not to draw something</b>, and this is the only place all three meet:
+ * <p>Three separate reasons not to draw something, and this is the only place all three meet:
  *
  * <ul>
- *   <li>it is switched <b>off</b> ({@code enabled}) — it is not happening at all;</li>
- *   <li>it is switched to <b>invisible</b> ({@code visible}) — it is happening, unseen;</li>
- *   <li>the <b>editor</b> is hiding it for this session, which is nobody else's business and is not
- *       in the asset ({@link PrefabRenderContext#hiddenInEditor}).</li>
+ *   <li>switched off ({@code enabled}) — not happening at all;
+ *   <li>invisible ({@code visible}) — happening, unseen;
+ *   <li>hidden by the editor for this session, which is not in the asset
+ *       ({@link PrefabRenderContext#hiddenInEditor}).
  * </ul>
  *
- * <p>All three prune the whole subtree rather than being tested per object: hiding a parent hides
- * what is under it, and testing every descendant's ancestry instead would be quadratic. It is also
- * why the flags are read raw rather than through {@code isActiveInTree()} — descending is what
- * checks the ancestors.
+ * <p>All three prune the whole subtree rather than being tested per object: hiding a parent hides what is under it,
+ * and testing every descendant's ancestry would be quadratic. That is also why the flags are read raw rather than
+ * through {@code isActiveInTree()}: descending is what checks the ancestors.
  *
- * <p>The components themselves have no draw method — {@link ComponentDrawers} maps a component type to
- * the object that draws it, the same way vanilla maps an entity type to a renderer. A type with no
- * drawer is simply not drawn, which is the right answer for a mover and for anything this client
- * does not know how to render.
+ * <p>Components have no draw method: {@link ComponentDrawers} maps a component type to the object that draws it, as
+ * vanilla maps an entity type to a renderer.
  */
 public final class PrefabRenderWalk {
 

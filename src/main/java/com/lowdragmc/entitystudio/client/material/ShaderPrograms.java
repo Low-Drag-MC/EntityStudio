@@ -39,13 +39,12 @@ import org.lwjgl.opengl.GL20;
  * The client half of the shader registry: each shader's {@link ShaderProgram}, and the programs
  * built from it — one per way a vertex reaches the screen (design doc 48 §5.3).
  *
- * <p><b>A program is put together here, not shipped.</b> The vertex stage is one of ours
- * ({@link Variant}); the fragment stage is the shader's own; the program's description — which
- * samplers and uniforms it has — is written from the shader's parameter list, so a shader declares a
- * parameter once and its GLSL reads a uniform of that name. Vanilla's {@code ShaderInstance} reads a
- * description from a resource, so it is handed one from memory.
+ * <p>A program is put together here, not shipped. The vertex stage is one of ours ({@link Variant}); the fragment
+ * stage is the shader's own; the program's description — which samplers and uniforms it has — is written from the
+ * shader's parameter list, so a shader declares a parameter once and its GLSL reads a uniform of that name. Vanilla's
+ * {@code ShaderInstance} reads a description from a resource, so it is handed one from memory.
  *
- * <p>Built on <b>first use</b> and kept until the resources reload, or until the shader's GLSL is
+ * <p>Built on first use and kept until the resources reload, or until the shader's GLSL is
  * registered again. A program that does not compile or does not link is remembered as missing — a log
  * line for each way it was asked to draw — and the drawer then draws that material with {@code es:lit}
  * rather than not at all.
@@ -154,7 +153,7 @@ public final class ShaderPrograms {
                                     RenderSystem.defaultBlendFunc();
                                 })
                         .pack(ShaderProgram.PackProgram.GLINT, null)
-                        // ⚠️ entityGlintDirect, not armorEntityGlint: the armor one carries the view-offset layering
+                        // entityGlintDirect, not armorEntityGlint: the armor one carries the view-offset layering
                         // armorCutoutNoCull has and the fallback's entityCutoutNoCull base does not, so its EQUAL
                         // depth test would never pass over our base
                         .cpuFallback((texture, blends) -> RenderType.entityGlintDirect())
@@ -247,7 +246,7 @@ public final class ShaderPrograms {
         if (program == null) {
             return null;
         }
-        // ⚠️ Everything inside the try, the names included: a shader id an add-on registered with a
+        // Everything inside the try, the names included: a shader id an add-on registered with a
         // capital letter makes no ResourceLocation, and that has to be "not available", not a crash
         try {
             String name = shader.id().replace(':', '/') + "/" + variant.name().toLowerCase();
@@ -302,11 +301,11 @@ public final class ShaderPrograms {
      * lightmap and overlay samplers the vertex stage reads, then one sampler per texture parameter and
      * one uniform per other parameter.
      *
-     * <p>⚠️ A uniform is declared only when the GLSL — with its {@code #moj_import}s — mentions it.
-     * Vanilla looks every declared one up after linking and logs each it cannot find, so declaring the
-     * whole contract would print a page of warnings per program. It still prints one for a uniform the
-     * source names and the linker then drops — an unlit fragment never reads the lit colour, so the light
-     * directions the vertex stage spends on it go — which is a line per such uniform per build, and true.
+     * <p>A uniform is declared only when the GLSL, with its {@code #moj_import}s, mentions it: vanilla looks every
+     * declared one up after linking and logs each it cannot find, so declaring the whole contract would print a page
+     * of warnings per program. It still logs a uniform the source names and the linker then drops (an unlit fragment
+     * never reads the lit colour, so the light directions the vertex stage spends on it go) — a line per such uniform
+     * per build, and true.
      */
     private static JsonObject describe(
             ShaderDescription shader, ShaderProgram program, Variant variant, String sources) {

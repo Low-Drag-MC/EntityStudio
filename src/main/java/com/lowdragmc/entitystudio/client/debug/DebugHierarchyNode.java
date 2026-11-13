@@ -19,15 +19,15 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One row of the debugger's Hierarchy</b>: a body, one of its mounts, an object of that mount's tree,
- * or a component — pruned or not by its {@link Listing}.
+ * One row of the debugger's Hierarchy: a body, one of its mounts, an object of that mount's tree, or a component,
+ * pruned or not by its {@link Listing}.
  *
- * <p>⚠️ <b>A value, compared by what it names</b> — the {@code TreeList} re-asks every expanded row
- * for its children each tick and diffs them by {@code equals}, so a row is the same row as long as it
- * names the same thing, however many times it has been built.
+ * <p>A value, compared by what it names: the {@code TreeList} re-asks every expanded row for its children each tick
+ * and diffs them by {@code equals}, so a row is the same row as long as it names the same thing, however many times
+ * it has been built.
  *
- * <p>Read live from this client's copies: the tree follows a mount being swapped or a body leaving
- * without anyone telling it.
+ * <p>Read live from this client's copies: the tree follows a mount being swapped or a body leaving without anyone
+ * telling it.
  */
 public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarchyNode> {
 
@@ -222,17 +222,17 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         return parent;
     }
 
-    /** ⚠️ Overridden: the default asks for the children, and a component never has any. */
+    /** Overridden: the default asks for the children, and a component never has any. */
     @Override
     public boolean isLeaf() {
         return kind == Kind.COMPONENT || getChildren().isEmpty();
     }
 
     /**
-     * Children, worked out once a twentieth of a second. ⚠️ Not just for the re-diff: every visible row's
-     * expand arrow asks {@link #isLeaf} each <b>frame</b>, and the answer is a walk of the body's trees — a
-     * skeleton's worth of objects, per row, per frame, without this. Wall clock rather than game time, so a
-     * paused game still sees a mount appear.
+     * Children, worked out once a twentieth of a second. Not just for the re-diff: every visible row's expand arrow
+     * asks {@link #isLeaf} each frame, and the answer is a walk of the body's trees (a skeleton's worth of objects,
+     * per row, per frame, without this). Wall clock rather than game time, so a paused game still sees a mount
+     * appear.
      */
     private static final Map<DebugHierarchyNode, List<DebugHierarchyNode>> CHILDREN = new HashMap<>();
 
@@ -376,10 +376,9 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
     }
 
     /**
-     * Whether an object, or anything under it, has a component with a debugger.
-     *
-     * <p>⚠️ Pruned by {@link ESObject#hasComponentsInSubtree()} first — a chain of bones answers
-     * "nothing here" from one boolean, so a skeleton costs nothing.
+     * Whether an object, or anything under it, has a component with a debugger. Pruned by
+     * {@link ESObject#hasComponentsInSubtree()} first: a chain of bones answers "nothing here" from one boolean, so a
+     * skeleton costs nothing.
      */
     public static boolean leadsToDebugger(ESObject object) {
         if (!object.hasComponentsInSubtree()) {

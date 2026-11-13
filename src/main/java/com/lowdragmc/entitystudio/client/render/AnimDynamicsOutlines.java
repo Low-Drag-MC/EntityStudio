@@ -21,41 +21,32 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>The Anim Dynamics chains, drawn in the world under F3+B</b> — every body's box and the arm to the
- * joint it hangs off, exactly as the editor's gizmo draws them ({@link ChainOutline} builds both).
+ * The Anim Dynamics chains, drawn in the world under F3+B: every body's box and the arm to the joint it hangs off, as
+ * the editor's gizmo draws them ({@link ChainOutline} builds both).
  *
- * <h2>Why it is worth a debug view at all</h2>
+ * <p>A physics chain is the one part of a pose you cannot check by looking at the character: the mesh is skinned over
+ * it, so a chain of the wrong length, off the wrong bone, in the wrong space or not running at all gives a model that
+ * looks plausible and moves wrongly. The editor's preview shows chains, but a chain only misbehaves once it is on a
+ * body being carried around, which the editor does not have.
  *
- * <p>A physics chain is the one part of a pose you cannot check by looking at the character: the mesh
- * is skinned over it, so a chain that is the wrong length, hung off the wrong bone, simulated in the
- * wrong space or quietly not running at all produces a model that looks <i>plausible</i> and moves
- * wrongly. The editor's preview has had this since the chains were written; a running game had
- * nothing, and a chain only misbehaves once it is on a body that is being carried around — which is
- * exactly what the editor has not got.
+ * <p>The simulated chain, not the animated one: these boxes are where the solver put the bodies this frame. A chain
+ * that has snapped back to the animation shows here as the bind pose.
  *
- * <p>⚠️ <b>The simulated chain, not the animated one.</b> These boxes are where the solver actually put
- * the bodies this frame, so the drawing is the answer rather than a second description of the question.
- * A chain that has snapped back to the animation shows it here as a picture of the bind pose.
- *
- * <p>⚠️⚠️ <b>Read live, from the render thread.</b> The chain is stepped on a worker, so a body may be
- * drawn from a half-updated position for one frame — the same trade the editor's gizmo has always made.
- * Nothing here writes, and nothing here <i>samples</i>: it reads positions the solver already computed
- * rather than asking a bone or a collider where it is, which is the thing that must never happen off
- * the game thread.
+ * <p>Read live, from the render thread. The chain is stepped on a worker, so a body may be drawn from a half-updated
+ * position for one frame, the same trade the editor's gizmo makes. Nothing here writes or samples: it reads positions
+ * the solver already computed rather than asking a bone or a collider where it is, which must never happen off the
+ * game thread.
  */
 public final class AnimDynamicsOutlines {
 
     /**
-     * A strong blue: not any of the collider colours, and <b>not the sky</b>.
+     * A strong blue: none of the collider colours, and not the sky. A chain shares the screen with the hit volumes
+     * under the same switch but answers a different question ("is it simulated, and where"), so it gets its own
+     * colour.
      *
-     * <p>A chain shares the screen with the hit volumes under the same switch, and the one question this
-     * answers — "is my tail actually being simulated, and where" — is not a question about hitting
-     * anything, so it gets a colour of its own.
-     *
-     * <p>⚠️ The editor draws an unselected chain in {@code 0xFF7FB8FF}, and this is deliberately not
-     * that: the editor's viewport has a dark background, the world has a <b>sky</b>, and pale blue lines
-     * over pale blue sky are invisible to a person and — worse — indistinguishable to the pixel
-     * assertion that is supposed to prove they were drawn.
+     * <p>Not the editor's unselected-chain {@code 0xFF7FB8FF}: the editor's viewport is dark, the world has a sky, and
+     * pale blue lines over pale blue sky are invisible to a person and indistinguishable to the pixel assertion meant
+     * to prove they were drawn.
      */
     public static final int CHAIN = 0xFF3C7CFF;
 
@@ -101,11 +92,11 @@ public final class AnimDynamicsOutlines {
         if (rig == null) {
             return;
         }
-        // ⚠️ The same composition the simulation's own game-thread half makes
+        // The same composition the simulation's game-thread half makes
         // (AnimationBlueprintComponent.preUpdateAnimDynamics): the host's place in the world at this
         // frame's partial tick, then the rig's place inside its prefab. Built here rather than read off
-        // the component because that one is the state of the LAST frame the chain stepped in, and a
-        // drawing a frame behind the body it is on is exactly the artefact this view is for finding.
+        // the component, which holds the last frame the chain stepped in; a drawing a frame behind its
+        // body is exactly the artefact this view is for finding.
         tree.hostToWorld(modelToWorld, partialTicks);
         modelToWorld.mul(rig.transform().localToWorld());
 

@@ -15,17 +15,17 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * <b>The run, tick by tick</b> — Unreal's debugger timeline ({@code SStateTreeDebuggerEventTimelineView.cpp:34-151},
- * {@code SSimpleTimeSlider.cpp}; ue-debugger.md §3.4–3.5): a ruler in seconds over a row per execution, each window of the same
- * active states one bar in a colour of its own — the same states, the same colour, always — labelled with their path, a
- * diamond for each line the run logged, and the moment looked at a white line down the whole of it.
+ * The run, tick by tick: Unreal's debugger timeline ({@code SStateTreeDebuggerEventTimelineView::PaintEvents},
+ * {@code SSimpleTimeSlider}; ue-debugger.md §3.4–3.5). A ruler in seconds over a row per execution, each window of the
+ * same active states one bar in a colour of its own (the same states, the same colour, always) labelled with their
+ * path, a diamond for each line the run logged, and the moment looked at a white line down the whole of it.
  *
- * <p>Click or drag to look at a moment (the live view stops following), right-drag to move along, Ctrl and the wheel to zoom
- * around the mouse, the wheel alone to move along — Unreal's slider's, the last one ours.
+ * <p>Click or drag to look at a moment (the live view stops following), right-drag to move along, Ctrl and the wheel
+ * to zoom around the mouse, the wheel alone to move along: Unreal's slider's, the last one ours.
  *
- * <p>⚠️ Not Unreal's in three places: a bar's label stays in sight when the bar begins left of the view, where Unreal's
- * scrolls off with its start (§6 #12); a stretch nothing was recorded in is drawn as one; and the time is the server's ticks,
- * where Unreal mixes game time with real frame times (§6 #13).
+ * <p>Not Unreal's in three places: a bar's label stays in sight when the bar begins left of the view, where Unreal's
+ * scrolls off with its start (§6 #12); a stretch nothing was recorded in is drawn as one; and the time is the server's
+ * ticks, where Unreal mixes game time with real frame times (§6 #13).
  */
 public final class StateTreeTimelineView extends UIElement {
 
@@ -56,11 +56,11 @@ public final class StateTreeTimelineView extends UIElement {
     private static final int RULER_TEXT = 0xFFB0B0B0;
     /** Unreal's major tick lines, (0.2, 0.2, 0.2, 0.2). */
     private static final int MAJOR_LINE = 0x33333333;
-    /** Unreal's log point: {@code FColorList::Salmon}, sRGB (111, 66, 66) — warnings and errors in their own colours. */
+    /** Unreal's log point: {@code FColorList::Salmon}, sRGB (111, 66, 66); warnings and errors in their own colours. */
     private static final int LOG = 0xFF6F4242;
 
     private static final int GAP = 0x40FFFFFF;
-    /** Ten seconds, Unreal's first view range ({@code SStateTreeDebuggerView.h:176}). */
+    /** Ten seconds, Unreal's first view range ({@code SStateTreeDebuggerView::ViewRange}). */
     private static final long FIRST_SPAN = 200;
 
     private final Host host;
@@ -106,7 +106,7 @@ public final class StateTreeTimelineView extends UIElement {
 
     private void wheel(UIEvent event) {
         if (event.isCtrlDown()) {
-            // Unreal's 10 % a notch, around the mouse (SSimpleTimeSlider.cpp:499-535)
+            // Unreal's 10 % a notch, around the mouse (SSimpleTimeSlider::OnMouseWheel)
             double anchor = tickAtExact(event.x);
             double factor = event.deltaY > 0 ? 1 / 1.1 : 1.1;
             viewSpan = Math.clamp(viewSpan * factor, 10, 20 * 60 * 30);
@@ -122,7 +122,7 @@ public final class StateTreeTimelineView extends UIElement {
         StateTreeDebugHistory history = host.history();
         long now = history.nowTick();
         if (host.live()) {
-            // Unreal's view follows the cursor with a 5 % lead (SStateTreeDebuggerView.cpp:1138-1160)
+            // Unreal's view follows the cursor with a 5 % lead (SStateTreeDebuggerView::TrackCursor)
             viewStart = now - viewSpan * 0.95;
         } else {
             long scrub = host.scrubTick();
@@ -171,7 +171,7 @@ public final class StateTreeTimelineView extends UIElement {
         drawRuler(graphics, x, y, w, h);
         List<Integer> executions = history.executions();
         float rowsTop = y + RULER + 1;
-        // ⚠️ clipped by hand, not with a scissor: the window this is in may be drawn moved, and a scissor is not
+        // clipped by hand, not with a scissor: the window this is in may be drawn moved, and a scissor is not
         double end = viewStart + viewSpan;
         for (Window window : history.windows()) {
             if (window.end() < viewStart || window.start() > end) {
@@ -181,8 +181,7 @@ public final class StateTreeTimelineView extends UIElement {
             float rowY = rowsTop + row * ROW;
             float x0 = Math.max(xOf(window.start()), x + GUTTER - 1);
             float x1 = Math.min(xOf(window.end()), x + w + 1);
-            // Unreal's bar: 2 px shorter than its window, a box of its colour
-            // (StateTreeDebuggerEventTimelineView.cpp:51-71)
+            // Unreal's bar (PaintEvents): 2 px shorter than its window, a box of its colour
             float width = x1 - x0 - 2 >= 1 ? x1 - x0 - 2 : x1 - x0;
             DrawerHelper.drawSolidRect(graphics, x0, rowY + 2, width, ROW - 4, colourOf(window.path()));
             // its label in black, cut at the last whole character that fits, kept in sight (§6 #12 not copied)
@@ -229,7 +228,10 @@ public final class StateTreeTimelineView extends UIElement {
         }
     }
 
-    /** Unreal's ruler ({@code SSimpleTimeSlider.cpp:63-206}): minor ticks at least 5 px apart, every tenth major and labelled. */
+    /**
+     * Unreal's ruler ({@code SSimpleTimeSlider::DrawTicks}): minor ticks at least 5 px apart, every tenth major and
+     * labelled.
+     */
     private void drawRuler(GuiGraphics graphics, float x, float y, float w, float h) {
         DrawerHelper.drawSolidRect(graphics, x, y, w, RULER, RULER_BACKGROUND);
         double ppt = pixelsPerTick();
@@ -261,7 +263,7 @@ public final class StateTreeTimelineView extends UIElement {
         }
     }
 
-    /** Unreal's log point, a 12 × 12 diamond — here as small as a row allows — with a black edge. */
+    /** Unreal's log point, a 12 × 12 diamond (here as small as a row allows) with a black edge. */
     private static void diamond(GuiGraphics graphics, float cx, float cy, int colour) {
         for (int i = 0; i <= 3; i++) {
             DrawerHelper.drawSolidRect(graphics, cx - (3 - i) - 0.5f, cy - i - 1, (3 - i) * 2 + 1, 1, 0xFF000000);
@@ -274,12 +276,13 @@ public final class StateTreeTimelineView extends UIElement {
     }
 
     /**
-     * A window's colour: its path's hash picks the hue, saturation and value 196 — Unreal's ({@code StateTreeDebuggerTrack.cpp
-     * :41-47}) but for the hash, which is the path's own rather than CityHash32: the same states keep the same colour.
+     * A window's colour: its path's hash picks the hue, saturation and value 196. Unreal's
+     * ({@code FInstanceTrackHelper::RebuildEventData}) but for the hash, which is the path's own rather than
+     * CityHash32: the same states keep the same colour.
      */
     static int colourOf(String path) {
         int seed = path.hashCode();
-        // Unreal's FRandomStream::FRand (RandomStream.h:115-124, 362-364)
+        // Unreal's FRandomStream::FRand (GetFraction after MutateSeed)
         seed = seed * 196314165 + 907633515;
         float random = Float.intBitsToFloat(0x3F800000 | (seed >>> 9)) - 1f;
         // MakeFromHSV8: the hue a byte of the circle

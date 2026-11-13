@@ -35,21 +35,18 @@ import org.lwjgl.system.MemoryUtil;
  * Collects every draw of a frame and issues one call per (mesh section, material) group
  * (design doc 08 §4).
  *
- * <p>Rigid and deformed geometry both come through here and are grouped the same way — a crowd of
- * props and a crowd of characters differ only in whether a bone palette rides along in the
- * per-instance data and which program reads it.
+ * <p>Rigid and deformed geometry are grouped the same way: a crowd of props and a crowd of characters differ only in
+ * whether a bone palette rides along in the per-instance data and which program reads it.
  *
- * <p>The non-instanced path already got the per-entity cost down to ~3µs, all of it per-draw
- * overhead rather than geometry: binding a shader, re-uploading its whole uniform set, and issuing
- * a draw, N times over. Instancing removes the N. What it needs in exchange is that per-entity data
- * stop being uniforms — hence the buffer texture, which is the one place per-instance data can live
- * and still be reachable from a vertex shader on Minecraft's GL baseline.
+ * <p>The non-instanced path got the per-entity cost down to ~3µs, all of it per-draw overhead rather than geometry:
+ * binding a shader, re-uploading its whole uniform set and issuing a draw, N times over. Instancing removes the N, in
+ * exchange for per-entity data no longer being uniforms; hence the buffer texture, the one place per-instance data can
+ * live and still be reachable from a vertex shader on Minecraft's GL baseline.
  *
- * <p><b>Only the world path enqueues here.</b> The editor draws through {@link MeshDrawCall}
- * one submesh at a time — the same GPU shader and the same palette, just not batched, because a GUI
- * scene never reaches the per-frame flush this needs (see {@code PrefabRenderContext}). Design doc
- * 17 left that alone deliberately: one subject does not need batching, and both hosts already share
- * the shader, which is what stops a preview from disagreeing with the game.
+ * <p>Only the world path enqueues here. The editor draws through {@link MeshDrawCall} one submesh at a time (the same
+ * shader and palette, not batched), because a GUI scene never reaches the per-frame flush this needs (see
+ * {@code PrefabRenderContext}). Left that way on purpose (doc 17): one subject does not need batching, and sharing the
+ * shader is what stops a preview from disagreeing with the game.
  */
 public final class InstanceBatcher {
 
@@ -58,9 +55,9 @@ public final class InstanceBatcher {
 
     private static final int FLOATS_PER_TEXEL = 4;
     /**
-     * Texture unit for the instance buffer. ⚠️ Not 3 any more: a program binds its samplers to units
-     * 0, 1, 2… in the order its description lists them, and a shader with two texture parameters
-     * already reaches unit 3 (doc 48 §5.3). GL guarantees sixteen.
+     * Texture unit for the instance buffer: the last of the sixteen GL guarantees. A program binds its samplers to
+     * units 0, 1, 2… in the order its description lists them, and a shader with two texture parameters already reaches
+     * unit 3 (doc 48 §5.3).
      */
     private static final int INSTANCE_TEXTURE_UNIT = 15;
     /** Storage buffer binding for the deformation pool, matching es_deformed_instanced.vsh. */
@@ -69,15 +66,14 @@ public final class InstanceBatcher {
     /**
      * What can go out in one call: one section of one mesh's buffers, under one material's state.
      *
-     * <p>⚠️ The <b>mesh</b> is part of the key and not just the section, because a morphed renderer
-     * draws a private copy of the same section — same geometry by value, different buffers — and
-     * merging those two would draw the crowd with one entity's face.
+     * <p>The mesh is part of the key, not just the section, because a morphed renderer draws a private copy of the same
+     * section (same geometry by value, different buffers), and merging the two would draw the crowd with one entity's
+     * face.
      *
-     * <p>⚠️ And the whole material is in the key, not only its texture — its shader, every texture as
-     * resolved, every parameter but the tint, its state and its place among the section's passes
-     * ({@link DrawMaterial#batchKey()}). They are set once per call, so two instances that disagree
-     * about any of them cannot share one — batching them would silently give the whole group the first
-     * one's answer.
+     * <p>The whole material is in the key, not only its texture: its shader, every texture as resolved, every
+     * parameter but the tint, its state and its place among the section's passes ({@link DrawMaterial#batchKey()}).
+     * They are set once per call, so batching two instances that disagree about any of them would silently give the
+     * whole group the first one's answer.
      */
     private record GroupKey(MeshRenderData mesh, int section, Object material, MeshRenderData.Binding binding) {
 
@@ -88,9 +84,8 @@ public final class InstanceBatcher {
     }
 
     /**
-     * One group's per-instance data, packed end to end. Growable, and the Group is recycled
-     * ({@link #takeGroup()}), so a steady scene allocates nothing here — it used to be a
-     * {@code float[]} per instance per frame.
+     * One group's per-instance data, packed end to end. Growable, and the Group is recycled ({@link #takeGroup()}), so
+     * a steady scene allocates nothing here rather than a {@code float[]} per instance per frame.
      */
     private static final class Group {
         private float[] data = new float[0];
@@ -99,7 +94,7 @@ public final class InstanceBatcher {
         /** The first instance's material: everything but its tint is the whole group's, by the key. */
         private DrawMaterial material;
 
-        /** ⚠️ {@link #paletteTexels} is only meaningful once something has been written. */
+        /** {@link #paletteTexels} is only meaningful once something has been written. */
         int instanceCount() {
             return floats == 0 ? 0 : floats / ((HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL);
         }
@@ -108,14 +103,13 @@ public final class InstanceBatcher {
     private static final Map<GroupKey, Group> GROUPS = new LinkedHashMap<>();
 
     /**
-     * Groups from previous frames, kept for their arrays. ⚠️ {@link #GROUPS} is still cleared every
-     * frame: a key holds a {@link MeshRenderData} a reload may have closed, so only the storage —
-     * which has no identity — survives.
+     * Groups from previous frames, kept for their arrays. {@link #GROUPS} is still cleared every frame: a key holds a
+     * {@link MeshRenderData} a reload may have closed, so only the storage, which has no identity, survives.
      */
     private static final List<Group> GROUP_POOL = new ArrayList<>();
 
     private static int groupsUsed;
-    /** The pass order of each group the last flush drew, in drawing order — see {@link #drawnOrdersLastFlush()}. */
+    /** The pass order of each group the last flush drew, in drawing order ({@link #drawnOrdersLastFlush()}). */
     private static final IntArrayList DRAWN_ORDERS = new IntArrayList();
 
     private static FloatBuffer uploadBuffer;
@@ -137,8 +131,8 @@ public final class InstanceBatcher {
      * Queues one instance. Nothing is drawn until {@link #flush()}.
      *
      * @param modelMatrix the model transform for this instance, camera-relative
-     * @param palette     the bone matrices, or null for rigid geometry — which is what a static prop
-     *                    is, and what every section of a rigged model that carries no weights is
+     * @param palette     the bone matrices, or null for rigid geometry: a static prop, or a section of a rigged model
+     *                    that carries no weights
      */
     public static void enqueue(
             MeshRenderData mesh,
@@ -149,10 +143,10 @@ public final class InstanceBatcher {
             @Nullable DeformPool.Slot slot,
             int packedLight,
             int packedOverlay) {
-        // ⚠️ A subject already deformed into the pool carries NO palette here — the palette did its
-        // work in the compute pass. For a twenty-five bone rig that is six texels an instance rather
-        // than eighty, uploaded every frame, and it is the second saving of the deformation path
-        // after not skinning the same vertex once per pass.
+        // A subject already deformed into the pool carries no palette here: the palette did its work
+        // in the compute pass. For a twenty-five bone rig that is six texels an instance rather than
+        // eighty, uploaded every frame; the deformation path's second saving after not skinning the
+        // same vertex once per pass.
         MeshRenderData.Binding binding = slot != null
                 ? MeshRenderData.Binding.DEFORMED
                 : palette != null ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID;
@@ -172,8 +166,8 @@ public final class InstanceBatcher {
         } else if (group.paletteTexels != paletteTexels) {
             // the group's stride is latched from its first instance, so a second palette of a
             // different size would be uploaded at the wrong offsets and skin the whole batch with
-            // garbage. Reachable now that one submesh can be enqueued by two prefab instances
-            // bound to different skeletons — drop the odd one out rather than corrupt the batch.
+            // garbage. Reachable when one submesh is enqueued by two prefab instances bound to
+            // different skeletons: drop the odd one out rather than corrupt the batch.
             if (!warnedStrideMismatch) {
                 warnedStrideMismatch = true;
                 EntityStudio.LOGGER.warn(
@@ -184,7 +178,7 @@ public final class InstanceBatcher {
             }
             return;
         }
-        // straight into the group's own storage, growing it by doubling — no per-instance array
+        // straight into the group's own storage, growing it by doubling; no per-instance array
         int needed = (HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL;
         if (group.data.length < group.floats + needed) {
             group.data =
@@ -251,10 +245,10 @@ public final class InstanceBatcher {
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
 
-        // ⚠️⚠️ By pass, then by queueing. Groups are keyed in the order they were first queued, and a
-        // subject's overlay can join a group that an earlier subject opened before this subject's own
-        // base group was — drawn in that order, the glint lands before the armor under it and is
-        // painted over. Every first pass of the frame goes out before any second one (doc 48 §5.4).
+        // By pass, then by queueing. Groups are keyed in the order they were first queued, and a
+        // subject's overlay can join a group an earlier subject opened before this subject's own base
+        // group was; drawn in that order, the glint lands before the armor under it and is painted
+        // over. Every first pass of the frame goes out before any second one (doc 48 §5.4).
         int lastOrder = 0;
         for (Group group : GROUPS.values()) {
             lastOrder = Math.max(lastOrder, group.material.order());
@@ -291,24 +285,22 @@ public final class InstanceBatcher {
     }
 
     /**
-     * The pass order of each group the last flush that drew anything drew, in the order it drew them — how a
-     * scenario sees that the batch drew at all, and that a frame's passes went out in phases.
+     * The pass order of each group the last flush that drew anything drew, in the order it drew them: how a scenario
+     * sees that the batch drew at all, and that a frame's passes went out in phases.
      */
     public static int[] drawnOrdersLastFlush() {
         return DRAWN_ORDERS.toIntArray();
     }
 
-    /** Forgets this frame's grouping; the pooled arrays stay — see {@link #GROUP_POOL}. */
+    /** Forgets this frame's grouping; the pooled arrays stay ({@link #GROUP_POOL}). */
     private static void releaseGroups() {
         GROUPS.clear();
         groupsUsed = 0;
     }
 
     /**
-     * Frees everything this class holds — through {@code ESRenderCaches}, on logout and re-import.
-     *
-     * <p>⚠️ Nothing freed any of it before this existed. All singletons, so it never grew, which is
-     * why it went unnoticed; the pooled arrays are the new part, bounded by the busiest frame.
+     * Frees everything this class holds, through {@code ESRenderCaches} (logging out, re-import). The pooled arrays
+     * are bounded by the busiest frame.
      */
     public static void releaseAll() {
         RenderSystem.assertOnRenderThread();
@@ -354,8 +346,8 @@ public final class InstanceBatcher {
         GL15.glBufferData(GL31.GL_TEXTURE_BUFFER, (long) floats * Float.BYTES, GL15.GL_STREAM_DRAW);
         GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, 0, uploadBuffer);
 
-        // the group's state and values, from the material every instance in it shares — the key made
-        // sure of that, because this is set once and applies to all of them; the tint is per instance
+        // the group's state and values, from the material every instance in it shares (the key made
+        // sure of that, as this is set once for all of them); the tint is per instance
         material.applyState();
 
         RenderSystem.setShader(() -> shader);
@@ -370,14 +362,14 @@ public final class InstanceBatcher {
 
         bindInstanceData(shader, strideTexels);
         if (key.binding() == MeshRenderData.Binding.DEFORMED) {
-            // the pool, bound as a storage buffer for the draw — the same buffer the compute pass
+            // the pool, bound as a storage buffer for the draw: the same buffer the compute pass
             // wrote through, with no copy in between
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, DeformScheduler.poolBufferId());
         }
         mesh.draw(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
-        StudioProfiler.countDraw(); // ONE draw call for the whole group — that is the point
-        // and the always-on counter says the same thing, so a scenario can prove the batching
-        // happened by comparing this against the submeshes that queued (RenderPaths.count)
+        StudioProfiler.countDraw(); // one draw call for the whole group, which is the point
+        // and the always-on counter, so a scenario can prove the batching happened by comparing
+        // this against the submeshes that queued (RenderPaths.count)
         RenderPaths.countDrawCall();
         shader.clear();
         material.clearState();
@@ -391,7 +383,7 @@ public final class InstanceBatcher {
         }
     }
 
-    /** Forgets the cached uniform locations — GL recycles program names, see {@code ESShaders}. */
+    /** Forgets the cached uniform locations: GL recycles program names (see {@code ESShaders}). */
     public static void invalidateProgramCache() {
         boundProgram = -1;
         strideLocation = -1;

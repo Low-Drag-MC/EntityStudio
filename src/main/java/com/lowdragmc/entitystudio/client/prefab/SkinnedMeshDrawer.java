@@ -36,8 +36,7 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
         }
         Matrix4f[] bones = component.boneMatrices();
         if (bones == null) {
-            // unbound, or not skinned at all: draw it where its object sits. The component has
-            // already said so once in the log — that is a binding fact, not a drawing one
+            // unbound, or not skinned at all: draw it where its object sits (the component logs the binding problem)
             MeshDrawing.draw(context, component, owner.transform().localToWorld(), null);
             return;
         }
@@ -48,10 +47,10 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
     }
 
     /**
-     * Unreal's {@code USkinnedMeshComponent::CalcMeshBound} ({@code SkinnedMeshComponent.cpp:2225}): its pose source's
-     * physics asset's bodies set to Consider for Bounds — every body, with Consider All Bodies For Bounds — each where its
-     * bone is now ({@code UPhysicsAsset::CalcAABB}); or, with Use Fixed Skel Bounds or none of them on this mesh's joints,
-     * the mesh's own box as imported, moved as far as its root bone has moved from its bind pose. Unbound, where its
+     * Unreal's {@code USkinnedMeshComponent::CalcMeshBound}: its pose source's physics asset's bodies set to Consider
+     * for Bounds — every body, with Consider All Bodies For Bounds — each where its bone is now
+     * ({@code UPhysicsAsset::CalcAABB}); or, with Use Fixed Skel Bounds or none of them on this mesh's joints, the
+     * mesh's own box as imported, moved as far as its root bone has moved from its bind pose. Unbound, where its
      * object sits, as it is drawn then.
      */
     @Override

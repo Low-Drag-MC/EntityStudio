@@ -18,13 +18,11 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The client's side of the debug subscription</b>: tells the server what the open debug surfaces
- * are looking at.
+ * The client's side of the debug subscription: tells the server what the open debug surfaces are looking at.
  *
- * <p>⚠️ Here rather than next to {@link DebugReceiver}, which holds the state: {@code runtime} may not
- * reference {@code net.minecraft.client} and {@code ArchitectureGuardTest} enforces it — the first
- * version of this lived in {@code runtime.debug} and the guard failed the build, which is the guard
- * doing its job. The receiver decides <i>what</i> to send; this sends it.
+ * <p>Here rather than next to {@link DebugReceiver}, which holds the state, because {@code runtime} may not reference
+ * {@code net.minecraft.client} ({@code ArchitectureGuardTest} enforces it). The receiver decides what to send; this
+ * sends it.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class DebugClient {
@@ -32,12 +30,9 @@ public final class DebugClient {
     private DebugClient() {}
 
     /**
-     * Drains what the surfaces asked for, once a tick.
-     *
-     * <p>⚠️ On the tick and not per frame: the surfaces declare what they want while they draw,
-     * which happens more often than a tick, so draining per frame would consider the same unchanged
-     * set three times for every one that could matter. The set is a subscription, not a reading — it
-     * does not need to be fresher than the readings it asks for.
+     * Drains what the surfaces asked for, once a tick. Not per frame, though the surfaces declare what they want while
+     * they draw: the set is a subscription, not a reading, and need not be fresher than the readings it asks for, while
+     * draining per frame would re-check the same unchanged set several times a tick.
      */
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
@@ -61,8 +56,8 @@ public final class DebugClient {
         if (watch == null) {
             return;
         }
-        // ⚠️ Not while disconnecting: the tick after a world closes still runs, and a send on a dead
-        // connection is an exception in the client thread rather than a dropped message.
+        // not while disconnecting: the tick after a world closes still runs, and a send on a dead connection is an
+        // exception in the client thread rather than a dropped message
         if (Minecraft.getInstance().getConnection() == null) {
             return;
         }
@@ -70,8 +65,8 @@ public final class DebugClient {
     }
 
     /**
-     * Asks the server to do {@code command} with the component at {@code address} — a debugger's control (doc 55: a state
-     * tree's breakpoints, Resume, Step). Nothing while there is no connection.
+     * Asks the server to do {@code command} with the component at {@code address}: a debugger's control (doc 55: a
+     * state tree's breakpoints, Resume, Step). Nothing while there is no connection.
      */
     public static <A> void command(ComponentAddress address, ComponentCommand<?, A> command, A args) {
         if (Minecraft.getInstance().getConnection() == null) {
@@ -107,9 +102,9 @@ public final class DebugClient {
         }
 
         /**
-         * No more of it — and {@code letGo} on the next tick, unless the same is held again before then. ⚠️ A tab
-         * rebuilding its sections lets go and takes hold again within one call: told to let go, the server would drop
-         * what the tab is still looking at.
+         * No more of it, and {@code letGo} on the next tick unless the same is held again before then: a tab
+         * rebuilding its sections lets go and takes hold again within one call, and told to let go, the server would
+         * drop what the tab is still looking at.
          */
         public void release(Runnable letGo) {
             if (HELD.remove(this)) {
@@ -124,9 +119,9 @@ public final class DebugClient {
     }
 
     /**
-     * Sends {@code command} now and every {@code everyTicks} client ticks until {@link Held#release} — what keeps a server-side
-     * hold alive for as long as something here wants it, whether or not it is drawn (doc 55: a state tree's recording, held
-     * while its tab is open). ⚠️ Released with everything else on leaving the world.
+     * Sends {@code command} now and every {@code everyTicks} client ticks until {@link Held#release}: what keeps a
+     * server-side hold alive for as long as something here wants it, whether or not it is drawn (doc 55: a state
+     * tree's recording, held while its tab is open). Released with everything else on leaving the world.
      */
     public static <A> Held hold(ComponentAddress address, ComponentCommand<?, A> command, A args, int everyTicks) {
         // the same let go of this tick and held again: a hand-over, and the letting go never happens
@@ -138,10 +133,7 @@ public final class DebugClient {
         return held;
     }
 
-    /**
-     * ⚠️ Leaving a world must not leave a subscription, a stale reading, or a window describing a
-     * body that no longer exists.
-     */
+    /** Leaving a world must not leave a subscription, a stale reading, or a window describing a body that is gone. */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         HELD.clear();

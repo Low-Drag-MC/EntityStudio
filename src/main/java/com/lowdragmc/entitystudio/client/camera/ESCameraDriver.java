@@ -26,32 +26,24 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>The camera, as a prefab says it should be.</b>
+ * The camera, as a prefab says it should be.
  *
- * <p>{@code ESClientInput}'s counterpart for the other end of the loop: that one turns a device into
- * a request, this one turns an authored {@link CameraComponent} — and the {@link SpringArmComponent}
- * it hangs off — into what the frame is drawn from. Both exist because {@code runtime} may not name
- * {@code net.minecraft.client}, so a component that describes a camera cannot be the thing that
- * performs it.
+ * <p>{@code ESClientInput}'s counterpart at the other end of the loop: that one turns a device into a request, this
+ * one turns an authored {@link CameraComponent} — and the {@link SpringArmComponent} it hangs off — into what the
+ * frame is drawn from. Both exist because {@code runtime} may not name {@code net.minecraft.client}, so a component
+ * that describes a camera cannot be the thing that performs it.
  *
- * <h2>Place once, apply in several places</h2>
+ * <p>Placed once, applied in several places. Minecraft asks for the camera at several moments of
+ * {@code Camera.setup} (see {@link ViewPoint}). The whole rig is placed at the first of them, the angle event, from the
+ * same eyes vanilla is about to use ({@link CameraAccessor}); the others only read the answer. Placing it here, rather
+ * than letting vanilla pull its own arm back, is what lets a lens hang tilted off the end of an arm: vanilla pulls back
+ * along the lens.
  *
- * <p>Minecraft asks for the camera at several moments of {@code Camera.setup} — see {@link ViewPoint}.
- * The whole rig is placed at the <b>first</b> of them, the angle event, from the same eyes vanilla is
- * about to use ({@link CameraAccessor}); the others only read the answer. Placing it here, rather
- * than letting vanilla pull its own arm back, is what lets a lens hang tilted off the end of an arm:
- * vanilla pulls back along the lens.
+ * <p>Which entity's camera: whatever {@link Minecraft#getCameraEntity()} is: the local player almost always, and not
+ * while spectating. Deliberately not the question the input layer asks ("do I steer this body").
  *
- * <h2>Which entity's camera</h2>
- *
- * <p>Whatever {@link Minecraft#getCameraEntity()} is: the local player almost always, and not while
- * spectating. ⚠️ Deliberately not the question the input layer asks ("do I steer this body").
- *
- * <h2>⚠️ Nothing here is authoritative</h2>
- *
- * <p>The angles this hands back are for <b>drawing</b>: the movement request carries the entity's own
- * {@code yRot}, and none of this is replicated — Unreal's {@code ControlRotation} is not either
- * ({@code Controller.h:92-94}).
+ * <p>Nothing here is authoritative. The angles this hands back are for drawing: the movement request carries the
+ * entity's own {@code yRot}, and none of this is replicated, as Unreal's {@code AController::ControlRotation} is not.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESCameraDriver {
@@ -59,13 +51,13 @@ public final class ESCameraDriver {
     private ESCameraDriver() {}
 
     /**
-     * <b>Where the rig is placed</b>, and where the camera's angles come from: the first hook inside
-     * {@code Camera.setup}, so everything after it in the same setup reads what this leaves behind.
+     * Where the rig is placed, and where the camera's angles come from: the first hook inside {@code Camera.setup},
+     * so everything after it in the same setup reads what this leaves behind.
      */
     @SubscribeEvent
     public static void onComputeCameraAngles(ViewportEvent.ComputeCameraAngles event) {
-        // ⚠️ The world's camera and nothing else: this event is fired by whatever Camera is being set
-        // up, and rolling an inventory doll with the player is nobody's intent. Returning WITHOUT
+        // The world's camera and nothing else: this event is fired by whatever Camera is being set
+        // up, and rolling an inventory doll with the player is nobody's intent. Returns without
         // invalidating, because the stamp is the Camera instance and a GUI one cannot be confused with it.
         Minecraft minecraft = Minecraft.getInstance();
         if (event.getCamera() != minecraft.gameRenderer.getMainCamera()) {
@@ -82,14 +74,14 @@ public final class ESCameraDriver {
             lastArm = arm;
         }
         if (camera == null) {
-            // ⚠️ Load-bearing: the main camera is one long-lived instance, so a view point left stamped
+            // Load-bearing: the main camera is one long-lived instance, so a view point left stamped
             // with it would keep being applied after the prefab that authored it was gone.
             viewPoint.invalidate();
             return;
         }
-        // ⚠️ The rig reads the tree's transforms, and an arm or a lens on a bone reads a pose — which
+        // The rig reads the tree's transforms, and an arm or a lens on a bone reads a pose, which
         // the animation workers submitted at the top of this frame may still be writing: Camera.setup
-        // runs before the first mount is drawn, and that is where they are otherwise joined
+        // runs before the first mount is drawn, which is where they are otherwise joined
         ESAnimParallel.await();
         Camera vanilla = event.getCamera();
         Entity entity = vanilla.getEntity();
@@ -127,22 +119,22 @@ public final class ESCameraDriver {
     private static CameraComponent lastCamera;
 
     /**
-     * <b>The camera the frame was placed from</b> — the first on whatever this client looks through — or null
-     * when none of ours placed it. For the debugger.
+     * The camera the frame was placed from (the first on whatever this client looks through), or null when none of
+     * ours placed it. For the debugger.
      */
     @Nullable
     public static CameraComponent placedCamera() {
         return lastCamera;
     }
 
-    /** <b>The arm that camera hangs off</b>, placed live for the frame, or null. For the debugger. */
+    /** The arm that camera hangs off, placed live for the frame, or null. For the debugger. */
     @Nullable
     public static SpringArmComponent placedArm() {
         return lastArm;
     }
 
     /**
-     * ⚠️ Leaving a world lets go of its arm: nothing places a camera without a level, so the reference
+     * Leaving a world lets go of its arm: nothing places a camera without a level, so the reference
      * would otherwise hold the whole torn-down prefab until the next world draws a frame. The camera too.
      */
     @SubscribeEvent
@@ -157,10 +149,9 @@ public final class ESCameraDriver {
     }
 
     /**
-     * <b>The eyes vanilla is about to put the camera at</b> ({@code Camera.setup:57}): the body where
-     * the frame draws it, lifted by the camera's own eased eye height — along the body's up when
-     * something has turned it over (doc 43), which is what {@code CameraMixin} does for a camera
-     * with no prefab in charge.
+     * The eyes vanilla is about to put the camera at (in {@code Camera.setup}): the body where the frame draws it,
+     * lifted by the camera's own eased eye height — along the body's up when something has turned it over (doc 43),
+     * which is what {@code CameraMixin} does for a camera with no prefab in charge.
      */
     private static void eyes(
             Camera vanilla, Entity entity, float partialTicks, @Nullable Quaternionf frame, CameraViewer dest) {
@@ -177,11 +168,10 @@ public final class ESCameraDriver {
     }
 
     /**
-     * <b>How far an arm reaches before the level is in the way</b> — vanilla's own sweep
-     * ({@code Camera.getMaxZoom}), transcribed: eight rays from the corners of a box a fifth of a block
-     * across, against what can be seen, keeping the nearest hit's distance from the pivot. From the
-     * pivot to where the end wants to be, socket offset included, which is the line Unreal sweeps
-     * ({@code SpringArmComponent.cpp:197}).
+     * How far an arm reaches before the level is in the way: vanilla's own sweep ({@code Camera.getMaxZoom}),
+     * transcribed — eight rays from the corners of a box a fifth of a block across, against what can be seen, keeping
+     * the nearest hit's distance from the pivot. From the pivot to where the end wants to be, socket offset included,
+     * which is the line Unreal sweeps ({@code USpringArmComponent::UpdateDesiredArmLocation}).
      */
     private static CameraViewer.Sweep sweep(BlockGetter level, Entity entity) {
         return (from, to) -> {
@@ -221,10 +211,9 @@ public final class ESCameraDriver {
     private static final ViewPoint viewPoint = new ViewPoint();
 
     /**
-     * <b>Real seconds since the previous camera setup</b>, measured here and nowhere else — the
-     * interval the lag eases by. ⚠️ Not {@code ESFrameDriver}'s: that times its own event, and an
-     * interpolation has to run on the clock of the event it runs on. Clamped, so a stalled client
-     * does not hand the arm one enormous step.
+     * Real seconds since the previous camera setup, measured here and nowhere else: the interval the lag eases by. Not
+     * {@code ESFrameDriver}'s, which times its own event; an interpolation has to run on the clock of the event it
+     * runs on. Clamped, so a stalled client does not hand the arm one enormous step.
      */
     private static float sinceLastSetup() {
         long now = System.nanoTime();
@@ -242,9 +231,9 @@ public final class ESCameraDriver {
     private static long lastSetupNanos;
 
     /**
-     * <b>How wide the lens is.</b> Fired at the end of {@code GameRenderer.getFov}, just after
-     * {@code Camera.setup}, so the view point of that setup is still current. ⚠️ Zero says nothing,
-     * and the player's slider, the sprint widening and the pull-in underwater all stay.
+     * How wide the lens is. Fired at the end of {@code GameRenderer.getFov}, just after {@code Camera.setup}, so the
+     * view point of that setup is still current. Zero says nothing, and the player's slider, the sprint widening and
+     * the pull-in underwater all stay.
      */
     @SubscribeEvent
     public static void onComputeFov(ViewportEvent.ComputeFov event) {
@@ -255,11 +244,10 @@ public final class ESCameraDriver {
     }
 
     /**
-     * <b>Look through something else.</b> Unreal's {@code APlayerController::SetViewTarget} — a
-     * cutscene, a finisher, a security camera: one {@code Minecraft.setCameraEntity}, and the new
-     * body's whole camera takes effect, while ⭐ the crosshair and what a click hits stay in agreement
-     * ({@code GameRenderer.pick} raycasts from the camera entity too). ⚠️ Instant: Unreal's
-     * {@code SetViewTargetWithBlend} interpolates, this cuts.
+     * Look through something else: Unreal's {@code APlayerController::SetViewTarget}, for a cutscene, a finisher, a
+     * security camera. One {@code Minecraft.setCameraEntity}, and the new body's whole camera takes effect, while the
+     * crosshair and what a click hits stay in agreement ({@code GameRenderer.pick} raycasts from the camera entity
+     * too). Instant: Unreal's {@code SetViewTargetWithBlend} interpolates, this cuts.
      *
      * @param entity what to look through, or null to go back to the player
      */
@@ -269,7 +257,7 @@ public final class ESCameraDriver {
         if (target == null) {
             return;
         }
-        // ⚠️ Reset the interval, or the first frame after a cut is handed however long the previous
+        // Reset the interval, or the first frame after a cut is handed however long the previous
         // camera had been alive and a lagging arm takes one enormous step toward its new target.
         lastSetupNanos = 0L;
         minecraft.setCameraEntity(target);
@@ -281,7 +269,7 @@ public final class ESCameraDriver {
     }
 
     /**
-     * The camera of whatever this client is looking through, or null. ⚠️ The first one found over
+     * The camera of whatever this client is looking through, or null. The first one found over
      * every prefab on that entity: a body wearing two cameras is an authoring mistake with no
      * sensible answer, and picking one quietly is better than blending two.
      */

@@ -84,12 +84,11 @@ public final class ClientFxPlayback implements FxPlayback {
             Vector3f rotationDegrees,
             Vector3f scale,
             String tag) {
-        // ⚠️ The tree's side FIRST, before anything else here is touched. This playback is installed
-        // process-wide, so a script on the INTEGRATED server reaches it too; a server tree gets the
-        // dedicated server's answer — nothing here draws — rather than an FX loaded on the server
-        // thread, which compiles shaders off the render thread and breaks every Photon material for
-        // the session. Before LivePhotonFx too: asking that map to make a registry would be the
-        // server thread writing the client's static state, which is the same bug one door along.
+        // The tree's side first, before anything else is touched. This playback is installed process-wide, so a
+        // script on the integrated server reaches it too; a server tree gets the dedicated server's answer (nothing)
+        // rather than an FX loaded on the server thread, which compiles shaders off the render thread and breaks every
+        // Photon material for the session. Before LivePhotonFx too: making a registry there would be the server
+        // thread writing the client's static map.
         Entity host = tree.host();
         if (host != null && !host.level().isClientSide()) {
             return null;

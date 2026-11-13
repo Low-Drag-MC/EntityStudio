@@ -23,16 +23,14 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Play Effect</b> — Unreal's {@code UAnimNotify_PlayParticleEffect} / {@code PlayNiagaraEffect}
- * ({@code AnimNotify_PlayParticleEffect.cpp:86-131}), with a Photon FX for the system: spawned once
- * at a bone with an offset, a rotation and a scale, attached to it or left where it was, and then
- * left to live out its own timeline. A looping FX lives until the body does — nothing owns it after
- * the spawn, which is what {@link #loopingHint()} says under the picker; a window that ends is
- * {@link TimedPhotonFxNotify}.
+ * Play Effect — Unreal's {@code UAnimNotify_PlayParticleEffect} / {@code PlayNiagaraEffect}
+ * ({@code SpawnParticleSystem}), with a Photon FX for the system: spawned once at a bone with an offset, a rotation
+ * and a scale, attached to it or left where it was, then left to live out its own timeline. A looping FX lives until
+ * the body does — nothing owns it after the spawn, which {@link #loopingHint()} says under the picker; a window that
+ * ends is {@link TimedPhotonFxNotify}.
  *
- * <p>A client class registered by the client alone ({@link ClientNotifyTypes}); see
- * {@link PlaySoundNotify} for why the environment is asked which side is delivering, and
- * {@link PhotonFxNotifies#spawn} for where the FX goes.
+ * <p>A client class registered by the client alone ({@link ClientNotifyTypes}); see {@link ClientNotifies} for why
+ * the side is still asked per delivery, and {@link PhotonFxNotifies#spawn} for where the FX goes.
  */
 public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements PlaysPhotonFx {
 
@@ -181,22 +179,19 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements
         FxPickers.addPhotonFxPicker(father, "es.notify.fx", () -> fx, this::setFx);
         Configurator looping = loopingHint();
         father.addConfigurator(looping);
-        // ⚠️⚠️⚠️ The watcher lives on the GROUP, not on the row it is watching. LDLib2 does not
-        // tick a child that is not displayed ({@code UIElement.screenTick}: {@code if
-        // (child.isActive() && child.isDisplayed())}), so a row that hides itself from its own TICK
-        // listener kills the only thing that could ever bring it back — point the picker at an FX
-        // with no looping emitter and the warning was gone for the rest of the session, however
-        // many looping ones were chosen afterwards.
+        // The watcher lives on the group, not on the row it watches. LDLib2 does not tick a child that is not
+        // displayed (UIElement.screenTick), so a row hiding itself from its own TICK listener kills the only thing
+        // that could bring it back: once the picker pointed at an FX with no looping emitter, the warning was gone
+        // for the rest of the session.
         father.addEventListener(UIEvents.TICK, e -> looping.setDisplay(hasLoopingEmitter()));
         ConfiguratorParser.createConfigurators(father, this);
     }
 
     /**
-     * A red line under the picker while the chosen FX has an emitter that loops on its own: fired
-     * from here it never ends, since nothing owns it after the spawn. Unreal refuses a looping
-     * system outright ({@code AnimNotify_PlayParticleEffect.cpp:100-104}); Photon's emitters loop
-     * <b>by default</b>, so refusing would turn away most of an author's library — the line says
-     * what will happen and points at the window notify instead. Hidden otherwise.
+     * A red line under the picker while the chosen FX has an emitter that loops on its own: fired from here it never
+     * ends, since nothing owns it after the spawn. Unreal refuses a looping system outright (logs and spawns nothing in
+     * {@code SpawnParticleSystem}); Photon's emitters loop by default, so refusing would turn away most of an author's
+     * library — the line says what will happen and points at the window notify instead. Hidden otherwise.
      */
     private Configurator loopingHint() {
         var hint = new Label();
@@ -209,9 +204,8 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements
         var row = new Configurator("es.notify.fx.looping").addInlineChild(hint);
         row.setId("es_notify_fx_looping");
         row.setDisplay(hasLoopingEmitter());
-        // ⚠️ The picker changes the FX without rebuilding the pane, so the row has to follow it —
-        // but the listener that makes it follow is attached by buildConfigurator, to the group.
-        // See the note there for why it cannot live here.
+        // The picker changes the FX without rebuilding the pane, so the row has to follow it; the listener that does
+        // that is on the group (buildConfigurator), for the reason given there.
         return row;
     }
 
@@ -225,9 +219,8 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements
     }
 
     /**
-     * Which FX id {@link #looping} was worked out for. Null until the first question, and
-     * {@link #fx} is never null — so the first question always looks, and no sentinel string
-     * has to be invented for "not asked yet".
+     * Which FX id {@link #looping} was worked out for. Null until the first question; {@link #fx} is never null, so
+     * the first question always looks.
      */
     @Nullable
     private transient String loopingCheckedFor;

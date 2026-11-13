@@ -23,39 +23,24 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 
 /**
- * <b>The frame pass, driven once per frame, in one place.</b>
+ * The frame pass, driven once per frame, in one place: the counterpart of {@code ESLevelRuntime}'s tick pass.
  *
- * <p>The counterpart of {@code ESLevelRuntime}'s tick pass, and it did not exist: per-frame work rode
- * on the <i>draw</i>. {@code ESMountRenderer} called a recursive tree walk from inside its render
- * hook, which had three consequences nobody had chosen:
+ * <p>Per-frame work used to ride on the draw, a tree walk from inside {@code ESMountRenderer}'s render hook, with
+ * three consequences nobody had chosen. A tree could be advanced more than once in a frame: that hook also fires for
+ * the inventory doll, so a player looking at their own inventory advanced their playhead twice per frame, hidden
+ * because each component measured "since I last ran" with its own {@code nanoTime} baseline, which returned ~0 the
+ * second time. It was a walk per entity per frame, the shape the tick pass had already left. And "off screen means
+ * frozen playhead" held only because of where the call sat; it is
+ * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.FrameVisibility} now, and still the default.
  *
- * <ul>
- *   <li>⚠️ <b>A tree could be advanced more than once in a frame.</b> That hook also fires for the
- *       inventory doll, so a player looking at their own inventory advanced their playhead twice per
- *       frame. It went unnoticed because each component measured "since <i>I</i> last ran" with its
- *       own {@code nanoTime} baseline, which quietly returned ~0 the second time — the bug and its
- *       concealment were the same mechanism.</li>
- *   <li>It was a walk, per entity, per frame — the shape the tick pass stopped being on 2026-08-25.</li>
- *   <li>"Off screen means frozen playhead" was true because of where the call sat, not because
- *       anything said so. It is {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.FrameVisibility}
- *       now, and still the default.</li>
- * </ul>
+ * <p>{@code RenderFrameEvent.Pre} fires once per frame, before the frame is drawn, on the physical client only, which
+ * is the definition this pass needs.
  *
- * <p>{@code RenderFrameEvent.Pre} fires <b>once per frame, before the frame is drawn</b>, on the
- * physical client only — which is the definition this pass needs.
- *
- * <h2>The clock</h2>
- *
- * <p>{@code DeltaTracker.getRealtimeDeltaTicks()} is real time since the previous frame, in ticks,
- * <b>already clamped by vanilla</b>: {@code > 7.0F ? 0.5F} ({@code DeltaTracker.java:124}). Two
- * animators used to hand-roll that ceiling as {@code MAX_FRAME_SECONDS = 0.25f} on top of their own
- * {@code nanoTime} bookkeeping. One read replaces all of it, and a stalled frame is clamped the same
- * way vanilla clamps its own.
- *
- * <p>⚠️ It is <b>real</b> time, not game time. {@code getGameTimeDeltaTicks()} looks like the better
- * answer and is not: Minecraft simply stops advancing it while paused rather than zeroing it, so it
- * reports the last frame before the pause for as long as the pause lasts. Pausing is a per-tree
- * question here anyway ({@code PrefabInstance.isPlaying}), asked by the components themselves.
+ * <p>The clock is real time, measured here between passes ({@link #measurePassSeconds}), with vanilla's stall ceiling.
+ * Not game time: {@code getGameTimeDeltaTicks()} looks like the better answer and is not, since Minecraft stops
+ * advancing it while paused rather than zeroing it, so it reports the last frame before the pause for as long as the
+ * pause lasts. The pause is applied on top instead: the world's trees advance by zero ({@link #deltaFor}). A tree's own
+ * pause is a separate question ({@code PrefabInstance.isPlaying}), asked by the components themselves.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESFrameDriver {
@@ -80,35 +65,20 @@ public final class ESFrameDriver {
     private static long lastPassNanos;
 
     /**
-     * How long it has been since the previous frame pass, in seconds.
+     * How long it has been since the previous frame pass, in seconds, measured here between two consecutive runs of
+     * this method.
      *
-     * <p><b>Measured here, between two consecutive runs of this method</b> — which sounds like the
-     * long way round and is the only correct one.
+     * <p>Not {@code DeltaTracker.getRealtimeDeltaTicks()}, which counts a different event: {@code Minecraft.runTick}
+     * advances the timer unconditionally and fires {@code RenderFrameEvent.Pre} only {@code if (!this.noRender)}, so
+     * that clock is "time since the last runTick" while this pass wants "time since the last frame". The two are equal
+     * exactly when every tick renders, the case a developer watches, and not for a window that is unfocused, throttled
+     * or otherwise ticking faster than it draws. Measured on a client ticking at 110 Hz and rendering at 20: the pass
+     * was handed 9 ms per frame instead of 50, so every animation played at 18% speed, reported as "the model drifts
+     * but does not animate". Reading that clock was a regression of the rework that gave the animators one shared
+     * clock in place of their own {@code nanoTime} baselines; the one clock stays, timing its own event.
      *
-     * <h2>⚠️ It used to read {@code DeltaTracker.getRealtimeDeltaTicks()}, and that clock counts a
-     * different event</h2>
-     *
-     * <p>{@code Minecraft.runTick} advances the timer at {@code :1158} <b>unconditionally</b> and
-     * fires {@code RenderFrameEvent.Pre} at {@code :1199} only {@code if (!this.noRender)}. So
-     * {@code getRealtimeDeltaTicks()} is "time since the last runTick", while this pass wants "time
-     * since the last <i>frame</i>". The two are equal exactly when every tick renders — which is the
-     * case a developer watches, and is not the case for a window that is unfocused, throttled, or
-     * otherwise ticking faster than it draws.
-     *
-     * <p>Measured on a client ticking at 110 Hz and rendering at 20: the pass was handed <b>9 ms per
-     * frame instead of 50</b>, so every animation on that client played at 18% speed. Which looks
-     * like — and was reported as — <b>"the model drifts but does not animate"</b>. Nothing threw and
-     * nothing was skipped; the graph ran, posed, and was simply told almost no time had passed.
-     *
-     * <p>⚠️ This is a regression the two-clock rework introduced. Before it, each animator kept its
-     * own {@code System.nanoTime()} baseline and therefore measured the right interval by
-     * construction; consolidating them was right, and reaching for a clock that counts something else
-     * on the way was not. The consolidation stands — there is still exactly one of these — it just
-     * has to time its own event.
-     *
-     * <p>The stall ceiling is kept, because vanilla's is no longer doing it for us:
-     * {@code DeltaTracker} clamps anything over 7 ticks to half a tick
-     * ({@code DeltaTracker.java:124}), and this is that rule in seconds.
+     * <p>The stall ceiling is vanilla's {@code DeltaTracker} rule (over 7 ticks counts as half a tick) in seconds, kept
+     * here because vanilla's no longer applies to this number.
      */
     private static float measurePassSeconds() {
         long now = System.nanoTime();
@@ -129,10 +99,9 @@ public final class ESFrameDriver {
     /**
      * How long the frame just drawn took, in seconds.
      *
-     * <p>Public because the editor drives its own trees and needs the same number — a document is in
-     * no level, so the loop below never reaches it. One place measures it so that "how long was this
-     * frame" cannot be answered two different ways in one process, which is what several animators
-     * with their own {@code nanoTime} baselines were doing.
+     * <p>Public because the editor drives its own trees and needs the same number: a document is in no level, so the
+     * loop below never reaches it. One place measures it so that "how long was this frame" cannot be answered two
+     * different ways in one process.
      */
     public static float frameSeconds() {
         return lastDeltaSeconds;
@@ -150,10 +119,10 @@ public final class ESFrameDriver {
 
     @SubscribeEvent
     public static void onRenderFrame(RenderFrameEvent.Pre event) {
-        // ⚠️ First, before the early return and before the list is touched. Post normally clears up
-        // after the previous frame, but it is an event and events can be missed — a level unloading
-        // mid-render is enough. Clearing a list workers are still reading is the one way this goes
-        // wrong quietly, so the wait is unconditional rather than merely usual.
+        // First, before the early return and before the list is touched. Post normally clears up
+        // after the previous frame, but events can be missed — a level unloading mid-render is
+        // enough — and clearing a list workers are still reading goes wrong quietly, so the wait
+        // is unconditional.
         ESAnimParallel.await();
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
@@ -167,15 +136,15 @@ public final class ESFrameDriver {
         long started = StudioProfiler.begin();
         long now = System.nanoTime();
         boolean parallel = ESAnimParallel.enabled();
-        // ⚠️ The world's trees stand still while the game is paused — advanced by zero, so the pose
-        // is still drawn. A paused world does not tick in Unreal (FTickFunction.bTickEvenWhenPaused,
-        // off by default, EngineBaseTypes.h:209) and vanilla's entities freeze with the game time;
-        // this clock is real time, so without it a montage played on through the pause menu while
-        // the mover and the server stood still — its windows closing, the abilities waiting on them
-        // going on, and the body left wherever the ones that were frozen had put it. The editor's own
-        // trees keep the real frame (frameSeconds): its preview is what the pause is for
+        // The world's trees stand still while the game is paused — advanced by zero, so the pose
+        // is still drawn. A paused world does not tick in Unreal (FTickFunction.bTickEvenWhenPaused
+        // is off by default) and vanilla's entities freeze with the game time; this clock is real
+        // time, so without it a montage played on through the pause menu while the mover and the
+        // server stood still — its windows closing, the abilities waiting on them going on, and the
+        // body left wherever the frozen ones had put it. The editor's own trees keep the real frame
+        // (frameSeconds): its preview is what the pause is for
         float worldDelta = minecraft.isPaused() ? 0f : lastDeltaSeconds;
-        // ⚠️ and a world frozen — /tick freeze, a simulation's pause, a breakpoint — stands still as its ticks do
+        // and a world frozen — /tick freeze, a simulation's pause, a breakpoint — stands still as its ticks do
         // (deltaFor); a Frame Skip runs it normally for that tick
         boolean frozen = !minecraft.level.tickRateManager().runsNormally();
         FrameTime.advanceWorld(frozen ? 0f : worldDelta);
@@ -193,9 +162,9 @@ public final class ESFrameDriver {
         // the prefabs standing by themselves, in the order they were put up: a target actor follows the aim
         // before the reticle it put up after itself turns where it has just been moved
         ClientLocalPrefabs.frame(worldDelta);
-        // ⚠️ Started, NOT waited for. The render thread goes on to draw the sky and all the opaque
+        // Started, not waited for. The render thread goes on to draw the sky and all the opaque
         // terrain before anything reads a pose; whoever reads one first calls
-        // {@link ESAnimParallel#await()}. See there for why letting it walk away is safe.
+        // ESAnimParallel.await(). See ESAnimParallel.submit for why letting it walk away is safe.
         if (parallel) {
             ESAnimParallel.submit(WORKERS);
         }
@@ -215,7 +184,7 @@ public final class ESFrameDriver {
     }
 
     /**
-     * ⚠️ A body that arrives while the world is frozen — spawned in a pause, come into view of a player moving about a
+     * A body that arrives while the world is frozen — spawned in a pause, come into view of a player moving about a
      * frozen world — or whose trees a reload dropped, waits for a tick that does not come, with nothing built to draw
      * or list: given that tick, as Unreal's client begins what arrives whether it is paused or not.
      */
@@ -253,9 +222,8 @@ public final class ESFrameDriver {
      * window — because work left running into the next frame would be writing poses while the next
      * frame's pass is deciding what to do with them.
      *
-     * <p>The list is cleared here <i>and</i> at the top of the next pass. Not belt and braces for its
-     * own sake: this is the point at which nothing is looking at it any more, and that one is the
-     * point at which it matters that nothing is.
+     * <p>The list is cleared here and at the top of the next pass: this is the point at which nothing is looking at
+     * it any more, and that one is the point at which it matters that nothing is.
      */
     @SubscribeEvent
     public static void onRenderFrameEnd(RenderFrameEvent.Post event) {

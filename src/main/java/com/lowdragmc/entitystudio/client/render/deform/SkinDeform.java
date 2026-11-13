@@ -16,23 +16,19 @@ import org.lwjgl.opengl.GL43;
 /**
  * Skinning as a deformation stage: bone matrices in, a geometry stream out.
  *
- * <p>One of several eventually — morph targets are the next, and after that anything that moves
- * vertices. They compose by writing the same stream in order, which is Unreal's arrangement: its
- * skin cache folds morph and cloth into the same dispatch, and its deformer graph is a second,
- * unrelated producer of the same buffer that the draw path cannot tell apart from the first. What
- * keeps that cheap is that the draw binds a <i>geometry stream</i>, not "the output of skinning", so
- * a second stage is a second writer and not a change to the renderer.
+ * <p>Meant to be one stage of several (morph targets would be next, then anything that moves vertices), composing by
+ * writing the same stream in order. That is Unreal's arrangement: its skin cache folds morph and cloth into the same
+ * dispatch, and its deformer graph is a second producer of the same buffer that the draw path cannot tell from the
+ * first. It stays cheap because the draw binds a geometry stream, not "the output of skinning", so a second stage is a
+ * second writer and not a change to the renderer.
  *
- * <h2>A frame is three buffers and one dispatch per mesh</h2>
+ * <p>A frame is three buffers and one dispatch per mesh. Every subject's bone matrices go into one palette buffer and
+ * every subject's (where it writes, which palette it reads) into one subject table, so the copies of a model share both
+ * input buffers and read their own row of the table by the dispatch's y index. That makes a crowd one dispatch.
  *
- * <p>Every subject's bone matrices go into one palette buffer, and every subject's <i>(where I write,
- * which palette I read)</i> goes into one subject table, so the only thing left that differs between
- * the copies of a model is nothing at all: they share both input buffers and read their own row of
- * the table by the dispatch's y index. That is what makes a crowd one dispatch.
- *
- * <p>Unreal has this merge as an open TODO in {@code GPUSkinCache.h} and mitigates it meanwhile by
- * sorting so the pipeline state changes as rarely as possible. Our case is easier: a crowd here is
- * the same mesh by construction, because that is also what instanced drawing groups by.
+ * <p>Unreal has this merge as an open TODO in {@code GPUSkinCache.h} and meanwhile sorts so the pipeline state changes
+ * as rarely as possible. Our case is easier: a crowd here is the same mesh by construction, as instanced drawing groups
+ * by mesh too.
  */
 public final class SkinDeform implements AutoCloseable {
 
@@ -44,7 +40,7 @@ public final class SkinDeform implements AutoCloseable {
     private static final int BINDING_GEOMETRY_OUT = 3;
     private static final int BINDING_SUBJECTS = 4;
 
-    /** Three vec4 rows per bone — an affine transform without its constant fourth row. */
+    /** Three vec4 rows per bone: an affine transform without its constant fourth row. */
     private static final int FLOATS_PER_BONE = 12;
 
     @Nullable
@@ -88,7 +84,7 @@ public final class SkinDeform implements AutoCloseable {
     /**
      * Adds one subject's bone matrices to this frame's palette buffer.
      *
-     * @return the row this subject's palette starts at, counted in vec4s — what the dispatch takes
+     * @return the row this subject's palette starts at, counted in vec4s (what the dispatch takes)
      */
     public int addPalette(SkinPalette palette) {
         int base = paletteFloats / 4;
@@ -100,7 +96,7 @@ public final class SkinDeform implements AutoCloseable {
         for (int i = 0; i < palette.size(); i++) {
             Matrix4f m = palette.matrix(i);
             // rows of the affine transform; JOML's mNM is column N, row M. The same packing the
-            // draw shaders use, so a palette means one thing in this renderer rather than two.
+            // draw shaders use, so a palette means one thing in this renderer.
             paletteRows[at++] = m.m00();
             paletteRows[at++] = m.m10();
             paletteRows[at++] = m.m20();
@@ -121,9 +117,8 @@ public final class SkinDeform implements AutoCloseable {
     /**
      * Records where one subject writes and which palette it reads.
      *
-     * <p>⚠️ Called in <b>dispatch-group order</b>, not in the order subjects asked for their slots:
-     * the kernel addresses this table by its own y index, so a mesh's subjects have to be
-     * contiguous in it.
+     * <p>Called in dispatch-group order, not in the order subjects asked for their slots: the kernel addresses this
+     * table by its own y index, so a mesh's subjects have to be contiguous in it.
      *
      * @return the index this subject landed at, so a group knows where its own run starts
      */
@@ -167,7 +162,7 @@ public final class SkinDeform implements AutoCloseable {
         subjects.bufferSubData(0L, Arrays.copyOf(subjectTable, subjectInts));
     }
 
-    /** The frame's palette rows, as they were uploaded — what a test's oracle reads. */
+    /** The frame's palette rows, as they were uploaded: what a test's oracle reads. */
     public float[] paletteRowsForFrame() {
         return Arrays.copyOf(paletteRows, paletteFloats);
     }
@@ -175,20 +170,18 @@ public final class SkinDeform implements AutoCloseable {
     // ------------------------------------------------------------------ dispatching
 
     /**
-     * Deforms <b>a whole mesh's subjects in one dispatch</b>.
+     * Deforms a whole mesh's subjects in one dispatch.
      *
-     * <p>Every copy of one model reads the same two input buffers and differs only in where it
-     * writes and which palette it reads, so they go out together: x is the vertex, y is the subject.
+     * <p>Every copy of one model reads the same two input buffers and differs only in where it writes and which
+     * palette it reads, so they go out together: x is the vertex, y is the subject.
      *
-     * <p>⚠️ <b>Measured, not assumed.</b> One dispatch per subject made a crowd of 1497 foxes cost
-     * 1497 dispatches of nine GL calls each — thirteen thousand driver calls a frame, about 2.1 ms,
-     * which was more than the entire GPU cost of the skinning and made the compute path <i>lose</i>
-     * to the vertex shader it replaced (79.5 fps against 94.8). Unreal has the same merge as an open
-     * TODO in {@code GPUSkinCache.h}; our case is easier, because a crowd is one mesh by
-     * construction.
+     * <p>Measured: one dispatch per subject made a crowd of 1497 cost 1497 dispatches of nine GL calls each, thirteen
+     * thousand driver calls a frame. Merging took the compute path from 79.5 to 85.6 fps (the calls were worth about
+     * 0.5 ms); it still loses to the vertex shader in a single-pass frame, for the reason in {@link DeformPolicy} (doc
+     * 35 §6.5).
      *
-     * <p>Nothing is visible to drawing until {@link ComputeProgram#barrierBeforeDrawing()} — once
-     * for the whole frame, not once per group.
+     * <p>Nothing is visible to drawing until {@link ComputeProgram#barrierBeforeDrawing()}, once for the whole frame,
+     * not once per group.
      *
      * @param subjectBase where this mesh's run starts in the subject table
      * @param count       how many subjects are in that run
@@ -213,7 +206,7 @@ public final class SkinDeform implements AutoCloseable {
         int vertices = mesh.streams().vertexCount();
         compute.setInt("VertexCount", vertices);
         // the input is the mesh's own stream, which always starts at its first vertex; where each
-        // subject writes is in the table, which is why it is no longer a uniform
+        // subject writes is in the table, not a uniform
         compute.setInt("InputBase", 0);
         compute.setInt("SubjectBase", subjectBase);
         compute.dispatch(vertices, count);

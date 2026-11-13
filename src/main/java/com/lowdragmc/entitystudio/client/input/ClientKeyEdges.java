@@ -15,33 +15,24 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>How many times each key went down and up during the tick.</b>
+ * How many times each key went down and up since the last evaluation — what polling cannot tell you. A key pressed
+ * and released between two evaluations is down at neither, and a comparison of levels sees nothing; "the key I
+ * definitely pressed did nothing" gets reported as "the game feels laggy".
  *
- * <p>⚠️ <b>The thing polling cannot tell you.</b> Input is evaluated once per simulation tick,
- * because the request that comes out of it is per tick — so a key pressed and released inside 50 ms
- * is down at neither end of the tick and a comparison of levels sees nothing whatsoever. 50 ms is
- * comfortably inside a human tap, and "the key I definitely pressed did nothing" is the kind of bug
- * that gets reported as "the game feels laggy".
+ * <p>The GLFW callbacks arrive on the main thread from the window poll, between frames, so no synchronisation is
+ * needed and the counts belong to the evaluation that follows, which drains them.
  *
- * <p>The GLFW callbacks fire per frame, so counting there and draining per tick loses nothing. They
- * arrive on the main thread from {@code Minecraft.runTick}'s poll, before the tick loop, which is
- * why no synchronisation is needed and why the counts belong to the tick that follows.
+ * <p>Counted, not latched: two presses before one evaluation are two presses, which a trigger counting taps has to
+ * see.
  *
- * <p><b>Counted, not latched.</b> Two presses in one tick are two presses: a trigger counting taps
- * has to be able to see them, and a boolean would merge them into one.
- *
- * <h2>⚠️ Only while the game has the input</h2>
- *
- * <p>A screen — the pause menu, chat, the editor — has the keyboard and mouse while it is up, and a
- * key it had is not the game's: the callbacks fire for a click on a menu button exactly as for a
- * click in the world, and counting them turned every click in the pause menu or the editor into an
- * attack. So nothing is counted while the game lacks the input ({@link #gameHasInput}), and a key
- * that is down while it does — pressed in the screen, or held when the screen came up — stays the
- * screen's until it comes up ({@link #heldElsewhere}). That is Unreal's {@code FlushPressedKeys} when
- * the viewport loses focus ({@code GameViewportClient.cpp:2632}): Enhanced Input ignores a key that
- * is still held until it is released and pressed again ({@code EnhancedPlayerInput.cpp:1021-1063}).
- * Vanilla does the same to the mouse: a screen releases its buttons ({@code KeyMapping.releaseAll})
- * and closing it does not give them back — the click that closes a menu is the menu's.
+ * <p>Only while the game has the input. A screen (pause menu, chat, the editor) has the keyboard and mouse while it is
+ * up, and the callbacks fire for a click on a menu button exactly as for one in the world; counting them turned every
+ * click in the pause menu or the editor into an attack. So nothing is counted while the game lacks the input
+ * ({@link #gameHasInput}), and a key down while it does — pressed in the screen, or held when the screen came up —
+ * stays the screen's until it comes up ({@link #heldElsewhere}). That is Unreal's {@code FlushPressedKeys} when the
+ * viewport loses focus, after which Enhanced Input ignores a key still held until it is released and pressed again.
+ * Vanilla does the same to the mouse: a screen releases its buttons ({@code KeyMapping.releaseAll}) and closing it
+ * does not give them back — the click that closes a menu is the menu's.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ClientKeyEdges {
@@ -55,9 +46,9 @@ public final class ClientKeyEdges {
     private ClientKeyEdges() {}
 
     /**
-     * <b>Whether the game has the keyboard and mouse</b>: no screen and no overlay has them. Vanilla's
-     * own rule — {@code MouseHandler} and {@code KeyboardHandler} hand input to the screen instead of
-     * the key mappings — and, since single player pauses only under a screen, "paused" too.
+     * Whether the game has the keyboard and mouse: no screen and no overlay has them. Vanilla's own rule
+     * ({@code MouseHandler} and {@code KeyboardHandler} hand input to the screen instead of the key mappings) and,
+     * since single player pauses only under a screen, "paused" too.
      */
     public static boolean gameHasInput() {
         Minecraft minecraft = Minecraft.getInstance();
@@ -105,8 +96,9 @@ public final class ClientKeyEdges {
 
     /**
      * F3 + {@code key} was a debug combo, handled — vanilla's or ours: vanilla clicks no key mapping for one
-     * ({@code KeyboardHandler.keyPress}), and nor does this, or F3 + V would shove Yunling too (her V). Its release is the
-     * combo's as well. Set during the key event, before {@link #onKey} hears it; {@code GLFW_KEY_UNKNOWN} as one begins.
+     * ({@code KeyboardHandler.keyPress}), and nor does this, or F3 + V would also fire whatever a prefab binds to
+     * V. Its release is the combo's as well. Set during the key event, before {@link #onKey} hears it;
+     * {@code GLFW_KEY_UNKNOWN} as one begins.
      */
     public static void debugComboHandled(int key) {
         debugCombo = key;
@@ -126,9 +118,8 @@ public final class ClientKeyEdges {
     }
 
     /**
-     * {@code Pre} rather than {@code Post}, so a press is counted even if something later in the
-     * frame cancels the click — this is a record of what the person did, not of what the game
-     * decided to do about it.
+     * {@code Pre} rather than {@code Post}, so a press is counted even if something later cancels the click: a record
+     * of what the person did, not of what the game decided to do about it.
      */
     @SubscribeEvent
     public static void onMouseButton(InputEvent.MouseButton.Pre event) {
@@ -139,9 +130,8 @@ public final class ClientKeyEdges {
         if (key == InputConstants.UNKNOWN) {
             return;
         }
-        // GLFW_REPEAT is deliberately not a press: it is the OS's key-repeat, which fires at the
-        // typing rate and would turn holding a key into a stream of taps. Repeating on purpose is
-        // what PulseTrigger is for, at a rate the author chose.
+        // GLFW_REPEAT is deliberately not a press: the OS key-repeat would turn holding a key into a stream of taps.
+        // Repeating on purpose is what PulseTrigger is for, at a rate the author chose.
         int[] counts = COUNTS.computeIfAbsent(key, k -> new int[2]);
         boolean hasInput = gameHasInput();
         if (action == GLFW.GLFW_PRESS) {
@@ -174,10 +164,8 @@ public final class ClientKeyEdges {
     }
 
     /**
-     * Forgets the counts. Called once per tick <b>after</b> the evaluation that read them.
-     *
-     * <p>The map is kept rather than cleared entry by entry: it holds one small array per key the
-     * player has ever touched, which is bounded by the keyboard.
+     * Forgets the counts. Called once per frame, after the evaluation that read them. The entries are kept and
+     * zeroed rather than removed: one small array per key ever touched, bounded by the keyboard.
      */
     public static void drain() {
         for (int[] counts : COUNTS.values()) {

@@ -10,24 +10,21 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Draws a studio entity — which means walking the prefabs attached to it and letting every renderer
- * component queue itself.
+ * Draws a studio entity: walks the prefabs attached to it and lets every renderer component queue itself.
  *
- * <p><b>It neither builds nor ticks anything.</b> It used to do both, and that is what made an
- * entity nobody had looked at have no tree, no components and no animation state at all. The trees
- * belong to the entity tick ({@code ESLevelRuntime}); this reads them.
+ * <p>It neither builds nor ticks anything. It used to do both, which left an entity nobody had looked at with no
+ * tree, no components and no animation state. The trees belong to the entity tick ({@code ESEntityTicker}); this
+ * reads them.
  *
- * <p>What gets drawn, how many meshes, and which of them are skinned are properties of the tree, not
- * of this class — and it is the same tree the editor edits. It exists at all only because
- * {@code StudioEntity} is not a {@code LivingEntity}, so the {@code RenderLivingEvent} hooks that
- * draw everyone else's mounts never fire for it.
+ * <p>What gets drawn, how many meshes and which of them are skinned are properties of the tree, the same tree the
+ * editor edits. This class exists only because {@code StudioEntity} is not a {@code LivingEntity}, so the
+ * {@code RenderLivingEvent} hooks that draw everyone else's mounts never fire for it.
  *
- * <p>⚠️ <b>Generic over the two studio types on purpose</b> (doc 33 §22).
- * {@link com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity} needs exactly this and
- * nothing else — every line below is about the tree, not about the superclass — so it gets this
- * class rather than a copy of it. A living studio entity draws through here too and <b>not</b>
- * through the {@code RenderLivingEvent} path: it has no vanilla model to hang layers on, and letting
- * two mechanisms draw the same body is how it ends up drawn twice.
+ * <p>Generic over the two studio types on purpose (doc 33 §22).
+ * {@link com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity} needs exactly this — every line below is about
+ * the tree, not the superclass — so it gets this class rather than a copy. A living studio entity draws through here
+ * and not through the {@code RenderLivingEvent} path: it has no vanilla model to hang layers on, and two mechanisms
+ * drawing the same body is how it ends up drawn twice.
  */
 public class StudioEntityRenderer<T extends Entity & IESEntity> extends EntityRenderer<T> {
 
@@ -49,15 +46,12 @@ public class StudioEntityRenderer<T extends Entity & IESEntity> extends EntityRe
             MultiBufferSource bufferSource,
             int packedLight) {
         poseStack.pushPose();
-        // ⚠️⚠️ The correction offset used to be applied HERE, and that was the bug: it made a
-        // smoothing mechanism that every driven body needs into something one entity type had. A
-        // prefab on a player and a mover lent to a mob got vanilla's own smoothing removed
-        // (EntityMixin cancels lerpTo) and nothing put back, so every packet landed as a jump.
-        //
-        // It is now applied once, to the position every renderer is handed —
-        // EntityRenderDispatcherMixin. Nothing must add it again here or a body would be offset
-        // twice, which overshoots and springs back: it reads as "the smoothing is broken" rather
-        // than as "something is doing this twice".
+        // The correction offset must not be added here. It is applied once, to the position every
+        // renderer is handed (EntityRenderDispatcherMixin); added again a body is offset twice,
+        // overshoots and springs back, which reads as "the smoothing is broken". It used to be
+        // applied only here, so only this entity type had it: a prefab on a player or a mover lent
+        // to a mob lost vanilla's smoothing (EntityMixin cancels lerpTo) with nothing put back, and
+        // every packet landed as a jump.
         ESMountRenderer.drawMounts(entity, poseStack, bufferSource, packedLight, partialTicks, true);
         poseStack.popPose();
         super.render(entity, entityYaw, partialTicks, poseStack, bufferSource, packedLight);

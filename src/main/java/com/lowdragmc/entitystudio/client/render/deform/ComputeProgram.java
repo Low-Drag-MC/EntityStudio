@@ -15,18 +15,15 @@ import org.lwjgl.opengl.GL43;
 /**
  * One compute program, and the two calls nobody else has.
  *
- * <p>LDLib2 supplies almost all of this: {@code Shader} knows a {@code COMPUTE} stage,
- * {@code ShaderProgram} links and binds one, and {@code ShaderSSBO} does storage buffers including
- * read-back. What it does <b>not</b> have — and neither does Minecraft, nor NeoForge, in any of
- * their six thousand source files — is {@code glDispatchCompute} and {@code glMemoryBarrier}. So
- * this is a thin thing on purpose: the wrapper is two LWJGL calls and a uniform cache, and
- * everything underneath it is somebody else's tested code.
+ * <p>LDLib2 supplies almost all of this: {@code Shader} knows a {@code COMPUTE} stage, {@code ShaderProgram} links and
+ * binds one, and {@code ShaderSSBO} does storage buffers including read-back. What neither it nor Minecraft nor
+ * NeoForge has is {@code glDispatchCompute} and {@code glMemoryBarrier}. So this is thin on purpose: two LWJGL calls
+ * and a uniform cache over somebody else's tested code.
  *
- * <p>⚠️ <b>Loading is allowed to fail and the caller is expected to cope.</b> A client on GL 3.2 has
- * no compute stage at all — and macOS is capped at 4.1 for ever, so that is not a transitional
- * state. {@link #load} returns null there rather than throwing, and every caller has a path that
- * does not need it. Unreal builds the same expectation into its deformer API, where enqueuing work
- * carries a fallback delegate for exactly this.
+ * <p>Loading is allowed to fail and the caller is expected to cope. A context without the compute extensions has no
+ * compute stage, and macOS is capped at 4.1 for ever, so that is not a transitional state. {@link #load} returns null
+ * there rather than throwing, and every caller has a path that does not need it. Unreal builds the same expectation
+ * into its deformer API, where enqueuing work carries a fallback delegate.
  */
 public final class ComputeProgram implements AutoCloseable {
 
@@ -47,9 +44,9 @@ public final class ComputeProgram implements AutoCloseable {
      * Compiles and links the GLSL at {@code source}, or returns null when this context cannot run a
      * compute stage.
      *
-     * <p>⚠️ The location is used <b>verbatim</b> against the resource manager — no {@code shaders/}
-     * prefix and no extension are added, whatever the shader type's own extension says. So the
-     * argument is the whole path: {@code entitystudio:shaders/es_skin.comp}.
+     * <p>The location is used verbatim against the resource manager: no {@code shaders/} prefix and no extension are
+     * added, whatever the shader type's own extension says. So the argument is the whole path:
+     * {@code entitystudio:shaders/es_skin.comp}.
      */
     @Nullable
     public static ComputeProgram load(ResourceLocation source) {
@@ -63,11 +60,10 @@ public final class ComputeProgram implements AutoCloseable {
             ShaderProgram program = new ShaderProgram();
             program.attach(shader);
             program.linkProgram();
-            // ⚠️ Asking GL rather than trusting the absence of an exception. A driver hands back a
+            // Asking GL rather than trusting the absence of an exception: a driver hands back a
             // program whose link it refused, and every dispatch with it then fails silently with
-            // GL_INVALID_OPERATION — which for a deformation means a character frozen in its bind
-            // pose, not an error. This project has already been caught by exactly this once, with
-            // ShaderInstance.
+            // GL_INVALID_OPERATION, which for a deformation is a character frozen in its bind pose.
+            // ShaderInstance caught us the same way once.
             if (GL20.glGetProgrami(program.programId, GL20.GL_LINK_STATUS) != GL20.GL_TRUE) {
                 EntityStudio.LOGGER.warn(
                         "[studio] compute shader '{}' did not link: {}",
@@ -82,9 +78,9 @@ public final class ComputeProgram implements AutoCloseable {
             EntityStudio.LOGGER.warn("[studio] compute shader '{}' unavailable", source, e);
             return null;
         } finally {
-            // ⚠️ The caller owns the shader object: LDLib2's ShaderProgram.delete() deletes only the
-            // program, so nothing else would ever call glDeleteShader. Linking is the whole of its
-            // job, so it goes on both paths.
+            // The caller owns the shader object: LDLib2's ShaderProgram.delete() deletes only the
+            // program, so nothing else would call glDeleteShader. Linking is its whole job, so it
+            // goes on both paths.
             if (shader != null) {
                 shader.deleteShader();
             }
@@ -100,7 +96,7 @@ public final class ComputeProgram implements AutoCloseable {
         program.release();
     }
 
-    /** Sets an int uniform, caching its location — a dispatch sets four of these. */
+    /** Sets an int uniform, caching its location (a skinning dispatch sets three). */
     public void setInt(String name, int value) {
         int location = uniforms.computeIfAbsent(name, key -> GL20.glGetUniformLocation(program.programId, key));
         if (location >= 0) {
@@ -111,9 +107,9 @@ public final class ComputeProgram implements AutoCloseable {
     /**
      * Runs the kernel over {@code items}, rounded up to whole groups.
      *
-     * <p>The kernel has to check its own index against the real count — the rounding means the last
-     * group runs with up to 63 invocations past the end, and a kernel that wrote anyway would walk
-     * off the end of the output buffer. Every one of ours opens with that check.
+     * <p>The kernel has to check its own index against the real count: the last group runs up to 63 invocations past
+     * the end, and a kernel that wrote anyway would walk off the output buffer. Every one of ours opens with that
+     * check.
      */
     public void dispatch(int items) {
         dispatch(items, 1);
@@ -122,11 +118,10 @@ public final class ComputeProgram implements AutoCloseable {
     /**
      * Runs the kernel over {@code items} in x and {@code rows} in y.
      *
-     * <p>The second dimension is how one dispatch covers many subjects of one mesh: x is the vertex
-     * and y is the subject. ⚠️ It is a dimension rather than a flat id the kernel divides, because
-     * an integer divide per invocation is tens of cycles times millions of invocations and the
-     * dimension costs nothing. The guaranteed minimum for y is 65535 groups, and a crowd this
-     * renderer would draw is orders of magnitude below that.
+     * <p>The second dimension is how one dispatch covers many subjects of one mesh: x is the vertex and y the subject.
+     * A dimension rather than a flat id the kernel divides, because an integer divide per invocation is tens of cycles
+     * times millions of invocations and the dimension costs nothing. The guaranteed minimum for y is 65535 groups,
+     * orders of magnitude above any crowd this renderer would draw.
      */
     public void dispatch(int items, int rows) {
         if (items <= 0 || rows <= 0) {
@@ -136,18 +131,16 @@ public final class ComputeProgram implements AutoCloseable {
     }
 
     /**
-     * Waits for every dispatch since the last barrier to become visible to <b>vertex attribute
-     * reads and further buffer reads</b>.
+     * Waits for every dispatch since the last barrier to become visible to vertex attribute reads and further buffer
+     * reads.
      *
-     * <p>⚠️ This is the one call that makes the whole scheme correct and the one whose absence
-     * looks like nothing at all: without it a draw may read the buffer while the compute pass is
-     * still writing it, which on a fast GPU with a small mesh usually produces the right picture
-     * anyway. The failure is a character that flickers on somebody else's machine.
+     * <p>The call that makes the scheme correct, and whose absence looks like nothing: without it a draw may read the
+     * buffer while the compute pass is still writing it, which on a fast GPU with a small mesh usually gives the right
+     * picture anyway. The failure is a character that flickers on somebody else's machine.
      *
-     * <p>Once per frame for all of them, not once per dispatch — a barrier is a pipeline-wide
-     * ordering constraint, so issuing one per entity would serialise work that has no reason to be
-     * serialised. Unreal goes further and brackets its whole batch in UAV-overlap markers for the
-     * same reason.
+     * <p>Once per frame for all of them, not once per dispatch: a barrier is a pipeline-wide ordering constraint, and
+     * one per entity would serialise work that has no reason to be. Unreal goes further and brackets its whole batch
+     * in UAV-overlap markers for the same reason.
      */
     public static void barrierBeforeDrawing() {
         GL43.glMemoryBarrier(GL43.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT

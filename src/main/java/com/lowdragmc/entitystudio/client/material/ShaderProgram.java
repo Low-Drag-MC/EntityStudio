@@ -6,7 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The GLSL side of a registered shader: <b>only the fragment stage</b>, plus how the shader is drawn
+ * The GLSL side of a registered shader: only the fragment stage, plus how the shader is drawn
  * where our programs are not the ones drawing (design doc 48 §5.3). Registered against the shader
  * with {@link ShaderPrograms#register}.
  *

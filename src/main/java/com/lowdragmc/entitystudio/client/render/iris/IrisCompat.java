@@ -21,9 +21,8 @@ public final class IrisCompat {
     private static final IrisBridge BRIDGE = createBridge();
 
     /**
-     * What the active pack asks for that we cannot reproduce faithfully. Reported once per (pack,
-     * code), so a degraded picture is something the log named rather than something a player has to
-     * guess at. Tangents are the first entry and will not be the last.
+     * What the active pack asks for that we cannot reproduce faithfully. Reported once per (pack, code), so a
+     * degraded picture is something the log named rather than something a player has to guess at.
      */
     private static final Map<String, String> DEGRADATIONS = new LinkedHashMap<>();
 
@@ -57,8 +56,8 @@ public final class IrisCompat {
     /**
      * Whether our meshes have to be drawn through the pack's programs this frame.
      *
-     * <p>The one question the draw path asks. False on a client with no Iris, with Iris but no pack,
-     * and with a pack that failed to compile — all three of which are "draw the way we always did".
+     * <p>False with no Iris, with Iris but no pack, and with a pack that failed to compile: all three draw on our own
+     * path.
      */
     public static boolean isUsingShaderPack() {
         return BRIDGE.isUsingShaderPack();
@@ -68,12 +67,12 @@ public final class IrisCompat {
         return BRIDGE.isShadowPass();
     }
 
-    /** Whether the pack has a shadow pass, and whether it draws entities into it. */
+    /** Whether the pack has a shadow pass. */
     public static boolean hasShadowPass() {
         return BRIDGE.hasShadowPass();
     }
 
-    /** The pack's own {@code shadow.entities} directive, and its entity shadow distance multiplier. */
+    /** The pack's own {@code shadow.entities} directive; see {@link IrisBridge#shadowRendersEntities}. */
     public static boolean shadowRendersEntities() {
         return BRIDGE.shadowRendersEntities();
     }

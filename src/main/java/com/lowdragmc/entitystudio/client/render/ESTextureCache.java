@@ -62,10 +62,10 @@ public final class ESTextureCache {
     }
 
     private static ResourceLocation load(String textureName) {
-        // ⚠️ The name goes to the lookup AS THE MODEL SPELLS IT. Reducing it to ASCII here first
-        // is what made a texture called 大黑蜘蛛 unfindable: the importer writes 大黑蜘蛛.png
-        // (AssetNames.fileSafe keeps letters of any script), the lookup asked for ____.png, and
-        // the spider rendered untextured — which reads as a material or shader fault, not a name.
+        // The name goes to the lookup as the model spells it. Reducing it to ASCII here first made
+        // non-ASCII names unfindable: the importer writes them as they are (AssetNames.fileSafe
+        // keeps letters of any script), the lookup asked for ____.png, and the model rendered
+        // untextured, which reads as a material or shader fault, not a name.
         File file = findTexture(textureName);
         if (file == null) {
             // debug, not warn: misses retry every 2s (import races resolve themselves)
@@ -74,9 +74,9 @@ public final class ESTextureCache {
         }
         try (var in = new FileInputStream(file)) {
             NativeImage image = NativeImage.read(in);
-            // …and only HERE is it reduced, because a ResourceLocation cannot hold anything else.
-            // Qualified by the file's path, or two non-ASCII names would reduce to one location
-            // and the second registration would replace the first (AssetNames.asciiPath).
+            // Reduced only here, because a ResourceLocation cannot hold anything else. Qualified by
+            // the file's path, or two non-ASCII names would reduce to one location and the second
+            // registration would replace the first (AssetNames.asciiPath).
             ResourceLocation location = ResourceLocation.fromNamespaceAndPath(
                     EntityStudio.MODID, "preview/" + AssetNames.asciiPath(file.getName(), file.getAbsolutePath()));
             Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
@@ -92,15 +92,12 @@ public final class ESTextureCache {
      * how a material imported as a separate asset binds the texture written next to it; anything else
      * is a name, looked up in every source cache's textures folder ({@code cache/<uuid>/textures/}).
      *
-     * <p><b>Through the same naming rule the importer wrote with.</b> A material stores the
-     * texture's name as it was in the model file; the file on disk is that name made
-     * filesystem-safe. Asking for the raw name worked only where the two happened to coincide —
-     * which for an uppercase name is "on Windows but not on Linux", and for a non-ASCII one is
-     * nowhere. The symptom is an untextured model, which reads as a shader or material problem.
+     * <p>Through the same naming rule the importer wrote with. A material stores the texture's name as it was in the
+     * model file; the file on disk is that name made filesystem-safe. Asking for the raw name worked only where the two
+     * coincide, which for an uppercase name is "on Windows but not on Linux" and for a non-ASCII one is nowhere.
      *
-     * <p>The raw name and the ASCII form this used to write are still tried, because a cache
-     * written before either fix is still on somebody's disk — {@code AssetNames.fileCandidates}
-     * is that whole order, in one place, so the two sides cannot drift apart again.
+     * <p>The raw name and the ASCII form this used to write are still tried, for caches written before either fix.
+     * {@code AssetNames.fileCandidates} is that whole order in one place, so the two sides cannot drift apart.
      */
     @Nullable
     private static File findTexture(String textureName) {

@@ -9,11 +9,11 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import java.util.List;
 
 /**
- * <b>A state tree's section</b> (doc 55) — Unreal's StateTree debugger: the tree in its editor, read only and lit by the run,
+ * A state tree's section (doc 55), Unreal's StateTree debugger: the tree in its editor, read only and lit by the run,
  * its timeline and what each tick did, its breakpoints ({@link StateTreeDebugSection}).
  *
- * <p>⚠️ Nothing on {@code F3 + E}: the user's ruling (doc 52 §2.2 #5) — a player rarely carries a tree, and the overlay is
- * about the body under the crosshair; the window is where a tree is debugged.
+ * <p>Nothing on {@code F3 + E}, by the owner's ruling (doc 52 §2.2 #5): a player rarely carries a tree, and the overlay
+ * is about the body under the crosshair; the window is where a tree is debugged.
  */
 public final class StateTreeDebugger implements ComponentDebugger<StateTreeComponent> {
 

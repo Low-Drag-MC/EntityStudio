@@ -25,13 +25,13 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every mover's section</b> — the drawing half of Unreal's {@code FGameplayDebuggerCategory_Mover};
- * the server's half is {@link MoverReading}, and {@link MoverDebugSnapshot} is what crosses.
+ * Every mover's section: the drawing half of Unreal's {@code FGameplayDebuggerCategory_Mover}; the server's half is
+ * {@link MoverReading}, and {@link MoverDebugSnapshot} is what crosses.
  *
- * <p>The reading is the server's. One line is this machine's own: how its copy of <b>this same mover</b>
- * is run here and how often the server has had to correct it — a correction being the one visible
- * symptom of the two simulations disagreeing. (The old category found "the body's mover" again on the
- * client, which could be a different one from the one the server had read.)
+ * <p>The reading is the server's. One line is this machine's own: how its copy of this same mover is run here and how
+ * often the server has had to correct it, a correction being the one visible symptom of the two simulations
+ * disagreeing. "This same mover", because the old category looked up "the body's mover" again on the client, which
+ * could be a different one from the one the server had read.
  */
 public final class MoverDebugger implements ComponentDebugger<MovementComponent> {
 
@@ -101,8 +101,7 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
         }
         into.add(new DebugLine(server, DIM));
         if (own != null) {
-            // ⚠️ This machine's own copy, not the server's: how it is run here, and how often the
-            // server has had to put it back — the one symptom two simulations disagreeing has.
+            // this machine's own copy, not the server's (see the class note)
             String client = "  this client: " + lower(own.role());
             if (own.role() == MovementRole.AUTONOMOUS) {
                 // and where the reason is: MoveDebug logs each correction with what the two sides
@@ -150,7 +149,7 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
 
     private static void motion(MoverDebugSnapshot.Motion motion, List<DebugLine> into) {
         into.add(new DebugLine("Motion", HEADING));
-        // ⚠️ Faster than the mode says it goes is worth a colour: a layered move, a modifier or an
+        // Faster than the mode says it goes is worth a colour: a layered move, a modifier or an
         // outside push is carrying the body, and which one is further down this panel.
         boolean over = motion.speed() > motion.maxSpeed() + 0.01f;
         into.add(new DebugLine(

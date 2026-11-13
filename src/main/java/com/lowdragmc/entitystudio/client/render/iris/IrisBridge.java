@@ -8,18 +8,14 @@ import org.jetbrains.annotations.Nullable;
  * The class-loading firewall between EntityStudio and Iris.
  *
  * <p>Only {@code com.lowdragmc.entitystudio.client.render.iris.internal.IrisBridgeImpl} may import
- * {@code net.irisshaders.**}. Everything else talks to Iris through this interface, whose signatures
- * mention only primitives and <i>vanilla</i> types — which is what lets a class that calls it verify
- * and load on an installation with no Iris at all.
+ * {@code net.irisshaders.**}. Everything else talks to Iris through this interface, whose signatures mention only
+ * primitives and vanilla types, so a class that calls it verifies and loads with no Iris installed.
  *
- * <p>Copied in shape from Photon's {@code IrisBridge}, deliberately: the same author's other mod
- * learned this the hard way, and the note there is worth repeating — referencing Iris types inline
- * only survives because HotSpot resolves constant-pool entries lazily at first <i>execution</i>.
- * That is luck, not design.
+ * <p>Copied in shape from Photon's {@code IrisBridge}: referencing Iris types inline only survives because HotSpot
+ * resolves constant-pool entries lazily at first execution. That is luck, not design.
  *
- * <p>⭐ {@link #entityShader} returns a vanilla {@link ShaderInstance} rather than anything of Iris's
- * own, and that is not a compromise: Iris's program objects <b>are</b> {@code ShaderInstance}s
- * (its {@code ExtendedShader} extends it), so the firewall costs nothing here.
+ * <p>{@link #entityShader} returns a vanilla {@link ShaderInstance} at no cost: Iris's programs are
+ * {@code ShaderInstance}s (its {@code ExtendedShader} extends it).
  */
 public interface IrisBridge {
 
@@ -45,16 +41,13 @@ public interface IrisBridge {
     }
 
     /**
-     * The pack's own {@code shadow.entities} directive — whether it asks for entities in its shadow
-     * map at all.
+     * The pack's own {@code shadow.entities} directive: whether it asks for entities in its shadow map at all.
      *
-     * <p>⚠️ This is the one signal that separates "we were never asked" from "we declined": a pack
-     * that shadows terrain only never calls an entity renderer, and from our side that is the same
-     * zero as a bug of ours.
+     * <p>The one signal that separates "we were never asked" from "we declined": a pack that shadows terrain only
+     * never calls an entity renderer, which from our side is the same zero as a bug of ours.
      *
-     * <p>⚠️⚠️ <b>Not</b> "does a {@code SHADOW_ENTITIES_CUTOUT} program exist" — measured, that is
-     * true even for a pack whose directive is off, because Iris compiles every {@code ShaderKey}
-     * from fallback sources.
+     * <p>Not "does a {@code SHADOW_ENTITIES_CUTOUT} program exist": measured, that is true even when the directive is
+     * off, because Iris compiles every {@code ShaderKey} from fallback sources.
      */
     default boolean shadowRendersEntities() {
         return false;
@@ -75,17 +68,15 @@ public interface IrisBridge {
     }
 
     /**
-     * The pack's own program for drawing an entity, which our geometry is then drawn <b>with</b>.
+     * The pack's own program for drawing an entity, which our geometry is then drawn with.
      *
-     * <p>This is the whole point of the compatibility layer. Iris exposes the same seam to
-     * Immersive Engineering ({@code ShaderAccess#getIEVBOShader}), which like us brings its own
-     * vertex buffer: the pack compiles {@code gbuffers_entities} against a fixed vertex format, and
-     * anyone who can produce that format can be drawn as real scene geometry — into every render
-     * target the pack writes, and into the shadow map.
+     * <p>The point of the compatibility layer. Iris exposes the same seam to Immersive Engineering
+     * ({@code ShaderAccess#getIEVBOShader}), which also brings its own vertex buffer: the pack compiles
+     * {@code gbuffers_entities} against a fixed vertex format, and anything in that format is drawn as real scene
+     * geometry, into every render target the pack writes and into the shadow map.
      *
-     * <p>⚠️ Picks the shadow variant by itself when the shadow pass is running. A caller that had to
-     * remember would eventually forget, and the symptom is geometry that lights correctly and casts
-     * no shadow, which reads as a pack bug rather than ours.
+     * <p>Picks the shadow variant itself when the shadow pass is running: a caller that had to remember would
+     * eventually forget, and geometry that lights correctly but casts no shadow reads as a pack bug rather than ours.
      *
      * @return null when there is no pack, or the pack shipped no usable program
      */
@@ -116,9 +107,8 @@ public interface IrisBridge {
     }
 
     /**
-     * ⚠️ Iris masks colour and depth writes while a shader it does not manage is applied. If that
-     * lock is still held when we draw, every one of our draws silently writes nothing — so this is
-     * checked rather than assumed. (Photon hit exactly this.)
+     * Iris masks colour and depth writes while a shader it does not manage is applied. If that lock is still held
+     * when we draw, every draw silently writes nothing, so this is checked rather than assumed (Photon hit this).
      */
     default boolean isDepthColorLocked() {
         return false;

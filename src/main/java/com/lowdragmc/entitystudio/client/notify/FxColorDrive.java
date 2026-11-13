@@ -18,33 +18,27 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector4f;
 
 /**
- * <b>A colour animated over a notify window — as Photon's own colour or gradient</b>, the colour half
- * of {@link FxDrive} (doc 27 §10.2.1).
+ * A colour animated over a notify window as Photon's own colour or gradient — the colour half of {@link FxDrive}
+ * (doc 27 §10.2.1).
  *
- * <p>A Photon colour slot ({@code startColor}, {@code colorOverLifetime.color}, a beam's colour…)
- * holds a {@code NumberFunction}, and the ones that mean "a colour" are exactly the four this offers:
- * {@link Color} and {@link HDRConstantColor} (one colour, a swatch) and {@link Gradient} and
- * {@link HDRGradient} (a strip of stops). The <b>author edits them with Photon's own control</b> —
- * the field below is annotated the way every emitter's colour field is, so LDLib2's configurator
- * parser hands it to {@code NumberFunctionConfigurator} and each function draws its own editor
- * ({@code Gradient.createConfigurator} → {@code GradientColorConfigurator}).
+ * <p>A Photon colour slot ({@code startColor}, {@code colorOverLifetime.color}, a beam's colour…) holds a
+ * {@code NumberFunction}, and the ones that mean "a colour" are the four this offers: {@link Color} and
+ * {@link HDRConstantColor} (one colour) and {@link Gradient} and {@link HDRGradient} (a strip of stops). The author
+ * edits them with Photon's own control: the field below is annotated as every emitter's colour field is, so LDLib2's
+ * configurator parser hands it to {@code NumberFunctionConfigurator} and each function draws its own editor.
  *
- * <p>⭐ <b>Why a gradient needs no conversion at all:</b> {@code Gradient.get(t)} is
- * {@code gradientColor.getColor(t)} — a function of {@code 0..1}. The window's progress <i>is</i>
- * that {@code t}. So "a colour over the window" is Photon's gradient, sampled where the window has
- * got to, with nothing in between.
+ * <p>A gradient needs no conversion: {@code Gradient.get(t)} is a function of {@code 0..1}, and the window's progress
+ * is that {@code t}.
  *
- * <p>⚠️ This replaced four float curves, one per channel. The author threw that out — <i>"curve 设置
- * 颜色太反直觉了吧。你不能都直接复用 photon 的组件吗？"</i> — and they were right: a colour is not four
- * numbers an author wants to keyframe, and Photon already has the widget for it.
+ * <p>This replaced four float curves, one per channel, on the owner's ruling ("curve 设置颜色太反直觉了吧。你不能都直接复用
+ * photon 的组件吗？"): a colour is not four numbers an author wants to keyframe, and Photon already has the widget.
  *
- * <p>⚠️ <b>Client only, and never loaded headless.</b> {@code NumberFunction}'s static initialiser
- * builds a codec from a Minecraft registry, so this class must not be touched outside a running
- * game. {@link FxDrive#load} reaches it only for a tag that says {@code color}; the numeric half
- * ({@link FxPropertyDrive}) names no Photon type at all.
+ * <p>Client only, never loaded headless: {@code NumberFunction}'s static initialiser builds a codec from a Minecraft
+ * registry. {@link FxDrive#load} reaches this only for a tag that says {@code color}; {@link FxPropertyDrive} names no
+ * Photon type at all.
  *
- * <p>Mutable, unlike its numeric sibling: Photon's gradient control edits the function <b>in
- * place</b> and then hands it back, so a record would be copied out from under the widget.
+ * <p>Mutable, unlike its numeric sibling: Photon's gradient control edits the function in place and then hands it
+ * back, so a record would be copied out from under the widget.
  */
 public final class FxColorDrive implements FxDrive {
 
@@ -55,22 +49,19 @@ public final class FxColorDrive implements FxDrive {
     private final String property;
 
     /**
-     * ⚠️ The annotation is what makes this Photon's widget rather than ours: the same
-     * {@code @NumberFunctionConfig} an emitter's own colour field carries, so the row gets the type
-     * dropdown and each type's editor for free.
+     * The same {@code @NumberFunctionConfig} an emitter's own colour field carries, so the row gets Photon's type
+     * dropdown and each type's editor.
      *
-     * <p>The four types are the colour ones that mean something over a <b>window</b>. Photon's random
-     * colours are deliberately not among them: they are per-particle randomness, and sampled once a
-     * tick by a window they would read as a colour that flickers.
+     * <p>The four types are the colours that mean something over a window. Photon's random colours are deliberately
+     * left out: they are per-particle randomness, and sampled by a window as it advances they would read as a colour
+     * that flickers.
      *
-     * <p>{@code defaultValue} is an ARGB int in disguise ({@code Color.loadConfig} casts it), and
-     * {@code -1} is opaque white — what a freshly switched type starts at before
-     * {@link #seeded} replaces it with the slot's own colour.
+     * <p>{@code defaultValue} is an ARGB int ({@code Color.loadConfig} casts it); {@code -1} is opaque white, what a
+     * freshly switched type starts at.
      *
-     * <p>⚠️ {@code persisted = false} for the same reason {@code TimedPhotonFxNotify.attach} carries
-     * it: a {@code NumberFunction} has no default codec that works outside a running game, so it is
-     * written by hand in {@link #save} and anything that walked this class for persisted fields would
-     * fail with "No payload found for NumberFunction".
+     * <p>{@code persisted = false} for the same reason as {@code TimedPhotonFxNotify.attach}: a {@code NumberFunction}
+     * has no default codec that works outside a running game, so it is written by hand in {@link #save}, and anything
+     * walking this class for persisted fields would fail with "No payload found for NumberFunction".
      */
     @Configurable(name = "es.notify.drive_color", tips = "es.notify.drive_color.tips", persisted = false)
     @NumberFunctionConfig(
@@ -86,9 +77,8 @@ public final class FxColorDrive implements FxDrive {
     }
 
     /**
-     * A drive holding the slot's <b>own authored colour</b>, so adding a row changes nothing until the
-     * author touches it — and of the kind the slot is, so an HDR slot keeps its intensity rather than
-     * being quietly dimmed to 1 by a plain colour.
+     * A drive holding the slot's own authored colour, so adding a row changes nothing until the author touches it —
+     * and of the slot's kind, so an HDR slot keeps its intensity rather than being dimmed to 1 by a plain colour.
      */
     public static FxColorDrive seeded(String object, String property, HDRColor authored, boolean hdr) {
         return new FxColorDrive(
@@ -116,11 +106,9 @@ public final class FxColorDrive implements FxDrive {
     }
 
     /**
-     * Five for an HDR colour, four otherwise — see {@link FxDrive#channelCount}.
-     *
-     * <p>⚠️ The counts are {@link FxPropertyTypes}', not ours: the door this is pushed through
-     * ({@code PhotonFxInstance.drive}) checks the width against those same two constants, and a
-     * second copy of the number here would reject every colour the day one of them moved.
+     * Five for an HDR colour, four otherwise — see {@link FxDrive#channelCount}. The counts are
+     * {@link FxPropertyTypes}': {@code PhotonFxInstance.drive} checks the width against the same constants, and a
+     * second copy here would reject every colour the day one of them moved.
      */
     @Override
     public int channelCount() {
@@ -133,17 +121,13 @@ public final class FxColorDrive implements FxDrive {
     }
 
     /**
-     * Samples the colour where the window has got to and writes it.
+     * Samples the colour where the window has got to and writes it. An HDR function is sampled unclamped and split
+     * back into a colour plus an intensity, Photon's own storage convention
+     * ({@code ColorPropertyType.captureHDRColor}); anything else is an ARGB.
      *
-     * <p>An HDR function is sampled unclamped and split back into a colour plus an intensity, which
-     * is Photon's own storage convention ({@code ColorPropertyType.captureHDRColor}); anything else
-     * is an ARGB.
-     *
-     * <p>⚠️ What reaches the slot is a <b>static</b> colour for this moment, not the gradient itself.
-     * A gradient in a colour slot means "over each particle's own life", which is a different thing
-     * from "over this window" — and writing one there would hand the emitter our envelope to spend
-     * per particle. Photon does the same when its timeline samples a colour
-     * ({@code ColorAnimatedProperty.sampleFunction}).
+     * <p>What reaches the slot is a constant colour for this moment, not the gradient: a gradient in a colour slot
+     * means "over each particle's own life", and writing one there would hand the emitter our envelope to spend per
+     * particle. Photon's timeline samples a colour the same way ({@code ColorAnimatedProperty.sampleFunction}).
      */
     @Override
     public boolean push(FxHandle fx, float progress, float[] out) {
@@ -175,8 +159,8 @@ public final class FxColorDrive implements FxDrive {
     // ---- the file
 
     /**
-     * ⚠️ The function is written through Photon's own codec, as {@code attach} is: it is registered
-     * by Photon's plugin and only on a client, so nothing else can read or write one.
+     * The function is written through Photon's own codec, as {@code attach} is: it is registered by Photon's plugin
+     * and only on a client, so nothing else can read or write one.
      */
     @Override
     public CompoundTag save() {

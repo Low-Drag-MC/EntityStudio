@@ -1,18 +1,16 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 /**
- * <b>One line a debug surface draws</b> — what a component's debugger says ({@link ComponentDebugger#describe}).
- * Numbers and names in it are written by {@link com.lowdragmc.entitystudio.runtime.debug.DebugText}.
+ * One line a debug surface draws: what a component's debugger says ({@link ComponentDebugger#describe}). Numbers and
+ * names in it are written by {@link com.lowdragmc.entitystudio.runtime.debug.DebugText}.
  *
- * <p>⚠️⚠️ <b>Lines, and not widgets, for what both surfaces show.</b> The {@code F3 + E} overlay and the
- * debugger window show the same facts in two places — the overlay sometimes fewer of them
- * ({@link ComponentDebugger#describeBrief}) — and this project has been bitten three times by a
- * picture drawn twice: {@code ColliderGizmo} against {@code ColliderOutlines} came to disagree about
- * how many segments a circle has, and {@code FootPlacementOutline} carries a note saying the editor
- * and the world version "have to draw the <i>same</i> picture or the debug view is lying". A debugger
- * says what it has to say once, as text; where the text goes is the surface's business, and two
- * surfaces cannot disagree about a number neither of them formatted. (A debugger whose answer is not
- * text — a graph — builds a window section of its own, and still says its text for the overlay.)
+ * <p>Lines, not widgets, for what both surfaces show. The {@code F3 + E} overlay and the debugger window show the
+ * same facts (the overlay sometimes fewer, {@link ComponentDebugger#describeBrief}), and this project has been bitten
+ * three times by a picture drawn twice: {@code ColliderGizmo} and {@code ColliderOutlines} came to disagree about
+ * how many segments a circle has, and {@code FootPlacementOutline} exists so the editor and the world draw the same
+ * picture. A debugger says what it has to say once, as text; where it goes is the surface's business, and two
+ * surfaces cannot disagree about a number neither of them formatted. (A debugger whose answer is not text, a graph,
+ * builds a window section of its own and still says its text for the overlay.)
  *
  * <p>Indentation is in the text, because every surface draws it the same way.
  */

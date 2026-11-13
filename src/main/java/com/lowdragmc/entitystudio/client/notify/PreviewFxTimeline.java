@@ -6,37 +6,30 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * <b>Effects that stand for a time on the timeline, not for a moment in the past.</b>
+ * Effects that stand for a time on the timeline, not for a moment in the past. A notify fires and lets go, so
+ * dragging the playhead re-poses the body exactly and leaves the effects showing whatever they had reached. Photon's
+ * own timeline re-simulates ({@code SceneView.simulateTo}: forward is more ticks, backward a reset and a replay); this
+ * is the same for a montage's effect notifies.
  *
- * <p>A notify fires and lets go: the particles then live on their own clock, so dragging the
- * playhead re-poses the body exactly and leaves the effects showing whatever they happened to be
- * showing. Photon's own timeline does not have this problem because it re-simulates
- * ({@code SceneView.simulateTo}: forward is more ticks, backward is a reset and a replay), and this
- * is the same thing for a montage's effect notifies.
+ * <p>Only the effects are replayed, not the montage: replaying the driver would evaluate the graph once per tick and
+ * fire every other kind of notify again — a scrub would play a hundred footsteps. The effects that should be alive at
+ * the target time are started again in their own order, with the particle scene ticked between them, so one effect
+ * costs {@code target − its own notify}.
  *
- * <p><b>Only the effects are integrated, not the montage.</b> Replaying the driver would mean
- * evaluating the graph once per tick and firing every other kind of notify again — a scrub would
- * play a hundred footsteps. Instead the effects that should be alive at the target time are started
- * again in their own order, and the particle scene is ticked <i>between</i> them: one effect costs
- * {@code target − its own notify}, which is what "integrate from the notify that started it" means
- * when there is more than one.
+ * <p>Deliberately not covered: a notify inside a slot's clip. The montage timeline does not show those either (the
+ * segment is one block).
  *
- * <p>What it does not cover, deliberately: a notify inside a slot's clip. The montage timeline does
- * not show those either — the segment is one block — so an author scrubbing a montage is not looking
- * for them.
- *
- * <p>The control flow is here and the scene is behind {@link Sim} so that the order and the gaps can
- * be asserted without a particle engine.
+ * <p>The control flow is here and the scene behind {@link Sim}, so the order and the gaps can be asserted without a
+ * particle engine.
  */
 public final class PreviewFxTimeline {
 
     public static final float TICKS_PER_SECOND = 20f;
 
     /**
-     * How far back a replay may reach. A point notify near zero with the playhead half a minute
-     * later would otherwise simulate six hundred ticks for an effect that died in the first two;
-     * past this the replay starts here and the oldest effects are simply missing, which is what they
-     * would look like anyway.
+     * How far back a replay may reach (30 s). Otherwise a point notify near zero with the playhead half a minute later
+     * would simulate six hundred ticks for an effect that died in the first two; past this the oldest effects are
+     * missing, which is what they would look like anyway.
      */
     public static final int MAX_REPLAY_TICKS = 20 * 30;
 
@@ -45,15 +38,12 @@ public final class PreviewFxTimeline {
     private PreviewFxTimeline() {}
 
     /**
-     * One effect to start, the montage time it starts at, and how far through its window the moment
-     * being reconstructed is — {@code 0} for an instant notify, which has no window.
+     * One effect to start, the montage time it starts at, and how far through its window the moment being
+     * reconstructed is ({@code 0} for an instant notify, which has no window). The progress is computed here, where
+     * the target time is known, so it is assertable without a particle engine.
      *
-     * <p>The progress is computed here, where the target time is known, rather than in the scene:
-     * what an effect's property animations should read at this moment is part of "what stands for
-     * this time", and it is assertable without a particle engine.
-     *
-     * @param duration how long the window is, or {@code 0} for an instant notify — what turns a tick
-     *                 of the replay into the progress the window had reached by then
+     * @param duration how long the window is, or {@code 0} for an instant notify — what turns a tick of the replay
+     *                 into the progress the window had reached by then
      */
     public record Spawn(float at, PlaysPhotonFx effect, int notifyId, float progress, float duration) {
 
@@ -81,11 +71,9 @@ public final class PreviewFxTimeline {
     }
 
     /**
-     * The effects that should be on screen at {@code target}, earliest first.
-     *
-     * <p>A window that has closed is left out: its effect was stopped when it closed. An instant one
-     * is kept however old it is — how long a Photon FX lives is the FX's business, and ticking the
-     * replay forward is what makes a dead one die.
+     * The effects that should be on screen at {@code target}, earliest first. A closed window is left out: its effect
+     * was stopped when it closed. An instant one is kept however old: how long a Photon FX lives is the FX's business,
+     * and ticking the replay forward is what makes a dead one die.
      */
     public static List<Spawn> spawnsAt(List<ClipDocument.NotifyItem> notifies, float target) {
         List<Spawn> out = new ArrayList<>();
@@ -111,14 +99,13 @@ public final class PreviewFxTimeline {
     }
 
     /**
-     * Clears the scene and runs {@code spawns} so that it stands for {@code target}: each is started
-     * at its own time and the scene is ticked between them, then on to the target.
+     * Clears the scene and runs {@code spawns} so that it stands for {@code target}: each is started at its own time
+     * and the scene is ticked between them, then on to the target.
      *
-     * <p>⚠️ A window that <b>animates properties</b> is driven as the replay goes rather than once at
-     * the end ({@link PlaysPhotonFx#animatesProperties}): what a particle is emitted with is read at
-     * the tick it is emitted, so the values have to walk the window the way they did when it played.
-     * Everything the replay leaves on screen is then driven once more with the progress the playhead
-     * itself stands for, which is what the drawn frame is measured against and is not tick-aligned.
+     * <p>A window that animates properties is driven as the replay goes, not once at the end
+     * ({@link PlaysPhotonFx#animatesProperties}): a particle reads its values at the tick it is emitted. Everything
+     * left on screen is then driven once more with the progress the playhead itself stands for, which is not
+     * tick-aligned.
      */
     public static void replay(List<Spawn> spawns, float target, Sim sim) {
         sim.clear();
@@ -144,9 +131,8 @@ public final class PreviewFxTimeline {
     }
 
     /**
-     * Ticks the scene from {@code from} to {@code to}, pushing what the windows started so far
-     * animate as it goes — in one call when there is nothing to push, which is every replay that has
-     * no property animations in it.
+     * Ticks the scene from {@code from} to {@code to}, pushing what the windows started so far animate as it goes — in
+     * one call when there is nothing to push.
      */
     private static int advance(Sim sim, List<Spawn> driven, int from, int to) {
         if (to <= from) {
@@ -167,15 +153,10 @@ public final class PreviewFxTimeline {
     }
 
     /**
-     * Whether a paused preview's effects no longer stand for the moment it is showing — the playhead
-     * moved, <b>or the document changed under it</b>.
-     *
-     * <p>⚠️ The version half is not an optimisation, it is half the feature. Dragging an effect
-     * notify's gizmo, typing an offset into the Details pane, pointing it at another FX or deleting
-     * it outright all leave the playhead exactly where it was, and an author who has just moved an
-     * effect is looking straight at it: "it did not move until I nudged the timeline" was the
-     * complaint. Every one of those edits bumps the document's version
-     * ({@code NotifyList.notifyEdited}), which is what makes them a change here.
+     * Whether a paused preview's effects no longer stand for the moment it is showing: the playhead moved, or the
+     * document changed under it. The version half is half the feature, not an optimisation: edits to an effect notify
+     * leave the playhead where it was (see {@link PreviewFxScrub}) and bump the document's version
+     * ({@code NotifyList.notifyEdited}).
      *
      * @param simTime    the playhead the scene currently stands for
      * @param simVersion the document version it was replayed from; -1 for "nothing yet"
@@ -190,14 +171,12 @@ public final class PreviewFxTimeline {
     }
 
     /**
-     * The seed an effect starts from, or 0 for "none — take the level's random", which is what an
-     * effect in a world always does.
+     * The seed an effect starts from, or 0 for "none — take the level's random", as an effect in a world always does.
      *
-     * <p>⚠️ <b>The replay puts an effect at the right point in its life; only a seed makes it the
-     * same picture twice.</b> Unseeded, a scrub to 0.4 s shows an effect that is genuinely 0.4 s old
-     * every time, but a different draw of it — which is right for a game and wrong for comparing two
-     * frames. An author who wants the second kind pins {@code Editor Seed}; the default is a fresh
-     * one, because an effect that looks identical on every swing is the more common complaint.
+     * <p>The replay puts an effect at the right point in its life; only a seed makes it the same picture twice.
+     * Unseeded, a scrub to 0.4 s shows an effect genuinely 0.4 s old but a different draw each time — right for a
+     * game, wrong for comparing two frames. An author who wants the latter pins {@code Editor Seed}; the default is a
+     * fresh one, because an effect that looks identical on every swing is the more common complaint.
      */
     public static long seedOf(Spawn spawn) {
         return spawn.effect().editorSeed();

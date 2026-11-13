@@ -33,9 +33,9 @@ public final class FxPickers {
      */
     public static void addPhotonFxPicker(
             ConfiguratorGroup father, String nameKey, Supplier<String> current, Consumer<String> chosen) {
-        // asked when the search runs, like the sibling pickers: a row built before the packs were
-        // walked would offer nothing for the rest of its life. FXHelper.listAllFX caches the answer
-        // and drops it on reload, so asking per keystroke costs one volatile read
+        // asked when the search runs: a row built before the packs were walked would offer nothing for the rest of
+        // its life. FXHelper.listAllFX caches the answer and drops it on reload, so asking per keystroke costs one
+        // volatile read
         addSearch(father, nameKey, current, chosen, FxPickers::allFx);
     }
 
@@ -121,14 +121,11 @@ public final class FxPickers {
     }
 
     /**
-     * ⚠️ <b>Loads the FX on the UI thread before any search worker can.</b> The object and slot
-     * pickers answer out of the chosen FX, and their candidate supplier runs on the search worker
-     * ({@link #addSearch}) — so the <i>first</i> {@link FXHelper#getFX} for an id would happen
-     * there, and loading an FX compiles Photon's shaders: off the render thread that poisons every
-     * material it has, for the session, exactly as an FX loaded on the server thread does.
-     *
-     * <p>{@code FXHelper}'s cache is a {@code ConcurrentHashMap}, so once the id is in it the
-     * worker only ever reads. One string comparison a tick and one load per id the author picks.
+     * Loads the FX on the UI thread before any search worker can. The object and slot pickers' candidates are
+     * computed on the search worker ({@link #addSearch}), so the first {@link FXHelper#getFX} for an id would happen
+     * there, and loading an FX compiles Photon's shaders: off the render thread that poisons every material it has,
+     * for the session. {@code FXHelper}'s cache is a {@code ConcurrentHashMap}, so once the id is in it the worker
+     * only reads. Costs one string comparison a tick.
      */
     private static void warmOnTick(Configurator picker, Supplier<String> fx) {
         String[] warmed = {null};
@@ -155,11 +152,10 @@ public final class FxPickers {
     }
 
     /**
-     * Whether any emitter of the FX loops on its own — Photon's per-emitter {@code looping}, which
-     * is <b>on by default</b> and is the only loop a Photon FX has (its timeline cannot repeat). Such
-     * an FX never finishes by itself: a {@code Play Effect} that fires it leaves it running until
-     * something stops it, which is what the Details pane warns about. False for an id no {@code .fx}
-     * answers to.
+     * Whether any emitter of the FX loops on its own — Photon's per-emitter {@code looping}, which is on by default and
+     * is the only loop a Photon FX has (its timeline cannot repeat). Such an FX never finishes by itself: a
+     * {@code Play Effect} that fires it leaves it running until something stops it, which is what the Details pane
+     * warns about. False for an id no {@code .fx} answers to.
      */
     public static boolean hasLoopingEmitter(String fxId) {
         FX fx = fxOf(fxId);
@@ -177,13 +173,11 @@ public final class FxPickers {
     }
 
     /**
-     * <b>The one id → FX parse</b>: null for an empty id, an unparseable one, or one no {@code .fx}
-     * answers to. Every spawn and every picker goes through here, so "what counts as an fx id" is
-     * written once.
+     * The one id → FX parse: null for an empty id, an unparseable one, or one no {@code .fx} answers to. Every spawn
+     * and every picker goes through here.
      *
-     * <p>⚠️ On the thread that draws. {@link FXHelper#getFX} loads on a miss, and loading compiles
-     * shaders — see {@link #warmOnTick} and {@code FxSpawns.levelOf}'s callers, which check the side
-     * before they get here.
+     * <p>Call on the thread that draws: {@link FXHelper#getFX} loads on a miss, and loading compiles shaders — see
+     * {@link #warmOnTick} and {@code FxSpawns.levelOf}'s callers, which check the side before they get here.
      */
     @Nullable
     public static FX fxOf(String fxId) {

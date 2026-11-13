@@ -4,8 +4,8 @@ import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 /**
- * <b>A box grown round what a renderer draws</b>, in its tree's space ({@link IComponentDrawer#bounds}) — Unreal's
- * {@code FBoxSphereBounds} a primitive component's {@code CalcBounds} answers, as a box.
+ * A box grown round what a renderer draws, in its tree's space ({@link IComponentDrawer#bounds}) — the
+ * {@code FBoxSphereBounds} an Unreal primitive component's {@code CalcBounds} answers, as a box.
  */
 public final class RenderBox {
 
@@ -54,9 +54,12 @@ public final class RenderBox {
         }
     }
 
-    /** A ball of {@code radius} round {@code (x, y, z)} in {@code matrix}'s space, grown by the matrix's largest scale. */
+    /**
+     * A ball of {@code radius} round {@code (x, y, z)} in {@code matrix}'s space, grown by the matrix's largest
+     * scale.
+     */
     public void addBall(Matrix4fc matrix, float x, float y, float z, float radius) {
-        // ⚠️ the largest scale itself: JOML's maxComponent() is which one it is
+        // the largest scale itself: JOML's maxComponent() returns which one it is, not its value
         Vector3f scale = matrix.getScale(scratch);
         float r = radius * Math.max(scale.x, Math.max(scale.y, scale.z));
         matrix.transformPosition(x, y, z, scratch);

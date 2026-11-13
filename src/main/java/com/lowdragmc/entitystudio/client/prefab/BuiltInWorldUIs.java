@@ -19,11 +19,11 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 /**
- * The interfaces EntityStudio ships in code — today, a health bar.
+ * The interfaces EntityStudio ships in code — a health bar and a target circle.
  *
- * <p>These exist to make the world-UI path usable before anyone has authored an asset, and to be
- * the worked example of {@link WorldUIProviders}: a bar over a mob's head reads that mob's health,
- * so it cannot be a serialised template and has to be built with the component in scope.
+ * <p>They make the world-UI path usable before anyone has authored an asset, and are the worked example of
+ * {@link WorldUIProviders}: a bar over a mob's head reads that mob's health, so it cannot be a serialised template and
+ * has to be built with the component in scope.
  */
 @OnlyIn(Dist.CLIENT)
 public final class BuiltInWorldUIs {
@@ -69,17 +69,11 @@ public final class BuiltInWorldUIs {
     /**
      * A track, a fill, and the numbers — laid out against the component's own canvas.
      *
-     * <h2>⚠️ Why the width is written from a listener rather than from a tick</h2>
-     *
-     * <p>Changing a layout property goes through the style pipeline and dirties the layout tree, so
-     * writing the fill width <i>every</i> tick would re-solve the flex layout of every health bar
-     * on screen twenty times a second to arrive at the same number. {@link SupplierDataSource}
-     * fires only when the value it polls has actually changed, which for health means on the hits.
-     * This is the same warning LDLib2 states on {@code GraphViewLod}, arrived at from the other end.
-     *
-     * <p>That is also the shape Unreal settled on. Its old per-frame property binding is discouraged
-     * for exactly this cost; the current answer is the MVVM plugin, whose
-     * {@code UE_MVVM_SET_PROPERTY_VALUE} sets and broadcasts <b>only when the value differs</b>.
+     * <p>The fill width is written from a listener, not every tick: changing a layout property dirties the layout
+     * tree (the same warning LDLib2 states on {@code GraphViewLod}), so a per-tick write would re-solve the flex layout of every health bar on screen twenty times a second to
+     * arrive at the same number. {@link SupplierDataSource} fires only when the polled value changed, which for health
+     * means on the hits. Unreal settled on the same shape: its per-frame property binding is discouraged for this
+     * cost, and the MVVM plugin's {@code UE_MVVM_SET_PROPERTY_VALUE} broadcasts only when the value differs.
      */
     private static UI healthBar(WorldUIComponent component) {
         UIElement root = new UIElement();
@@ -96,8 +90,7 @@ public final class BuiltInWorldUIs {
             layout.widthPercent(100);
             layout.flexGrow(1);
         });
-        // The binding LDLib2 already ships: the label ticks the source, the source fires on change,
-        // and the label is a consumer of it. No per-frame write anywhere in this file.
+        // LDLib2's binding: the label ticks the source, the source fires on change, the label consumes it
         numbers.bindDataSource(SupplierDataSource.of(() -> {
             LivingEntity living = livingHost(component);
             return living == null
@@ -129,11 +122,9 @@ public final class BuiltInWorldUIs {
             }
             return Math.max(0f, Math.min(1f, living.getHealth() / living.getMaxHealth()));
         });
-        // Fires only when the value changed — SupplierDataSource.checkUpdate compares against what
-        // it last handed out — so the layout is touched on the hits and on nothing else.
+        // fires only when the value changed (SupplierDataSource.checkUpdate compares against what it last handed out)
         fraction.registerListener(value -> fill.layout(layout -> layout.widthPercent(value * 100f)), true);
-        // Nothing else ticks a bare data source — a bound element does it for its own, but this one
-        // drives a layout property rather than an element's value.
+        // nothing else ticks a bare data source: a bound element ticks its own, but this one drives a layout property
         root.addEventListener(UIEvents.TICK, event -> fraction.tick());
 
         root.addChildren(numbers, track);
@@ -141,11 +132,9 @@ public final class BuiltInWorldUIs {
     }
 
     /**
-     * Whose health the bar shows — the host, or the local player while previewing.
-     *
-     * <p>{@link VanillaDrawing#hostFor}, the rule the item and inventory renderers already follow, so
-     * a prefab looks the same way in the editor whichever renderer is on it. Without it the preview
-     * has no entity at all and the bar is an empty track, which reads as broken.
+     * Whose health the bar shows — the host, or the local player while previewing ({@link VanillaDrawing#hostFor},
+     * the item and inventory renderers' rule). Without it the preview has no entity and the bar is an empty track,
+     * which reads as broken.
      */
     private static LivingEntity livingHost(WorldUIComponent component) {
         Entity host = VanillaDrawing.hostFor(component);
@@ -153,8 +142,8 @@ public final class BuiltInWorldUIs {
     }
 
     /**
-     * ⚠️ {@link Locale#ROOT}: the same prefab must read the same on every machine, and the default
-     * locale would print a German player's villager at {@code 12,5 / 20}.
+     * {@link Locale#ROOT}: the same prefab must read the same on every machine, and the default locale would print a
+     * German player's villager at {@code 12,5 / 20}.
      */
     private static String format(float value) {
         return value == Math.floor(value) ? Integer.toString((int) value) : String.format(Locale.ROOT, "%.1f", value);

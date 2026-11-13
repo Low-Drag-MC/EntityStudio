@@ -15,9 +15,9 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a character mover adds</b> — shown under {@link MoverDebugger}'s section, which every
- * {@code MovementComponent} has: the answers Unreal's {@code UCharacterMoverComponent} gives on top of
- * its base class, as the server gives them ({@link CharacterMoverReading}).
+ * What a character mover adds, shown under {@link MoverDebugger}'s section, which every {@code MovementComponent} has:
+ * the answers Unreal's {@code UCharacterMoverComponent} gives on top of its base class, as the server gives them
+ * ({@link CharacterMoverReading}).
  */
 public final class CharacterMoverDebugger implements ComponentDebugger<CharacterMovementComponent> {
 

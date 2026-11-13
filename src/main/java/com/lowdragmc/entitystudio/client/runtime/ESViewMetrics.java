@@ -14,21 +14,20 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
 /**
- * <b>The one thing about the view that the animation runtime needs: how big things are on it.</b>
+ * The one thing about the view that the animation runtime needs: how big things are on it.
  *
- * <p>The scale factor comes from the world's projection matrix, and the only place that is honestly
- * available is inside the level render. So it is captured there — once a frame, at whichever stage
- * runs first — and the per-entity arithmetic happens at draw time, where the camera is set up and
- * the entity is in hand.
+ * <p>The scale factor comes from the world's projection matrix, which is only reliably available inside the level
+ * render. So it is captured there, once a frame at whichever stage runs first, and the per-entity arithmetic happens
+ * at draw time, where the camera is set up and the entity is in hand.
  *
- * <p>⚠️ <b>Not read from {@code RenderSystem.getProjectionMatrix()} at the point of use.</b> The
- * entity render hooks also fire for the inventory doll, under the GUI's orthographic matrix — which
- * would measure a character filling the screen as a distant one and animate the player's own doll at
- * a third rate. Capturing during the level render means the value is always a world projection.
+ * <p>Not read from {@code RenderSystem.getProjectionMatrix()} at the point of use: the entity render hooks also fire
+ * for the inventory doll, under the GUI's orthographic matrix, which would measure a character filling the screen as
+ * a distant one and animate the player's own doll at a third rate. Captured during the level render, the value is
+ * always a world projection.
  *
- * <p>Being one frame stale is harmless and is the reason this is a capture rather than a lookup: the
- * scale only moves when the field of view or the window does, and a frame of lag in a tier boundary
- * is invisible where a frame of lag in the camera <i>position</i> would not be.
+ * <p>Being one frame stale is harmless, which is what allows a capture rather than a lookup: the scale only moves when
+ * the field of view or the window does, and a frame of lag in a tier boundary is invisible where a frame of lag in the
+ * camera position would not be.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESViewMetrics {
@@ -43,11 +42,10 @@ public final class ESViewMetrics {
     /**
      * The last measured world projection scale, or 0 before the first level render.
      *
-     * <p>⚠️ <b>The only honest reading of the world's field of view from outside the render.</b>
-     * {@code GameRenderer.getFov} is private and {@code RenderSystem.getProjectionMatrix()} is
-     * whatever was set last, which after a frame is the GUI's. {@code CameraScenario} asserts on the
-     * ratio of two of these, which is independent of the window's aspect ratio because both terms
-     * scale with {@code 1 / tan(fov/2)} alike.
+     * <p>The only reliable reading of the world's field of view from outside the render: {@code GameRenderer.getFov}
+     * is private and {@code RenderSystem.getProjectionMatrix()} is whatever was set last, which after a frame is the
+     * GUI's. {@code CameraScenario} asserts on the ratio of two of these, which is independent of the window's aspect
+     * ratio because both terms scale with {@code 1 / tan(fov/2)} alike.
      */
     public static float screenMultiple() {
         return screenMultiple;
@@ -75,14 +73,13 @@ public final class ESViewMetrics {
     /**
      * How big {@code entity} is on screen right now, as a squared screen radius.
      *
-     * <p>The sphere radius is <b>half the entity's standing height</b>, because that is what the
-     * prefab is drawn at: {@code ESMountRenderer} scales every tree by {@code hostHeight / unitHeight},
-     * so whatever the asset was authored at, what a player sees is an entity-sized thing. Which also
-     * means this needs no new data on the asset — a bounding sphere per prefab would be more precise
-     * and would have to be imported, saved and kept correct.
+     * <p>The sphere radius is half the entity's standing height: the entity's size stands in for the prefab's, exactly
+     * so for a mount fitted to its host ({@code ESMountFlags.FIT_HOST}, scaled by {@code hostHeight / unitHeight}). It
+     * needs no new data on the asset; a bounding sphere per prefab would be more precise and would have to be imported,
+     * saved and kept correct.
      *
-     * <p>{@code getDimensions(STANDING)} rather than {@code getBbHeight()}, for the same reason the
-     * renderer uses it: the latter is whatever pose the entity is in, so a crouching player would
+     * <p>{@code getDimensions(STANDING)} rather than {@code getBbHeight()}, for the same reason
+     * {@code PrefabInstance.hostScale} uses it: the latter follows the entity's pose, so a crouching player would
      * measure as 83% of themselves and a sleeping one as 11%.
      */
     public static float screenRadiusSquaredOf(Entity entity) {

@@ -7,24 +7,23 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 /**
- * Writes a submesh into a vanilla {@link VertexConsumer} — the CPU path, taken when the GPU
- * skinning shader is unavailable and for every rigid mesh.
+ * Writes a submesh into a vanilla {@link VertexConsumer}: the CPU fallback ({@code RenderPath.CPU}), for rigid and
+ * skinned meshes alike when the GPU path did not happen.
  *
- * <p>Every triangle goes out as a degenerate quad {@code (v0, v1, v2, v2)}, because the entity
- * render types are QUADS-mode.
+ * <p>Every triangle goes out as a degenerate quad {@code (v0, v1, v2, v2)}, because the entity render types are
+ * QUADS-mode.
  *
- * <p>⚠️ The light is the caller's {@code packedLight}, the same number the GPU path puts in its
- * uniform. It used to be {@code LightTexture.FULL_BRIGHT} per vertex, so the two paths disagreed:
- * the same material was lit by the world on the GPU and fullbright on the CPU, and an editor
- * preview — which is on the GPU single-draw path — could not show what a shader-less client saw.
+ * <p>The light is the caller's {@code packedLight}, the same number the GPU path puts in its uniform. It used to be
+ * {@code LightTexture.FULL_BRIGHT} per vertex, so the same material was lit by the world on the GPU and fullbright on
+ * the CPU, and an editor preview (on the GPU path) could not show what a shader-less client saw.
  */
 public final class MeshDrawHelper {
 
     private MeshDrawHelper() {}
 
     /**
-     * @param texture what the mesh's 0..1 UVs are mapped onto — the whole texture, or an atlas sprite's
-     *                rectangle, as vanilla's {@code SpriteCoordinateExpander} maps a model drawn with one
+     * @param texture what the mesh's 0..1 UVs are mapped onto: the whole texture, or an atlas sprite's rectangle, as
+     *                vanilla's {@code SpriteCoordinateExpander} maps a model drawn with one
      */
     public static void drawSubMesh(
             VertexConsumer consumer,

@@ -9,21 +9,15 @@ import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a kind of component <b>looks like</b> in a list — the third client-only half of the component
- * registry, beside {@link ComponentDrawers}.
+ * What a kind of component looks like in a list — a client-only half of the component registry, beside
+ * {@link ComponentDrawers}.
  *
- * <p><b>Why not a field on {@link ESComponentType}</b>, which is where every other fact about a kind
- * of component now lives: an {@link IGuiTexture} is a screen's idea, and every component type is
- * declared in {@code ESCommonComponents}, which <b>runs on a dedicated server</b>. A type declaring
- * {@code Icons.MESH} would make that registration load the icon atlas on a machine that has none.
- * The same reasoning, and the same shape, as the drawer table — keyed by
- * {@link ESComponentType#localIndex()}.
+ * <p>Not a field on {@link ESComponentType}, where every other fact about a kind of component lives: an
+ * {@link IGuiTexture} is a screen's idea, and every component type is declared in {@code ESCommonComponents}, which
+ * runs on a dedicated server; a type declaring {@code Icons.MESH} would load the icon atlas on a machine that has
+ * none. The same reasoning and shape as the drawer table, keyed by {@link ESComponentType#localIndex()}.
  *
- * <p>This is what the Hierarchy row and the Add Component library ask instead of asking
- * {@code instanceof}. The Hierarchy used to pick its icon with
- * {@code getComponent(SkinnedMeshRendererComponent.class) != null ? MESH : MODEL} — a hard-coded
- * class check, which is precisely the shape the type object removed from three other registries and
- * happened not to be looked for here.
+ * <p>The Hierarchy row and the Add Component library ask this rather than checking {@code instanceof}.
  */
 public final class ComponentIcons {
 
@@ -54,12 +48,9 @@ public final class ComponentIcons {
     }
 
     /**
-     * The icon for an object: its <b>first</b> component's, or null when it carries none.
-     *
-     * <p>First rather than "the most interesting one", because {@link ESObject#components()} is an
-     * order the author controls now ({@code ESObject.setComponentIndex}) — so "which of my components
-     * represents me" is a question they can answer by moving one to the top, rather than one this
-     * method answers for them with a list of special cases.
+     * The icon for an object: its first component's, or null when it carries none. First rather than "the most
+     * interesting one": the author controls the order ({@code ESObject.setComponentIndex}), so they choose which
+     * component represents the object by moving it to the top, instead of this method deciding with special cases.
      */
     @Nullable
     public static IGuiTexture ofFirstComponent(com.lowdragmc.entitystudio.runtime.prefab.ESObject object) {

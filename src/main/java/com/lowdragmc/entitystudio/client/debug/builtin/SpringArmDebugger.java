@@ -18,15 +18,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>Every spring arm's section</b> — what Unreal's {@code USpringArmComponent} answers about its last
- * placement: whether the sweep shortened it ({@code IsCollisionFixApplied} / {@code GetUnfixedCameraPosition},
- * {@code SpringArmComponent.h:128-136}, written at {@code .cpp:190-206}), how far the lagged aim is behind
- * the view, and how far the lagged pivot is behind the body — red in Unreal's lag markers when the maximum
- * distance holds it ({@code bDrawDebugLagMarkers}, {@code .h:97}, {@code .cpp:156-176}).
+ * Every spring arm's section: what Unreal's {@code USpringArmComponent} answers about its last placement — whether the
+ * sweep shortened it ({@code IsCollisionFixApplied} / {@code GetUnfixedCameraPosition}), how far the lagged aim is
+ * behind the view, and how far the lagged pivot is behind the body, red in Unreal's lag markers when the maximum
+ * distance holds it ({@code bDrawDebugLagMarkers}); all of it worked out in {@code UpdateDesiredArmLocation}.
  *
- * <p>Client only: an arm replicates nothing and only the client looking through it places it live — every
- * other copy is asked where it would be, without the lag or the sweep, which is what the numbers here are
- * about. So on a body this client is not looking through the window says only that, in the camera's words
+ * <p>Client only: an arm replicates nothing and only the client looking through it places it live; every other copy
+ * is asked where it would be, without the lag or the sweep, which is what the numbers here are about. So on a body
+ * this client is not looking through the window says only that, in the camera's words
  * ({@link CameraDebugger#NOT_LOOKED_THROUGH}), and {@code F3 + E} says nothing.
  */
 public final class SpringArmDebugger implements ComponentDebugger<SpringArmComponent> {

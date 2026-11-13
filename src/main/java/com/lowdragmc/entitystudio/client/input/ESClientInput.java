@@ -25,40 +25,28 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The one thing that drives input on the client — three hooks, and only one of them is input.</b>
+ * Drives input on the client, from three hooks:
  *
- * <table>
- *   <tr><th>hook</th><th>job</th><th>why there</th></tr>
- *   <tr><td>{@code ClientTickEvent.Pre}<br>({@link #onClientTick})</td>
- *       <td>measure the view; reconcile the context stack; take or give back the driving role</td>
- *       <td>Both answer "what is mounted", which only changes when the world does — and
- *           {@code Pre} is before the level ticks, so a prefab that arrived this tick is bound
- *           before its mover is asked anything.</td></tr>
- *   <tr><td>{@code InputEvent.InteractionKeyMappingTriggered}<br>({@link #onInteractionKey})</td>
- *       <td>stop a vanilla interaction a live context suppresses</td>
- *       <td>The only point at which a click can still be stopped on the client without the server
- *           performing it anyway — see {@link VanillaInteraction}.</td></tr>
- *   <tr><td>{@code RenderFrameEvent.Pre}<br>({@link #onRenderFrame})</td>
- *       <td>measure the view, then {@linkplain ESInputRuntime#advance evaluate every active
- *           action}</td>
- *       <td>Input is maintained at the display's rate, the way Unreal's is — and it is the
- *           <b>only</b> rate: an action's events raise the author's handlers right here, and what
- *           they write is assembled into a request by {@code PlayerInputComponent} when the
- *           simulation asks.</td></tr>
- * </table>
+ * <ul>
+ *   <li>{@code ClientTickEvent.Pre} ({@link #onClientTick}): measure the view, reconcile the context stack, take or
+ *       give back the driving role. Both answer "what is mounted", which only changes when the world does; {@code Pre}
+ *       is before the level ticks, so a prefab that arrived this tick is bound before its mover is asked anything.
+ *   <li>{@code InputEvent.InteractionKeyMappingTriggered} ({@link #onInteractionKey}): stop a vanilla interaction a
+ *       live context suppresses — the only point where a click can be stopped on the client without the server
+ *       performing it anyway ({@link VanillaInteraction}).
+ *   <li>{@code RenderFrameEvent.Pre} ({@link #onRenderFrame}): measure the view, then
+ *       {@linkplain ESInputRuntime#advance evaluate every active action}. Input is maintained at the display's rate,
+ *       as Unreal's is, and that is its only rate: the author's handlers run on the frame too, and what they write is
+ *       assembled into a request by {@code PlayerInputComponent} when the simulation asks.
+ * </ul>
  *
- * <p>⚠️ <b>There was a third hook</b>, on {@code ClientTickEvent.Post}, draining a per-action latch
- * of "everything that fired since the last tick". It existed because handlers ran on the simulation
- * clock while evaluation ran here, so something had to bridge the gap. Handlers run here now, and
- * the only thing that still has to survive to the tick — which flags were raised — is accumulated
- * by the component that raised them.
+ * <p>No hook on {@code ClientTickEvent.Post}: one used to drain a per-action latch of what fired since the last tick,
+ * bridging handlers on the simulation clock and evaluation here. Handlers run per frame now, and the flags they raise
+ * are accumulated by the component that raised them.
  *
- * <h2>Polled, not evented</h2>
- *
- * <p>A mount arrives as replicated attachment data and its tree is built during a tick, so there is
- * no event to hang "this prefab now wants a context" on. Polling is a handful of map lookups on one
- * entity once a tick, and it is also what makes the reverse work: a prefab removed mid-air pops its
- * contexts rather than leaving them bound to nothing.
+ * <p>Polled, not evented: a mount arrives as replicated attachment data and its tree is built during a tick, so there
+ * is no event to hang "this prefab now wants a context" on. Polling is a few map lookups on one entity a tick, and it
+ * also makes a prefab removed mid-air pop its contexts rather than leave them bound to nothing.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESClientInput {
@@ -74,11 +62,9 @@ public final class ESClientInput {
     private ESClientInput() {}
 
     /**
-     * Installs this side's answer to "what is that action worth".
-     *
-     * <p>The same inversion {@code EditorAssetBridge} makes for assets, and for the same reason: a
-     * component in {@code runtime} may not name a keyboard. Called from client setup; on a dedicated
-     * server nothing calls it and every action reads as silent, which is the truth there.
+     * Installs this side's answer to "what is that action worth". The same inversion {@code EditorAssetBridge} makes
+     * for assets, for the same reason: a component in {@code runtime} may not name a keyboard. Called from client
+     * setup; on a dedicated server nothing calls it and every action reads as silent, which is the truth there.
      */
     public static void install() {
         ActionSource.Holder.install(new ActionSource() {
@@ -89,30 +75,23 @@ public final class ESClientInput {
             }
 
             /**
-             * ⚠️ The runtime's measurement, not a second {@code getCameraType()} call. Two
-             * answers to "which perspective is this" is how a script comes to read one
-             * perspective while the context stack was built for another.
+             * The runtime's measurement, not a second {@code getCameraType()} call: two answers would let a script
+             * read one perspective while the context stack was built for another.
              */
             @Override
             public ViewPerspective perspective() {
                 return ESInputRuntime.get().perspective();
             }
         });
-        // and what the editor may offer when somebody picks a key. Same inversion, same reason:
-        // the list is a fact about this machine's keyboard, and runtime may not ask about one
+        // and what the editor may offer when somebody picks a key: a fact about this machine's keyboard, which
+        // runtime may not ask about either
         KeyCatalogue.install(new ClientKeyCatalogue());
     }
 
     /**
-     * <b>Reconciles the context stack, before anything reads it.</b>
-     *
-     * <p>{@code ClientTickEvent.Pre} is before the level ticks, so before entities tick, so before a
-     * mover pulls from its producers: a prefab that arrived this tick is bound before its mover is
-     * asked anything.
-     *
-     * <p>⚠️ <b>Evaluation is no longer here</b> — see {@link #onRenderFrame}. What stays is the pair
-     * of questions whose answers only change when the world does: which prefabs are mounted, and
-     * which mover is driving.
+     * Reconciles the context stack and the driving role, before anything reads them. {@code ClientTickEvent.Pre} is
+     * before entities tick, so a prefab that arrived this tick is bound before its mover pulls from its producers.
+     * Evaluation is per frame ({@link #onRenderFrame}); what stays here only changes when the world does.
      */
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Pre event) {
@@ -123,18 +102,14 @@ public final class ESClientInput {
     }
 
     /**
-     * <b>Hands the runtime the perspective the player is looking through.</b>
+     * Hands the runtime the perspective the player is looking through. Here rather than in the runtime because tests
+     * run that class with no game behind it. Sampled on both hooks: the frame hook is the authoritative one (a
+     * perspective can change between two ticks), and the tick hook is before {@code Minecraft.handleKeybinds}, where a
+     * click is gated.
      *
-     * <p>Here rather than inside the runtime because that class is run by tests with no game behind
-     * it, and because the view is measured on this side anyway — the same reason {@code ClientKeys}
-     * and {@code ClientMouse} exist. Sampled on <b>both</b> hooks: the frame hook is the authoritative
-     * one (a perspective can change between two ticks), and the tick hook is before
-     * {@code Minecraft.handleKeybinds}, which is where a click is gated.
-     *
-     * <p>⚠️ <b>{@code options.getCameraType()} is the whole truth</b>, including for a prefab with its
-     * own camera: the camera follows the option rather than setting it — {@code ESCameraDriver} reaches
-     * an arm out only while vanilla's camera is detached — so a prefab cannot be in third person while
-     * the option says otherwise.
+     * <p>{@code options.getCameraType()} is the whole truth, including for a prefab with its own camera: the camera
+     * follows the option rather than setting it ({@code ESCameraDriver} reaches an arm out only while vanilla's camera
+     * is detached), so a prefab cannot be in third person while the option says otherwise.
      */
     private static void measureView() {
         ESInputRuntime.get()
@@ -151,21 +126,18 @@ public final class ESClientInput {
     }
 
     /**
-     * <b>The one place a vanilla interaction can still be turned off.</b>
+     * The one place a vanilla interaction can still be turned off. Fired by {@code Minecraft.startAttack},
+     * {@code continueAttack}, {@code startUseItem} and {@code pickBlock} before any of them has looked at the hit
+     * result or sent anything. Later hooks ({@code AttackEntityEvent}, {@code PlayerInteractEvent}) are reached after
+     * the packet is on the wire, so cancelling one would stop only this client's copy of an interaction the server
+     * still performs. See {@link VanillaInteraction}.
      *
-     * <p>Fired by {@code Minecraft.startAttack}, {@code continueAttack}, {@code startUseItem} and
-     * {@code pickBlock} <i>before</i> any of them has looked at the hit result and before anything has
-     * been sent. Every later hook — {@code AttackEntityEvent}, {@code PlayerInteractEvent} — is
-     * reached after the packet is already on the wire, so cancelling one of those would stop this
-     * client's copy of an interaction the server still performs. See {@link VanillaInteraction}.
+     * <p>So the interaction is resolved here, from the button and what the player is pointing at, and the answer is
+     * one {@linkplain ESInputRuntime#suppresses set lookup} decided when the context stack was last built.
      *
-     * <p>So the interaction is resolved here, from the button and what the player is pointing at, and
-     * the answer is one {@linkplain ESInputRuntime#suppresses set lookup} decided when the context
-     * stack was last built.
-     *
-     * <p>⚠️ <b>The hand does not swing either.</b> A cancelled click still swings unless this says
-     * otherwise ({@code inputEvent.shouldSwingHand()}), and a vanilla arm swing on a character whose
-     * prefab is playing its own attack is exactly the conflict this feature exists to remove.
+     * <p>The hand does not swing either: a cancelled click still swings unless told otherwise
+     * ({@code inputEvent.shouldSwingHand()}), and a vanilla arm swing on a character whose prefab is playing its own
+     * attack is exactly the conflict this feature exists to remove.
      */
     @SubscribeEvent
     public static void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
@@ -178,11 +150,8 @@ public final class ESClientInput {
     }
 
     /**
-     * Which interaction a click is about to perform, or null for a key this framework has no name for.
-     *
-     * <p>⚠️ {@code minecraft.hitResult} is what vanilla is about to branch on two lines later — the
-     * same field, read at the same moment, so there is no window in which this and the dispatcher
-     * could disagree.
+     * Which interaction a click is about to perform, or null for a key this framework has no name for. Reads
+     * {@code minecraft.hitResult}, the field vanilla branches on right after, so the two cannot disagree.
      */
     @Nullable
     private static VanillaInteraction interactionOf(InputEvent.InteractionKeyMappingTriggered event) {
@@ -198,21 +167,16 @@ public final class ESClientInput {
     }
 
     /**
-     * <b>Measures the camera and evaluates every active action — once per rendered frame.</b>
+     * Measures the camera and evaluates every active action, once per rendered frame — where Unreal evaluates too
+     * ({@code ProcessInputStack} from {@code APlayerController::PlayerTick}, with {@code UInputTriggerTimedBase}
+     * accumulating that frame's delta into {@code HeldDuration}).
      *
-     * <p>Unreal evaluates in the same place: {@code ProcessInputStack} is reached from
-     * {@code APlayerController::PlayerTick}, an actor tick, and {@code UInputTriggerTimedBase}
-     * accumulates that frame's delta straight into {@code HeldDuration}.
+     * <p>It used to run per simulation tick, because the request it feeds is per tick. That conflated how often the
+     * state is maintained with when it is read: at 20 Hz a whole tap (50 ms or less) could fall between two
+     * evaluations, and every timed trigger measured in twentieths of a second.
      *
-     * <p>⚠️ <b>This was a simulation tick until the clocks were separated</b>, on the argument that
-     * the request it feeds is per tick. That conflated how often the state is <i>maintained</i> with
-     * when it is <i>read</i>: a tap is 50 ms or less, so at 20 Hz a whole press could fall between
-     * two evaluations, and every trigger that measures time measured it in steps of a twentieth of a
-     * second. What a simulation tick reads is a snapshot — {@link #onClientTickEnd}.
-     *
-     * <p>The frame length is {@code ESFrameDriver}'s, not a second measurement of the same thing:
-     * two answers to "how long was this frame" is how a pose and a trigger come to disagree about
-     * the same frame.
+     * <p>The frame length is {@code ESFrameDriver}'s, not a second measurement: two answers to "how long was this
+     * frame" would let a pose and a trigger disagree about the same frame.
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRenderFrame(RenderFrameEvent.Pre event) {
@@ -222,20 +186,18 @@ public final class ESClientInput {
         measureView();
         ClientLookDelta.tick();
         ESInputRuntime.get().advance(ESFrameDriver.lastDeltaSeconds());
-        // ⚠️ Cleared here, immediately after the one thing that reads it. The mouse is a delta the
-        // game accumulates and zeroes every frame whether or not anybody used it; holding ours past
-        // the evaluation would let a frame in which nothing was bound count the previous frame's
-        // motion a second time.
+        // Cleared right after the one thing that reads it. The game zeroes its own mouse delta every frame whether
+        // or not anybody used it; holding ours past the evaluation would let a frame with nothing bound count the
+        // previous frame's motion twice.
         ClientMouse.clear();
     }
 
     /**
-     * Brings the pushed contexts in line with what the local player's prefabs declare.
+     * Brings the pushed contexts in line with what the local player's prefabs and graphs declare.
      *
-     * <p>Counted rather than set-based: two components naming one context is two claims, and popping
-     * one of them must not unbind the other. The counts are also why this holds its own record —
-     * something other than a prefab may push a context (a UI, a mod), and this must take away only
-     * what it put there.
+     * <p>Counted rather than set-based: two components naming one context are two claims, and popping one must not
+     * unbind the other. The counts are also why this keeps its own record: something other than a prefab may push a
+     * context (a UI, a mod), and this must take away only what it put there.
      */
     private static void reconcileContexts(@Nullable LocalPlayer player) {
         // taken every time, so a graph's add and remove in one tick do not leave their option for the next change
@@ -243,10 +205,8 @@ public final class ESClientInput {
         WANTED.clear();
         if (player != null) {
             SCRATCH.clear();
-            // ⚠️ One kind of component, and that is the whole rule. There was briefly an
-            // interface here so that PlayerInputComponent could name a context as well — which
-            // gave "which contexts are live" two answers. Unreal keeps them apart too: the thing
-            // that binds actions never pushes a context.
+            // One kind of component. Letting PlayerInputComponent name a context as well gave "which contexts are
+            // live" two answers; Unreal keeps them apart too: the thing that binds actions never pushes a context.
             ESEntityRuntime.findAll(player, InputContextComponent.class, SCRATCH);
             for (int i = 0; i < SCRATCH.size(); i++) {
                 String ref = SCRATCH.get(i).contextRef();
@@ -262,9 +222,8 @@ public final class ESClientInput {
             return;
         }
         ESInputRuntime runtime = ESInputRuntime.get();
-        // pop first, so a context that moved down in count releases its keys before anything that
-        // moved up claims them — otherwise a swap would spend one tick with both pushed and the
-        // masking would go to whichever happened to be higher priority for that one tick
+        // pop first, so a context whose count fell releases its keys before one whose count rose claims them;
+        // otherwise a swap would spend a tick with both pushed, masked by whichever is higher priority
         for (Map.Entry<String, Integer> entry : HELD.entrySet()) {
             int wanted = WANTED.getOrDefault(entry.getKey(), 0);
             for (int i = wanted; i < entry.getValue(); i++) {
@@ -282,17 +241,13 @@ public final class ESClientInput {
     }
 
     /**
-     * Makes the local player's mover the one predicting, and hands it back when the prefab goes.
-     *
-     * <p>Moved here from the sampler it replaced, unchanged: it is the same poll on the same entity
-     * on the same tick, and having two client-side objects each polling the player once a tick was
-     * two places to remember.
+     * Makes the local player's mover the one predicting, and hands it back when the prefab goes. Here because it is
+     * the same poll on the same entity on the same tick as the context stack.
      */
     private static void assumeRole(@Nullable LocalPlayer player) {
         MovementComponent driving = player == null ? null : ESEntityRuntime.drivingMover(player);
-        // ⚠️ On the same poll, not on a lookup from the mouse hook. The mouse hook runs per mouse
-        // event — several times a rendered frame while somebody is turning — and a tree walk there
-        // would be the one place this costs anything.
+        // On this poll, not looked up from the mouse hook: that runs per mouse event, several times a frame while
+        // somebody is turning, and a tree walk there would be the one place this costs anything.
         predictingController = player == null ? null : ESEntityRuntime.drivingController(player);
         if (driving == predicting) {
             return;
@@ -307,11 +262,9 @@ public final class ESClientInput {
     }
 
     /**
-     * The mover this client is predicting, so a change can be noticed.
-     *
-     * <p>Static because there is one keyboard and one local player, and this holds a client-side
-     * object that nothing looks anything up in — see {@link ESInputRuntime}'s note on the same
-     * question.
+     * The mover this client is predicting, so a change can be noticed. Static because there is one keyboard and one
+     * local player, and it is a client-side object, not a table anything is looked up in — see {@link ESInputRuntime}
+     * on the same question.
      */
     @Nullable
     private static MovementComponent predicting;
@@ -326,14 +279,11 @@ public final class ESClientInput {
     }
 
     /**
-     * Whether the body this client is driving has asked for its camera to be held still — see
-     * {@code ControllerComponent.setIgnoreLookInput}, and {@code MouseHandlerMixin}, which is the
-     * one caller.
+     * Whether the body this client is driving has asked for its camera to be held still
+     * ({@code ControllerComponent.setIgnoreLookInput}); asked by {@code MouseHandlerMixin}.
      *
-     * <p>⚠️ False when nothing is steering, rather than "no opinion" — the same answer Unreal gives
-     * for a pawn with no controller. A player whose body vanilla is moving has nobody to ask, and a
-     * camera that stopped turning because a prefab was unmounted would be a lock nobody could
-     * release.
+     * <p>False when nothing is steering, as Unreal answers for a pawn with no controller: a camera that stopped
+     * turning because a prefab was unmounted would be a lock nobody could release.
      */
     public static boolean isLocalLookIgnored() {
         var controller = predictingController;
@@ -348,9 +298,8 @@ public final class ESClientInput {
         MappingContexts.clear();
         ClientKeys.clearOverrides();
         ClientKeys.forgetCaches();
-        // ⚠️ Including the mouse. It is only ever filled while there is a player to turn, and only
-        // ever read while there is one — but the frame that drops the player skips the read, so
-        // whatever it was holding would be waiting for the first frame of the next world.
+        // Including the mouse: the frame that drops the player skips the read that clears it, so whatever it held
+        // would be waiting for the first frame of the next world.
         ClientMouse.clear();
         predicting = null;
         predictingController = null;

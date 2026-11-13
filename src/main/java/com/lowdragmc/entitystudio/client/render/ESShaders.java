@@ -15,16 +15,13 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 
 /**
- * Availability of the GPU drawing path (design doc 08 §2.3, §5): whether the built-in lit shader's
- * programs exist on this client, for each way a vertex reaches the screen. The programs themselves —
- * this one and every other registered shader's — are {@link ShaderPrograms}' (doc 48 §5.3).
+ * Availability of the GPU drawing path (design doc 08 §2.3, §5): whether the built-in lit shader's programs exist on
+ * this client, for each way a vertex reaches the screen. The programs themselves, this one's and every other
+ * registered shader's, are {@link ShaderPrograms}' (doc 48 §5.3).
  *
- * <p>Availability is a first-class question here, not an afterthought. A client running Iris or a
- * shader pack replaces the core shaders wholesale, and Sodium can take over parts of entity
- * rendering; in either case our program may never load or may be quietly displaced. The design
- * commits to keeping the CPU path working precisely so that case degrades to "slower" rather than
- * "invisible character", which in the Minecraft ecosystem is the difference between a mod that
- * works and one that does not.
+ * <p>A client running Iris or a shader pack replaces the core shaders wholesale, and Sodium can take over parts of
+ * entity rendering; either way our program may never load or may be quietly displaced. The CPU path is kept working
+ * so that case degrades to "slower" rather than "invisible character".
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class ESShaders {
@@ -34,15 +31,14 @@ public final class ESShaders {
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         ESVertexFormats.init();
-        // ⚠️ GL recycles program names, so a new program can be handed an old one's id and a uniform
-        // location cached against it would answer for the wrong program. This is the only moment
-        // that can happen, so it is the only place that has to invalidate.
+        // GL recycles program names, so a new program can be handed an old one's id and a uniform
+        // location cached against it would answer for the wrong program. This is the only moment that
+        // can happen, so it is the only place that has to invalidate.
         InstanceBatcher.invalidateProgramCache();
         MeshDrawCall.invalidateProgramCache();
-        // Ask — and so log — what this context can do, here because this is the first point on the
-        // render thread at which the answer is both knowable and about to matter. Which tier a
-        // client lands in is otherwise invisible: every one of them draws the same picture, and the
-        // only symptom of landing a tier low is a frame time nobody compares against anything.
+        // Ask, and so log, what this context can do: the first point on the render thread where the
+        // answer is knowable and about to matter. Which tier a client lands in is otherwise
+        // invisible: every tier draws the same picture.
         GlCaps.description();
         // every shader's programs are thrown away (the GLSL may have changed), and the lit ones are
         // built again now, with this reload's resources, so a broken GPU path is reported at load
@@ -72,7 +68,10 @@ public final class ESShaders {
     @Nullable
     private static ShaderInstance physicsBody;
 
-    /** The physics asset editor's bodies, a mesh kept on the GPU a shape; null where it did not load — then drawn on the CPU. */
+    /**
+     * The physics asset editor's bodies, a mesh kept on the GPU per shape; null where it did not load, and the bodies
+     * are then drawn on the CPU.
+     */
     @Nullable
     public static ShaderInstance physicsBody() {
         return physicsBody;
@@ -125,9 +124,9 @@ public final class ESShaders {
     /**
      * True when the GPU path can be used for this client.
      *
-     * <p>Both of the single-subject programs, because both are needed before a mesh is worth
-     * uploading: a rig with an unweighted prop submesh takes the rigid path for that one section
-     * even though the character around it is skinned, and half a model is worse than a slow one.
+     * <p>Both single-subject programs are needed before a mesh is worth uploading: a rig with an unweighted prop
+     * submesh takes the rigid path for that section even though the character around it is skinned, and half a model
+     * is worse than a slow one.
      */
     public static boolean isAvailable() {
         return skinned() != null && mesh() != null;

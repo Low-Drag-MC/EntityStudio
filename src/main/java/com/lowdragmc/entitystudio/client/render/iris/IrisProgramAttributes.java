@@ -10,16 +10,11 @@ import org.lwjgl.system.MemoryStack;
 /**
  * What vertex attributes a shader pack's program actually declares — asked, not assumed.
  *
- * <p>⚠️⚠️⚠️ <b>This exists because assuming cost a whole debugging round.</b> Binding an attribute by
- * name is the seam between our buffers and the pack's program, and a name that does not exist fails
- * in the most expensive way available: {@code glGetAttribLocation} answers -1, the pointer is quietly
- * not set, the draw is issued, every counter says the path was taken — and nothing appears on
- * screen. There is no error, no warning and no pixel to look at.
+ * <p>A name that does not exist fails silently: {@code glGetAttribLocation} answers -1, the pointer is not set, the
+ * draw is issued, every counter says the path was taken, and nothing appears on screen, with no error to look at.
  *
- * <p>The names are also not knowable by reading: Iris rewrites the pack's source, and the
- * transformer renames {@code vaPosition} to {@code iris_Position} while its program creator binds
- * {@code "Position"}, so two parts of the same codebase say different things. The linked program is
- * the only authority.
+ * <p>The names are not knowable by reading Iris either: its transformer renames {@code vaPosition} to
+ * {@code iris_Position} while its program creator binds {@code "Position"}. The linked program is the only authority.
  */
 public final class IrisProgramAttributes {
 
@@ -51,13 +46,11 @@ public final class IrisProgramAttributes {
     /**
      * The location of the first of {@code aliases} the program declares, or -1.
      *
-     * <p>⚠️⚠️⚠️ <b>Aliases, because one name is not enough and the codebase that owns them disagrees
-     * with itself.</b> Iris's GLSL transformer renames the vanilla inputs to {@code iris_Position},
-     * {@code iris_Color}, {@code iris_UV0}… — measured, by asking a linked Complementary program —
-     * while its own {@code ProgramCreator} binds the plain {@code "Position"} and {@code "UV0"}, and
-     * the pre-transform source calls them {@code vaPosition}. All three spellings are live in Iris
-     * 1.8.12 depending on which program you got, so the lookup tries them in order rather than
-     * betting on one.
+     * <p>Aliases, because Iris disagrees with itself: its GLSL transformer renames the vanilla inputs to
+     * {@code iris_Position}, {@code iris_Color}, {@code iris_UV0}… (measured by asking a linked Complementary
+     * program), its {@code ProgramCreator} binds the plain {@code "Position"} and {@code "UV0"}, and the pre-transform
+     * source calls them {@code vaPosition}. All three spellings are live in Iris 1.8.12 depending on the program, so
+     * the lookup tries them in order.
      */
     public static int locate(int program, String... aliases) {
         for (String alias : aliases) {

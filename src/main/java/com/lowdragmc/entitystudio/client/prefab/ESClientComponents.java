@@ -34,24 +34,19 @@ import com.lowdragmc.photon.client.PhotonIcons;
 import net.minecraft.world.item.Items;
 
 /**
- * What this side does with a component type: <b>draw</b> it, and <b>depict</b> it.
+ * What this side does with a component type: draw it, and depict it. The counterpart to {@code ESCommonComponents},
+ * which says what the types are and runs on both sides; this exists only where there is a screen. It registers how a
+ * type is drawn ({@link IComponentDrawer}) and what it looks like in a list ({@link ComponentIcons}), both keyed by the
+ * same {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType} — and, as the one exception to "a component
+ * is the same class on a dedicated server", the purely presentational types ({@code PhotonFxPlayerComponent}): those
+ * are registered here alone, and a dedicated server loads a prefab carrying one with an {@code UnknownComponent} in
+ * its place, data intact. The same split the client-only notify types keep (doc 27 §6-5).
  *
- * <p>The counterpart to {@code ESCommonComponents}, which says what the types <i>are</i> and runs on
- * both sides. This one only exists where there is a screen. What it registers is the two things
- * only a screen has: how a type is <b>drawn</b> ({@link IComponentDrawer}) and what it looks like in a
- * list ({@link ComponentIcons}), both keyed by the same
- * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType} — and, as the one exception to
- * "a component is the same class on a dedicated server", the types that are <b>purely
- * presentation</b> and of no use to a server at all ({@code PhotonFxPlayerComponent}): those are
- * registered here alone, and a server loads a prefab carrying one with an {@code UnknownComponent}
- * in its place, data intact. The same split the client-only notify types keep (doc 27 §6-5).
+ * <p>Advancing by the display's clock is {@code ESComponent.updateFrame}: a method taking a float names no client
+ * type, so it needs no side table here, only a driver that never runs on a server.
  *
- * <p>Advancing by the display's clock used to be a third one. It is {@code ESComponent.updateFrame}
- * now: a method taking a float names no client type, so it needed no side table to keep it off a
- * dedicated server — only a driver that never runs there.
- *
- * <p>That is the whole of the client/server split for the prefab layer: one registry of what things
- * are, two of what a client does with them, and no class that has to be two things at once.
+ * <p>That is the whole client/server split for the prefab layer: one registry of what things are, two of what a client
+ * does with them, and no class that has to be two things at once.
  */
 public final class ESClientComponents {
 
@@ -64,22 +59,19 @@ public final class ESClientComponents {
             return;
         }
         registered = true;
-        // ⚠️ Its own prerequisite, rather than trusting that FMLCommonSetupEvent fires before
-        // FMLClientSetupEvent — which it does, but registering a drawer against a type nobody has
-        // declared yet now THROWS rather than being quietly filed under a string nobody looks up.
-        // Idempotent, so saying it here costs a boolean.
+        // Its own prerequisite rather than trusting FMLCommonSetupEvent to fire first (it does): a drawer
+        // registered against an undeclared type throws. Idempotent.
         ESCommonComponents.register();
-        // The interfaces this mod ships in code. Client-only, like every world UI: the server has
-        // the prefab that names one and no screen to put it on.
+        // the interfaces this mod ships in code; client-only like every world UI: the server has the prefab that
+        // names one and no screen to put it on
         BuiltInWorldUIs.register();
-        // the client-only types: presentation, and nothing a server could do with them
-        // several per object, as Unreal hangs several Niagara components off one actor: one player
-        // per effect, each with its own switch — the registry of live effects is keyed by the
-        // component instance, so nothing merges them.
-        // ⚠️ clientOnly, and registering it from here is not what keeps it off the server: the
-        // integrated server shares this registry, built the real component on its own thread and
-        // asked Photon for an FX there, which compiled shaders off the render thread and broke every
-        // Photon material for the session. The flag makes a server TREE demote it (PrefabInstance).
+        // The client-only types: presentation, nothing a server could use. Several per object, as Unreal hangs
+        // several Niagara components off one actor: one per effect, each with its own switch; the registry of live
+        // effects is keyed by the component instance, so nothing merges them.
+        // clientOnly, because registering it from here does not keep it off the integrated server, which shares
+        // this registry: it built the real component on its own thread and asked Photon for an FX there, which
+        // compiled shaders off the render thread and broke every Photon material for the session. The flag makes a
+        // server tree demote it (PrefabInstance).
         ESComponents.register(ESComponentType.of(PhotonFxPlayerComponent.TYPE, PhotonFxPlayerComponent::new)
                 .category(ESComponentType.RENDERING)
                 .clientOnly());
@@ -87,19 +79,17 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(PhotonFxPlayerComponent.TYPE), PhotonIcons.FX_FILE);
         // Photon draws it, and how far its effect reaches nothing here knows (RenderBounds)
         ComponentDrawers.drawnElsewhere(ESComponents.of(PhotonFxPlayerComponent.TYPE));
-        // by type object, not by string: a typo used to mean "silently never drawn", and the two
-        // registries could name a type this one does not have
+        // by type object, not by string: a typo used to mean "silently never drawn"
         ComponentDrawers.register(ESComponents.of("mesh_renderer"), MeshDrawer.INSTANCE);
         ComponentDrawers.register(ESComponents.of("skinned_mesh_renderer"), SkinnedMeshDrawer.INSTANCE);
-        // ⚠️ The drawer only submits the quad. The interface behind it is rendered off-screen at
-        // the top of the frame by WorldUIs — see its class note on why that cannot happen here.
+        // the drawer only submits the quad; the interface is rendered off-screen at the top of the frame by WorldUIs
+        // (see there for why it cannot happen here)
         ComponentDrawers.register(ESComponents.of(WorldUIComponent.TYPE), WorldUIDrawer.INSTANCE);
         // one drawer against two types: they differ only in where the stack comes from
         ComponentDrawers.register(ESComponents.of(ItemRendererComponent.TYPE), ItemDrawer.INSTANCE);
         ComponentDrawers.register(ESComponents.of(InventoryRendererComponent.TYPE), ItemDrawer.INSTANCE);
         ComponentDrawers.register(ESComponents.of(BlockRendererComponent.TYPE), BlockDrawer.INSTANCE);
-        // and what each kind looks like in a list — see ComponentIcons for why this is not a field
-        // on the type, which is where the display name and the category do live
+        // what each kind looks like in a list (ComponentIcons says why this is not a field on the type)
         ComponentIcons.register(ESComponents.of("skinned_mesh_renderer"), Icons.MESH);
         ComponentIcons.register(ESComponents.of("mesh_renderer"), Icons.MODEL);
         // an item picture for the three that draw items and blocks: no glyph in Icons says "a block",
@@ -107,8 +97,7 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(ItemRendererComponent.TYPE), new ItemStackTexture(Items.DIAMOND_SWORD));
         ComponentIcons.register(ESComponents.of(InventoryRendererComponent.TYPE), new ItemStackTexture(Items.CHEST));
         ComponentIcons.register(ESComponents.of(BlockRendererComponent.TYPE), new ItemStackTexture(Items.STONE));
-        // the same glyph LDLib2's own UIResource uses, so a world UI reads as the same kind of
-        // thing in our list as it does in the library it points into
+        // the glyph LDLib2's own UIResource uses, so a world UI looks the same here as in the library it points into
         ComponentIcons.register(ESComponents.of(WorldUIComponent.TYPE), Icons.WIDGET_BASIC);
         ComponentIcons.register(ESComponents.of(CameraComponent.TYPE), Icons.CAMERA);
         ComponentIcons.register(ESComponents.of(WalkForwardComponent.TYPE), Icons.RIGHT);

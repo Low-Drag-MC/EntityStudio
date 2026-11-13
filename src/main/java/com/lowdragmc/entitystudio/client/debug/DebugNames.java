@@ -19,9 +19,9 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the debugger calls things</b> — a body by its prefab or its name, a component by its type's name,
- * an object by where it sits, a mount by its id and prefab. One place, so the Hierarchy, the tab titles and
- * {@code F3 + E} name a thing the same way.
+ * What the debugger calls things: a body by its prefab or its name, a component by its type's name, an object by
+ * where it sits, a mount by its id and prefab. One place, so the Hierarchy, the tab titles and {@code F3 + E} name a
+ * thing the same way.
  */
 public final class DebugNames {
 
@@ -31,10 +31,9 @@ public final class DebugNames {
     private DebugNames() {}
 
     /**
-     * A body: one the studio spawned by the prefab it <i>is</i>, named as the editor names that prefab — the
-     * entity type would call every one of them the same thing, and Unreal's debug object picker names the
-     * Actor too. Anything else by its own name (a player's, a pig's), and a name given to it wins over both,
-     * as it does everywhere else in the game.
+     * A body: one the studio spawned by the prefab it is, named as the editor names that prefab (the entity type would
+     * call every one of them the same thing; Unreal's debug object picker names the Actor too). Anything else by its
+     * own name, and a custom name wins over both, as it does everywhere else in the game.
      */
     public static String entity(Entity entity) {
         if (!entity.hasCustomName() && entity instanceof StudioBodied body) {
@@ -93,15 +92,14 @@ public final class DebugNames {
     }
 
     /**
-     * The prefab {@code object} is the root of a nested copy of, or null — never throws, it is a label.
+     * The prefab {@code object} is the root of a nested copy of, or null. Never throws: it is a label.
      *
-     * <p>⚠️ Kept per object: the answer is a library lookup and a search of the template, and a path is
-     * written every frame {@code F3 + E} draws and every tick a tab shows. An object's answer cannot change
-     * while it lives (a rebuilt mount is new objects); weakly, so a dropped tree goes.
+     * <p>Kept per object: the answer is a library lookup and a search of the template, and a path is written every
+     * frame {@code F3 + E} draws and every tick a tab shows. An object's answer cannot change while it lives (a rebuilt
+     * mount is new objects); held weakly, so a dropped tree goes.
      *
-     * <p>Only the <b>outermost</b> nested copy is named: a prefab nested inside a nested prefab is marked
-     * on the template by a step of its outer occurrence's link ({@code PrefabLink.inner}), which this does
-     * not unpick.
+     * <p>Only the outermost nested copy is named: a prefab nested inside a nested prefab is marked on the template by
+     * a step of its outer occurrence's link ({@code PrefabLink.inner}), which this does not unpick.
      */
     @Nullable
     public static ResourceLocation nestedPrefab(ESObject object) {

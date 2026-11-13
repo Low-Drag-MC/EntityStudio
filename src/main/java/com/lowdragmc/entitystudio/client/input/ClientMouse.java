@@ -1,35 +1,25 @@
 package com.lowdragmc.entitystudio.client.input;
 
 /**
- * <b>What the mouse asked for this frame, after Minecraft's own filtering and before anything turned
- * anybody.</b>
+ * What the mouse asked for this frame, after Minecraft's own filtering and before anything turned anybody.
  *
- * <p>⚠️ <b>Not the raw device delta, and that is the whole design.</b>
- * {@code MouseHandler.turnPlayer} does six things to the accumulated deltas before it turns the
- * player — the sensitivity curve {@code (s*0.6+0.2)³·8}, cinematic smoothing, the spyglass's reduced
- * factor, inverted-Y, and the tutorial's hint — and only then calls {@code player.turn}. Taking the
- * raw deltas instead would mean re-implementing all five, which is the shape this project has paid
- * for four times already (see the notes on suppression cost). So {@code MouseHandlerMixin} lets
- * vanilla do every one of them and takes the <b>last line</b>: the two numbers it was about to hand
- * to {@code turn}.
+ * <p>Not the raw device delta, and that is the design. {@code MouseHandler.turnPlayer} applies the sensitivity curve
+ * {@code (s*0.6+0.2)³·8}, cinematic smoothing, the spyglass's reduced factor, inverted-Y and the tutorial's hint
+ * before it calls {@code player.turn}; taking the raw deltas would mean re-implementing all five, a pattern this
+ * project has paid for four times (see {@code MouseHandlerMixin}). So the mixin lets vanilla do every one and takes
+ * the last line: the two numbers it was about to hand to {@code turn}.
  *
- * <p><b>Vanilla's units, not degrees.</b> {@code Entity.turn} multiplies by {@code 0.15} on the way
- * in, so these are degrees × 20/3. Keeping them in that scale is what makes the pass-through case —
- * a script that wires Look straight into Add Control Rotation — <b>bit-identical to vanilla</b>.
- * A Scalar modifier on the binding still means exactly "sensitivity multiplier".
+ * <p>Vanilla's units, not degrees: {@code Entity.turn} multiplies by {@code 0.15}, so these are degrees × 20/3. That
+ * scale makes the pass-through case (a script wiring Look straight into Add Control Rotation) bit-identical to
+ * vanilla, and a Scalar modifier on the binding still means exactly "sensitivity multiplier".
  *
- * <p>⚠️ <b>Filled and read in the same frame, and the order is vanilla's rather than ours.</b>
- * {@code Minecraft.runTick} is {@code tick()} at :1167, then
- * {@code mouseHandler.handleAccumulatedMovement()} at :1196 — which is what reaches
- * {@code turnPlayer} and therefore {@code MouseHandlerMixin} — then {@code fireRenderFramePre} at
- * :1199, which is where the evaluation that reads this runs. So a frame's handlers see that frame's
- * mouse, not the previous one. Were those two ever to swap, every look would arrive one frame late
- * and nothing anywhere would say so.
+ * <p>Filled and read in the same frame, in vanilla's order: {@code Minecraft.runTick} runs {@code tick()}, then
+ * {@code mouseHandler.handleAccumulatedMovement()} (which reaches {@code turnPlayer} and the mixin), then
+ * {@code fireRenderFramePre}, where the evaluation that reads this runs. Were the last two ever to swap, every look
+ * would arrive a frame late and nothing would say so.
  *
- * <p>⚠️ <b>Consumed, not sampled.</b> The frame pass reads it once and clears it; a frame in which
- * nothing evaluated must not let the previous frame's motion be counted twice. That is the same
- * rule vanilla applies to its own accumulator, which it zeroes at the end of every frame whether or
- * not it was used.
+ * <p>Consumed, not sampled: the frame pass reads it once and clears it, so a frame in which nothing evaluated does not
+ * count the previous frame's motion twice — the rule vanilla applies to its own accumulator.
  */
 public final class ClientMouse {
 
@@ -41,12 +31,10 @@ public final class ClientMouse {
     /**
      * Called by {@code MouseHandlerMixin}, with the numbers vanilla was about to turn by.
      *
-     * <p>⚠️ <b>Added, not assigned.</b> In practice {@code turnPlayer} runs at most once between two
-     * {@link #clear}s, so the two are the same thing — but nothing enforces that, and assignment
-     * quietly depends on it: a second call in one frame would <i>replace</i> the first rather than
-     * compose with it, and the common second call carries <b>zero</b> (the mouse did not move), which
-     * would erase a real one. Adding is also what the field already means, since vanilla's own
-     * {@code accumulatedDX} is a sum over however many GLFW callbacks landed.
+     * <p>Added, not assigned. In practice {@code turnPlayer} runs at most once between two {@link #clear}s, but
+     * nothing enforces that: a second call in one frame would replace the first, and the common second call carries
+     * zero (the mouse did not move), which would erase a real one. Vanilla's own {@code accumulatedDX} is likewise a
+     * sum.
      */
     public static void offer(double deltaX, double deltaY) {
         x += (float) deltaX;

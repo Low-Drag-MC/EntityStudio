@@ -36,9 +36,8 @@ public final class IrisBridgeImpl implements IrisBridge {
 
     @Override
     public boolean isShadowPass() {
-        // ⚠️ The field, not IrisApi#isRenderingShadowPass: the API method is only true when a pack
-        // is in use, which is the same answer here, but this is the value Iris itself branches on
-        // and it cannot drift from what the shadow renderer is actually doing.
+        // The field, not IrisApi#isRenderingShadowPass (true only with a pack in use, the same answer
+        // here): this is the value Iris itself branches on, so it cannot drift from the renderer.
         return ShadowRenderer.ACTIVE;
     }
 
@@ -82,10 +81,9 @@ public final class IrisBridgeImpl implements IrisBridge {
     }
 
     /**
-     * ⭐ The same three lines Iris's own {@code ShaderAccess} uses to hand Immersive Engineering a
-     * program for its VBO. {@code ShaderMap} is keyed by {@link ShaderKey}, and the entity keys are
-     * all compiled against {@code IrisVertexFormats.ENTITY} — which is the format this mod's
-     * {@code IrisMeshStream} exists to produce.
+     * What Iris's own {@code ShaderAccess} does to hand Immersive Engineering a program for its VBO. The entity keys
+     * of the {@link ShaderKey}-keyed {@code ShaderMap} are all compiled against {@code IrisVertexFormats.ENTITY}, the
+     * format {@code IrisMeshData} arranges our meshes in.
      */
     @Override
     @Nullable

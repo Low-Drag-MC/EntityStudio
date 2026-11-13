@@ -8,12 +8,11 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Lines of a debugger, as labels</b> — one label a line, in the line's colour.
+ * Lines of a debugger, as labels: one label a line, in the line's colour.
  *
- * <p>⚠️ <b>Labels are kept, not rebuilt.</b> A reading arrives five times a second and a mover's section
- * is forty lines; clearing and re-adding forty elements each time re-lays the whole tab out for what is
- * usually one changed number. {@link #show} writes the lines into the labels already there and adds or
- * drops only the difference in count.
+ * <p>Labels are kept, not rebuilt. A reading arrives five times a second and a mover's section is forty lines;
+ * clearing and re-adding forty elements each time re-lays the whole tab out for what is usually one changed number.
+ * {@link #show} writes the lines into the labels already there and adds or drops only the difference in count.
  */
 public class DebugLinesView extends UIElement {
 

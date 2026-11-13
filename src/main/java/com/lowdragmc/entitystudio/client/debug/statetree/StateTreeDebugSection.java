@@ -57,10 +57,11 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>A state tree, debugged</b> (doc 55) — Unreal's StateTree debugger as one tab of the debugger window: the tree in the state
- * tree editor, read only, lit by the body's run (its yellow rings), and under the States view the Debugger tab — the timeline
- * of the run and what the tick looked at did. A toolbar steps through it (Unreal's Previous / Next Frame and State Change,
- * ←/→ and Ctrl+←/→), follows it live, forgets it, and at a breakpoint resumes or steps the frozen world on.
+ * A state tree, debugged (doc 55): Unreal's StateTree debugger as one tab of the debugger window. The tree in the state
+ * tree editor, read only, lit by the body's run (its yellow rings), and under the States view the Debugger tab: the
+ * timeline of the run and what the tick looked at did. A toolbar steps through it (Unreal's Previous / Next Frame and
+ * State Change, ←/→ and Ctrl+←/→), follows it live, forgets it, and at a breakpoint resumes or steps the frozen world
+ * on.
  *
  * <pre>
  * ┌ |◀ ◀ ▶ ▶|  ● Live  Clear │ tree ▾ │ Running · Root.Combat.Attack · 1.2s ────────────────────────────────────┐
@@ -72,17 +73,18 @@ import org.lwjgl.glfw.GLFW;
  * └──────────┴──────────────────────────────────────────────────────────────────────┴──────────────────────────┘
  * </pre>
  *
- * <p>⚠️ <b>The run is the server's</b>: everything here comes from its readings ({@link StateTreeReading}), recorded from the
- * tab's first sight until it closes ({@link StateTreeDebugCommands#RECORD} held every second, {@link StateTreeDebugCommands#STOP}
- * on closing) and kept on this side for scrubbing back. Its breakpoints are the server's, shared with any other debugger on the
- * run. The document is this section's own copy of the asset, read from the body's library; nothing here reaches the asset.
+ * <p>The run is the server's: everything here comes from its readings ({@link StateTreeReading}), recorded from the
+ * tab's first sight until it closes ({@link StateTreeDebugCommands#RECORD} held every second,
+ * {@link StateTreeDebugCommands#STOP} on closing) and kept on this side for scrubbing back. Its breakpoints are the
+ * server's, shared with any other debugger on the run. The document is this section's own copy of the asset, read from
+ * the body's library; nothing here reaches the asset.
  */
 public final class StateTreeDebugSection extends UIElement
         implements DebugSection, StateTreeDebugSource, StateTreeTimelineView.Host {
 
     /** How often the recording is held on to while the tab is open, in client ticks; the server lets ten seconds go. */
     private static final int RECORD_EVERY_TICKS = 20;
-    /** How long a breakpoint toggled here is shown as asked before the server's word on it is taken — a refusal's. */
+    /** How long a breakpoint toggled here is shown as asked before the server's word on it is taken (a refusal's). */
     private static final long PENDING_MS = 2000;
 
     private static final String MAIN = "";
@@ -111,8 +113,8 @@ public final class StateTreeDebugSection extends UIElement
     /** The timeline's rows its height was last laid out for. */
     private int timelineRows = -1;
     /**
-     * Breakpoints toggled here the server has not said yet → what was asked, and when. ⚠️ The server's set is the truth —
-     * shared by every debugger looking at the run — and this only bridges the reading or two before it says so.
+     * Breakpoints toggled here the server has not said yet → what was asked, and when. The server's set is the truth
+     * (shared by every debugger looking at the run); this only bridges the reading or two before it says so.
      */
     private final Map<StateTreeTrace.Breakpoint, Pending> pending = new HashMap<>();
 
@@ -183,10 +185,9 @@ public final class StateTreeDebugSection extends UIElement
                 .textWrap(TextWrap.WRAP));
         message.layout(l -> l.paddingAll(3).widthPercent(100));
         addChildren(toolbar(), banner(), body);
-        // ⚠️ held from the tab's opening, in front or not, until it closes: a run stopped at a breakpoint stays stopped
-        // while
-        // another tab of the body is looked at — and from the section's building, so a tab building its sections again
-        // hands its hold from the old to the new without letting go
+        // held from the tab's opening, in front or not, until it closes: a run stopped at a breakpoint stays stopped
+        // while another tab of the body is looked at. And from the section's building, so a tab building its sections
+        // again hands its hold from the old to the new without letting go
         recording =
                 DebugClient.hold(context.address(), StateTreeDebugCommands.RECORD, context.id(), RECORD_EVERY_TICKS);
     }
@@ -268,7 +269,7 @@ public final class StateTreeDebugSection extends UIElement
 
     /**
      * The breakpoint's bar, under the toolbar while the run waits at one: what it stopped at, and Resume and Step at its
-     * end. ⚠️ A line of its own: on the toolbar it took the room of the active states' path, which it says again.
+     * end. A line of its own: on the toolbar it took the room of the active states' path, which it says again.
      */
     private UIElement banner() {
         banner.setId("es_st_debugger_breakpoint");
@@ -326,7 +327,7 @@ public final class StateTreeDebugSection extends UIElement
         return button;
     }
 
-    /** ⚠️ {@code null} too: the selector draws its value before one is chosen, while it is being set up. */
+    /** {@code null} too: the selector draws its value before one is chosen, while it is being set up. */
     private static Component treeLabel(@Nullable String ref) {
         return ref == null || ref.isEmpty()
                 ? Component.translatable("es.state_tree.debugger.main_tree")
@@ -378,7 +379,7 @@ public final class StateTreeDebugSection extends UIElement
         return Component.literal(text.toString());
     }
 
-    /** The tick the events are of; read only while there is one — the header is hidden else ({@link #refreshEvents}). */
+    /** The tick the events are of; read only while there is one, the header hidden else ({@link #refreshEvents}). */
     private Component eventsHeaderText() {
         long tick = shownEventsTick();
         return tick == Long.MIN_VALUE
@@ -423,8 +424,7 @@ public final class StateTreeDebugSection extends UIElement
         StateTreeComponent component = context.local();
         StateTreeDebugSnapshot snapshot = context.reading(StateTreeReading.INSTANCE);
         // every reading that arrived, in order: after a frame this client did not draw there are several, and the
-        // history
-        // given the newest alone would have a hole where the ones before it were
+        // history given the newest alone would have a hole where the ones before it were
         boolean fresh = false;
         for (DebugReceiver.NumberedReport arrived : context.readingsAfter(lastReading)) {
             lastReading = arrived.number();
@@ -456,7 +456,7 @@ public final class StateTreeDebugSection extends UIElement
             timelineRows = rows;
             timeline.layout(l -> l.height(timeline.preferredHeight()));
         }
-        // ⚠️ the world held by this run's breakpoint, or by a step from one: Resume and Step stay while it waits
+        // the world held by this run's breakpoint, or by a step from one: Resume and Step stay while it waits
         boolean stopped = snapshot != null && (snapshot.hitSeq() != 0 || snapshot.frozen());
         boolean stepped = stopped && snapshot.hitSeq() == 0;
         if (stepped && !wasStepped) {
@@ -470,7 +470,7 @@ public final class StateTreeDebugSection extends UIElement
 
     /**
      * A breakpoint the server stopped at, looked at once: the moment of it, its row in the events, and its state selected
-     * in the States view — Unreal's hit ({@code SStateTreeDebuggerView.cpp:994-1023}).
+     * in the States view, as Unreal's {@code SStateTreeDebuggerView::OnBreakpointHit}.
      */
     private void followHit(StateTreeDebugSnapshot snapshot) {
         if (snapshot.hitSeq() == 0) {
@@ -535,7 +535,7 @@ public final class StateTreeDebugSection extends UIElement
         return false;
     }
 
-    /** A breakpoint toggled here goes by the server's word once it has said it — or had long enough to (a refusal). */
+    /** A breakpoint toggled here goes by the server's word once it has said it, or had long enough to (a refusal). */
     private void settlePending(StateTreeDebugSnapshot snapshot, long now) {
         if (!pending.isEmpty()) {
             pending.entrySet()
@@ -579,10 +579,10 @@ public final class StateTreeDebugSection extends UIElement
     }
 
     /**
-     * Opens {@code ref}'s document in the state tree editor, read only — again when the asset was saved since, so the rings
-     * never sit on states that are gone.
+     * Opens {@code ref}'s document in the state tree editor, read only, and again when the asset was saved since, so
+     * the rings never sit on states that are gone.
      *
-     * <p>⚠️ Remembered as opened even when it failed, against what was asked: a tree that cannot be read is not read again
+     * <p>Remembered as opened even when it failed, against what was asked: a tree that cannot be read is not read again
      * every frame, and is tried again when its asset changes.
      */
     private void openTree(@Nullable StateTreeComponent component, @Nullable String ref) {
@@ -654,7 +654,7 @@ public final class StateTreeDebugSection extends UIElement
         }
     }
 
-    /** What the editor calls a node: the title its chip shows, over its defaults — Unreal's editor's debug info provider. */
+    /** What the editor calls a node: the title its chip shows, over its defaults (Unreal's debug info provider). */
     @Nullable
     private Component description(UUID node) {
         StateTreeEditorNode<?> found = nodes.get(node);
@@ -684,17 +684,15 @@ public final class StateTreeDebugSection extends UIElement
 
     @Override
     public void dispose() {
-        // let go on the next tick, not ten seconds on — breakpoints armed with no tab to show them would freeze the
-        // world for
-        // nobody — unless the tab is only building its sections again, and holds on at once
+        // let go on the next tick, not ten seconds on: breakpoints armed with no tab to show them would freeze the
+        // world for nobody. Unless the tab is only building its sections again, and holds on at once
         ComponentAddress address = context.address();
         UUID tab = context.id();
         recording.release(() -> DebugClient.command(address, StateTreeDebugCommands.STOP, tab));
         closeEditor();
     }
 
-    // ------------------------------------------------------------------------------------------------- the editor's
-    // source
+    // ------------------------------------------------------------------------------------------ the editor's source
 
     @Override
     public boolean isStateActive(UUID state) {
@@ -744,8 +742,7 @@ public final class StateTreeDebugSection extends UIElement
                 new StateTreeDebugCommands.Toggle(breakpoint, on));
     }
 
-    // ------------------------------------------------------------------------------------------------- the timeline's
-    // host
+    // ---------------------------------------------------------------------------------------- the timeline's host
 
     @Override
     public StateTreeDebugHistory history() {
@@ -757,7 +754,7 @@ public final class StateTreeDebugSection extends UIElement
         return scrubTick;
     }
 
-    /** Looks at {@code tick}, the live view no longer following — Unreal's steps and scrubs turn its auto-scroll off. */
+    /** Looks at {@code tick}, the live view no longer following (Unreal's steps and scrubs turn auto-scroll off). */
     @Override
     public void scrubTo(long tick) {
         live = false;

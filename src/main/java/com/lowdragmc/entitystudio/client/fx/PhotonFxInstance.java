@@ -18,33 +18,29 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>One playing FX</b> — a handle on one {@link FXRuntime}, whoever started it.
+ * One playing FX — a handle on one {@link FXRuntime}, whoever started it.
  *
- * <p>Unreal's equivalent is the {@code UNiagaraComponent} that {@code SpawnSystemAttached} returns
- * and Unity's is a {@code ParticleSystem} in the scene: not the asset, one playback of it. A
- * notify window owns one for as long as the window is open, a component owns at most one at a
- * time, an instant notify owns none (it is registered and plays out), a script's spawn is handed
- * back to the script.
+ * <p>Unreal's equivalent is the {@code UNiagaraComponent} that {@code SpawnSystemAttached} returns, Unity's a
+ * {@code ParticleSystem} in the scene: not the asset, one playback of it. A notify window owns one for as long as the
+ * window is open, a component owns at most one at a time, an instant notify owns none (it is registered and plays
+ * out), a script's spawn is handed back to the script.
  *
- * <p>The API is exactly what Photon already offers a running FX and nothing invented over it:
- * stop (drain or drop), restart (a fresh emit), a playback rate, an object by name, and the named
- * runtime slots on that object — the same {@code RuntimeValue} layer Photon's own control track
- * writes through, so an authored value is overridden rather than replaced and {@link #clear} hands
- * it back. There is still no <b>seek</b>: Photon's clock only moves forward.
+ * <p>The API is what Photon already offers a running FX and nothing invented over it: stop (drain or drop), restart
+ * (a fresh emit), a playback rate, an object by name, and the named runtime slots on that object — the
+ * {@code RuntimeValue} layer Photon's own control track writes through, so an authored value is overridden rather
+ * than replaced and {@link #clear} hands it back. There is no seek: Photon's clock only moves forward.
  *
- * <p>⚠️ The rate needed a Photon change and got one ({@link FXRuntime#setRate}, Photon 2.2.6.c):
- * the objects' {@code selfTimeScale} was already there, but the timeline's master clock was
- * {@code localTime++} and ignored it, so a slowed FX ran its particles slowly and its own
- * activator/control/signal clips at full speed. Both halves move together now (doc 27 §9.14).
+ * <p>The rate needed a Photon change ({@link FXRuntime#setRate}): the timeline's master clock ignored the objects'
+ * {@code selfTimeScale}, so a slowed FX ran its particles slowly and its own activator / control / signal clips at
+ * full speed. Both halves move together now (doc 27 §9.14).
  *
- * <p>What an <i>author</i> browses — the names of an FX's objects, the properties one of them offers —
- * is asked of the asset rather than of a playback, because an editor row is drawn before anything
- * is playing: {@link FxPickers#objectNames} / {@link FxPropertyTypes#paths}.
+ * <p>What an author browses (an FX's object names, the properties one offers) is asked of the asset rather than of a
+ * playback, because an editor row is drawn before anything plays: {@link FxPickers#objectNames} /
+ * {@link FxPropertyTypes#paths}.
  *
- * <p><b>Ownership.</b> The particle engine owns the particles and is the only thing that ticks
- * them; this handle owns nothing and goes dead ({@link #isAlive} false) when the runtime finishes,
- * is destroyed, or its engine discards it — a level change, a clear command. {@link LivePhotonFx}
- * keeps the handles of one tree so they can be found again and prunes the dead ones.
+ * <p>The particle engine owns the particles and is the only thing that ticks them; this handle owns nothing and goes
+ * dead ({@link #isAlive} false) when the runtime finishes, is destroyed, or its engine discards it (a level change, a
+ * clear command). {@link LivePhotonFx} keeps the handles of one tree and prunes the dead ones.
  */
 public final class PhotonFxInstance implements FxHandle {
 
@@ -125,20 +121,19 @@ public final class PhotonFxInstance implements FxHandle {
         if (executor != null) {
             executor.stop(true);
             executor.start();
-            // ⚠️ Re-pushed: a restart is a fresh emit, and a runtime that has been re-emitted is
-            // back at its authored speed — a Timed Photon FX restarted mid-window would otherwise
-            // silently return to 1x
+            // re-pushed: a re-emitted runtime is back at its authored speed, so a Timed Photon FX restarted
+            // mid-window would otherwise silently return to 1x
             applyPlayRate();
         }
     }
 
     /**
-     * How fast this playback runs — Photon's {@link FXRuntime#setRate}, which scales the particle
-     * simulation <b>and</b> the FX's own timeline. Unreal's equivalent is a Niagara component's
-     * {@code SetCustomTimeDilation}, which its Timed Niagara notify sets from the animation's rate.
+     * How fast this playback runs — Photon's {@link FXRuntime#setRate}, which scales the particle simulation and the
+     * FX's own timeline. Unreal's equivalent is a Niagara component's {@code SetCustomTimeDilation}, which its Timed
+     * Niagara notify sets from the animation's rate.
      *
-     * <p>Remembered here as well as pushed down: the runtime may not exist yet (a spawn that
-     * resolved to nothing, a test double), and a restart re-emits it at the authored speed.
+     * <p>Remembered here as well as pushed down: the runtime may not exist yet (a spawn that resolved to nothing, a
+     * test double), and a restart re-emits it at the authored speed.
      */
     @Override
     public void setPlayRate(float rate) {
@@ -159,13 +154,12 @@ public final class PhotonFxInstance implements FxHandle {
     /**
      * An object of the running FX by the name the author gave it in the FX editor, or null.
      *
-     * <p>⚠️ <b>Never the runtime's own root.</b> {@code FXRuntime} adds a synthetic
-     * {@code EmptyFXObject} named {@code "root"} ahead of the authored ones and
-     * {@code findObject} walks that map in order, so an FX whose author happened to name an object
-     * {@code root} would resolve to the wrong one — and that one is the object <b>the anchor drives
-     * every frame</b> ({@code PhotonFxExecutor.place}), so a transform animation aimed at it would
-     * be fighting the anchor. Only authored objects are addressable, which is also the rule the
-     * author asked for: the animation system reaches children, not the body it hangs off.
+     * <p>Never the runtime's own root. {@code FXRuntime} adds a synthetic {@code EmptyFXObject} named {@code "root"}
+     * ahead of the authored ones and {@code findObject} walks them in order, so an object its author named
+     * {@code root} would resolve to the synthetic one — the object the anchor drives every frame
+     * ({@code PhotonFxExecutor.place}), which a transform animation would fight. Only authored objects are
+     * addressable, which is also the rule the author asked for: the animation system reaches children, not the body
+     * it hangs off.
      */
     @Nullable
     public IFXObject object(String name) {
@@ -197,31 +191,24 @@ public final class PhotonFxInstance implements FxHandle {
     }
 
     /**
-     * <b>Drives a whole property from sampled channel values</b> — an FX notify's property animation
-     * (doc 27 §10), through <b>Photon's own applier</b> rather than a second guess at its types.
+     * Drives a whole property from sampled channel values — an FX notify's property animation (doc 27 §10), through
+     * Photon's own applier rather than a second guess at its types.
      *
-     * <p>The property is found in the object kind's own {@code animatableProperties()} — the same
-     * list Photon's timeline offers, keyed by the same {@code path()} — and applied by it:
-     * {@code transform.*} writes the object's local transform, {@code config.*} builds the slot's
-     * effective value ({@code NumberFunction} for a function slot, an {@code Integer} for an int one,
-     * three channels for a vector) and writes it into the {@code RuntimeValue} override layer, never
-     * into the authored config.
+     * <p>The property is found in the object kind's {@code animatableProperties()} — the list Photon's timeline
+     * offers, keyed by the same {@code path()} — and applied by it: {@code transform.*} writes the object's local
+     * transform, {@code config.*} builds the slot's effective value ({@code NumberFunction} for a function slot, an
+     * {@code Integer} for an int one, three channels for a vector) and writes it into the {@code RuntimeValue}
+     * override layer, never into the authored config.
      *
-     * <p><b>Colour is the one Photon does not keyframe in channels</b> — a {@code COLOR} slot is a
-     * gradient of ARGB stops on its timeline — so a drive animates one as <b>Photon's own colour or
-     * gradient</b> ({@code FxColorDrive}) and what arrives here is that function sampled where the
-     * window has got to: a static colour, written through {@code ColorPropertyType}'s own door, the
-     * same {@code RuntimeValue<NumberFunction>} slot its gradient writes. Photon does exactly this
-     * for a moment of its own gradient ({@code ColorAnimatedProperty.sampleFunction}).
+     * <p>A colour, which Photon does not keyframe in channels ({@link FxPropertyTypes}), arrives as its drive's
+     * ({@code FxColorDrive}) colour function sampled where the window has got to, and is written as a static colour
+     * through {@code ColorPropertyType}'s own door, the {@code RuntimeValue<NumberFunction>} slot its gradient writes —
+     * as Photon does for a moment of its own gradient ({@code ColorAnimatedProperty.sampleFunction}).
      *
-     * <p>⚠️ <b>Photon's list, not a lookup of our own.</b> Resolving {@code config.} paths by
-     * building a {@code ConfigPropertyType} from the binding — which reads like the obvious
-     * shortcut — is wrong for exactly that colour slot: {@code ConfigPropertyType} handed one
-     * <i>throws</i> from its first apply.
-     *
-     * <p>⚠️ This is also why {@link #set} is not the door a drive uses: {@code set} takes an
-     * already-typed value and only knows how to coerce numbers, so a function slot handed a float
-     * would sit there as the wrong type and fail its first read.
+     * <p>Photon's list, not a lookup of our own: building a {@code ConfigPropertyType} from the binding reads like the
+     * obvious shortcut for {@code config.} paths, but it throws from its first apply on a colour slot. Nor through
+     * {@link #set}, which takes an already-typed value and only coerces numbers: a function slot handed a float would
+     * hold the wrong type and fail its first read.
      */
     @Override
     public boolean drive(String object, String property, float[] values, int channels) {
@@ -233,9 +220,8 @@ public final class PhotonFxInstance implements FxHandle {
         if (type == null) {
             return false;
         }
-        // ⚠️ A colour takes four channels or five: the fifth is an HDR colour's intensity, and which
-        // of the two arrives is the author's choice of colour function rather than the slot's — so
-        // both are accepted and a plain colour in an HDR slot simply means intensity 1.
+        // a colour takes four channels or five (an HDR colour's intensity). Which arrives is the author's choice of
+        // colour function rather than the slot's, so both are accepted; a plain colour in an HDR slot means intensity 1
         if (type instanceof ColorPropertyType color) {
             if (channels != FxPropertyTypes.COLOR_CHANNELS && channels != FxPropertyTypes.HDR_COLOR_CHANNELS) {
                 return false;
@@ -272,10 +258,9 @@ public final class PhotonFxInstance implements FxHandle {
     }
 
     /**
-     * ⚠️ Clamped, because what is on the far side is a byte. An HDR colour arrives split into a
-     * colour and an intensity ({@code HDRColor.fromPremultiplied}), and anything that hands this door
-     * a component past its ends — an HDR function written into a plain slot, a drive built by an
-     * addon — would wrap rather than saturate: 1.2 alpha would come out <i>transparent</i>.
+     * Clamped, because what is on the far side is a byte. An HDR colour arrives split into a colour and an intensity
+     * ({@code HDRColor.fromPremultiplied}), and a component past its ends (an HDR function written into a plain slot, a
+     * drive built by an addon) would wrap rather than saturate: 1.2 alpha would come out transparent.
      */
     private static float clamp01(float value) {
         return Math.max(0f, Math.min(1f, value));

@@ -46,7 +46,7 @@ import org.lwjgl.glfw.GLFW;
  * Game view once the player has arrived; Fullscreen and the ways back and out of it; the perspective each mode starts
  * in, and the player's own given back at the end.
  *
- * <p>⚠️ An editor shown as a screen is closed — not put away — by any screen that replaces it: a trip's terrain screen,
+ * <p>An editor shown as a screen is closed — not put away — by any screen that replaces it: a trip's terrain screen,
  * a death. Everything here that puts it away does so before such a screen can come.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
@@ -119,8 +119,8 @@ public final class ClientSimulation {
     /**
      * A body put somewhere by the server; one this client drives itself put there here too, in the same breath (doc 63
      * §11.21) — its frames from then on are claimed from there, and the server places it before it runs any of them.
-     * ⚠️ Not a tick later: a frame run in between would be claimed from the old place after the server had moved it, and
-     * the correction would take the body back there. ⚠️ Not in its mover's history either: a correction for a frame
+     * Not a tick later: a frame run in between would be claimed from the old place after the server had moved it, and
+     * the correction would take the body back there. Not in its mover's history either: a correction for a frame
      * before it, already on its way, still takes it back for a moment.
      */
     public static void requestMove(int entity, Vec3 at, float yaw, float pitch) {
@@ -245,7 +245,7 @@ public final class ClientSimulation {
                 returnWhenClear = true;
             }
         } else {
-            // ⚠️ first: Edit Mode's camera gives back the perspective it found, the simulation's own
+            // first: Edit Mode's camera gives back the perspective it found, the simulation's own
             FreeCamera.exit();
             restorePerspective();
             returnWhenClear = false;
@@ -380,7 +380,7 @@ public final class ClientSimulation {
     /**
      * The editor's simulation keys while it is put away for Fullscreen, as they are while the Game view is played in:
      * Fullscreen's back to the editor, Play's stopping, Pause and Frame Skip; and a simulation key still held, with no
-     * screen up to take its repeats. ⚠️ Posted only once the game's key mappings have had the key — Alt+P has pressed P's
+     * screen up to take its repeats. Posted only once the game's key mappings have had the key — Alt+P has pressed P's
      * Social Interactions by then — so what it pressed there is taken back.
      */
     @SubscribeEvent

@@ -29,7 +29,8 @@ import org.lwjgl.glfw.GLFW;
  * keyboard to the game, the editor's screen counting as no screen to it (the {@code *GameViewMixin}s,
  * {@code ClientKeyEdges.gameHasInput}). The view keeps the simulation's own shortcuts; Esc always gives the input back,
  * as Unreal's Shift+F1 does. The world paused gives it back too, and going on takes it again for a play the pause
- * stopped — Unreal's Pause and Resume ({@code DebuggerCommands.cpp:998-1040}).
+ * stopped — Unreal's Pause and Resume ({@code FPlayWorldCommandCallbacks::PausePlaySession_Clicked} /
+ * {@code ResumePlaySession_Clicked}).
  *
  * <p>Input arrives two ways: the game's own screen events, before the editor sees them — every key and click, wherever
  * the hidden cursor has wandered; and the view's events, for input handed to the screen directly.
@@ -191,7 +192,7 @@ public final class GameViewInput {
         if (!down) {
             HELD.remove(keyCode);
         }
-        // ⚠️ with the screen's event cancelled the game never posts it: ES's edge counting and other mods listen to it
+        // with the screen's event cancelled the game never posts it: ES's edge counting and other mods listen to it
         ClientHooks.onKeyInput(keyCode, scanCode, action, modifiers);
         return true;
     }

@@ -22,19 +22,16 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>Warp targets drawn in the world, under F3+B</b> — Unreal's {@code a.MotionWarping.Debug.Target}
- * ({@code MotionWarpingComponent.cpp:605-640}): a marker at a warp target <b>while a window is warping
- * toward it</b>, a tick for its facing, and a line from the body to where that window is bending the
- * travel.
+ * Warp targets drawn in the world, under F3+B: Unreal's {@code a.MotionWarping.Debug.Target} (in
+ * {@code UMotionWarpingComponent::ProcessRootMotionPreConvertToWorld}). A marker at a warp target while a window is
+ * warping toward it, a tick for its facing, and a line from the body to where that window is bending the travel.
  *
- * <p>⚠️ Only then, as there: Unreal gathers the active warp modifiers and skips every target none of
- * them names ("Skip inactive warp targets"). A target a script set and never took away — the sword
- * example's, which follows whatever it was aimed at until the next swing or until it gets too far —
- * is not drawn between swings. It used to be, and stayed on the target until somebody walked away.
+ * <p>Only then, as there: Unreal gathers the active warp modifiers and skips every target none of them names ("Skip
+ * inactive warp targets"). A target a script set and never took away is not drawn between swings; drawing it left a
+ * marker on the target until somebody walked away.
  *
- * <p>On the same switch as the colliders and for the same reason ({@link ColliderOutlines}):
- * "why did the lunge go there" is a question about a shape in the world. A paused target is
- * drawn faded, as a collider out of the world is.
+ * <p>On the same switch as the colliders and for the same reason ({@link ColliderOutlines}): "why did the lunge go
+ * there" is a question about a shape in the world. A paused target is drawn faded, as a collider out of the world is.
  */
 public final class WarpTargetOutlines {
 
@@ -66,10 +63,7 @@ public final class WarpTargetOutlines {
         }
     }
 
-    /**
-     * <b>The targets F3+B marks on this body</b>: the ones a warp window is warping toward right now,
-     * and no others — see the class note.
-     */
+    /** The targets F3+B marks on this body: the ones a warp window is warping toward right now (see the class note). */
     public static List<WarpTarget> shownTargets(ESEntityRuntime runtime) {
         List<WarpTarget> shown = new ArrayList<>(1);
         MovementComponent mover = runtime.drivingMover();

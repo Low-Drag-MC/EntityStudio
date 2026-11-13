@@ -56,7 +56,7 @@ public final class GameSelection {
         if (event.getCamera() != minecraft.gameRenderer.getMainCamera()) {
             return;
         }
-        // ⚠️ shown, not only on screen: an editor of its own window minimised is still the current one
+        // shown, not only on screen: an editor of its own window minimised is still the current one
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             ESEditor editor = ESEditor.current();
             if (editor != null && editor.isShown()) {

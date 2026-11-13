@@ -9,33 +9,27 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Everything a renderer component needs from its host for one frame.
  *
- * <p>{@code poseStack} is positioned at the <b>tree root</b>, not at the drawing object: a skinned
- * mesh deforms in its skeleton's space and must ignore its own transform (Unity
- * SkinnedMeshRenderer semantics), while a static mesh applies its own. Each component therefore
- * multiplies in whichever matrix is right for it, from {@code ESObject.transform().localToWorld()}.
+ * <p>{@code poseStack} is positioned at the tree root, not at the drawing object: a skinned mesh deforms in its
+ * skeleton's space and must ignore its own transform (Unity SkinnedMeshRenderer semantics), while a static mesh
+ * applies its own. Each component multiplies in whichever matrix is right for it, from
+ * {@code ESObject.transform().localToWorld()}.
  *
- * <p>One context type for both hosts — the editor preview and the world — because a preview that
- * takes a different path from the game is a preview that can lie, and predicting the game is the
- * only reason it exists.
+ * <p>One context type for the editor preview and the world: a preview that takes a different path from the game can
+ * lie, and predicting the game is its only reason to exist.
  *
- * <p>There is deliberately no {@code partialTicks} here: components advance themselves in
- * {@code updateFrame} from the wall clock (doc 16 §3.2), so a renderer has nothing to interpolate
- * — and a field carried through three call sites that nothing reads is a standing invitation to
- * start interpolating the wrong thing.
+ * <p>Deliberately no {@code partialTicks}: components advance themselves in {@code updateFrame} from the wall clock
+ * (doc 16 §3.2), so a renderer has nothing to interpolate, and a field nothing reads invites interpolating the wrong
+ * thing.
  *
- * @param allowInstancing whether queueing into {@code InstanceBatcher} is legal here. The world
- *                        flushes the queue once per frame after the entity pass; the editor's
- *                        preview draws inside a GUI with its own buffers and never reaches that
- *                        flush, so it must draw immediately.
- * @param hiddenInEditor  objects the editor is hiding <b>for this session</b>, or null in the world.
- *                        <p>The Hierarchy's eye toggle, which used to write {@code ESObject.visible}
- *                        — so hiding something to see behind it went into the {@code .esprefab} and
- *                        hid it in the game as well. It arrives as a predicate rather than as a set
- *                        because {@code client/prefab} must not know the editor exists
- *                        ({@code ArchitectureGuardTest.prefabComponentsDoNotDependOnTheEditor}), and
- *                        because the answer is a question the editor gets to define.
- * @param cull            how the world culled its entity ({@link RenderBounds#drawn}); null in an inventory doll and in
- *                        the editor, which culls by draw distance alone ({@link RenderBounds#drawnInEditor})
+ * @param allowInstancing whether queueing into {@code InstanceBatcher} is legal here. The world flushes the queue once
+ *                        per frame after the entity pass; the editor's preview draws inside a GUI with its own buffers
+ *                        and never reaches that flush, so it must draw immediately.
+ * @param hiddenInEditor  objects the editor is hiding for this session, or null in the world: the Hierarchy's eye
+ *                        toggle, which once wrote {@code ESObject.visible} and so hid things in the game as well. A
+ *                        predicate rather than a set because {@code client/prefab} must not know the editor exists
+ *                        ({@code ArchitectureGuardTest.prefabComponentsDoNotDependOnTheEditor}).
+ * @param cull            how the world culled its entity ({@link RenderBounds#drawn}); null in an inventory doll and
+ *                        in the editor, which culls by draw distance alone ({@link RenderBounds#drawnInEditor})
  */
 public record PrefabRenderContext(
         PoseStack poseStack,

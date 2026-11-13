@@ -6,8 +6,8 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A debugger's {@link ComponentDebugger#describe lines}, as a section</b> — what a debugger that does
- * not build a UI of its own shows in the window, so the window and {@code F3 + E} say the same thing.
+ * A debugger's {@link ComponentDebugger#describe lines} as a section: what a debugger that does not build a UI of its
+ * own shows in the window, so the window and {@code F3 + E} say the same thing.
  */
 public final class LinesSection<C> implements DebugSection {
 
@@ -21,8 +21,8 @@ public final class LinesSection<C> implements DebugSection {
     private final DebugLinesView rows = new DebugLinesView();
 
     /**
-     * The lines {@code debugger} describes — public, so a debugger with a section of its own can put its
-     * text in it too rather than formatting it twice.
+     * The lines {@code debugger} describes. Public, so a debugger with a section of its own can put its text in it
+     * too rather than formatting it twice.
      */
     public LinesSection(ComponentDebugger<C> debugger, DebugContext<C> context) {
         this.debugger = debugger;

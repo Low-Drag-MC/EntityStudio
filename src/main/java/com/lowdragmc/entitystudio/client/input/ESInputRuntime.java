@@ -32,44 +32,31 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which input contexts are active, and what every action they mention is worth this tick.</b>
+ * Which input contexts are active, and what every action they mention is worth now. Unreal's
+ * {@code UEnhancedInputLocalPlayerSubsystem} plus the {@code UEnhancedPlayerInput} it owns.
  *
- * <p>Unreal's {@code UEnhancedInputLocalPlayerSubsystem} plus the {@code UEnhancedPlayerInput} it
- * owns. One instance, because there is one keyboard: this is the same reasoning the deleted
- * possession tables used, and it was wrong <i>there</i> for a reason that does not apply here —
- * those were keyed by entity id in a JVM that runs both a client and a server with matching ids, so
- * the server's records were reachable from the client thread. Nothing here is keyed by anything a
- * server has, and the whole class is unreachable from the server dist.
+ * <p>One instance, because there is one keyboard. Singleton tables keyed by entity id were wrong elsewhere because the
+ * integrated server shares the JVM and the ids, so its records were reachable from the client thread; nothing here is
+ * keyed by anything a server has, and the class is unreachable from the server dist.
  *
- * <h2>Contexts are reference counted</h2>
+ * <p>Contexts are reference counted: two prefabs on one entity may want the same context and neither may take it from
+ * the other, so {@link #push} counts up and {@link #pop} counts down. Unreal's
+ * {@code EMappingContextRegistrationTrackingMode::CountRegistrations}, opt-in there and the only behaviour here: nobody
+ * has described a case where "remove it however many times it was added" is what was meant.
  *
- * <p>Two prefabs on one entity may want the same context and neither may take it from the other, so
- * {@link #push} counts up and {@link #pop} counts down — Unreal's
- * {@code EMappingContextRegistrationTrackingMode::CountRegistrations}, which it makes opt-in and we
- * make the only behaviour. Nobody has yet described a case where "remove it however many times it
- * was added" is what somebody meant.
+ * <p>An action nobody has pushed a context for is not evaluated at all — the requirement this design was asked for: no
+ * listener, no work.
  *
- * <p><b>An action nobody has pushed a context for is not evaluated at all</b>, which is the
- * requirement this design was asked for in the first place: no listener, no work.
+ * <p>When two active contexts bind the same key, the higher-priority one takes it and the lower one does not see it.
+ * Decided when the binding list is rebuilt rather than per evaluation, so what an action is worth does not depend on
+ * evaluation order; Unreal draws the line in the same place ({@code RebuildControlMappings}). Masking is per key across
+ * contexts, never within one: a context binding Space to both Jump and Dodge (one of them chorded) means both, which is
+ * the point of chords.
  *
- * <h2>Priority masks keys, at build time</h2>
- *
- * <p>When two active contexts bind the same key, the higher-priority one takes it and the lower one
- * does not see it. Decided when the binding list is rebuilt rather than per tick, so what an action
- * is worth does not depend on the order things were evaluated in — Unreal draws the line in the same
- * place ({@code RebuildControlMappings}).
- *
- * <p>⚠️ <b>Masking is per key across contexts, never within one.</b> A context binding Space to both
- * Jump and Dodge (one of them chorded) means both, which is the whole point of chords; a
- * <i>lower-priority</i> context binding Space means nothing while the higher one is pushed.
- *
- * <h2>A context is live in a perspective, or it is not there at all</h2>
- *
- * <p>{@link InputContextDef#perspective} gates a whole context on which perspective the player is
- * looking through, and the gate is applied <b>before</b> its keys are claimed — so a third-person
- * context does not own the left button in first person, and does not
- * {@linkplain #suppresses suppress} vanilla's use of it either. One concept, both answers; see the
- * field's own note on why that is not two fields.
+ * <p>{@link InputContextDef#perspective} gates a whole context on the perspective the player is looking through, and
+ * the gate is applied before its keys are claimed — so a third-person context neither owns the left button in first
+ * person nor {@linkplain #suppresses suppresses} vanilla's use of it. See that field for why this is one concept and
+ * not two fields.
  */
 public final class ESInputRuntime {
 
@@ -110,29 +97,21 @@ public final class ESInputRuntime {
     private float now;
 
     /**
-     * Which perspective the player is looking through, as {@code ESClientInput} last measured it.
-     *
-     * <p>⚠️ <b>Pushed in rather than read from {@code Minecraft} here</b>, and that is not ceremony:
-     * every test in {@code ESInputRuntimeTest} runs this class with no game behind it, and one
-     * {@code options.getCameraType()} on this path would turn all of them into an NPE about a null
-     * client. The client driver already measures the view for the look delta on the same hook.
+     * Which perspective the player is looking through, as {@code ESClientInput} last measured it. Pushed in rather
+     * than read from {@code Minecraft} here: {@code ESInputRuntimeTest} runs this class with no game behind it, and one
+     * {@code options.getCameraType()} on this path would make every test an NPE.
      */
     private ViewPerspective perspective = ViewPerspective.NONE;
 
     /**
-     * What the live contexts are suppressing. Recomputed by {@link #rebuild}, never per click.
-     *
-     * <p>Reused rather than replaced: a rebuild happens when a prefab arrives or the camera changes,
-     * and an {@link EnumSet} allocation per change is the kind of garbage this class is written to
-     * avoid everywhere else.
+     * What the live contexts are suppressing. Recomputed by {@link #rebuild}, never per click; reused rather than
+     * replaced, to avoid an allocation per rebuild.
      */
     private final EnumSet<VanillaInteraction> suppressed = EnumSet.noneOf(VanillaInteraction.class);
 
     /**
-     * A pushed context, and the tag it was decoded from.
-     *
-     * <p>The definition is the identity {@link #refreshAssets} compares: the library hands back a
-     * different object once the author has saved over the asset.
+     * A pushed context, and how many times it was asked for. The definition is the identity {@link #refreshAssets}
+     * compares: the library hands back a different object once the author has saved over the asset.
      */
     private record Pushed(InputContextDef def, int count) {}
 
@@ -232,11 +211,8 @@ public final class ESInputRuntime {
     }
 
     /**
-     * Drops everything. Leaving a world, or a test tidying up.
-     *
-     * <p>⚠️ Also drops the action runtimes, and so every hold timer with them. That is right for the
-     * two callers — a world that is gone and a test that is finished — and would be wrong for a
-     * rebuild, which is why {@link #rebuild} does not do it.
+     * Drops everything: leaving a world, or a test tidying up. Also drops the action runtimes and every hold timer
+     * with them — right for those callers, wrong for a rebuild, which is why {@link #rebuild} does not do it.
      */
     public void clear() {
         pushed.clear();
@@ -257,12 +233,10 @@ public final class ESInputRuntime {
     // ---- the view ----
 
     /**
-     * <b>Tells this runtime which perspective the player is looking through.</b> Called by
-     * {@code ESClientInput} on both of its hooks, before anything reads the answer.
-     *
-     * <p>A change rebuilds the binding list, because a context filtered to a perspective is live in
-     * that perspective and nowhere else — see {@link InputContextDef#perspective} — so pressing F5 has
-     * to be able to hand a key from one context to another, or to vanilla.
+     * Tells this runtime which perspective the player is looking through. Called by {@code ESClientInput} on its tick
+     * and frame hooks, before anything reads the answer. A change rebuilds the binding list: a context filtered to a
+     * perspective is live only there ({@link InputContextDef#perspective}), so pressing F5 has to be able to hand a
+     * key from one context to another, or to vanilla.
      */
     public void perspective(ViewPerspective perspective) {
         ViewPerspective now = perspective == null ? ViewPerspective.NONE : perspective;
@@ -279,19 +253,16 @@ public final class ESInputRuntime {
     }
 
     /**
-     * <b>Whether a live context has turned this vanilla interaction off.</b>
-     *
-     * <p>Read by {@code ESClientInput}'s interaction gate — the one place a click can still be stopped
-     * before anything is sent. Decided at rebuild time like {@link #consumesMouse()}, because the
-     * answer only changes when a context is pushed, popped, edited, or falls in or out of the current
-     * perspective.
+     * Whether a live context has turned this vanilla interaction off. Read by {@code ESClientInput}'s interaction
+     * gate, the one place a click can still be stopped before anything is sent. Decided at rebuild time like
+     * {@link #consumesMouse()}: the answer only changes when a context is pushed, popped, edited, or falls in or out
+     * of the current perspective.
      */
     public boolean suppresses(VanillaInteraction interaction) {
         if (dirty) {
-            // ⚠️ Vanilla handles the keybinds inside the same client tick this runtime reconciles in,
-            // and the frame that would otherwise rebuild comes after. Without this, the click on the
-            // tick a prefab is put on — or the tick F5 is pressed — is answered from the previous
-            // arrangement, which is exactly the click an author tests with.
+            // Vanilla handles the keybinds inside the client tick this runtime reconciles in, and the frame that
+            // would otherwise rebuild comes after. Without this, the click on the tick a prefab is put on (or F5 is
+            // pressed) is answered from the previous arrangement — exactly the click an author tests with.
             rebuild();
         }
         return suppressed.contains(interaction);
@@ -300,12 +271,9 @@ public final class ESInputRuntime {
     // ---- reading ----
 
     /**
-     * What the named action is worth, and what it just did.
-     *
-     * <p>Answers a silent instance for an action nothing has pushed a context for, rather than null:
-     * a blueprint asking about an action whose context is not active is asking a reasonable question
-     * with a reasonable answer, and making every read site null-check would be the same branch
-     * repeated once per node.
+     * What the named action is worth, and what it just did. A silent instance, not null, for an action no pushed
+     * context mentions: asking about an inactive action is a reasonable question, and a null would mean the same
+     * check at every read site.
      */
     public ActionInstance state(String actionId) {
         Bound bound = actions.get(actionId);
@@ -313,16 +281,10 @@ public final class ESInputRuntime {
     }
 
     /**
-     * <b>Whether an active context binds the mouse</b>, and therefore whether the prefab is taking
-     * the camera over this frame.
-     *
-     * <p>Read by {@code MouseHandlerMixin} to decide whether vanilla still turns the player. ⚠️ It
-     * has to be this narrow: cancelling the turn for every driven player would freeze the camera of
-     * anyone whose author had not written a look handler yet, and "the camera stopped" is a far
-     * worse failure than a feature not being reachable.
-     *
-     * <p>Decided when the binding list is rebuilt rather than scanned per frame — the answer only
-     * changes when a context is pushed or popped.
+     * Whether a live context binds a mouse axis, and therefore whether the prefab takes the camera over. Read by
+     * {@code MouseHandlerMixin} to decide whether vanilla still turns the player. It has to be this narrow: cancelling
+     * the turn for every driven player would freeze the camera of anyone whose author had not written a look handler
+     * yet, a far worse failure than a feature not being reachable. Decided at rebuild time, not scanned per frame.
      */
     public boolean consumesMouse() {
         return consumesMouse;
@@ -331,7 +293,7 @@ public final class ESInputRuntime {
     /** See {@link #consumesMouse()}. Recomputed by {@link #rebuild}. */
     private boolean consumesMouse;
 
-    /** Whether anything at all is bound — the cheap gate before doing per-tick work. */
+    /** Whether anything at all is bound — the cheap gate before per-frame work. */
     public boolean isActive() {
         return !live.isEmpty();
     }
@@ -340,11 +302,10 @@ public final class ESInputRuntime {
 
     // ---- what the debugger reads ----
     //
-    // Unreal's `showdebug EnhancedInput` (EnhancedInputSubsystemInterfaceDebug.cpp:133-412) works out what each
-    // mapping is — live, overridden by a higher context — again while it draws. Ours is decided once, in
-    // rebuild(), and used to be thrown away there; it is kept now, as it was decided, so the debugger shows the
-    // answer the evaluation is running on rather than a second opinion of it. Built with the binding list, which
-    // already allocates its own: a handful of records per push, pop or perspective change, nothing per frame.
+    // Unreal's `showdebug EnhancedInput` works out again while it draws what each mapping is (live, overridden by a
+    // higher context). Ours is kept as rebuild() decided it, so the debugger shows the answer the evaluation runs on
+    // rather than a second opinion. Built with the binding list: a handful of records per push, pop or perspective
+    // change, nothing per frame.
 
     /** Where one binding of a pushed context stands, as the last rebuild decided. */
     public enum BindingStatus {
@@ -354,7 +315,7 @@ public final class ESInputRuntime {
         MASKED,
         /**
          * Its action resolves to nothing on this side, so the key does nothing — said once as a log warning, and
-         * here. ⚠️ The key is still <b>taken</b>: a lower-priority context binding it does not see it either.
+         * here. The key is still taken: a lower-priority context binding it does not see it either.
          */
         UNRESOLVED_ACTION,
         /** Its whole context is not live in the perspective the player is looking through. */
@@ -369,12 +330,9 @@ public final class ESInputRuntime {
     public record ContextView(String ref, int priority, PerspectiveFilter perspective, boolean live) {}
 
     /**
-     * <b>One binding of a pushed context, as the last rebuild decided it</b> — and, for a live one, a window onto
-     * the chain this runtime instanced for it, which is where its triggers keep their state.
-     *
-     * <p>⚠️ The status is the rebuild's and holds until the next one. Whether a live binding is still deaf to a
-     * key held through that rebuild ({@link #heldOver}) and what its triggers say ({@link #triggerDebugState})
-     * change frame to frame and are read now.
+     * One binding of a pushed context, as the last rebuild decided it — and, for a live one, a window onto the chain
+     * this runtime instanced for it, where its triggers keep their state. The status holds until the next rebuild;
+     * {@link #heldOver} and {@link #triggerDebugState} change frame to frame and are read now.
      */
     public final class BindingView {
         private final String contextRef;
@@ -454,9 +412,9 @@ public final class ESInputRuntime {
     private final Set<VanillaInteraction> suppressedView = Collections.unmodifiableSet(suppressed);
 
     /**
-     * Every pushed context, highest priority first — the order the keys were handed out in, and the order
-     * Unreal's debug view lists them in ({@code EnhancedInputSubsystemInterfaceDebug.cpp:134}). How many times
-     * each is pushed is {@link #pushCount}, which can change without a rebuild.
+     * Every pushed context, highest priority first — the order the keys were handed out in, and the order Unreal's
+     * debug view lists them in. How many times each is pushed is {@link #pushCount}, which can change without a
+     * rebuild.
      */
     public List<ContextView> contextsForDebug() {
         return debugContexts;
@@ -468,8 +426,8 @@ public final class ESInputRuntime {
     }
 
     /**
-     * Every action being evaluated — the ones a live binding feeds — sorted by reference, as Unreal sorts them
-     * ({@code EnhancedInputSubsystemInterfaceDebug.cpp:253}). What each is worth is {@link #state}.
+     * Every action being evaluated — the ones a live binding feeds — sorted by reference, as Unreal's debug view
+     * sorts them. What each is worth is {@link #state}.
      */
     public List<String> actionsForDebug() {
         return debugActions;
@@ -492,19 +450,14 @@ public final class ESInputRuntime {
     // ---- the tick ----
 
     /**
-     * Evaluates every active action once, advancing every trigger's clock by {@code deltaSeconds}.
+     * Evaluates every active action once, advancing every trigger's clock by {@code deltaSeconds}. Called once per
+     * rendered frame, from {@code ESClientInput}, as Unreal evaluates per actor tick ({@code ProcessInputStack} from
+     * {@code APlayerController::PlayerTick}, with {@code UInputTriggerTimedBase} accumulating that frame's delta into
+     * {@code HeldDuration}).
      *
-     * <p><b>Called once per rendered frame</b>, from {@code ESClientInput}. Unreal evaluates in the
-     * same place — {@code ProcessInputStack} is reached from {@code APlayerController::PlayerTick},
-     * which is an actor tick, and {@code UInputTriggerTimedBase} accumulates that frame's delta
-     * straight into {@code HeldDuration}.
-     *
-     * <p>⚠️ <b>It used to be per simulation tick</b>, on the argument that the request it feeds is
-     * per tick. That confused two things: how often the state is <i>maintained</i>, and when it is
-     * <i>read</i>. A tap is 50 ms or less, so at 20 Hz a whole press could fall between two
-     * evaluations — which is why {@code ClientKeyEdges} had to count edges from GLFW callbacks to
-     * see what the sampling missed. Maintaining at frame rate and snapshotting on the tick is the
-     * arrangement that does not need to guess.
+     * <p>It used to run per simulation tick, because the request it feeds is per tick. That confused how often the
+     * state is maintained with when it is read: a tap is 50 ms or less, so at 20 Hz a whole press could fall between
+     * two evaluations. Maintained per frame, read by the tick.
      *
      * @param deltaSeconds real seconds since the previous evaluation
      */
@@ -536,8 +489,8 @@ public final class ESInputRuntime {
                 if (releases == 0 && sample.value().isNonZero()) {
                     continue; // still the press it went live under
                 }
-                // up at last — Unreal clears it on the release itself (EnhancedPlayerInput.cpp:309-324), and
-                // that release is not one this binding saw the press of
+                // up at last — Unreal clears it on the release itself (UEnhancedPlayerInput::InputKey), and that
+                // release is not one this binding saw the press of
                 heldOver.remove(binding);
                 releases = Math.max(0, releases - 1);
             }
@@ -554,11 +507,8 @@ public final class ESInputRuntime {
     /**
      * What a trigger is allowed to know. See {@link TriggerContext}.
      *
-     * <p><b>One instance, re-aimed per binding</b> rather than one per binding per tick. Safe
-     * because a trigger is handed this synchronously and may not keep it — the interface is four
-     * reads and nothing on it is worth retaining — and because there is exactly one keyboard, so
-     * this class is single-threaded by construction. It was an allocation per bound key per tick
-     * for a pair of ints.
+     * <p>One instance, re-aimed per binding rather than allocated per binding per evaluation. Safe because a trigger
+     * is handed it synchronously and may not keep it, and this class is single-threaded (one keyboard).
      */
     private final class Context implements TriggerContext {
         private int presses;
@@ -590,7 +540,7 @@ public final class ESInputRuntime {
         }
     }
 
-    /** Reused every tick — see {@link Context}. */
+    /** Reused every evaluation — see {@link Context}. */
     private final Context context = new Context();
 
     // ---- building ----
@@ -598,17 +548,16 @@ public final class ESInputRuntime {
     /**
      * Flattens the pushed contexts into one masked, instanced list.
      *
-     * <p><b>Action runtimes survive.</b> An action still mentioned keeps the instance it had, so
-     * pushing an unrelated context does not restart a hold that is halfway to firing. Unreal has to
-     * do this by hand ({@code UInputTrigger::OnTriggerReinstanced}); here it falls out of the
-     * definitions being immutable and shared, so a binding from a context that is still pushed is
-     * literally the same object and keeps the same instanced chain.
+     * <p>Action runtimes survive: an action still mentioned keeps its instance, so pushing an unrelated context does
+     * not restart a hold halfway to firing. Unreal does this by hand ({@code UInputTrigger::OnTriggerReinstanced});
+     * here the definitions are immutable and shared, so a binding from a context still pushed is the same object and
+     * keeps the same instanced chain.
      *
-     * <p>⭐ <b>A binding that was not live before starts afresh</b>, and if its key is already down and its
-     * action is on/off, it is deaf to that key until it comes up ({@link #heldOver}) — Unreal's new mapping
-     * under {@code bIgnoreAllPressedKeysUntilRelease} ({@code EnhancedInputSubsystemInterface.cpp:1170-1184}).
-     * Without it, the left click that confirmed an aim came back as a swing on its way up: the aim's context
-     * went, the attack's binding under it went live with the button still down, and its tap saw the release.
+     * <p>A binding that was not live before starts afresh, and if its key is already down and its action is on/off,
+     * it is deaf to that key until it comes up ({@link #heldOver}) — Unreal's new mapping under
+     * {@code bIgnoreAllPressedKeysUntilRelease} ({@code RebuildControlMappings}). Without it the left click that
+     * confirmed an aim came back as a swing on its way up: the aim's context went, the attack's binding went live with
+     * the button down, and its tap saw the release.
      */
     private void rebuild() {
         dirty = false;
@@ -622,10 +571,9 @@ public final class ESInputRuntime {
                         entry.getValue().def().priority())
                 .reversed());
 
-        // ⚠️ Keyed by the whole spec, not by its id. A key mapping named key.jump and a raw key
-        // named key.jump are two different devices, and masking one with the other would have a
-        // context silently disable a binding it does not share a device with. Valued by who took it,
-        // which only the debugger reads.
+        // Keyed by the whole spec, not its id: a key mapping named key.jump and a raw key named key.jump are two
+        // devices, and masking one with the other would silently disable a binding that shares no device with it.
+        // Valued by who took it, which only the debugger reads.
         Map<KeySpec, Claim> claimedKeys = new HashMap<>();
         Set<String> wantedActions = new HashSet<>();
         List<Live> built = new ArrayList<>();
@@ -634,10 +582,9 @@ public final class ESInputRuntime {
         suppressed.clear();
         for (Map.Entry<String, Pushed> entry : ordered) {
             InputContextDef context = entry.getValue().def();
-            // ⚠️ Before the keys are claimed, so a context that is not live in this perspective does
-            // not mask a lower-priority one either. "Not live" has to mean the same thing to every
-            // question, or the third-person context would keep owning the left button in first person
-            // while doing nothing with it.
+            // Before the keys are claimed, so a context not live in this perspective does not mask a lower-priority
+            // one either; otherwise the third-person context would own the left button in first person while doing
+            // nothing with it.
             boolean liveHere = context.liveIn(perspective);
             contextViews.add(new ContextView(entry.getKey(), context.priority(), context.perspective(), liveHere));
             if (!liveHere) {
@@ -744,24 +691,13 @@ public final class ESInputRuntime {
     // ---- assets the author is still editing ----
 
     /**
-     * <b>Picks up an asset that has been saved over since it was decoded.</b>
+     * Picks up an asset saved over since it was decoded: bind a key, run, change your mind, save, keep playing —
+     * without this the input assets would be the only ones needing a world reload. The test is object identity: the
+     * library hands back the same decoded definition until the asset is written.
      *
-     * <p>Bind a key, run, change your mind, save, keep playing: that is the workflow the whole editor
-     * is for, and without this the input assets would be the only ones needing a world reload to take
-     * effect. The test is <b>tag identity</b>, which is how the rest of the project answers the same
-     * question — {@code PlayerInputComponent} on its script, the animation component on its IR — and
-     * it works because the library hands back the stored tag rather than a copy, and stores a new one
-     * when an asset is written.
-     *
-     * <p>⚠️ <b>This replaced an {@code invalidateAssets()} that nothing ever called and that could
-     * not have worked anyway.</b> It cleared the decoded <i>actions</i> and left the pushed contexts
-     * standing, so the one thing its own comment promised — a context edited in the resource panel —
-     * was precisely what it did not do. A method with no callers is not a dormant feature; it is a
-     * claim in the shape of code, and this file made one.
-     *
-     * <p>A reference that resolves to nothing is <b>left alone</b> rather than unbound. A save is not
-     * atomic from here, and dropping a player's controls for the frame an asset happens to be
-     * missing would be a worse failure than briefly running the previous version of it.
+     * <p>A reference that resolves to nothing is left alone rather than unbound. A save is not atomic from here, and
+     * dropping a player's controls for the frame an asset happens to be missing is worse than briefly running its
+     * previous version.
      */
     private void refreshAssets() {
         if (pushed.isEmpty()) {
@@ -789,9 +725,8 @@ public final class ESInputRuntime {
             if (def == null || def == entry.getValue().def()) {
                 continue;
             }
-            // ⚠️ Its timers start again, and that is the honest answer: the trigger the author just
-            // typed has been running for zero seconds. Carrying a hold across a change to how long
-            // the hold is would fire it at a duration that is in neither version of the asset.
+            // Its timers start again: carrying a hold across a change to how long the hold is would fire it at a
+            // duration that is in neither version of the asset.
             entry.setValue(new Bound(new ActionRuntime(def), def));
             dirty = true;
         }

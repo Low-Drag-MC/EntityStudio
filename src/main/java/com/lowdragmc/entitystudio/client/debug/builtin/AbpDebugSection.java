@@ -40,8 +40,8 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An animation blueprint, debugged</b> — the blueprint editor's graphs, read only, bound to a body in
- * the world instead of the editor's preview, beside the live values of its variables.
+ * An animation blueprint, debugged: the blueprint editor's graphs, read only, bound to a body in the world instead of
+ * the editor's preview, beside the live values of its variables.
  *
  * <pre>
  * ┌ Live ───────────────┬ [Anim Graph] [Event Graph] [Upper Body] ┐
@@ -53,19 +53,19 @@ import org.jetbrains.annotations.Nullable;
  * └─────────────────────┴──────────────────────────────────────────┘
  * </pre>
  *
- * <p>⚠️ <b>The same graph elements as the blueprint editor</b>, not a second rendering of the graph: every
- * live overlay asks the {@link AnimDebugSource} above it, and this section is one. So whatever the editor
- * shows of its preview, this shows of the body, and a fix to one is a fix to both.
+ * <p>The same graph elements as the blueprint editor, not a second rendering: every live overlay asks the
+ * {@link AnimDebugSource} above it, and this section is one. Whatever the editor shows of its preview, this shows of
+ * the body, and a fix to one is a fix to both.
  *
- * <p>⚠️ <b>Read only, all the way down</b>: the graph editors are made read-only before anything is loaded
- * into them (the inline editors read the flag as they are built), and what reads it was audited — see
- * doc 51. The document is this section's own copy, read from the library; nothing here can reach the asset.
+ * <p>Read only all the way down: the graph editors are made read-only before anything is loaded into them (the inline
+ * editors read the flag as they are built), and what reads the flag was audited (doc 51). The document is this
+ * section's own copy, read from the library; nothing here can reach the asset.
  *
- * <p>⚠️ <b>Costs only while it is looked at.</b> Built empty — a tab is built behind others as often as in
- * front, and following the crosshair builds tabs by the dozen. The graphs are opened the first time the tab
- * shows; the instance is {@link AnimGraphInstance#acquireDebug acquired} while the tab shows and released
- * when it goes behind, moved along when the instance is rebuilt or another is picked, and the graphs are
- * reopened when the blueprint is recompiled (re-saved), so they never describe a graph that is gone.
+ * <p>Costs only while it is looked at. Built empty, since a tab is built behind others as often as in front and
+ * following the crosshair builds tabs by the dozen. The graphs are opened the first time the tab shows; the instance is
+ * {@link AnimGraphInstance#acquireDebug acquired} while the tab shows and released when it goes behind, moved along
+ * when the instance is rebuilt or another is picked; the graphs are reopened when the blueprint is recompiled
+ * (re-saved), so they never describe a graph that is gone.
  */
 public final class AbpDebugSection extends UIElement implements DebugSection, AnimDebugSource {
 
@@ -131,7 +131,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         addChild(root);
     }
 
-    /** ⚠️ {@code null} too: the selector draws its value before one is chosen, while it is being set up. */
+    /** Takes {@code null} too: the selector draws its value before one is chosen, while it is being set up. */
     private static Component instanceLabel(@Nullable String ref) {
         return ref == null || ref.isEmpty()
                 ? Component.translatable("es.debugger.abp.main_instance")
@@ -201,7 +201,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         AnimationBlueprintComponent component = context.local();
         refreshPickable(component);
         AnimGraphInstance instance = debugInstance();
-        // ⚠️ follows the instance, not just the component: a blueprint rebuilds its instance when an
+        // follows the instance, not just the component: a blueprint rebuilds its instance when an
         // asset is re-saved, and recording switched on for the old one would leave the new one dark
         if (instance != acquired) {
             release();
@@ -266,8 +266,8 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
      * Opens the graphs of {@code ref}'s document, read only — a tab for the Anim Graph, the Event Graph and
      * each layer, as the blueprint editor has.
      *
-     * <p>⚠️ Remembered as opened even when it failed, against the compile it was for: a document that
-     * cannot be read is not read again every tick, and is tried again when the blueprint is recompiled.
+     * <p>Remembered as opened even when it failed, against the compile it was for: a document that cannot be read
+     * is not read again every tick, and is tried again when the blueprint is recompiled.
      */
     private void openGraphs(
             @Nullable AnimationBlueprintComponent component,
@@ -317,7 +317,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
             level.setInspectorCollapsed(true);
             return level;
         });
-        // ⚠️ before loadGraph: the inline editors are built as the graph loads and read the flag as
+        // before loadGraph: the inline editors are built as the graph loads and read the flag as
         // they go, so set afterwards it would leave the ones already on screen editable
         view.setReadOnly(true);
         view.setDynamicName(view::tabName);

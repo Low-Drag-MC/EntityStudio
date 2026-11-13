@@ -18,31 +18,26 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
- * Submits an item or a block through <b>Minecraft's own renderers</b> — the counterpart to
- * {@link MeshDrawing}, for geometry this mod does not own.
+ * Submits an item or a block through Minecraft's own renderers — the counterpart to {@link MeshDrawing}, for geometry
+ * this mod does not own.
  *
- * <p>Nothing in this mod's pipeline is involved: no upload, no instancing, no deformation, no
- * material. An item model belongs to whoever added the item, may be a custom renderer, and changes
- * with the resource pack — so the only defensible way to draw one is to ask the game, exactly as a
- * held item is drawn. That also makes these two paths <b>shader-pack compatible for free</b>: they
- * go through the frame's vanilla buffer source, which Iris has already patched, which is why
- * {@code client/render/iris} knows nothing about them.
+ * <p>None of this mod's pipeline is involved: no upload, instancing, deformation or material. An item model belongs to
+ * whoever added the item, may be a custom renderer, and changes with the resource pack, so the only defensible way to
+ * draw one is to ask the game, as a held item is drawn. That also makes these paths shader-pack compatible for free:
+ * they go through the frame's vanilla buffer source, which Iris has already patched, so {@code client/render/iris}
+ * knows nothing about them.
  *
- * <p>⚠️ Both leave the model <b>centred on the object's origin</b>. Vanilla's item path does that
- * itself ({@code ItemRenderer.render} translates by −0.5 before either branch); the block path draws
- * into the unit cube from the corner, the way a block sits in the world, so the translation is
- * applied here. The two agreeing is what matters — swapping a block renderer for an item renderer
- * should not move the object.
+ * <p>Both leave the model centred on the object's origin. Vanilla's item path does that itself
+ * ({@code ItemRenderer.render} translates by −0.5 before either branch); the block path draws into the unit cube from
+ * the corner, as a block sits in the world, so the translation is applied here. Swapping a block renderer for an item
+ * renderer should not move the object.
  */
 public final class VanillaDrawing {
 
     /**
-     * What has been submitted since recording was switched on; null while nothing records.
-     *
-     * <p>A scenario's only window into what reached the renderer — a renderer pointed at the wrong
-     * slot draws the wrong item perfectly, so a screenshot cannot settle it. Same purpose as
-     * {@link MeshDrawing#recordTextures}. A set rather than a log, so that a scenario which forgot
-     * to switch it off does not grow one entry per component per frame.
+     * What has been submitted since recording was switched on; null while nothing records. A scenario's only window
+     * into what reached the renderer: a renderer pointed at the wrong slot draws the wrong item perfectly. A set rather
+     * than a log, so a scenario that forgot to switch it off does not grow one entry per component per frame.
      */
     @Nullable
     private static Set<String> recorded;
@@ -60,12 +55,9 @@ public final class VanillaDrawing {
     }
 
     /**
-     * The entity a renderer should read from and be drawn as — <b>the host, or the local player
-     * while previewing</b>.
-     *
-     * <p>⚠️ The substitution is gated on the tree being a preview ({@link ESComponent#isEditorTree()}).
-     * A tree in the world with no host draws the empty slot it really has; showing whatever the
-     * person at the keyboard happens to be holding would be a lie that only appears sometimes.
+     * The entity a renderer should read from and be drawn as: the host, or the local player while previewing. The
+     * substitution is gated on the tree being a preview ({@link ESComponent#isEditorTree()}): a tree in the world with
+     * no host draws the empty slot it really has, not whatever the person at the keyboard is holding.
      */
     @Nullable
     public static Entity hostFor(ESComponent component) {
@@ -79,8 +71,8 @@ public final class VanillaDrawing {
     /**
      * Draws one stack at {@code matrix}, in the object's space.
      *
-     * @param host the wearer, or null. Passed on to vanilla because an item model may depend on it —
-     *             a bow bends as it is drawn, a compass points, a crossbow shows its bolt.
+     * @param host the wearer, or null. Passed on to vanilla because an item model may depend on it — a bow bends as
+     *             it is drawn, a compass points, a crossbow shows its bolt.
      */
     public static void drawItem(
             PrefabRenderContext context,
@@ -108,8 +100,8 @@ public final class VanillaDrawing {
                         host == null ? minecraft.level : host.level(),
                         context.packedLight(),
                         OverlayTexture.NO_OVERLAY,
-                        // vanilla's own seed for a held item — what decides which variant a randomised
-                        // model picks; it only has to be stable per entity per context
+                        // vanilla's own seed for a held item, which picks a randomised model's variant; it only has
+                        // to be stable per entity per context
                         (host == null ? 0 : host.getId()) + displayContext.ordinal());
         StudioProfiler.endSubmit();
         poseStack.popPose();
@@ -129,9 +121,8 @@ public final class VanillaDrawing {
         poseStack.mulPose(matrix);
         poseStack.translate(-0.5f, -0.5f, -0.5f);
         StudioProfiler.beginSubmit();
-        // the seven-argument form; NeoForge deprecates the short one for leaving both implicit. No
-        // model data — a state standing on its own has no neighbours to ask — and a null render type,
-        // which is what picks the ENTITY variant of whatever the model declares.
+        // the seven-argument form (NeoForge deprecates the short one). No model data — a state standing on its own
+        // has no neighbours to ask — and a null render type, which picks the ENTITY variant of what the model declares
         Minecraft.getInstance()
                 .getBlockRenderer()
                 .renderSingleBlock(

@@ -18,36 +18,31 @@ import org.joml.Vector3f;
  * Plays a Photon FX at an {@link FxAnchor}, with an offset, a rotation and a scale in the
  * anchor's frame, and follows the anchor every frame while {@code attached}.
  *
- * <p>Photon's {@code EntityEffectExecutor} is welded to an entity's eye position; this one asks an
- * anchor instead, so one executor serves a bone in the world, a bone in an editor preview (which
- * has no entity at all), an object of the tree, or the body's centre. Nothing in Photon needed
- * changing for it: {@link FXEffectExecutor} is public and abstract, and the root object's
- * {@code updatePos} / {@code updateRotation} are the whole of the attachment — every other object
- * of the FX hangs under the root and inherits through Photon's own transform hierarchy, the same
- * way {@code timeScale()} and {@code isActive()} do.
+ * <p>Photon's {@code EntityEffectExecutor} is welded to an entity's eye position; this one asks an anchor instead, so
+ * one executor serves a bone in the world, a bone in an editor preview (which has no entity), an object of the tree,
+ * or the body itself. {@link FXEffectExecutor} is public and abstract, and the root object's {@code updatePos} /
+ * {@code updateRotation} are the whole of the attachment: every other object of the FX hangs under the root and
+ * inherits through Photon's own transform hierarchy, as it does {@code timeScale()} and {@code isActive()}.
  *
- * <p>Photon calls {@link #updateFXObjectTick} once per tick and {@link #updateFXObjectFrame} once
- * per rendered frame for every object of the FX ({@code FXObject.java:266/300}); both are answered
- * for the root alone. The frame callback runs after the body's pose for that frame has been
- * evaluated ({@code ESFrameDriver} runs in {@code RenderLivingEvent.Pre}; particles are drawn after
- * entities), so an attached effect reads the pose being drawn.
+ * <p>Photon calls {@link #updateFXObjectTick} once per tick and {@link #updateFXObjectFrame} once per rendered frame
+ * for every object of the FX ({@code FXObject}); both are answered for the root alone. The frame callback runs after
+ * the body's pose for that frame has been evaluated ({@code ESFrameDriver} runs in {@code RenderFrameEvent.Pre},
+ * before the frame is drawn), so an attached effect reads the pose being drawn.
  *
- * <p>Not entered in {@code EntityEffectExecutor.CACHE}: that map is cleared by a mixin on level
- * change and de-duplicates by FX, and neither is wanted for a notify that may legitimately fire
- * the same effect twice in a swing.
+ * <p>Not entered in {@code EntityEffectExecutor.CACHE}: that map is cleared by a mixin on level change and
+ * de-duplicates by FX, and neither is wanted for a notify that may legitimately fire the same effect twice in a
+ * swing.
  */
 public final class PhotonFxExecutor extends FXEffectExecutor {
 
     private final FxAnchor anchor;
     /**
-     * How much of the anchor's movement the effect takes, this frame — 1 follows it exactly, 0 leaves
-     * it where it is, and between the two it sits proportionally between the place it let go of and
-     * the place the anchor has reached.
+     * How much of the anchor's movement the effect takes this frame: 1 follows it exactly, 0 leaves it where it is,
+     * and between the two it sits proportionally between where it let go and where the anchor has reached.
      *
-     * <p>A number rather than a flag because a Timed Effect drives it from a curve over its window:
-     * "attached for the first third of the swing, then let go" is a thing an author wants to say, and
-     * a ramp between the two is a thing they want to be able to say smoothly. Whoever spawns the
-     * effect sets it once (see the boolean constructor) and may keep setting it.
+     * <p>A number rather than a flag because a Timed Effect drives it from a curve over its window ("attached for the
+     * first third of the swing, then let go", with a ramp between). Whoever spawns the effect sets it once (the
+     * boolean constructor) and may keep setting it.
      */
     private float follow;
     /** Where the effect was the last frame it was fully attached — what a partial follow blends from. */
@@ -100,12 +95,10 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     }
 
     /**
-     * Starts this effect's randomness from {@code seed} instead of the level's.
-     *
-     * <p>Photon seeds every object of the FX from the executor's random source
-     * ({@code FXObject.setEffect}), so this is the whole of "the same effect twice" — what an editor
-     * needs to scrub a timeline back and forth and see one picture rather than a new draw each time.
-     * A world never sets one: there, two swings that look identical is the complaint.
+     * Starts this effect's randomness from {@code seed} instead of the level's. Photon seeds every object of the FX
+     * from the executor's random source ({@code FXObject.setEffect}), so this is the whole of "the same effect twice":
+     * what an editor needs to scrub a timeline and see one picture rather than a new draw each time. A world never
+     * sets one: there, two swings that look identical is the complaint.
      *
      * <p>Call before {@link #start()}; the seeding happens as the runtime is emitted.
      */
@@ -124,10 +117,9 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         runtime = fx.createRuntime();
         hiddenByDistance = false;
         if (anchor.world(anchorMatrix, ClientFrames.partialTicks())) {
-            // ⚠️⚠️ At FULL weight, whatever {@link #follow} says: the weight answers "do I keep up
-            // from now on", not "where do I begin". Spawning through it lerped an unattached effect
-            // back to the runtime root's origin, taking the anchor and the author's offset with it.
-            // Unreal spawns an unattached emitter at the socket too; following is all attaching buys.
+            // At full weight, whatever follow says: the weight answers "do I keep up from now on", not "where do I
+            // begin". Spawning through it lerped an unattached effect back to the runtime root's origin, losing the
+            // anchor and the author's offset. Unreal spawns an unattached emitter at the socket too.
             place(runtime.getRoot(), 1f);
         }
         runtime.emit(this, delay);

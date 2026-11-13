@@ -64,7 +64,7 @@ public class ClientCommands {
                         return 1;
                     }
                     var editorWindow = EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new);
-                    // ⚠️ The id before it is shown: `elementsById` is filled when hosting registers the
+                    // The id before it is shown: `elementsById` is filled when hosting registers the
                     // tree, so an id set afterwards leaves "#es_editor" unfindable to the uitests.
                     editorWindow.setId("es_editor");
                     // A window of its own where one can be opened, a game-window screen otherwise.
@@ -77,7 +77,7 @@ public class ClientCommands {
      * {@code /entitystudio_debugger} — the debugger (ability system, mover, and whatever else is
      * registered), in a window of its own.
      *
-     * <p>⚠️ Says so when it cannot open one. A second operating-system window is not guaranteed
+     * <p>Says so when it cannot open one. A second operating-system window is not guaranteed
      * (headless, or a platform that refuses), and a command that did nothing would be
      * indistinguishable from a broken one. {@code F3 + E} is the overlay that needs no window.
      */
@@ -109,21 +109,20 @@ public class ClientCommands {
     }
 
     /**
-     * <b>{@code /entitystudio_spikes [ms|off]} — records frames that took too long, and what this
-     * mod was doing during them.</b>
+     * {@code /entitystudio_spikes [ms|off]}: records frames that took too long, and what this mod was doing during
+     * them.
      *
-     * <p>⚠️⚠️⚠️ It exists because a slow frame was <b>unobservable</b>. Everything
-     * {@link StudioProfiler} reports is divided by the frame count, so one 200 ms frame in a window
-     * of two hundred moves every number by a millisecond — the hitch a player can see has no reading
-     * anywhere. F3 shows that a frame was slow; nothing showed <i>whose</i> it was.
+     * <p>It exists because a slow frame was unobservable. Everything {@link StudioProfiler} reports is divided by the
+     * frame count, so one 200 ms frame in a window of two hundred moves every number by a millisecond: the hitch a
+     * player can see has no reading anywhere. F3 shows that a frame was slow; nothing showed whose it was.
      *
-     * <p>⭐ <b>What it answers first is "is it us".</b> Each line carries the whole frame's wall clock
-     * and our share of it side by side, so a 180 ms frame with 0.9 ms of EntityStudio in it ends the
-     * investigation on this side — that is a collection, a chunk, or a shader being compiled.
+     * <p>What it answers first is "is it us". Each line carries the whole frame's wall clock and our share of it side
+     * by side, so a 180 ms frame with 0.9 ms of EntityStudio in it ends the investigation on this side: that is a
+     * collection, a chunk, or a shader being compiled.
      *
-     * <p><b>Off unless asked</b>, and off is not a cheaper path through the same code: the recording
-     * hangs off {@code StudioProfiler.onFrame}, which returns on its {@code enabled} flag before
-     * reaching any of it. With no threshold set, this file changes nothing about a frame.
+     * <p>Off unless asked, and off is not a cheaper path through the same code: the recording hangs off
+     * {@code StudioProfiler.onFrame}, which returns on its {@code enabled} flag before reaching any of it. With no
+     * threshold set, it changes nothing about a frame.
      */
     @SuppressWarnings("unchecked")
     private static LiteralArgumentBuilder<CommandSourceStack> spikesCommand() {
@@ -168,19 +167,17 @@ public class ClientCommands {
     }
 
     /**
-     * <b>{@code /entitystudio_example <character|sword|ares_wither_queen|ribbon|skirt|…>} — builds an example
-     * into the open project</b>, and says what to do with it.
+     * {@code /entitystudio_example <character|sword|ares_wither_queen|ribbon|skirt|…>}: builds an example into the open
+     * project, and says what to do with it.
      *
-     * <p>Why a command exists at all: {@code CharacterExample.install} and its sword counterpart are
-     * what the two example characters <i>are</i> — a recipe over the imported model rather than a
-     * binary — and until this they were only ever called by the test scenarios. So the examples could
-     * be asserted and not <b>tried</b>: there was no way for a person to get one into a world, which
-     * is no way to ship an example.
+     * <p>Why a command at all: an example's {@code install} is what the example is, a recipe over the imported model
+     * rather than a binary, and the test scenarios were once its only callers. The examples could be asserted and not
+     * tried: a person had no way to get one into a world.
      *
-     * <p>Client-side, because building one writes assets into the editor's open project: the source
-     * model has to be in that project's library already (import the {@code .glb} in the Resources
-     * panel first). A source that is not there, or one missing a clip the recipe cannot do without,
-     * comes back as a message naming it rather than as a stack trace in the log.
+     * <p>Client-side, because building one writes assets into the editor's open project: the source model has to be in
+     * that project's library already (import the {@code .glb} in the Resources panel first). A source that is not
+     * there, or one missing a clip the recipe cannot do without, comes back as a message naming it rather than as a
+     * stack trace in the log.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> exampleCommand() {
         return createLiteral("entitystudio_example")
@@ -204,10 +201,7 @@ public class ClientCommands {
                 .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)));
     }
 
-    /**
-     * Which example to build. A name rather than the {@code boolean} this was when there were two of
-     * them — the third one is what makes "the other one" stop meaning anything.
-     */
+    /** Which example to build. */
     private enum Which {
         CHARACTER,
         SWORD,
@@ -225,25 +219,24 @@ public class ClientCommands {
          */
         SNOW_SWORD,
         /**
-         * The physics ribbon. ⚠️ The only one that needs <b>no imported source</b>: its rig and its mesh
-         * are built from code, so it works in an empty project (see {@link RibbonExample}).
+         * The physics ribbon. Needs no imported source: its rig and its mesh are built from code, so it works in an
+         * empty project (see {@link RibbonExample}).
          */
         RIBBON,
         /**
-         * The skirt: a locomotion character with twelve Anim Dynamics chains hanging off its pose —
-         * see {@link SkirtExample}. ⚠️ The only one that <b>registers its own source</b>: the file has
-         * three per-file import facts that a person would otherwise have to answer in the Resources
-         * panel, and getting any of them wrong is silent.
+         * The skirt: a locomotion character with twelve Anim Dynamics chains hanging off its pose — see
+         * {@link SkirtExample}. Registers its own source: the file has three per-file import facts that a person would
+         * otherwise have to answer in the Resources panel, and getting any of them wrong is silent.
          */
         SKIRT,
         /**
-         * The worked movement graph — see {@link KnockUpExample}. ⚠️ The only one that builds no
-         * prefab at all: it writes a graph into the library for a person to open and read.
+         * The worked movement graph — see {@link KnockUpExample}. Builds no prefab at all: it writes a graph into the
+         * library for a person to open and read.
          */
         KNOCK_UP,
         /**
-         * The worked <b>turn</b> graph — see {@link LeashTurnExample}.
-         * Also builds no prefab: it writes a graph a Walking mode's Turn Generator can be pointed at.
+         * The worked turn graph — see {@link LeashTurnExample}. Also builds no prefab: it writes a graph a Walking
+         * mode's Turn Generator can be pointed at.
          */
         LEASH_TURN,
         /** Eight legs of three and four bones, on the ground — see {@link SpiderExample}. */
@@ -252,26 +245,26 @@ public class ClientCommands {
          * The sword character with its body locked to the camera and Orientation Warping wired in —
          * the same character, strafing.
          *
-         * <p>⚠️ A second prefab rather than a mode on the first, because what makes a character
-         * strafe is its controls' {@code orientRotationToMovement}, which is authored per prefab.
-         * Install both and wear them in turn: that is the A/B the node exists to win (doc 36 §9.16).
+         * <p>A second prefab rather than a mode on the first, because what makes a character strafe is its controls'
+         * {@code orientRotationToMovement}, which is authored per prefab. Install both and wear them in turn: that is
+         * the A/B the node exists to win (doc 36 §9.16).
          */
         SWORD_STRAFE,
         /**
-         * <b>The gameplay layer with nothing else attached</b> — an ability system, one attribute,
-         * one effect, one ability and a key (doc 33 §6.1b, M1).
+         * The gameplay layer with nothing else attached: an ability system, one attribute, one effect, one ability and
+         * a key (doc 33 §6.1b, M1).
          *
-         * <p>⚠️ No model and no animation on purpose: this is the smallest thing that shows the
-         * funnel, and every other example here is about how a character looks.
+         * <p>No model and no animation on purpose: this is the smallest thing that shows the funnel, and every other
+         * example here is about how a character looks.
          */
         GAS,
         /**
-         * <b>The same gameplay layer, registered from Java instead of drawn</b> — doc 33 §25.
+         * The same gameplay layer, registered from Java instead of drawn (doc 33 §25).
          *
-         * <p>⚠️ It writes <b>no gameplay file at all</b>: the attribute set, the tags, the damage
-         * formula, three effects and the ability are all registrations. The three files it does
-         * write are the input layer's, because {@code BuiltinInputs} has no {@code define} — which
-         * is said out loud in {@link JavaGasExample} rather than worked around.
+         * <p>It writes no gameplay file at all: the attribute set, the tags, the damage formula, three effects and the
+         * ability are all registrations. The three files it does write are the input layer's, because
+         * {@code BuiltinInputs} has no {@code define}, which is said out loud in {@link JavaGasExample} rather than
+         * worked around.
          */
         JAVA_GAS,
         /** An NPC with an AI perception that goes to what it sees, hears and feels — see {@code PerceptionExample}. */
@@ -298,7 +291,7 @@ public class ClientCommands {
 
     private static int install(CommandSourceStack source, Which which) {
         try {
-            // ⚠️ Handled before everything else and returning early: these are not prefabs, so none of
+            // Handled before everything else and returning early: these are not prefabs, so none of
             // "wear it / spawn one" below says anything true about them. They are graphs, and what you do
             // with a graph is open it.
             if (which == Which.KNOCK_UP) {
@@ -341,13 +334,12 @@ public class ClientCommands {
             say(source, "checked " + checked + " source model(s) against their files");
             String prefab;
             List<String> next;
-            // ⚠️ How it is meant to be worn. `replace` is CONTROL, so the prefab DRIVES the body and
+            // How it is meant to be worn. `replace` is CONTROL, so the prefab drives the body and
             // the player's own keys stop moving them — right for every prefab here that carries the
             // controls, and wrong for one that does not: the ribbon would stand still for ever while
             // W is held, because nothing on it is listening. None for an NPC, which is not to be worn.
             String mount = "replace";
-            // ⚠️ How it is meant to be spawned: a plain studio_entity, or `alive` — a living body, which a hit hurts
-            // and
+            // How it is meant to be spawned: a plain studio_entity, or `alive` — a living body, which a hit hurts and
             // perception takes for a pawn. An NPC that is to feel a hit has to be the second
             String spawn = "/es spawn ";
             if (which == Which.RIBBON) {
@@ -359,10 +351,10 @@ public class ClientCommands {
                                 + "being carried");
             } else if (which == Which.SKIRT) {
                 prefab = SkirtExample.install("Skirt").toString();
-                // ⚠️ `replace` now, where this used to be `skin`. The difference is not the skirt: the
-                // prefab has a mover and the player's controls on it, so it can be driven, and being
-                // drawn walking is the whole point of giving it clips. Worn as a `skin` the body would
-                // move on vanilla's legs and the character would stand in its idle while it travelled.
+                // `replace`, not `skin`: the prefab has a mover and the player's controls on it, so it can
+                // be driven, and being drawn walking is the point of giving it clips. Worn as a `skin` the
+                // body would move on vanilla's legs and the character would stand in its idle while it
+                // travelled.
                 next = List.of(
                         "press {k:F5} and move — the character walks, runs and jumps on its own clips, and the skirt "
                                 + "answers all of it",
@@ -435,14 +427,14 @@ public class ClientCommands {
             } else if (which == Which.SWORD) {
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 prefab = built.prefabRef().toString();
-                // ⚠️ The perspective is part of the instructions, not a footnote: the combat context is
+                // The perspective is part of the instructions, not a footnote: the combat context is
                 // live in third person only (SwordInputExample.combat), so in first person the mouse is
                 // vanilla's — which is the point, and which looks exactly like the example being broken
                 // to somebody who was not told.
-                // ⚠️⚠️ And the other half of it, which is the half a player hits first: that context
-                // takes BOTH mouse buttons away from vanilla while it is live, so behind the shoulder
-                // there is no mining, placing, chest opening or eating. Discovering that by trying to
-                // open a door reads as the mod having broken the game.
+                // And the other half, the one a player hits first: that context takes both mouse
+                // buttons away from vanilla while it is live, so behind the shoulder there is no mining,
+                // placing, chest opening or eating. Discovering that by trying to open a door reads as
+                // the mod having broken the game.
                 next = List.of(
                         "press {k:F5} first — in third person {k:left click} attacks (chain it), {k:right click} is "
                                 + "the heavy, {k:R} draws and sheathes, {k:V} dodges",
@@ -556,7 +548,7 @@ public class ClientCommands {
             next.forEach(line -> point(source, line));
             return 1;
         } catch (RuntimeException e) {
-            // ⚠️ The message, not the stack: every way this fails is something the person can fix —
+            // The message, not the stack: every way this fails is something the person can fix —
             // the source model is not in the project, or it has no clip for a role the recipe needs.
             source.sendFailure(Component.literal("[es] could not build the example: " + e.getMessage()));
             return 0;

@@ -14,11 +14,11 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 /**
- * <b>An AI perception, drawn where it is</b> (doc 50 §6) — Unreal's gameplay debugger "Perception" category
- * ({@code AISense.cpp:207-288}, {@code AIPerceptionComponent.cpp:881-918}), for every perception the debugger is
- * looking at ({@code F3 + E}, a window's tab): sight's cone — its two edges and the line it looks along, turned about
- * the vertical as Unreal's are — and its sight and lose-sight rings, green and pink; hearing's ring, yellow; and a mark
- * at each stimulus with a line to it from the eyes, in its sense's colour, dimmed once it is lost.
+ * An AI perception, drawn where it is (doc 50 §6): Unreal's gameplay debugger "Perception" category (the sight and
+ * hearing configs' and {@code UAIPerceptionComponent}'s {@code DescribeSelfToGameplayDebugger}), for every perception
+ * the debugger is looking at ({@code F3 + E}, a window's tab). Sight's cone (its two edges and the line it looks
+ * along, turned about the vertical as Unreal's are) and its sight and lose-sight rings, green and pink; hearing's ring,
+ * yellow; and a mark at each stimulus with a line to it from the eyes, in its sense's colour, dimmed once it is lost.
  *
  * <p>From the server's readings, the only side that perceives: what is drawn is a few ticks old.
  */

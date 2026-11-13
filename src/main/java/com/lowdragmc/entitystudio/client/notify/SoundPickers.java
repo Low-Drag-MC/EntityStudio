@@ -15,8 +15,8 @@ import net.minecraft.sounds.SoundEvents;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The sound row</b> — a search over the registered sounds and a Play button, the way Photon's audio track chooses
- * its ({@code AudioTrackEditor.java:104-120}). Shared by the Play Sound notify and a cue's sounds.
+ * The sound row — a search over the registered sounds and a Play button, the way Photon's audio track chooses its
+ * ({@code AudioTrackEditor}). Shared by the Play Sound notify and a cue's sounds.
  */
 public final class SoundPickers {
 

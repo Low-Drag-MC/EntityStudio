@@ -37,27 +37,22 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Timed Photon FX</b> — Unreal's {@code UAnimNotifyState_TimedParticleEffect} /
- * {@code TimedNiagaraEffect} ({@code AnimNotifyState_TimedParticleEffect.cpp:18-65}): the FX
- * is spawned when the window opens and stopped when it closes. {@code destroyAtEnd} is Unreal's
- * {@code bDestroyAtEnd}: off lets what is already in the air drain ({@code DeactivateSystem}), on
- * removes it at once ({@code DestroyComponent}). A window cut short — the animation stopped, the
- * preview rewound — closes the same way.
+ * Timed Photon FX — Unreal's {@code UAnimNotifyState_TimedParticleEffect} /
+ * {@code UAnimNotifyState_TimedNiagaraEffect}: the FX is spawned when the window opens and stopped when it closes.
+ * {@code destroyAtEnd} is Unreal's {@code bDestroyAtEnd}: off lets what is already in the air drain
+ * ({@code DeactivateSystem}), on removes it at once ({@code DestroyComponent}). A window cut short — the animation
+ * stopped, the preview rewound — closes the same way.
  *
- * <p><b>What it animates</b> is a list of {@link FxDrive}s: one property of one object of the FX,
- * over the window's own {@code 0..1} — numbers as curves on the timeline, a colour as Photon's own
- * colour or gradient. Unreal's equivalent ({@code TimedNiagaraEffectAdvanced},
- * {@code AnimNotifyState_TimedNiagaraEffect.cpp:177-262}) can only push floats into named Niagara
- * user parameters — the window's progress, and curves of the pose looked up by name — so it is the
- * VFX artist who decides inside the system what those floats mean. We reach the properties themselves
- * ({@link FxHandle#drive}), which is both more and simpler; see {@link FxDrive} for what that
- * replaced. The window still does not stretch the FX: the FX runs at its own pace
- * ({@link #playRate}), and the window bounds it and says how far along it is.
+ * <p>What it animates is a list of {@link FxDrive}s, each one property of one object of the FX over the window's own
+ * {@code 0..1}. Unreal's {@code TimedNiagaraEffectAdvanced} can only push floats into named Niagara user parameters
+ * (the window's progress, and pose curves looked up by name), leaving the VFX artist to decide inside the system what
+ * they mean; we reach the properties themselves ({@link FxHandle#drive}). The window does not stretch the FX: the FX
+ * runs at its own pace ({@link #playRate}), and the window bounds it and says how far along it is.
  *
- * <p>The {@link Running} state — the {@link PhotonFxInstance} and the seconds elapsed — is the window's,
- * returned from {@link #begin} and handed back to {@link #end}. Nothing is kept on the notify,
- * which every body playing the clip shares; the body's {@code LivePhotonFx} holds the instance too,
- * under the notify's name, for anything that asks.
+ * <p>The {@link Running} state (the {@link PhotonFxInstance} and the seconds elapsed) is the window's, returned from
+ * {@link #begin} and handed back to {@link #end}. No window state is kept on the notify, which every body playing the
+ * clip shares; the body's {@code LivePhotonFx} also holds the instance, under the notify's name, for anything that
+ * asks.
  */
 public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhotonFxNotify.Running>
         implements PlaysPhotonFx {
@@ -94,21 +89,18 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     private Vector3f scale = new Vector3f(1f, 1f, 1f);
 
     /**
-     * How much of the bone's movement the effect takes, <b>over the window</b> — a number, not a
-     * flag: Constant 1 follows the bone for the whole window (what a Timed Photon FX did before this
-     * and still does by default), Constant 0 fires and forgets, and a Curve says which part of the
-     * window is attached and which is not.
+     * How much of the bone's movement the effect takes over the window — a number, not a flag: Constant 1 follows the
+     * bone for the whole window (as the default does), Constant 0 fires and forgets, and a Curve says which part of
+     * the window is attached.
      *
-     * <p>⚠️ Photon's own {@code NumberFunction}, with Photon's own editor — a sword trail that lets
-     * go halfway through a swing is the same shape of authoring as every emitter value in the FX
-     * this notify plays, and the curve widget is already written. {@code x} is the window's progress
-     * {@code [0, 1]}; {@code y} is the follow weight, and between 0 and 1 the effect sits
-     * proportionally between where it let go and where the bone has reached.
+     * <p>Photon's own {@code NumberFunction} and editor: a sword trail that lets go halfway through a swing is the
+     * same kind of authoring as every emitter value in the FX, and the curve widget exists. {@code x} is the window's
+     * progress {@code [0, 1]}; {@code y} is the follow weight, and between 0 and 1 the effect sits proportionally
+     * between where it let go and where the bone has reached.
      *
-     * <p>⚠️ Null is "follow it, plainly" — the default, and deliberately not {@code constant(1)}.
-     * Photon's {@code NumberFunction} interface holds a {@code Codec} built from a Minecraft registry
-     * in its static initialiser, so touching the type at all outside a running game throws: writing
-     * the default as a constant took every headless test that saves a Timed Photon FX down with it.
+     * <p>Null is "follow it, plainly" — the default, deliberately not {@code constant(1)}: {@code NumberFunction}'s
+     * static initialiser builds a {@code Codec} from a Minecraft registry, so touching the type outside a running game
+     * throws, and a constant default took every headless test that saves a Timed Photon FX down with it.
      */
     @Nullable
     @Configurable(name = "es.notify.attached", tips = "es.notify.attached.tips", persisted = false)
@@ -135,11 +127,9 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     private float playRate = 1f;
 
     /**
-     * Unreal's {@code bApplyRateScaleAsTimeDilation}.
-     *
-     * <p>⚠️ Pushed <b>every tick</b> here rather than only at the spawn Unreal sets it on: a
-     * montage's rate is a runtime number a script can change mid-play ({@code Set Play Rate}), and a
-     * window that read it once would keep an FX at the speed the window happened to open at.
+     * Unreal's {@code bApplyRateScaleAsTimeDilation}. Pushed on every dispatch of the window rather than only at the
+     * spawn, where Unreal sets it: a montage's rate can change mid-play ({@code Set Play Rate}), and a window that read
+     * it once would keep the FX at the speed it opened at.
      *
      * @see PhotonFxNotifies#rateFor
      */
@@ -151,12 +141,9 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     private int editorSeed = 0;
 
     /**
-     * <b>What this window animates on its FX</b> — one entry per property (doc 27 §10). Drawn by
-     * hand under its own fold and saved by hand, because a drive carries curves or a Photon colour.
-     *
-     * <p>Sampled at the window's own {@code 0..1} every tick it is open, so the envelope belongs to
-     * the window rather than to the FX asset. This replaced Unreal's two float-through-a-middleman
-     * mechanisms — see {@link FxDrive}.
+     * What this window animates on its FX, one entry per property (doc 27 §10), sampled at the window's own
+     * {@code 0..1} while it is open. Drawn under its own fold and saved by hand, because a drive carries curves or a
+     * Photon colour. See {@link FxDrive}.
      */
     private List<FxDrive> drives = List.of();
 
@@ -204,8 +191,8 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     }
 
     /**
-     * Whether the FX starts out following the bone — {@link PlaysPhotonFx}'s question, asked once
-     * when the FX is spawned. The rest of the window is {@link #attachAt}, pushed every tick.
+     * Whether the FX starts out following the bone — {@link PlaysPhotonFx}'s question, asked once when the FX is
+     * spawned. The rest of the window is {@link #attachAt}, pushed on every dispatch.
      */
     @Override
     public boolean attached() {
@@ -228,15 +215,12 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     }
 
     /**
-     * ⚠️⚠️ Attached is written and read <b>by hand</b>, not by the persisted walk.
-     *
-     * <p>Photon's {@code NumberFunction} is persisted through a codec its own plugin registers, and
-     * only on a client ({@code PhotonLDLibPlugin}); the type's static initialiser builds that codec
-     * from a Minecraft registry. Left to the walk, every headless save of a Timed Photon FX died with
-     * "No payload found for NumberFunction" — including the clip codec's own tests. Written this way,
-     * a notify that has no curve (the default, and every clip authored before this) never touches the
-     * type at all, and one that has can only be read where Photon is loaded, which is where a
-     * client-only notify lives anyway.
+     * Attached is written and read by hand, not by the persisted walk. Photon's {@code NumberFunction} is persisted
+     * through a codec its own plugin registers, only on a client ({@code PhotonLDLibPlugin}), and the type's static
+     * initialiser builds that codec from a Minecraft registry: left to the walk, every headless save of a Timed Photon
+     * FX died with "No payload found for NumberFunction". This way a notify with no curve (the default) never touches
+     * the type, and one with a curve can only be read where Photon is loaded, which is where a client-only notify
+     * lives anyway.
      */
     @Override
     public CompoundTag save() {
@@ -256,9 +240,8 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     }
 
     /**
-     * ⚠️ Also reads the boolean {@code Attached} of a clip saved before it became a number. The field
-     * was renamed on the way ({@code attached} → {@code attach}), so nothing else would have looked
-     * at the old key and every such notify would have come back attached — silently re-attaching
+     * Also reads the boolean {@code attached} of a clip saved before it became a number: the key was renamed
+     * ({@code attached} → {@code attach}), and without this every such notify would come back attached, re-attaching
      * effects an author had deliberately let go of.
      */
     @Override
@@ -376,26 +359,22 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     }
 
     /**
-     * <b>What the window animates</b>: the list of targets, and — for a colour — the colour itself.
+     * What the window animates: the list of targets, and for a colour the colour itself.
      *
-     * <p>A numeric row is two pickers (which object, which property) and its <i>curves</i> are drawn
-     * on the timeline under the notify, where the rest of the animation's keys are and where the
-     * window's length is visible: the author asked for the binding list here and the keys there.
-     *
-     * <p>A <b>colour</b> row carries Photon's own colour control as well ({@link FxColorDrive}) —
-     * there are no curves to draw for it, and a gradient is already a function of the window's
-     * {@code 0..1}.
+     * <p>A numeric row is two pickers (which object, which property); its curves are drawn on the timeline under the
+     * notify, beside the animation's other keys and where the window's length is visible — the owner asked for the
+     * binding list here and the keys there. A colour row also carries Photon's own colour control
+     * ({@link FxColorDrive}): there are no curves to draw for it.
      */
     private Configurator driveRows() {
-        // ⚠️ Open, and re-read every tick (LDLib2's forceUpdate), for one reason each:
+        // Open, and re-read every tick (LDLib2's forceUpdate), for one reason each.
         //
-        // Open, because the + that adds a binding is inside the fold and a collapsed fold hides it —
-        // there is nothing else in the pane that says a window can animate anything at all.
+        // Open, because the + that adds a binding is inside the fold, and nothing else in the pane says a window can
+        // animate anything at all.
         //
-        // Re-read, because the list changes from <b>outside</b> this pane: every key dragged on the
-        // timeline replaces the drive it belongs to (a record carrying curves), and an undo replaces
-        // the lot. A row holding the object it was built with would hand that stale copy back the
-        // next time a picker on it changed — throwing away every key the author had drawn since.
+        // Re-read, because the list changes from outside this pane: every key dragged on the timeline replaces the
+        // drive it belongs to, and an undo replaces the lot. A row holding the object it was built with would hand
+        // that stale copy back the next time a picker on it changed, throwing away every key drawn since.
         ArrayConfiguratorGroup<FxDrive> rows =
                 new ArrayConfiguratorGroup<>("es.notify.drives", false, this::drives, this::driveRow, true);
         rows.setAddDefault(() -> new FxPropertyDrive("", "", null));
@@ -418,12 +397,10 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     /**
      * A row's content: the two pickers, and for a colour the colour itself.
      *
-     * <p>⚠️ <b>Rebuilt by the row when the kind of thing it edits changes.</b> A picker that turns a
-     * curve animation into a colour one (or back) changes which controls belong on the row, and the
-     * list around it will not do that: LDLib2's {@code ArrayConfiguratorGroup} only rebuilds an entry
-     * whose object stops matching the list's, and the setter that put the new drive in the list put
-     * it on the entry too — so they match, and the row would keep the widgets it was built with. It
-     * is the one place a row knows more than the list does.
+     * <p>Rebuilt by the row itself when what it edits changes ({@link #retarget}). A picker that turns a curve
+     * animation into a colour one (or back) changes which controls belong on the row, and the list will not rebuild
+     * it: LDLib2's {@code ArrayConfiguratorGroup} only rebuilds an entry whose object stops matching the list's, and
+     * the setter that put the new drive in the list put it on the entry too.
      */
     private void fillDriveRow(ConfiguratorGroup row, Supplier<FxDrive> get, Consumer<FxDrive> set) {
         FxPickers.addObjectPicker(
@@ -439,8 +416,8 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
                 () -> get.get().object(),
                 () -> get.get().property(),
                 value -> retarget(row, get, set, get.get().object(), value));
-        // ⚠️ Photon's own control, from Photon's own annotation on the drive's field — a colour is the
-        // one property whose value is authored here rather than as keys on the timeline
+        // Photon's own control, from Photon's annotation on the drive's field — a colour is the one property whose
+        // value is authored here rather than as keys on the timeline
         if (get.get() instanceof FxColorDrive color) {
             ConfiguratorParser.createConfigurators(row, color);
         }
@@ -449,13 +426,11 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     /**
      * Aims the row's drive somewhere else, and redraws the row onto whatever it now holds.
      *
-     * <p>⚠️ <b>Whenever the drive object changes, not only when its kind does.</b> LDLib2 binds a
-     * control to the <b>instance</b> it was built from ({@code ConfiguratorParser} closes over it),
-     * and every retarget of a colour row hands back a new {@code FxColorDrive} — so a row left
-     * standing keeps Photon's colour control wired to the drive that was just discarded. The
-     * author then picks {@code gradient} in that control, the notify keeps the old constant colour,
-     * and the Inspector and the FX disagree from then on. Identity, because {@link #rebound} returns
-     * the same object when nothing moved, which is the only case where nothing has to be rebuilt.
+     * <p>Whenever the drive object changes, not only when its kind does: LDLib2 binds a control to the instance it was
+     * built from ({@code ConfiguratorParser} closes over it), and every retarget of a colour row hands back a new
+     * {@code FxColorDrive}, so a row left standing keeps Photon's colour control wired to the discarded drive — the
+     * author picks {@code gradient}, the notify keeps the old colour, and Inspector and FX disagree from then on.
+     * Compared by identity, because {@link #rebound} returns the same object when nothing moved.
      */
     private void retarget(
             ConfiguratorGroup row, Supplier<FxDrive> get, Consumer<FxDrive> set, String object, String property) {
@@ -469,16 +444,13 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     }
 
     /**
-     * A drive aimed somewhere new, holding something that fits where it now points.
+     * A drive aimed somewhere new, holding something that fits where it now points. A colour becomes a colour drive
+     * carrying Photon's own function; anything else becomes curves, as many as the property has channels and stepping
+     * if it is discrete. Either way it is seeded from the FX's own authored value, so the change is invisible until
+     * the author touches it.
      *
-     * <p>A <b>colour</b> becomes a colour drive carrying Photon's own function, seeded with the
-     * slot's authored colour; anything else becomes curves, as many as the property has channels and
-     * stepping if it is discrete. Either way it is seeded from the FX's <b>own authored value</b>,
-     * which is the one change that is invisible until the author touches it.
-     *
-     * <p>⚠️ Same width keeps the curves, and so does a property the FX cannot answer for: an FX that
-     * failed to load, or one whose author renamed a slot, would otherwise quietly throw away an
-     * envelope the moment its row was touched.
+     * <p>Same width keeps the curves, and so does a property the FX cannot answer for: an FX that failed to load, or
+     * whose author renamed a slot, would otherwise throw away an envelope the moment its row was touched.
      */
     private FxDrive rebound(FxDrive drive, String object, String property) {
         String to = property == null ? "" : property;
@@ -536,29 +508,25 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
 
     private void push(Running running, NotifyContext ctx) {
         float progress = progressAt(running.elapsed, ctx.event().duration());
-        // ⚠️ Every tick, not once at the start: Attached is a curve over the window, so "follow the
-        // bone until the blade passes, then let the trail hang in the air" is one field rather than
-        // two notifies.
+        // Every dispatch, not once at the start: Attached is a curve over the window, so "follow the bone until the
+        // blade passes, then let the trail hang in the air" is one field rather than two notifies.
         running.instance.setFollow(attachAt(progress));
-        // likewise every tick: a montage's rate is a runtime number (Montage_Play's argument, a
-        // script's Set Play Rate), so a window that read it only at its spawn would hold the FX at
-        // whatever speed the window happened to open at
+        // likewise: a montage's rate is a runtime number (Montage_Play's argument, a script's Set Play Rate), so a
+        // window that read it only at its spawn would hold the FX at whatever speed it opened at
         running.instance.setPlayRate(PhotonFxNotifies.rateFor(ctx, this));
         pushDrives(running.instance, progress);
     }
 
-    /**
-     * Drives every property this window animates, sampled at the window's own {@code 0..1}.
-     *
-     * <p>The handle and the progress and nothing else: that is the whole of what a drive needs, so a
-     * test can watch what is written without a client, and the editor's scrub replay can push the
-     * same values for a playhead that is standing still ({@code PreviewFxScrub}).
-     */
     @Override
     public boolean animatesProperties() {
         return !drives.isEmpty();
     }
 
+    /**
+     * Drives every property this window animates, sampled at the window's own {@code 0..1}. The handle and the
+     * progress are all a drive needs, so a test can watch what is written without a client, and the editor's scrub
+     * replay can push the same values for a playhead standing still ({@code PreviewFxScrub}).
+     */
     @Override
     public void pushDrives(FxHandle fx, float progress) {
         for (FxDrive drive : drives) {
@@ -570,13 +538,11 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     }
 
     /**
-     * Sampling room, reused by every drive of every window — three cells, which is every keyframed
-     * property Photon has, and grown by the loop above for the wider ones (a colour takes four, an
-     * HDR colour five) rather than trusted to stay that way.
+     * Sampling room, reused by every drive of every window: three cells, every keyframed property Photon has, and
+     * grown by the loop above for wider ones (a colour takes four, an HDR colour five).
      *
-     * <p>⚠️ On the notify and not on {@link Running}: a notify is shared by every body playing the
-     * clip, but this is written and read inside one {@link #pushDrives} call on the client thread —
-     * the same reason {@code SlotNode} keeps its sample scratch on the evaluation state.
+     * <p>On the notify, not on {@link Running}, although a notify is shared by every body playing the clip: it is
+     * written and read inside one {@link #pushDrives} call, on the client thread.
      */
     private float[] channelScratch = new float[3];
 

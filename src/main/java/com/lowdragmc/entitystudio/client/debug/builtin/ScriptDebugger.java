@@ -29,30 +29,28 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every script's section</b> — Unreal's Blueprint debugger for one debug object, in text: the variables'
- * watch values ({@code KismetDebugUtilities.cpp:1695} {@code GetWatchText}) and the Data Flow tab's latent
- * actions ({@code SKismetDebuggingView.cpp:369-374}, each named by the node it waits under,
- * {@code SKismetDebugTreeView.cpp:916-930}), plus where the copy's life stands.
+ * Every script's section, Unreal's Blueprint debugger for one debug object, in text: the variables' watch values
+ * ({@code FKismetDebugUtilities::GetWatchText}) and the Data Flow tab's latent actions, each named by the node it
+ * waits under ({@code FLatentActionLineItem::GetDisplayName}), plus where the copy's life stands.
  *
- * <p>⚠️ <b>Two copies, side by side.</b> A script runs on every copy of its body — the server's, the driver's,
- * each watcher's — with a variable store of its own (see {@link ScriptDebugSnapshot}). Every variable this client's
- * copy declares is listed; where the server's reading ({@link ScriptReading}) holds something else, the server's
- * value is said first — it is the authority — and this client's after it as {@code ≠ this client: …} in
- * {@link DebugLine#MODIFIED}, the way every debugger here sets two copies side by side. {@code F3 + E} shows only
- * those differences, a few of them — a body may carry several scripts.
+ * <p>Two copies, side by side. A script runs on every copy of its body — the server's, the driver's, each watcher's —
+ * with a variable store of its own (see {@link ScriptDebugSnapshot}). Every variable this client's copy declares is
+ * listed; where the server's reading ({@link ScriptReading}) holds something else, the server's value is said first,
+ * as the authority, and this client's after it as {@code ≠ this client: …} in {@link DebugLine#MODIFIED}, the way every
+ * debugger here sets two copies side by side. {@code F3 + E} shows only a few of those differences, since a body may
+ * carry several scripts.
  *
- * <p>⚠️ <b>The server's reading is up to {@code DebugNetwork.PERIOD_TICKS} ticks old</b> when it is drawn, and this
- * client's copy is read the frame it is drawn: a variable that changes every tick — a counter, a timer — will often
- * show as differing when both copies agree tick for tick. A difference that <b>stays</b> is the bug this is for.
+ * <p>The server's reading is up to {@code DebugNetwork.PERIOD_TICKS} ticks old when it is drawn, and this client's
+ * copy is read the frame it is drawn: a variable that changes every tick — a counter, a timer — will often show as
+ * differing when both copies agree tick for tick. A difference that stays is the bug this is for.
  *
- * <p>⚠️ Called every frame: the graph's variables are listed once per runner ({@link ScriptComponent#runnerEpoch}),
- * a node's title once per node, and nothing walks the graph while it draws.
+ * <p>Called every frame: the graph's variables are listed once per runner ({@link ScriptComponent#runnerEpoch}), a
+ * node's title once per node, and nothing walks the graph while it draws.
  *
- * <p>Not yet Unreal's whole tool: Unreal shows the graph itself, read only, with a watch bubble on each watched
- * pin. That is a section of its own like {@link AbpDebugSection}, with these variable lines as its left pane — not
- * this round. Nor does a latent action say how long it has left (Unreal's {@code FPendingLatentAction::
- * GetDescription}, {@code DelayAction.h:35-41} {@code "Delay (0.300 seconds left)"}): {@code LatentAction} has
- * nothing to ask.
+ * <p>Not yet Unreal's whole tool: Unreal shows the graph itself, read only, with a watch bubble on each watched pin.
+ * That would be a section of its own like {@link AbpDebugSection}, with these variable lines as its left pane; not
+ * done yet. Nor does a latent action say how long it has left (Unreal's {@code FPendingLatentAction::GetDescription},
+ * e.g. {@code "Delay (0.300 seconds left)"}): {@code LatentAction} has nothing to ask.
  */
 public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> {
 
@@ -81,7 +79,7 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
         }
         Shape shape = shape(own);
         EsScriptRunner runner = own.resolvedRunner();
-        // ⚠️ The waits cut where the server's reading cuts them — the first LATENT_CAP in uid order, the same on both
+        // The waits cut where the server's reading cuts them — the first LATENT_CAP in uid order, the same on both
         // sides. Uncut here, every wait past the server's last would read as this client's alone.
         ScriptDebugSnapshot local =
                 ScriptReading.of(own, shape.declared, Integer.MAX_VALUE, ScriptDebugSnapshot.LATENT_CAP);
@@ -97,7 +95,7 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
             brief(null, server, into);
             return;
         }
-        // ⚠️ Every frame, for every script on the body: only a variable the server has a value to compare it with is
+        // Every frame, for every script on the body: only a variable the server has a value to compare it with is
         // written out — none at all while there is no reading — and no wait is named, the overlay shows none.
         List<ScriptReading.Declared> compared = comparable(shape(own).declared, server);
         brief(ScriptReading.of(own, compared, compared.size(), 0), server, into);
@@ -146,7 +144,7 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
         into.add(new DebugLine(
                 "Script  " + name(first) + "  " + state, first.status().isBad() ? BAD : HEADING));
         if (client != null && !state(client).equals(state)) {
-            // ⚠️ begun there and not here is a Begin Play one side has not run — or, failed on one side, a node that
+            // begun there and not here is a Begin Play one side has not run — or, failed on one side, a node that
             // threw on that machine only
             into.add(new DebugLine(
                     "  ≠ this client: " + state(client), client.status().isBad() ? BAD : MODIFIED));
@@ -248,7 +246,7 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
     /**
      * Each pending wait by its node's title — the server's, then this client's when it waits on others.
      *
-     * <p>⚠️ Both lists are compared on their first {@link ScriptDebugSnapshot#LATENT_CAP} only — what a reading
+     * <p>Both lists are compared on their first {@link ScriptDebugSnapshot#LATENT_CAP} only — what a reading
      * names, the first in uid order on either side. A wait past the server's cut is not a wait the server lacks.
      */
     private static void latent(
@@ -408,7 +406,7 @@ public final class ScriptDebugger implements ComponentDebugger<ScriptComponent> 
     /**
      * What one runner's graph declares, kept while the runner is the component's.
      *
-     * <p>⚠️ Text only — no runner, no declaration, no node. It is the value of a weak table keyed by the component,
+     * <p>Text only — no runner, no declaration, no node. It is the value of a weak table keyed by the component,
      * and the runner reaches the component (its retention test is a lambda over it): a value holding the runner
      * would keep its own key, and the body under it, for good.
      */

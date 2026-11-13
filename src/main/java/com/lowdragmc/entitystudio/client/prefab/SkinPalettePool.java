@@ -8,16 +8,14 @@ import java.util.Map;
 /**
  * One skin palette per mesh, reused across every entity drawing that mesh.
  *
- * <p>A palette used to live on each renderer component, which meant a crowd of a hundred characters
- * sharing one mesh held a hundred of them. It does not have to: the palette is filled from the
- * bones and consumed within the same call — {@code InstanceBatcher.enqueue} copies the floats into
- * its instance buffer before returning — so nothing needs it to survive past a draw.
+ * <p>On each renderer component, a crowd of a hundred characters sharing one mesh held a hundred palettes. Nothing
+ * needs one to survive past a draw: it is filled from the bones and consumed within the same call
+ * ({@code InstanceBatcher.enqueue} copies the floats into its instance buffer before returning). Keeping it off the
+ * component also lets the component be a server class: per-instance client state is what makes a shared class
+ * client-only.
  *
- * <p>Keeping it out of the component is also what lets the component be a server class. Per-instance
- * client state is the thing that makes a shared class client-only.
- *
- * <p>Identity-keyed: two meshes with equal contents are still two uploads and two palettes, and a
- * mesh's identity is what the rest of the client render path already keys on.
+ * <p>Identity-keyed: two meshes with equal contents are still two uploads and two palettes, and a mesh's identity is
+ * what the rest of the client render path keys on.
  */
 public final class SkinPalettePool {
 
@@ -35,11 +33,8 @@ public final class SkinPalettePool {
     }
 
     /**
-     * Drops every palette — the meshes they were sized to are gone.
-     *
-     * <p>⚠️ Reached through {@link com.lowdragmc.entitystudio.client.render.ESRenderCaches}, not
-     * directly. This method existed with that same javadoc and <b>no caller at all</b>, which is
-     * exactly the shape a cache leak takes: a cleanup that documents a lifecycle it does not have.
+     * Drops every palette — the meshes they were sized to are gone. Reached through
+     * {@link com.lowdragmc.entitystudio.client.render.ESRenderCaches}, not directly.
      */
     public static void clear() {
         PALETTES.clear();

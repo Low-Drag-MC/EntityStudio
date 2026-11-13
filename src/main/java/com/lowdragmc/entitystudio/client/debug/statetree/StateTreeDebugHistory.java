@@ -17,14 +17,15 @@ import java.util.function.ToLongFunction;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the debugger has seen a state tree do</b> (doc 55) — Unreal's per-instance event collection
- * ({@code StateTreeDebuggerTypes.h:113-185}): every event the server's readings carried, once each, kept on this side so the
- * timeline can be scrubbed back over all of it. The events of one tick are a <b>span</b>, the last active states of a tick a
- * <b>change</b>; a window of the timeline runs from one change to the next.
+ * What the debugger has seen a state tree do (doc 55): Unreal's per-instance event collection
+ * ({@code FInstanceEventCollection}). Every event the server's readings carried, once each, kept on this side so the
+ * timeline can be scrubbed back over all of it. The events of one tick are a span, the last active states of a tick a
+ * change; a window of the timeline runs from one change to the next. Section numbers (§) in this package are those of
+ * doc 55's Unreal research, {@code 52-research/ue-debugger.md}.
  *
- * <p>⚠️ Readings overlap — each carries the last few ticks — and their events are told apart by number. A recording that
- * started again (nobody looked for a while, the server let it go) numbers from 1 again: what lies between the two is a gap,
- * not recorded, and is drawn as one.
+ * <p>Readings overlap (each carries the last few ticks) and their events are told apart by number. A recording that
+ * started again (nobody looked for a while, the server let it go) numbers from 1 again: what lies between the two is a
+ * gap, not recorded, and is drawn as one.
  */
 public final class StateTreeDebugHistory {
 
@@ -38,8 +39,8 @@ public final class StateTreeDebugHistory {
     public record Change(long tick, int execution, List<Frame> frames, String path) {}
 
     /**
-     * One window of the timeline: a run of ticks with the same active states, Unreal's bar ({@code StateTreeDebuggerTrack.cpp
-     * :22-138}).
+     * One window of the timeline: a run of ticks with the same active states, Unreal's bar
+     * ({@code FInstanceTrackHelper::RebuildEventData}).
      *
      * @param end the tick it ends before; for the last window, the server's now
      */
@@ -111,7 +112,7 @@ public final class StateTreeDebugHistory {
                 continue;
             }
             if (event.seq() > lastSeq + 1) {
-                // events the server had and no reading carried — this client stopped for longer than it keeps readings
+                // events the server had and no reading carried: this client stopped for longer than it keeps readings
                 // (DebugReceiver), or a reading was cut short
                 missed(event.tick());
                 resumed = event.tick();
@@ -130,8 +131,7 @@ public final class StateTreeDebugHistory {
         }
         if (!known) {
             // nothing has said what is active since the history lost track, and no change since: what the reading says
-            // is
-            // active was, all along — the timeline goes on from there rather than blank until the next change
+            // is active was, all along. The timeline goes on from there rather than blank until the next change
             long from = resumed != Long.MIN_VALUE ? resumed : snapshot.gameTime();
             List<Frame> active = snapshot.active();
             putChange(new Change(from, snapshot.execution(), active, path(active)));
@@ -142,8 +142,8 @@ public final class StateTreeDebugHistory {
     }
 
     /**
-     * Events up to {@code until} that never arrived: a gap from what the history has — when it has anything to have one in —
-     * and what is active after it not known until something says.
+     * Events up to {@code until} that never arrived: a gap from what the history has (when it has anything to have one
+     * in), and what is active after it not known until something says.
      */
     private void missed(long until) {
         long from = lastSeq == 0 ? since : lastTick + 1;
@@ -372,8 +372,9 @@ public final class StateTreeDebugHistory {
     }
 
     /**
-     * The windows of the timeline, oldest first; a run with no active states draws none (Unreal's blank bar, §6 #8). Made
-     * again only when something changed or the server's now moved — the timeline asks every frame.
+     * The windows of the timeline, oldest first; a run with no active states draws none (Unreal draws a blank bar, a
+     * quirk not copied: §6 #8). Made again only when something changed or the server's now moved: the timeline asks
+     * every frame.
      */
     public List<Window> windows() {
         long now = nowTick() + 1;

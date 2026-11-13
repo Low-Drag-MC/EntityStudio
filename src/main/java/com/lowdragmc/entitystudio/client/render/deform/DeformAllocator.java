@@ -4,34 +4,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Who owns which stretch of the deformation pool — <b>pure arithmetic over one array of ranges</b>.
+ * Who owns which stretch of the deformation pool: pure arithmetic over one list of ranges, tested as such.
  *
- * <h2>Why there is a pool at all, rather than a buffer per subject</h2>
+ * <p>A pool rather than a buffer per subject. Unreal gives every skinned component its own allocation and never moves
+ * it, but this project cares more about a crowd of a thousand identical mobs: drawing them in one call needs their
+ * deformed vertices reachable from one buffer, because a vertex shader can only fetch from what is bound. A private
+ * buffer per subject would be a private draw call per subject, losing crowd instancing. In one suballocated pool every
+ * instance of a group deforms into the same buffer at its own offset, and the draw reads
+ * {@code pool[offset + gl_VertexID]}.
  *
- * <p>Unreal gives every skinned component its own allocation and never moves it. That works there
- * and it would work here, except for one thing this project cares about more than Unreal does: a
- * crowd of a thousand identical mobs. Drawing them in one call needs their deformed vertices to be
- * reachable from one buffer, because a vertex shader can only fetch from what is bound — so a
- * private buffer per subject is a private draw call per subject, and the crowd instancing that this
- * renderer already had would be lost the day deformation arrived.
+ * <p>Slots persist rather than being handed out afresh each frame, because the best thing the compute path does is not
+ * run. A character standing still has the same bone matrices as last frame, so its deformed vertices are already in
+ * the pool and the dispatch can be skipped; that is where Unreal's skin cache gets most of its win
+ * ({@code GPUSkinCache.cpp} checks the bone buffer's revision number and does nothing when it matches). It only works
+ * if a subject's stretch is still its stretch next frame, hence a real allocator rather than a bump pointer.
  *
- * <p>One pool, suballocated, keeps it: every instance of a group deforms into the same buffer at its
- * own offset, and the draw reads {@code pool[offset + gl_VertexID]}.
- *
- * <h2>Why the slots persist, rather than being handed out afresh each frame</h2>
- *
- * <p>Because the best thing the compute path does is <b>not run</b>. A character standing still has
- * the same bone matrices this frame as last, so its deformed vertices are already in the pool and
- * the dispatch can be skipped entirely — which is where Unreal's skin cache gets most of its win
- * ({@code GPUSkinCache.cpp} checks the bone buffer's revision number and does nothing when it
- * matches). That only works if a subject's stretch of the pool is still <i>its</i> stretch next
- * frame, which is what makes this a real allocator rather than a bump pointer.
- *
- * <p><b>Counted in vertices, not bytes.</b> Every consumer indexes the pool by vertex, the stride is
- * a property of the layout rather than of the allocation, and offsets in vertices are what the
- * shaders take.
- *
- * <p>No GL here at all — this is a list of integer ranges, and it is tested as one.
+ * <p>Counted in vertices, not bytes: every consumer indexes the pool by vertex, the stride is a property of the layout,
+ * and offsets in vertices are what the shaders take.
  */
 public final class DeformAllocator {
 
@@ -64,13 +53,12 @@ public final class DeformAllocator {
     /**
      * Reserves {@code vertices} contiguous vertices.
      *
-     * <p>First fit rather than best fit, and the difference is smaller than it looks: allocations
-     * here are whole meshes, so the sizes repeat — a second fox asks for exactly what the first one
-     * did — and first fit reuses a freed stretch immediately where best fit would pick over it.
+     * <p>First fit rather than best fit, and the difference is small: allocations are whole meshes, so sizes repeat
+     * (a second subject of a mesh asks for exactly what the first did), and first fit reuses a freed stretch at once
+     * where best fit would pick over it.
      *
-     * @return the offset, or -1 when no single stretch is big enough. ⚠️ <b>-1 is an ordinary
-     *         answer, not an error</b>: the caller's response is to draw that subject the other way,
-     *         which is what a fallback is for
+     * @return the offset, or -1 when no single stretch is big enough. -1 is an ordinary answer, not an error: the
+     *         caller draws that subject the other way
      */
     public int allocate(int vertices) {
         if (vertices <= 0) {
@@ -95,10 +83,9 @@ public final class DeformAllocator {
     /**
      * Gives a stretch back, merging it with any neighbour.
      *
-     * <p>⚠️ <b>Coalescing is not an optimisation here, it is the difference between working and
-     * not.</b> Subjects come and go constantly — an entity walks out of view, its slot is freed, a
-     * different one walks in — and without merging, a pool that has held a hundred subjects is a
-     * hundred fragments none of which fits a mesh, while reporting itself almost entirely free.
+     * <p>Coalescing is not an optimisation here but the difference between working and not. Subjects come and go
+     * constantly, and without merging a pool that has held a hundred subjects is a hundred fragments none of which
+     * fits a mesh, while reporting itself almost entirely free.
      */
     public void free(int offset, int vertices) {
         if (vertices <= 0 || offset < 0) {
@@ -138,8 +125,8 @@ public final class DeformAllocator {
     /**
      * The largest single allocation that would succeed right now.
      *
-     * <p>What a caller should look at rather than {@link #used()}: a pool with room for a thousand
-     * vertices spread over twenty gaps has room for nothing.
+     * <p>What a caller should look at rather than {@link #used()}: room for a thousand vertices spread over twenty
+     * gaps is room for nothing.
      */
     public int largestFree() {
         int largest = 0;
@@ -149,7 +136,7 @@ public final class DeformAllocator {
         return largest;
     }
 
-    /** How many separate free stretches there are — a fragmentation report, and a test's handle. */
+    /** How many separate free stretches there are: a fragmentation report, and a test's handle. */
     public int fragments() {
         return free.size();
     }

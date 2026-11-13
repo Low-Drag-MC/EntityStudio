@@ -4,20 +4,17 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * How many submesh draws took each {@link RenderPath} — always on, and deliberately so.
+ * How many submesh draws took each {@link RenderPath}; always on, on purpose.
  *
- * <p>This replaces {@code MeshDrawing.cpuSkinFallbackCount()}, which counted one of the four cases
- * because that was the one that had burnt us. The lesson generalises: <b>the tiers differ in cost,
- * never in appearance</b>, so a screenshot, a frame time and a check count are all equally incapable
- * of telling them apart. Without a counter, "the compute path is running" is a belief.
+ * <p>The tiers differ in cost, never in appearance, so a screenshot, a frame time and a check count cannot tell them
+ * apart. Without a counter, "the compute path is running" is a belief. Counting only the CPU fallback (the one case
+ * that had burnt us) was not enough.
  *
- * <p>Not on {@code StudioProfiler}: that is a sampling window with an {@code enabled} flag, and
- * these have to answer during an ordinary scenario that never turned profiling on. It is also the
- * reason they are plain ints — a scenario asks once per step, a draw increments once per submesh,
- * and anything with a memory barrier in it would be paying for a guarantee nobody needs.
+ * <p>Not on {@code StudioProfiler}: that is a sampling window with an {@code enabled} flag, and these have to answer
+ * during an ordinary scenario that never turned profiling on. Plain ints: anything with a memory barrier would pay for
+ * a guarantee nobody needs.
  *
- * <p>⚠️ Render thread only, like everything else in this package. One writer, one reader, same
- * thread.
+ * <p>Render thread only, like everything else in this package: one writer, one reader, same thread.
  */
 public final class RenderPaths {
 
@@ -41,11 +38,9 @@ public final class RenderPaths {
     /**
      * Records one submesh draw.
      *
-     * <p>⚠️ Counted where the path is <b>decided</b>, which for a batched draw is when the subject is
-     * queued rather than when the call goes out — so this runs once per submesh either way, and
-     * {@link #countDrawCall()} runs once per call. Keeping the two apart is the point: one instanced
-     * call can carry a thousand submeshes, and a single number would hide exactly what batching
-     * changes.
+     * <p>Counted where the path is decided, which for a batched draw is when the subject is queued rather than when
+     * the call goes out, so this runs once per submesh either way and {@link #countDrawCall()} once per call. One
+     * instanced call can carry a thousand submeshes, and a single number would hide exactly what batching changes.
      */
     public static void count(RenderPath path) {
         TOTALS[path.ordinal()]++;
@@ -79,10 +74,8 @@ public final class RenderPaths {
     }
 
     /**
-     * Rolls the frame in progress into {@link #lastFrame}.
-     *
-     * <p>Called from the one place that already knows a frame ended, beside the other per-frame
-     * upkeep — there is no second definition of "the frame ended" in this package.
+     * Rolls the frame in progress into {@link #lastFrame}, from the one place that already knows a frame ended,
+     * beside the other per-frame upkeep.
      */
     public static void endFrame() {
         System.arraycopy(THIS_FRAME, 0, LAST_FRAME, 0, PATHS);

@@ -19,11 +19,10 @@ import org.jetbrains.annotations.Nullable;
  * goes depends on where the notify fired.
  *
  * <ul>
- *   <li><b>a client's world</b>: the host entity's level, so the particles join the world's engine;</li>
- *   <li><b>an editor preview</b>: the dummy level the preview bound to the tree
- *       ({@link LivePhotonFx#bindLevel}), whose particle manager the scene draws;</li>
- *   <li><b>the integrated server</b>, in the same JVM: nothing. The registry is process-wide; the
- *       environment says which side is delivering.</li>
+ *   <li>a client's world: the host entity's level, so the particles join the world's engine;
+ *   <li>an editor preview: the dummy level the preview bound to the tree ({@link LivePhotonFx#bindLevel}), whose
+ *       particle manager the scene draws;
+ *   <li>the integrated server, in the same JVM: nothing ({@link ClientNotifies}).
  * </ul>
  */
 final class PhotonFxNotifies {
@@ -31,18 +30,15 @@ final class PhotonFxNotifies {
     private PhotonFxNotifies() {}
 
     /**
-     * Plays {@code effect} for this delivery, or returns null when there is nowhere to play it: the
-     * wrong side, a delivery on nothing that belongs to a tree, a preview that bound no level, an
-     * id no {@code .fx} answers to.
+     * Plays {@code effect} for this delivery, or returns null when there is nowhere to play it: the wrong side, a
+     * delivery on nothing that belongs to a tree, a preview that bound no level, an id no {@code .fx} answers to.
      *
-     * <p>The instance is registered with the body's {@link LivePhotonFx} under the notify's
-     * identity, so a script can find it again by the notify's name and a tree going away stops it.
+     * <p>The instance is registered with the body's {@link LivePhotonFx} under the notify's identity, so a script can
+     * find it again by the notify's name and a tree going away stops it.
      *
-     * <p>The level is the tree's ({@link FxSpawns#levelOf}) when the delivery has a tree, and the
-     * preview's {@link PreviewPhotonFx} service otherwise — a clip player previewing without a body
-     * object under the notify still has somewhere to draw. ⚠️ Both, not the tree alone: the first
-     * version of this method asked only the tree, and the clip editor's Timed Effect drew nothing
-     * (the uitest {@code es_notify_tracks} caught it — "particles 0" for the whole window).
+     * <p>The level is the tree's ({@link FxSpawns#levelOf}) when the delivery has a tree, else the preview's
+     * {@link PreviewPhotonFx} service: a clip player previewing without a body object under the notify still has
+     * somewhere to draw. Asking only the tree left the clip editor's Timed Effect drawing nothing.
      */
     @Nullable
     static PhotonFxInstance spawn(NotifyContext ctx, PlaysPhotonFx notify) {
@@ -75,30 +71,27 @@ final class PhotonFxNotifies {
                 tree,
                 seed);
         if (instance != null) {
-            // at the spawn, as Unreal's SetCustomTimeDilation is; a window pushes it again per tick
+            // at the spawn, as Unreal's SetCustomTimeDilation is; a window pushes it again per dispatch
             instance.setPlayRate(rateFor(ctx, notify));
         }
         return instance;
     }
 
     /**
-     * <b>How fast this playback should run</b>: the notify's own {@code Play Rate}, times the
-     * animation's rate when the notify asks for it.
+     * How fast this playback should run: the notify's own {@code Play Rate}, times the animation's rate when the
+     * notify asks for it.
      *
-     * <p>Unreal spells the second half {@code bApplyRateScaleAsTimeDilation}
-     * ({@code AnimNotifyState_TimedNiagaraEffect.cpp:40-43}) and takes it from
-     * {@code Animation->RateScale} — the <i>asset's</i> authored rate. Ours takes it from the
-     * <b>montage instance</b> that fired the notify ({@code MontageInstance.playRate}), which is the
-     * same number one layer later: it is what {@code Montage_Play}'s rate argument and a script's
-     * {@code Set Play Rate} actually produce, so a montage played at half speed carries its FX with
-     * it and Unreal's asset-level constant does not have to be invented.
+     * <p>Unreal's {@code bApplyRateScaleAsTimeDilation} ({@code UAnimNotifyState_TimedNiagaraEffect::SpawnEffect})
+     * takes it from {@code Animation->RateScale}, the asset's authored rate. Ours takes it from the montage instance
+     * that fired the notify ({@code MontageInstance.playRate}): what {@code Montage_Play}'s rate argument and a
+     * script's {@code Set Play Rate} produce, so a montage played at half speed carries its FX with it, and no
+     * asset-level constant had to be invented.
      *
-     * <p>⚠️ <b>A clip or graph source reads 1</b>, and that is a real limit rather than an oversight:
-     * a notify crossing on a {@code SequencePlayer} inside a graph is delivered with no rate in the
-     * plumbing ({@code NotifyRef} carries weight and time, not rate), so there is nothing honest to
-     * multiply by. The editor transport's speed is not in it either — Persona's playback slider does
-     * not scale a Niagara notify's FX in Unreal for the same reason. Both would need a rate declared
-     * on {@code NotifyRef} by every producer; see doc 27 §9.14.
+     * <p>A clip or graph source reads 1, a real limit rather than an oversight: a notify crossing on a
+     * {@code SequencePlayer} inside a graph is delivered with no rate ({@code NotifyRef} carries weight and time, not
+     * rate). The editor transport's speed is not in it either; Persona's playback slider does not scale a Niagara
+     * notify's FX in Unreal for the same reason. Both would need every producer to declare a rate on
+     * {@code NotifyRef}; see doc 27 §9.14.
      */
     static float rateFor(NotifyContext ctx, PlaysPhotonFx notify) {
         float rate = Math.max(0f, notify.playRate());
@@ -116,8 +109,8 @@ final class PhotonFxNotifies {
             return 1f;
         }
         MontageInstance instance = montages.instance(id);
-        // ⚠️ abs: a montage played backwards is still an FX playing forwards at that speed, which is
-        // what Unreal does too (FMath::Abs(Animation->RateScale) on the progress path)
+        // abs: a montage played backwards is still an FX playing forwards at that speed, as Unreal does on its
+        // progress path (FMath::Abs(Animation->RateScale))
         return instance == null ? 1f : Math.abs(instance.playRate());
     }
 }

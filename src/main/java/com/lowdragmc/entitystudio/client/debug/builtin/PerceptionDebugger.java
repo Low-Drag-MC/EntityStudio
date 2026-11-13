@@ -18,9 +18,9 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An AI perception's section</b> (doc 50 §6) — Unreal's gameplay debugger "Perception" category: each sense and its
- * dials, then each body it knows — hostile or friendly — and the last stimulus of each sense that perceived it: whether
- * it is perceived now, how long ago, how strongly. All of it the server's, the only side that perceives; the cone, the
+ * An AI perception's section (doc 50 §6), Unreal's gameplay debugger "Perception" category: each sense and its dials,
+ * then each body it knows — hostile or friendly — and the last stimulus of each sense that perceived it: whether it is
+ * perceived now, how long ago, how strongly. All of it the server's, the only side that perceives; the cone, the
  * hearing ring and the stimuli are drawn in the world by {@code PerceptionDebugRenderer} while this is open.
  */
 public final class PerceptionDebugger implements ComponentDebugger<AIPerceptionComponent> {

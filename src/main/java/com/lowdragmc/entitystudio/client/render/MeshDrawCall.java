@@ -22,25 +22,22 @@ import org.lwjgl.opengl.GL43;
 import org.lwjgl.system.MemoryUtil;
 
 /**
- * Draws one section of one mesh, for one subject — rigid or deformed, the editor or the world.
+ * Draws one section of one mesh, for one subject: rigid or deformed, the editor or the world.
  *
- * <p>One class for both, because the difference is two lines: which program is bound, and whether a
- * bone palette goes up with it. Everything else — the light and overlay textures vanilla owns, the
- * uniform set it populates, the state an entity render type would have set — is the same question
- * with the same answer, and it was worth getting wrong twice in two files.
+ * <p>One class for both, because the difference is which program is bound and whether a bone palette goes up with it.
+ * Everything else (the light and overlay textures vanilla owns, the uniform set it populates, the state an entity
+ * render type would have set) is the same question with the same answer, and it had been got wrong in two files.
  *
- * <p>The palette goes up through a raw {@code glUniform4fv}, because vanilla's {@code Uniform}
- * covers scalars, vectors and a single matrix — an array of 256 is outside what its json schema and
- * upload path can express, and shoehorning it in would mean 256 separate uniform lookups per entity
- * per frame, which is the cost this whole exercise exists to remove.
+ * <p>The palette goes up through a raw {@code glUniform4fv}: vanilla's {@code Uniform} covers scalars, vectors and a
+ * single matrix, an array of 256 is outside what its json schema and upload path can express, and shoehorning it in
+ * would mean 256 separate uniform lookups per entity per frame.
  *
- * <p>Each matrix is three {@code vec4} rows: a bone transform is affine, so its fourth row is always
- * (0,0,0,1) and shipping it would waste a quarter of the uniform budget and the bandwidth. ⚠️
- * Declaring the array as {@code mat4x3} instead does <b>not</b> save anything — drivers pad each
- * matrix column to a full vec4 register, so 256 of them occupy the same 1024 registers as 256
- * {@code mat4} and blow the limit outright ("Constant register limit exceeded ... more than 1024
- * registers needed", measured). Rows packed by hand is the only form that costs three registers a
- * bone, and it is why this is {@code vec4[]} and not a matrix type in the shader either.
+ * <p>Each matrix is three {@code vec4} rows: a bone transform is affine, so its fourth row is always (0,0,0,1) and
+ * shipping it would waste a quarter of the uniform budget and the bandwidth. Declaring the array as {@code mat4x3}
+ * saves nothing: drivers pad each matrix column to a full vec4 register, so 256 of them occupy the same 1024 registers
+ * as 256 {@code mat4} and blow the limit ("Constant register limit exceeded ... more than 1024 registers needed",
+ * measured). Rows packed by hand are the only form that costs three registers a bone, which is why the shader uses
+ * {@code vec4[]} and not a matrix type.
  */
 public final class MeshDrawCall {
 
@@ -48,7 +45,7 @@ public final class MeshDrawCall {
     private static final int POOL_BINDING = 4;
 
     private static final int MAX_BONES = 256;
-    /** Three vec4 rows per bone — see the shader for why this is not a matrix type. */
+    /** Three vec4 rows per bone (the class note says why this is not a matrix type). */
     private static final int FLOATS_PER_BONE = 12;
 
     private static FloatBuffer paletteBuffer;
@@ -76,8 +73,8 @@ public final class MeshDrawCall {
     }
 
     /**
-     * @param sortedIndices a depth-sorted index buffer for this subject, or -1 for the mesh's own —
-     *                      see {@code SortedMeshes}
+     * @param sortedIndices a depth-sorted index buffer for this subject ({@code SortedMeshes}), or -1 for the mesh's
+     *                      own
      */
     public static boolean draw(
             MeshRenderData mesh,
@@ -89,9 +86,9 @@ public final class MeshDrawCall {
             int packedLight,
             int packedOverlay,
             int sortedIndices) {
-        // Three ways to get a vertex, in order of preference: already deformed into the pool, or
+        // Three ways to get a vertex, in order of preference: already deformed into the pool,
         // deformed by the vertex shader as it draws, or not deformed at all. The first two produce
-        // the same picture; only the second and third differ in what they are for.
+        // the same picture.
         boolean fromPool = slot != null;
         boolean deformInShader = !fromPool && palette != null;
         MeshRenderData.Binding binding = fromPool
@@ -109,24 +106,23 @@ public final class MeshDrawCall {
         }
         ShaderInstance shader = own;
         Minecraft minecraft = Minecraft.getInstance();
-        // The light map and overlay have to be switched ON, not merely read: they are textures
-        // vanilla binds around a render pass, and outside that pass unit 2 holds whatever was
-        // there last. Sampling it unbound returned black, which multiplied every pixel to black AND
-        // left the wrong texture bound for everything drawn afterwards.
+        // The light map and overlay have to be switched on, not merely read: vanilla binds them
+        // around a render pass, and outside that pass unit 2 holds whatever was there last.
+        // Sampling it unbound returned black, which blacked out every pixel and left the wrong
+        // texture bound for everything drawn afterwards.
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
 
-        // Set explicitly because we are not going through a RenderType — which is also what lets
-        // the material's own blend mode and two-sidedness, and its shader's depth state, be honoured
-        // at all: a RenderType is a fixed bundle, and those are exactly what it fixes.
+        // Set explicitly because we are not going through a RenderType, which is also what lets the
+        // material's blend mode and two-sidedness, and its shader's depth state, be honoured: a
+        // RenderType is a fixed bundle, and those are exactly what it fixes.
         material.applyState();
 
         RenderSystem.setShader(() -> shader);
 
-        // Let vanilla populate the uniforms it owns — samplers, matrices, fog, colour modulator —
-        // instead of copying them by hand. The hand-rolled version read the light directions off
-        // whichever shader happened to be bound last, which is stale by definition and showed up
-        // as characters lit noticeably darker than everything around them.
+        // Let vanilla populate the uniforms it owns (samplers, matrices, fog, colour modulator)
+        // instead of copying them by hand: copying read the light directions off whichever shader
+        // was bound last, and characters came out lit darker than everything around them.
         shader.setDefaultUniforms(
                 VertexFormat.Mode.TRIANGLES,
                 RenderSystem.getModelViewMatrix(),
@@ -134,12 +130,11 @@ public final class MeshDrawCall {
                 minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
 
-        // the pass's textures and parameter values, every one of them — the program is shared
+        // the pass's textures and parameter values, every one of them: the program is shared
         material.upload(shader);
-        // ⚠️ The subject's transform goes in its OWN uniform rather than being multiplied into
-        // ModelViewMat. Folded in, the draw lands in the right place but the shader's `Position` is
-        // still in the model's own space — and that is what the fog distance is computed from, so a
-        // character a hundred blocks away was told it was one block from the camera and never faded.
+        // The subject's transform goes in its own uniform rather than into ModelViewMat. Folded in,
+        // the draw lands in the right place but the shader's `Position` is still in model space, and
+        // the fog distance is computed from it: a character a hundred blocks away never faded.
         var modelMat = shader.getUniform("ModelMat");
         if (modelMat != null) {
             modelMat.set(new Matrix4f(pose.pose()));
@@ -169,7 +164,7 @@ public final class MeshDrawCall {
         }
         if (fromPool) {
             // the pool is bound as a storage buffer for the draw, the same buffer the compute pass
-            // wrote through — a buffer object is untyped, so no copy happens anywhere
+            // wrote through: a buffer object is untyped, so no copy happens anywhere
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, DeformScheduler.poolBufferId());
         }
         mesh.draw(section, binding, 1, sortedIndices);
@@ -207,13 +202,13 @@ public final class MeshDrawCall {
         GL20.glUniform4fv(paletteLocation, paletteBuffer);
     }
 
-    /** Forgets the cached {@code Palette} location — GL recycles program names, see {@code ESShaders}. */
+    /** Forgets the cached {@code Palette} location: GL recycles program names (see {@code ESShaders}). */
     public static void invalidateProgramCache() {
         paletteProgram = -1;
         paletteLocation = -1;
     }
 
-    /** Frees the palette scratch — through {@code ESRenderCaches}. Nothing freed it before. */
+    /** Frees the palette scratch, through {@code ESRenderCaches}. */
     public static void releaseAll() {
         RenderSystem.assertOnRenderThread();
         if (paletteBuffer != null) {

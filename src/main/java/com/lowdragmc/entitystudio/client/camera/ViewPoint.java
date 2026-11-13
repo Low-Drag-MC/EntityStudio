@@ -9,30 +9,24 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Where the camera goes this frame</b> — Unreal's {@code FMinimalViewInfo}, the thing its
- * {@code APlayerCameraManager} calls the POV: the whole rig, placed once
- * ({@link CameraComponent#view}), for the seams Minecraft asks for the camera at.
+ * Where the camera goes this frame: Unreal's {@code FMinimalViewInfo}, what its {@code APlayerCameraManager} calls the
+ * POV. The whole rig, placed once ({@link CameraComponent#view}), for the seams Minecraft asks for the camera at, in
+ * this order:
  *
- * <table>
- *   <tr><th>seam</th><th>when</th><th>takes</th></tr>
- *   <tr><td>{@code ViewportEvent.ComputeCameraAngles}</td><td>{@code Camera.setup:53}</td>
- *       <td>{@link #yaw} {@link #pitch} {@link #roll} — and it is where this is computed</td></tr>
- *   <tr><td>{@code CameraMixin} on {@code setPosition}</td><td>{@code Camera.setup:57}</td>
- *       <td>{@link #x} {@link #y} {@link #z}</td></tr>
- *   <tr><td>{@code CameraMixin} on the pull-back and the turn-round</td><td>{@code Camera.setup:62-68}</td>
- *       <td>{@link #armPlaced}: an arm of ours reached back already, so vanilla's is skipped; with no
- *       arm they run, and third person is vanilla's</td></tr>
- *   <tr><td>{@code ViewportEvent.ComputeFov}</td><td>{@code GameRenderer:1249}, after setup</td>
- *       <td>{@link #fov}</td></tr>
- * </table>
+ * <ul>
+ *   <li>{@code ViewportEvent.ComputeCameraAngles}, first in {@code Camera.setup}, takes {@link #yaw} {@link #pitch}
+ *       {@link #roll}, and is where this is computed;
+ *   <li>{@code CameraMixin} on {@code setPosition}, in {@code Camera.setup}, takes {@link #x} {@link #y} {@link #z};
+ *   <li>{@code CameraMixin} on the pull-back and the turn-round, after that, takes {@link #armPlaced}: an arm of ours
+ *       reached back already, so vanilla's is skipped; with no arm they run, and third person is vanilla's;
+ *   <li>{@code ViewportEvent.ComputeFov}, in {@code GameRenderer.getFov} after setup, takes {@link #fov}.
+ * </ul>
  *
- * <p>⚠️ The arm is placed here rather than left to vanilla's {@code move(-zoom, dy, dx)}: that pulls
- * back along the <i>lens</i>, and a lens tilted on the end of an arm does not look along the arm.
+ * <p>The arm is placed here rather than left to vanilla's {@code move(-zoom, dy, dx)}: that pulls back along the lens,
+ * and a lens tilted on the end of an arm does not look along the arm.
  *
- * <h2>How "is this still current" is answered</h2>
- *
- * <p>By identity with the {@link Camera} it was computed for. Every setup of the main camera either
- * computes a fresh view point or {@linkplain #invalidate() clears} it, so a stamp that matches is
+ * <p>"Is this still current" is answered by identity with the {@link Camera} it was computed for. Every setup of the
+ * main camera either computes a fresh view point or {@linkplain #invalidate() clears} it, so a stamp that matches is
  * necessarily this setup's; a GUI camera matches nothing and falls through to vanilla everywhere.
  */
 public final class ViewPoint {

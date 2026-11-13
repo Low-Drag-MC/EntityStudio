@@ -37,24 +37,24 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>The physics assets' bodies on the bodies in the world, under F3+B</b> (doc 56 §20.13): a pose source's — a ragdoll, a
- * physical animation, an arm let go — where the level's physics has them, and each Rigid Body node's where its simulation
- * has them, as the blueprint editor's gizmo draws them ({@link BodyLines}). The question is "what is simulating, and is it
- * where the body is drawn": the colour says which state each body is in, and a joint drawn as two crosses apart is one
- * pulled open.
+ * The physics assets' bodies on the bodies in the world, under F3+B (doc 56 §20.13): a pose source's (a ragdoll, a
+ * physical animation, an arm let go) where the level's physics has them, and each Rigid Body node's where its
+ * simulation has them, as the blueprint editor's gizmo draws them ({@link BodyLines}). The question is "what is
+ * simulating, and is it where the body is drawn": the colour says which state each body is in, and a joint drawn as two
+ * crosses apart is one pulled open.
  *
- * <p>⚠️ Not the editor gizmo's orange and blue: the world's F3+B has an amber attack volume and a blue trigger beside these
+ * <p>Not the editor gizmo's orange and blue: the world's F3+B has an amber attack volume and a blue trigger beside these
  * ({@link ColliderOutlines}), and the colours here must not be read as theirs.
  *
- * <p>Read on the render thread: a pose source's bodies are the client level's, stepped on this thread, and drawn where the
- * blend reads them ({@link PhysicsAssetInstance#readBody}, this frame's partial tick). A Rigid Body node's are stepped on a
- * worker and read from its last results, nothing asked of its world: after the pose workers are joined, as the Anim
- * Dynamics chains beside them are — ⚠️ but a node with Deferred timing steps on a background task they do not join, so
- * one of its bodies may be drawn half-moved for a frame (the editor's gizmo makes the same trade).
+ * <p>Read on the render thread. A pose source's bodies are the client level's, stepped on this thread, and drawn where
+ * the blend reads them ({@link PhysicsAssetInstance#readBody}, this frame's partial tick). A Rigid Body node's are stepped
+ * on a worker and read from its last results, nothing asked of its world, after the pose workers are joined as for the
+ * Anim Dynamics chains. But a node with Deferred timing steps on a background task they do not join, so one of its
+ * bodies may be drawn half-moved for a frame (the editor's gizmo makes the same trade).
  */
 public final class PhysicsBodyOutlines {
 
-    /** Simulating and moving — magenta: no collider and no chain is */
+    /** Simulating and moving; magenta, which no collider and no chain is */
     public static final int SIMULATING = 0xFFFF4FD8;
     /** Simulating, asleep */
     public static final int ASLEEP = 0xFF9A6A92;
@@ -71,7 +71,7 @@ public final class PhysicsBodyOutlines {
 
     private PhysicsBodyOutlines() {}
 
-    /** With the bodies kept on the GPU, the rest — joints, anchors, rigid bodies — written after them, over them */
+    /** With the bodies kept on the GPU, the rest (joints, anchors, rigid bodies) is written after them, over them */
     private static final FloatArrayList HELD_BACK = new FloatArrayList();
 
     private static final IntArrayList HELD_BACK_COLOURS = new IntArrayList();
@@ -79,7 +79,7 @@ public final class PhysicsBodyOutlines {
     /**
      * Every tracked entity's, in level space; {@code camera} taken off, as the other outlines are.
      *
-     * @param kept where the assets' bodies go, drawn from the GPU after the buffer is — and then the rest is held back for
+     * @param kept where the assets' bodies go, drawn from the GPU after the buffer is, with the rest then held back for
      *             {@link #drawHeldBack}; null writes everything into the buffer
      */
     public static void draw(
@@ -101,7 +101,7 @@ public final class PhysicsBodyOutlines {
         Drawing drawing = new Drawing(buffer, pose, kept);
         for (ESEntityRuntime runtime : ESLevelRuntime.tracked(minecraft.level)) {
             Entity host = runtime.entity();
-            // ⚠️ a dying one too, unlike a collider: a death ragdoll is on a body that is no longer alive
+            // a dying one too, unlike a collider: a death ragdoll is on a body that is no longer alive
             if (host == null) {
                 continue;
             }
@@ -173,8 +173,9 @@ public final class PhysicsBodyOutlines {
     }
 
     /**
-     * ⚠️ Where the pose has them, as the Anim Dynamics chains are drawn: brought into the rig's space by where it was when
-     * the node last evaluated, then out by where the rig is this frame — so a body is drawn where the bone it moves is drawn.
+     * Where the pose has them, as the Anim Dynamics chains are drawn: brought into the rig's space by where it was when
+     * the node last evaluated, then out by where the rig is this frame, so a body is drawn where the bone it moves is
+     * drawn.
      */
     private static void drawRigidBodyNodes(
             PrefabInstance tree, AnimationBlueprintComponent graph, Vec3 camera, float partialTicks, Drawing drawing) {
@@ -212,7 +213,7 @@ public final class PhysicsBodyOutlines {
                 frames[i] = new Matrix4f(modelToCamera)
                         .mul(new Matrix4f(
                                 worldToModel.mul(place.translation(at).rotate(new Quaterniond(turn)), place)));
-                // ⚠️ not asked whether it is awake: that is a call into a world only the worker stepping it may hold
+                // not asked whether it is awake: that is a call into a world only the worker stepping it may hold
                 drawing.colour = bodies.isSimulating(i) ? SIMULATING : FOLLOWING;
                 drawing.body(bodies, i, frames[i]);
             }
@@ -222,7 +223,7 @@ public final class PhysicsBodyOutlines {
     }
 
     /**
-     * A rigid body component's body where it is drawn — this client's own, or MineBox3D's copy of the server's — each of
+     * A rigid body component's body where it is drawn (this client's own, or MineBox3D's copy of the server's), each of
      * its shapes' edges: simulating (on the server, for a copy), asleep, or following its object.
      */
     private static void drawRigidBody(RigidBodyComponent component, Vec3 camera, float partialTicks, Drawing drawing) {

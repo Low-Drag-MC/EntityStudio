@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>The client's sounds for common code</b> — {@link SoundPlayback} over Minecraft's sound manager, placed the way
+ * The client's sounds for common code — {@link SoundPlayback} over Minecraft's sound manager, placed the way
  * {@link PlaySoundNotify} places its sound: at a bone when the pose knows it, else at the body.
  */
 public final class ClientSoundPlayback implements SoundPlayback {
@@ -43,7 +43,7 @@ public final class ClientSoundPlayback implements SoundPlayback {
         if (tree == null) {
             return null;
         }
-        // ⚠️ The tree's side first, as ClientFxPlayback asks: this playback is process-wide, and an integrated server's
+        // The tree's side first, as ClientFxPlayback asks: this playback is process-wide, and an integrated server's
         // tree must hear nothing
         Entity host = tree.host();
         if (host != null

@@ -20,19 +20,18 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One component's tab</b> in the debugger window — one component on one body, opened from the Hierarchy:
- * which body and where on it, whether the server has answered, and then every {@link ComponentDebugger} on
- * its class chain, base class first, each under a foldable title — the way Unity's Inspector shows a
- * component whose editor extends another's.
+ * One component's tab in the debugger window, opened from the Hierarchy: which body and where on it, whether the
+ * server has answered, then every {@link ComponentDebugger} on its class chain, base class first, each under a
+ * foldable title — the way Unity's Inspector shows a component whose editor extends another's.
  *
- * <p>⚠️ Built once and then <b>updated</b>, not rebuilt: a reading arrives five times a second, and a
- * section may be a whole graph. It asks every tick whether its component is still there ({@link #check}) and
- * the window closes it when not; the component replaced at the same place (its mount rebuilt, its body
- * respawned) it follows, rebuilding its sections against the new one.
+ * <p>Built once and then updated, not rebuilt: a reading arrives five times a second, and a section may be a whole
+ * graph. It asks every tick whether its component is still there ({@link #check}) and the window closes it when not;
+ * a component replaced at the same place (its mount rebuilt, its body respawned) it follows, rebuilding its sections
+ * against the new one.
  *
- * <p>⚠️ <b>Every call into a section is guarded.</b> Sections are other mods' code, and this runs in the
- * window's tick: one that threw used to escape into the window manager, which closes a window after a few
- * failures — every other tab with it. A section that throws is replaced by a line saying why, once.
+ * <p>Every call into a section is guarded. Sections are other mods' code and this runs in the window's tick: one that
+ * threw used to escape into the window manager, which closes a window after a few failures, every other tab with it.
+ * A section that throws is replaced by a line saying why, once.
  */
 final class ComponentTab extends View {
 
@@ -115,8 +114,8 @@ final class ComponentTab extends View {
             sections.add(built);
         }
         if (anyFills) {
-            // ⚠️ A section that fills does its own scrolling; wrapped in the tab's scroller it would
-            // be given all the height it asked for, which is "all of it", and never shrink.
+            // a section that fills does its own scrolling; wrapped in the tab's scroller it would be given all the
+            // height it asked for, which is "all of it", and never shrink
             sectionColumn.layout(l -> l.flex(1));
             addChild(sectionColumn);
         } else {
@@ -136,9 +135,9 @@ final class ComponentTab extends View {
         built.group.configuratorContainer.clearAllChildren();
         built.group.configuratorContainer.addChild(element);
         boolean fills = Boolean.TRUE.equals(guarded(built, "lay out", () -> built.section.fills()));
-        // ⚠️ Not flex 0 for one that does not fill: in this layout that is a basis of 0 that may shrink, and
-        // the foldout came out a sliver with its lines spilling out below it, the next foldout drawn over
-        // it, and the scroller seeing nothing to scroll. Auto = as tall as what is in it.
+        // not flex 0 for one that does not fill: in this layout that is a basis of 0 that may shrink, and the
+        // foldout came out a sliver, its lines spilling below it under the next foldout, and the scroller saw
+        // nothing to scroll. Auto = as tall as what is in it
         if (fills) {
             built.group.layout(l -> l.flex(1));
             built.group.configuratorContainer.layout(l -> l.flex(1));
@@ -232,14 +231,14 @@ final class ComponentTab extends View {
     }
 
     /**
-     * Whether this tab is on screen: the one its pane is showing, and that pane not hidden. ⚠️ Not only "selected":
-     * a pane folded by its collapse button, or hidden behind another pane maximised, keeps its selected tab — which
-     * went on updating, being read by the server and recording a blueprint with nobody able to see it. Both hide by
+     * Whether this tab is on screen: the one its pane is showing, and that pane not hidden. Not only "selected": a
+     * pane folded by its collapse button, or hidden behind another pane maximised, keeps its selected tab, which went
+     * on updating, being read by the server and recording a blueprint with nobody able to see it. Both hide by
      * {@code display: none} somewhere above the tab.
      *
-     * <p>⚠️ Above it, not the tab itself: {@code isDisplayed} answers from the last layout pass, and a tab selected
-     * this moment is shown from the next one — asked in between, a tab just brought forward read as hidden and was
-     * not updated. Being selected is the tab's own answer; its pane folding or another maximising happened frames ago.
+     * <p>Above it, not the tab itself: {@code isDisplayed} answers from the last layout pass, and a tab selected this
+     * moment is shown from the next one, so a tab just brought forward read as hidden and was not updated. Being
+     * selected is the tab's own answer; its pane folding or another maximising happened frames ago.
      */
     boolean isShowing() {
         if (getViewContainer() == null || !getViewContainer().isViewSelected(this)) {
@@ -254,9 +253,9 @@ final class ComponentTab extends View {
     }
 
     /**
-     * Tells each section whether it is in sight — every tick, cheaply. In sight = the tab in front <b>and</b>
-     * its own foldout open: ⚠️ a folded section is as out of sight as a tab behind another, and the blueprint's
-     * went on recording its instance folded away.
+     * Tells each section whether it is in sight, every tick, cheaply. In sight = the tab in front and its own foldout
+     * open: a folded section is as out of sight as a tab behind another (the blueprint's went on recording its
+     * instance folded away).
      */
     void setShowing(boolean now) {
         showing = now;
@@ -302,7 +301,7 @@ final class ComponentTab extends View {
         String path = local == null
                 ? whereText
                 : DebugNames.entity(body) + "  #" + body.getId() + DebugNames.STEP + DebugNames.path(local);
-        // ⚠️ written only when they change: setting a label re-lays the tab out, and this runs every tick
+        // written only when they change: setting a label re-lays the tab out, and this runs every tick
         if (!path.equals(whereText)) {
             whereText = path;
             where.setValue(Component.literal(path));
@@ -334,15 +333,15 @@ final class ComponentTab extends View {
     }
 
     /**
-     * Calls into a section; on a throw, replaces it with a line saying what failed and carries on. The
-     * failure line is a plain lines section, which has nothing left to throw.
+     * Calls into a section; on a throw, replaces it with a line saying what failed (a plain lines section, with
+     * nothing left to throw) and carries on.
      *
-     * <p>⚠️ <b>And lets go of the one that threw</b>, as if the tab had closed on it: a section that started
-     * something (the blueprint's switches its instance's recording on when it first shows) and then threw
-     * would otherwise keep it going for as long as the body lives, with nobody left to stop it.
+     * <p>And lets go of the one that threw, as if the tab had closed on it: a section that started something (the
+     * blueprint's switches its instance's recording on when it first shows) and then threw would otherwise keep it
+     * going for as long as the body lives, with nobody left to stop it.
      *
-     * <p>⚠️ {@link LinkageError} too: a section is another mod's code, and one that reaches for a class this
-     * install lacks would otherwise escape into the window manager, which closes the window after a few.
+     * <p>{@link LinkageError} too: a section that reaches for a class this install lacks would otherwise escape into
+     * the window manager, which closes the window after a few.
      */
     @Nullable
     private <T> T guarded(Built built, String doing, Supplier<T> call) {
@@ -426,10 +425,10 @@ final class ComponentTab extends View {
     }
 
     /**
-     * What is wrong with how the sections are laid out, as drawn — empty when nothing is: each section inside
-     * its foldout's frame, no foldout over the one before it, the column around all of them, and a scroll bar
-     * exactly when they are taller than the tab. The first version of this tab got all four wrong at once
-     * and every text check on it still passed.
+     * What is wrong with how the sections are laid out, as drawn — empty when nothing is: each section inside its
+     * foldout's frame, no foldout over the one before it, the column around all of them, and a scroll bar exactly
+     * when they are taller than the tab. The first version of this tab got all four wrong while every text check on
+     * it passed.
      */
     List<String> layoutProblemsForTests() {
         List<String> problems = new ArrayList<>();

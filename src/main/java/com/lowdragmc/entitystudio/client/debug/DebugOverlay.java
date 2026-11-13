@@ -18,21 +18,19 @@ import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>{@code F3 + E}: the gameplay state of you and of whatever you are looking at.</b>
+ * {@code F3 + E}: the gameplay state of you and of whatever you are looking at.
  *
- * <p>A card per body per side of the screen, and in it a block per component with a debugger: its name
- * and where it sits, then what each {@link ComponentDebugger} on its chain {@link ComponentDebugger#describeBrief
- * says} — the window's lines, or a line of them for a component that comes many to a body. Which side a
- * component goes on is said by the most derived
- * debugger on its chain that has an opinion ({@link ComponentDebugger#overlaySide()}), left when none has:
- * an ability system on the left, a mover — which says more — on the right, the split vanilla's own F3
- * screen taught everybody to read. Where the cards go is {@link DebugOverlayLayout}'s.
+ * <p>A card per body per side of the screen, and in it a block per component with a debugger: its name and where it
+ * sits, then what each {@link ComponentDebugger} on its chain {@link ComponentDebugger#describeBrief says}. Which side
+ * a component goes on is said by the most derived debugger on its chain that has an opinion
+ * ({@link ComponentDebugger#overlaySide()}), left when none has: an ability system on the left, a mover (which says
+ * more) on the right, the split vanilla's own F3 screen taught everybody to read. Where the cards go is
+ * {@link DebugOverlayLayout}'s.
  *
- * <p>Two movers on one body are two blocks, each read off its own component: nothing here picks a
- * "main" one.
+ * <p>Two movers on one body are two blocks, each read off its own component: nothing here picks a "main" one.
  *
- * <p>⚠️ The server's readings arrive over a subscription this overlay renews every frame it draws; stop
- * drawing and it stops asking. Read-only, like both of Unreal's.
+ * <p>The server's readings arrive over a subscription this overlay renews every frame it draws; stop drawing and it
+ * stops asking. Read-only, like both of Unreal's.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class DebugOverlay {
@@ -71,15 +69,15 @@ public final class DebugOverlay {
         if (minecraft.player == null || minecraft.options.hideGui) {
             return;
         }
-        // ⚠️ Not while the F3 screen is up: they would draw over each other, and F3+E is reached
-        // through F3 so the two are always one keystroke apart.
+        // not while the F3 screen is up: they would draw over each other, and F3+E is reached through F3 so the two
+        // are always one keystroke apart
         if (minecraft.getDebugOverlay().showDebugScreen()) {
             return;
         }
-        // ⚠️⚠️ Joined first. This runs inside GameRenderer.render, before the frame's own join, and the
-        // workers that advance a blueprint's state machines may still be running — in first person
-        // nothing draws your own body, so nothing has joined them. An animation blueprint's lines read
-        // those machines; read mid-update they are torn, or an index out of bounds in a GUI handler.
+        // joined first. This runs inside GameRenderer.render, before the frame's own join, and the workers that
+        // advance a blueprint's state machines may still be running (in first person nothing draws your own body,
+        // so nothing has joined them). An animation blueprint's lines read those machines; read mid-update they are
+        // torn, or an index out of bounds in a GUI handler
         ESAnimParallel.await();
 
         List<List<DebugLine>> left = new ArrayList<>();
@@ -167,10 +165,9 @@ public final class DebugOverlay {
     }
 
     /**
-     * ⚠️ The crosshair's pick, not a ray of our own. It is already computed every frame, it honours the
-     * player's reach and what the server thinks is reachable, and a second trace here would disagree
-     * with the one the game uses at the edges — which is exactly where somebody debugging an attack is
-     * standing.
+     * The crosshair's pick, not a ray of our own. It is already computed every frame, it honours the player's reach
+     * and what the server thinks is reachable, and a second trace here would disagree with the game's at the edges,
+     * which is exactly where somebody debugging an attack is standing.
      */
     @Nullable
     public static Entity lookedAt(Minecraft minecraft) {

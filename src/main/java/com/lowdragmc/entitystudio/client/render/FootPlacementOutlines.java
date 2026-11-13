@@ -19,28 +19,21 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>Foot Placement drawn on a body in the world, under F3+B</b> — the same picture the blueprint
- * editor's gizmo draws, from the same geometry ({@link FootPlacementOutline}).
+ * Foot Placement drawn on a body in the world, under F3+B: the same picture the blueprint editor's gizmo draws, from
+ * the same geometry ({@link FootPlacementOutline}).
  *
- * <h2>Why the world needs its own</h2>
+ * <p>The editor's preview stands a character on a flat plane, the one surface where foot placement has nothing to do.
+ * The questions an author has (is the trace finding that slab, is this foot planted or skating, is the pelvis pulled
+ * down, is the node running on this body) are about a body on real ground.
  *
- * <p>The editor's preview stands a character on a flat plane, and a flat plane is the one surface
- * where foot placement has nothing to do. Every question an author actually has — is the trace
- * finding that slab, is this foot planted or skating, is the pelvis being pulled down, is the node
- * running at all on this body — is a question about a body on real ground, and until this there was
- * no way to see any of it outside a log.
+ * <p>The colours are the gizmo's on purpose: blue is the pose as the animation had it (FK feet and pelvis), the IK foot
+ * is red planted / orange replanted / green free, the line under each foot drops to its plant plane, and the circles
+ * on that plane are the radii that decide when a planted foot lets go. The extra one is the green square flat on the
+ * ground: where that leg's probe hit the world. A foot with no square under it is one the trace found nothing for, a
+ * different fault from a foot the solver chose not to move.
  *
- * <p>The colours are the gizmo's, deliberately: <b>blue</b> is the pose as the animation had it
- * (the FK feet and the FK pelvis), the IK foot is <b>red planted / orange replanted / green
- * free</b>, the line under each foot drops to its plant plane, and the circles on that plane are
- * the radii that decide when a planted foot lets go. The extra one the editor has no use for is
- * the <b>green square flat on the ground</b>: where that leg's probe hit the world. A foot with no
- * square under it is a foot the trace found nothing for, which is a different fault from a foot the
- * solver chose not to move.
- *
- * <p>⚠️ Read live from the render thread, like the physics chains beside it: the pose is evaluated
- * on a worker, so a frame may be drawn half-updated. Nothing here writes, and nothing samples the
- * world — it reads values the node already computed.
+ * <p>Read live from the render thread, like the physics chains: the pose is evaluated on a worker, so a frame may be
+ * drawn half-updated. Nothing here writes or samples the world; it reads values the node already computed.
  */
 public final class FootPlacementOutlines {
 
@@ -122,7 +115,7 @@ public final class FootPlacementOutlines {
                 modelToWorld.transformPosition(to.set(line[3], line[4], line[5]));
                 segment(buffer, pose, camera, from, to, colourOf(part));
             });
-            // …and the probe hits, which are already in the world's own frame
+            // and the probe hits, which are already in the world's own frame
             FootPlacementOutline.ground(bound, (part, line) -> {
                 from.set(line[0], line[1], line[2]);
                 to.set(line[3], line[4], line[5]);

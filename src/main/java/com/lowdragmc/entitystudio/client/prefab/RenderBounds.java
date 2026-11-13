@@ -30,8 +30,8 @@ import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 /**
- * Culling for entities carrying prefabs, as Unreal culls by primitive bounds (doc 62): the entity by its own box grown by
- * where each renderer draws ({@link IComponentDrawer#bounds}), then each renderer by the frustum and its
+ * Culling for entities carrying prefabs, as Unreal culls by primitive bounds (doc 62): the entity by its own box grown
+ * by where each renderer draws ({@link IComponentDrawer#bounds}), then each renderer by the frustum and its
  * {@link BoundsSettings} ({@link #drawn}). A renderer that cannot say where it draws (an effect, a World UI at its own
  * size) is culled by distance only, measured to its object, and keeps a prop with no box of its own from being culled.
  *
@@ -73,8 +73,8 @@ public final class RenderBounds {
     }
 
     /**
-     * {@code EntityRenderer.shouldRender} for an entity carrying prefabs; null for one carrying none (vanilla's answer).
-     * A prop with no box of its own is seen as far as what it draws is big, as vanilla sees a box.
+     * {@code EntityRenderer.shouldRender} for an entity carrying prefabs; null for one carrying none (vanilla's
+     * answer). A prop with no box of its own is seen as far as what it draws is big, as vanilla sees a box.
      */
     @Nullable
     public static Boolean shouldRender(Entity entity, Frustum frustum, double camX, double camY, double camZ) {
@@ -144,8 +144,9 @@ public final class RenderBounds {
     }
 
     /**
-     * How an entity's renderers are culled as it is drawn: the frustum it was culled by (none in a shadow pass or for an
-     * entity vanilla never culls), and whether it is drawn past its distance, for its never-distance-culled renderers only.
+     * How an entity's renderers are culled as it is drawn: the frustum it was culled by (none in a shadow pass or for
+     * an entity vanilla never culls), and whether it is drawn past its distance, for its never-distance-culled
+     * renderers only.
      */
     public record Cull(@Nullable Frustum frustum, boolean beyondReach) {}
 
@@ -153,7 +154,7 @@ public final class RenderBounds {
     @Nullable
     public static Cull cullFor(Entity entity, boolean shadowPass) {
         if (shadowPass) {
-            // ⚠️ a shader pack may cull its shadow pass by its own frustum without asking vanilla's culling first
+            // a shader pack may cull its shadow pass by its own frustum without asking vanilla's culling first
             cullingBox(entity);
             return new Cull(null, BEYOND.contains(entity));
         }
@@ -171,9 +172,9 @@ public final class RenderBounds {
     }
 
     /**
-     * Whether a renderer is drawn as {@code cull} has its entity drawn: within its draw distances as Unreal measures them
-     * ({@link BoundsSettings#drawnAt}) and in the frustum unless never culled. One with no bounds this frame is never
-     * frustum-culled and is measured to its object.
+     * Whether a renderer is drawn as {@code cull} has its entity drawn: within its draw distances as Unreal measures
+     * them ({@link BoundsSettings#drawnAt}) and in the frustum unless never culled. One with no bounds this frame is
+     * never frustum-culled and is measured to its object.
      */
     public static boolean drawn(ESComponent component, Cull cull) {
         BoundsSettings settings = component instanceof BoundedRenderer bounded ? bounded.boundsSettings() : null;
@@ -207,7 +208,9 @@ public final class RenderBounds {
                 || frustum.isVisible(seen.box());
     }
 
-    /** A renderer's box this frame, grown a little for the frustum, and the radius of the ball round the ungrown box. */
+    /**
+     * A renderer's box this frame, grown a little for the frustum, and the radius of the ball round the ungrown box.
+     */
     private record Seen(AABB box, double radius) {}
 
     /** {@link #drawn}'s draw distances in an editor view, measured from the view's own eye (its model-view). */
@@ -281,8 +284,8 @@ public final class RenderBounds {
     private static final Set<Entity> BEYOND = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /**
-     * Whether its renderer draws its prefabs ({@code ESMountRenderer}): for any other, being drawn past its distance would
-     * draw its whole vanilla model and none of ours.
+     * Whether its renderer draws its prefabs ({@code ESMountRenderer}): for any other, being drawn past its distance
+     * would draw its whole vanilla model and none of ours.
      */
     private static boolean drawsPrefabs(Entity entity) {
         return entity instanceof StudioEntity
@@ -338,7 +341,7 @@ public final class RenderBounds {
         GROWN[5] = own.maxZ;
         boolean grown = hasOwn;
         known = true;
-        // ⚠️ before a pose is read, as the draw waits: the frame's animation workers may still be writing them
+        // before a pose is read, as the draw waits: the frame's animation workers may still be writing them
         ESAnimParallel.await();
         float partialTicks = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         double ox = entity.getX(), oy = entity.getY(), oz = entity.getZ();

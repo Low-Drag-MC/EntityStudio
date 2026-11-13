@@ -7,18 +7,16 @@ import com.lowdragmc.photon.client.PhotonParticleManager;
 /**
  * An editor preview's particle scene — what an effect notify plays into when there is no world.
  *
- * <p>Photon's own FX editor embeds a {@link PhotonParticleManager} in an LDLib2 scene this exact
- * way ({@code gui/editor/view/scene/SceneView.java:64-130}): the manager goes onto the dummy level
- * <b>before</b> {@code Scene.createScene}, which copies it into the renderer; {@code play()} is
- * what lets it tick; an effect emitted with the level as its executor's level lands in it by
+ * <p>Set up the way Photon's own FX editor embeds a {@link PhotonParticleManager} in an LDLib2 scene
+ * ({@code SceneView}): the manager goes onto the dummy level before {@code Scene.createScene}, which copies it into
+ * the renderer; {@code play()} lets it tick; an effect emitted with the level as its executor's level lands in it by
  * itself ({@code IFXObject.emit} routes to a {@code DummyWorld}'s manager).
  *
- * <p><b>How an effect finds this level is not this record.</b> Every preview that makes one also
- * binds it to the tree ({@code LivePhotonFx.bindLevel}), and that is the single lookup a notify, a
- * script and an FX Player all go through ({@code FxSpawns.levelOf}) — one answer rather than one
- * per caller. The preview's driver still offers this under
- * {@code NotifyEnvironment.service(PreviewPhotonFx.class)}, and what it is for now is
- * {@link #liveParticles()}: a test counting what is actually in the air.
+ * <p>How an effect finds this level is not this record: every preview that makes one also binds it to the tree
+ * ({@code LivePhotonFx.bindLevel}), the single lookup a notify, a script and an FX Player all go through
+ * ({@code FxSpawns.levelOf}). The preview's driver still offers this under
+ * {@code NotifyEnvironment.service(PreviewPhotonFx.class)}, as the fallback for a delivery with no tree
+ * ({@code PhotonFxNotifies.spawn}) and for {@link #liveParticles()}: a test counting what is in the air.
  *
  * @param level     the preview's world, the one its scene was created with
  * @param particles the manager the level ticks and the scene draws

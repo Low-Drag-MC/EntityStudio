@@ -18,15 +18,13 @@ import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
 /**
- * <b>The shadow a body on a wall or a ceiling casts on what it stands on</b> (doc 43) —
- * {@code EntityRenderDispatcher.renderShadow} with the body's down for its own: the same texture,
- * the same fading with height, drawn on the faces of the whole blocks under the feet along -up that
- * face back up it.
+ * The shadow a body on a wall or a ceiling casts on what it stands on (doc 43):
+ * {@code EntityRenderDispatcher.renderShadow} with the body's down for its own. The same texture and the same fading
+ * with height, drawn on the faces of the whole blocks under the feet along -up that face back up it.
  *
- * <p>Only for an up along one of the world's six axes, where the faces a body stands on are whole
- * block faces and a turned frame takes the block grid onto itself; a body part way through a turn,
- * or standing some other way, casts none — as it did before any of this, which is better than one
- * in the wrong place.
+ * <p>Only for an up along one of the world's six axes, where the faces a body stands on are whole block faces and a
+ * turned frame takes the block grid onto itself. A body part way through a turn, or standing some other way, casts
+ * none, which is better than one in the wrong place.
  */
 public final class TurnedShadow {
 
@@ -38,7 +36,7 @@ public final class TurnedShadow {
     /**
      * Vanilla's arguments, and the frame the body is drawn in.
      *
-     * @return whether a shadow was cast — false for an up off the world's axes
+     * @return whether a shadow was cast; false for an up off the world's axes
      */
     public static boolean render(
             PoseStack stack,
@@ -61,7 +59,7 @@ public final class TurnedShadow {
         // how far down its down a shadow still reaches, as vanilla works it out
         float reach = Math.min(weight / 0.5F, size);
 
-        // every block the square under the feet, down to that far, touches — and one block up from
+        // every block the square under the feet, down to that far, touches, and one block up from
         // them: feet on a face floor into the block on the far side of it whenever the up points
         // down an axis, and the block a shadow is looked for from is the one the feet stand in
         int minX = Integer.MAX_VALUE;
@@ -127,10 +125,10 @@ public final class TurnedShadow {
     }
 
     /**
-     * One face — {@code renderBlockShadow}, turned: only on a whole block with something to draw,
-     * in front of a lit one, and only as dark as the light there allows.
+     * One face: {@code renderBlockShadow}, turned. Only on a whole block with something to draw, in front of a lit
+     * one, and only as dark as the light there allows.
      *
-     * @param faceX where the face's centre is, from the body — as are the other two
+     * @param faceX where the face's centre is, from the body (as are the other two)
      */
     private static void castOn(
             PoseStack.Pose pose,
@@ -158,8 +156,8 @@ public final class TurnedShadow {
             return;
         }
         int color = FastColor.ARGB32.color(Mth.floor(Math.min(alpha, 1.0F) * 255.0F), 255, 255, 255);
-        // vanilla's corners in its order — its -x/-z corner first and round toward +z — with its x
-        // and z the body's across and along, which keeps the face turned toward the body's up
+        // vanilla's corners in its order (its -x/-z corner first, round toward +z), with its x and z
+        // the body's across and along, which keeps the face turned toward the body's up
         corner(pose, consumer, color, faceX, faceY, faceZ, across, along, up, -1, -1, size);
         corner(pose, consumer, color, faceX, faceY, faceZ, across, along, up, -1, 1, size);
         corner(pose, consumer, color, faceX, faceY, faceZ, across, along, up, 1, 1, size);
@@ -200,7 +198,7 @@ public final class TurnedShadow {
                 up.z);
     }
 
-    /** {@code v} as the world axis it lies along, signed — or null when it lies along none. */
+    /** {@code v} as the world axis it lies along, signed, or null when it lies along none. */
     private static Vector3f gridAxis(Vector3f v) {
         float ax = Math.abs(v.x);
         float ay = Math.abs(v.y);

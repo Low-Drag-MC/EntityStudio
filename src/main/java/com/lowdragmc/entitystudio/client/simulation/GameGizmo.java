@@ -74,7 +74,7 @@ public final class GameGizmo {
 
     private final TransformGizmo gizmo = new TransformGizmo();
     private final Camera camera = new Camera();
-    /** ⚠️ A new one for each thing: the gizmo ends a drag only when handed a different transform. */
+    /** A new one for each thing: the gizmo ends a drag only when handed a different transform. */
     @Nullable
     private ITransform target;
     /** Not yet sent to the server, by body: kept past the release. */
@@ -139,7 +139,7 @@ public final class GameGizmo {
 
     /**
      * With {@code tools} for the tool and the space — the Scene's gizmo — and the pointer as {@code u, v} of the picture.
-     * ⚠️ A body's rings in its own space whatever {@code tools} say: about the world's east, its right ring is no pitch.
+     * A body's rings in its own space whatever {@code tools} say: about the world's east, its right ring is no pitch.
      */
     public void frame(TransformGizmo tools, double u, double v, float partialTicks) {
         gizmo.setMode(tools.getMode());
@@ -205,7 +205,7 @@ public final class GameGizmo {
     }
 
     /**
-     * Into the game's picture after the world. ⚠️ By then the world's renderer has popped the camera's rotation off the
+     * Into the game's picture after the world. By then the world's renderer has popped the camera's rotation off the
      * model-view, and may have left the depth test on (clouds off, rain, the world border), which the gizmo's no-depth
      * render types do not turn off.
      */
@@ -319,7 +319,7 @@ public final class GameGizmo {
         }
 
         /**
-         * ⚠️ Placed on this client only while frozen. Running, it shows what the server says: placed here too, every
+         * Placed on this client only while frozen. Running, it shows what the server says: placed here too, every
          * server update pulled it back a tick and the drag pushed it on again — a flicker. One this client drives itself
          * is placed as its move is sent ({@link ClientSimulation#requestMove}).
          */
@@ -361,7 +361,7 @@ public final class GameGizmo {
         }
 
         /**
-         * The drag's turn since the grab, read off the ring it is on: about up a yaw, about its right a pitch. ⚠️ Not off
+         * The drag's turn since the grab, read off the ring it is on: about up a yaw, about its right a pitch. Not off
          * where the front points: past a quarter turn about a level axis the front swings over and that yaw jumps by half
          * a turn.
          */

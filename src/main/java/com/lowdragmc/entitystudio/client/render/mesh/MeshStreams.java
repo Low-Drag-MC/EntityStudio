@@ -7,27 +7,22 @@ import java.nio.ByteOrder;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * How a {@link Mesh}'s vertices are arranged for the GPU: <b>three streams, split by what changes
- * them</b>, plus one index buffer, with every submesh concatenated into each.
+ * How a {@link Mesh}'s vertices are arranged for the GPU: three streams, split by what changes them, plus one index
+ * buffer, with every submesh concatenated into each.
  *
- * <h2>Why three and not one</h2>
+ * <p>Three rather than one because one of them gets replaced. A deformation pass (skinning, morph targets, anything
+ * later) rewrites positions and normals and touches nothing else, so those two are
+ * {@link #GEOMETRY_STRIDE the geometry stream} and everything else stays where it is. Unreal arranges it the same way
+ * for the same reason: {@code FSkeletalMeshLODRenderData} embeds {@code FStaticMeshVertexBuffers} verbatim and adds a
+ * skin-weight buffer beside it, and its GPU skin cache writes only the position and tangent streams while UVs and
+ * colours keep pointing at the original asset buffers.
  *
- * <p>Because one of them gets replaced. A deformation pass — skinning, morph targets, anything
- * later — rewrites positions and normals and touches nothing else, so those two are
- * {@link #GEOMETRY_STRIDE the geometry stream} and everything else stays where it is. That is
- * Unreal's arrangement for the same reason: {@code FSkeletalMeshLODRenderData} embeds
- * {@code FStaticMeshVertexBuffers} verbatim and adds a skin-weight buffer beside it, and its GPU
- * skin cache writes only the position and tangent streams while UVs and colours keep pointing at
- * the original asset buffers.
+ * <p>The payoff: a deformed mesh and a static mesh differ only in which buffer the geometry stream is bound to, not in
+ * their shader, their vertex layout, or the code that issues the draw.
  *
- * <p>The payoff is the one that matters for this whole refactor: <b>a deformed mesh and a static
- * mesh differ only in which buffer the geometry stream is bound to</b> — not in their shader, their
- * vertex layout, or the code that issues the draw.
- *
- * <p>⚠️ <b>We interleave position with the normal where Unreal keeps position alone.</b> Unreal
- * splits it because its depth-only and shadow passes bind a position-only stream and read half the
- * bytes. Minecraft has no depth prepass and no shadow pass, so that split would buy nothing here
- * and cost a second fetch in every shader that wants both.
+ * <p>We interleave position with the normal where Unreal keeps position alone. Unreal splits it because its depth-only
+ * and shadow passes bind a position-only stream and read half the bytes. Vanilla Minecraft has no depth prepass and
+ * no shadow pass, so that split would buy nothing here and cost a second fetch in every shader that wants both.
  *
  * <pre>
  *   geometry  position 3 x float            12B    ← what a deform pass writes
@@ -46,14 +41,12 @@ import org.jetbrains.annotations.Nullable;
  *                                             8B
  * </pre>
  *
- * <p>36 bytes a vertex against the 44 of the single interleaved format this replaced — but the split
- * matters more than the saving: a deformed draw binds only the 12, since the other 16 come from the
- * deformation's output and the remaining 8 were only ever its input.
+ * <p>36 bytes a vertex against the 44 of the single interleaved format this replaced, but the split matters more than
+ * the saving: a deformed draw binds only the 12, since the other 16 come from the deformation's output and the
+ * remaining 8 were only ever its input.
  *
- * <p><b>Pure.</b> No GL, no Minecraft rendering types — it arranges bytes, and
- * {@link MeshRenderData} uploads them. That is what lets every piece of arithmetic here be tested
- * without a graphics context, which for packing and quantisation is the difference between a test
- * and a screenshot.
+ * <p>No GL and no Minecraft rendering types: it arranges bytes, and {@link MeshRenderData} uploads them, so the packing
+ * and quantisation can be tested without a graphics context.
  */
 public final class MeshStreams {
 
@@ -65,8 +58,8 @@ public final class MeshStreams {
     public static final int SKIN_STRIDE = 8;
 
     // Where each attribute sits inside its stream. Here rather than in the code that sets up the
-    // vertex pointers, because the writers below produce these offsets by construction and a second
-    // copy of them somewhere else is a copy that can be edited on its own.
+    // vertex pointers, because the writers below produce these offsets by construction; a copy of them somewhere else
+    // could be edited on its own.
     public static final int POSITION_OFFSET = 0;
     public static final int NORMAL_OFFSET = 12;
     public static final int UV0_OFFSET = 0;
@@ -82,7 +75,7 @@ public final class MeshStreams {
     private final int vertexCount;
     private final int indexCount;
     private final boolean anySkinned;
-    /** Lazily built by {@link #centroids()} — most meshes are never sorted. */
+    /** Lazily built by {@link #centroids()}: most meshes are never sorted. */
     @Nullable
     private float[] centroids;
 
@@ -124,7 +117,7 @@ public final class MeshStreams {
         return sections.length;
     }
 
-    /** Vertices across every submesh — the length of each stream. */
+    /** Vertices across every submesh: the length of each stream. */
     public int vertexCount() {
         return vertexCount;
     }
@@ -135,17 +128,15 @@ public final class MeshStreams {
     }
 
     /**
-     * Triangle centroids in model space, three floats each, in index order across the whole mesh —
-     * what a depth sort orders by.
+     * Triangle centroids in model space, three floats each, in index order across the whole mesh: what a depth sort
+     * orders by.
      *
-     * <p>Computed once and kept, because they do not change: a rigid mesh's vertices are the mesh's,
-     * and the camera moving is handled by transforming the <i>camera</i> into this space rather than
-     * these into the camera's. That is the difference between a matrix multiply per frame and one
-     * per triangle per frame.
+     * <p>Computed once and kept: a rigid mesh's vertices do not change, and a moving camera is handled by transforming
+     * the camera into this space rather than these into the camera's (a matrix multiply per frame, not one per triangle
+     * per frame).
      *
-     * <p>⚠️ Model space, so this is only the truth for geometry drawn as authored — which is what
-     * sorting is offered on ({@code MeshRendererComponent}). A deformed subject's triangles have
-     * moved and these would order the wrong thing.
+     * <p>Model space, so this is only true for geometry drawn as authored, which is what sorting is offered on
+     * ({@code MeshRendererComponent}). A deformed subject's triangles have moved and these would order the wrong thing.
      */
     public float[] centroids() {
         if (centroids == null) {
@@ -177,9 +168,8 @@ public final class MeshStreams {
     /**
      * Whether any submesh carries joint influences.
      *
-     * <p>False means the skin stream is never written and never allocated — a static mesh does not
-     * pay eight bytes a vertex to say it has no bones, which is exactly what the single format it
-     * used to ride made it do (it pinned every vertex to joint 0 with full weight).
+     * <p>False means the skin stream is never written or allocated: a static mesh does not pay eight bytes a vertex to
+     * say it has no bones, as the single format this replaced made it do (pinning every vertex to joint 0).
      */
     public boolean isSkinned() {
         return anySkinned;
@@ -206,9 +196,9 @@ public final class MeshStreams {
     /**
      * Writes the geometry stream: every submesh's positions and normals, in section order.
      *
-     * @param deformed when non-null, the positions and normals to write <b>in place of</b> the
-     *                 submesh's own — a morph target's deformed copy, indexed by the submesh index.
-     *                 An entry may be null, meaning that submesh is undeformed.
+     * @param deformed when non-null, the positions and normals to write in place of the submesh's own (a morph
+     *                 target's deformed copy), indexed by the submesh index. An entry may be null, meaning that
+     *                 submesh is undeformed.
      */
     public void writeGeometry(ByteBuffer out, @Nullable Deformed[] deformed) {
         requireNativeOrder(out);
@@ -231,11 +221,9 @@ public final class MeshStreams {
     /**
      * Writes the static stream: UV and vertex colour.
      *
-     * <p>⚠️ <b>The colour is new to the GPU path.</b> The old interleaved format had no room for it,
-     * so {@code SubMesh.colors()} was applied by the CPU submission path and dropped by the GPU one
-     * — the same model looked different depending on which path drew it, and the GPU path is the
-     * one everybody is on. A mesh without colours writes opaque white, which is the identity for
-     * the multiply the shader does.
+     * <p>The old interleaved format had no room for the colour, so the CPU path applied {@code SubMesh.colors()} and
+     * the GPU path dropped it (see {@code ESVertexFormats}). A mesh without colours writes opaque white, the identity
+     * for the multiply the shader does.
      */
     public void writeStatic(ByteBuffer out) {
         requireNativeOrder(out);
@@ -258,9 +246,9 @@ public final class MeshStreams {
     /**
      * Writes the skin stream, or nothing when {@link #isSkinned()} is false.
      *
-     * <p>An unskinned submesh inside a skinned mesh writes joint 0 at full weight — it has to write
-     * something, the stream is one array across the whole mesh, and "held rigidly by the first
-     * joint" is what an unskinned vertex in a rigged model means.
+     * <p>An unskinned submesh inside a skinned mesh writes joint 0 at full weight: the stream is one array across the
+     * whole mesh, so it has to write something, and "held rigidly by the first joint" is what an unskinned vertex in a
+     * rigged model means.
      */
     public void writeSkin(ByteBuffer out) {
         if (!anySkinned) {
@@ -289,11 +277,10 @@ public final class MeshStreams {
     /**
      * Writes the index buffer, each section's indices relative to its own base vertex.
      *
-     * <p>Indices stay submesh-local rather than being offset into the concatenated stream, because
-     * the draw supplies the offset: {@code glDrawElementsBaseVertex} adds the section's base vertex
-     * to every index <i>and</i> to {@code gl_VertexID}, so the attribute fetch and the shader's own
-     * vertex id agree. Baking the offset in instead would make the two disagree the moment a shader
-     * started pulling a stream by id, which is exactly what the deformed path does.
+     * <p>Indices stay submesh-local rather than offset into the concatenated stream, because the draw supplies the
+     * offset: {@code glDrawElementsBaseVertex} adds the section's base vertex to every index and to
+     * {@code gl_VertexID}, so the attribute fetch and the shader's own vertex id agree. Baking the offset in would make
+     * them disagree once a shader pulls a stream by id, which is what the deformed path does.
      */
     public void writeIndices(ByteBuffer out) {
         requireNativeOrder(out);
@@ -305,14 +292,13 @@ public final class MeshStreams {
     }
 
     /**
-     * ⚠️ <b>The one mistake in this file that no test of the arithmetic would catch.</b>
+     * The one mistake in this file no test of the arithmetic would catch.
      *
-     * <p>GL reads a buffer in the machine's native byte order; {@link ByteBuffer}'s default — for
-     * {@code allocate} <i>and</i> for {@code allocateDirect} — is big-endian. Getting it wrong does
-     * not throw, does not corrupt memory and does not fail a unit test that reads the bytes back
-     * with the same buffer: it produces a model whose vertices are at coordinates like 1e-41, which
-     * on screen is nothing at all. LWJGL's {@code memAlloc} already hands back native order, so this
-     * only ever fires for a caller that built its own buffer — which is every test.
+     * <p>GL reads a buffer in the machine's native byte order; {@link ByteBuffer}'s default, for {@code allocate} and
+     * {@code allocateDirect} alike, is big-endian. Getting it wrong does not throw, corrupt memory or fail a unit test
+     * that reads the bytes back with the same buffer: it puts the vertices at coordinates like 1e-41, which on screen
+     * is nothing. LWJGL's {@code memAlloc} already hands back native order, so this only fires for a caller that built
+     * its own buffer, which is every test.
      */
     private static void requireNativeOrder(ByteBuffer out) {
         if (out.order() != ByteOrder.nativeOrder()) {
@@ -325,27 +311,23 @@ public final class MeshStreams {
     // ------------------------------------------------------------------ packing
 
     /**
-     * A normal component as a signed byte over [-1, 1] — vanilla's own {@code NORMAL} convention,
-     * and the precision Unreal ships by default ({@code FPackedNormal} is 8:8:8:8).
+     * A normal component as a signed byte over [-1, 1]: vanilla's own {@code NORMAL} convention, and the precision
+     * Unreal ships by default ({@code FPackedNormal} is 8:8:8:8).
      */
     public static byte packNormal(float value) {
         return (byte) Math.round(Math.max(-1f, Math.min(1f, value)) * 127f);
     }
 
     /**
-     * Four skin weights as unsigned bytes that sum to exactly 255 — <b>largest remainder</b>, not
-     * independent rounding.
+     * Four skin weights as unsigned bytes that sum to exactly 255: largest remainder, not independent rounding.
      *
-     * <p>⚠️ Rounding each weight on its own is the obvious version and it is wrong in a way that
-     * does not look wrong: four weights of 0.25 round to 64 each and sum to 256, and a vertex whose
-     * weights sum to more than one is <i>inflated</i> away from every bone that holds it. The error
-     * is under half a percent, so it reads as a soft, slightly swollen mesh rather than as a bug,
-     * and it moves as the character does.
+     * <p>Rounding each weight on its own is wrong in a way that does not look wrong: four weights of 0.25 round to 64
+     * each and sum to 256, and a vertex whose weights sum to more than one is inflated away from every bone that holds
+     * it. The error is under half a percent, so it reads as a slightly swollen mesh rather than a bug.
      *
-     * <p>⚠️ A vertex whose weights are all zero stays all zero. That is what the old float path did,
-     * and what it means downstream is that the vertex collapses to the rig's origin — wrong, but
-     * pre-existing, and it belongs to whoever fixes the importer that let it through rather than to
-     * the quantiser. No mesh in the asset cache has one.
+     * <p>A vertex whose weights are all zero stays all zero, as the old float path did; downstream it collapses to the
+     * rig's origin. Wrong, but the importer that let it through should fix it, not the quantiser. No mesh in the asset
+     * cache had one when this was written.
      *
      * @param source four consecutive weights starting at {@code offset}
      * @param out    four bytes, written in full
@@ -360,8 +342,8 @@ public final class MeshStreams {
             return;
         }
         int assigned = 0;
-        // the fractional part each weight lost to truncation — whoever lost most gets the first
-        // spare unit back, which is the only distribution whose total error is minimal
+        // the fractional part each weight lost to truncation: whoever lost most gets the first spare
+        // unit back, the only distribution whose total error is minimal
         float[] remainders = new float[4];
         for (int i = 0; i < 4; i++) {
             float exact = Math.max(0f, source[offset + i]) / total * WEIGHT_ONE;
@@ -382,6 +364,6 @@ public final class MeshStreams {
         }
     }
 
-    /** Replacement positions and normals for one submesh — a morph target's deformed copy. */
+    /** Replacement positions and normals for one submesh: a morph target's deformed copy. */
     public record Deformed(float[] positions, float[] normals) {}
 }

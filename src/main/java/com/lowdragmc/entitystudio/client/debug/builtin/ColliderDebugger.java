@@ -20,31 +20,30 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every collider's section</b> — the drawing half of Unreal's {@code showdebug collision}
- * ({@code Actor.cpp:3603-3634}: a primitive's collision, then "Overlapping …" or "nothing"); the server's half is
- * {@link ColliderReading}, and {@link ColliderDebugSnapshot} is what crosses.
+ * Every collider's section: the drawing half of Unreal's {@code showdebug collision} (in {@code AActor::DisplayDebug}:
+ * a primitive's collision, then "Overlapping …" or "nothing"); the server's half is {@link ColliderReading}, and
+ * {@link ColliderDebugSnapshot} is what crosses.
  *
- * <p>⚠️ <b>Two copies, compared.</b> A collider runs on both sides and nothing of it is replicated, and the
- * server's overlaps are the ones gameplay acts on. So the section says the server's reading and takes the same
- * reading of this client's own copy beside it: a fact both copies agree on is said once, and one they do not is
- * said twice — the server's as it would be said alone, then this client's under it as {@code ≠ this client: …}
- * in {@link DebugLine#MODIFIED}, the way every debugger here sets two copies side by side. "In the world here, no
- * pose for its bone on the server" is the one a dedicated server shows every day.
+ * <p>Two copies, compared. A collider runs on both sides and nothing of it is replicated, and the server's overlaps are
+ * the ones gameplay acts on. So the section says the server's reading and takes the same reading of this client's own
+ * copy beside it: a fact both copies agree on is said once, and one they do not is said twice — the server's as it
+ * would be said alone, then this client's under it as {@code ≠ this client: …} in {@link DebugLine#MODIFIED}, the way
+ * every debugger here sets two copies side by side. "In the world here, no pose for its bone on the server" is the one
+ * a dedicated server shows every day.
  *
- * <p>⚠️ The server's reading is a few ticks old when it is drawn (it is taken every
- * {@code DebugNetwork.PERIOD_TICKS} ticks and then sent), and this client's copy is read the frame it is drawn. So
- * a pair opening or closing — a mob walking into a trigger — is marked for a moment while the reading catches up;
- * a mark that <b>stays</b> is the two copies really disagreeing. Overlaps are compared by what was met, never by
- * name (a dedicated server names a vanilla mob in its own language), and when the last overlap began is the
- * server's alone, never compared.
+ * <p>The server's reading is a few ticks old when it is drawn (taken every {@code DebugNetwork.PERIOD_TICKS} ticks and
+ * then sent), and this client's copy is read the frame it is drawn. So a pair opening or closing — a mob walking into a
+ * trigger — is marked for a moment while the reading catches up; a mark that stays is the two copies really
+ * disagreeing. Overlaps are compared by what was met, never by name (a dedicated server names a vanilla mob in its own
+ * language), and when the last overlap began is the server's alone, never compared.
  *
- * <p>⚠️ <b>{@code F3 + E} gets one line</b> ({@link #describeBrief}): a boss carries a dozen of these, and a card
- * of the whole section each would bury the screen. The window has the rest. This client's copy is read for it
- * with {@link ColliderReading#brief} — counts, no lists, no names — since it is read every frame for each.
+ * <p>{@code F3 + E} gets one line ({@link #describeBrief}): a boss carries a dozen of these, and the whole section for
+ * each would bury the screen. This client's copy is read for it with {@link ColliderReading#brief} — counts, no lists,
+ * no names — since it is read every frame for each.
  *
- * <p>No {@link #overlaySide()} of its own, so the default — left, with the ability system whose hits these
- * volumes take. A collider's one line needs none of the room the mover's card has on the right, and having no
- * opinion leaves the choice to a debugger a mod registers on a subclass of its own.
+ * <p>No {@link #overlaySide()} of its own, so the default: left, with the ability system whose hits these volumes
+ * take. A collider's one line needs none of the room the mover's card has on the right, and having no opinion leaves
+ * the choice to a debugger a mod registers on a subclass of its own.
  */
 public final class ColliderDebugger implements ComponentDebugger<ColliderComponent> {
 
@@ -71,7 +70,7 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
     @Override
     public void describeBrief(DebugContext<ColliderComponent> context, List<DebugLine> into) {
         ColliderComponent local = context.local();
-        // ⚠️ the counts alone: every frame, for every collider on the body — no list, no name, no sort
+        // the counts alone: every frame, for every collider on the body — no list, no name, no sort
         brief(context.reading(ColliderReading.INSTANCE), local == null ? null : ColliderReading.brief(local), into);
     }
 
@@ -96,7 +95,7 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
         fact(shown, other, ColliderDebugger::world, null, "nothing", into);
         fact(shown, other, ColliderDebugger::overlaps, ColliderDebugger::sameOverlaps, "nothing", into);
         fact(shown, other, ColliderDebugger::ignoring, ColliderDebugger::sameIgnoring, "ignoring nothing", into);
-        // ⚠️ the server's alone, never compared: two clocks a tick or two apart would mark it every time
+        // the server's alone, never compared: two clocks a tick or two apart would mark it every time
         if (shown.beganAgo() >= 0) {
             into.add(new DebugLine(
                     "  last overlap began " + shown.beganAgo() + (shown.beganAgo() == 1 ? " tick" : " ticks") + " ago",
@@ -254,7 +253,7 @@ public final class ColliderDebugger implements ComponentDebugger<ColliderCompone
         return List.of(new DebugLine("  ignoring " + names(s.ignored(), s.ignoredCount()), DIM));
     }
 
-    /** ⚠️ By what was met, never by name: a dedicated server names a vanilla mob in its language, not ours. */
+    /** By what was met, never by name: a dedicated server names a vanilla mob in its language, not ours. */
     private static boolean sameOverlaps(ColliderDebugSnapshot a, ColliderDebugSnapshot b) {
         return a.overlapEvents() == b.overlapEvents()
                 && a.noticing() == b.noticing()

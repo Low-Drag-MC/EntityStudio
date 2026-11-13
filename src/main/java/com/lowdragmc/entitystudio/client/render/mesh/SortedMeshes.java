@@ -14,26 +14,26 @@ import org.lwjgl.opengl.GL15;
 import org.lwjgl.system.MemoryUtil;
 
 /**
- * Back-to-front triangle order, per subject — what a translucent model needs when it overlaps itself.
+ * Back-to-front triangle order, per subject: what a translucent model needs when it overlaps itself.
  *
- * <p><b>Only the index buffer changes</b>: the three vertex streams stay shared, as they are for
- * every other subject. Photon sorts its particles the same way ({@code MeshDataSorter}), though it
- * can afford to sort a mesh it rebuilds every frame where ours is uploaded once.
+ * <p>Only the index buffer changes; the three vertex streams stay shared, as for every other subject. Photon sorts its
+ * particles the same way ({@code MeshDataSorter}), though it sorts a mesh it rebuilds every frame where ours is
+ * uploaded once.
  *
- * <p>⚠️ <b>Per subject, so a sorted renderer cannot be instanced</b> — two copies seen from
- * different sides need different orders, and instancing exists to share one.
+ * <p>Per subject, so a sorted renderer cannot be instanced: two copies seen from different sides need different
+ * orders, and instancing exists to share one.
  *
- * <p>⭐ The sort key is the camera transformed into model space, one matrix inverse per subject,
- * rather than every centroid transformed into the camera's. A rotating object then re-sorts for the
- * same reason a moving camera does, with no separate test for it.
+ * <p>The sort key is the camera transformed into model space (one matrix inverse per subject) rather than every
+ * centroid transformed into the camera's. A rotating object then re-sorts for the same reason a moving camera does,
+ * with no separate test for it.
  */
 public final class SortedMeshes {
 
     /**
      * How far the camera may move in model space before the order is rebuilt, squared.
      *
-     * <p>⚠️ Not every frame — the order is stable under small movements, and vanilla re-sorts a
-     * translucent chunk on a threshold for the same reason.
+     * <p>Not every frame: the order is stable under small movements, and vanilla re-sorts a translucent chunk on a
+     * threshold for the same reason.
      */
     private static final float RESORT_DISTANCE_SQUARED = 0.25f * 0.25f;
 
@@ -72,7 +72,7 @@ public final class SortedMeshes {
      * The index buffer holding this subject's triangles back to front, sorting them again if the
      * view of it has changed enough.
      *
-     * @param owner       identifies the subject across frames — the renderer component
+     * @param owner       identifies the subject across frames (the renderer component)
      * @param modelMatrix this subject's transform, camera-relative
      * @return the buffer to draw with, or -1 when there is nothing to sort
      */
@@ -95,9 +95,9 @@ public final class SortedMeshes {
         }
         entry.usedInFrame = frame;
 
-        // ⚠️ The camera is at the origin of the frame the model matrix maps INTO — world rendering
-        // hands us a camera-relative stack — so its position in model space is where the inverse
-        // sends the origin.
+        // The camera is at the origin of the frame the model matrix maps into (world rendering hands
+        // us a camera-relative stack), so its position in model space is where the inverse sends
+        // the origin.
         modelMatrix.invert(INVERSE).transformPosition(CAMERA.set(0f, 0f, 0f));
         if (CAMERA.distanceSquared(entry.sortedFrom) <= RESORT_DISTANCE_SQUARED) {
             return entry.indexBuffer;
@@ -110,10 +110,9 @@ public final class SortedMeshes {
     /**
      * Sorts every section's triangles and writes the whole index buffer.
      *
-     * <p>⚠️ Section by section, and each one's indices stay <b>submesh-local</b> — the layout has to
-     * match the shared buffer exactly, because the sections' offsets and base vertices are the same
-     * ones either way. A sort that moved triangles between sections would draw one material's
-     * geometry with another's.
+     * <p>Section by section, each one's indices staying submesh-local: the layout has to match the shared buffer
+     * exactly, because the sections' offsets and base vertices are the same either way. A sort that moved triangles
+     * between sections would draw one material's geometry with another's.
      */
     private static void upload(Entry entry, Mesh mesh, MeshStreams streams) {
         float[] centroids = streams.centroids();
@@ -133,15 +132,15 @@ public final class SortedMeshes {
             }
         }
         out.flip();
-        // ⚠️ GL_ARRAY_BUFFER, not GL_ELEMENT_ARRAY_BUFFER: the element binding is vertex-array
-        // state, and writing through it here would rewrite whichever array happens to be bound.
-        // A buffer object is untyped, so the storage is the same either way.
+        // GL_ARRAY_BUFFER, not GL_ELEMENT_ARRAY_BUFFER: the element binding is vertex-array state,
+        // and writing through it here would rewrite whichever array is bound. A buffer object is
+        // untyped, so the storage is the same either way.
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, entry.indexBuffer);
         GL15.glBufferData(GL15.GL_ARRAY_BUFFER, out, GL15.GL_DYNAMIC_DRAW);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
     }
 
-    /** The staging buffer, grown and kept — a re-sorting subject comes back every few frames. */
+    /** The staging buffer, grown and kept: a re-sorting subject comes back every few frames. */
     private static ByteBuffer scratch(int bytes) {
         if (staging == null || staging.capacity() < bytes) {
             if (staging != null) {
@@ -154,12 +153,12 @@ public final class SortedMeshes {
     }
 
     /**
-     * Fills {@code order} with one section's triangle indices, <b>farthest from the camera first</b>.
-     * Pure, and separated for that reason — it is the part a test can hold to an exact answer.
+     * Fills {@code order} with one section's triangle indices, farthest from the camera first. Pure, so a test can
+     * hold it to an exact answer.
      *
-     * <p>⚠️ Insertion sort rather than a comparator over {@code Integer[]}: boxing one object per
-     * triangle would cost more than the sort, and between two sorts of the same object the order
-     * barely changes, which is where insertion sort is linear.
+     * <p>Insertion sort rather than a comparator over {@code Integer[]}: boxing one object per triangle would cost
+     * more than the sort, and between two sorts of the same object the order barely changes, which is where
+     * insertion sort is linear.
      *
      * @param firstTriangle where this section's triangles start in {@code centroids}
      * @param order         filled with indices relative to the section, 0 .. {@code count}-1
@@ -200,7 +199,7 @@ public final class SortedMeshes {
         }
     }
 
-    /** Frees every sorted copy and the staging buffer — through {@code ESRenderCaches}. */
+    /** Frees every sorted copy and the staging buffer, through {@code ESRenderCaches}. */
     public static void releaseAll() {
         COPIES.values().forEach(entry -> GlStateManager._glDeleteBuffers(entry.indexBuffer));
         COPIES.clear();
@@ -210,12 +209,12 @@ public final class SortedMeshes {
         }
     }
 
-    /** How many subjects hold a sorted copy — what a scenario asserts against. */
+    /** How many subjects hold a sorted copy: what a scenario asserts against. */
     public static int size() {
         return COPIES.size();
     }
 
-    /** The order a subject was last sorted from, in model space, or null — for a test. */
+    /** The camera position a subject was last sorted from, in model space, or null; for a test. */
     @Nullable
     public static Vector3f sortedFrom(Object owner) {
         Entry entry = COPIES.get(owner);

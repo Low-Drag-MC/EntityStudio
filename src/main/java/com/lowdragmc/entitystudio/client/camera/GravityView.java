@@ -21,33 +21,27 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>The view turns over with the body it is behind</b> (doc 43, R9.6) — the frame the camera's
- * angles are measured in, which {@code CameraMixin} turns the camera by.
+ * The view turns over with the body it is behind (doc 43): the frame the camera's angles are measured in, which
+ * {@code CameraMixin} turns the camera by.
  *
- * <p>⭐ <b>Not Unreal's</b>: nothing in the engine, Mover or its examples turns a camera or a control
- * rotation with gravity. We do because a body on a wall with the view still level is a body you
- * cannot play, and the shape is what Minecraft's gravity mods settled on.
+ * <p>Not Unreal's: nothing in the engine, Mover or its examples turns a camera or a control rotation with gravity. We
+ * do because a body on a wall with the view still level is a body you cannot play, and the shape is what Minecraft's
+ * gravity mods settled on.
  *
- * <h2>What turns, and what does not</h2>
+ * <p>The control rotation — the local player's {@code yRot}/{@code xRot} — is measured against the body's up, like the
+ * body's own angles (doc 43): the mouse turns about that up and the ±90° clamp is against it, and nothing about the
+ * mouse had to change. So when the up turns, the angles stay and the frame turns under them: the view goes over with
+ * the body, as in every wall-walking game, rather than staying pinned to whatever it was looking at. The frame is
+ * eased ({@link DrawnFrame}) so a flip is a turn and not a cut.
  *
- * <p>The control rotation — the local player's {@code yRot}/{@code xRot} — is measured against the
- * body's up, like the body's own angles (doc 43): the mouse turns about that up and the ±90° clamp is
- * against it, and nothing about the mouse had to change. So when the up turns, the angles stay and
- * the <b>frame</b> turns under them — the view goes over with the body, the way it does in every
- * wall-walking game, rather than staying pinned to whatever it was looking at. The frame is eased
- * ({@link DrawnFrame}) so a flip is a turn and not a cut.
+ * <p>But for a twist: two frames that are each the shortest arc from the world's up are not the shortest arc from each
+ * other, and the yaw takes the difference ({@code MovementUtils.twistDegrees}), as the body's does, so the view turns
+ * over by the shortest arc and a body walking over the bottom of a planet does not see the world spin round under it.
+ * That is a write to the control rotation, ours to make only for the player this client steers: anybody else's look
+ * is the server's to report.
  *
- * <p>But for a twist: two frames that are each the shortest arc from the world's up are not the
- * shortest arc from each other, and the yaw takes the difference
- * ({@code MovementUtils.twistDegrees}), as the body's does — so the view turns over by the shortest
- * arc, and a body walking over the bottom of a planet does not see the world spin round under it.
- * That is a write to the control rotation, and it is ours to make only for the player this client
- * steers: anybody else's look is the server's to report.
- *
- * <h2>The clock</h2>
- *
- * <p>Client ticks, counted here; the body has finished its tick by {@code ClientTickEvent.Post}, so
- * what this reads is the up the coming frames draw the step to. See {@link DrawnFrame} for the rest.
+ * <p>The clock is client ticks, counted here; the body has finished its tick by {@code ClientTickEvent.Post}, so what
+ * this reads is the up the coming frames draw the step to. See {@link DrawnFrame} for the rest.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class GravityView {
@@ -105,8 +99,8 @@ public final class GravityView {
     }
 
     /**
-     * <b>The frame the camera is turned by</b> at this moment, or null when it is the world's — the
-     * ordinary case, and a field read.
+     * The frame the camera is turned by at this moment, or null when it is the world's: the ordinary case, and a
+     * field read.
      */
     @Nullable
     public static Quaternionf frame(float partialTicks, Quaternionf dest) {

@@ -13,7 +13,7 @@ import com.lowdragmc.minebox3d.physics.ConstraintJoint;
 import java.util.List;
 import java.util.Locale;
 
-/** <b>A physics constraint's section</b> (doc 56 §21.7 #8): made, waiting for its bodies, or broken; how far it is pulled. */
+/** A physics constraint's section (doc 56 §21.7 #8): made, waiting for its bodies, or broken; how far it is pulled. */
 public final class PhysicsConstraintDebugger implements ComponentDebugger<PhysicsConstraintComponent> {
 
     public static final PhysicsConstraintDebugger INSTANCE = new PhysicsConstraintDebugger();

@@ -25,23 +25,20 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>Play Sound</b> — Unreal's {@code UAnimNotify_PlaySound} ({@code AnimNotify_PlaySound.cpp}):
- * a registered sound, played once when the playhead crosses the notify, at a bone or at the body,
- * optionally following it.
+ * Play Sound — Unreal's {@code UAnimNotify_PlaySound}: a registered sound, played once when the playhead crosses the
+ * notify, at a bone or at the body, optionally following it.
  *
- * <p><b>A client class, registered by the client alone</b> ({@link ClientNotifyTypes}; doc 27
- * §6-5). A dedicated server never learns the id {@value #ID}; a clip that carries one loads there
- * as an {@code UnknownNotify} and nothing on that side ever looks for a sound engine. The one place
- * both sides share a JVM — a single-player world, whose integrated server dispatches notifies of
- * its own — is why {@link #notify} also asks the {@link NotifyEnvironment} which side it is on:
- * the registry is process-wide, the sound must play once.
+ * <p>A client class, registered by the client alone ({@link ClientNotifyTypes}; doc 27 §6-5): a dedicated server
+ * never learns the id {@value #ID}, and a clip carrying one loads there as an {@code UnknownNotify}. A single-player
+ * world's integrated server shares the JVM and the registry and dispatches notifies of its own, which is why
+ * {@link #notify} also asks the {@link NotifyEnvironment} which side it is on: the sound must play once.
  *
- * <p><b>In the editor's preview</b> it plays flat, at full volume, wherever the camera is — Persona
- * previews with {@code bPreviewIgnoreAttenuation} ({@code AnimNotify_PlaySound.cpp:45-53}) — and
- * only when the preview is <i>playing</i>: a scrub crosses nothing, by the dispatcher's own rule.
+ * <p>In the editor's preview it plays flat, wherever the camera is, while {@code previewIgnoreAttenuation} is on
+ * (Unreal's {@code bPreviewIgnoreAttenuation}, which is off by default there) — and only while the preview is
+ * playing: a scrub crosses nothing, by the dispatcher's own rule.
  *
- * <p>The sound is chosen from the game's registry ({@link SoundPickers}), so the row is a search
- * box over registered ids and a Play button rather than a text field.
+ * <p>The sound is chosen from the game's registry ({@link SoundPickers}): a search box over registered ids and a Play
+ * button rather than a text field.
  */
 public final class PlaySoundNotify extends ConfiguredInstantNotify implements AttachedNotify {
 
@@ -193,7 +190,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify implements At
                 false);
     }
 
-    /** A preview that wants attenuation plays at the bone if the preview knows it, else at the origin the model stands on. */
+    /** A preview that wants attenuation plays at the bone if the preview knows it, else at the origin it stands on. */
     private Vector3f previewAnchor(NotifyContext ctx) {
         Vector3f at = new Vector3f();
         locate(ctx.bones(), bone.name(), null, null, at);
@@ -221,9 +218,9 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify implements At
     }
 
     /**
-     * Where the sound is: the named bone when the pose knows it, else the body's centre — Unreal
-     * falls back to the component when the socket is missing; a body with no entity under it, where its
-     * animated object stands. False when there is nowhere at all.
+     * Where the sound is: the named bone when the pose knows it, else the entity's centre (Unreal falls back to the
+     * component when the socket is missing), else, for a body with no entity under it, where its animated object
+     * stands. False when there is nowhere at all.
      */
     static boolean locate(
             BoneLocator bones, String bone, @Nullable Entity host, @Nullable ESObject body, Vector3f out) {

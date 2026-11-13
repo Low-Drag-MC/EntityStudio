@@ -20,16 +20,16 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every ability system's section</b> — the server's ability cheats when any is on, attributes with what is acting on
- * them, the effects with what they grant and their modifiers, the abilities it has been granted with their runs and
- * tasks, the tags it holds and the tags nothing may start with. The shape Unreal's {@code showdebug abilitysystem} and
- * its Gameplay Debugger's {@code Abilities} page have, merged: see {@link AbilityDebugSnapshot} for why the reading is
- * the server's ({@link AbilitySystemReading}) and what a client alone could not say.
+ * Every ability system's section: the server's ability cheats when any is on, attributes with what is acting on them,
+ * the effects with what they grant and their modifiers, the granted abilities with their runs and tasks, the tags it
+ * holds and the tags nothing may start with. Unreal's {@code showdebug abilitysystem} and its Gameplay Debugger's
+ * {@code Abilities} page, merged: see {@link AbilityDebugSnapshot} for why the reading is the server's
+ * ({@link AbilitySystemReading}) and what a client alone could not say.
  *
- * <p>⚠️ An ability's state is said in Unreal's order — running, then its input blocked, then why it may not start
- * ({@code AbilitySystemComponent.cpp:3004-3029}) — with one difference: why it may not start is the gate's first reason,
- * which asks the cooldown and cost before the tags, where Unreal puts a tag that blocks it first. And its cooldown is
- * shown whatever its state, where Unreal shows it only beside why it may not start.
+ * <p>An ability's state is said in Unreal's {@code showdebug} order — running, then its input blocked, then why it may
+ * not start — with two differences: why it may not start is the gate's first reason, which asks the cooldown and cost
+ * before the tags, where Unreal puts a blocking tag first; and the cooldown is shown whatever the state, where Unreal
+ * shows it only beside why it may not start.
  */
 public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySystemComponent> {
 

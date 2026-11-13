@@ -18,8 +18,8 @@ import java.util.Locale;
 import org.joml.Vector3f;
 
 /**
- * <b>A rigid body's section</b> (doc 56 §21.7): whether it has a body and which — this client's own or MineBox3D's copy of
- * the server's — simulating or following, asleep, what it weighs, how fast, how many shapes, and whether the entity goes
+ * A rigid body's section (doc 56 §21.7): whether it has a body and which — this client's own or MineBox3D's copy of the
+ * server's — simulating or following, asleep, what it weighs, how fast, how many shapes, and whether the entity goes
  * where it goes. This machine's copy, as every section here.
  */
 public final class RigidBodyDebugger implements ComponentDebugger<RigidBodyComponent> {

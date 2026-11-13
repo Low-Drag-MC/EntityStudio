@@ -19,13 +19,12 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>What {@link DebugDraw} holds, drawn</b> — this client's level's lines and, in a game it hosts,
- * the server level's of the same dimension (a server-side script asked with its debug on).
+ * What {@link DebugDraw} holds, drawn: this client's level's lines and, in a game it hosts, the server level's of the
+ * same dimension (a server-side script asked with its debug on).
  *
- * <p>Lines depth-tested, as Unreal draws debug lines by default ({@code SDPG_World}): a trace behind a
- * wall is hidden by it. Strings over everything, as Unreal's HUD draws them. Always on, unlike the
- * F3+B outlines — a query that asks to be drawn is an author asking to see it, and the switch is on
- * the query.
+ * <p>Lines depth-tested, as Unreal draws debug lines by default ({@code SDPG_World}): a trace behind a wall is hidden
+ * by it. Strings over everything, as Unreal's HUD draws them. Always on, unlike the F3+B outlines: a query that asks
+ * to be drawn is an author asking to see it, and the switch is on the query.
  */
 public final class DebugDrawRenderer {
 
@@ -95,13 +94,13 @@ public final class DebugDrawRenderer {
     }
 
     /**
-     * Unreal's HUD debug text ({@code HUD.cpp:683-773}): each string facing the camera, its top left at its place, the
-     * font's pixels the GUI's at {@code scale}, over the world rather than in it; one behind the camera is not drawn.
+     * Unreal's HUD debug text ({@code AHUD::DrawDebugTextList}): each string facing the camera, its top left at its
+     * place, the font's pixels the GUI's at {@code scale}, over the world rather than in it; one behind the camera is
+     * not drawn.
      */
     private static void renderTexts(PoseStack poseStack, Camera camera, List<DebugDraw.Text> texts, double pixelAtOne) {
-        // the strings' own buffers: flushing them flushes the strings alone, not the level's other batches still
-        // pending
-        // (a translucent one drawn early would be drawn out of order)
+        // the strings' own buffers: flushing them flushes the strings alone, not the level's other
+        // batches still pending (a translucent one drawn early would be drawn out of order)
         MultiBufferSource.BufferSource bufferSource = MultiBufferSource.immediate(TEXT_BYTES);
         Minecraft minecraft = Minecraft.getInstance();
         Font font = minecraft.font;

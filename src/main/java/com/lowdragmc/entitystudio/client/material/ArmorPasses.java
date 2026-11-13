@@ -30,8 +30,8 @@ import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What an {@link EquippedArmorMaterial} draws: <b>vanilla's {@code HumanoidArmorLayer.renderArmorPiece},
- * rule for rule</b>, on the author's mesh instead of vanilla's armor model (design doc 48 §3.1, §5.6).
+ * What an {@link EquippedArmorMaterial} draws: vanilla's {@code HumanoidArmorLayer.renderArmorPiece}, rule for rule,
+ * on the author's mesh instead of vanilla's armor model (design doc 48 §3.1, §5.6).
  *
  * <ol>
  *   <li>Nothing unless the slot holds an {@link ArmorItem} for that slot.</li>

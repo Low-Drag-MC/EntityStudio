@@ -30,13 +30,12 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>Which {@link ComponentDebugger}s a component class has</b> — Unity's {@code CustomEditor} lookup,
- * except that a class gets every debugger on its chain rather than the nearest one: see
- * {@link ComponentDebugger} on inheritance.
+ * Which {@link ComponentDebugger}s a component class has — Unity's {@code CustomEditor} lookup, except that a class
+ * gets every debugger on its chain rather than the nearest one (see {@link ComponentDebugger}).
  *
  * <p>Register from client setup (a debugger is a client thing; what the server reads for one is a
- * {@code ComponentReading}, registered at common setup). Global and append-only; the chain of each
- * class is worked out once and kept, and forgotten whenever something registers.
+ * {@code ComponentReading}, registered at common setup). Global and append-only; each class's chain is worked out
+ * once and kept, and forgotten whenever something registers.
  */
 public final class ComponentDebuggers {
 
@@ -63,10 +62,9 @@ public final class ComponentDebuggers {
                 return;
             }
             if (entry.debugger().titleKey().equals(debugger.titleKey())) {
-                // two sections under one title on one class are one debugger registered twice — and, as with
-                // two readings under one id, the second not being added should not be silent. (By title, not
-                // by class: one class made into several debuggers, as ComponentReading.of makes readings, is
-                // several debuggers.)
+                // two sections under one title on one class are one debugger registered twice, and dropping the
+                // second should not be silent. By title, not by class: one class made into several debuggers (as
+                // ComponentReading.of makes readings) is several debuggers
                 WarnOnce.warn(
                         "debugger-twice-" + target.getName() + "-" + debugger.titleKey(),
                         "a debugger titled '{}' is already registered for {}; {} was not added",
@@ -125,10 +123,9 @@ public final class ComponentDebuggers {
     }
 
     /**
-     * <b>One debugger's lines</b> — the window's ({@link ComponentDebugger#describe}).
-     *
-     * <p>⚠️ A debugger that throws writes its failure instead, in its own place: this runs while a frame
-     * is drawn, and the other debuggers — and the frame — must survive it.
+     * One debugger's lines for the window ({@link ComponentDebugger#describe}). A debugger that throws writes its
+     * failure instead, in its own place: this runs while a frame is drawn, and the other debuggers and the frame must
+     * survive it.
      */
     public static void describe(ComponentDebugger<?> debugger, DebugContext<?> context, List<DebugLine> into) {
         describe(debugger, context, into, false);
@@ -173,7 +170,10 @@ public final class ComponentDebuggers {
         }
     }
 
-    /** Resolves and stores under the lock — see {@code ComponentReadings.resolve} for why both. */
+    /**
+     * Resolves and stores under the lock: stored outside it, a {@link #register} that cleared the cache in between
+     * would have the stale chain put back for good (as {@code ComponentReadings.resolve}).
+     */
     private static synchronized List<Entry> resolve(Class<?> type) {
         List<Entry> cached = RESOLVED.get(type);
         if (cached != null) {

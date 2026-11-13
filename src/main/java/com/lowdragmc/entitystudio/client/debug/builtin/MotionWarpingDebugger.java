@@ -26,19 +26,19 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every motion warping component's section</b> — Unreal's {@code a.MotionWarping.Debug},
- * {@code .Debug.Target} and {@code .Debug.SwitchOffCondition} as text ({@code MotionWarpingComponent.cpp:27-31,
- * 565-662}): the targets the body carries, the switch-off conditions on them with what each last said, and
- * the windows of the montage it is playing with the phase of each — Unreal's {@code ERootMotionModifierState}
- * ({@code RootMotionModifier.h:50-63}) less {@code MarkedForRemoval}, which is a removal here.
+ * Every motion warping component's section: Unreal's {@code a.MotionWarping.Debug}, {@code .Debug.Target} and
+ * {@code .Debug.SwitchOffCondition} as text (drawn in
+ * {@code UMotionWarpingComponent::ProcessRootMotionPreConvertToWorld}): the targets the body carries, the switch-off
+ * conditions on them with what each last said, and the windows of the montage it is playing with the phase of each —
+ * Unreal's {@code ERootMotionModifierState} less {@code MarkedForRemoval}, which is a removal here.
  *
- * <p>The server's answer ({@link MotionWarpingReading}), because its targets are the ones every client is
- * told. One thing is this machine's own: <b>a target this client holds differently</b> — the owner's
- * prediction, set by its own script from its own world, until the server's replaces it — said under the
- * server's as {@code ≠ this client: …}, the way every debugger here sets two copies side by side, since "the
- * server aimed somewhere else" is exactly the bug a lunge that lands wrong on one screen is.
+ * <p>The server's answer ({@link MotionWarpingReading}), because its targets are the ones every client is told. One
+ * thing is this machine's own: a target this client holds differently — the owner's prediction, set by its own script
+ * from its own world, until the server's replaces it — said under the server's as {@code ≠ this client: …}, the way
+ * every debugger here sets two copies side by side, since "the server aimed somewhere else" is exactly the bug behind
+ * a lunge that lands wrong on one screen.
  *
- * <p>⚠️ The server's reading is a few ticks old when it is drawn ({@code DebugNetwork.PERIOD_TICKS}): a target set a
+ * <p>The server's reading is a few ticks old when it is drawn ({@code DebugNetwork.PERIOD_TICKS}): a target set a
  * moment ago on both sides is marked until the reading catches up. A mark that stays is the copies disagreeing.
  */
 public final class MotionWarpingDebugger implements ComponentDebugger<MotionWarpingComponent> {
@@ -217,7 +217,7 @@ public final class MotionWarpingDebugger implements ComponentDebugger<MotionWarp
             if (mine == null) {
                 into.add(new DebugLine("    ≠ this client: none of that name yet", MODIFIED));
             } else if (!WarpListing.agreement(mine).equals(target.agreement())) {
-                // ⚠️ compared on what has to agree, not on the text: a following target's place is re-read
+                // compared on what has to agree, not on the text: a following target's place is re-read
                 // on each side every tick and the reading is a few ticks old (WarpListing.agreement)
                 into.add(new DebugLine("    ≠ this client: " + WarpListing.target(mine), MODIFIED));
             }

@@ -18,9 +18,9 @@ import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What one tick did</b> — Unreal's frame events tree (ue-debugger.md §3.6): the rows {@link StateTreeFrameEventRow} makes
- * of the tick's events, phases in bold, data rows dimmer, a row's long form as its tooltip; rebuilt whenever the tick looked at
- * changes, everything open but a row whose first child is its data (Unreal's rule).
+ * What one tick did: Unreal's frame events tree (ue-debugger.md §3.6). The rows {@link StateTreeFrameEventRow} makes of
+ * the tick's events, phases in bold, data rows dimmer, a row's long form as its tooltip; rebuilt whenever the tick
+ * looked at changes, everything open but a row whose first child is its data (Unreal's rule).
  */
 public final class StateTreeFrameEventsView extends UIElement {
 
@@ -67,12 +67,12 @@ public final class StateTreeFrameEventsView extends UIElement {
         addChildren(empty, scroller);
     }
 
-    /** The events of a tick, nested — again only when they are not the ones already shown. */
+    /** The events of a tick, nested; rebuilt only when they are not the ones already shown. */
     public void show(List<Event> events, Function<UUID, @Nullable Component> description) {
         show(events, description, NO_EVENTS);
     }
 
-    /** No tick to show the events of: nothing recorded yet, or all of it cleared — said here, the one place it is said. */
+    /** No tick to show the events of: nothing recorded yet, or all of it cleared. The one place that is said. */
     public void showNothingRecorded() {
         show(List.of(), id -> null, NOTHING_RECORDED);
     }
@@ -92,7 +92,7 @@ public final class StateTreeFrameEventsView extends UIElement {
         empty.setDisplay(root.children.isEmpty());
     }
 
-    /** The row of the event numbered {@code seq} — or, for one that closes a scope, the scope's — selected. */
+    /** Selects the row of the event numbered {@code seq} (for one that closes a scope, the scope's). */
     public void select(long seq) {
         StateTreeFrameEventRow found = root == null ? null : root.find(seq);
         if (found != null) {

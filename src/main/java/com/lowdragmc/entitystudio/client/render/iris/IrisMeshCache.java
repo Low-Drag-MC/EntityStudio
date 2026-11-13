@@ -8,9 +8,9 @@ import java.util.Map;
 /**
  * One {@link IrisMeshData} per {@link Mesh}, beside the {@link MeshRenderData} it extends.
  *
- * <p>Separate from {@code MeshRenderCache} rather than a field on it, for one reason worth stating:
- * <b>most players have no shader pack</b>, and this holds the twelve bytes a vertex that only a pack
- * asks for. Built on first use, so a client that never enables one never allocates it.
+ * <p>Separate from {@code MeshRenderCache} rather than a field on it because most players have no shader pack, and
+ * this holds the twelve bytes a vertex that only a pack asks for. Built on first use, so a client that never enables
+ * one never allocates it.
  *
  * <p>Keyed by identity, like the cache it parallels, and released through {@code ESRenderCaches}.
  */
@@ -24,7 +24,7 @@ public final class IrisMeshCache {
         return MESHES.computeIfAbsent(mesh, key -> new IrisMeshData(key, data));
     }
 
-    /** Releases every mesh's compatibility stream — on reload and world unload, like its sibling. */
+    /** Releases every mesh's compatibility stream, through {@code ESRenderCaches} like its sibling. */
     public static void releaseAll() {
         MESHES.values().forEach(IrisMeshData::close);
         MESHES.clear();

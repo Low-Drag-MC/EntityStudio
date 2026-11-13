@@ -30,33 +30,33 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A player input component's section</b> — whether this client is the one making its input, whether anything
- * listens for it, and the Enhanced Input state of this client: the contexts pushed, in priority order, and every
- * action being evaluated with what it did this frame.
+ * A player input component's section: whether this client is the one making its input, whether anything listens for
+ * it, and the Enhanced Input state of this client — the contexts pushed, in priority order, and every action being
+ * evaluated with what it did this frame.
  *
  * <p>The second half is Unreal's {@code showdebug EnhancedInput}
- * ({@code EnhancedInputSubsystemInterfaceDebug.cpp:415-452}, the per-context table at {@code :133-412}): a context
- * a line with its priority and how many times it is registered, and each action as
- * {@code <name> - <event> - <seconds> (<value>)} — the triggered time while it is triggered, the elapsed time
- * otherwise ({@code :394}) — followed by what its triggers say ({@code :395}). Which binding of a context feeds
+ * ({@code IEnhancedInputSubsystemInterface::ShowDebugInfo} and its per-context table,
+ * {@code ShowMappingContextDebugInfo}): a context a line with its priority and how many times it is registered, and
+ * each action as {@code <name> - <event> - <seconds> (<value>)} — the triggered time while it is triggered, the
+ * elapsed time otherwise — followed by what its triggers say. Which binding of a context feeds
  * which action, and which of them a higher context masks, is the input context's own section
  * ({@link InputContextDebugger}).
  *
  * <p>Client only, and only on the client that makes the input ({@link InputMadeOn}): a key is read on the machine
- * with the keyboard, and the request it becomes is what the server is sent — what the server ran on is the mover's
+ * with the keyboard, and the request it becomes is what the server is sent; what the server ran on is the mover's
  * {@code Input #tick}. On any other client the window says where the input is made and stops, and {@code F3 + E}
  * says nothing; this client's keys are not the other player's.
  *
- * <p>⚠️ The silent failure it is here for: with no {@code Input Action} entry listening and nothing written to the
- * body from outside, the component asks for nothing ({@code PlayerInputComponent.onProduceInput}) and the mover
- * stands still with nothing anywhere saying why.
+ * <p>The silent failure it is here for: with no {@code Input Action} entry listening and nothing written to the body
+ * from outside, the component asks for nothing ({@code PlayerInputComponent.onProduceInput}) and the mover stands
+ * still with nothing anywhere saying why.
  */
 public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputComponent> {
 
     public static final PlayerInputDebugger INSTANCE = new PlayerInputDebugger();
 
-    // Unreal's event colours (EnhancedInputSubsystemInterfaceDebug.cpp:120-131) — orange, yellow, red, green.
-    // ⚠️ An action doing nothing is dim here where Unreal leaves it white: every other section dims what is quiet.
+    // Unreal's event colours (ColorFromTriggerEvent): orange, yellow, red, green.
+    // An action doing nothing is dim here where Unreal leaves it white: every other section dims what is quiet.
     private static final int STARTED_COLOUR = 0xFFFFA040;
     private static final int ONGOING_COLOUR = 0xFFFFE066;
     private static final int TRIGGERED_COLOUR = 0xFF7CFC7C;
@@ -140,7 +140,7 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
         }
         Entity body = context.entity();
         InputMadeOn madeOn = InputMadeOn.of(body);
-        // ⚠️ One keyboard, so one set of actions — this client's, not this component's. A body wearing two prefabs
+        // One keyboard, so one set of actions — this client's, not this component's. A body wearing two prefabs
         // with a player input each would list them twice; they go under the one the runtime ranks first.
         boolean actionsHere =
                 madeOn == InputMadeOn.THIS_CLIENT && ESEntityRuntime.find(body, PlayerInputComponent.class) == input;
@@ -183,8 +183,8 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
     }
 
     /**
-     * The actions doing something, for {@code F3 + E} — ⚠️ asked for their event first and written out only then:
-     * most of a stack is quiet most frames, and this runs every frame.
+     * The actions doing something, for {@code F3 + E}: asked for their event first and written out only then, since
+     * most of a stack is quiet most frames and this runs every frame.
      */
     private static List<ActionRow> busyActions() {
         ESInputRuntime runtime = ESInputRuntime.get();
@@ -387,7 +387,7 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
         return new DebugLine(line.toString(), colour(action.event()));
     }
 
-    /** Unreal's {@code ColorFromTriggerEvent} ({@code EnhancedInputSubsystemInterfaceDebug.cpp:120-131}). */
+    /** Unreal's {@code ColorFromTriggerEvent}, in {@code ShowMappingContextDebugInfo}. */
     static int colour(TriggerEvent event) {
         return switch (event) {
             case STARTED -> STARTED_COLOUR;
@@ -399,7 +399,7 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
         };
     }
 
-    /** A value as Unreal writes one — {@code FInputActionValue::ToString} ({@code InputActionValue.h:177-189}). */
+    /** A value as Unreal writes one, {@code FInputActionValue::ToString}. */
     public static String value(InputValue value) {
         return switch (value.type()) {
             case BOOL -> value.isNonZero() ? "true" : "false";

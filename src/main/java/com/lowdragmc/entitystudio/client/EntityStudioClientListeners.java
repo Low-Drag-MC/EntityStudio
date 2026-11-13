@@ -28,9 +28,8 @@ public class EntityStudioClientListeners {
     /**
      * Redraws every world UI into its own off-screen target, before the level is drawn.
      *
-     * <p>⚠️ <b>Before</b>, deliberately: rendering an interface binds another framebuffer, and
-     * doing that during the level pass would flush the world's batched geometry into it. See
-     * {@code WorldUIs}.
+     * <p>Before, deliberately: rendering an interface binds another framebuffer, and doing that
+     * during the level pass would flush the world's batched geometry into it. See {@code WorldUIs}.
      */
     @SubscribeEvent
     public static void onRenderFramePre(RenderFrameEvent.Pre event) {

@@ -8,23 +8,21 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Where an effect is, and whether that place still exists.</b>
+ * Where an effect is, and whether that place still exists.
  *
- * <p>The one question an attached effect asks every frame, separated from who is asking it. A
- * notify anchors to a bone by name ({@link BoneAnchor}); a component anchors to the object it sits
- * on ({@link ObjectAnchor}); a script may anchor to either. The executor that follows the anchor
- * ({@link PhotonFxExecutor}) knows none of that — it composes the notify's offset onto
- * whatever matrix comes back and moves the FX root there, which is the whole of Unreal's
- * {@code AttachToComponent(MeshComp, SocketName)} as seen from the particle system.
+ * <p>A notify anchors to a bone by name ({@link BoneAnchor}); a component anchors to the object it sits on
+ * ({@link ObjectAnchor}); a script may anchor to either. The executor that follows the anchor
+ * ({@link PhotonFxExecutor}) knows none of that: it composes the offset onto whatever matrix comes back and moves the
+ * FX root there, which is the whole of Unreal's {@code AttachToComponent(MeshComp, SocketName)} as seen from the
+ * particle system.
  *
- * <p>Answers are in <b>level space</b> when the tree rides an entity and in <b>tree space</b> in an
- * editor preview, whose tree rides nothing and whose tree space is the scene's world — the same
- * convention {@code PoseBoneLocator} keeps, and the same one the particles are drawn in.
+ * <p>Answers are in level space when the tree rides an entity and in tree space in an editor preview, whose tree
+ * rides nothing and whose tree space is the scene's world — the convention {@code PoseBoneLocator} keeps, and the one
+ * the particles are drawn in.
  *
- * <p><b>Asked per frame, answered per frame.</b> An entity is drawn at a position interpolated
- * between the last tick and this one; the anchor takes the frame's {@code partialTicks} so that it
- * lands where the body is drawn, not where the tick left it — anchored at the tick an effect sits
- * still for three frames and jumps on the fourth.
+ * <p>Asked per frame with the frame's {@code partialTicks}, so it lands where the body is drawn (interpolated between
+ * ticks), not where the tick left it; anchored at the tick, an effect sits still for three frames and jumps on the
+ * fourth.
  */
 public interface FxAnchor {
 

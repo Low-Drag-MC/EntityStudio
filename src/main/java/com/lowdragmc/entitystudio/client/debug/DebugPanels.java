@@ -32,22 +32,20 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The debugger itself</b> — the Hierarchy of what can be debugged, and a tab per component opened from it —
- * wherever it is docked: a window of its own ({@link DebuggerWindow}), or the editor's Runtime pane while it
- * simulates (doc 63 §11.8). The host says where the first tab goes, what docking one there means, and whether it
- * is on screen.
+ * The debugger itself (the Hierarchy of what can be debugged, and a tab per component opened from it) wherever it is
+ * docked: a window of its own ({@link DebuggerWindow}), or the editor's Runtime pane while it simulates (doc 63
+ * §11.8). The host says where the first tab goes, what docking one there means, and whether it is on screen.
  *
- * <p><b>A tab per component the author opened</b> — by double-clicking its row in the Hierarchy, as Unreal's
- * debug-object picker and Unity's Inspector are both driven by a choice and not by what is around. Tabs of several
- * bodies stand side by side (two zombies' blueprints at once); double-clicking one already open brings it forward;
- * its × closes it.
+ * <p>A tab per component the author opened by double-clicking its row in the Hierarchy, as Unreal's debug-object
+ * picker and Unity's Inspector are both driven by a choice and not by what is around. Tabs of several bodies stand
+ * side by side (two zombies' blueprints at once); double-clicking one already open brings it forward; its × closes it.
  *
- * <p>⚠️ <b>A tab closes itself when its component is gone</b> — the body killed or unloaded, the mount taken off,
- * the component removed — checked every tick ({@link ComponentTab#check}). A body replaced under the same id (the
- * player respawning, changing dimension) is followed rather than lost.
+ * <p>A tab closes itself when its component is gone (the body killed or unloaded, the mount taken off, the component
+ * removed), checked every tick ({@link ComponentTab#check}). A body replaced under the same id (the player
+ * respawning, changing dimension) is followed rather than lost.
  *
- * <p>⚠️ Only the tabs <b>showing</b> are updated and subscribed: a tab behind another costs nothing, on this side or
- * the server's; and with none of these alive, nothing of this runs at all.
+ * <p>Only the tabs showing are updated and subscribed: a tab behind another costs nothing, on this side or the
+ * server's; and with none of these alive, nothing of this runs at all.
  *
  * <p>Read-only throughout: see {@link ComponentDebugger}.
  */
@@ -75,9 +73,9 @@ public final class DebugPanels {
     }
 
     /**
-     * Every one alive. ⚠️ Kept here rather than found when asked: it is asked every client tick
-     * ({@link #quietTheUnseen}), and with none alive that has to cost nothing. ⚠️ Weakly: nothing says when an
-     * editor is finished with its own, and held here it would hold the editor for good.
+     * Every one alive. Kept here rather than found when asked: it is asked every client tick
+     * ({@link #quietTheUnseen}), and with none alive that has to cost nothing. Weakly: nothing says when an editor is
+     * finished with its own, and held here it would hold the editor for good.
      */
     private static final Set<DebugPanels> LIVE = Collections.newSetFromMap(new WeakHashMap<>());
 
@@ -105,9 +103,9 @@ public final class DebugPanels {
     public DebugPanels(Host host) {
         this.host = host;
         this.hierarchy = new TreeList<>(DebugHierarchyNode.root(host.listing()));
-        // ⚠️ The root is a row of its own ("World"), expanded, rather than flattened away: TreeList
-        // re-diffs the children of EXPANDED rows every tick, and a flattened root is never one — its
-        // children were read once, when the window opened, so a body spawned afterwards never appeared.
+        // the root is a row of its own ("World"), expanded, rather than flattened away: TreeList re-diffs the
+        // children of expanded rows every tick, and a flattened root is never one, so its children were read once
+        // when the window opened and a body spawned afterwards never appeared
         hierarchy.setFlattenRoot(false);
         hierarchy.setNodeUISupplier(TreeList.iconTextTemplate(DebugPanels::iconOf, DebugPanels::labelOf));
         hierarchy.setClickToExpand(false);
@@ -181,8 +179,8 @@ public final class DebugPanels {
     }
 
     /**
-     * ⚠️ Over as many ticks as it takes: a row's children are drawn only once it is unfolded, so a body's row is not there
-     * to unfold until the World has been.
+     * Over as many ticks as it takes: a row's children are drawn only once it is unfolded, so a body's row is not
+     * there to unfold until the World has been.
      */
     private void keepRevealing() {
         DebugHierarchyNode row = revealing;
@@ -332,8 +330,8 @@ public final class DebugPanels {
     }
 
     /**
-     * Opens the pane a tab is in if it is folded away or hidden behind another pane maximised — a double-click that
-     * opened a tab nobody could see, and that was not updated for it, looked like one that did nothing.
+     * Opens the pane a tab is in if it is folded away or hidden behind another pane maximised: a double-click that
+     * opened a tab nobody could see, and so was not updated, looked like one that did nothing.
      */
     private static void bringIntoSight(View tab) {
         ViewContainer container = tab.getViewContainer();
@@ -392,9 +390,8 @@ public final class DebugPanels {
     }
 
     /**
-     * Closes every tab whose component is gone, and follows the ones whose body was replaced under the same id.
-     *
-     * <p>⚠️ Before anything is shown or updated, so a section is never asked about a component that is not there.
+     * Closes every tab whose component is gone, and follows the ones whose body was replaced under the same id. Run
+     * before anything is shown or updated, so a section is never asked about a component that is not there.
      */
     private void closeTheGone() {
         List<ComponentTab> gone = null;
@@ -409,11 +406,11 @@ public final class DebugPanels {
     }
 
     /**
-     * Names each tab by its component, and — when another open tab would say the same — by as little of where
-     * it sits as tells them apart: the body when they are on different ones, the mount when on one body, the
-     * object within one mount. With a dozen tabs the whole path on every one did not fit the bar; the header of
-     * the tab in front still says all of it. Two that still say the same — one object carrying two, or two
-     * objects of one name — are numbered.
+     * Names each tab by its component and, when another open tab would say the same, by as little of where it sits
+     * as tells them apart: the body when they are on different ones, the mount when on one body, the object within
+     * one mount. With a dozen tabs the whole path on every one did not fit the bar; the header of the tab in front
+     * still says all of it. Two that still say the same (one object carrying two, or two objects of one name) are
+     * numbered.
      */
     private void retitleTabs() {
         Map<String, List<ComponentTab>> byName = new LinkedHashMap<>();
@@ -449,8 +446,8 @@ public final class DebugPanels {
                 if (count.get(bodyKey(tab)) > 1 && count.get(mountKey(tab)) < count.get(bodyKey(tab))) {
                     title.append(" · ").append(tab.address().mountId());
                 }
-                // ⚠️ the name the tab kept, not looked up: while its mount is being built again there is nothing to
-                // look it up on, and two tabs that differed only by it came to say the same
+                // the name the tab kept, not looked up: while its mount is being built again there is nothing to look
+                // it up on, and two tabs that differed only by it came to say the same
                 if (count.get(mountKey(tab)) > 1 && count.get(objectKey(tab)) < count.get(mountKey(tab))) {
                     title.append(" · ").append(tab.objectName());
                 }
@@ -482,8 +479,8 @@ public final class DebugPanels {
     // ---------------------------------------------------------------------------------- lifetime
 
     /**
-     * Every tab let go of — each on its own, so one that fails cannot keep the rest holding on — and, with none
-     * alive any more, the Hierarchy's memo.
+     * Every tab let go of (each on its own, so one that fails cannot keep the rest holding on) and, with none alive
+     * any more, the Hierarchy's memo.
      */
     public void dispose() {
         for (ComponentTab tab : tabs.values()) {
@@ -498,14 +495,14 @@ public final class DebugPanels {
 
     /**
      * Once a tick, from outside every host: one not drawn tells its tabs they are out of sight, and closes the ones
-     * whose component is gone; and with none updated since the last, nobody is looking at a Hierarchy, and its memo
-     * goes — the editor always has one, hidden behind its own Hierarchy most of the time.
+     * whose component is gone; and with none updated since the last, nobody is looking at a Hierarchy and its memo
+     * goes (the editor always has one, hidden behind its own Hierarchy most of the time).
      *
-     * <p>⚠️ From outside because a host not drawn — a minimised window, an editor put away — does not run the tick
+     * <p>From outside because a host not drawn (a minimised window, an editor put away) does not run the tick
      * {@link #update} rides: an animation blueprint's tab went on recording for as long as its window sat in the
      * taskbar, and a body that left while it was there stayed reachable from its tab.
      *
-     * <p>⚠️ Next to nothing with none in use — this is on every client tick of every game.
+     * <p>Next to nothing with none in use: this is on every client tick of every game.
      */
     static void quietTheUnseen() {
         if (!anyUpdated) {
@@ -547,9 +544,9 @@ public final class DebugPanels {
         if (minecraft.level == null) {
             return;
         }
-        // ⚠️ Joined before anything is read. The host's own tick is after the frame's join, but this is
-        // also called by hand (a scenario, a click handled mid-frame), and a section reading a state
-        // machine while a worker advances it reads a torn crossfade
+        // joined before anything is read. The host's own tick is after the frame's join, but this is also called by
+        // hand (a scenario, a click handled mid-frame), and a section reading a state machine while a worker
+        // advances it reads a torn crossfade
         ESAnimParallel.await();
         closeTheGone();
         for (ComponentTab tab : tabs.values()) {
@@ -566,16 +563,15 @@ public final class DebugPanels {
     }
 
     /**
-     * Unfolds again a row that went away and came back — what the tree list forgets: a row dropped from the model
-     * is dropped with whether it was unfolded. ⚠️ And rows go away for a moment often: saving a prefab in the editor
-     * drops every tree until the next tick, a respawned player has no mounts until they arrive — and every save
-     * folded the Hierarchy shut, which is the only way to open a tab.
+     * Unfolds again a row that went away and came back, which the tree list forgets: a row dropped from the model is
+     * dropped with whether it was unfolded. And rows go away for a moment often: saving a prefab in the editor drops
+     * every tree until the next tick, a respawned player has no mounts until they arrive, and every save folded the
+     * Hierarchy shut, which is the only way to open a tab.
      *
      * <p>A row the author folds is let be: it was drawn and unfolded at the last look, and is drawn and folded now.
-     * One that comes back folded was not drawn at the last look. Rows of a body that is gone are forgotten. And as
-     * in Unity's Hierarchy, a row folded with its parent comes back unfolded when the parent is unfolded again —
-     * the tree list drops the children of a folded row with whether they were unfolded, the same as rows that
-     * went away.
+     * One that comes back folded was not drawn at the last look. Rows of a body that is gone are forgotten. As in
+     * Unity's Hierarchy, a row folded with its parent comes back unfolded when the parent is unfolded again (the tree
+     * list drops the children of a folded row with whether they were unfolded, the same as rows that went away).
      */
     private void keepUnfolded() {
         Map<DebugHierarchyNode, UIElement> drawn = hierarchy.getNodeUIs();
@@ -605,8 +601,8 @@ public final class DebugPanels {
     }
 
     /**
-     * Unfolds a row that came back, and the rows under it that were unfolded, now — not one level a tick, as
-     * meeting them in the map's order would. One that came back with nothing under it yet is tried again next time.
+     * Unfolds a row that came back, and the rows under it that were unfolded, now, not one level a tick as meeting
+     * them in the map's order would. One that came back with nothing under it yet is tried again next time.
      */
     private void unfoldAgain(DebugHierarchyNode row) {
         hierarchy.expandNode(row);
@@ -625,10 +621,9 @@ public final class DebugPanels {
     }
 
     /**
-     * Opens the World row the first time it has anything under it. ⚠️ Not only when the window opens: a
-     * window opened with no body in reach has a World with no children, which cannot be expanded — and a row
-     * never expanded is never re-read, so the bodies that came afterwards never appeared. Once: a World the
-     * author folds stays folded.
+     * Opens the World row the first time it has anything under it. Not only when the window opens: a window opened
+     * with no body in reach has a World with no children, which cannot be expanded, and a row never expanded is never
+     * re-read, so the bodies that came afterwards never appeared. Once: a World the author folds stays folded.
      */
     private void keepWorldOpen() {
         DebugHierarchyNode root = hierarchy.getRoot();
@@ -639,10 +634,10 @@ public final class DebugPanels {
     }
 
     /**
-     * Rewrites what the drawn rows and the tabs say, a few times a second. ⚠️ A row's text is set when the row is
-     * made, and a row is remade only when its parent's children change — so a body given a name, a mount
-     * repointed at another prefab, or a body whose prefab arrived after its row went on showing what they said
-     * first. A tab naming its body is the same.
+     * Rewrites what the drawn rows and the tabs say, a few times a second. A row's text is set when the row is made,
+     * and a row is remade only when its parent's children change, so a body given a name, a mount repointed at
+     * another prefab, or a body whose prefab arrived after its row went on showing what they said first. A tab naming
+     * its body is the same.
      */
     private void relabelRows() {
         long now = System.nanoTime();
@@ -661,9 +656,9 @@ public final class DebugPanels {
     }
 
     /**
-     * The text in a drawn row. ⚠️ Searched for, not taken from a fixed place: what the Hierarchy holds per node
-     * is its own row — the fold arrow, then the {@link TreeList#iconTextTemplate} row with the text inside —
-     * and the first version of this looked one level down, found nothing, and relabelled nothing.
+     * The text in a drawn row. Searched for, not taken from a fixed place: what the Hierarchy holds per node is its
+     * own row (the fold arrow, then the {@link TreeList#iconTextTemplate} row with the text inside), and looking one
+     * level down found nothing and relabelled nothing.
      */
     @Nullable
     private static TextElement rowLabel(UIElement row) {
@@ -691,8 +686,8 @@ public final class DebugPanels {
     public List<String> tabsForTests() {
         List<String> names = new ArrayList<>();
         for (ComponentTab tab : tabs.values()) {
-            // ⚠️ the title the tab carries, not one made up here: the first version of this composed its own
-            // "component — path" and passed while two tabs on screen both said only "Ability System"
+            // the title the tab carries, not one made up here: composing its own "component — path" passed while two
+            // tabs on screen both said only "Ability System"
             names.add(tab.getViewNameComponent().getString());
         }
         return names;

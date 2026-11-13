@@ -8,23 +8,20 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GLCapabilities;
 
 /**
- * What this client's OpenGL context can actually do — asked once, in one place.
+ * What this client's OpenGL context can actually do, asked once, in one place.
  *
- * <p>⚠️⚠️⚠️ <b>Ask the extension, never the version.</b> Minecraft asks GLFW for a 3.2 core context
- * ({@code blaze3d/platform/Window}) and desktop drivers treat that as a floor, so the version string
- * reports how the window was created and says nothing about what the driver will do. Measured here:
- * with FML's early window disabled the context reports {@code 3.2.0} and {@code OpenGL33 == false},
- * and still advertises {@code GL_ARB_compute_shader}, still compiles {@code #version 430}, still
- * dispatches — bit-for-bit the same results as the 4.6 context. Reading the version number instead
- * put a wrong sentence into three documents before it was measured.
+ * <p>Ask the extension, never the version. Minecraft asks GLFW for a 3.2 core context ({@code blaze3d/platform/Window})
+ * and desktop drivers treat that as a floor, so the version string reports how the window was created, not what the
+ * driver will do. Measured: with FML's early window disabled the context reports {@code 3.2.0} and
+ * {@code OpenGL33 == false}, yet still advertises {@code GL_ARB_compute_shader}, compiles {@code #version 430} and
+ * dispatches with bit-for-bit the same results as the 4.6 context.
  *
- * <p>⚠️ <b>macOS is capped at 4.1 and exposes neither extension.</b> That is why the vertex-shader
- * fallback is a permanent part of the design rather than a transitional one.
+ * <p>macOS is capped at 4.1 and exposes neither extension, which is why the vertex-shader fallback is a permanent part
+ * of the design rather than a transitional one.
  *
- * <p>The expressions below are the ones LDLib2's {@code LDLibShaders.supportComputeShader()} uses,
- * so the two cannot drift apart. Decided once per {@link GLCapabilities} instance and cached by
- * reference identity: LWJGL builds one per context, so a changed identity is the only signal that
- * the answers might have changed.
+ * <p>The expressions below are the ones LDLib2's {@code LDLibShaders.supportComputeShader()} uses, so the two cannot
+ * drift apart. Decided once per {@link GLCapabilities} instance, cached by identity: LWJGL builds one per context, so a
+ * changed identity is the only signal that the answers might have changed.
  */
 public final class GlCaps {
 
@@ -46,10 +43,9 @@ public final class GlCaps {
     /**
      * Whether shader storage buffers are usable.
      *
-     * <p>Asked separately from {@link #computeShaders()} even though the two arrive together in
-     * every real driver, because LDLib2 guards them separately: {@code ShaderSSBO}'s constructor
-     * crashes the client when its own check fails, so ours has to be the same question rather than
-     * a proxy for it.
+     * <p>Asked separately from {@link #computeShaders()} even though real drivers have both, because LDLib2 guards
+     * them separately: {@code ShaderSSBO}'s constructor crashes the client when its own check fails, so ours has to be
+     * the same question rather than a proxy for it.
      */
     public static boolean shaderStorageBuffers() {
         decide();
@@ -57,10 +53,8 @@ public final class GlCaps {
     }
 
     /**
-     * Whether geometry can be deformed by a compute pass and kept in a buffer — both of the above.
-     *
-     * <p>The two halves stay separate so that a driver with one and not the other is reported
-     * honestly in the log rather than rounded to "no compute".
+     * Whether geometry can be deformed by a compute pass and kept in a buffer: both of the above. The halves stay
+     * separate so a driver with one and not the other is reported as such in the log rather than as "no compute".
      */
     public static boolean canDeformOnGpu() {
         return computeShaders() && shaderStorageBuffers();
@@ -75,9 +69,8 @@ public final class GlCaps {
     /**
      * Reads the answers off the current context, at most once per context.
      *
-     * <p>⚠️ {@link GL#getCapabilities()} is thread-local — LWJGL binds a capabilities object to the
-     * thread that made the context current, and asking from another thread throws. The assert says
-     * so rather than leaving the next caller to find out from a stack trace three frames deep.
+     * <p>{@link GL#getCapabilities()} is thread-local: LWJGL binds it to the thread that made the context current,
+     * and asking from another thread throws. The assert says so up front rather than in a deeper stack trace.
      */
     private static void decide() {
         RenderSystem.assertOnRenderThread();
@@ -88,9 +81,8 @@ public final class GlCaps {
         decidedFor = caps;
         computeShaders = caps.GL_ARB_compute_shader;
         shaderStorageBuffers = caps.GL_ARB_shader_storage_buffer_object;
-        // ⚠️ ASCII only: this line's whole job is to be found by a grep in a build log, and the log
-        // is not written as UTF-8 on every platform. The first version used an em dash and came
-        // back as a replacement character.
+        // ASCII only: this line is meant to be found by a grep in a build log, and the log is not
+        // UTF-8 on every platform (an em dash came back as a replacement character).
         description = GL11.glGetString(GL11.GL_VERSION) + " on " + GL11.glGetString(GL11.GL_RENDERER);
         EntityStudio.LOGGER.info(
                 "[studio] GL context: {} | compute={} ssbo={}", description, computeShaders, shaderStorageBuffers);

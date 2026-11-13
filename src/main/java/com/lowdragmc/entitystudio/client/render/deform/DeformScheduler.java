@@ -9,29 +9,19 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>When deformation happens, relative to drawing.</b>
+ * When deformation happens, relative to drawing.
  *
- * <p>Two facts decide the whole shape of this class. A dispatch's output is not visible to a draw
- * until a memory barrier, and <b>a barrier is a pipeline-wide ordering constraint</b> — issuing one
- * per subject would serialise work that has no reason to be serialised. So every subject's
- * deformation is queued during the entity pass and the whole batch runs at once, followed by exactly
- * one barrier, before anything is drawn.
+ * <p>A dispatch's output is not visible to a draw until a memory barrier, and a barrier is a pipeline-wide ordering
+ * constraint: one per subject would serialise work that has no reason to be. So every subject's deformation is queued
+ * during the entity pass and the whole batch runs at once, followed by exactly one barrier, before anything is drawn.
+ * That is the same gap instanced drawing already deferred to, because grouping a crowd needs the whole crowd first.
  *
- * <p>That fits the renderer that was already here: instanced drawing already deferred to the end of
- * the entity pass, because grouping a crowd needs the whole crowd first. The deformation slots into
- * the same gap.
+ * <p>The editor preview draws inside a GUI, after that flush has run for the frame, so it calls
+ * {@link #runQueuedWork()} itself. That is a latency fix rather than the only flush: the level still renders behind an
+ * open screen, so anything the viewport queues would go out on the next frame's pass anyway, one frame late.
  *
- * <p>The editor preview draws inside a GUI, after that flush has already run for the frame, so it
- * calls {@link #runQueuedWork()} itself. ⚠️ That is a <b>latency</b> fix rather than the only flush:
- * the level still renders behind an open screen, so anything the viewport queues would go out on the
- * next frame's pass anyway — one frame late. Same code, same order, one subject.
- *
- * <h2>What is deliberately not here</h2>
- *
- * <p>No frustum culling and no visibility set. Which subjects deform is decided by which subjects
- * were <i>asked to draw</i>, because the caller is the draw. Adding a second opinion about
- * visibility would mean two answers to one question, and the one that is already right is the one
- * the renderer is acting on.
+ * <p>No frustum culling and no visibility set: which subjects deform is decided by which were asked to draw, because
+ * the caller is the draw. A second opinion about visibility would be two answers to one question.
  */
 public final class DeformScheduler {
 
@@ -45,15 +35,15 @@ public final class DeformScheduler {
     /**
      * The queue sorted into one run per mesh, and where each run starts in the subject table.
      *
-     * <p>Kept between frames and cleared rather than rebuilt: a scene draws the same few models every
-     * frame, so these end up the right size within a frame of starting and never allocate again.
+     * <p>Kept between frames and cleared rather than rebuilt: a scene draws the same few models every frame, so these
+     * reach the right size within a frame and stop allocating.
      */
     private static final List<MeshRenderData> GROUP_MESHES = new ArrayList<>();
 
     private static final List<List<Queued>> GROUP_SUBJECTS = new ArrayList<>();
     private static int[] groupBases = new int[16];
 
-    /** How many dispatches were skipped because nothing had moved — the win, counted. */
+    /** How many dispatches were skipped because nothing had moved: the win, counted. */
     private static int skippedThisFrame;
 
     private static int dispatchedThisFrame;
@@ -72,11 +62,10 @@ public final class DeformScheduler {
     /**
      * Asks for this subject's vertices to be deformed into the pool this frame.
      *
-     * @param owner   identifies the subject across frames — the renderer component. Its slot is
-     *                found again by identity, which is what lets an unmoved subject keep its
-     *                vertices and skip the work entirely.
-     * @return where its vertices are, or null when it should be drawn the other way — the pool was
-     *         full, or this client cannot do it at all. <b>Null is an ordinary answer.</b>
+     * @param owner identifies the subject across frames (the renderer component). Its slot is found again by
+     *              identity, which lets an unmoved subject keep its vertices and skip the work.
+     * @return where its vertices are, or null when it should be drawn the other way (the pool was full, or this
+     *         client cannot do it at all). Null is an ordinary answer.
      */
     @Nullable
     public static DeformPool.Slot request(Object owner, MeshRenderData mesh, SkinPalette palette) {
@@ -89,10 +78,9 @@ public final class DeformScheduler {
             return null;
         }
         if (slot.isCurrent(palette.version())) {
-            // ⚠️ Nothing has moved, so the pool already holds the right vertices and the dispatch is
-            // skipped outright. This is where the compute path's largest saving comes from — a room
-            // full of idle characters costs nothing at all — and it is only possible because slots
-            // persist across frames.
+            // Nothing has moved, so the pool already holds the right vertices and the dispatch is
+            // skipped: the compute path's largest saving (a room of idle characters costs nothing),
+            // possible only because slots persist across frames.
             skippedThisFrame++;
             return slot;
         }
@@ -103,16 +91,11 @@ public final class DeformScheduler {
     /**
      * Runs everything queued and makes it visible to drawing.
      *
-     * <p>Called once per frame before the batched draws, and again by the editor preview for its
-     * batch of one. Safe and free when nothing is queued.
+     * <p>Called once per frame before the batched draws, and again by the editor preview for its batch of one. Free
+     * when nothing is queued.
      *
-     * <p>⚠️ <b>One dispatch per mesh, not per subject.</b> Every copy of a model reads the same two
-     * input buffers and differs only in where it writes and which palette it reads, so the subjects
-     * of a mesh go out as one dispatch with the subject on the y axis. A crowd of 1497 was 1497
-     * dispatches of nine GL calls each before this — thirteen thousand driver calls a frame, more
-     * than the entire GPU cost of the skinning — and it made the compute path lose to the vertex
-     * shader it replaces. The whole of instanced drawing already groups by mesh for the same reason;
-     * this is that argument applied one stage earlier.
+     * <p>One dispatch per mesh, not per subject (measurements on {@link SkinDeform#dispatchGroup}). Instanced drawing
+     * groups by mesh for the same reason; this is that argument one stage earlier.
      */
     public static void runQueuedWork() {
         if (QUEUE.isEmpty()) {
@@ -152,9 +135,8 @@ public final class DeformScheduler {
     /**
      * Sorts the queue into one run per mesh, held by identity.
      *
-     * <p>A linear scan for the mesh, because what it scans is the number of <i>distinct models</i> on
-     * screen — a handful, while the queue behind it is the whole crowd. A hash map keyed on identity
-     * would be the same work with an allocation per frame.
+     * <p>A linear scan for the mesh, because it scans the distinct models on screen (a handful), not the crowd. A
+     * hash map keyed on identity would be the same work with an allocation per frame.
      *
      * @return how many groups the front of the two lists holds
      */
@@ -197,8 +179,8 @@ public final class DeformScheduler {
 
     /** Ends the frame: rolls the counters and lets go of slots nobody asked for. */
     public static void endFrame() {
-        // anything still queued was never flushed — the editor drew without reaching a flush, or a
-        // frame was abandoned. Dropping it is right: next frame asks again.
+        // anything still queued was never flushed (the editor drew without reaching a flush, or a
+        // frame was abandoned); dropping it is right, as next frame asks again
         QUEUE.clear();
         SKINNING.beginFrame();
         skippedLastFrame = skippedThisFrame;
@@ -215,10 +197,7 @@ public final class DeformScheduler {
         return dispatchedLastFrame;
     }
 
-    /**
-     * Dispatch <i>calls</i> those subjects took — one per mesh, so the two numbers diverging is the
-     * merge working.
-     */
+    /** Dispatch calls those subjects took, one per mesh: the two numbers diverging is the merge working. */
     public static int dispatchCallsLastFrame() {
         return dispatchCallsLastFrame;
     }
@@ -228,7 +207,7 @@ public final class DeformScheduler {
         return skippedLastFrame;
     }
 
-    /** Frees everything — resource reload and world unload, through {@code ESRenderCaches}. */
+    /** Frees everything, through {@code ESRenderCaches}. */
     public static void releaseAll() {
         QUEUE.clear();
         GROUP_MESHES.clear();

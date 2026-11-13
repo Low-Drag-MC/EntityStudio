@@ -18,10 +18,9 @@ import java.nio.ByteOrder;
  *   mc_midTexCoord, at_tangent ← here
  * </pre>
  *
- * <p>So this is 12 bytes a vertex, written once per mesh and shared by every subject of it —
- * <b>nothing is converted and nothing is copied per frame</b>. That is the same property the whole
- * three-stream split was built for ({@code MeshStreams}); a pack's format turns out to be reachable
- * from it by adding a stream rather than by rewriting one.
+ * <p>So this is 12 bytes a vertex, written once per mesh and shared by every subject of it; nothing is converted or
+ * copied per frame. The three-stream split ({@code MeshStreams}) reaches a pack's format by adding a stream rather
+ * than rewriting one.
  *
  * <pre>
  *   mc_midTexCoord  2 x float   8B
@@ -30,8 +29,7 @@ import java.nio.ByteOrder;
  *                               12B
  * </pre>
  *
- * <p><b>Pure.</b> No GL and no Iris types — it arranges bytes, which is what makes the tangent
- * basis something a test can hold to an exact answer instead of a screenshot.
+ * <p>No GL and no Iris types, so a test can hold the tangent basis to an exact answer instead of a screenshot.
  */
 public final class IrisExtraStream {
 
@@ -73,13 +71,11 @@ public final class IrisExtraStream {
     /**
      * The UV midpoint of the face a vertex belongs to, averaged over the faces sharing it.
      *
-     * <p>⚠️ <b>An approximation, and the reason is worth stating.</b> In vanilla this attribute
-     * means "the centre of this face's tile in the block atlas", and packs use {@code texCoord -
-     * midCoord} to find where inside a tile a fragment sits — for generated normals, coated
-     * textures and parallax. Our UVs are not an atlas and a vertex is shared between triangles, so
-     * there is no single tile centre to report; the average of the incident triangles' UV centroids
-     * is the closest honest answer, and it keeps the sign and magnitude of the offset sane, which
-     * is all those effects read.
+     * <p>An approximation. In vanilla this attribute is the centre of the face's tile in the block atlas, and packs
+     * use {@code texCoord - midCoord} to find where inside a tile a fragment sits (generated normals, coated textures,
+     * parallax). Our UVs are not an atlas and a vertex is shared between triangles, so there is no single tile centre;
+     * the average of the incident triangles' UV centroids keeps the sign and magnitude of the offset sane, which is
+     * all those effects read.
      */
     static float[] midTexCoords(SubMesh submesh) {
         int vertices = submesh.vertexCount();

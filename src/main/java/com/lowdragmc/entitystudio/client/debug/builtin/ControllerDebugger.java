@@ -21,17 +21,16 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A controller's section</b>: where it aims, whether it is the one steering the body, and its two locks —
- * on the side where they count.
+ * A controller's section: where it aims, whether it is the one steering the body, and its two locks, on the side where
+ * they count.
  *
- * <p>Unreal's {@code AController::DisplayDebug} says {@code CONTROLLER <name> Pawn <name>} and nothing else
- * ({@code Controller.cpp:720-738}). The locks are ours to add, because the counters are not replicated and each
- * side keeps its own ({@code ControllerComponent}'s class note): a player's walk and view are made on their own
- * client, so a lock taken on the server's copy stops nothing — and nothing but this says so. The other way round
- * for any other body, whose input is made on the server. Where the input is made is {@link InputMadeOn}'s answer,
- * the one the input sections give too.
+ * <p>Unreal's {@code AController::DisplayDebug} says {@code CONTROLLER <name> Pawn <name>} and nothing else. The locks
+ * are ours to add, because the counters are not replicated and each side keeps its own ({@code ControllerComponent}'s
+ * class note): a player's walk and view are made on their own client, so a lock taken on the server's copy stops
+ * nothing, and nothing but this says so. The other way round for any other body, whose input is made on the server.
+ * Where the input is made is {@link InputMadeOn}'s answer, the one the input sections give too.
  *
- * <p>The aim is this client's copy — the body's rotation, which is what the controller reads too.
+ * <p>The aim is this client's copy: the body's rotation, which is what the controller reads too.
  */
 public final class ControllerDebugger implements ComponentDebugger<ControllerComponent> {
 
@@ -204,7 +203,7 @@ public final class ControllerDebugger implements ComponentDebugger<ControllerCom
     }
 
     /**
-     * ⚠️ The mistake this section exists for: a script on the server calling {@code Set Ignore Move Input} on a
+     * The mistake this section exists for: a script on the server calling {@code Set Ignore Move Input} on a
      * player. The counter goes up, {@code Is Move Input Ignored} answers true there, and the player walks on.
      */
     private static void serverLocksStopNothing(@Nullable ControllerDebugSnapshot server, List<DebugLine> into) {

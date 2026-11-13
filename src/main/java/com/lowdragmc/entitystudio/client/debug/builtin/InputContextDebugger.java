@@ -33,25 +33,23 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An input context component's section</b>: whether the context it names is pushed at all, and what each of its
- * bindings does now — feeds its action, is masked by a higher context, names an action that is not there, or waits
- * for a key held through the change to come up.
+ * An input context component's section: whether the context it names is pushed at all, and what each of its bindings
+ * does now — feeds its action, is masked by a higher context, names an action that is not there, or waits for a key
+ * held through the change to come up.
  *
  * <p>The per-mapping half of Unreal's {@code showdebug EnhancedInput}
- * ({@code EnhancedInputSubsystemInterfaceDebug.cpp:313-384}): {@code OVERRIDDEN BY ctx:action} for a key a higher
- * context owns, then what the mapping's triggers say. Unreal works the masking out again while it draws; ours is
- * the answer the runtime's last rebuild ran on ({@code ESInputRuntime.bindingsForDebug}).
+ * ({@code IEnhancedInputSubsystemInterface::ShowMappingContextDebugInfo}): {@code OVERRIDDEN BY ctx:action} for a key a
+ * higher context owns, then what the mapping's triggers say. Unreal works the masking out again while it draws; ours
+ * is the answer the runtime's last rebuild ran on ({@code ESInputRuntime.bindingsForDebug}).
  *
- * <p>⚠️ <b>Most of what can go wrong with one is that it does nothing, silently.</b> Only components on this
- * client's own player are pushed ({@code ESClientInput.reconcileContexts}) — one switched off is not pushed (unless
- * something else claims the same context), one naming a context this client cannot find logs a warning once and
- * binds nothing, and an unresolved binding still takes its key from every context below it. Each of those is a
- * line here.
+ * <p>Most of what can go wrong with one is that it does nothing, silently. Only components on this client's own player
+ * are pushed ({@code ESClientInput.reconcileContexts}); one switched off is not pushed (unless something else claims
+ * the same context), one naming a context this client cannot find logs a warning once and binds nothing, and an
+ * unresolved binding still takes its key from every context below it. Each of those is a line here.
  *
  * <p>Client only: a context is pushed on the machine with the keyboard. On any body whose input is made elsewhere
- * ({@link InputMadeOn}) — another player's, or a mob's, where nothing pushes it at all — the window says where in
- * the words the player input section uses and stops, and {@code F3 + E} says nothing: this client's stack is not
- * theirs.
+ * ({@link InputMadeOn}) — another player's, or a mob's, where nothing pushes it at all — the window says where, in the
+ * words the player input section uses, and stops, and {@code F3 + E} says nothing: this client's stack is not theirs.
  */
 public final class InputContextDebugger implements ComponentDebugger<InputContextComponent> {
 
@@ -176,7 +174,7 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
         ESInputRuntime runtime = ESInputRuntime.get();
         int pushed = pushCount(runtime, ref, madeOn);
         Standing standing = standing(component, madeOn, pushed);
-        // ⚠️ Every frame: the asset is looked up only where the line says something it decides — missing or not,
+        // Every frame: the asset is looked up only where the line says something it decides — missing or not,
         // the priority, live in this perspective — and a binding is only its status, never its key's translation.
         InputContextDef def = standing == Standing.NOT_PUSHED || standing == Standing.PUSHED ? find(ref) : null;
         List<BindingStatus> statuses = new ArrayList<>();
@@ -196,7 +194,7 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
     }
 
     /**
-     * Where the component stands. ⚠️ Switched off is decided before "pushed", and does not mean "not pushed": two
+     * Where the component stands. Switched off is decided before "pushed", and does not mean "not pushed": two
      * components naming one context are two claims, and the other one's keeps it in the stack.
      */
     private static Standing standing(InputContextComponent component, InputMadeOn madeOn, int pushed) {
@@ -275,7 +273,7 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
             into.add(new DebugLine("  missing — this client cannot find it; nothing it binds will fire", BAD));
         }
         switch (header.standing()) {
-            // ⚠️ switching this one off did not take the context away: another claim holds it, its bindings live
+            // switching this one off did not take the context away: another claim holds it, its bindings live
             case SWITCHED_OFF ->
                 into.add(
                         header.pushed() > 0
@@ -283,7 +281,7 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
                                 : new DebugLine("  switched off — not pushed", DIM));
             case NOT_PUSHED -> {
                 if (header.resolved()) {
-                    // ⚠️ for a tick after it is put on, normally; for good when it was missing as it was asked
+                    // for a tick after it is put on, normally; for good when it was missing as it was asked
                     // for — ESClientInput.reconcileContexts asks again only when this body's contexts change
                     into.add(new DebugLine(
                             "  not pushed — one missing when it was asked for is not asked for "
@@ -334,7 +332,7 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
         if (!from.isEmpty()) {
             line.append(" — by ").append(String.join(", ", from));
         }
-        // ⚠️ More than one claim is one context, counted: the same bindings, masking nothing more — but taking this
+        // More than one claim is one context, counted: the same bindings, masking nothing more — but taking this
         // component off no longer takes the context away, which is what someone asking about this one may expect
         return new DebugLine(line.toString(), header.pushed() > 1 ? MODIFIED : WHITE);
     }
@@ -359,7 +357,7 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
                 }
             }
             case MASKED -> {
-                // Unreal's "OVERRIDDEN BY ctx:action" (EnhancedInputSubsystemInterfaceDebug.cpp:350)
+                // Unreal's "OVERRIDDEN BY ctx:action" (ShowMappingContextDebugInfo)
                 line.append("  masked by ").append(shortId(row.maskedByContext()));
                 if (!row.maskedByAction().isEmpty()) {
                     line.append(':').append(shortId(row.maskedByAction()));
@@ -386,7 +384,7 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
      * {@code F3 + E}'s line, from plain data — what {@link #describeBrief} says: nothing for a context on a body whose
      * input is made elsewhere, else one line.
      *
-     * @param header   ⚠️ its {@code resolved} is not read for a switched-off context, whose line says only that it
+     * @param header   its {@code resolved} is not read for a switched-off context, whose line says only that it
      *                 is off (and whether others push it) — the asset is not looked up for it
      * @param bindings the statuses of the context's bindings, while it is pushed
      */

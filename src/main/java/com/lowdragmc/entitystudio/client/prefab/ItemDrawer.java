@@ -32,8 +32,8 @@ public final class ItemDrawer implements IComponentDrawer<ItemRendererBase> {
     }
 
     /**
-     * A block either way round its object: an item model is a block's size, and its display transform moves and scales it
-     * by less than that — vanilla keeps no bounds of a model to ask.
+     * A block either way round its object: an item model is a block's size, and its display transform moves and
+     * scales it by less than that — vanilla keeps no bounds of a model to ask.
      */
     @Override
     public boolean bounds(ItemRendererBase component, RenderBox out) {

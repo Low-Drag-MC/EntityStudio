@@ -44,15 +44,14 @@ import org.joml.Vector3f;
 /**
  * Submits a mesh renderer's geometry — everything the two drawers have in common.
  *
- * <p>This is where every client type in the renderer path is confined: {@code PoseStack},
- * {@code RenderType}, the GPU buffers, the batcher. The components themselves mention none of them,
- * which is what lets a dedicated server load them and know that an object carries a renderer without
- * having anything to draw with.
+ * <p>Every client type in the renderer path is confined here: {@code PoseStack}, {@code RenderType}, the GPU buffers,
+ * the batcher. The components mention none of them, so a dedicated server loads them and knows an object carries a
+ * renderer without having anything to draw with.
  *
- * <p>A section is drawn as a list of <b>passes</b> over the same vertices (design doc 48 §5.4): its
- * slot's material — one pass for a shader material, as many as a material kind decides on for this
- * draw, or none — and then the renderer's overlays. Every pass of a section takes the same path, so
- * the vertices a later pass is depth-tested against are bit for bit the ones the first one wrote.
+ * <p>A section is drawn as a list of passes over the same vertices (design doc 48 §5.4): its slot's material — one
+ * pass for a shader material, as many as a material kind decides on for this draw, or none — then the renderer's
+ * overlays. Every pass of a section takes the same path, so the vertices a later pass is depth-tested against are bit
+ * for bit the ones the first one wrote.
  */
 public final class MeshDrawing {
 
@@ -64,11 +63,10 @@ public final class MeshDrawing {
     private MeshDrawing() {}
 
     /**
-     * Which texture each material's submeshes have drawn with since recording was switched on, by
-     * material name, in first-use order; null while nothing records. A scenario's only window into
-     * which texture a material actually resolved to at the draw — a screenshot shows a colour, not a
-     * binding — and <i>which</i> material got it: a skin on the blade and the blade's texture on the
-     * body would pass a flat set of textures.
+     * Which texture each material's submeshes have drawn with since recording was switched on, by material name, in
+     * first-use order; null while nothing records. A scenario's only window into which texture a material resolved to
+     * at the draw (a screenshot shows a colour, not a binding), and which material got it: a skin on the blade and the
+     * blade's texture on the body would pass a flat set of textures.
      */
     @Nullable
     private static Map<String, ResourceLocation> recording;
@@ -77,11 +75,16 @@ public final class MeshDrawing {
      * one name on every body, and two bodies in it are two skins.
      */
     private static final Map<Integer, Map<String, ResourceLocation>> recordingByEntity = new LinkedHashMap<>();
-    /** Per wearer, every pass drawn since recording started: entity id → the passes' textures, in order, per section. */
+    /**
+     * Per wearer, every pass drawn since recording started: entity id → the passes' textures, in order, per section.
+     */
     private static final Map<Integer, List<List<ResourceLocation>>> passesByEntity = new LinkedHashMap<>();
     /** By the slot's material name, the passes it was last drawn with — a preview has no wearer to key on. */
     private static final Map<String, List<ResourceLocation>> passesByMaterial = new LinkedHashMap<>();
-    /** By the slot's material name, the tint its first pass was last drawn with — what went to the GPU, a script's values on it. */
+    /**
+     * By the slot's material name, the tint its first pass was last drawn with — what went to the GPU, a script's
+     * values on it.
+     */
     private static final Map<String, float[]> tintsByMaterial = new LinkedHashMap<>();
 
     /** What the drawer bound for one entity's materials since recording started; empty for an entity it never drew. */
@@ -131,7 +134,10 @@ public final class MeshDrawing {
         tintsByMaterial.clear();
     }
 
-    /** Every texture drawn with since {@link #recordTextures} switched recording on, in first-use order; empty when off. */
+    /**
+     * Every texture drawn with since {@link #recordTextures} switched recording on, in first-use order; empty when
+     * off.
+     */
     public static Set<ResourceLocation> recordedTextures() {
         return recording == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(recording.values()));
     }
@@ -157,22 +163,20 @@ public final class MeshDrawing {
         poseStack.pushPose();
         poseStack.mulPose(matrix);
         PoseStack.Pose pose = poseStack.last();
-        // ⚠️ A renderer with morph weights draws its OWN copy of the geometry, and therefore cannot
-        // join the instanced batch — geometry shared by a crowd is exactly what it is not (doc 31
-        // §3.3). Everything whose weights are all zero takes the shared buffers and is unaffected,
-        // which is why this asks the renderer rather than the mesh.
+        // A renderer with morph weights draws its own copy of the geometry, so it cannot join the instanced batch
+        // (doc 31 §3.3). One whose weights are all zero takes the shared buffers, which is why this asks the
+        // renderer rather than the mesh.
         boolean morphed = MorphedMeshes.isMorphed(renderer, mesh);
         MeshRenderData gpuMesh = morphed ? MorphedMeshes.get(renderer, mesh) : MeshRenderCache.get(mesh);
-        // ⚠️ Asked once for the whole mesh, not once per section: a subject's stretch of the pool
-        // covers all of its vertices, and asking per section would hand the same subject several.
+        // once for the whole mesh, not per section: a subject's stretch of the pool covers all of its vertices, and
+        // asking per section would hand the same subject several
         DeformPool.Slot deformSlot =
                 gpuMesh != null && palette != null && mesh.isSkinned() && DeformPolicy.wants(renderer)
                         ? DeformScheduler.request(renderer, gpuMesh, palette)
                         : null;
-        // ⚠️ Once for the whole mesh too, and for a second reason on top of that one: a sort orders
-        // every section in one pass, so asking per section would invert the model matrix once per
-        // section to arrive at the same answer. Only geometry drawn as authored — the centroids are
-        // the mesh's own, so a deformed subject's triangles are no longer where they say.
+        // Once for the whole mesh too: a sort orders every section in one pass, and asking per section would invert
+        // the model matrix per section for the same answer. Only geometry drawn as authored: the centroids are the
+        // mesh's own, so a deformed subject's triangles are no longer where they say.
         int sortedIndices = gpuMesh != null && palette == null && renderer.sortMode() == MeshSortMode.DISTANCE
                 ? SortedMeshes.get(renderer, mesh, gpuMesh, pose.pose())
                 : -1;
@@ -219,29 +223,24 @@ public final class MeshDrawing {
                 continue; // a material that draws nothing this frame — no armor in that slot
             }
 
-            // ⚠️ Per section, not per mesh. A rigged model routinely carries a submesh with no
-            // weights — a prop, a blade, a fixed eye — and that one is rigid geometry drawn at the
-            // subject's transform even while the character around it deforms.
+            // Per section, not per mesh: a rigged model routinely carries a submesh with no weights (a prop, a blade,
+            // a fixed eye), rigid geometry drawn at the subject's transform while the character around it deforms.
             boolean skinned = palette != null && submesh.isSkinned();
-            // ⚠️ A section with no weights keeps the rigid path even inside a deformed mesh. The
-            // compute pass did write vertices for it — the skin stream pins an unweighted vertex to
-            // joint 0 — but drawing it that way would move a prop by the root bone, which is not
-            // what it did before and not what anybody asked for.
+            // So it keeps the rigid path even inside a deformed mesh. The compute pass did write its vertices (the
+            // skin stream pins an unweighted vertex to joint 0), but drawing them would move a prop by the root bone.
             DeformPool.Slot sectionSlot = skinned ? deformSlot : null;
             SkinPalette sectionPalette = sectionSlot != null ? null : skinned ? palette : null;
             RenderPath path = sectionSlot != null
                     ? RenderPath.COMPUTE_DEFORMED
                     : skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
-            // ⚠️ Before the instanced branch, and that ordering is the decision: a pack's entity
-            // program has no gl_InstanceID and no instance texture, so under a pack batching is not
-            // available at all and offering it first would silently win. Morphed subjects keep the
-            // old path — their vertices are CPU-deformed into a private buffer, which is the one
-            // case where "the mesh's own stream" is not shared and doc 35 Q3 is about removing.
+            // Before the instanced branch, and that order is the decision: a pack's entity program has no
+            // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
+            // would silently win. Morphed subjects keep the old path: their vertices are CPU-deformed into a private
+            // buffer, the one case where the mesh's own stream is not shared (doc 35 Q3 is about removing it).
             if (gpuMesh != null && !morphed && IrisCompat.isUsingShaderPack()) {
                 StudioProfiler.beginSubmit();
                 if (sectionSlot != null) {
-                    // the pack draws from the pool, so the dispatch has to have happened — see the
-                    // note in the branch below for why running it here is a latency fix
+                    // the pack draws from the pool, so the dispatch has to have happened (a latency fix, as below)
                     DeformScheduler.runQueuedWork();
                 }
                 boolean shaded = IrisDrawCall.draw(
@@ -255,9 +254,8 @@ public final class MeshDrawing {
                         context.packedLight(),
                         MeshDrawCall.defaultOverlay(),
                         sortedIndices);
-                // the rest only over a first pass the pack drew: drawing them over our own would put
-                // the pack's lighting on half a section. A pass the pack has no program for is left
-                // out rather than drawn our way on top of the pack's picture.
+                // the rest only over a first pass the pack drew: over our own they would put the pack's lighting on
+                // half a section. A pass the pack has no program for is left out rather than drawn our way on top
                 for (int p = 1; shaded && p < passes.size(); p++) {
                     if (IrisDrawCall.draw(
                             mesh,
@@ -280,8 +278,8 @@ public final class MeshDrawing {
                     RenderPaths.countDrawCall();
                     continue;
                 }
-                // fell through on purpose: IrisDrawCall says false when this subject cannot go
-                // through the pack's program, and drawing it our way is better than not at all
+                // fell through on purpose: false means this subject cannot go through the pack's program, and
+                // drawing it our way is better than not at all
             }
             if (gpuMesh != null
                     && !morphed
@@ -303,24 +301,18 @@ public final class MeshDrawing {
                             MeshDrawCall.defaultOverlay());
                 }
                 StudioProfiler.endSubmit();
-                // the path is decided here even though the draw happens at the frame's flush: what
-                // this section got is a fact about this queueing, and the batcher's own count is of
-                // calls, not of sections
+                // counted here though the draw happens at the flush: the batcher counts calls, not sections
                 RenderPaths.count(path);
                 continue;
             }
             if (gpuMesh != null) {
                 StudioProfiler.beginSubmit();
                 if (sectionSlot != null) {
-                    // This subject's deformation runs now, and the barrier with it, because a GUI
-                    // draw is not inside the frame's batched flush.
-                    //
-                    // ⚠️ It is a LATENCY fix, not the only flush — a correction to what this comment
-                    // used to claim. The level still renders behind an open screen, so the world's
-                    // AFTER_ENTITIES handler flushes whatever the viewport queued, one frame later.
-                    // Without this line the preview would draw the pose it had last frame (and, on
-                    // the very first frame, a stretch of pool nobody had written yet). Established
-                    // by mutating it away and watching the picture not change.
+                    // This subject's deformation runs now, with its barrier, because a GUI draw is not inside the
+                    // frame's batched flush. A latency fix, not the only flush: the level still renders behind an open
+                    // screen, so the world's AFTER_ENTITIES handler flushes what the viewport queued, a frame later.
+                    // Without this the preview would draw last frame's pose (and, on the very first frame, a stretch of
+                    // pool nobody had written yet).
                     DeformScheduler.runQueuedWork();
                 }
                 boolean drawn = MeshDrawCall.draw(
@@ -356,18 +348,16 @@ public final class MeshDrawing {
                 }
             }
 
-            // ⚠️ The CPU fallback honours the blend mode and nothing else a material says. A vanilla
-            // RenderType is a fixed bundle of state — its cull mode and its 0.1 cutoff are baked
-            // into the type, not settable — so this path cannot be made to agree with the two above.
-            // That is one more reason it is a fallback and one more thing the counter exists to say.
-            // Each pass goes through the render type its shader names for this (a glint through
-            // vanilla's entityGlintDirect), which the buffer source draws after the entity batches.
-            // the two halves are separated because they are fixed by different work: skinning moves
-            // to the vertex shader, re-submission is fixed by uploading the mesh once
+            // The CPU fallback honours the blend mode and nothing else a material says: a vanilla RenderType is a
+            // fixed bundle of state (its cull mode and 0.1 cutoff are baked in), so this path cannot agree with the
+            // two above — one more reason it is a fallback and counted. Each pass goes through the render type its
+            // shader names for this (a glint through vanilla's entityGlintDirect), which the buffer source draws
+            // after the entity batches. Skinning and re-submission are separate halves because different work fixes
+            // them: skinning moves to the vertex shader, re-submission is fixed by uploading the mesh once.
             if (skinned) {
-                // the GPU path was expected and did not happen: either the shader failed to load or
-                // the mesh has no uploaded buffer. Correct, but an order of magnitude slower, and
-                // silent — so it is counted, and the editor scenarios assert the count stays zero.
+                // the GPU path was expected and did not happen: the shader failed to load or the mesh has no uploaded
+                // buffer. Correct, but an order of magnitude slower and silent, so it is counted and scenarios assert
+                // the count stays zero.
                 StudioProfiler.beginSkin();
                 SKINNER.skin(submesh, palette);
                 StudioProfiler.endSkin();
@@ -391,22 +381,20 @@ public final class MeshDrawing {
             }
             StudioProfiler.endSubmit();
             StudioProfiler.countDraw();
-            // ⚠️ Both branches, not just the skinned one. Re-submitting a rigid mesh's vertices
-            // every frame is the same fault as skinning them on the CPU — the same 22µs a submesh
-            // that doc 08 §6.2 measured — and it has been uncounted because nothing was looking at
-            // rigid geometry. Naming it is what makes it fixable.
+            // Both branches, not just the skinned one: re-submitting a rigid mesh's vertices every frame is the same
+            // fault as skinning them on the CPU (the 22 µs a submesh doc 08 §6.2 measured), and went uncounted.
             RenderPaths.count(RenderPath.CPU);
         }
         poseStack.popPose();
     }
 
     /**
-     * One section's passes for this draw: its slot's material's, then its overlays', each with this
-     * renderer's parameter values on it ({@link MeshRendererBase#withParameterValues}).
+     * One section's passes for this draw: its slot's material's, then its overlays', each with this renderer's
+     * parameter values on it ({@link MeshRendererBase#withParameterValues}).
      *
-     * <p>⚠️ None at all when the slot's material makes none — no armor in that slot — and then no
-     * overlays either: a glint over nothing would be a glint on the air in front of whatever is behind.
-     * An unassigned slot, or a kind this client cannot draw, draws visibly unassigned.
+     * <p>None at all when the slot's material makes none (no armor in that slot), and then no overlays either: a
+     * glint over nothing would be a glint on the air. An unassigned slot, or a kind this client cannot draw, draws
+     * visibly unassigned.
      */
     private static List<DrawMaterial> passes(
             MeshRendererBase renderer,
@@ -414,9 +402,9 @@ public final class MeshDrawing {
             int slot,
             MaterialDrawContext context,
             boolean withOverlays) {
-        // ⚠️ A pair of lists per depth, not one shared scratch: a resolver may draw (a camera's picture),
-        // and a draw that came back in here would clear the lists the outer one is filling. The section
-        // is drawn before the next one asks at the same depth, so a depth's lists are free by then.
+        // A pair of lists per depth, not one shared scratch: a resolver may draw (a camera's picture), and a draw
+        // that came back in here would clear the lists the outer one is filling. The section is drawn before the
+        // next one asks at the same depth, so a depth's lists are free by then.
         int depth = passesDepth++;
         try {
             while (COLLECTED.size() <= depth) {

@@ -19,23 +19,19 @@ import org.lwjgl.system.MemoryUtil;
 /**
  * One mesh, arranged so a shader pack's own entity program can draw it.
  *
- * <p><b>Nothing is converted.</b> Iris compiles every entity program against a fixed vertex format,
- * and six of its nine attributes are bytes we already have on the GPU: position and normal come out
- * of the geometry stream — <i>or out of a deformation pool slot, which has the same layout by
- * construction</i> — and UV and colour out of the static stream. Only
- * {@link IrisExtraStream mc_midTexCoord and at_tangent} are new, and the last three are per subject
- * rather than per vertex and so are constant attributes at draw time.
+ * <p>Nothing is converted. Of the nine attributes of Iris's fixed entity format, position and normal come out of the
+ * geometry stream (or a deformation pool slot, which has the same layout by construction) and UV and colour out of
+ * the static stream; only {@link IrisExtraStream mc_midTexCoord and at_tangent} are new, and the remaining three are
+ * per subject and so constant attributes at draw time.
  *
- * <p>⭐ That the pool can be substituted for the geometry stream here, with no code that knows the
- * difference, is the same property the deformation pipeline was built around and the reason this
- * compatibility path is small: a compute-deformed mesh is a static mesh, so it is drawable by a
- * program that has never heard of a bone. Unreal's passthrough vertex factory says the same thing by
+ * <p>That the pool can stand in for the geometry stream with no code knowing the difference is the property the
+ * deformation pipeline was built around, and why this path is small: a compute-deformed mesh is a static mesh,
+ * drawable by a program that has never heard of a bone. Unreal's passthrough vertex factory says the same by
  * inheriting from the static one.
  *
- * <p>⚠️ <b>The vertex array is keyed on the program.</b> Attribute locations are assigned when a
- * program is linked, and Iris relinks its programs whenever the pack, its options or the dimension
- * change — so a cached array is only valid for the program it was built against. Rebuilt rather than
- * merely re-pointed, because a stale location is not detectable at the draw.
+ * <p>The vertex array is keyed on the program. Attribute locations are assigned at link, and Iris relinks whenever the
+ * pack, its options or the dimension change, so an array is only valid for the program it was built against. Rebuilt
+ * rather than re-pointed, because a stale location is not detectable at the draw.
  */
 public final class IrisMeshData implements AutoCloseable {
 
@@ -52,12 +48,8 @@ public final class IrisMeshData implements AutoCloseable {
     private boolean closed;
 
     /**
-     * Vertex arrays rebuilt this frame and last, across every mesh.
-     *
-     * <p>⚠️ One array is kept per mesh, keyed on the program it was described for — and a pack has
-     * more than one entity program (cutout, translucent, and the shadow pass's). A mesh drawn under
-     * two of them in a frame therefore rebuilds, and a steady number above zero here means that is
-     * happening every frame rather than once.
+     * Vertex arrays built this frame, across every mesh. A steady number above zero means arrays are being rebuilt
+     * every frame rather than once per mesh and program.
      */
     private static int rebuilds;
 
@@ -75,11 +67,8 @@ public final class IrisMeshData implements AutoCloseable {
     }
 
     /**
-     * Where each attribute lives in one linked program, resolved once.
-     *
-     * <p>⚠️ Resolved once rather than queried per draw, and that is not only speed: the first
-     * version asked {@code glGetAttribLocation} three times inside every draw of every section of
-     * every subject, which is three driver round trips a section for values that cannot change while
+     * Where each attribute lives in one linked program, resolved once rather than with {@code glGetAttribLocation}
+     * per draw: that was driver round trips for every section of every subject, for values that cannot change while
      * the program does not.
      */
     private static final class Locations {
@@ -125,9 +114,9 @@ public final class IrisMeshData implements AutoCloseable {
         try {
             IrisExtraStream.write(mesh, bytes);
             bytes.flip();
-            // ⚠️ GL_ARRAY_BUFFER to create the storage, never GL_ELEMENT_ARRAY_BUFFER: that binding
-            // is vertex-array state and writing through it here would erase whichever array happens
-            // to be current. A buffer object is untyped, so the storage is the same either way.
+            // GL_ARRAY_BUFFER to create the storage, never GL_ELEMENT_ARRAY_BUFFER: that binding is
+            // vertex-array state, and writing through it here would overwrite whichever array is
+            // current. A buffer object is untyped, so the storage is the same either way.
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, buffer);
             GL15.glBufferData(GL15.GL_ARRAY_BUFFER, bytes, GL15.GL_STATIC_DRAW);
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
@@ -172,9 +161,8 @@ public final class IrisMeshData implements AutoCloseable {
         if (locations.position < 0) {
             return false;
         }
-        // ⚠️ Re-specified per draw rather than baked into the array, because for a deformed subject
-        // this names the slice of the pool belonging to THAT subject — one array per subject would
-        // be one array per entity in the world.
+        // Re-specified per draw rather than baked into the array: for a deformed subject this names
+        // that subject's slice of the pool, and one array per subject would be one per entity.
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, geometrySource);
         long base = (long) geometryVertex * MeshStreams.GEOMETRY_STRIDE;
         pointer(
@@ -208,11 +196,10 @@ public final class IrisMeshData implements AutoCloseable {
     /**
      * Binds this mesh's vertex array for {@code program}, describing it on first use.
      *
-     * <p>⚠️⚠️ <b>One array per program, not one per mesh.</b> A pack has several entity programs —
-     * cutout, translucent, and the shadow pass's — and a mesh meets more than one of them in a
-     * frame, so a single array keyed on "the last program" was deleted and rebuilt every time the
-     * draw order crossed between them. Measured before this was a map: <b>two rebuilds a frame with
-     * a single mesh resident</b>, for ever. Three arrays is the whole cost of not doing that.
+     * <p>One array per program, not one per mesh. A pack has several entity programs (cutout, translucent, the shadow
+     * pass's) and a mesh meets more than one in a frame; a single array keyed on the last program was rebuilt every
+     * time the draw order crossed between them, measured at two rebuilds a frame with a single mesh resident. Three
+     * arrays is the whole cost of not doing that.
      */
     private Locations bind(int program) {
         Bound current = bound.get(program);
@@ -230,11 +217,10 @@ public final class IrisMeshData implements AutoCloseable {
         IrisProgramAttributes.describeOnce(program);
         Locations locations = new Locations(program);
         if (locations.position < 0) {
-            // ⚠️⚠️⚠️ Loud, and the reason is the whole of this class's history: the first version
-            // treated every missing attribute as "fine, skip it", so when the names turned out to be
-            // iris_Position rather than Position, NOTHING was bound, the draw still went out, every
-            // counter said the path was taken, and the screen was empty. A pack whose entity program
-            // has no position input cannot draw our geometry, and that has to say so.
+            // Loud on purpose: skipping a missing attribute silently once meant that when the names
+            // turned out to be iris_Position rather than Position nothing was bound, the draw still
+            // went out, every counter said the path was taken, and the screen was empty. A program
+            // with no position input cannot draw our geometry, and that has to say so.
             IrisCompat.degrade(
                     "no_position_attribute",
                     "the pack's entity program declares no "
@@ -251,14 +237,13 @@ public final class IrisMeshData implements AutoCloseable {
                 MeshStreams.COLOR_OFFSET, MeshStreams.STATIC_STRIDE);
 
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, extraBuffer);
-        // ⚠️ These two are Iris's own elements and there is no vanilla constant to borrow, so the
-        // pointer is written out. Both are read through a normalize() in every pack that uses them
-        // (`inversesqrt(dot(t, t))`), which is why the byte tangent goes up UNnormalised — that is
-        // also how Iris registers it, and agreeing with Iris is the point.
+        // Iris's own elements, with no vanilla constant to borrow, so the pointer is written out.
+        // The byte tangent goes up unnormalised: packs read both through a normalize()
+        // (`inversesqrt(dot(t, t))`), and that is how Iris registers it too.
         //
-        // ⚠️ Routinely absent: Complementary's default profile declares neither, because the
-        // features that read them (generated normals, POM, custom PBR) are off. Measured, by asking
-        // a linked program — see IrisProgramAttributes.
+        // Often absent: Complementary's default profile declares neither, because the features
+        // that read them (generated normals, POM, custom PBR) are off. Measured by asking a linked
+        // program (IrisProgramAttributes).
         if (locations.midTex >= 0) {
             GlStateManager._enableVertexAttribArray(locations.midTex);
             GL20.glVertexAttribPointer(
@@ -280,10 +265,9 @@ public final class IrisMeshData implements AutoCloseable {
     private record Bound(int array, Locations locations) {}
 
     /**
-     * ⚠️ Vanilla's own {@code setupBufferState} for the four attributes we share with it. It is what
-     * decides that a COLOR is normalised and a non-float UV is an integer attribute, and those are
-     * exactly the decisions that are invisible when wrong — the same reasoning as
-     * {@code MeshRenderData#buildVertexArray}.
+     * Vanilla's own {@code setupBufferState} for the attributes we share with it: it decides that a COLOR is
+     * normalised and a non-float UV is an integer attribute, decisions that are invisible when wrong (as in
+     * {@code MeshRenderData#buildVertexArray}).
      */
     private static void pointer(int location, VertexFormatElement element, long offset, int stride) {
         if (location < 0) {
@@ -294,13 +278,11 @@ public final class IrisMeshData implements AutoCloseable {
     }
 
     /**
-     * A value the whole draw shares, set on a <b>disabled</b> attribute array — the GL way of saying
-     * "this attribute is the same for every vertex".
+     * A value the whole draw shares, set on a disabled attribute array (GL's "same for every vertex").
      *
-     * <p>Light, overlay and the entity id are properties of the subject, not of a vertex. Writing
-     * them per vertex is what forces a per-subject copy of the mesh, which is the cost this whole
-     * renderer exists to avoid; vanilla pays it because its entity vertices are rebuilt every frame
-     * anyway, and we do not.
+     * <p>Light, overlay and the entity id belong to the subject, not a vertex. Writing them per vertex would force a
+     * per-subject copy of the mesh, the cost this renderer exists to avoid; vanilla pays it because it rebuilds its
+     * entity vertices every frame anyway.
      */
     private static void constant(int location, int x, int y, int z) {
         if (location < 0) {

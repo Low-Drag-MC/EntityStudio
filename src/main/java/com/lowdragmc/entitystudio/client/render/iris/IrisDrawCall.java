@@ -19,19 +19,16 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
- * Draws one section of one subject <b>with the shader pack's own entity program</b>.
+ * Draws one section of one subject with the shader pack's own entity program.
  *
- * <p>The whole point of the compatibility layer, and the thing that separates it from compositing
- * afterwards: our meshes go into the pack's gbuffer pass as ordinary scene geometry, so they land in
- * every render target the pack writes — albedo, normals, the material mask — and are lit by its
- * deferred stage rather than beside it. The alternative, drawing our own program into a framebuffer
- * whose other attachments the pack expects it to fill, leaves those attachments undefined for
- * exactly the pixels a character covers.
+ * <p>Our meshes go into the pack's gbuffer pass as ordinary scene geometry, so they land in every render target the
+ * pack writes (albedo, normals, the material mask) and are lit by its deferred stage. The rejected alternative,
+ * drawing our own program into a framebuffer whose other attachments the pack expects it to fill, leaves those
+ * attachments undefined for exactly the pixels a character covers.
  *
- * <p>⚠️ <b>A subject at a time.</b> The pack's program knows nothing of {@code gl_InstanceID} or of
- * our instance texture, so batching is off here. That is a real cost and it is still the cheaper
- * side of the trade: the comparable case, Flywheel, disables its GPU backends entirely under a pack
- * and falls all the way back to immediate mode.
+ * <p>A subject at a time: the pack's program knows nothing of {@code gl_InstanceID} or our instance texture, so
+ * batching is off here. A real cost, and still the cheaper side of the trade: Flywheel disables its GPU backends
+ * entirely under a pack and falls back to immediate mode.
  */
 public final class IrisDrawCall {
 
@@ -43,14 +40,14 @@ public final class IrisDrawCall {
     /**
      * Draws that went out while Iris was building the shadow map, this frame and last.
      *
-     * <p>⚠️ Counted rather than inferred: inferring it from "Iris fires no event in the shadow pass"
-     * produced a wrong answer that reached doc 37, which §2.3.1 now corrects. Pixels cannot settle it
-     * either — a shadow lands on ground the subject may also cover, in a colour the pack chooses.
+     * <p>Counted rather than inferred: inferring it from "Iris fires no event in the shadow pass" gave a wrong answer
+     * (doc 37 §2.3.1). Pixels cannot settle it either: a shadow lands on ground the subject may also cover, in a
+     * colour the pack chooses.
      */
     private static int shadowDraws;
 
     private static int shadowDrawsLastFrame;
-    /** Times this method was ENTERED during the shadow pass, whether or not a draw came out of it. */
+    /** Times this method was entered during the shadow pass, whether or not a draw came out of it. */
     private static int shadowEntries;
 
     private static int shadowEntriesLastFrame;
@@ -69,10 +66,9 @@ public final class IrisDrawCall {
     /**
      * How many times the shadow pass reached this method last frame.
      *
-     * <p>⚠️ Separate from {@link #shadowDrawsLastFrame()} because the two failures are different
-     * problems with the same symptom. Zero entries means Iris never asked us — its entity list, its
-     * shadow frustum, or the pack's {@code shadowEntities}. Entries without draws means we were
-     * asked and declined, which is ours.
+     * <p>Separate from {@link #shadowDrawsLastFrame()} because the two failures have the same symptom. Zero entries
+     * means Iris never asked us (its entity list, its shadow frustum, or the pack's {@code shadowEntities}); entries
+     * without draws means we were asked and declined, which is ours.
      */
     public static int shadowEntriesLastFrame() {
         return shadowEntriesLastFrame;
@@ -94,11 +90,10 @@ public final class IrisDrawCall {
     }
 
     /**
-     * @param slot the subject's deformed vertices, or null for rigid geometry. ⚠️ A skinned subject
-     *             with no slot cannot be drawn here at all — see the return.
-     * @return false when this subject cannot go through the pack's program, and the caller must take
-     *         another path. The caller must honour it: drawing nothing is the one outcome that looks
-     *         like a bug in somebody else's mod.
+     * @param slot the subject's deformed vertices, or null for rigid geometry. A skinned subject with no slot cannot
+     *             be drawn here at all (see the return).
+     * @return false when this subject cannot go through the pack's program, and the caller must then take another
+     *         path: drawing nothing is the one outcome that looks like a bug in somebody else's mod.
      */
     public static boolean draw(
             Mesh mesh,
@@ -111,15 +106,15 @@ public final class IrisDrawCall {
             int packedLight,
             int packedOverlay,
             int sortedIndices) {
-        // asked once: the two counters have to agree about which pass this was, or "entries >= draws"
-        // stops being an invariant and the two stop being comparable
+        // asked once: both counters must agree about which pass this was, or "entries >= draws" stops
+        // being an invariant
         boolean shadowPass = IrisCompat.isShadowPass();
         if (shadowPass) {
             shadowEntries++;
         }
         // A skinned mesh reaches a pack's program as final vertices or not at all: its vertex shader
-        // has no palette, no joints and no idea the geometry moves. DeformPolicy forces caching on
-        // under a pack precisely so this is reachable, but the pool can still be full.
+        // has no palette and no joints. DeformPolicy forces caching on under a pack so this is
+        // reachable, but the pool can still be full.
         if (skinned && slot == null) {
             IrisCompat.degrade(
                     "skinned_without_slot",
@@ -128,13 +123,13 @@ public final class IrisDrawCall {
                             + "rendering.deformPoolBudgetMiB in entitystudio-client.toml");
             return false;
         }
-        // ⚠️ The pack's program, not the material's: a pack takes over every program it draws with,
-        // vanilla's own included, so what our shader declares here is only which of the pack's
-        // programs it means and which of its textures and colours that program gets (doc 48 §5.3)
+        // The pack's program, not the material's: a pack takes over every program it draws with,
+        // vanilla's included, so our shader only declares which of the pack's programs it means and
+        // which of its textures and colours that program gets (doc 48 §5.3)
         boolean glint = material.program().pack() == ShaderProgram.PackProgram.GLINT;
         if (glint && shadowPass) {
-            // a glint lights a surface; it casts nothing — vanilla's never reaches the shadow map, and Iris
-            // has no shadow key for one. Drawn, as far as the caller is concerned: there is nothing to draw.
+            // a glint casts nothing: vanilla's never reaches the shadow map, and Iris has no shadow key
+            // for one. Reported as drawn, since there is nothing to draw.
             return true;
         }
         ShaderInstance shader = glint ? IrisCompat.glintShader() : IrisCompat.entityShader(material.blends());
@@ -150,8 +145,8 @@ public final class IrisDrawCall {
                             + "' is drawn by the pack's entity program — its own GLSL does not run under a pack, only "
                             + "its main texture and tint reach the screen");
         }
-        // ⚠️ Iris masks colour and depth while a shader it does not manage is applied. If that lock
-        // is still held, every draw below writes nothing at all — silently, and only under a pack.
+        // Iris masks colour and depth while a shader it does not manage is applied; if that lock is
+        // still held, every draw below silently writes nothing.
         IrisCompat.unlockDepthColorIfLocked();
 
         Minecraft minecraft = Minecraft.getInstance();
@@ -160,10 +155,10 @@ public final class IrisDrawCall {
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
 
         material.applyState();
-        // ⚠️ A pack samples the mesh's own UVs, with no rectangle to map them into — so an atlas
-        // sprite (an armor trim) reaches it as a texture matrix, which is what a pack's
+        // A pack samples the mesh's own UVs with no rectangle to map them into, so an atlas sprite
+        // (an armor trim) reaches it as a texture matrix, which a pack's
         // `gl_TextureMatrix[0] * gl_MultiTexCoord0` reads (Iris fills it from this). A pack that
-        // samples the bare UVs shows the whole atlas there; vanilla's own trims avoid it by writing
+        // samples the bare UVs shows the whole atlas there; vanilla's trims avoid it by writing
         // remapped UVs into the vertices, which a shared vertex buffer cannot.
         boolean spriteMatrix = !glint && !texture.isWhole();
         if (spriteMatrix) {
@@ -175,18 +170,16 @@ public final class IrisDrawCall {
         RenderSystem.setShaderTexture(0, textureId);
         RenderSystem.setShader(() -> shader);
 
-        // ⚠️⚠️⚠️ The subject's transform is folded into ModelViewMat here, which is the OPPOSITE of
-        // what our own programs do (they keep it in ModelMat so the fog distance is measured in the
-        // right space). It has to be: the pack's vertex shader is written against the fixed-function
-        // builtins — ftransform(), gl_ModelViewMatrix, gl_NormalMatrix — and there is no second
-        // matrix in that vocabulary to put a model transform in.
+        // The subject's transform is folded into ModelViewMat here, the opposite of our own programs
+        // (they keep it in ModelMat so the fog distance is measured in the right space). It has to
+        // be: the pack's vertex shader is written against the fixed-function builtins (ftransform(),
+        // gl_ModelViewMatrix, gl_NormalMatrix), which have no second matrix for a model transform.
         //
-        // ⭐ And it stays correct, which is not obvious. A pack recovers world space with
+        // It stays correct, which is not obvious: a pack recovers world space with
         // `gbufferModelViewInverse * gl_ModelViewMatrix * gl_Vertex`, and gbufferModelViewInverse is
-        // the inverse of the CAMERA matrix specifically, not of whatever we put in ModelViewMat. So
-        // as long as `gl_ModelViewMatrix * gl_Vertex` is a true view-space position — and folding
-        // the model in is exactly what makes it one — the round trip lands in the right place.
-        // gl_NormalMatrix picks up the model rotation for the same reason, which is also correct.
+        // the inverse of the camera matrix, not of whatever we put in ModelViewMat. Folding the model
+        // in is what makes `gl_ModelViewMatrix * gl_Vertex` a true view-space position, so the round
+        // trip lands in the right place; gl_NormalMatrix picks up the model rotation correctly too.
         MODEL_VIEW.set(RenderSystem.getModelViewMatrix()).mul(pose.pose());
         shader.setDefaultUniforms(
                 VertexFormat.Mode.TRIANGLES, MODEL_VIEW, RenderSystem.getProjectionMatrix(), minecraft.getWindow());
@@ -198,8 +191,8 @@ public final class IrisDrawCall {
             colorModulator.set(material.r(), material.g(), material.b(), material.a());
         }
 
-        // applies the program AND, for an Iris shader, binds the framebuffer holding every render
-        // target the pack's entity program declares — which is the reason this path exists
+        // applies the program and, for an Iris shader, binds the framebuffer holding every render
+        // target the pack's entity program declares, which is the reason this path exists
         shader.apply();
 
         int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();

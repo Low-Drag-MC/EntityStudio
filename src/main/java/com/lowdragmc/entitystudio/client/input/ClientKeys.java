@@ -11,39 +11,31 @@ import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Turns a {@link KeySpec} into what it is worth right now.
+ * Turns a {@link KeySpec} into what it is worth right now. It does not know what any key means: it answers "what is
+ * {@code vanilla:key.jump} worth" and has never heard of jumping.
  *
- * <p><b>The only object in this project that reads a keyboard</b>, which is the position
- * {@code PlayerInputSampler} used to hold. The difference is that it no longer knows what any key
- * <i>means</i>: it answers "what is {@code vanilla:key.jump} worth" and has never heard of jumping.
- *
- * <h2>Overrides, and why they are here rather than in a test</h2>
- *
- * <p>A scripted test cannot press a key. The previous arrangement worked around that by swapping the
- * player's whole {@code Input} object for a stub — which stopped working the moment the input path
- * stopped going through {@code Input}, and which never exercised the interesting half anyway. So
- * this layer takes overrides: {@link #hold} makes a key read as held for everything downstream, and
- * the whole chain (modifiers, triggers, accumulation, the blueprint) runs on it exactly as it does
- * for a person. Unreal ships the same facility for the same reason
+ * <p>Overrides live here because a scripted test cannot press a key. {@link #hold} makes a key read as held for
+ * everything downstream, so the whole chain (modifiers, triggers, accumulation, the blueprint) runs as it does for a
+ * person; stubbing the player's {@code Input} object instead skipped that half, and broke once input stopped going
+ * through {@code Input}. Unreal ships the same facility for the same reason
  * ({@code IEnhancedInputSubsystemInterface::InjectInputForAction}).
  */
 public final class ClientKeys {
 
     private static final Map<String, KeyMapping> VANILLA_BY_NAME = new HashMap<>();
     /**
-     * Keyed by the whole spec rather than by a string it used to be spelled as: two kinds may name
-     * the same id ({@code key.jump} is both a vanilla mapping and nothing at all as a raw key), and
-     * a record's equality settles that without anything having to be re-encoded to compare it.
+     * Keyed by the whole spec: two kinds may name the same id ({@code key.jump} is a vanilla mapping and nothing at all
+     * as a raw key), and a record's equality tells them apart.
      */
     private static final Map<KeySpec, Float> OVERRIDES = new HashMap<>();
 
     private ClientKeys() {}
 
     /**
-     * What this key is worth this tick, and how many edges it saw.
+     * What this key is worth now, and how many edges it saw.
      *
      * @param value    the level: 1 for a held button, the delta for an axis
-     * @param presses  down-edges counted during the tick — see {@link ClientKeyEdges}
+     * @param presses  down-edges counted since the last evaluation — see {@link ClientKeyEdges}
      * @param releases up-edges
      */
     public record Sample(InputValue value, int presses, int releases) {
@@ -53,16 +45,15 @@ public final class ClientKeys {
     public static Sample sample(KeySpec spec) {
         Float override = OVERRIDES.get(spec);
         if (override != null) {
-            // an overridden key reports no edges: a test that wants a tap says so by holding for a
-            // tick and releasing, which is what a person does. Synthesising edges here would let a
-            // test pass against a trigger that only works because it was handed its answer
+            // an overridden key reports no edges: a test that wants a tap holds and then releases, as a person does.
+            // Synthesised edges would let a test pass against a trigger that only works because it was handed its
+            // answer
             return new Sample(InputValue.of(override), 0, 0);
         }
         if (spec.isEmpty()) {
             return Sample.NOTHING;
         }
-        // exhaustive, with no default arm — a fourth kind stops compiling here, which is where it
-        // has to be answered rather than silently sampling as nothing
+        // no default arm, so a fourth kind stops compiling here rather than silently sampling as nothing
         return switch (spec.kind()) {
             case VANILLA -> vanilla(spec.id());
             case RAW -> raw(spec.id());
@@ -71,12 +62,9 @@ public final class ClientKeys {
     }
 
     /**
-     * A vanilla {@link KeyMapping} by its translation key.
-     *
-     * <p>⚠️ Read through {@code isDown()}, which is where the conflict context and the key modifier
-     * are applied — so a mapping that is only active in a GUI, or that needs Shift held, behaves the
-     * way the rest of the game expects. Reading the raw physical key instead would make our bindings
-     * the only ones in the game that ignore the player's own configuration.
+     * A vanilla {@link KeyMapping} by its translation key. Read through {@code isDown()}, where the conflict context
+     * and the key modifier are applied, so a mapping only active in a GUI or needing Shift behaves as the rest of the
+     * game expects; reading the physical key would ignore the player's own configuration.
      */
     private static Sample vanilla(String name) {
         KeyMapping mapping = findVanilla(name);
@@ -122,11 +110,10 @@ public final class ClientKeys {
         if (key == InputConstants.UNKNOWN) {
             return Sample.NOTHING;
         }
-        // ⚠️ Only while the game has the input, and not a key a screen still holds: a raw key answers
-        // the OS, which does not know a chat box is open. A vanilla mapping is filtered by its conflict
-        // context; this is the nearest equivalent, and without it typing "w" into chat walks the
-        // character — and the click that closes a menu, still down as it closes, attacks. The edges
-        // are filtered the same way where they are counted (ClientKeyEdges)
+        // Only while the game has the input, and not a key a screen still holds: a raw key answers the OS, which
+        // does not know a chat box is open. The nearest equivalent of a vanilla mapping's conflict context; without
+        // it typing "w" into chat walks the character, and the click that closes a menu, still down as it closes,
+        // attacks. The edges are filtered the same way where they are counted (ClientKeyEdges)
         boolean down = ClientKeyEdges.gameHasInput()
                 && !ClientKeyEdges.heldElsewhere(key)
                 && ClientKeyEdges.physicallyDown(
@@ -135,17 +122,11 @@ public final class ClientKeys {
     }
 
     /**
-     * An analogue axis.
-     *
-     * <p>⚠️ <b>Two pairs, and they are not the same question.</b> {@code look.*} is how far the
-     * camera <i>actually turned</i> — a result, for a script that wants to react to the view moving
-     * without owning it. {@code mouse.*} is what the mouse <i>asked for</i>, taken from
-     * {@code MouseHandler.turnPlayer} after its sensitivity curve, cinematic smoothing, spyglass
-     * factor and inverted-Y and before anything turned anybody, so a script binding it is the thing
-     * that decides. Reading {@code look.*} while also driving the camera is reading your own output.
-     *
-     * <p>See {@code ClientMouse} and {@code MouseHandlerMixin} for how little of vanilla is taken to
-     * make the second pair possible.
+     * An analogue axis. Two pairs, answering different questions: {@code look.*} is how far the camera actually
+     * turned, for a script reacting to the view without owning it; {@code mouse.*} is what the mouse asked for, taken
+     * from {@code MouseHandler.turnPlayer} after vanilla's filtering and before anything turned anybody
+     * ({@code ClientMouse}), so a script binding it decides. Reading {@code look.*} while also driving the camera is
+     * reading your own output.
      */
     private static Sample axis(String name) {
         return switch (name) {
@@ -162,12 +143,9 @@ public final class ClientKeys {
     /**
      * Makes a key read as this value until {@link #clearOverrides}.
      *
-     * <p>⚠️ <b>Letting go of one key is {@code hold(spec, 0f)}, not removing its override.</b> There
-     * was a {@code release(KeySpec)} here that removed one, and it is gone because what it left
-     * behind was worse than nothing: an un-overridden key falls through to the real device, which off
-     * a client thread is a null {@code Minecraft} and on one is whatever the person at the machine
-     * happens to be pressing. A key at rest has a level and the level is zero; saying so is both
-     * truthful and the thing that works everywhere.
+     * <p>Letting go of one key is {@code hold(spec, 0f)}, not removing its override (a {@code release} that did was
+     * removed): an un-overridden key falls through to the real device, which off a client thread is a null
+     * {@code Minecraft} and on one is whatever the person at the machine is pressing.
      */
     public static void hold(KeySpec spec, float value) {
         OVERRIDES.put(spec, value);

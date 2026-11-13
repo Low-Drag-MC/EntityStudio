@@ -12,15 +12,15 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * <b>F3+R: the navigation debug view</b> (doc 50 §5.6) — each press the next of: nothing; the paths being followed
- * around the player and the search of the body they look at; those and the navigation cells; those with the cells
- * coloured by their region (§5.12). Said in the chat, as vanilla's own F3 combos say theirs.
+ * F3+R: the navigation debug view (doc 50 §5.6). Each press the next of: nothing; the paths being followed around the
+ * player and the search of the body they look at; those and the navigation cells; those with the cells coloured by
+ * their region (§5.12). Said in the chat, as vanilla's own F3 combos say theirs.
  *
- * <p>It goes on from what is really shown, as the server last said ({@link NavDebugView#showingPaths()}) — a
- * {@code /es nav show} or {@code hide} in between, or a permission taken away, included: cells a command put up
- * stay up under the paths. The server streams what is drawn ({@code NavDebug}); this asks it to — and asks itself
- * first whether it would be let, by the server's own rule (a singleplayer host or an operator), so a player who may
- * not is told at once rather than shown nothing.
+ * <p>It goes on from what is really shown, as the server last said ({@link NavDebugView#showingPaths()}), including a
+ * {@code /es nav show} or {@code hide} in between or a permission taken away: cells a command put up stay up under the
+ * paths. The server streams what is drawn ({@code NavDebug}); this asks it to, and first asks itself whether it would
+ * be let by the server's own rule (a singleplayer host or an operator), so a player who may not is told at once
+ * rather than shown nothing.
  */
 public final class NavDebugToggle {
 

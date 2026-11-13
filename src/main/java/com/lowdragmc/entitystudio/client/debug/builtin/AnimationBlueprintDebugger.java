@@ -29,15 +29,13 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An animation blueprint's debugger</b> — Unreal's Animation Blueprint debugging, read only: in the
- * window, the blueprint's own graphs with the pose flowing through them, each state machine's states
- * lit by weight with their popups and the crossfades in flight, every player's playhead, and the
- * variables' live values beside them ({@link AbpDebugSection}); in {@code F3 + E}, which state each
- * machine is in, the montages playing and the variables.
+ * An animation blueprint's debugger, Unreal's Animation Blueprint debugging, read only: in the window, the blueprint's
+ * own graphs with the pose flowing through them, states lit by weight with their popups and crossfades in flight,
+ * every player's playhead, and the variables' live values beside them ({@link AbpDebugSection}); in {@code F3 + E},
+ * which state each machine is in, the montages playing and the variables.
  *
- * <p>Client only, and that is not a shortcut: the server never runs the pose graph, the Event Graph or
- * a state machine (doc 16 §4.1). What is shown is this machine's instance — the one the body is drawn
- * from.
+ * <p>Client only, and that is not a shortcut: the server never runs the pose graph, the Event Graph or a state machine
+ * (doc 16 §4.1). What is shown is this machine's instance, the one the body is drawn from.
  */
 public final class AnimationBlueprintDebugger implements ComponentDebugger<AnimationBlueprintComponent> {
 
@@ -72,7 +70,7 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
             AnimationBlueprintComponent component, @Nullable AnimGraphInstance instance, List<DebugLine> into) {
         into.add(new DebugLine("Blueprint  " + shortId(component.blueprintRef()), HEADING));
         if (instance == null) {
-            // ⚠️ said rather than left blank: an instance appears once its blueprint, skeleton and
+            // said rather than left blank: an instance appears once its blueprint, skeleton and
             // clips have all resolved on this machine, and "not yet" is the usual answer to "why
             // is it in its bind pose"
             into.add(new DebugLine("  not running — its assets have not all resolved here", BAD));
