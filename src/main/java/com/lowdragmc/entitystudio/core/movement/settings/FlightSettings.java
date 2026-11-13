@@ -11,9 +11,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 /**
  * How a body flies under its own power: creative flight, and anything modelled on it.
  *
- * <p>Settings rather than fields on {@code FlyingMode} for the reason {@link SwimmingSettings} gives: a speed a
- * modifier cannot reach is one no debuff applies to, and a slow silently stops working the moment the body leaves the
- * ground.
+ * <p>A bundle rather than fields on {@code FlyingMode}, by the rule {@link CharacterMovementSettings} states: a speed a
+ * modifier cannot reach is one no slow applies to.
  *
  * <p>A target speed and a drag rather than an impulse and a friction, because swimming already uses that model and it
  * keeps the authored numbers meaning what they say: {@link #flySpeed} is the speed a body flies at, not an

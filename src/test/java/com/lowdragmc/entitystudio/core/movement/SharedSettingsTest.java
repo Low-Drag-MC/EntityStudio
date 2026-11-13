@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FallingSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
@@ -75,6 +77,15 @@ class SharedSettingsTest {
         flight.verticalSpeed = 22.5f;
         flight.drag = 23.5f;
         flight.verticalDrag = 24.5f;
+
+        FallingSettings air = settings.get(FallingSettings.TYPE);
+        air.airControl = 0.375f;
+        air.terminalVelocity = 31.5f;
+
+        ClimbingSettings ladder = settings.get(ClimbingSettings.TYPE);
+        ladder.climbSpeed = 1.75f;
+        ladder.climbUpSpeed = 2.75f;
+        ladder.slideSpeed = 3.75f;
         return settings;
     }
 

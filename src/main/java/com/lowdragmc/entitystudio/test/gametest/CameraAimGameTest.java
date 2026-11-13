@@ -166,6 +166,63 @@ public final class CameraAimGameTest {
     }
 
     /**
+     * <b>An axis not inherited is fixed in the world</b>, even on a fixed arm: Unreal reads the arm's relative rotation
+     * as a world angle for it, so the body that turns the rest of the arm does not turn that axis.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFixedArmsKeptYawDoesNotTurnWithTheBody(GameTestHelper helper) {
+        var pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
+        SpringArmComponent arm = mounted(helper, pig, OBJECT_YAW);
+        arm.followViewRotation = false;
+        arm.inheritYaw = false;
+
+        float before = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f()).x;
+
+        pig.yBodyRot = 90f;
+        pig.yBodyRotO = 90f;
+        float after = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f()).x;
+
+        assertEq(
+                helper,
+                "the yaw stayed where it was as the body turned (" + before + " -> " + after + ")",
+                0f,
+                Mth.wrapDegrees(after - before),
+                0.01f);
+        assertEq(helper, "and it is the object's own", OBJECT_YAW, Mth.wrapDegrees(after), 0.01f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>Following, a kept yaw ignores the view and the body alike</b>, while the pitch still follows the view.
+     * The object's yaw in the prefab, as a world angle — not the object turned with the body.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFollowingArmsKeptYawStaysFixedInTheWorld(GameTestHelper helper) {
+        var pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
+        SpringArmComponent arm = mounted(helper, pig, OBJECT_YAW);
+        arm.inheritYaw = false; // and followViewRotation stays on
+
+        Vector3f before = arm.aimedRotation(VIEW_YAW, VIEW_PITCH, 1f, new Vector3f());
+
+        // the player turns a quarter, and the body with them
+        pig.yBodyRot = 90f;
+        pig.yBodyRotO = 90f;
+        Vector3f after = arm.aimedRotation(VIEW_YAW + 90f, VIEW_PITCH, 1f, new Vector3f());
+
+        assertEq(helper, "the yaw is the object's (" + before.x + ")", OBJECT_YAW, Mth.wrapDegrees(before.x), 0.01f);
+        assertEq(
+                helper,
+                "and stays put as the view and the body turn (" + after.x + ")",
+                OBJECT_YAW,
+                Mth.wrapDegrees(after.x),
+                0.01f);
+        assertEq(helper, "the pitch still follows the view", VIEW_PITCH, after.y, 0.01f);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️⚠️ <b>An unrotated fixed arm looks where the body looks</b>, not back at its face.
      *
      * <p>The arm looks down its object's −Z, the way the rig faces and the way the gizmo draws the

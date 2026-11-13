@@ -103,24 +103,29 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     public boolean followViewRotation = true;
 
     /**
-     * <b>Per axis, whether the view decides it</b> — Unreal's {@code bInheritYaw} / {@code Pitch} /
-     * {@code Roll} ({@code SpringArmComponent.h:61-69}), applied after {@link #followViewRotation} as
-     * Unreal applies them ({@code SpringArmComponent.cpp:70-87}). Inherit Pitch off while following
-     * is the isometric arm: it swings round with the player and keeps the angle it was set at.
+     * <b>Whether the arm's yaw comes from what it follows</b>: the view, or with Follow View Rotation off, this object
+     * as the body turns it. Unreal's {@code bInheritYaw}. Off, the yaw is this object's own in the prefab, held fixed
+     * in the world: neither the view nor the body turns it.
      */
     @Configurable(name = "es.spring_arm.inherit_yaw", tips = "es.spring_arm.inherit.tip")
     @ScriptProperty
     public boolean inheritYaw = true;
 
     /**
-     * <b>Whether the view decides the arm's pitch</b> — Unreal's {@code bInheritPitch}. Off while following is the
-     * isometric arm: it swings round with the player and keeps the angle it was set at.
+     * <b>Whether the arm's pitch comes from what it follows</b>: the view, or with Follow View Rotation off, this
+     * object as the body turns it. Unreal's {@code bInheritPitch}. Off, the pitch is this object's own in the prefab,
+     * held fixed in the world; off while following is the isometric arm, which swings round with the player and keeps
+     * the angle it was set at.
      */
     @Configurable(name = "es.spring_arm.inherit_pitch", tips = "es.spring_arm.inherit.tip")
     @ScriptProperty
     public boolean inheritPitch = true;
 
-    /** <b>Whether the view decides the arm's roll</b> — Unreal's {@code bInheritRoll}. */
+    /**
+     * <b>Whether the arm's roll comes from what it follows</b>: the view, which never rolls, or with Follow View
+     * Rotation off, this object as the body turns it. Unreal's {@code bInheritRoll}. Off, the roll is this object's
+     * own in the prefab, held fixed in the world.
+     */
     @Configurable(name = "es.spring_arm.inherit_roll", tips = "es.spring_arm.inherit.tip")
     @ScriptProperty
     public boolean inheritRoll = true;
@@ -358,41 +363,39 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     // ---- where it aims ----
 
     /**
-     * Where this arm points, in yaw/pitch/roll — Unreal's {@code USpringArmComponent::GetTargetRotation} in its three
-     * stages: start from the object's own rotation; if {@link #followViewRotation}, replace it with the view; per
-     * axis, take back what is not inherited. The third stage applies on top of the second rather than replacing it,
-     * which is what makes "follow the yaw, keep my pitch" expressible.
+     * Where this arm points, in yaw/pitch/roll against the body's up — Unreal's
+     * {@code USpringArmComponent::GetTargetRotation}: the view if {@link #followViewRotation}, else the object's own
+     * rotation turned with the body; then each axis not inherited is the object's rotation in the tree, read as an
+     * angle in the world (Unreal's {@code GetRelativeRotation()}, but relative to the prefab root — see
+     * {@link CameraComponent#lensInTree}), so neither the view nor the body turns it.
      *
      * @param dest receives {@code (yaw, pitch, roll)} in degrees
      */
     public Vector3f aimedRotation(float viewYaw, float viewPitch, float partialTicks, Vector3f dest) {
-        if (followViewRotation && inheritYaw && inheritPitch && inheritRoll) {
-            return dest.set(viewYaw, viewPitch, 0f); // the ordinary case, and no matrices for it
+        Vector3f desired = followViewRotation ? dest.set(viewYaw, viewPitch, 0f) : ownRotation(partialTicks, dest);
+        if (inheritYaw && inheritPitch && inheritRoll) {
+            return desired; // the ordinary case, and no matrices for it while following
         }
-        Vector3f own = ownRotation(partialTicks, dest);
-        if (!followViewRotation) {
-            return own;
-        }
-        float yaw = inheritYaw ? viewYaw : own.x;
-        float pitch = inheritPitch ? viewPitch : own.y;
-        float roll = inheritRoll ? 0f : own.z;
-        return dest.set(yaw, pitch, roll);
+        Vector3f relative = anglesOf(CameraComponent.lensInTree(owner(), tree(), new Quaternionf()), new Vector3f());
+        return dest.set(
+                inheritYaw ? desired.x : relative.x,
+                inheritPitch ? desired.y : relative.y,
+                inheritRoll ? desired.z : relative.z);
     }
 
     /**
-     * The way this object looks, in angles against the body's up: its rotation as a lens
-     * ({@link CameraComponent#ownLens}), read back by {@link CameraView#lensAngles}.
+     * The way this object looks, turned with the body: its rotation as a lens ({@link CameraComponent#ownLens}).
      *
-     * <p>Read as a lens, which looks down −Z, because the arm looks down the object's −Z (the way the rig faces).
-     * Read with {@link Orientation#yawPitchRollOf}, which takes +Z as forward, an unrotated fixed arm looked straight
-     * back at the body.
+     * <p>Read as a lens, which looks down −Z, because the arm looks down the object's −Z (the way the rig faces);
+     * {@link Orientation#yawPitchRollOf} takes +Z as forward and would point an unrotated fixed arm back at the body.
      */
     private Vector3f ownRotation(float partialTicks, Vector3f dest) {
-        Quaternionf own = CameraComponent.ownLens(owner(), tree(), partialTicks, new Quaternionf());
-        if (own == null) {
-            return dest.set(0f, 0f, 0f);
-        }
-        return CameraView.lensAngles(own, dest);
+        return anglesOf(CameraComponent.ownLens(owner(), tree(), partialTicks, new Quaternionf()), dest);
+    }
+
+    /** A lens read back as yaw/pitch/roll ({@link CameraView#lensAngles}); zeroes for an object in no tree. */
+    private static Vector3f anglesOf(@Nullable Quaternionf lens, Vector3f dest) {
+        return lens == null ? dest.set(0f, 0f, 0f) : CameraView.lensAngles(lens, dest);
     }
 
     // ---- lag ----

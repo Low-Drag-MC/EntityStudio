@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FallingSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
@@ -192,6 +194,8 @@ public final class SharedSettings {
         settings.install(PlanarConstraintSettings.TYPE);
         settings.install(SwimmingSettings.TYPE);
         settings.install(FlightSettings.TYPE);
+        settings.install(FallingSettings.TYPE);
+        settings.install(ClimbingSettings.TYPE);
         return settings;
     }
 

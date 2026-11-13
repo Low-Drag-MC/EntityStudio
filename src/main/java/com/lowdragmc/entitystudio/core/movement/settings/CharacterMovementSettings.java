@@ -18,10 +18,15 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * <p>Shared by one set of modes, not common to all movement: a mover built from other modes need not carry it, and
  * {@link #TYPE} is present only on a mover something declared it for (see {@code SharedSettings}). Unreal's name says
  * the same, "shared between several of the legacy movement modes", legacy meaning the set that reproduces the old
- * character movement component; we have no older set, so the word would say nothing here. Unreal's newer examples show
- * what does not belong: ChaosMover's modes bring their own bundle ({@code USharedChaosCharacterMovementSettings}), and
- * {@code USmoothWalkingMode} takes only the speed from here and keeps its own acceleration and turning on the mode. A
- * number only one mode reads belongs on that mode; a new set of modes brings a new bundle.
+ * character movement component; we have no older set, so the word would say nothing here. A new set of modes brings a
+ * new bundle, as ChaosMover's modes bring {@code USharedChaosCharacterMovementSettings}.
+ *
+ * <p>The rule for where a number goes, for every mode and bundle: <b>a number a modifier may need to change goes in a
+ * settings bundle; a mode keeps only what no modifier should touch.</b> A modifier derives the tick's settings and
+ * nothing else, so a number on a mode is out of every slow's reach. How many modes read it does not decide it:
+ * {@link SwimmingSettings}, {@link FlightSettings}, {@link FallingSettings} and {@link ClimbingSettings} are each one
+ * mode's. One feature's numbers are a bundle of their own rather than more fields here, so a mover without the
+ * feature carries none of them.
  *
  * <p>Not {@code final}, on purpose: a bundle is found by {@code IsA}, so a project wanting more numbers writes
  * {@code class MySettings extends CharacterMovementSettings}, registers a type for it and declares that type from its

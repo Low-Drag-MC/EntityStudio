@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.movement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -135,6 +136,34 @@ class ClimbingModeTest {
         Worlds.run(state, sideways, Worlds.onALadder(), Worlds.characterTable(), Worlds.NOWHERE, 20);
 
         assertEquals(3f, state.velocity.x, 0.05f, "should be at the ladder's own limit, got " + state.velocity.x);
+    }
+
+    /**
+     * A slow reaches the ladder: the climb speeds are settings, so a Scaled Speed modifier scales the speed across it
+     * exactly, as vanilla's slowness does. Not the climb up, which a slow leaves alone, also as vanilla's does: the
+     * climb is the lift less a tick of gravity, so scaling the lift would cut it by more than the scale.
+     */
+    @Test
+    void aSlowSlowsTheClimbSidewaysButNotUp() {
+        MoveInput sideways = new MoveInput();
+        sideways.intent.set(1f, 0f, 0f);
+        MoveState across = Worlds.in(MovementModes.CLIMBING);
+        across.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f));
+
+        Worlds.run(across, sideways, Worlds.onALadder(), Worlds.characterTable(), Worlds.NOWHERE, 20);
+
+        assertEquals(1.5f, across.velocity.x, 0.05f, "half the ladder's 3, got " + across.velocity.x);
+
+        MoveState plain = Worlds.in(MovementModes.CLIMBING);
+        MoveState slowed = Worlds.in(MovementModes.CLIMBING);
+        slowed.modifiers.queue(ScaledSpeedModifier.of(0.75f, -1f));
+
+        Vector3f full =
+                Worlds.run(plain, pressingForward(), Worlds.onALadder(), Worlds.characterTable(), Worlds.WALL, 20);
+        Vector3f slow =
+                Worlds.run(slowed, pressingForward(), Worlds.onALadder(), Worlds.characterTable(), Worlds.WALL, 20);
+
+        assertEquals(full.y, slow.y, 1e-4f, "the climb up is not slowed: " + slow.y + " against " + full.y);
     }
 
     /** Stepping out of the ladder's block hands the tick to falling — the mode notices, not a rule. */

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.movement.modifier;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
@@ -56,8 +57,8 @@ public final class SpeedCapModifier extends MovementModifier {
         if (character != null) {
             character.maxSpeed = Math.min(character.maxSpeed, cap);
         }
-        // the same cap in water and in the air, for ScaledSpeedModifier's reason: a cap that only held on the ground
-        // is one a player can step out of
+        // the same cap in water, in the air and on a ladder, for ScaledSpeedModifier's reason: a cap that only held on
+        // the ground is one a player can step out of
         SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
         if (water != null) {
             water.swimSpeed = Math.min(water.swimSpeed, cap);
@@ -65,6 +66,10 @@ public final class SpeedCapModifier extends MovementModifier {
         FlightSettings flight = settings.get(FlightSettings.TYPE);
         if (flight != null) {
             flight.flySpeed = Math.min(flight.flySpeed, cap);
+        }
+        ClimbingSettings ladder = settings.get(ClimbingSettings.TYPE);
+        if (ladder != null) {
+            ladder.climbSpeed = Math.min(ladder.climbSpeed, cap);
         }
     }
 

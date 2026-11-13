@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FallingSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
@@ -103,6 +105,8 @@ public final class MovementSettingsTypes {
         touch(PlanarConstraintSettings.TYPE);
         touch(SwimmingSettings.TYPE);
         touch(FlightSettings.TYPE);
+        touch(FallingSettings.TYPE);
+        touch(ClimbingSettings.TYPE);
     }
 
     private static void touch(MovementSettingsType<?> type) {

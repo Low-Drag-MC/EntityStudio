@@ -253,7 +253,7 @@ public final class CharacterExample {
     /**
      * Where the forward pose sits on the creative-flight blend space, blocks per second.
      *
-     * <p>{@code FlyingMode.flySpeed}, deliberately <b>not</b> the sprint-flight speed: a blend space
+     * <p>{@code FlightSettings.flySpeed}, deliberately <b>not</b> the sprint-flight speed: a blend space
      * whose far sample is twice the speed anything usually travels at spends its whole life halfway
      * between the hover and the pose, which is the fault the walk/run samples above are laid out to
      * avoid. Sprint-flight simply clamps to the far sample, which is the pose it should be in.
@@ -264,10 +264,10 @@ public final class CharacterExample {
      * The speed a ladder is actually climbed at, blocks per second — the divisor for
      * {@link #CLIMB_RATE}.
      *
-     * <p>Not {@code ClimbingMode.climbUpSpeed}. That number is assigned <i>after</i> the
+     * <p>Not {@code ClimbingSettings.climbUpSpeed}. That number is assigned <i>after</i> the
      * displacement it causes, so a tick of gravity comes off it before the body ever travels at it:
-     * 4 becomes about 2.4. Dividing by the number in the mode would play the climb at 60% speed for
-     * ever, which reads as a character hauling itself up in slow motion.
+     * 4 becomes about 2.4. Dividing by the number in the settings would play the climb at 60% speed
+     * for ever, which reads as a character hauling itself up in slow motion.
      */
     private static final float CLIMB_PLAY_SPEED = 2.4f;
 

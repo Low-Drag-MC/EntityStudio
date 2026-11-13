@@ -19,9 +19,9 @@ import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
 import com.lowdragmc.entitystudio.core.movement.transitions.LeaveClimbableTransition;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
 
@@ -34,13 +34,13 @@ import java.util.List;
  * {@code handleRelativeFrictionAndCalculateMovement}, and where each is here:
  *
  * <ol>
- *   <li>clamps horizontal speed to ±0.15/tick — {@link #climbSpeed};
- *   <li>clamps descent to −0.15/tick — {@link #slideSpeed}, applied as a floor on the fall so gravity still does the
- *       accelerating;
+ *   <li>clamps horizontal speed to ±0.15/tick — {@link ClimbingSettings#climbSpeed};
+ *   <li>clamps descent to −0.15/tick — {@link ClimbingSettings#slideSpeed}, applied as a floor on the fall so gravity
+ *       still does the accelerating;
  *   <li>holds a crouching body still, unless it is on a scaffold — the one place {@link MoveEnv#scaffolding}
  *       matters, and the reason people build with the stuff;
  *   <li>after the move, sets the vertical speed to +0.2/tick whenever the body is pressed into the climbable or
- *       holding jump — {@link #climbUpSpeed}, in {@link #simulate}.
+ *       holding jump — {@link ClimbingSettings#climbUpSpeed}, in {@link #simulate}.
  * </ol>
  *
  * <p>That last is why a ladder is climbed at about 2.35 blocks per second rather than the 4 the number suggests: the
@@ -55,40 +55,6 @@ import java.util.List;
  */
 public class ClimbingMode implements MovementMode {
 
-    /** Horizontal speed while on a climbable, blocks/s. Vanilla clamps to 0.15/tick. */
-    @Configurable(name = "es.movement.climb_speed", tips = "es.movement.climb_speed.tips")
-    @ConfigNumber(
-            range = {0, 20},
-            wheel = 0.1)
-    protected float climbSpeed = 3f;
-
-    /**
-     * Speed assigned on pressing into the climbable or holding jump, blocks/s; vanilla's 0.2/tick. Not the speed a
-     * body actually climbs at (class note).
-     */
-    @Configurable(name = "es.movement.climb_up_speed", tips = "es.movement.climb_up_speed.tips")
-    @ConfigNumber(
-            range = {0, 20},
-            wheel = 0.1)
-    protected float climbUpSpeed = 4f;
-
-    /** Fastest a body may slide down, blocks/s. Vanilla's −0.15/tick floor. */
-    @Configurable(name = "es.movement.climb_slide_speed", tips = "es.movement.climb_slide_speed.tips")
-    @ConfigNumber(
-            range = {0, 20},
-            wheel = 0.1)
-    protected float slideSpeed = 3f;
-
-    /** The speed a press into the climbable, or a held jump, assigns — not the rate it climbs at, which loses gravity. */
-    public float climbUpSpeed() {
-        return climbUpSpeed;
-    }
-
-    /** The fastest a body slides down. */
-    public float slideSpeed() {
-        return slideSpeed;
-    }
-
     /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
     @Override
     public List<MoveStateBlockType<?>> stateBlocks() {
@@ -101,10 +67,10 @@ public class ClimbingMode implements MovementMode {
         return List.of(CharacterIntentBlock.TYPE);
     }
 
-    /** It accelerates and brakes like everything else; the climb speeds above are its own. */
+    /** It accelerates and brakes like everything else; its climb speeds are {@link ClimbingSettings}. */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return List.of(CharacterMovementSettings.TYPE);
+        return List.of(CharacterMovementSettings.TYPE, ClimbingSettings.TYPE);
     }
 
     @Override
@@ -129,7 +95,8 @@ public class ClimbingMode implements MovementMode {
 
     @Override
     public float maxSpeed(MoveState state, SharedSettings settings) {
-        return climbSpeed;
+        ClimbingSettings ladder = settings.get(ClimbingSettings.TYPE);
+        return ladder == null ? 0f : ladder.climbSpeed;
     }
 
     /** Vanilla's {@code resetFallDistance()}, the first line of {@code handleOnClimbable}. */
@@ -154,10 +121,11 @@ public class ClimbingMode implements MovementMode {
         // Horizontal is a target rather than vanilla's clamp-what-you-had, the model every other mode here uses. The
         // ceiling is the same number; stepping onto a ladder at a sprint sheds the excess over a few ticks, not one.
         CharacterMovementSettings character = settings.characterMovement();
-        if (character == null) {
-            return; // declared and not there: nothing shared says how this accelerates
+        ClimbingSettings ladder = settings.get(ClimbingSettings.TYPE);
+        if (character == null || ladder == null) {
+            return; // declared and not there: nothing shared says how this accelerates and climbs
         }
-        float speed = climbSpeed * env.blockSpeedFactor;
+        float speed = ladder.climbSpeed * env.blockSpeedFactor;
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         MovementUtils.directionIntent(input, speed, out.delta);
         MovementUtils.proposeIntent(out.delta, out); // the body's decision, as every mode here proposes one
@@ -182,8 +150,8 @@ public class ClimbingMode implements MovementMode {
         // Gravity first, then the ladder's two clamps: vanilla's order, and why a climb settles at a speed rather than
         // accelerating away from one.
         out.velocity.y -= env.gravityFor(out.velocity.y) * input.dt;
-        if (out.velocity.y < -slideSpeed) {
-            out.velocity.y = -slideSpeed;
+        if (out.velocity.y < -ladder.slideSpeed) {
+            out.velocity.y = -ladder.slideSpeed;
         }
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         if (out.velocity.y < 0f && legs.crouching && !env.scaffolding) {
@@ -221,8 +189,9 @@ public class ClimbingMode implements MovementMode {
         // No "unless something is in the way vertically" guard, however sensible it sounds: every climb starts
         // standing on the floor at the foot of the ladder, and standing on a floor is a vertical collision. Guarded, a
         // body walked into a ladder and stayed where it was for ever, in the right mode, with no error.
-        if (scratch.horizontalCollision || input.has(MoveFlags.JUMP)) {
-            state.velocity.y = climbUpSpeed;
+        ClimbingSettings ladder = settings.get(ClimbingSettings.TYPE);
+        if (ladder != null && (scratch.horizontalCollision || input.has(MoveFlags.JUMP))) {
+            state.velocity.y = ladder.climbUpSpeed;
         }
 
         // A body on a ladder is never airborne: it has something to push off (vanilla: resetFallDistance).

@@ -247,7 +247,15 @@ class SharedSettingsRefreshTest {
         List<String> ids =
                 character.settings().all().stream().map(s -> s.type().id()).toList();
         assertEquals(
-                List.of("es:character_movement", "es:flight", "es:planar_constraint", "es:stance", "es:swimming"), ids);
+                List.of(
+                        "es:character_movement",
+                        "es:climbing",
+                        "es:falling",
+                        "es:flight",
+                        "es:planar_constraint",
+                        "es:stance",
+                        "es:swimming"),
+                ids);
     }
 
     /**

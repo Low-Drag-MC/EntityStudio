@@ -55,11 +55,12 @@ public class WalkingMode implements MovementMode {
     protected TurnGenerator turnGenerator;
 
     /**
-     * The numbers this mode reads that are not its own — Unreal's {@code SharedSettingsClasses}, which
-     * {@code UWalkingMode}'s constructor fills with exactly the first of these.
+     * The bundles this mode reads — Unreal's {@code SharedSettingsClasses}, which {@code UWalkingMode}'s constructor
+     * fills with exactly the first of these.
      *
-     * <p>The stance multipliers were fields here, as walking's alone. They are settings because a number on a mode is
-     * one a modifier cannot reach, so nothing could slow a sprint without also slowing the walk it multiplies.
+     * <p>The stance multipliers are a bundle though only walking reads them, by the rule
+     * {@link CharacterMovementSettings} states: a modifier may need to slow a sprint without slowing the walk it
+     * multiplies, and a modifier reaches only settings.
      */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {

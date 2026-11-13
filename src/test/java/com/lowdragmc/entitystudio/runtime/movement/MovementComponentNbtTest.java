@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FallingSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
@@ -85,18 +87,16 @@ class MovementComponentNbtTest {
     /**
      * A mode's own numbers travel under the mode's id, and are loaded back into the mode.
      *
-     * <p>Falling's air control, because after the settings refactor it is one of the few numbers
-     * still genuinely a mode's own: the speeds and the stance multipliers are settings bundles now,
-     * precisely so a modifier can reach them.
+     * <p>Gliding's steering, one of the numbers still a mode's own: a mode keeps only what no
+     * modifier should touch, and the glide's terms transcribe vanilla's elytra.
      */
     @Test
     void aModesOwnNumberIsWrittenUnderItsIdAndComesBack() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
         CompoundTag tag = authored.serialize();
-        CompoundTag falling = modeTags(tag).getCompound(MovementModes.FALLING);
-        assertTrue(
-                falling.contains("airControl"), "a mode's numbers must be written under its id, got " + modeTags(tag));
-        falling.putFloat("airControl", 0.75f);
+        CompoundTag gliding = modeTags(tag).getCompound(MovementModes.GLIDING);
+        assertTrue(gliding.contains("steering"), "a mode's numbers must be written under its id, got " + modeTags(tag));
+        gliding.putFloat("steering", 0.75f);
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(tag);
@@ -105,8 +105,35 @@ class MovementComponentNbtTest {
         // the difference between "the bytes said 0.75" and "the mode is holding 0.75".
         assertEquals(
                 0.75f,
-                modeTags(loaded.serialize()).getCompound(MovementModes.FALLING).getFloat("airControl"),
+                modeTags(loaded.serialize()).getCompound(MovementModes.GLIDING).getFloat("steering"),
                 1e-4f);
+    }
+
+    /**
+     * The falling and climbing numbers travel as bundles, under the bundles' ids, and come back
+     * into the bundles: none of them is left on its mode.
+     */
+    @Test
+    void theFallingAndClimbingNumbersTravelAsBundles() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        authored.settings().get(FallingSettings.TYPE).airControl = 0.75f;
+        authored.settings().get(ClimbingSettings.TYPE).climbSpeed = 1.25f;
+        CompoundTag tag = authored.serialize();
+
+        assertTrue(
+                settingTags(tag).getCompound(FallingSettings.TYPE.id()).contains("airControl"),
+                "air control is written with its bundle, got " + settingTags(tag));
+        assertTrue(settingTags(tag).getCompound(ClimbingSettings.TYPE.id()).contains("climbSpeed"));
+        assertFalse(
+                modeTags(tag).getCompound(MovementModes.FALLING).contains("airControl"),
+                "and not on the mode, where nothing would read it");
+        assertFalse(modeTags(tag).getCompound(MovementModes.CLIMBING).contains("climbSpeed"));
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(tag);
+
+        assertEquals(0.75f, loaded.settings().get(FallingSettings.TYPE).airControl, 1e-4f);
+        assertEquals(1.25f, loaded.settings().get(ClimbingSettings.TYPE).climbSpeed, 1e-4f);
     }
 
     /**

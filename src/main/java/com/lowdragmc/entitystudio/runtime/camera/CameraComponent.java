@@ -337,25 +337,34 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * An object's own way of looking, as a lens, against the body's up: its rotation in the tree, through the half
-     * turn Minecraft's models are authored against, and the body's orientation without its frame (doc 43: the frame is
-     * applied to the whole aim afterwards). The object's −Z is the lens's look, the way the rig faces. Null when the
-     * object is in no tree.
+     * An object's own way of looking, as a lens, against the body's up: {@link #lensInTree} turned by the body's
+     * orientation without its frame (doc 43: the frame is applied to the whole aim afterwards). Null when the object
+     * is in no tree.
      */
     @Nullable
     static Quaternionf ownLens(
             @Nullable ESObject object, @Nullable PrefabInstance tree, float partialTicks, Quaternionf dest) {
+        Entity host = tree == null ? null : tree.host();
+        Quaternionf lens = lensInTree(object, tree, dest);
+        return lens == null || host == null
+                ? lens
+                : lens.premul(IESEntity.of(host).esLocalOrientation(partialTicks, new Quaternionf()));
+    }
+
+    /**
+     * An object's rotation in its tree, as a lens: through the half turn Minecraft's models are authored against, so
+     * the object's −Z is the lens's look, the way the rig faces. No body in it — what a spring arm reads for an axis it
+     * does not inherit. Unreal's {@code GetRelativeRotation()} is relative to the attach parent only; this is relative
+     * to the prefab root, the same for an arm directly under the root, but it turns with a rotated or animated parent.
+     * Null when the object is in no tree.
+     */
+    @Nullable
+    static Quaternionf lensInTree(@Nullable ESObject object, @Nullable PrefabInstance tree, Quaternionf dest) {
         if (object == null || tree == null) {
             return null;
         }
         Quaternionf rotation = object.transform().localToWorld().getUnnormalizedRotation(new Quaternionf());
-        Entity host = tree.host();
-        if (host == null) {
-            dest.identity();
-        } else {
-            IESEntity.of(host).esLocalOrientation(partialTicks, dest);
-        }
-        return dest.rotateY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN))
+        return dest.rotationY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN))
                 .mul(rotation);
     }
 

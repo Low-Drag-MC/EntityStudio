@@ -84,9 +84,13 @@ final class Worlds {
         return env;
     }
 
-    /** Runs {@code ticks} of the solver and hands back the distance travelled. */
+    /**
+     * Runs {@code ticks} of the solver and hands back the distance travelled. Each tick's settings are derived from the
+     * modifiers the state carries, as the mover derives them; with none, they are the defaults.
+     */
     static Vector3f run(MoveState state, MoveInput input, MoveEnv env, ModeTable modes, MoveExecutor world, int ticks) {
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        SharedSettings authored = SharedSettings.defaults();
         Vector3f travelled = new Vector3f();
         MoveExecutor recording = new MoveExecutor() {
             @Override
@@ -101,7 +105,8 @@ final class Worlds {
             }
         };
         for (int i = 0; i < ticks; i++) {
-            MoveSolver.step(state, input, env, SharedSettings.defaults(), modes, recording, scratch);
+            SharedSettings settings = MoveSolver.deriveSettings(state, input.dt, authored, scratch, () -> state);
+            MoveSolver.step(state, input, env, settings, modes, recording, scratch);
         }
         return travelled;
     }

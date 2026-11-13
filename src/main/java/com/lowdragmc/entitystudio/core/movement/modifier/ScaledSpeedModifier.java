@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.movement.modifier;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
@@ -27,7 +28,10 @@ public final class ScaledSpeedModifier extends MovementModifier {
     public static final MovementModifierType<ScaledSpeedModifier> TYPE =
             MovementModifiers.register("es:scaled_speed", ScaledSpeedModifier::new);
 
-    /** Multiplies the body's top speed — walking, swimming and flying. 0.5 is half speed; 2 is double. */
+    /**
+     * Multiplies the body's top speed — walking, swimming, flying, and across a ladder (not up it). 0.5 is half speed;
+     * 2 is double.
+     */
     @ScriptProperty
     public float speedScale = 1f;
 
@@ -64,9 +68,9 @@ public final class ScaledSpeedModifier extends MovementModifier {
             character.deceleration *= accelerationScale;
             character.jumpUpwardsSpeed *= jumpScale;
         }
-        // And the speeds a body moves at when it is not walking. As fields on SwimmingMode and FlyingMode they were
-        // out of reach of anything deriving a tick's settings, so every slow and haste silently stopped applying the
-        // moment a body entered water or left the ground: the defect the settings collection was built to fix.
+        // And the speeds a body moves at when it is not walking, so a slow holds in water, in the air and on a ladder.
+        // The body's own speeds only: not the passive sink and slide limits, and not the falling numbers (air control,
+        // terminal velocity), which a slow does not change in vanilla or in Unreal.
         //
         // Named types rather than "everything with a speed", as Unreal's FStanceModifier reaches for UStanceSettings
         // and UCommonLegacyMovementSettings by name. A mode a third party writes keeps its own speed: the cost of a
@@ -81,6 +85,13 @@ public final class ScaledSpeedModifier extends MovementModifier {
         if (flight != null) {
             flight.flySpeed *= speedScale;
             flight.verticalSpeed *= speedScale;
+        }
+        ClimbingSettings ladder = settings.get(ClimbingSettings.TYPE);
+        if (ladder != null) {
+            // Across the ladder only, as vanilla's slowness does. Not the lift: a climb is the lift less a tick of
+            // gravity (ClimbingMode), so scaling the lift would cut the climb by more than the scale, and below about
+            // 0.4 a body holding on would sink.
+            ladder.climbSpeed *= speedScale;
         }
     }
 

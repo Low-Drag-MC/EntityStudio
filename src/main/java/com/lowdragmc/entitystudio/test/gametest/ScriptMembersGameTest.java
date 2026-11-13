@@ -14,6 +14,8 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FallingSettings;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -657,6 +659,8 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.core.movement.settings.StanceSettings.class,
             com.lowdragmc.entitystudio.core.movement.settings.FlightSettings.class,
             com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings.class,
+            FallingSettings.class,
+            ClimbingSettings.class,
             com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class,
             com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier.class,
             com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier.class,

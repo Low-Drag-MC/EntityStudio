@@ -18,30 +18,19 @@ import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FallingSettings;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
 
 /**
- * Airborne, under gravity, with whatever air control this mode allows. Air control and terminal velocity are fields of
- * this mode; walk speed is shared ({@link CharacterMovementSettings}) because walking reads it too.
+ * Airborne, under gravity, steering as much as its air control allows. Its numbers are {@link FallingSettings}.
+ *
+ * <p>Deviates from Unreal, which keeps {@code AirControlPercentage} and {@code TerminalVerticalSpeed} on
+ * {@code UFallingMode}: ours are in a bundle so a modifier can reach them, as a modifier changes settings and nothing
+ * else.
  */
 public class FallingMode implements MovementMode {
-
-    /** Fraction of {@link CharacterMovementSettings#acceleration} usable while airborne. 0 is no air control. */
-    @Configurable(name = "es.movement.air_control", tips = "es.movement.air_control.tips")
-    @ConfigNumber(
-            range = {0, 1},
-            wheel = 0.05)
-    protected float airControl = 0.2f;
-
-    /** Terminal downward speed, blocks/s. Vanilla's is about 78. */
-    @Configurable(name = "es.movement.terminal_velocity", tips = "es.movement.terminal_velocity.tips")
-    @ConfigNumber(
-            range = {0, 200},
-            wheel = 1)
-    protected float terminalVelocity = 78.4f;
 
     /**
      * How hard levitation pulls the body toward its target speed, per second: vanilla's {@code 0.2} per tick, from
@@ -63,10 +52,10 @@ public class FallingMode implements MovementMode {
         return List.of(CharacterIntentBlock.TYPE);
     }
 
-    /** Unreal's falling declares exactly this one. */
+    /** Unreal's falling declares the first; the second holds what Unreal keeps on the mode (class note). */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return List.of(CharacterMovementSettings.TYPE);
+        return List.of(CharacterMovementSettings.TYPE, FallingSettings.TYPE);
     }
 
     @Override
@@ -96,8 +85,9 @@ public class FallingMode implements MovementMode {
         // braking a mover would stop dead mid-jump, as if hitting an invisible wall. Toward the ceiling walking steers
         // toward, attribute included, or a body under Swiftness decelerates the moment it leaves the ground.
         CharacterMovementSettings character = settings.characterMovement();
-        if (character == null) {
-            return; // declared and not there: nothing shared says how fast this steers
+        FallingSettings air = settings.get(FallingSettings.TYPE);
+        if (character == null || air == null) {
+            return; // declared and not there: nothing shared says how this steers and falls
         }
         float speed = character.maxSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
         // out.delta is scratch until the last line — see WalkingMode.generateMove
@@ -120,8 +110,8 @@ public class FallingMode implements MovementMode {
             MovementUtils.accelerateHorizontal(
                     out.velocity,
                     out.delta,
-                    character.acceleration * airControl,
-                    character.deceleration * airControl,
+                    character.acceleration * air.airControl,
+                    character.deceleration * air.airControl,
                     character.stopThreshold,
                     input.dt);
         }
@@ -143,8 +133,8 @@ public class FallingMode implements MovementMode {
             // gravityFor, not gravity: slow falling is a cap that applies only on the way down, and asking here gives
             // every mode the effect without knowing it exists
             out.velocity.y -= env.gravityFor(out.velocity.y) * input.dt;
-            if (out.velocity.y < -terminalVelocity) {
-                out.velocity.y = -terminalVelocity;
+            if (out.velocity.y < -air.terminalVelocity) {
+                out.velocity.y = -air.terminalVelocity;
             }
         }
 

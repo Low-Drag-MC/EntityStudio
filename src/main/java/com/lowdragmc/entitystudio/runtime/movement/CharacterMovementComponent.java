@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
@@ -506,10 +507,11 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         float climbUp = 0f;
         float climbDown = 0f;
         MovementMode climbing = findMode(MovementModes.CLIMBING);
-        if (climbing instanceof ClimbingMode ladder) {
+        ClimbingSettings ladder = settings.get(ClimbingSettings.TYPE);
+        if (climbing instanceof ClimbingMode && ladder != null) {
             // what a held climb assigns, less the tick of gravity the climb then loses — vanilla's 0.2 a tick less 0.08
-            climbUp = Math.max(0.1f, ladder.climbUpSpeed() - env.gravity * TICK);
-            climbDown = ladder.slideSpeed();
+            climbUp = Math.max(0.1f, ladder.climbUpSpeed - env.gravity * TICK);
+            climbDown = ladder.slideSpeed;
         } else if (climbing != null) {
             climbUp = CLIMB_UP;
             climbDown = CLIMB_DOWN;

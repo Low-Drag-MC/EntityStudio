@@ -6,10 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FallingSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
@@ -131,9 +139,40 @@ class MovementModifierTest {
                 "and the author's numbers are untouched, as ever");
     }
 
+    /**
+     * <b>A slow reaches the ladder, and leaves the fall alone.</b> The climb speeds are settings for this; air control
+     * and terminal velocity are settings too, but a slow changes neither in vanilla or in Unreal.
+     */
+    @Test
+    void aSlowReachesTheClimbSpeedsButNotTheFallingNumbers() {
+        MoveState state = new MoveState();
+        SharedSettings authored = SharedSettings.defaults();
+        SharedSettings derived = SharedSettings.defaults();
+        ClimbingSettings ladder = authored.get(ClimbingSettings.TYPE);
+        FallingSettings air = authored.get(FallingSettings.TYPE);
+
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, 1f));
+        tick(state, authored, derived);
+
+        assertEquals(ladder.climbSpeed * 0.5f, derived.get(ClimbingSettings.TYPE).climbSpeed, 1e-4f, "sideways");
+        assertEquals(
+                ladder.climbUpSpeed,
+                derived.get(ClimbingSettings.TYPE).climbUpSpeed,
+                1e-4f,
+                "not the lift: a slow does not slow a climb up, as in vanilla");
+        assertEquals(
+                ladder.slideSpeed,
+                derived.get(ClimbingSettings.TYPE).slideSpeed,
+                1e-4f,
+                "the slide limit is a safety clamp, not the body's own speed, as sinking is in water");
+        assertEquals(
+                air.airControl, derived.get(FallingSettings.TYPE).airControl, 1e-4f, "a slow is not less steering");
+        assertEquals(air.terminalVelocity, derived.get(FallingSettings.TYPE).terminalVelocity, 1e-4f);
+    }
+
     /** And a cap is a cap wherever the body is, or it is a cap a player can step out of. */
     @Test
-    void aSpeedCapHoldsInWaterAndInFlightToo() {
+    void aSpeedCapHoldsInWaterInFlightAndOnALadderToo() {
         MoveState state = new MoveState();
         SharedSettings authored = SharedSettings.defaults();
         SharedSettings derived = SharedSettings.defaults();
@@ -144,6 +183,50 @@ class MovementModifierTest {
         assertEquals(1f, derived.characterMovement().maxSpeed, 1e-4f);
         assertEquals(1f, derived.get(SwimmingSettings.TYPE).swimSpeed, 1e-4f);
         assertEquals(1f, derived.get(FlightSettings.TYPE).flySpeed, 1e-4f);
+        assertEquals(1f, derived.get(ClimbingSettings.TYPE).climbSpeed, 1e-4f);
+    }
+
+    /**
+     * <b>A project's own modifier reaches air control</b>, which Unreal keeps on its falling mode and we keep in a
+     * bundle for exactly this. Through the solver, so what is pinned is a body steering harder in the air rather than
+     * a field holding a number.
+     */
+    @Test
+    void aCustomModifierChangesAirControl() {
+        SharedSettings authored = SharedSettings.defaults();
+        float acceleration = authored.characterMovement().acceleration;
+        float airControl = authored.get(FallingSettings.TYPE).airControl;
+
+        float plain = airSpeedAfterOneTick();
+        float steered = airSpeedAfterOneTick(new SetAirControl(1f));
+
+        assertEquals(acceleration * airControl * DT, plain, 1e-4f, "the authored air control");
+        assertEquals(acceleration * DT, steered, 1e-4f, "full air control: the ground's acceleration, in the air");
+    }
+
+    /** How fast a body falling through open air is going sideways after one tick of the stick forward. */
+    private static float airSpeedAfterOneTick(MovementModifier... modifiers) {
+        MoveState state = new MoveState();
+        state.modeId = MovementModes.FALLING;
+        state.block(CharacterMoveBlock.TYPE);
+        for (MovementModifier modifier : modifiers) {
+            state.modifiers.queue(modifier);
+        }
+        MoveInput forward = new MoveInput();
+        forward.dt = DT;
+        forward.intent.set(0f, 0f, 1f);
+        MoveExecutor openAir = (delta, out) -> {
+            out.reset();
+            out.moved.set(delta);
+        };
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        // as the mover does it: the tick's settings derived first, then the step under them
+        SharedSettings settings =
+                MoveSolver.deriveSettings(state, DT, SharedSettings.defaults(), scratch, contextFor(state));
+        MoveSolver.step(
+                state, forward, new MoveEnv(), settings, MovementModes.character(new ModeTable()), openAir, scratch);
+        assertEquals(MovementModes.FALLING, state.modeId, "still in the air");
+        return (float) Math.hypot(state.velocity.x, state.velocity.z);
     }
 
     /**
@@ -945,6 +1028,47 @@ class MovementModifierTest {
             copy.elapsed = elapsed;
             copy.adoptHandleIfUnset(handle());
             return copy;
+        }
+    }
+
+    /** What a project writes to change air control, which no shipped modifier touches. */
+    private static final class SetAirControl extends MovementModifier {
+        static final MovementModifierType<SetAirControl> TYPE =
+                MovementModifiers.register("es:test/set_air_control", () -> new SetAirControl(0f));
+
+        private float airControl;
+
+        SetAirControl(float airControl) {
+            this.airControl = airControl;
+            this.duration = -1f;
+        }
+
+        @Override
+        public MovementModifierType<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public void applyTo(SharedSettings settings, MoveState state) {
+            FallingSettings air = settings.get(FallingSettings.TYPE);
+            if (air != null) {
+                air.airControl = airControl;
+            }
+        }
+
+        @Override
+        public void write(ESStateOut out) {
+            out.f32(airControl);
+        }
+
+        @Override
+        public void read(ESStateIn in) {
+            airControl = in.f32();
+        }
+
+        @Override
+        public MovementModifier copy() {
+            return copyBaseTo(new SetAirControl(airControl));
         }
     }
 }
