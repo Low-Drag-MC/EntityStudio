@@ -22,43 +22,35 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>"While you are looking through this prefab, you look through this."</b> Unreal's
- * {@code UCameraComponent}: a lens — where it is, which way it looks, how wide it sees.
+ * "While you are looking through this prefab, you look through this." Unreal's {@code UCameraComponent}: where the
+ * lens is, which way it looks, how wide it sees.
  *
- * <h2>Where the lens is</h2>
+ * <p>On a spring arm (a {@link SpringArmComponent} on this object or one above it) the lens hangs off the end of the
+ * arm, as the third-person template's {@code FollowCamera} is attached to its {@code CameraBoom}. This object's
+ * transform is then relative to the arm's end ({@code SpringArmComponent.childSpace}): rotate it and the lens tilts
+ * while the arm keeps following the view, e.g. a camera above the shoulder looking down at the body. In first person
+ * the arm folds away and the lens sits on its pivot.
  *
- * <p><b>On a spring arm</b> — this object, or one above it, carrying a {@link SpringArmComponent} —
- * the lens hangs off the end of the arm, the way the third-person template's {@code FollowCamera} is
- * attached to its {@code CameraBoom} ({@code TP_ThirdPersonCharacter.cpp:45-47}). This object's
- * transform is then <b>relative to the end of the arm</b> ({@code SpringArmComponent.childSpace}):
- * rotate it and the lens tilts while the arm keeps following the view — a camera above the
- * shoulder looking down at the body. In first person the arm folds away and the lens sits on its
- * pivot, looking where it aims.
+ * <p>With no arm the lens is at the eyes Minecraft puts the camera at, moved by this object's translation: the
+ * first-person template's camera, or a camera on a body something else looks through
+ * ({@code ESCameraDriver.viewThrough}). In third person it hangs off vanilla's own arm ({@link #vanillaThirdPerson}),
+ * so a camera added only for its field of view or roll leaves F5 as it was. One that must stay on the eyes hangs off
+ * an arm of length 0.
  *
- * <p><b>With no arm</b> it is at the eyes Minecraft puts the camera at, moved by this object's
- * translation — the first-person template's camera, or a camera on a body something else looks
- * through ({@code ESCameraDriver.viewThrough}). In third person it hangs off <b>vanilla's own arm</b>
- * ({@link #vanillaThirdPerson}): no arm authored is Minecraft's F5, so a camera added for its field of
- * view or its roll changes nothing else. One that must stay on the eyes hangs off an arm of length 0.
+ * <p>The one in charge is the first on whatever {@code Minecraft.getCameraEntity()} is wearing: usually the local
+ * player, or whoever they spectate or a cutscene hands the view to.
  *
- * <h2>Which one is in charge</h2>
- *
- * <p>The first on whatever {@code Minecraft.getCameraEntity()} is wearing — usually the local player,
- * and whoever they spectate or a cutscene hands the view to.
- *
- * <h2>⚠️ Nothing here crosses the wire</h2>
- *
- * <p>Where your camera points is yours: the server reconstructs movement from the request's own yaw,
- * and other clients draw your body from the replicated orientation. Unreal draws the line in the same
- * place — {@code AController::ControlRotation} is not replicated ({@code Controller.h:92-94}).
+ * <p>Nothing here crosses the wire. The server rebuilds movement from the request's own yaw, and other clients draw
+ * the body from the replicated orientation. Unreal draws the line in the same place: {@code ControlRotation} is not
+ * replicated.
  */
 @ScriptClass(category = "es_camera")
 public class CameraComponent extends ESComponent {
 
     public static final String TYPE = "camera";
 
-    // ⚠️ What a script sets here is set on the copy it runs on, as Unreal's camera replicates nothing: the view is the
-    // client's.
+    // What a script sets here is set only on the copy it runs on: the view is the client's, and Unreal's camera
+    // replicates nothing either.
 
     /**
      * <b>The field of view this camera renders at</b>, in degrees; <b>0 leaves the player's own
@@ -169,14 +161,12 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * <b>Where this camera looks from, for a viewer</b> — the whole rig: the arm placed
-     * ({@link SpringArmComponent#place}), the lens hung off its end by this object's transform
-     * relative to it, the authored roll on top. Unreal's {@code UpdateDesiredArmLocation} followed by
-     * the camera's {@code GetCameraView}, in the viewer's space.
+     * Where this camera looks from, for a viewer: the arm placed ({@link SpringArmComponent#place}), the lens hung off
+     * its end by this object's transform, the roll on top. Unreal's {@code UpdateDesiredArmLocation} followed by the
+     * camera's {@code GetCameraView}, in the viewer's space.
      *
-     * <p>The game asks this once a frame for the body it looks through ({@code ESCameraDriver}); the
-     * editor asks it for a body standing still ({@link #restView}). One function, so the camera the
-     * editor draws and previews is the one the game has.
+     * <p>The game asks this once a frame ({@code ESCameraDriver}), the editor for a body standing still
+     * ({@link #restView}): one function, so the camera the editor previews is the one the game has.
      */
     public CameraView view(CameraViewer viewer, CameraView dest) {
         SpringArmComponent arm = arm();
@@ -216,23 +206,18 @@ public class CameraComponent extends ESComponent {
         return dest;
     }
 
-    /**
-     * How far back vanilla's own third person reaches, before the body's scale — the 4 in
-     * {@code Camera.setup:68}.
-     */
+    /** How far back vanilla's own third person reaches, before the body's scale: the 4 in {@code Camera.setup}. */
     public static final float VANILLA_ARM_LENGTH = 4f;
 
     /**
-     * <b>Third person for a camera with no arm of its own: vanilla's</b> ({@code Camera.setup:62-68}) —
-     * turned round for the front view ({@code setRotation(yRot + 180, -xRot, -roll)}, on the angles the
-     * lens was handed to vanilla as), then back along the lens by {@link #VANILLA_ARM_LENGTH} times the
-     * body's scale, swept the way vanilla sweeps it. So a camera added for its field of view or its roll
-     * leaves the player's F5 as it was; one that should stay on the eyes hangs off an arm of length 0.
+     * Third person for a camera with no arm, as vanilla's {@code Camera.setup} does it: turned round for the front
+     * view ({@code setRotation(yRot + 180, -xRot, -roll)}, on the angles vanilla is handed), then pulled back along the
+     * lens by {@link #VANILLA_ARM_LENGTH} times the body's scale and swept as vanilla sweeps.
      *
-     * <p>⚠️ The game does not come here: it leaves the lens on the eyes and lets {@code Camera.setup}
-     * do this itself ({@link CameraViewer#vanillaPullsBack}), so the distance event still fires and a
-     * mod that changes the distance still does. This is the same arithmetic for whoever asks where
-     * the camera ends up; {@code CameraViewTest} holds it to vanilla's own {@code Camera}.
+     * <p>The game does not come here: it leaves the lens on the eyes and lets {@code Camera.setup} do this itself
+     * ({@link CameraViewer#vanillaPullsBack}), so the distance event still fires and mods that change the distance
+     * still work. This is the same arithmetic for anyone else asking where the camera ends up; {@code CameraViewTest}
+     * holds it to vanilla's {@code Camera}.
      */
     private static void vanillaThirdPerson(CameraViewer viewer, CameraView dest) {
         if (viewer.reversed) {
@@ -243,13 +228,13 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * <b>Where this camera is for a body standing still</b> — what the editor draws and looks
-     * through, in the prefab's own space.
+     * Where this camera is for a body standing still, in the prefab's own space: what the editor draws and looks
+     * through.
      *
-     * <p>The body stands at the tree's origin with its eyes {@link #restEyeHeight} up, faces the way
-     * the rig faces, and looks level — as level as {@link #pitchMin}/{@link #pitchMax} let it. Unreal's
-     * answer to the same question: with no controller to ask, {@code APawn::GetViewRotation} is the
-     * actor's own rotation ({@code Pawn.cpp:360-381}), so an arm in the editor points along its actor.
+     * <p>The body stands at the tree's origin with its eyes {@link #restEyeHeight} up, faces the way the rig faces,
+     * and looks level, or as near level as {@link #pitchMin}/{@link #pitchMax} allow. Unreal does the same: with no
+     * controller, {@code APawn::GetViewRotation} is the actor's own rotation, so an arm in the editor points along its
+     * actor.
      */
     public CameraView restView(boolean detached, CameraView dest) {
         return inPrefabSpace(view(restViewer(tree(), detached, this), dest));
@@ -280,8 +265,8 @@ public class CameraComponent extends ESComponent {
     // ---- the viewers the rig is placed for ----
 
     /**
-     * <b>A body standing still at the tree's origin</b> — the editor's viewer, in its rig space (the
-     * prefab's space turned the half turn back to the way a body faces).
+     * A body standing still at the tree's origin: the editor's viewer, in its rig space (the prefab's space turned the
+     * half turn back to the way a body faces).
      *
      * @param lookingThrough the camera whose pitch limits the view rests within — the one being
      *                       drawn, or the one an arm carries — or null for level
@@ -295,13 +280,13 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * <b>A body's own view</b>, in the level — for a rig nobody is drawing: a server, or somebody else's
-     * body. Where the body looks, from its eyes (which already rise along a turned body's up, doc 43),
-     * in the frame it stands in; no lag and nothing swept.
+     * A body's own view, in the level, for a rig nobody is drawing: a server, or somebody else's body. Where the body
+     * looks, from its eyes (which already rise along a turned body's up, doc 43), in the frame it stands in; no lag,
+     * no sweep.
      *
-     * <p>⚠️ Always with the arm reached out: which perspective a player picked is their client's alone
-     * (the F5 option never reaches a server), so what hangs off an arm is placed for third person here
-     * even while its player looks through the folded arm in first.
+     * <p>Always with the arm reached out: the perspective a player picked is their client's alone (F5 never reaches a
+     * server), so what hangs off an arm is placed for third person here even while its player looks through the
+     * folded arm in first.
      */
     static CameraViewer bodyViewer(Entity host, float partialTicks) {
         Vec3 eyes = host.getEyePosition(partialTicks);
@@ -317,9 +302,8 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * How high the eyes are on the body {@link #restViewer} imagines: the standing eye height of the
-     * prefab's own {@link BodyShapeComponent} — the box the game gives a body the prefab drives — or a
-     * player's ({@code Player.DEFAULT_EYE_HEIGHT}) when the prefab leaves the body its own.
+     * The eye height of the body {@link #restViewer} imagines: the standing eye height of the prefab's
+     * {@link BodyShapeComponent}, or a player's when the prefab leaves the body its own shape.
      */
     private static float restEyeHeight(@Nullable PrefabInstance tree) {
         BodyShapeComponent shape = tree == null ? null : tree.root().getComponentInChildren(BodyShapeComponent.class);
@@ -334,9 +318,9 @@ public class CameraComponent extends ESComponent {
     // ---- the tree and the rig ----
 
     /**
-     * <b>From the tree's space to the rig's</b>, measured from an origin near the camera so the
-     * numbers stay small: the body in the level ({@link PrefabInstance#hostToWorld}), or — with no
-     * body — the editor's, which faces the way a body does, half a turn from the prefab.
+     * From the tree's space to the rig's, measured from an origin near the camera so the numbers stay small: the body
+     * in the level ({@link PrefabInstance#hostToWorld}), or with no body the editor's, which faces the way a body
+     * does, half a turn from the prefab.
      */
     static Matrix4f rigFromTree(
             @Nullable PrefabInstance tree,
@@ -353,10 +337,10 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * <b>An object's own way of looking</b>, as a lens, against the body's up: its rotation in the
-     * tree, through the half turn Minecraft's models are authored against, and the body's orientation
-     * without its frame (doc 43 — the frame is applied to a whole aim afterwards). The object's −Z is
-     * the lens's look, the way the rig faces. Null when the object is in no tree.
+     * An object's own way of looking, as a lens, against the body's up: its rotation in the tree, through the half
+     * turn Minecraft's models are authored against, and the body's orientation without its frame (doc 43: the frame is
+     * applied to the whole aim afterwards). The object's −Z is the lens's look, the way the rig faces. Null when the
+     * object is in no tree.
      */
     @Nullable
     static Quaternionf ownLens(
@@ -376,12 +360,12 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * <b>How far an object sits from the eyes</b>, in the rig's space: its translation in the tree,
-     * through the tree's scale, the half turn and the body's orientation — exactly what the renderer
-     * puts a mesh on the object through, so a camera and the mesh it is anchored to agree.
+     * How far an object sits from the eyes, in the rig's space: its translation in the tree, through the tree's scale,
+     * the half turn and the body's orientation, the same path the renderer puts a mesh on the object through, so a
+     * camera and the mesh it is anchored to agree.
      *
-     * <p>⚠️ An offset from vanilla's eyes rather than from the body's feet: an object where it was made
-     * is vanilla's camera, so there is no switch to decide whether the transform counts.
+     * <p>From vanilla's eyes rather than the body's feet: an object left where it was made is vanilla's camera, so no
+     * switch is needed to decide whether the transform counts.
      */
     static Vector3f offsetFromEyes(
             @Nullable ESObject object, @Nullable PrefabInstance tree, float partialTicks, Vector3f dest) {
@@ -407,11 +391,11 @@ public class CameraComponent extends ESComponent {
     // ---- pitch limits ----
 
     /**
-     * <b>How much of an asked-for pitch change this camera's limits allow.</b>
+     * How much of an asked-for pitch change this camera's limits allow.
      *
-     * <p>⚠️ <b>The limit is on the resulting angle, not on the increment</b>: {@code Entity.turn}
-     * multiplies what it is handed by {@link #TURN_SCALE} and adds that, so clamping the increment
-     * would cap how <i>fast</i> the view pitches while still letting it reach straight up.
+     * <p>The limit is on the resulting angle, not the increment: {@code Entity.turn} adds the increment times
+     * {@link #TURN_SCALE}, so clamping the increment would cap how fast the view pitches and still let it reach
+     * straight up.
      *
      * @param currentPitch the angle now, degrees
      * @param asked        the increment about to be handed to {@code Entity.turn}
@@ -426,9 +410,8 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * What {@code Entity.turn} multiplies its arguments by before adding them
-     * ({@code Entity.turn}: {@code (float) xRot * 0.15F}). Copied rather than derived — there is
-     * nothing to derive it from.
+     * What {@code Entity.turn} multiplies its arguments by before adding them ({@code (float) xRot * 0.15F}). Copied:
+     * vanilla has no constant to read it from.
      */
     public static final float TURN_SCALE = 0.15f;
 

@@ -8,38 +8,31 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>Where a camera is and which way it looks</b> — Unreal's {@code FMinimalViewInfo} (location,
- * rotation, field of view), plus the one thing a spring arm adds to it: where the arm starts.
+ * Where a camera is and which way it looks: Unreal's {@code FMinimalViewInfo} (location, rotation, field of view),
+ * plus where the spring arm starts. {@link CameraComponent#view} fills it in place, like the {@code dest} arguments
+ * across the camera layer, since it is asked for every frame.
  *
- * <p>What {@link CameraComponent#view} fills in, and what the editor draws and looks through.
- * Mutable and filled in place, like the {@code dest} arguments everywhere else in the camera layer —
- * it is asked for every frame.
- *
- * <p>⚠️ <b>No space of its own.</b> A view is in whatever frame it was computed in: the level for a
- * body in one, the prefab's own space for the editor. {@link #rotate} is how one is turned into
- * another. Positions are doubles because the level reaches ±30,000,000.
+ * <p>No space of its own: a view is in whatever frame it was computed in (the level for a body in one, the prefab's
+ * own space in the editor), and {@link #rotate} turns it into another. Positions are doubles because the level reaches
+ * ±30,000,000.
  */
 public final class CameraView {
 
     private static final float DEG_TO_RAD = (float) Math.PI / 180f;
 
-    /**
-     * Where the arm starts — the eyes, moved by the arm's object. It is also where the camera
-     * <b>is</b> in first person, where the arm folds away.
-     */
+    /** Where the arm starts: the eyes, moved by the arm's object. Also where the camera is in first person. */
     public final Vector3d pivot = new Vector3d();
 
     /** Where the lens is. */
     public final Vector3d position = new Vector3d();
 
     /**
-     * The lens's orientation: camera space to this view's space, looking along <b>−Z</b> with +Y up
-     * and +X to the right — {@code Camera.rotation}'s own convention, so this is the quaternion
-     * Minecraft would build for the same camera.
+     * The lens's orientation: camera space to this view's space, looking along −Z with +Y up and +X to the right.
+     * {@code Camera.rotation}'s convention, so this is the quaternion Minecraft would build for the same camera.
      */
     public final Quaternionf rotation = new Quaternionf();
 
-    /** Vertical, in degrees; <b>0 means the player's own</b>, as {@link CameraComponent#fov} does. */
+    /** Vertical, in degrees; 0 means the player's own, as {@link CameraComponent#fov} does. */
     public float fov;
 
     /** Which way the lens looks. */
@@ -61,22 +54,20 @@ public final class CameraView {
     }
 
     /**
-     * <b>The lens Minecraft builds from three angles</b> — {@code Camera.setRotation}
-     * ({@code Camera.java:121}), transcribed: {@code rotationYXZ(π − yaw, −pitch, −roll)}.
+     * The lens Minecraft builds from three angles: {@code Camera.setRotation}, transcribed as
+     * {@code rotationYXZ(π − yaw, −pitch, −roll)}.
      *
-     * <p>⚠️ It is {@code Orientation.toQuaternion(yaw, pitch, roll)} followed by a half turn: the two
-     * conventions share their angles and differ only in which way their "forward" axis points (a
-     * body faces +Z, a lens looks down −Z). {@code CameraViewTest} holds the transcription to the
-     * vanilla method itself.
+     * <p>That is {@code Orientation.toQuaternion(yaw, pitch, roll)} followed by a half turn: the two conventions share
+     * their angles and differ only in which way forward points (a body faces +Z, a lens looks down −Z).
+     * {@code CameraViewTest} holds the transcription to the vanilla method.
      */
     public static Quaternionf lensRotation(float yaw, float pitch, float roll, Quaternionf dest) {
         return dest.rotationYXZ((float) Math.PI - yaw * DEG_TO_RAD, -pitch * DEG_TO_RAD, -roll * DEG_TO_RAD);
     }
 
     /**
-     * <b>The three angles Minecraft would need to build {@code lens}</b> — the inverse of
-     * {@link #lensRotation}, for handing a lens composed from matrices back to vanilla's own
-     * {@code setRotation}.
+     * The three angles Minecraft would need to build {@code lens}: the inverse of {@link #lensRotation}, for handing a
+     * lens composed from matrices back to vanilla's {@code setRotation}.
      *
      * @param dest receives {@code (yaw, pitch, roll)} in degrees
      */

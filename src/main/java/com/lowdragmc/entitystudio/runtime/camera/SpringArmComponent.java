@@ -19,40 +19,33 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A camera boom</b> — Unreal's {@code USpringArmComponent}: an arm that reaches back from a pivot,
- * follows where the player looks, keeps out of walls, and carries whatever hangs off its end.
+ * A camera boom — Unreal's {@code USpringArmComponent}: an arm that reaches back from a pivot, follows where the
+ * player looks, keeps out of walls, and carries whatever hangs off its end.
  *
- * <p>The third-person template puts a {@code CameraBoom} and a {@code FollowCamera} on the character as
- * two components, the camera attached to the boom ({@code TP_ThirdPersonCharacter.cpp:39-47}). Here
- * that is two objects: this component on one, a {@link CameraComponent} on a child of it. The child
- * hangs off the <b>end of the arm</b> ({@link #childSpace}) — so moving or rotating the camera's object
+ * <p>The third-person template's {@code CameraBoom} and {@code FollowCamera} are two components on the character, the
+ * camera attached to the boom. Here they are two objects: this component on one, a {@link CameraComponent} on a
+ * child of it. The child hangs off the end of the arm ({@link #childSpace}), so moving or rotating the camera's object
  * moves or tilts the lens relative to the arm, and the arm still follows the view.
  *
- * <h2>Where the arm starts</h2>
+ * <p>The arm starts at the eyes Minecraft puts the camera at, moved by this object's translation, so an object left
+ * where it was made is vanilla's pivot and no switch is needed to decide whether the transform counts. Unreal's boom
+ * starts where the component is; we start at the eyes because they move when the body crouches, and a player expects
+ * the camera to go down with them.
  *
- * <p>At the eyes Minecraft puts the camera at, moved by this object's translation — so an object
- * left where it was made is vanilla's pivot, and there is no switch to decide whether the transform
- * counts. ⚠️ Not Unreal's, whose boom starts where the component is: Minecraft's eyes move when the
- * body crouches, and the camera going down with them is what a player expects.
+ * <p>Everything under it hangs off the end, as in Unreal, whose spring arm answers every socket name with its end. So
+ * it wants an object of its own, as the template gives it a component of its own: on the root it would carry the
+ * whole rig off to the end of the arm.
  *
- * <h2>⚠️ Everything under it hangs off the end</h2>
- *
- * <p>As in Unreal, whose spring arm answers every socket name with its end
- * ({@code SpringArmComponent.cpp:262-287}). So it wants an object of its own, the way the template
- * gives it a component of its own: on the root it would carry the whole rig off to the end of the arm.
- *
- * <h2>First person</h2>
- *
- * <p>The arm folds away: vanilla puts a first-person camera at the eyes and nothing about a boom
- * means anything there. What still applies is where the pivot is and where the arm aims.
+ * <p>In first person the arm folds away, as vanilla puts a first-person camera at the eyes; only the pivot and the aim
+ * still apply.
  */
 @ScriptClass(category = "es_camera")
 public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     public static final String TYPE = "spring_arm";
 
-    // ⚠️ What a script sets here is set on the copy it runs on, as Unreal's arm replicates nothing: the view is the
-    // client's, so an arm that should change for its player changes there — a zoom on aim, from the input's own run.
+    // What a script sets here is set only on the copy it runs on, as Unreal's arm replicates nothing: the view is the
+    // client's, so a change meant for its player (a zoom on aim) is made from the input's own run, on that client.
 
     /**
      * <b>How far back the arm reaches</b>, in blocks. Unreal's {@code TargetArmLength}. Vanilla's
@@ -179,16 +172,14 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     // ---- placing the arm ----
 
     /**
-     * <b>Places the arm for a viewer</b> — Unreal's {@code UpdateDesiredArmLocation}
-     * ({@code SpringArmComponent.cpp:93-225}), in its order: the aim, its lag, the pivot, its lag, the
-     * arm back along the aim, the socket offset, the sweep from the pivot to where the end wants to be.
+     * Places the arm for a viewer — Unreal's {@code UpdateDesiredArmLocation}, in its order: the aim, its lag, the
+     * pivot, its lag, the arm back along the aim, the socket offset, the sweep from the pivot to where the end wants
+     * to be.
      *
-     * <p>{@code dest.pivot} is where the arm starts, {@code dest.position} where it ends and
-     * {@code dest.rotation} which way it looks — the end's frame, in the viewer's space. Folded in
-     * first person: the end is the pivot.
+     * <p>{@code dest.pivot} is where the arm starts, {@code dest.position} where it ends and {@code dest.rotation}
+     * which way it looks: the end's frame, in the viewer's space. Folded in first person, the end is the pivot.
      *
-     * <p>Only a {@linkplain CameraViewer#live live} placement moves the lag along; any other asks where
-     * the arm would be and leaves it alone.
+     * <p>Only a {@linkplain CameraViewer#live live} placement moves the lag along; any other leaves it alone.
      */
     public CameraView place(CameraViewer viewer, CameraView dest) {
         Vector3f aimed = aimedRotation(viewer.viewYaw, viewer.viewPitch, viewer.partialTicks, new Vector3f());
@@ -201,15 +192,14 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
             pitch = this.pitch;
         }
         if (viewer.detached && viewer.reversed) {
-            // vanilla turns its own third-person camera round the same way (Camera.setup:64)
+            // vanilla turns its own third-person camera round the same way (Camera.setup)
             yaw += 180f;
             pitch = -pitch;
             roll = -roll;
         }
         viewer.inFrame(CameraView.lensRotation(yaw, pitch, roll, dest.rotation));
 
-        // ⚠️ Recomputed rather than cached: an arm bound to a joint rides the joint, and a bone moving
-        // under a still object has to be seen
+        // recomputed, not cached: an arm bound to a joint rides it, and a bone can move under a still object
         Vector3f offset = CameraComponent.offsetFromEyes(owner(), tree(), viewer.partialTicks, new Vector3f());
         Vector3f target =
                 viewer.frame == null ? new Vector3f(targetOffset) : viewer.frame.transform(new Vector3f(targetOffset));
@@ -243,10 +233,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * <b>Reaches from the pivot to the end</b>: {@code local} turned by the view's rotation, then
-     * shortened to where {@code sweep} says something is in the way — Unreal's sweep from the arm's
-     * origin to where it wants the end ({@code SpringArmComponent.cpp:191-213}), and vanilla's
-     * {@code getMaxZoom} for its own arm.
+     * Reaches from the pivot to the end: {@code local} turned by the view's rotation, then shortened to where
+     * {@code sweep} says something is in the way, as Unreal's sweep and vanilla's {@code getMaxZoom} do.
      *
      * @param local the reach in the lens's own space: +X right, +Y up, +Z behind it
      * @param sweep what may not be reached through, or null for nothing
@@ -273,12 +261,11 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     private Matrix4f live;
 
     /**
-     * <b>The end of the arm, as the tree sees it</b> — where every child of this object hangs.
+     * The end of the arm, as the tree sees it: where every child of this object hangs.
      *
-     * <p>Where the game last placed the arm, when it is the one being looked through; the arm at rest
-     * in the editor, which has nobody to look through; and otherwise where the arm would be for the
-     * body's own view — a server, or somebody else's body — without the lag or the sweep, which only
-     * the one drawing it keeps.
+     * <p>Where the game last placed the arm, while it is the one being looked through; the arm at rest in the editor,
+     * which has nobody to look through; otherwise where the arm would be for the body's own view (a server, or
+     * somebody else's body), without the lag or the sweep, which only the client drawing it keeps.
      */
     @Override
     @Nullable
@@ -297,8 +284,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * <b>Where this arm is for a body standing still</b>, in the prefab's own space — what the editor
-     * draws; {@link CameraComponent#restView}'s arm, aimed within the limits of the camera it carries.
+     * Where this arm is for a body standing still, in the prefab's own space: what the editor draws.
+     * {@link CameraComponent#restView}'s arm, aimed within the limits of the camera it carries.
      */
     public CameraView restView(CameraView dest) {
         return CameraComponent.inPrefabSpace(place(CameraComponent.restViewer(tree(), true, lens()), dest));
@@ -312,9 +299,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * <b>Hangs this arm's children off where it was just placed</b> — Unreal's
-     * {@code UpdateChildTransforms} after a placement ({@code SpringArmComponent.cpp:220-224}).
-     * Called by whoever placed it for the frame being drawn.
+     * Hangs this arm's children off where it was just placed — Unreal's {@code UpdateChildTransforms} after a
+     * placement. Called by whoever placed it for the frame being drawn.
      */
     void publish(CameraView placed, float partialTicks) {
         if (live == null) {
@@ -324,9 +310,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * Forgets the last placement — the arm is no longer the one being looked through — and where its
-     * lag had got to: looked through again after a cut, it starts where the body is rather than
-     * swinging over from wherever it was left, which a body that moved in the meantime is not.
+     * Forgets the last placement and where the lag had got to, once the arm is no longer the one looked through.
+     * Looked through again after a cut, it starts where the body is instead of swinging over from where it was left.
      */
     public void unpublish() {
         live = null;
@@ -335,10 +320,9 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * An arm's end, placed in the viewer's space, as a matrix in the tree's space — carrying the
-     * scale of the arm's object and of the tree, so what hangs off it scales with the rest of the
-     * rig as a child of a spring arm does in Unreal (the socket is composed with the component's
-     * transform, {@code SpringArmComponent.cpp:268-271}).
+     * An arm's end, placed in the viewer's space, as a matrix in the tree's space. It carries the scale of the arm's
+     * object and of the tree, so what hangs off it scales with the rest of the rig, as a child of a spring arm does in
+     * Unreal (the socket is composed with the component's transform).
      */
     Matrix4f endInTree(CameraView placed, float partialTicks, Matrix4f dest) {
         Matrix4f rig = CameraComponent.rigFromTree(
@@ -374,11 +358,10 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     // ---- where it aims ----
 
     /**
-     * <b>Where this arm points</b>, in yaw/pitch/roll — Unreal's
-     * {@code USpringArmComponent::GetTargetRotation} ({@code SpringArmComponent.cpp:54-90}) in its
-     * three stages: start from the object's own rotation; if {@link #followViewRotation}, replace it
-     * with the view; per axis, take back what is not inherited. ⚠️ The third stage runs whether or not
-     * the second did, which is what makes "follow the yaw, keep my pitch" expressible at all.
+     * Where this arm points, in yaw/pitch/roll — Unreal's {@code USpringArmComponent::GetTargetRotation} in its three
+     * stages: start from the object's own rotation; if {@link #followViewRotation}, replace it with the view; per
+     * axis, take back what is not inherited. The third stage applies on top of the second rather than replacing it,
+     * which is what makes "follow the yaw, keep my pitch" expressible.
      *
      * @param dest receives {@code (yaw, pitch, roll)} in degrees
      */
@@ -397,13 +380,12 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * The way this object looks, in angles against the body's up — its rotation as a lens
+     * The way this object looks, in angles against the body's up: its rotation as a lens
      * ({@link CameraComponent#ownLens}), read back by {@link CameraView#lensAngles}.
      *
-     * <p>⚠️⚠️ <b>As a lens, which looks down −Z</b>: the arm looks down the object's −Z, the way the rig
-     * faces, and {@code lensAngles} reads that axis as forward. Read with
-     * {@link Orientation#yawPitchRollOf}, which takes +Z, an unrotated fixed arm looked straight back
-     * at the body.
+     * <p>Read as a lens, which looks down −Z, because the arm looks down the object's −Z (the way the rig faces).
+     * Read with {@link Orientation#yawPitchRollOf}, which takes +Z as forward, an unrotated fixed arm looked straight
+     * back at the body.
      */
     private Vector3f ownRotation(float partialTicks, Vector3f dest) {
         Quaternionf own = CameraComponent.ownLens(owner(), tree(), partialTicks, new Quaternionf());
@@ -421,9 +403,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     private float pitch;
 
     /**
-     * Whether {@link #yaw}/{@link #pitch} hold anything yet. ⚠️ Without it a lagging arm would spend
-     * its first seconds swinging round from zero, because "catch up" and "have never been anywhere"
-     * are the same state in the fields alone. The first placement jumps; every one after it eases.
+     * Whether {@link #yaw}/{@link #pitch} hold anything yet. Without it a lagging arm would spend its first seconds
+     * swinging round from zero. The first placement jumps; every one after it eases.
      */
     private boolean placed;
 
@@ -437,10 +418,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     // ---- what the last live placement did, for the debugger ----
     //
-    // Unreal keeps the same two answers on the arm for the same reason (bIsCameraFixed /
-    // UnfixedCameraPosition, SpringArmComponent.h:128-136, written in UpdateDesiredArmLocation,
-    // .cpp:190-206): the sweep's verdict is otherwise gone the moment the end is placed. A field store
-    // or two per live placement, and nothing for any other.
+    // Unreal keeps the same answers on the arm (bIsCameraFixed, UnfixedCameraPosition) for the same reason: the
+    // sweep's verdict is otherwise gone once the end is placed. A field store or two per live placement only.
 
     /** Where the arm was last told to aim, before its lag — what {@link #followTowards} was handed. */
     private float aimYaw;
@@ -467,8 +446,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * <b>How far the arm wanted to reach</b> at the last live placement — the arm's length times the body's
-     * scale, with the socket offset — in blocks; 0 while it is folded in first person. Unreal's distance to
+     * How far the arm wanted to reach at the last live placement, in blocks: the arm's length times the body's scale,
+     * with the socket offset; 0 while it is folded in first person. Unreal's distance to
      * {@code GetUnfixedCameraPosition}.
      */
     public float lastReach() {
@@ -476,27 +455,25 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * <b>How far it got</b> before something was in the way, in blocks — less than {@link #lastReach} is
-     * Unreal's {@code IsCollisionFixApplied}; NaN when nothing was swept.
+     * How far it got before something was in the way, in blocks; less than {@link #lastReach} is Unreal's
+     * {@code IsCollisionFixApplied}. NaN when nothing was swept.
      */
     public float lastClearReach() {
         return lastClearReach;
     }
 
     /**
-     * <b>How far the pivot is behind where the body puts it</b>, in blocks — 0 with no position lag; at
-     * {@link #lagMaxDistance} when that is holding it, which is when Unreal's lag markers turn red
-     * ({@code SpringArmComponent.cpp:157-176}).
+     * How far the pivot is behind where the body puts it, in blocks: 0 with no position lag, and
+     * {@link #lagMaxDistance} while that is holding it, which is when Unreal's lag markers turn red.
      */
     public double pivotLag() {
         return pivotPlaced ? pivot.distance(body) : 0.0;
     }
 
     /**
-     * <b>Eases toward where the view is</b>, or jumps there with no lag — {@code FMath::QInterpTo}
-     * ({@code UnrealMath.cpp:2752}): a speed at or below zero returns the target, otherwise
-     * interpolate by {@code clamp(speed · dt, 0, 1)}. ⚠️ The yaw the short way round: 179° to −179°
-     * is two degrees, not 358.
+     * Eases toward where the view is, or jumps there with no lag — {@code FMath::QInterpTo}: a speed at or below zero
+     * returns the target, otherwise interpolate by {@code clamp(speed · dt, 0, 1)}. The yaw goes the short way round:
+     * 179° to −179° is two degrees, not 358.
      */
     public void followTowards(float targetYaw, float targetPitch, float deltaSeconds) {
         aimYaw = targetYaw;
@@ -513,9 +490,9 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * <b>Carries the eased aim across a turn of the body's up</b> (doc 43): the view's yaw has just
-     * taken the twist between the old frame and the new ({@code GravityView}), and without the same
-     * twist here a lagging arm would swing through it.
+     * Carries the eased aim across a turn of the body's up (doc 43): the view's yaw has just taken the twist between
+     * the old frame and the new ({@code GravityView}), and without the same twist here a lagging arm would swing
+     * through it.
      */
     public void twistYaw(float degrees) {
         if (placed) {
@@ -531,10 +508,9 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     private final Vector3d body = new Vector3d();
 
     /**
-     * <b>Eases the pivot toward where the body puts it</b> — {@code FMath::VInterpTo}
-     * ({@code UnrealMath.cpp:2584}), then Unreal's distance clamp ({@code SpringArmComponent.cpp:157-164}).
+     * Eases the pivot toward where the body puts it — {@code FMath::VInterpTo}, then Unreal's distance clamp.
      *
-     * <p>⚠️ Doubles: a level reaches ±30,000,000, and a pivot lagged in floats jitters out there.
+     * <p>In doubles: a level reaches ±30,000,000, and a pivot lagged in floats jitters out there.
      *
      * @param target where the pivot wants to be; may be {@code dest}
      */
@@ -558,11 +534,11 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     }
 
     /**
-     * ⚠️ <b>Further than anything moves under its own power between two frames</b> — a respawn, a
-     * portal, a pearl, or looking through another body. Minecraft has nothing like Unreal's
-     * {@code ApplyWorldOffset} for it, and without this the pivot flies the whole way through the
-     * terrain between. Measured against where the body was, not where the pivot is: a slow lag
-     * legitimately sits far behind a fast body, and snapping then would pop exactly when it works.
+     * A jump further than anything moves under its own power between two frames (a respawn, a portal, a pearl, or
+     * looking through another body) snaps the pivot. Minecraft has nothing like Unreal's {@code ApplyWorldOffset} for
+     * it, and without this the pivot flies the whole way through the terrain between. Measured against where the body
+     * was, not where the pivot is: a slow lag legitimately sits far behind a fast body, and snapping then would pop
+     * exactly when the lag is working.
      */
     private static final double SNAP_DISTANCE = 16.0;
 

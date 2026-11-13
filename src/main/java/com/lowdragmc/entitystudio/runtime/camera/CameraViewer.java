@@ -6,13 +6,12 @@ import org.joml.Quaternionfc;
 import org.joml.Vector3dc;
 
 /**
- * <b>Who is looking, and from where</b> — everything a camera rig is placed from that is not
- * authored: the eyes, the view, the perspective and the clock.
+ * Who is looking, and from where: everything a camera rig is placed from that is not authored (the eyes, the view,
+ * the perspective and the clock).
  *
- * <p>The game fills one from the body being looked through (the eyes Minecraft places, the view it
- * hands its angle event, the perspective the player picked); the editor fills one for a body standing
- * still at the prefab's origin ({@link CameraComponent#restView}). The rig is placed the same way from
- * either, which is what makes the editor's picture the game's.
+ * <p>The game fills one from the body being looked through, the editor one for a body standing still at the prefab's
+ * origin ({@link CameraComponent#restView}). The rig is placed the same way from either, which is what makes the
+ * editor's picture the game's.
  */
 public final class CameraViewer {
 
@@ -39,9 +38,9 @@ public final class CameraViewer {
     @Nullable
     public Quaternionfc frame;
     /**
-     * <b>This is the frame being drawn</b>: lagging arms ease along by {@link #lagSeconds} and remember
-     * where they got to. Anything else — the editor, a test, a body nobody is looking through — asks
-     * where the rig would be and leaves it as it was.
+     * This is the frame being drawn: lagging arms ease along by {@link #lagSeconds} and remember where they got to.
+     * Anything else (the editor, a test, a body nobody is looking through) asks where the rig would be and leaves it
+     * as it was.
      */
     public boolean live;
     /** Real seconds since the last live placement, to ease lagging arms by. */
@@ -50,16 +49,16 @@ public final class CameraViewer {
     @Nullable
     public Sweep sweep;
     /**
-     * <b>Minecraft pulls a camera with no arm back itself.</b> True where {@code Camera.setup} is about
-     * to (the game: its turn-round and its pull-back are left to run, so the distance event and every
-     * mod listening to it still apply); false for anyone asking where such a camera ends up — the
-     * editor, a test — for whom the placement does what vanilla would.
+     * Whether {@code Camera.setup} will pull back a camera with no arm itself. True for the game, which leaves
+     * vanilla's turn-round and pull-back to run so the distance event and the mods listening to it still apply; false
+     * for anyone else asking where such a camera ends up (the editor, a test), for whom the placement does what
+     * vanilla would.
      */
     public boolean vanillaPullsBack;
 
     /**
-     * <b>How far an arm reaches before something is in the way</b> — Unreal's sweep from the arm's
-     * origin to where it wants the end ({@code SpringArmComponent.cpp:191-213}).
+     * How far an arm reaches before something is in the way: Unreal's sweep from the arm's origin to where it wants
+     * the end.
      */
     @FunctionalInterface
     public interface Sweep {
