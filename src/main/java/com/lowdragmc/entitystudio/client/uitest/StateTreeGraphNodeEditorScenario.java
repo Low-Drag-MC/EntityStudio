@@ -422,10 +422,14 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                 view(ctx).graphEditor().clear();
                 view(ctx).removeSelf();
             });
-            g.waitUntil(
-                    "the tree's Details shown again",
-                    ctx -> ctx.exists(headerButton(ctx, "browse"))
-                            && ctx.el(headerButton(ctx, "browse")).element().isDisplayed());
+            // isDisplayed() reads the last layout, so ask the dock which tab is in front.
+            g.waitUntil("back on the tree's tab, its Details shown again", ctx -> {
+                var tree = treeView(ctx);
+                return tree != null
+                        && tree.getViewContainer() != null
+                        && tree.getViewContainer().isViewSelected(tree)
+                        && ctx.exists(headerButton(ctx, "browse"));
+            });
             EsUiTest.clickPoint(g, "Browse to the node's graph", ctx -> EsUiTest.at(headerButton(ctx, "browse"))
                     .apply(ctx));
             g.waitUntil("the Assets tab shown", ctx -> {
