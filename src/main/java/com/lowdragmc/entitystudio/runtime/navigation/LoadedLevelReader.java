@@ -29,17 +29,16 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A server level that answers only from the chunks already loaded</b> — what a block's hooks are
- * asked through when navigation works a {@code DYNAMIC} block out at its position
- * ({@link NavBlockTable#computeAt}).
+ * A server level that answers only from the chunks already loaded — what a block's hooks are asked through when
+ * navigation works a {@code DYNAMIC} block out at its position ({@link NavBlockTable#computeAt}).
  *
- * <p>⚠️ The level itself would load: {@code ServerLevel.getBlockState} on a chunk that is not loaded
- * loads it, on the server thread, and a mod's hook that looks at a neighbour across a chunk border
- * would have navigation loading chunks. Here a block in a chunk that is not loaded is air and asking
- * for the chunk itself fails — the hook's own answer then counts as unknown and the block as solid.
+ * <p>The level itself would load: {@code ServerLevel.getBlockState} on a chunk that is not loaded loads it, on the
+ * server thread, and a mod's hook that looks at a neighbour across a chunk border would have navigation loading
+ * chunks. Here a block in a chunk that is not loaded is air and asking for the chunk itself fails; the hook's own
+ * answer then counts as unknown and the block as solid.
  *
- * <p>A {@link LevelReader} and not just a block getter, because the ladder hook ({@code isLadder}) takes
- * one. Everything that is not a block, a fluid or a chunk is the level's own answer.
+ * <p>A {@link LevelReader} and not just a block getter, because the ladder hook ({@code isLadder}) takes one.
+ * Everything that is not a block, a fluid or a chunk is the level's own answer.
  */
 final class LoadedLevelReader implements LevelReader {
 

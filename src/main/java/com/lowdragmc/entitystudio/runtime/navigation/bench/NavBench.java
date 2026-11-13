@@ -46,7 +46,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The navigation bench</b> (doc 50 §5.16): a crowd of walkers ({@link NavBenchWalker}) spread over an area of a real
+ * The navigation bench (doc 50 §5.16): a crowd of walkers ({@link NavBenchWalker}) spread over an area of a real
  * world, each sent again and again to places a distance band away, while the bench times the server's ticks, the
  * navigation's own share of them, the searches on the workers — and counts what answered each search: cell by cell alone,
  * the region graph, a corridor through it and its levels, or a guess through ground not built yet.
@@ -311,7 +311,7 @@ public final class NavBench {
     /**
      * Whether the bench is there at all — its walker, its hooks, its command: in a development run, or a server started
      * to run it ({@code -Dentitystudio.navBench}); never in a game as it ships, where its command could fill a world
-     * with thousands of bodies (review).
+     * with thousands of bodies.
      */
     public static boolean enabled() {
         return !net.neoforged.fml.loading.FMLEnvironment.production
@@ -358,9 +358,8 @@ public final class NavBench {
         if (plan.force) {
             steps.add(new Force());
         }
-        // ⚠️ only on the bench's own server (a forced plan is its autorun's): run in someone's superflat world, it
-        // would
-        // build mazes and villages over whatever they built there (review)
+        // only on the bench's own server (a forced plan is its autorun's): run in someone's superflat world, it would
+        // build mazes and villages over whatever they built there
         if (plan.force && level.getChunkSource().getGenerator() instanceof FlatLevelSource) {
             steps.add(new Furnish());
         }
@@ -442,7 +441,7 @@ public final class NavBench {
             if (began == 0L) {
                 began = System.nanoTime();
                 // forced chunks stay in the save: a run over a smaller square would carry a larger one's, its server's
-                // ticks not to be compared (review)
+                // ticks not to be compared
                 for (long chunk : level.getForcedChunks().toLongArray()) {
                     int x = ChunkPos.getX(chunk);
                     int z = ChunkPos.getZ(chunk);
@@ -482,7 +481,7 @@ public final class NavBench {
     }
 
     /**
-     * <b>A superflat world furnished</b> ({@link NavBenchFurnish}) over the area, a plot or two a tick — once: the world
+     * A superflat world furnished ({@link NavBenchFurnish}) over the area, a plot or two a tick — once: the world
      * keeps it, and a file in its directory says round where and how far it was done.
      */
     private final class Furnish implements Step {
@@ -548,7 +547,7 @@ public final class NavBench {
     }
 
     /**
-     * <b>Links over the area</b> ({@code -Dentitystudio.navBench.links}, doc 60 N6-3): {@code count} simple links both
+     * Links over the area ({@code -Dentitystudio.navBench.links}, doc 60 N6-3): {@code count} simple links both
      * ways, each between two places on open ground 4 to 24 blocks apart — what every search and every region question
      * then has to look at wherever it goes. Taken away with the session.
      */
@@ -583,7 +582,7 @@ public final class NavBench {
     }
 
     /**
-     * <b>The crowd up to {@code count}</b>: walkers added on open ground at random over the area; navigation round them
+     * The crowd up to {@code count}: walkers added on open ground at random over the area; navigation round them
      * waited for; then each new one asked whether it can get anywhere — a search from where it stands toward a place
      * {@link #MOBILE_TOWARD} blocks off has to go through {@link #MOBILE_NODES} cells at least — and one that cannot
      * (a pocket of the amplified hills walled and dropped off on every side) taken away and another put down, a few
@@ -646,7 +645,7 @@ public final class NavBench {
                     for (Walker walker : crowd) {
                         up &= walker.ready();
                     }
-                    // ⚠️ a few ticks in at least: a walker added this tick has not asked for its navigation yet
+                    // a few ticks in at least: a walker added this tick has not asked for its navigation yet
                     if (up && waited > 40 && system.buildsOwed() == 0 || waited >= settleTicks) {
                         phase = 2;
                     }
@@ -1015,7 +1014,7 @@ public final class NavBench {
     }
 
     /**
-     * <b>Navigation over the whole area</b>, for {@link LongWays}: an invoker at its middle reaching its corners from the
+     * Navigation over the whole area, for {@link LongWays}: an invoker at its middle reaching its corners from the
      * world's floor to its top, waited for until every section is built and the hierarchy made over them all — then what
      * it takes, as {@link Grow} reports it.
      */
@@ -1071,7 +1070,7 @@ public final class NavBench {
     }
 
     /**
-     * <b>Long ways through built ground</b> ({@link BuildAll}), a band at a time: pairs of places on open ground a band
+     * Long ways through built ground ({@link BuildAll}), a band at a time: pairs of places on open ground a band
      * apart, each a way there is — the search alone found it, nodes enough — asked for again as a move asks, with the
      * default budget, the region graph on and off; each twice round, the second timed. Found whole, how long a search
      * took and how many nodes, how much dearer the way than the cheapest, and what answered.
@@ -1431,7 +1430,7 @@ public final class NavBench {
 
     /**
      * The height a body stands at on the column's ground — under any tree on it, a solid block under its feet, two blocks
-     * of room over them, no fluid — or MIN_VALUE. ⚠️ Not the heightmap's top as it is: that leaves out the leaves but
+     * of room over them, no fluid — or MIN_VALUE. Not the heightmap's top as it is: that leaves out the leaves but
      * not the logs, and stood on a log a walker is up a tree, or under the leaves in a gap it does not fit.
      */
     private int ground(int x, int z) {

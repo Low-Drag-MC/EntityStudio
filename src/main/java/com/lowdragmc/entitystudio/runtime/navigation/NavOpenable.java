@@ -8,9 +8,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * <b>A kind of block a body opens and goes through</b> — a door, a fence gate, an add-on's (doc 50 §5.10): which blocks
- * it is, whether one is open, whether a body opens it at all, which way it is gone through, how it opens and shuts,
- * and the area of opening it — what a body needs to, what it costs. Registered with {@link NavOpenables}.
+ * A kind of block a body opens and goes through — a door, a fence gate, an add-on's (doc 50 §5.10): which blocks it
+ * is, whether one is open, whether a body opens it at all, which way it is gone through, how it opens and shuts, and
+ * the area of opening it (what a body needs to, what it costs). Registered with {@link NavOpenables}.
  *
  * <p>Unreal has no doors: a smart link, a door area and a filter make one. This is what such a link would read — the
  * search plans the opening as a move of {@link #area}, and path following opens it with {@link #open}.

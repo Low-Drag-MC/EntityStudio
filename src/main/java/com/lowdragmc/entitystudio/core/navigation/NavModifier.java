@@ -6,7 +6,7 @@ import java.util.Comparator;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A box that changes the ground's area</b> — Unreal's {@code FAreaNavModifier} (doc 60 §3.1): every cell whose floor
+ * A box that changes the ground's area — Unreal's {@code FAreaNavModifier} (doc 60 §3.1): every cell whose floor
  * is in it becomes {@link #area()} — or, with {@link #replace()} set, every cell in it that was that area. Baked into
  * the cells as a section is built; a box whose area nobody may walk ({@link NavArea#flags} 0: {@link NavAreas#NULL})
  * also closes the blocks it covers to bodies that fly or swim ({@link NavVolume#closedBy}).
@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>What it covers, as Recast marks a box: the columns it overlaps; the floors from a sixteenth under its bottom —
  * Unreal's one cell height — to its top, and with {@link #includesAgentHeight()} from a body's height under its bottom,
- * the ground under something hanging overhead. ⚠️ One height for every body, {@link NavAgent#HUMANOID}'s: Unreal
+ * the ground under something hanging overhead. One height for every body, {@link NavAgent#HUMANOID}'s: Unreal
  * builds a navmesh per kind of agent and lowers each by its own; one set of cells serves every body here. Not
  * widened by a body's radius as Recast's is: a body here reads every cell it stands over.
  */
@@ -222,9 +222,9 @@ public final class NavModifier {
      * The area of the cell of column ({@code x}, {@code z}) whose floor is {@code floor16} up and whose blocks made it
      * {@code area}, after {@code modifiers} — in {@link #ORDER}.
      *
-     * <p>⚠️ The blocks' own area, unless it is plain ground, is laid in the same order as the boxes giving theirs: in
+     * <p>The blocks' own area, unless it is plain ground, is laid in the same order as the boxes giving theirs: in
      * Unreal every area but the default comes from a modifier and is sorted with the rest, so a box of Obstacle on the
-     * edge of lava leaves the lava lava — and one replacing lava is what makes it something else (review L3).
+     * edge of lava leaves the lava lava — and one replacing lava is what makes it something else.
      */
     public static int apply(NavModifier[] modifiers, int area, int x, int floor16, int z) {
         int plain = NavAreas.DEFAULT.index();

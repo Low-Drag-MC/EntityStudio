@@ -9,14 +9,13 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The client's copy of what the navigation debug view was sent</b> — the cells {@code /es nav show} and F3+R
- * stream, the paths being followed around the player, the search of the body they look at, and what the server says
- * they are being shown (doc 50 §5.6): what the navigation renderer draws, and where F3+R goes on from.
+ * The client's copy of what the navigation debug view was sent — the cells {@code /es nav show} and F3+R stream, the
+ * paths being followed around the player, the search of the body they look at, and what the server says they are
+ * being shown (doc 50 §5.6): what the navigation renderer draws, and where F3+R goes on from.
  *
- * <p>⚠️ Here in {@code runtime}, holding data only: {@code runtime} may not name
- * {@code net.minecraft.client} ({@code ArchitectureGuardTest}), so the drawing lives in
- * {@code client.render.NavDebugRenderer} and reads from this. A picture of the server a moment ago,
- * for drawing — nothing may act on it.
+ * <p>Here in {@code runtime}, holding data only: {@code runtime} may not name {@code net.minecraft.client}
+ * ({@code ArchitectureGuardTest}), so the drawing lives in {@code client.render.NavDebugRenderer} and reads from this.
+ * A picture of the server a moment ago, for drawing — nothing may act on it.
  */
 public final class NavDebugView {
 

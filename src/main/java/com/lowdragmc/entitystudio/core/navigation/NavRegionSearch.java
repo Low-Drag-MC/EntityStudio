@@ -4,13 +4,12 @@ import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Searches over sections' regions</b> rather than cells (doc 50 §5.12): whether a goal is out of a body's reach for
- * certain, Unreal's hierarchical {@code TestPath}, and a long search's corridor, at the region graph's first level. Pure, like
- * {@link NavPathfinder}; one per thread, keeping its scratch.
+ * Searches over sections' regions rather than cells (doc 50 §5.12): whether a goal is out of a body's reach for
+ * certain, Unreal's hierarchical {@code TestPath}, and a long search's corridor, at the region graph's first level.
+ * Pure, like {@link NavPathfinder}; one per thread, keeping its scratch.
  *
- * <p>It reads the regions through the same {@link NavSectionSource} as the search, and a section once read is the one
- * read for the rest of the question. The edges to the sections round one are worked out the first time any search needs
- * them and kept on the section ({@link NavRegions#side}).
+ * <p>It reads the regions through the same {@link NavSectionSource} as the search; the edges to the sections round one
+ * are kept on the section ({@link NavRegions#side}).
  */
 public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
 
@@ -25,12 +24,12 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
     }
 
     /**
-     * <b>Whether the region graph covers {@code agent}</b> — a body a block wide whose reach is within the steps
+     * Whether the region graph covers {@code agent} — a body a block wide whose reach is within the steps
      * {@link NavRegionMoves} looks at: up to two blocks of step, four of rise, sixteen of reach down. A body past them
      * is searched for cell by cell only.
      */
     public static boolean eligible(NavAgent agent) {
-        // ⚠️ a step below 0 makes level ground a jump to the search (a rise of 0 over the step), which no label says; a
+        // a step below 0 makes level ground a jump to the search (a rise of 0 over the step), which no label says; a
         // jump or a climb out of water below 0 fails every label, whose least need is 0, where the search still walks
         return agent.footprint() == 1
                 && agent.step16() >= 0
@@ -57,7 +56,7 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
 
     /**
      * {@link #begin(NavSectionSource, NavAgent, long)} over {@code links} — the set the asking search began with, not
-     * one made since (review M2): a link it crosses the graph must have.
+     * one made since: a link that search crosses, the graph must have.
      */
     public void begin(NavSectionSource source, NavAgent agent, long allowed, NavLinkSet links) {
         this.source = source;

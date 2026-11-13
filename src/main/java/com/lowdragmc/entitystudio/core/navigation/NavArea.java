@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 /**
- * <b>A kind of ground, or of move</b> — Unreal's {@code UNavArea} (doc 50 §4.5, §5.10): what crossing it costs by
+ * A kind of ground, or of move — Unreal's {@code UNavArea} (doc 50 §4.5, §5.10): what crossing it costs by
  * default, what stepping into it costs once, its flags, and what a body has to be able to do to go there at all.
  * Registered with {@link NavAreas}, which numbers it; a cell holds the number of its ground.
  *

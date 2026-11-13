@@ -45,49 +45,42 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One level's ground navigation data</b> — Unreal's {@code UNavigationSystemV1} for the part that
- * keeps navigation data alive (doc 50 §4.3). G1 builds and publishes {@link NavSection}s; G2 adds the
- * queries.
+ * One level's ground navigation data — Unreal's {@code UNavigationSystemV1} for the part that keeps navigation data
+ * alive (doc 50 §4.3): it builds and publishes {@link NavSection}s, and answers the queries on them.
  *
- * <h2>Who does what</h2>
- *
- * <ul>
- *   <li><b>The server thread</b> notes what changed ({@link #blockChanged}, chunks becoming accessible and
- *       not), decides which sections are wanted ({@link NavInvoker}s), copies the ones to build
- *       ({@link NavSnapshot}) within a time budget, and publishes what comes back.</li>
- *   <li><b>Workers</b> ({@link NavWorkers}) build — from the copy only.</li>
- *   <li><b>Anyone</b> may read a published section ({@link #section}): it is immutable, and replaced
- *       whole.</li>
- * </ul>
- *
- * <h2>Versions</h2>
- *
- * <p>The level keeps one change clock. A change moves it on and stamps the new time on every tracked
- * section whose cells it can touch — its own, the one below (headroom), the one above (the floor of the
- * cells at its bottom), and the neighbours it borders (danger) — and marks them to rebuild. A build
- * carries the time it was copied at and the very entry it was copied for:
+ * <p>Who does what:
  *
  * <ul>
- *   <li>one that comes back to an entry no longer tracked is thrown away — a section dropped and tracked
- *       again is a new entry, so nothing built for the old one can land on it;</li>
- *   <li>one that comes back older than its entry is published all the same — it is newer than what was
- *       there — and the section is built again. Throwing it away instead starves a section that changes
- *       every tick (a redstone clock, a piston) of ever being published.</li>
+ *   <li>the server thread notes what changed ({@link #blockChanged}, chunks becoming accessible and not), decides
+ *       which sections are wanted ({@link NavInvoker}s), copies the ones to build ({@link NavSnapshot}) within a time
+ *       budget, and publishes what comes back;</li>
+ *   <li>workers ({@link NavWorkers}) build, from the copy only;</li>
+ *   <li>anyone may read a published section ({@link #section}): it is immutable, and replaced whole.</li>
  * </ul>
  *
- * <p>A clock rather than a count per section: a version is never reused, not by a section dropped and
- * tracked again either, so anything that remembers one (a path) can tell.
+ * <p>Versions: the level keeps one change clock. A change moves it on and stamps the new time on every tracked
+ * section whose cells it can touch — its own, the one below (headroom), the one above (the floor of the cells at its
+ * bottom), and the neighbours it borders (danger) — and marks them to rebuild. A build carries the time it was copied
+ * at and the very entry it was copied for:
  *
- * <p>⚠️ A change that does not alter the block's {@link NavBlockInfo} costs nothing: redstone power, a
- * crop's age, a leaf's distance. That test is exact only because the info is everything the builder
- * reads — save for blocks worked out where they are, whose hooks may read their neighbours: a change
- * next to one of those counts.
+ * <ul>
+ *   <li>one that comes back to an entry no longer tracked is thrown away: a section dropped and tracked again is a
+ *       new entry, so nothing built for the old one can land on it;</li>
+ *   <li>one that comes back older than its entry is published all the same (it is newer than what was there), and
+ *       the section is built again. Throwing it away instead starves a section that changes every tick (a redstone
+ *       clock, a piston) of ever being published.</li>
+ * </ul>
  *
- * <h2>Chunks</h2>
+ * <p>A clock rather than a count per section: a version is never reused, not by a section dropped and tracked again
+ * either, so anything that remembers one (a path) can tell.
  *
- * <p>Only sections of accessible chunks — full status, the ones a body can be in — are tracked. A chunk a
- * player walks away from becomes inaccessible long before it unloads, with no event; {@code ChunkMapNavMixin}
- * reports every change of full status, both ways ({@link #chunkStatusChanged}).
+ * <p>A change that does not alter the block's {@link NavBlockInfo} costs nothing: redstone power, a crop's age, a
+ * leaf's distance. That test is exact only because the info is everything the builder reads — save for blocks worked
+ * out where they are, whose hooks may read their neighbours: a change next to one of those counts.
+ *
+ * <p>Only sections of accessible chunks (full status, the ones a body can be in) are tracked. A chunk a player walks
+ * away from becomes inaccessible long before it unloads, with no event; {@code ChunkMapNavMixin} reports every change
+ * of full status, both ways ({@link #chunkStatusChanged}).
  */
 public final class NavigationSystem {
 
@@ -153,9 +146,9 @@ public final class NavigationSystem {
         }
     };
     /**
-     * Per accessible chunk, where its sky starts — a block over the top of its highest block that stops a body, for
-     * what does not stop one and still is in the way (fire, a cobweb, a berry bush) — and the clock when it last rose
-     * (doc 59 §5.6). Read by searches on any thread.
+     * Per accessible chunk, where its sky starts — a block over the top of its highest block that is not air, as
+     * {@code WORLD_SURFACE} counts (water, grass, a cobweb too) — and the clock when it last rose (doc 59 §5.6). Read by
+     * searches on any thread.
      */
     private final ConcurrentHashMap<Long, Sky> skies = new ConcurrentHashMap<>();
     /** Accessible chunks whose sky could not be worked out when they became so. Server thread. */
@@ -257,11 +250,11 @@ public final class NavigationSystem {
     // ---- per level ----
 
     /**
-     * This level's navigation, made on first use. Made for every server level as it loads
-     * ({@code NavigationEvents}), before any of its chunks are — one made later would not know them.
+     * This level's navigation, made on first use. Made for every server level as it loads ({@code NavigationEvents}),
+     * before any of its chunks are — one made later would not know them.
      *
-     * <p>⚠️ A level the server no longer has (it unloaded) gets a closed navigation that answers nothing, and is
-     * not kept: one kept would hold the dead level until the server stops (G2 review R7).
+     * <p>A level the server no longer has (it unloaded) gets a closed navigation that answers nothing, and is not
+     * kept: one kept would hold the dead level until the server stops.
      */
     public static NavigationSystem of(ServerLevel level) {
         NavigationSystem system = SYSTEMS.get(level);
@@ -316,9 +309,9 @@ public final class NavigationSystem {
     private final Map<Entity, NavInvoker> bodyInvokers = new IdentityHashMap<>();
 
     /**
-     * <b>Has navigation built round {@code body}</b>, wherever it goes in this level, within {@code generationRadius}
-     * blocks and kept within {@code removalRadius} — Unreal's {@code RegisterNavigationInvoker}, keyed by the body as
-     * Unreal's is by its actor: again for the same body, the radii change. Forgotten once the body is gone from this
+     * Has navigation built round {@code body}, wherever it goes in this level, within {@code generationRadius} blocks
+     * and kept within {@code removalRadius} — Unreal's {@code RegisterNavigationInvoker}, keyed by the body as Unreal's
+     * is by its actor: called again for the same body, the radii change. Forgotten once the body is gone from this
      * level — removed, or gone to another one, where it is registered again if it is to be (a player's own tree is
      * built again there, and its scripts begin again). Server thread.
      */
@@ -346,15 +339,15 @@ public final class NavigationSystem {
     /** The boxes changing the ground's area, by owner, as each last said. Server thread. */
     private final Map<Object, NavModifier> modifiers = new IdentityHashMap<>();
     /**
-     * Owners whose box goes where they go: asked every tick, and owners of their own modifier. A set — every body shape
-     * on the server is one (review L6).
+     * Owners whose box goes where they go: asked every tick, and owners of their own modifier. A set: every body shape
+     * on the server is one.
      */
     private final Set<NavModifierSource> modifierSources = new LinkedHashSet<>();
 
     /**
-     * <b>Puts {@code owner}'s modifier in place of the one it had</b> — null takes it away. Unreal's modifier refreshed:
-     * every section the old box or the new one touches is built again, so every path through them is found again; a box
-     * that moved within the same columns, blocks and sixteenths of floor ({@link NavModifier#sameCells}) changes nothing
+     * Puts {@code owner}'s modifier in place of the one it had; null takes it away. Unreal's modifier refreshed: every
+     * section the old box or the new one touches is built again, so every path through them is found again; a box that
+     * moved within the same columns, blocks and sixteenths of floor ({@link NavModifier#sameCells}) changes nothing
      * built, and rebuilds nothing. Kept until taken away, or the level unloads. Server thread.
      */
     public void setModifier(Object owner, @Nullable NavModifier modifier) {
@@ -442,10 +435,10 @@ public final class NavigationSystem {
     private volatile NavLinkSet linkSet = NavLinkSet.EMPTY;
 
     /**
-     * <b>Puts {@code owner}'s links in place of the ones it had</b> — none takes them away. Unreal's navigation links
-     * registered: the ground each one's ends land on is built again, so every path through it is found again — as
-     * Unreal's tiles at a link's ends are; a link moved within the same blocks changes nothing built. The link in each
-     * place keeps its number ({@link NavPath#link}) while there is one there. Server thread.
+     * Puts {@code owner}'s links in place of the ones it had; none takes them away. Unreal's navigation links
+     * registered: the ground each one's ends land on is built again, as Unreal's tiles at a link's ends are, so every
+     * path through it is found again; a link moved within the same blocks changes nothing built. The link in each place
+     * keeps its number ({@link NavPath#link}) while there is one there. Server thread.
      */
     public void setLinks(Object owner, List<NavLink> links) {
         if (putLinks(owner, links)) {
@@ -537,8 +530,8 @@ public final class NavigationSystem {
     private final LongOpenHashSet blockLinkChunksOwed = new LongOpenHashSet();
 
     /**
-     * <b>The links of the block at {@code pos} asked for again</b> — by the next tick: for a mod whose block's links
-     * follow something other than the block itself (where a teleporter's pair is). Server thread.
+     * The links of the block at {@code pos} asked for again, by the next tick: for a mod whose block's links follow
+     * something other than the block itself (where a teleporter's pair is). Server thread.
      */
     public void refreshBlockLinks(BlockPos pos) {
         blockLinksOwed.add(pos.asLong());
@@ -578,7 +571,7 @@ public final class NavigationSystem {
         }
         blockLinksOwed.clear();
         if (changed) {
-            // once for all of them: a chunk come in with a hundred is one set made, not a hundred (review L5)
+            // once for all of them: a chunk come in with a hundred is one set made, not a hundred
             publishLinks();
         }
     }
@@ -661,21 +654,22 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Has the ground on from {@code path} built</b>, for {@code owner} (doc 50 §5.14): when it is a frontier path, the
-     * sections over the line from its end toward {@code to}, {@code reach} blocks of it at most — each column's where its
-     * ground is by the world's heightmap, with the section over and the one under — wanted after a body's own ground
-     * ({@link #ROUTE_PAST}) and nearest first, by how far along the line they are; and, whatever path, the sections it
-     * was found through kept. Until game time {@code until}, or asked for again in place of the last; past it, dropped
-     * with nothing else keeping them. Unreal builds only round invokers — a goal off the navmesh is no path at all; a
-     * world without an end can be built round every body only, and a body goes after one far off across it.
+     * Has the ground on from {@code path} built, for {@code owner} (doc 50 §5.14). When it is a frontier path: the
+     * sections over the line from its end toward {@code to}, {@code reach} blocks of it at most — in each column the one
+     * its ground is in by the world's heightmap, with the section over and the one under — wanted after a body's own
+     * ground ({@link #ROUTE_PAST}), nearest first by how far along the line they are. Whatever the path: the sections it
+     * was found through, kept. Until game time {@code until}, or asked for again in place of the last; past it, dropped
+     * with nothing else keeping them. Unreal builds only round invokers, and a goal off the navmesh is no path at all;
+     * a world without an end can be built round every body only, and a body goes after a goal far off across it.
      *
-     * <p>⚠️ The ground the path was found through kept along with the way on: the next path is found through the last
-     * way on, and the way on from its end, put in place of the last, let the ground under that path go — out of date, it
-     * was found again short, the way on from there asked for again, rebuilt, and round (review).
+     * <p>The ground the path was found through is kept along with the way on: the next path is found through the last
+     * way on. Before it was kept, the way on from the path's end, put in place of the last, let the ground under that
+     * path go — the path went out of date, was found again short, asked for the way on from there, and so round.
      *
-     * <p>⚠️ Never the section {@code to} is in, nor one beside it: a goal next to ground not built is what has a search
-     * that cannot get there through built ground go on through what is not (doc 50 §5.8) — built round it, a goal past
-     * a long wall whose gap lies off the line was stood at the foot of the wall for. Server thread.
+     * <p>Never the section {@code to} is in, nor one beside it: a goal next to ground not built is what lets a search
+     * that cannot get there through built ground go on through what is not (doc 50 §5.8). With the ground round the goal
+     * built, a body after a goal past a long wall whose gap lies off the line stood at the foot of the wall. Server
+     * thread.
      */
     public void buildAlong(Object owner, NavPath path, Vec3 to, double reach, long until) {
         Long2DoubleOpenHashMap sections = new Long2DoubleOpenHashMap();
@@ -691,8 +685,8 @@ public final class NavigationSystem {
             int end = path.size() - 1;
             wayOn(sections, path.x(end), path.z(end), to, reach);
         }
-        // ⚠️ taken up at the next look at the range, a second on at most — not now: asked again every half second by
-        // every body going far, a look each time had the whole range worked out every tick (bench: 0.5 → 3.5 ms a tick)
+        // taken up at the next look at the range, a second on at most, not now: asked again every half second by every
+        // body going far, a look each time had the whole range worked out every tick (bench: 0.5 → 3.5 ms a tick)
         routes.put(owner, new Route(sections, until));
     }
 
@@ -730,7 +724,7 @@ public final class NavigationSystem {
     /**
      * Column {@code sx, sz}'s sections at its ground — read by the block of it nearest {@code x, z} — and one either
      * side, as wanted from {@code along} on. A chunk not accessible, or not loaded, skipped: not built there anyway,
-     * and ⚠️ the level's own height lookup waits on the server thread for a chunk still loading (review).
+     * and the level's own height lookup waits on the server thread for a chunk still loading.
      */
     private void wayOnColumn(Long2DoubleOpenHashMap sections, int sx, int sz, int x, int z, double along, int[] goal) {
         if (!accessibleChunks.contains(ChunkPos.asLong(sx, sz))) {
@@ -775,12 +769,12 @@ public final class NavigationSystem {
     private static final double ROUTE_PAST = 48.0;
 
     /**
-     * <b>Keeps the sections built now within {@code radius} of {@code at} for {@code owner}</b>, until game time
-     * {@code until}, however far its invoker has gone — and builds them again when they change, as ever. What a body
-     * going on through ground not built yet has seen: forgotten, a dead end it turned back from would look walkable
-     * again and send it back there, and back, for ever (doc 50 §5.8). Pinned again, a section is kept the longer of
-     * the two; past its time it goes at the next range update, so only what was seen lately is kept, and a move asked
-     * for again keeps what the last one saw. Server thread.
+     * Keeps the sections built now within {@code radius} of {@code at} for {@code owner}, until game time {@code until},
+     * however far its invoker has gone — and builds them again when they change, as ever. What a body going on through
+     * ground not built yet has seen: forgotten, a dead end it turned back from would look walkable again and send it
+     * back there, and back, for ever (doc 50 §5.8). Pinned again, a section is kept the longer of the two; past its
+     * time it goes at the next range update, so only what was seen lately is kept, and a move asked for again keeps
+     * what the last one saw. Server thread.
      */
     public void pinAround(Object owner, Vec3 at, double radius, long until) {
         Long2LongOpenHashMap held = pins.computeIfAbsent(owner, o -> new Long2LongOpenHashMap());
@@ -832,12 +826,12 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Whether every section within {@code radius} of {@code at} is built</b> — after Unreal's
+     * Whether every section within {@code radius} of {@code at} is built — after Unreal's
      * {@code ARecastNavMesh::HasCompleteDataInRadius}, for sections: every one in the cube {@code radius} round it
-     * published. Not quite Unreal's (review C14): its tiles are columns tested against a circle, ours are sections in a
-     * cube; an empty section counts as built always, Unreal's empty tile only when it keeps empty layers; above or below
-     * the world there is nothing to build, and it counts. What tells ground not built yet from ground with no floor
-     * (doc 50 §5.8). Any thread.
+     * published. Not quite Unreal's: its tiles are columns tested against a circle, ours are sections in a cube; an
+     * empty section counts as built always, Unreal's empty tile only when it keeps empty layers; above or below the
+     * world there is nothing to build, and it counts. What tells ground not built yet from ground with no floor (doc 50
+     * §5.8). Any thread.
      */
     public boolean hasCompleteDataInRadius(Vec3 at, double radius) {
         if (closed) {
@@ -859,8 +853,8 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Every wanted section built</b> from the latest change it saw, its regions with it — what a test of the sections
-     * waits for, Unreal's tiles built with their clusters. The region graph's coarser levels are made after, and may lag
+     * Every wanted section built from the latest change it saw, its regions with it — what a test of the sections waits
+     * for, Unreal's tiles built with their clusters. The region graph's coarser levels are made after, and may lag
      * behind ({@link #isHierarchySettled}).
      */
     public boolean isSettled() {
@@ -868,12 +862,12 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Settled, and the region graph's coarser levels made over all of it</b> (doc 50 §5.12) — <b>nothing left to
-     * do</b>, Unreal's build no longer in progress: what Is Navigation Being Built waits for. The levels have no
-     * counterpart in Unreal, whose clusters are one level, built with the tiles; where they are not made yet, a search goes
-     * by the sections' own regions. A proof or a hierarchical test then answers the same, only slower; a long search does
-     * not — its corridor comes from the coarsest level made at both ends, and on the first level alone it may run out of
-     * nodes and give part of the way where it would have found all of it (review of the navigation round B1).
+     * Settled, and the region graph's coarser levels made over all of it (doc 50 §5.12): nothing left to do, Unreal's
+     * build no longer in progress — what Is Navigation Being Built waits for. The levels have no counterpart in Unreal,
+     * whose clusters are one level, built with the tiles. Where they are not made yet, a search goes by the sections'
+     * own regions: a proof or a hierarchical test then answers the same, only slower; a long search does not — its
+     * corridor comes from the coarsest level made at both ends, and on the first level alone it may run out of nodes and
+     * give part of the way where it would have found all of it.
      */
     public boolean isHierarchySettled() {
         return isSettled() && !remaking.get() && !hierarchy.hasDirty();
@@ -885,10 +879,10 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Whether {@code path} is still what a search would find on what is built</b>: every section it was found
-     * on published at the version it saw — Unreal's {@code FNavigationPath::IsUpToDate}, which a tile rebuilt under the
-     * path's corridor turns false. A section dropped since, or built since where it was not, changes it as much as a
-     * block put down does. Any thread.
+     * Whether {@code path} is still what a search would find on what is built: every section it was found on published
+     * at the version it saw — Unreal's {@code FNavigationPath::IsUpToDate}, which a tile rebuilt under the path's
+     * corridor turns false. A section dropped since, or built since where it was not, changes it as much as a block put
+     * down does. Any thread.
      */
     public boolean isUpToDate(NavPath path) {
         for (int i = 0; i < path.sectionCount(); i++) {
@@ -931,11 +925,10 @@ public final class NavigationSystem {
     // ---- what changed ----
 
     /**
-     * <b>A block changed</b> — from {@code LevelChunkNavMixin}, at the line the section's storage changes.
+     * A block changed — from {@code LevelChunkNavMixin}, at the line the section's storage changes.
      *
-     * <p>On the server thread, ordinarily. A change from any other thread (a mod writing a loaded chunk
-     * from a worker) is queued and taken up at the next tick rather than touching state the server
-     * thread owns.
+     * <p>On the server thread, ordinarily. A change from any other thread (a mod writing a loaded chunk from a worker)
+     * is queued and taken up at the next tick rather than touching state the server thread owns.
      */
     public static void blockChanged(Level level, BlockPos pos, BlockState previous, BlockState now) {
         if (NavBlockLinks.any() && (NavBlockLinks.find(previous) != null || NavBlockLinks.find(now) != null)) {
@@ -1056,8 +1049,8 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>A chunk became accessible, or stopped being</b> — from {@code ChunkMapNavMixin}, on every change of
-     * the chunk's full status. Idempotent: a chunk rising from full to ticking is reported again.
+     * A chunk became accessible, or stopped being — from {@code ChunkMapNavMixin}, on every change of the chunk's full
+     * status. Idempotent: a chunk rising from full to ticking is reported again.
      */
     public static void chunkStatusChanged(ServerLevel level, int cx, int cz, boolean accessible) {
         NavigationSystem system = SYSTEMS.get(level);
@@ -1080,7 +1073,7 @@ public final class NavigationSystem {
             return;
         }
         if (!knowSky(cx, cz)) {
-            // ⚠️ told before the chunk map shows it: getChunkNow answers null until then
+            // told before the chunk map shows it: getChunkNow answers null until then
             skiesOwed.add(ChunkPos.asLong(cx, cz));
         }
         if (NavBlockLinks.any()) {
@@ -1121,8 +1114,8 @@ public final class NavigationSystem {
         int top = level.getMinBuildHeight() - 1;
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
-                // ⚠️ not MOTION_BLOCKING: it leaves out what stops a flyer and not a walker — chorus, cobweb,
-                // scaffolding, powder snow — and so did the sky (review)
+                // not MOTION_BLOCKING: it leaves out what stops a flyer and not a walker (chorus, cobweb, scaffolding,
+                // powder snow), and a sky read from it did too
                 top = Math.max(top, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z));
             }
         }
@@ -1163,10 +1156,9 @@ public final class NavigationSystem {
     }
 
     /**
-     * Every section whose cells the block at ({@code x}, {@code y}, {@code z}) can touch, rebuilt — see
-     * the class notes. Kept in step with what {@link NavSectionBuilder} reads: headroom up to
-     * {@link NavSectionBuilder#HEADROOM_REACH} blocks straight up, the floor one block down, danger one
-     * block around.
+     * Every section whose cells the block at ({@code x}, {@code y}, {@code z}) can touch, rebuilt (see the class notes).
+     * Kept in step with what {@link NavSectionBuilder} reads: headroom up to {@link NavSectionBuilder#HEADROOM_REACH}
+     * blocks straight up, the floor one block down, danger one block around.
      */
     private void changedAt(int x, int y, int z) {
         changesSeen++;
@@ -1286,7 +1278,7 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Has the hierarchy's marked cells made again</b> (doc 50 §5.12) — on a worker, one task at a time, after this tick's
+     * Has the hierarchy's marked cells made again (doc 50 §5.12): on a worker, one task at a time, after this tick's
      * builds; without workers, here within what is left of the tick's budget. What is not made by then stays marked.
      */
     private void remakeHierarchy(long deadline) {
@@ -1305,8 +1297,8 @@ public final class NavigationSystem {
         try {
             hierarchy.rebuild(searchSource, NavWorkers.hierarchyScratch(), deadline);
         } catch (RuntimeException e) {
-            // ⚠️ reported and given up, never left running — nor thrown out of the server's tick on the server thread
-            // (review M2): a hierarchy that cannot be made is a level the searches do without, not a level that stops
+            // reported and given up, never left running, nor thrown out of the server's tick on the server thread: a
+            // hierarchy that cannot be made is a level the searches do without, not a level that stops
             WarnOnce.warn(
                     "nav-hierarchy-" + e.getClass().getName(),
                     "[es] making the navigation region levels" + " failed: {}",
@@ -1370,7 +1362,7 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>What this level's navigation takes on the heap, by part</b> (doc 50 §5.16): {@code cells} the sections and their
+     * What this level's navigation takes on the heap, by part (doc 50 §5.16): {@code cells} the sections and their
      * cells; {@code regions} the regions' own arrays; {@code regionLinks} the edges between a section's own regions;
      * {@code sideLinks} the edges kept between sections; {@code coarse} the coarser levels' cells, by level. Counts:
      * sections with cells, regions, edges inside sections, side tables kept, edges in them, coarse groups and edges, and
@@ -1495,11 +1487,11 @@ public final class NavigationSystem {
         paths.subList(kept, paths.size()).clear();
     }
 
-    // ---- questions (G2) ----
+    // ---- questions ----
 
     /**
-     * <b>The answer to a {@link #findPathAsync}</b> — Unreal's {@code FNavPathQueryDelegate}: the query's id and
-     * what the search found. Called on the server thread.
+     * The answer to a {@link #findPathAsync} — Unreal's {@code FNavPathQueryDelegate}: the query's id and what the
+     * search found. Called on the server thread.
      */
     @FunctionalInterface
     public interface PathQueryListener {
@@ -1573,9 +1565,9 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Finds a path now, on the calling thread</b> — Unreal's {@code FindPathSync}, straightened. Any thread:
-     * it reads published sections only, and each thread searches with its own scratch. A level whose
-     * navigation is gone answers {@link NavPathfinder.Status#ERROR}.
+     * Finds a path now, on the calling thread — Unreal's {@code FindPathSync}, straightened. Any thread: it reads
+     * published sections only, and each thread searches with its own scratch. A level whose navigation is gone answers
+     * {@link NavPathfinder.Status#ERROR}.
      */
     public NavPathfinder.Result findPathSync(NavPathQuery query) {
         if (closed) {
@@ -1613,7 +1605,7 @@ public final class NavigationSystem {
         return findPathSync(query);
     }
 
-    /** <b>Whether a path to the goal exists</b> — Unreal's {@code TestPathSync}: the search, no path. Any thread. */
+    /** Whether a path to the goal exists — Unreal's {@code TestPathSync}: the search, no path. Any thread. */
     public boolean testPathSync(NavPathQuery query) {
         if (closed) {
             return false;
@@ -1624,7 +1616,7 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Whether a path to the goal exists</b>, by {@code mode} — Unreal's {@code TestPathSync}:
+     * Whether a path to the goal exists, by {@code mode} — Unreal's {@code TestPathSync}:
      * {@link NavPathfindingMode#HIERARCHICAL} answers from the region graph alone when the query's filter is the
      * default one ({@link NavPathfinder#test}). Any thread.
      */
@@ -1659,9 +1651,9 @@ public final class NavigationSystem {
 
     /**
      * Whether searches ask the region graph — the server's setting, read on its own thread and handed on to the
-     * workers through {@link #useRegionGraph}. ⚠️ Read on a worker, a setting changed while the server runs stayed
-     * unseen there for whole rounds of searches: the config keeps its value in a field nothing makes visible across
-     * threads (doc 50 §5.16).
+     * workers through {@link #useRegionGraph}. Read on a worker, a setting changed while the server runs stayed unseen
+     * there for whole rounds of searches: the config keeps its value in a field nothing makes visible across threads
+     * (doc 50 §5.16).
      */
     private boolean regionGraph() {
         if (level.getServer().isSameThread()) {
@@ -1689,15 +1681,15 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Finds a path on a worker</b> — Unreal's {@code FindPathAsync}: {@code listener} is called on the server
-     * thread, in a later server tick than this one, with the query's id and what {@link #findPathSync} would
-     * have answered — never in the tick that asked, so a listener that asks again is answered a tick later
-     * again, not in a loop (G2 review R1). Unless aborted before it started; a level that unloads answers what
-     * it had not with {@link NavPathfinder.Status#ERROR} (Unreal, nav data gone). Server thread.
+     * Finds a path on a worker — Unreal's {@code FindPathAsync}: {@code listener} is called on the server thread, in a
+     * later server tick than this one, with the query's id and what {@link #findPathSync} would have answered. Never in
+     * the tick that asked, so a listener that asks again is answered a tick later again, not in a loop. Unless aborted
+     * before it started; a level that unloads answers what it had not with {@link NavPathfinder.Status#ERROR} (as
+     * Unreal does when the nav data is gone). Server thread.
      *
-     * <p>Queries and section builds share the workers by the tick they were handed in: what one tick hands out
-     * runs before the next tick's, queries first within a tick (G2 review R5) — a stream of queries cannot
-     * starve the sections they wait for.
+     * <p>Queries and section builds share the workers by the tick they were handed in: what one tick hands out runs
+     * before the next tick's, queries first within a tick, so a stream of queries cannot starve the sections they wait
+     * for.
      *
      * @return the query's id, unique across levels; {@link #INVALID_QUERY} when this level's navigation is gone
      */
@@ -1726,9 +1718,9 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Withdraws a query that has not started</b> — Unreal's {@code AbortAsyncFindPathRequest}, which removes a
-     * query still waiting to be handed to its task: it then never runs and is never answered. One already
-     * running is answered as usual — the listener has the id to tell it from a newer one. Server thread.
+     * Withdraws a query that has not started — Unreal's {@code AbortAsyncFindPathRequest}, which removes a query still
+     * waiting to be handed to its task: it then never runs and is never answered. One already running is answered as
+     * usual; the listener has the id to tell it from a newer one. Server thread.
      */
     public void abortAsyncFindPath(long id) {
         requireServerThread();
@@ -1762,9 +1754,9 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>The answers to their askers</b>, on the server thread: first the queries without a worker, asked in an
-     * earlier tick, within the budget (at least one); then every answer that came back for a query asked
-     * before this tick — taken out of the queue first, so what a listener asks now waits for the next tick.
+     * The answers to their askers, on the server thread: first the queries without a worker, asked in an earlier tick,
+     * within the budget (at least one); then every answer that came back for a query asked before this tick — taken out
+     * of the queue first, so what a listener asks now waits for the next tick.
      */
     private void answer(long deadline) {
         int now = level.getServer().getTickCount();
@@ -1830,10 +1822,9 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>The place nearest {@code point} where this agent can be</b> — Unreal's {@code ProjectPointToNavigation}:
-     * in a column overlapping {@code extentXZ} blocks across, within {@code extentY} up or down, with room for
-     * the body and ground {@code filter} allows; the body's centre on that cell. Null when there is none, or
-     * none built. Any thread.
+     * The place nearest {@code point} where this agent can be — Unreal's {@code ProjectPointToNavigation}: in a column
+     * overlapping {@code extentXZ} blocks across, within {@code extentY} up or down, with room for the body and ground
+     * {@code filter} allows; the body's centre on that cell. Null when there is none, or none built. Any thread.
      */
     @Nullable
     public NavLocation projectPoint(
@@ -1847,7 +1838,7 @@ public final class NavigationSystem {
             if (in != null || !agent.dives()) {
                 return in;
             }
-            // no water there to dive in: a place on the ground, gone to as it swims at the top (doc 59 §11 review)
+            // no water there to dive in: a place on the ground, gone to as it swims at the top (doc 59 §11)
             agent = agent.without(NavCapabilities.DIVE);
         }
         return NavWorkers.pathfinder()
@@ -1860,10 +1851,10 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>A random place this agent can walk to from {@code origin}</b> within {@code radius} blocks across —
-     * Unreal's {@code GetRandomReachablePointInRadius}; every place on the ground reachable within it as likely
-     * as any other, as far as the filter's node budget reaches. Null when the origin stands on nothing. Any
-     * thread — {@code random} is the caller's, and must be its thread's.
+     * A random place this agent can walk to from {@code origin} within {@code radius} blocks across — Unreal's
+     * {@code GetRandomReachablePointInRadius}; every place on the ground reachable within it as likely as any other, as
+     * far as the filter's node budget reaches. Null when the origin stands on nothing. Any thread; {@code random} is
+     * the caller's, and must be its thread's.
      */
     @Nullable
     public NavLocation randomReachablePoint(
@@ -1880,8 +1871,8 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>A random place on the navigation data within {@code radius} blocks</b> of {@code origin}, reachable from
-     * it or not — Unreal's {@code GetRandomPointInNavigableRadius}. Any thread.
+     * A random place on the navigation data within {@code radius} blocks of {@code origin}, reachable from it or not —
+     * Unreal's {@code GetRandomPointInNavigableRadius}. Any thread.
      */
     @Nullable
     public NavLocation randomPointInNavigableRadius(
@@ -1898,10 +1889,9 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Whether this agent walks straight from {@code from} to {@code to}</b> — Unreal's
-     * {@code NavigationRaycast}: from where {@code from} is, its height put on the floor under it (a block up
-     * or down); a hit says where the body was stopped. No floor under {@code from}, or no room there, is a hit
-     * there. Any thread.
+     * Whether this agent walks straight from {@code from} to {@code to} — Unreal's {@code NavigationRaycast}: from where
+     * {@code from} is, its height put on the floor under it (a block up or down); a hit says where the body was
+     * stopped. No floor under {@code from}, or no room there, is a hit there. Any thread.
      */
     public NavPathSmoother.Raycast raycast(NavAgent agent, NavQueryFilter filter, Vec3 from, Vec3 to) {
         if (agent.throughVolume()) {
@@ -1965,9 +1955,9 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Works out which sections are wanted</b>: within an invoker's generation radius and in an accessible
-     * chunk (or every accessible chunk, when the server says so). What no invoker keeps any more is
-     * dropped.
+     * Works out which sections are wanted: within an invoker's generation radius and in an accessible chunk (or every
+     * accessible chunk, when the server says so), and along the ways on ({@link #buildAlong}). What nothing keeps any
+     * more — an invoker's removal radius, a way on, a pin ({@link #pinAround}) — is dropped.
      */
     private void updateRange() {
         invokers.removeIf(invoker -> !invoker.isValid());
@@ -2059,12 +2049,12 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Copies and hands out the dirty sections</b>, nearest band first, until {@code deadline} (the tick's
-     * navigation budget, which inline queries spent first) or enough builds are out — and at least one a
-     * tick, so a tick spent elsewhere does not stop them. Draining and the range are not charged to it.
+     * Copies and hands out the dirty sections, nearest band first, until {@code deadline} (the tick's navigation budget,
+     * which inline queries spent first) or enough builds are out — and at least one a tick, so a tick spent elsewhere
+     * does not stop them. Draining and the range are not charged to it.
      *
-     * <p>A section the live palettes already say is empty is published as such here, with no copy and no
-     * worker — most of a world is sky or stone.
+     * <p>A section the live palettes already say is empty is published as such here, with no copy and no worker: most
+     * of a world is sky or stone.
      */
     private void schedule(NavBlockTable table, long deadline) {
         if (dirtyCount == 0 || inFlight >= MAX_IN_FLIGHT) {
@@ -2136,8 +2126,8 @@ public final class NavigationSystem {
             }
             section = snapshot.build(NavWorkers.builder(), NavWorkers.window());
         } catch (RuntimeException e) {
-            // ⚠️ Reported and handed back, never swallowed by the pool: a build that never came back would
-            // leave its section "building" for good and the level never settled
+            // reported and handed back, never swallowed by the pool: a build that never came back would leave its
+            // section "building" for good and the level never settled
             WarnOnce.warn(
                     "nav-build-" + e.getClass().getName(),
                     "[es] building navigation section {} {} {} failed: {}",
@@ -2151,9 +2141,9 @@ public final class NavigationSystem {
     }
 
     /**
-     * The level unloaded: everything goes, and every query still waiting is answered
-     * {@link NavPathfinder.Status#ERROR} — Unreal answers an asynchronous query whose navigation data is gone
-     * with {@code ENavigationQueryResult::Error} (G2 review R7). Server thread.
+     * The level unloaded: everything goes, and every query still waiting is answered {@link NavPathfinder.Status#ERROR}
+     * — Unreal answers an asynchronous query whose navigation data is gone with {@code ENavigationQueryResult::Error}.
+     * Server thread.
      */
     private void clear() {
         closed = true;
@@ -2199,11 +2189,11 @@ public final class NavigationSystem {
     public record Measured(NavSection section, long copyNanos, long buildNanos) {}
 
     /**
-     * <b>Copies and builds one section {@code iterations} times on the calling thread</b> and says what each
-     * took on average — the instrument {@code NavigationBenchGameTest} reads. Nothing is published.
+     * Copies and builds one section {@code iterations} times on the calling thread and says what each took on average —
+     * the instrument {@code NavigationBenchGameTest} reads. Nothing is published.
      *
-     * <p>The copy is of the whole 3 × 3 × 3 neighbourhood with nothing shared, which is the most a copy
-     * ever costs; in a real tick neighbours share theirs. Server thread.
+     * <p>The copy is of the whole 3 × 3 × 3 neighbourhood with nothing shared, which is the most a copy ever costs; in
+     * a real tick neighbours share theirs. Server thread.
      */
     public Measured measure(int sx, int sy, int sz, int iterations) {
         NavBlockTable table = NavBlockTable.current();

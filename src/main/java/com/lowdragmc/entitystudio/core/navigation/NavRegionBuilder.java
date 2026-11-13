@@ -3,30 +3,27 @@ package com.lowdragmc.entitystudio.core.navigation;
 import java.util.Arrays;
 
 /**
- * <b>Groups a section's cells into regions</b> and works out the edges between them — the first level of the region
- * graph (doc 50 §5.12). Reads the section's own cells only. One per thread, as {@link NavSectionBuilder} is: it keeps
- * its scratch between sections.
+ * Groups a section's cells into regions and works out the edges between them — the first level of the region graph
+ * (doc 50 §5.12). Reads the section's own cells only. One per thread, as {@link NavSectionBuilder} is: it keeps its
+ * scratch between sections.
  *
- * <h2>What is grouped</h2>
+ * <p>Grouped are cells next to each other along an axis that a body walks between both ways the same: plain ground
+ * both — a floor, no water deep enough to swim, no door, gate, ladder or scaffolding, nothing hanging over the floor —
+ * of the same area and the same band of headroom, level within half a block or up a stair's front within it, or with
+ * two blocks of room over the rise, a block ({@link #GROUPED_RISE}). The surface of deep water is grouped the same way
+ * with the surface next to it, the bottom with the bottom; a rung over nothing with the rungs over nothing beside, over
+ * and under it — a ladder, a wall of vines, which only a body that climbs is ever in. Everything else is a region of
+ * its own: a doorway, a gate, a rung on a floor, a cell with something over its floor — what one body crosses and
+ * another does not, kept apart so an edge can say which.
  *
- * <p>Cells next to each other along an axis that a body walks between both ways the same: plain ground both — a
- * floor, no water deep enough to swim, no door, gate, ladder or scaffolding, nothing hanging over the floor — of the
- * same area and the same band of headroom, level within half a block or up a stair's front within it, or with two
- * blocks of room over the rise, a block ({@link #GROUPED_RISE}). The surface of deep water is grouped the same way with
- * the surface next to it, the bottom with the bottom; a rung over nothing with the rungs over nothing beside, over and
- * under it — a ladder, a wall of vines, which only a body that climbs is ever in. Everything else is a region of its
- * own: a doorway, a gate, a rung on a floor, a cell with something over its floor — what one body crosses and another
- * does not, kept apart so an edge can say which.
- *
- * <h2>Grouped for the default body</h2>
- *
- * <p>Half a block is as much as anybody steps; a block is not. Grouped only within half a block, every one-block
- * terrace of natural ground was a region of its own — two in three regions one cell, and the edges between them most of
- * what navigation held (doc 50 §5.16). So regions are grouped for a body that jumps and drops a block and fits under
- * two ({@link #groupedFor}), the default body and anything like it: in the top band of headroom, two blocks and more,
- * cells are joined only where such a body has the room to go between them, and across a block where it does. To any
- * other body a region joins cells it may not go between. The regions still show what is out of its reach — grouping
- * only ever shows more within reach — but a way through them is no way for it, and it is given none.
+ * <p>Grouped for the default body. Half a block is as much as anybody steps; a block is not. Grouped only within half
+ * a block, every one-block terrace of natural ground was a region of its own — two in three regions one cell, and the
+ * edges between them most of what navigation held (doc 50 §5.16). So regions are grouped for a body that jumps and
+ * drops a block and fits under two ({@link #groupedFor}), the default body and anything like it: in the top band of
+ * headroom, two blocks and more, cells are joined only where such a body has the room to go between them, and across a
+ * block where it does. To any other body a region joins cells it may not go between. The regions still show what is
+ * out of its reach — grouping only ever shows more within reach — but a way through them is no way for it, and it is
+ * given none.
  *
  * <p>And a region is a quarter of its section at most, 8 by 8 columns. Grouped as wide as the section, a region of
  * open hills is as crooked as they are, and a corridor through such regions and the ones round them took in most of
@@ -95,7 +92,7 @@ public final class NavRegionBuilder {
     private char[] first = new char[64];
     private int[] reach = new int[64];
 
-    /** <b>The regions of {@code section}</b>, a section with every cell built. */
+    /** The regions of {@code section}, a section with every cell built. */
     public NavRegions build(NavSection section) {
         int cells = section.size();
         if (cells == 0) {
@@ -212,7 +209,7 @@ public final class NavRegionBuilder {
     }
 
     /**
-     * <b>Why neighbouring cells of {@code section} are in different regions</b> — the navigation bench's account (doc 50
+     * Why neighbouring cells of {@code section} are in different regions — the navigation bench's account (doc 50
      * §5.16): for every pair of cells a column apart along an axis, floors within a block and a half, in two regions,
      * the first rule of {@link #joined} that keeps them apart — [0] kind, [1] area, [2] headroom band, [3] rise past half
      * a block (and no stair's front), [4] rise within half a block yet apart (joined through nothing else); [5] pairs
@@ -322,11 +319,11 @@ public final class NavRegionBuilder {
     }
 
     /**
-     * <b>Whether {@code agent}, let onto {@code allowed} (a bit per area number), takes every step within a region</b>:
-     * up and down {@link #GROUPED_RISE}, jumped or stepped up and dropped or stepped down, and fits in
-     * {@link #GROUPED_HEIGHT} — so that a way through the regions is one for it. Half a block is taken as walked by every
-     * body, as it ever was; and below the top band of headroom, where such a body hardly stands, cells are grouped as they
-     * ever were.
+     * Whether {@code agent}, let onto {@code allowed} (a bit per area number), takes every step within a region: up
+     * and down {@link #GROUPED_RISE}, jumped or stepped up and dropped or stepped down, and fits in
+     * {@link #GROUPED_HEIGHT} — so that a way through the regions is one for it. Half a block is taken as walked by
+     * every body; and below the top band of headroom, where such a body hardly stands, cells are grouped only within
+     * half a block or up a stair's front, as for every body.
      */
     public static boolean groupedFor(NavAgent agent, long allowed) {
         boolean up = agent.step16() >= GROUPED_RISE || agent.jump16() >= GROUPED_RISE && (allowed & JUMP) != 0L;
@@ -357,9 +354,9 @@ public final class NavRegionBuilder {
         int rise = Math.abs(floorOther - floor);
         boolean otherHigher = floorOther > floor;
         boolean top = band(NavCell.headroom(cell)) == band(GROUPED_HEIGHT);
-        // ⚠️ a body two blocks tall goes up or down only with room for it over the higher floor, in the lower cell
+        // a body two blocks tall goes up or down only with room for it over the higher floor, in the lower cell
         // (NavPathfinder.walkInto, jumpOnto) — half a block too: two blocks of room beside a slab are no way onto it
-        // for the default body itself (review)
+        // for the default body itself
         if (top && NavCell.headroom(otherHigher ? cell : other) - rise < GROUPED_HEIGHT) {
             return false;
         }
@@ -379,7 +376,7 @@ public final class NavRegionBuilder {
         long upper = otherHigher ? other : cell;
         int profile = NavCell.profile(upper);
         NavEntryProfiles profiles = section.profiles();
-        // ⚠️ a profile past the table is a section copied as the block table was being replaced — never published
+        // a profile past the table is a section copied as the block table was being replaced — never published
         // (its generation is gone), and grouped as if flat rather than thrown on
         if (profile == 0 || profile >= profiles.size()) {
             return false;

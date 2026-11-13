@@ -4,19 +4,17 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A section's regions</b> — the first level of the region graph (doc 50 §4.15, §5.12): its cells grouped by what
- * a body walks between without leaving the section, with the edges between the groups.
+ * A section's regions — the first level of the region graph (doc 50 §4.15, §5.12): its cells grouped by what a body
+ * walks between without leaving the section, with the edges between the groups.
  *
  * <p>Built on the worker with the section ({@link NavRegionBuilder}) from the section's own cells, and published with
  * it. The edges to the 26 sections round it are worked out when a search first needs them, against the neighbour as it
  * is then, and kept here until either side changes ({@link #side}).
  *
- * <h2>What a region promises</h2>
- *
- * <p>Nothing on its own: a body is taken to go anywhere in its region, which for a body that cannot climb a stair, or
- * is too tall for some of it, is more than it can — the cell-by-cell search finds that out. What the graph promises is
- * the other way round: a step the search can take from one region to another is an edge the body passes
- * ({@link NavRegionMoves}), so a goal the graph cannot reach the search cannot either.
+ * <p>A region promises nothing on its own: a body is taken to go anywhere in its region, which for a body that cannot
+ * climb a stair, or is too tall for some of it, is more than it can — the cell-by-cell search finds that out. What the
+ * graph promises is the other way round: a step the search can take from one region to another is an edge the body
+ * passes ({@link NavRegionMoves}), so a goal the graph cannot reach the search cannot either.
  */
 public final class NavRegions {
 

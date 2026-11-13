@@ -7,7 +7,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where to move, and how</b> — Unreal's {@code FAIMoveRequest} (doc 50 §5.4 1, §5.5).
+ * Where to move, and how — Unreal's {@code FAIMoveRequest} (doc 50 §5.4 1, §5.5).
  *
  * <p>One set of defaults for every way in (§5.5 deviation 3): Unreal's struct, its {@code MoveToActor} /
  * {@code MoveToLocation} and its AI MoveTo node each have their own (acceptance radius 5 or −1, stop on overlap or

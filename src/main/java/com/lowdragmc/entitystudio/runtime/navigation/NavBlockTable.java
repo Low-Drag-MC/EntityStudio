@@ -60,38 +60,30 @@ import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every block state's {@link NavBlockInfo}</b> — layer L0 of doc 50 §4.2, worked out once and kept
- * on the states themselves ({@link NavStateInfo}).
+ * Every block state's {@link NavBlockInfo} — layer L0 of doc 50 §4.2, worked out once and kept on the states
+ * themselves ({@link NavStateInfo}).
  *
- * <h2>When</h2>
+ * <p>Built on every server data load ({@link TagsUpdatedEvent}), never at bootstrap: several kinds are tag questions
+ * (climbable, fences, walls, fire), and tags are bound only once data is loaded. Lithium 1.21.1 ships its own
+ * per-state pathing cache switched off for exactly this: it is built before the tags are. A reload ({@code /reload})
+ * builds a new table with a new {@link #generation()}, and every section built from the old one is rebuilt.
  *
- * <p>On every server data load ({@link TagsUpdatedEvent}), never at bootstrap: several kinds are tag
- * questions (climbable, fences, walls, fire), and tags are bound only once data is loaded. Lithium
- * 1.21.1 ships its own per-state pathing cache switched off for exactly this — it is built before the
- * tags are. A reload ({@code /reload}) builds a new table with a new {@link #generation()}, and every
- * section built from the old one is rebuilt.
+ * <p>All or nothing: every state is worked out first, into an array, each in its own try — a mod's hook that throws
+ * gives its own state a conservative answer and nothing else. Only then are the states' fields written, by a loop
+ * that calls nothing, and only then is the table published. A rebuild that failed half way through would otherwise
+ * leave half the states new and half old under the old generation number, and sections built from that mixture would
+ * pass every staleness check there is.
  *
- * <h2>⚠️ All or nothing</h2>
+ * <p>Classes and tags decide the vanilla blocks. For the rest the table asks what vanilla itself asks: the NeoForge
+ * path type hooks, through the same classification vanilla's pathfinder runs
+ * ({@code WalkNodeEvaluator.getPathTypeFromState}, reached through {@link PathTypeCache} so no access transformer is
+ * needed), with no mob, as vanilla passes none either. A mod that tells vanilla its block burns, or hurts, or is a
+ * fence, has told us too.
  *
- * <p>Every state is worked out first, into an array, each in its own try — a mod's hook that throws
- * gives its own state a conservative answer and nothing else. Only then are the states' fields written,
- * by a loop that calls nothing, and only then is the table published. A rebuild that failed half way
- * through would otherwise leave half the states new and half old under the old generation number, and
- * sections built from that mixture would pass every staleness check there is.
- *
- * <h2>Vanilla's semantics, a mod's blocks for free</h2>
- *
- * <p>Classes and tags decide the vanilla blocks. For the rest the table asks what vanilla itself asks:
- * the NeoForge path type hooks, through the same classification vanilla's pathfinder runs
- * ({@code WalkNodeEvaluator.getPathTypeFromState}, reached through {@link PathTypeCache} so no access
- * transformer is needed), with no mob — vanilla passes none either. A mod that tells vanilla its block
- * burns, or hurts, or is a fence, has told us too.
- *
- * <p>⚠️ A block that answers differently in different places cannot be in a per-state table. Its
- * class overriding a hook, or a dynamic shape this table does not special-case, marks it
- * {@link NavBlockInfo#DYNAMIC}; its positions are worked out where they are ({@link #computeAt}),
- * on the server thread, when their section is copied. The vanilla dynamic shapes are all special-cased
- * here — none of them needs that.
+ * <p>A block that answers differently in different places cannot be in a per-state table. Its class overriding a
+ * hook, or a dynamic shape this table does not special-case, marks it {@link NavBlockInfo#DYNAMIC}; its positions are
+ * worked out where they are ({@link #computeAt}), on the server thread, when their section is copied. The vanilla
+ * dynamic shapes are all special-cased here, so none of them needs that.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class NavBlockTable {
@@ -99,7 +91,7 @@ public final class NavBlockTable {
     private static volatile NavBlockTable current;
     private static int lastGeneration;
     /**
-     * What {@link #computeAt} classifies through — one, since it only ever runs on the server thread, and a
+     * What {@link #computeAt} classifies through: one, since it only ever runs on the server thread, and a
      * {@link PathTypeCache} is 48 KiB of arrays. Invalidated at the position before every use.
      */
     private static final PathTypeCache AT_POSITION = new PathTypeCache();
@@ -146,9 +138,9 @@ public final class NavBlockTable {
     private record Rules(AreaTag[] areaTags, List<NavOpenables.Registered> openables) {}
 
     /**
-     * <b>What opens {@code state}</b>, as the table in use has it (doc 50 §5.10) — the registry as it was when the table
-     * was built, so path following opens a door by the same openable the search planned it with; the registry now,
-     * before there is a table.
+     * What opens {@code state}, as the table in use has it (doc 50 §5.10): the registry as it was when the table was
+     * built, so path following opens a door by the same openable the search planned it with; the registry now, before
+     * there is a table.
      */
     @Nullable
     public static NavOpenable openableOf(BlockState state) {
@@ -157,7 +149,7 @@ public final class NavBlockTable {
     }
 
     /**
-     * <b>The block tag that makes a block {@code area}</b>, where a body stands in it or on it (doc 50 §5.10):
+     * The block tag that makes a block {@code area}, where a body stands in it or on it (doc 50 §5.10):
      * {@code <namespace>:nav_area/<path>} — {@code entitystudio:nav_area/water}. A data pack fills it; read when the
      * table is built. Only ground is read this way: a move's or a situation's tag ({@link NavArea#isMove}), and the
      * default ground's, which every other area beats, are not.
@@ -230,8 +222,8 @@ public final class NavBlockTable {
     }
 
     /**
-     * <b>Works out every state again</b> and tells every level's navigation that its sections are stale. On
-     * the server thread (or, before the first server tick, the thread loading the data).
+     * Works out every state again and tells every level's navigation that its sections are stale. On the server thread
+     * (or, before the first server tick, the thread loading the data).
      */
     public static synchronized NavBlockTable rebuild() {
         long start = System.nanoTime();
@@ -301,11 +293,10 @@ public final class NavBlockTable {
     }
 
     /**
-     * <b>A {@link NavBlockInfo#DYNAMIC} block's info at its position</b> — on the server thread, when its
-     * section is copied. {@code level} must answer only from what is loaded (a {@link LoadedLevelReader}): a
-     * hook that reads a neighbour in a chunk that is not loaded must not load it.
-     * Profiles are not worked out for these (they would need a new table); such a block's top counts as
-     * flat.
+     * A {@link NavBlockInfo#DYNAMIC} block's info at its position, on the server thread, when its section is copied.
+     * {@code level} must answer only from what is loaded (a {@link LoadedLevelReader}): a hook that reads a neighbour in
+     * a chunk that is not loaded must not load it. Profiles are not worked out for these (they would need a new table);
+     * such a block's top counts as flat.
      */
     public static long computeAt(BlockGetter level, BlockPos pos, BlockState state) {
         NavBlockTable table = current;
@@ -489,10 +480,10 @@ public final class NavBlockTable {
     /**
      * The collision shape a body meets here, with nothing standing in it — and the special cases.
      *
-     * <p>⚠️ A moving piston's shape lives in its block entity, which a table has none of: it is solid
-     * here, which is what it is for the tick or two it exists. Scaffolding answers its stable top
-     * (Minecraft's empty collision context counts as "above"), which is the floor a body stands on;
-     * powder snow answers nothing, which is right — a body sinks into it.
+     * <p>A moving piston's shape lives in its block entity, which a table has none of: it is solid here, which is what
+     * it is for the tick or two it exists. Scaffolding answers its stable top (Minecraft's empty collision context
+     * counts as "above"), which is the floor a body stands on; powder snow answers nothing, which is right: a body sinks
+     * into it.
      */
     private static VoxelShape shapeOf(BlockState state, BlockGetter level, BlockPos pos) {
         if (state.getBlock() instanceof MovingPistonBlock) {
@@ -580,22 +571,21 @@ public final class NavBlockTable {
     }
 
     /**
-     * Whether this state has to be worked out at its position.
-     *
-     * <p>A class that overrides one of the path type hooks may answer by position; so may a dynamic
-     * shape. The vanilla dynamic shapes are all handled by state ({@link #shapeOf}); bamboo and pointed
-     * dripstone only move sideways by a hash of their position, which changes nothing a 16³ table
-     * records about them.
-     */
-    /**
-     * Whether a block class answers one of the position-taking hooks itself, so its states are worked out
-     * where they are. Vanilla has no such class (the trapdoor's ladder hook is the hatch rule); a test asks
-     * this of classes that do.
+     * Whether a block class answers one of the position-taking hooks itself, so its states are worked out where they
+     * are. Vanilla has no such class (the trapdoor's ladder hook is the hatch rule); a test asks this of classes that
+     * do.
      */
     public static boolean answersHooksItself(Class<? extends Block> type) {
         return HOOKS.get(type) != 0;
     }
 
+    /**
+     * Whether this state has to be worked out at its position.
+     *
+     * <p>A class that overrides one of the path type hooks may answer by position; so may a dynamic shape. The vanilla
+     * dynamic shapes are all handled by state ({@link #shapeOf}); bamboo and pointed dripstone only move sideways by a
+     * hash of their position, which changes nothing a 16³ table records about them.
+     */
     private static boolean isDynamic(BlockState state) {
         Block block = state.getBlock();
         if (block.hasDynamicShape()
@@ -617,16 +607,16 @@ public final class NavBlockTable {
     private static final int HOOK_LADDER = 1 << 3;
 
     /**
-     * <b>Which of the position-taking hooks a block class answers itself</b>, worked out once per class.
+     * Which of the position-taking hooks a block class answers itself, worked out once per class.
      *
-     * <p>A hook counts when the method a call would reach is not the extension's own default — a class
-     * anywhere between the block and {@link IBlockExtension}, or a mod's interface with a default of its
-     * own. Exact signatures, so a mod's unrelated overload of the same name does not count. The one
-     * vanilla override, the trapdoor's ladder hook, is the hatch rule the section builder already knows.
+     * <p>A hook counts when the method a call would reach is not the extension's own default: a class anywhere between
+     * the block and {@link IBlockExtension}, or a mod's interface with a default of its own. Exact signatures, so a
+     * mod's unrelated overload of the same name does not count. The one vanilla override, the trapdoor's ladder hook,
+     * is the hatch rule the section builder already knows.
      *
-     * <p>⚠️ Looking a method up resolves every type in the class's method signatures; a mod class naming
-     * a class its side does not have throws here though it works in play. Such a class counts as
-     * answering nothing itself — its table value stands.
+     * <p>Looking a method up resolves every type in the class's method signatures; a mod class naming a class its side
+     * does not have throws here though it works in play. Such a class counts as answering nothing itself, and its table
+     * value stands.
      */
     private static final ClassValue<Integer> HOOKS = new ClassValue<>() {
         @Override

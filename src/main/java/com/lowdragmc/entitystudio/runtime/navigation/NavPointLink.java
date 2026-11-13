@@ -18,9 +18,9 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>One simple link of a {@code nav_link}</b> — Unreal's {@code FNavigationLink}, a {@code PointLinks} entry (doc 60
- * §3.2): its two ends where the component's object is, and what {@link NavLink} says of the rest. Mutable — the Inspector
- * edits it in place — and saved as its fields ({@link #CODEC}).
+ * One simple link of a {@code nav_link} — Unreal's {@code FNavigationLink}, a {@code PointLinks} entry (doc 60 §3.2):
+ * its two ends where the component's object is, and what {@link NavLink} says of the rest. Mutable (the Inspector edits
+ * it in place), and saved as its fields ({@link #CODEC}).
  */
 public final class NavPointLink {
 

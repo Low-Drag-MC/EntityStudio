@@ -44,8 +44,8 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The navigation debug view, the server's half</b> — Unreal's "show navigation" and the Gameplay Debugger's
- * navmesh and path categories, for a voxel world (doc 50 G1, §5.6). A player sees:
+ * The navigation debug view, the server's half — Unreal's "show navigation" and the Gameplay Debugger's navmesh and
+ * path categories, for a voxel world (doc 50 G1, §5.6). A player sees:
  * <ul>
  *   <li>the cells around them ({@code /es nav show}, or F3+R's second setting): the published sections within a
  *       radius are streamed to them, and they are told to forget the ones that left it or were dropped. A viewer of
@@ -62,8 +62,8 @@ import org.jetbrains.annotations.Nullable;
  * Every change to what a player is shown is told to them ({@link NavDebugPayloads.Showing}), so their F3+R goes on
  * from where the view really is — after a command, a refusal, or the permission taken away.
  *
- * <p>⚠️ Gated as the debugger is ({@code DebugNetwork.mayDebug}): a singleplayer host or an operator.
- * Where a body can go and where it is going are information, on a server.
+ * <p>Gated as the debugger is ({@code DebugNetwork.mayDebug}): a singleplayer host or an operator. Where a body can go
+ * and where it is going are information, on a server.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class NavDebug {
@@ -103,16 +103,15 @@ public final class NavDebug {
          */
         int regions;
         /**
-         * Whether the cells shown are the air's (doc 59 §9.5): the blocks a body that flies can be in that are next to
+         * Whether the cells shown are the air's (doc 59 §10.3): the blocks a body that flies can be in that are next to
          * one it cannot, coloured by their piece of the section's air.
          */
         boolean air;
         /** Whether the paths, and the search looked at, are shown. */
         boolean paths;
         /**
-         * The player object the invoker follows. ⚠️ Respawning, or coming back from the End, makes a new
-         * one under the same id; the invoker of the old one stops being valid and is dropped, so a new
-         * object is a new attachment.
+         * The player object the invoker follows. Respawning, or coming back from the End, makes a new one under the
+         * same id; the invoker of the old one stops being valid and is dropped, so a new object is a new attachment.
          */
         @Nullable
         ServerPlayer player;
@@ -178,8 +177,8 @@ public final class NavDebug {
             return;
         }
         if (!mayView(player)) {
-            // ⚠️ said to them, not swallowed: the client asks the same of itself first, so this is a client that
-            // thinks otherwise — a permission taken away a moment ago
+            // said to them, not swallowed: the client asks the same of itself first, so this is a client that thinks
+            // otherwise — a permission taken away a moment ago
             player.sendSystemMessage(
                     Component.literal("[es] showing navigation needs a singleplayer world or operator permission"));
             hide(player);
@@ -211,7 +210,7 @@ public final class NavDebug {
     }
 
     /**
-     * Shows {@code player} the air around them instead of the ground (doc 59 §9.5): within {@code radius}, the blocks a
+     * Shows {@code player} the air around them instead of the ground (doc 59 §10.3): within {@code radius}, the blocks a
      * body that flies can be in next to ones it cannot, a square under each, coloured by their piece of the section.
      */
     public static void showAir(ServerPlayer player, int radius) {
@@ -275,8 +274,7 @@ public final class NavDebug {
             ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
         } else if (viewer.regions != regions) {
             // the same cells, with their regions or without: every section sent again — its key kept, so one that
-            // leaves
-            // the radius before it is sent again is still forgotten on the viewer's side (G4a review R1)
+            // leaves the radius before it is sent again is still forgotten on the viewer's side
             for (Long2ObjectMap.Entry<NavSection> sent : viewer.sent.long2ObjectEntrySet()) {
                 sent.setValue(RESEND);
             }
@@ -486,8 +484,7 @@ public final class NavDebug {
             }
             NavSection section = each.getValue();
             // by a coarser level: its groups, and the stamp of the cell over the section they are that cell's in — a
-            // cell
-            // made again numbers its groups again, and the section is sent again with them
+            // cell made again numbers its groups again, and the section is sent again with them
             int[] groups = null;
             long[] stamp = {0L};
             if (viewer.regions >= 2) {
@@ -568,7 +565,7 @@ public final class NavDebug {
     }
 
     /**
-     * <b>What a viewer at {@code at}, their eyes at {@code eye} looking along {@code look}, has around them</b>: every
+     * What a viewer at {@code at}, their eyes at {@code eye} looking along {@code look}, has around them: every
      * body with a running path following within {@link #PATHS_RADIUS}, nearest first, and the one nearest the
      * crosshair within 45° of it — never {@code viewer} itself, whose own body may follow paths too.
      */
@@ -736,7 +733,7 @@ public final class NavDebug {
     }
 
     /**
-     * <b>The bodies whose searches are kept from now on</b> ({@link PathFollowingComponent#setRecordingSearches}):
+     * The bodies whose searches are kept from now on ({@link PathFollowingComponent#setRecordingSearches}):
      * {@code watched}, and no others — those that were let go of theirs.
      */
     public static void recordSearchesOf(Collection<PathFollowingComponent> watched) {

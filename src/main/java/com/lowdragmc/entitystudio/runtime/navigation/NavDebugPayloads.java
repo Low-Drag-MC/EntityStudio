@@ -18,8 +18,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * <b>The messages the navigation debug view is made of</b>: {@code /es nav show}'s "here are these sections' cells"
- * and "forget these"; F3+R's "show me" — the one the client sends — "this is what you are shown", "the paths being
+ * The messages the navigation debug view is made of: {@code /es nav show}'s "here are these sections' cells" and
+ * "forget these"; F3+R's "show me" — the one the client sends — "this is what you are shown", "the paths being
  * followed around you" and "what the search of the body you look at went through" (doc 50 §5.6).
  *
  * <p>A section travels as its key and its packed cells ({@link com.lowdragmc.entitystudio.core.navigation.NavCell}),
@@ -56,7 +56,7 @@ public final class NavDebugPayloads {
      */
     public record SectionCells(long key, long[] cells, char[] regions) {}
 
-    /** <b>"Here are these sections."</b> Each replaces what the client had for it. */
+    /** "Here are these sections." Each replaces what the client had for it. */
     public record Sections(List<SectionCells> sections) implements CustomPacketPayload {
 
         public static final Type<Sections> TYPE =
@@ -77,8 +77,8 @@ public final class NavDebugPayloads {
                 buf -> {
                     int count = buf.readVarInt();
                     if (count < 0 || count > MAX_SECTIONS) {
-                        // ⚠️ not clamped: reading fewer than were written leaves the rest unread, and the
-                        // connection drops on a message it cannot make sense of anyway
+                        // not clamped: reading fewer than were written leaves the rest unread, and the connection
+                        // drops on a message it cannot make sense of anyway
                         throw new DecoderException("navigation debug: " + count + " sections in one message");
                     }
                     List<SectionCells> sections = new ArrayList<>(count);
@@ -105,7 +105,7 @@ public final class NavDebugPayloads {
         }
     }
 
-    /** <b>"Forget these"</b> — or everything, when {@code all}: hidden, or moved to another level. */
+    /** "Forget these" — or everything, when {@code all}: hidden, or moved to another level. */
     public record Forget(long[] keys, boolean all) implements CustomPacketPayload {
 
         public static final Type<Forget> TYPE =
@@ -127,7 +127,7 @@ public final class NavDebugPayloads {
         }
     }
 
-    /** <b>"Show me"</b> — the client's F3+R: one of {@link #SHOW_NOTHING} and the three after it. */
+    /** "Show me" — the client's F3+R: one of {@link #SHOW_NOTHING} and the three after it. */
     public record Show(int what) implements CustomPacketPayload {
 
         public static final Type<Show> TYPE =
@@ -143,8 +143,8 @@ public final class NavDebugPayloads {
     }
 
     /**
-     * <b>"This is what you are shown"</b> — the server's answer to every change, F3+R's or a command's, so the
-     * client's next F3+R goes on from where the view really is.
+     * "This is what you are shown" — the server's answer to every change, F3+R's or a command's, so the client's next
+     * F3+R goes on from where the view really is.
      *
      * @param paths   whether the paths and the search are shown
      * @param cells   how far the cells are shown; 0 when they are not
@@ -172,7 +172,7 @@ public final class NavDebugPayloads {
     }
 
     /**
-     * <b>One body's path following</b>, as the debug view draws it.
+     * One body's path following, as the debug view draws it.
      *
      * @param status         {@link PathFollowingStatus} ordinal
      * @param ownPath        whether the path is the move's own, not the one it replaced, carried on along while its
@@ -263,7 +263,7 @@ public final class NavDebugPayloads {
         }
     }
 
-    /** <b>"The paths being followed around you"</b> — all of them, replacing what the client had. */
+    /** "The paths being followed around you" — all of them, replacing what the client had. */
     public record Paths(List<BodyPath> bodies) implements CustomPacketPayload {
 
         public static final Type<Paths> TYPE =
@@ -348,8 +348,8 @@ public final class NavDebugPayloads {
     }
 
     /**
-     * <b>"What the search of the body you look at went through"</b> — the nodes it kept ({@link NavSearchTrace}): where,
-     * what reaching each cost, which were expanded — and the path it gave; {@code entityId} −1 to forget the last.
+     * "What the search of the body you look at went through" — the nodes it kept ({@link NavSearchTrace}): where, what
+     * reaching each cost, which were expanded — and the path it gave; {@code entityId} −1 to forget the last.
      *
      * @param status    {@link NavPathfinder.Status} ordinal
      * @param footprint the side of the square of columns the body stood over: a node's middle is {@code x + footprint / 2}

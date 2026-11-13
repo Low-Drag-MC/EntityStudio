@@ -16,30 +16,24 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The threads navigation work runs on</b> (doc 50 §4.3).
+ * The threads navigation work runs on (doc 50 §4.3).
  *
- * <p>Its own pool, not Minecraft's {@code Worker-Main}: world generation and chunk work queue there, and
- * a navigation build behind a hundred chunk tasks would be a path behind a hundred chunk tasks.
+ * <p>Its own pool, not Minecraft's {@code Worker-Main}: world generation and chunk work queue there, and a navigation
+ * build behind a hundred chunk tasks would be a path behind a hundred chunk tasks.
  *
- * <h2>⚠️ core = max</h2>
+ * <p>Its core and maximum thread counts are the same number. A {@code ThreadPoolExecutor} with fewer core threads than
+ * its maximum and an unbounded queue never grows past its core: it only adds threads when the queue refuses work, and
+ * an unbounded queue never does. MineColonies, Ice and Fire and Leaf's 1.21.1 asynchronous pathfinding all shipped "N
+ * threads" that were one (doc 50 R2).
  *
- * <p>A {@code ThreadPoolExecutor} with fewer core threads than its maximum and an unbounded queue never
- * grows past its core: it only adds threads when the queue refuses work, and an unbounded queue never
- * does. MineColonies, Ice and Fire and Leaf's 1.21.1 asynchronous pathfinding all shipped "N threads"
- * that were one (doc 50 R2). Here the two are the same number.
- *
- * <h2>Priorities</h2>
- *
- * <p>Lower runs first, and the priority is the server tick a task was handed out in: whatever one tick
+ * <p>Priorities: lower runs first, and the priority is the server tick a task was handed out in. Whatever one tick
  * hands out runs before the next tick's, path queries first within a tick ({@link #queryPriority},
- * {@link #buildPriority}), then in the order handed out — builds nearest an agent first, since that is the
- * order they are handed out in. Queries always ahead of every build would let a stream of re-planning agents
- * starve the very sections they are waiting for (G2 review R5).
+ * {@link #buildPriority}), then in the order handed out — builds nearest an agent first, since that is the order they
+ * are handed out in. Queries always ahead of every build would let a stream of re-planning agents starve the very
+ * sections they are waiting for.
  *
- * <h2>No threads to spare</h2>
- *
- * <p>With two cores or fewer the pool has no threads ({@link #threads()} is 0) and the work runs on the
- * server thread inside a time budget instead — Factorio's arrangement (doc 50 §4.3).
+ * <p>With two cores or fewer the pool has no threads ({@link #threads()} is 0) and the work runs on the server thread
+ * inside a time budget instead — Factorio's arrangement (doc 50 §4.3).
  */
 public final class NavWorkers {
 
@@ -60,7 +54,7 @@ public final class NavWorkers {
     /**
      * Each thread's search. Off a worker — the server's own thread, inline queries and synchronous ones — a search going
      * on through ground not built yet gets no more nodes than its filter allows: four times as many would be a tick
-     * stalled (doc 50 §5.8 review C6); and it makes coarse cells it meets not made for a quarter of a worker's time.
+     * stalled (doc 50 §5.8); and it makes coarse cells it meets not made for a quarter of a worker's time.
      */
     private static final ThreadLocal<NavPathfinder> PATHFINDERS = ThreadLocal.withInitial(() -> {
         NavPathfinder pathfinder = new NavPathfinder();
@@ -79,9 +73,9 @@ public final class NavWorkers {
     private NavWorkers() {}
 
     /**
-     * How many threads there are; 0 when work runs on the server thread. Picked, a dedicated server takes
-     * all but two cores, at most six; a singleplayer server shares the machine with the game drawing it
-     * — the render thread and its own chunk builders — and takes half of what is left, at most three.
+     * How many threads there are; 0 when work runs on the server thread. Unless configured, a dedicated server takes
+     * all but two cores, at most six; a singleplayer server shares the machine with the game drawing it (the render
+     * thread and its own chunk builders) and takes half of what is left, at most three.
      */
     public static int threads() {
         int configured = ESServerConfig.navigationThreads();
@@ -156,9 +150,9 @@ public final class NavWorkers {
             pool.allowCoreThreadTimeOut(true);
             poolThreads = threads;
         } else if (poolThreads != threads) {
-            // ⚠️ Resized, never replaced: replacing drops the work queued on the old pool, and a build that
-            // never comes back leaves its section "building" for good. Core and maximum stay equal; which
-            // moves first is whichever keeps core ≤ maximum on the way.
+            // resized, never replaced: replacing drops the work queued on the old pool, and a build that never comes
+            // back leaves its section "building" for good. Core and maximum stay equal; which moves first is whichever
+            // keeps core <= maximum on the way
             if (threads > poolThreads) {
                 pool.setMaximumPoolSize(threads);
                 pool.setCorePoolSize(threads);
@@ -174,9 +168,9 @@ public final class NavWorkers {
     }
 
     /**
-     * <b>Waits until every task handed to the workers has run</b>, at most {@code nanos} — Unreal's
-     * {@code EnsureBuildCompletion} wait, for searches as well as builds. True when they all have; at once when
-     * there are no workers. For the game test server, whose ticks do not wait for the clock: its end of tick
+     * Waits until every task handed to the workers has run, at most {@code nanos} — Unreal's
+     * {@code EnsureBuildCompletion} wait, for searches as well as builds. True when they all have; at once when there
+     * are no workers. For the game test server, whose ticks do not wait for the clock: its end of tick
      * ({@code NavigationEvents.onServerTick}). What comes back is taken up by the next navigation tick, as ever.
      */
     public static boolean awaitIdle(long nanos) throws InterruptedException {

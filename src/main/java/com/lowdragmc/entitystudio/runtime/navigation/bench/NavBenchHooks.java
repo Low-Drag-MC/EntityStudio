@@ -14,7 +14,7 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
- * <b>Where the navigation bench is driven from</b>: the server's ticks, timed from the first listener to the last; and,
+ * Where the navigation bench is driven from: the server's ticks, timed from the first listener to the last; and,
  * on a server started with {@code -Dentitystudio.navBench=matrix} ({@code ./gradlew runNavBench}), the whole matrix over
  * the area round the world's spawn, kept loaded, then the server stopped (doc 50 §5.16); with {@code =long}, the long
  * ways through the area built whole instead ({@link NavBench.Plan#longWays}); {@code =ahead}, ground built ahead and
@@ -22,7 +22,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *
  * <p>Other properties: {@code entitystudio.navBench.radius} (1024), {@code .counts} ("100,500,1000,2000"),
  * {@code .warmup} (10 s), {@code .measure} (30 s), {@code .bands} (all), {@code .pairs} (100, long ways a band),
- * {@code .churn} (40 changing places).
+ * {@code .churn} (40 changing places); read by {@link NavBench} itself, {@code .fly} (a crowd that flies) and
+ * {@code .links} (0, links put down over the area first).
  */
 public final class NavBenchHooks {
 

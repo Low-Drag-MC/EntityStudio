@@ -6,7 +6,7 @@ import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The links a level has, as searches read them</b> (doc 60 §3.2): every way each one goes, a step of its own — a link
+ * The links a level has, as searches read them (doc 60 §3.2): every way each one goes, a step of its own — a link
  * both ways is two — indexed by the sections each end may land in, and by the coarsest cells of the region graph over
  * them. Immutable, made again whole when a link changes; searches on any thread read the one they began with.
  */
@@ -235,7 +235,7 @@ public final class NavLinkSet {
     }
 
     /**
-     * <b>The cell an end at ({@code x}, {@code y}, {@code z}) lands on</b>: of the columns within {@code radius} across,
+     * The cell an end at ({@code x}, {@code y}, {@code z}) lands on: of the columns within {@code radius} across,
      * the cells whose floor is from {@code down} under it to {@code up} over it — the cheapest area by its own cost first
      * when {@code cheapest} (Unreal's {@code bSnapToCheapestArea}), then the nearest, then the higher. Unknown when any of
      * that ground is not known: the same answer for every search, or none.

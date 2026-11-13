@@ -5,24 +5,20 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One cell of a coarser level of the region graph</b> (doc 50 §4.15, §5.12): a cube {@code 2^(level − 1)} sections a
- * side, its groups made of its eight children's — sections' regions at level 2, smaller cells' groups above — joined where
- * the default body walks between them both ways. Immutable; made by {@link NavRegionHierarchy} on a worker, and a cell
- * that changes is made again, not edited.
+ * One cell of a coarser level of the region graph (doc 50 §4.15, §5.12): a cube {@code 2^(level − 1)} sections a
+ * side, its groups made of its eight children's — sections' regions at level 2, smaller cells' groups above — joined
+ * where the default body walks between them both ways. Immutable; made by {@link NavRegionHierarchy} on a worker, or on
+ * the thread of a search that asks for it, and a cell that changes is made again, not edited.
  *
- * <h2>What it promises</h2>
+ * <p>It promises what a section's regions do: nothing on its own — a body is taken to go anywhere in its group, which
+ * is more than one that cannot do what the default body does — and every step from one of its groups to another, or to
+ * a group of a cell round it, is an edge that says no more than the steps under it ({@link NavRegionLinks}). Joining
+ * only ever makes more seem reachable, so a goal this level shows out of reach is.
  *
- * <p>The same as a section's regions: nothing on its own — a body is taken to go anywhere in its group, which is more than
- * one that cannot do what the default body does — and every step from one of its groups to another, or to a group of a
- * cell round it, is an edge that says no more than the steps under it ({@link NavRegionLinks}). Joining only ever makes
- * more seem reachable, so a goal this level shows out of reach is.
- *
- * <h2>Which version it is</h2>
- *
- * <p>{@link #stamp()} is the hierarchy's clock when it was made; the hierarchy keeps, per cell, when anything under it last
- * changed, and a cell older than that is not handed out ({@link NavRegionHierarchy#cell}). Its children are the very
- * objects it was made of: a region or group is only ever carried up through the cell that names it as a child. What
- * is worked out against it is kept with its {@link #serial()}, which no other cell ever has.
+ * <p>Versions: {@link #stamp()} is the hierarchy's clock when it was made; the hierarchy keeps, per cell, when
+ * anything under it last changed, and a cell older than that is not handed out ({@link NavRegionHierarchy#cell}). Its
+ * children are the very objects it was made of: a region or group is only ever carried up through the cell that names
+ * it as a child. What is worked out against it is kept with its {@link #serial()}, which no other cell ever has.
  */
 public final class NavRegionCell {
 
@@ -200,7 +196,7 @@ public final class NavRegionCell {
     }
 
     /**
-     * <b>Whether a step could go from somewhere in the box into a part of this cell nobody knows, or come from one</b> —
+     * Whether a step could go from somewhere in the box into a part of this cell nobody knows, or come from one —
      * a child not there; or, in a child there missing some of what is under it, one of those parts (looked into, not the
      * whole child taken as unknown: a coarse cell beside the edge of what is built would otherwise count the built half of
      * it unknown too, and nothing near that edge be gone through whole). The box is blocks across and sixteenths up, as a
@@ -291,7 +287,10 @@ public final class NavRegionCell {
         return links.matches(serial, level, count);
     }
 
-    /** What it takes on the heap, headers and alignment counted; adds its groups and edges to {@code counts} [0] and [1]. */
+    /**
+     * What it takes on the heap, headers and alignment counted; adds its groups and edges to {@code counts} [0] and
+     * [1], and its groups made of one group a level down to [2].
+     */
     long heapBytes(long[] counts) {
         long bytes = 96
                 + NavSection.arrayBytes(children.length, 4)

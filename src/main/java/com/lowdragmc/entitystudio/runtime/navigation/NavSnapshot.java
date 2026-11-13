@@ -19,21 +19,18 @@ import net.minecraft.world.level.chunk.PalettedContainer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A section and its neighbourhood, copied on the server thread</b> so a worker can build from it
- * (doc 50 §4.3 ③).
+ * A section and its neighbourhood, copied on the server thread so a worker can build from it (doc 50 §4.3 ③).
  *
- * <p>The 3 × 3 × 3 sections around the one being built, each as its own
- * {@link PalettedContainer#copy()} — the same move vanilla's client makes before it hands a section to a
- * mesh-compiling worker. A copy is a few kilobytes and a microsecond; a worker reading the live
- * container instead would be reading something the server thread is writing, with nothing ordering the
- * two (doc 50 R1 §6: every multi-threaded pathfinder in the Minecraft world does that).
+ * <p>The 3 × 3 × 3 sections around the one being built, each as its own {@link PalettedContainer#copy()} — the same
+ * move vanilla's client makes before it hands a section to a mesh-compiling worker. A copy is a few kilobytes and a
+ * microsecond; a worker reading the live container instead would be reading something the server thread is writing,
+ * with nothing ordering the two (doc 50 R1 §6: every multi-threaded pathfinder in the Minecraft world does that).
  *
- * <p>A neighbour that is not loaded is {@link NavBlockInfo#UNKNOWN}; one above the build height or
- * below the floor of the world is {@link NavBlockInfo#OUT_OF_WORLD}. Positions holding a
- * {@link NavBlockInfo#DYNAMIC} state are worked out here, on the server thread, through a
- * {@link LoadedLevelReader}, and carried along. The section itself is always loaded: one that is not is
- * never copied ({@code NavigationSystem} tracks only sections of accessible chunks, and checks again
- * before it copies).
+ * <p>A neighbour that is not loaded is {@link NavBlockInfo#UNKNOWN}; one above the build height or below the floor of
+ * the world is {@link NavBlockInfo#OUT_OF_WORLD}. Positions holding a {@link NavBlockInfo#DYNAMIC} state are worked
+ * out here, on the server thread, through a {@link LoadedLevelReader}, and carried along. The section itself is always
+ * loaded: one that is not is never copied ({@code NavigationSystem} tracks only sections of accessible chunks, and
+ * checks again before it copies).
  */
 final class NavSnapshot implements NavBlockSource {
 
@@ -72,10 +69,10 @@ final class NavSnapshot implements NavBlockSource {
     }
 
     /**
-     * <b>Copies section ({@code sx}, {@code sy}, {@code sz}) and its neighbours</b>, sharing copies through
-     * {@code copies} with every other snapshot taken in the same tick — most of a neighbourhood is
-     * somebody else's neighbourhood too. {@code generation} and {@code profiles} are the block table's whose
-     * infos the copies read; {@code modifiers} the ones touching the section, in {@link NavModifier#ORDER}.
+     * Copies section ({@code sx}, {@code sy}, {@code sz}) and its neighbours, sharing copies through {@code copies}
+     * with every other snapshot taken in the same tick: most of a neighbourhood is somebody else's neighbourhood too.
+     * {@code generation} and {@code profiles} are the block table's whose infos the copies read; {@code modifiers} the
+     * ones touching the section, in {@link NavModifier#ORDER}.
      */
     static NavSnapshot take(
             int sx,
@@ -138,11 +135,11 @@ final class NavSnapshot implements NavBlockSource {
     }
 
     /**
-     * <b>Builds the section</b> — on a worker, from this copy only.
+     * Builds the section, on a worker, from this copy only.
      *
-     * <p>The copy is decoded into a flat array first: the builder reads each block several times (its
-     * own cell, the cells above it for headroom, its neighbours' danger scans), and an array read is a
-     * load where a container read is a palette lookup.
+     * <p>The copy is decoded into a flat array first: the builder reads each block several times (its own cell, the
+     * cells above it for headroom, its neighbours' danger scans), and an array read is a load where a container read is
+     * a palette lookup.
      */
     NavSection build(NavSectionBuilder builder, Window window) {
         int centre = slot(0, 0, 0);
@@ -164,21 +161,19 @@ final class NavSnapshot implements NavBlockSource {
     }
 
     /**
-     * <b>Whether the palettes alone say there is nowhere to be in a section</b> — most of a world: open
-     * sky, and stone. {@code below} is the section under it, or null when there is none to stand on (the
-     * bottom of the world). Measured (doc 50 §5.1): building an empty section the long way costs half what
-     * a section of ground does, all of it decoding blocks that cannot hold a cell; asked on the server
-     * thread before copying, it saves the copy too.
+     * Whether the palettes alone say there is nowhere to be in a section — most of a world: open sky, and stone.
+     * {@code below} is the section under it, or null when there is none to stand on (the bottom of the world). Measured
+     * (doc 50 §5.1): building an empty section the long way costs half what a section of ground does, all of it
+     * decoding blocks that cannot hold a cell; asked on the server thread before copying, it saves the copy too.
      *
      * <ul>
-     *   <li>All air: the only cells it could hold stand on the section below, so that one's palette has to
-     *       hold something with a top to stand on — or something worked out where it is, which might.</li>
-     *   <li>Nothing but full blocks no body passes through, none worked out where it is: no feet fit
-     *       anywhere.</li>
+     *   <li>All air: the only cells it could hold stand on the section below, so that one's palette has to hold
+     *       something with a top to stand on — or something worked out where it is, which might.</li>
+     *   <li>Nothing but full blocks no body passes through, none worked out where it is: no feet fit anywhere.</li>
      * </ul>
      *
-     * <p>Conservative both ways: a palette that might hold something else — a global palette always might
-     * — is built the long way.
+     * <p>Conservative both ways: a palette that might hold something else (a global palette always might) is built
+     * the long way.
      */
     static boolean cannotHoldCells(
             PalettedContainer<BlockState> states, @Nullable PalettedContainer<BlockState> below) {
@@ -249,8 +244,8 @@ final class NavSnapshot implements NavBlockSource {
     record Copy(byte status, @Nullable PalettedContainer<BlockState> states, @Nullable Int2LongOpenHashMap dynamic) {}
 
     /**
-     * <b>The copies taken in one tick</b>, so a section shared by several neighbourhoods is copied once.
-     * Server thread only; thrown away at the end of the tick.
+     * The copies taken in one tick, so a section shared by several neighbourhoods is copied once. Server thread only;
+     * thrown away at the end of the tick.
      */
     static final class Copies {
         private static final Copy UNLOADED_COPY = new Copy(UNLOADED, null, null);

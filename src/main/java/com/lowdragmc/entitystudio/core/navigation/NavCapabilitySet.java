@@ -11,7 +11,7 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a body can do</b>, as a field holds it — a set of {@link NavCapability} ids (doc 50 §5.10), drawn as a
+ * What a body can do, as a field holds it — a set of {@link NavCapability} ids (doc 50 §5.10), drawn as a
  * checkbox per registered capability, so one an add-on registers is ticked on a body the way swimming is.
  *
  * <p>Persists as the list of ids. An id nothing registered is kept and shown, not dropped: an asset that outlives

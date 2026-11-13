@@ -3,23 +3,23 @@ package com.lowdragmc.entitystudio.core.navigation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A path a search found</b> — Unreal's {@code FNavigationPath}, for a voxel world (doc 50 §5.2).
- * Immutable.
+ * A path a search found — Unreal's {@code FNavigationPath}, for a voxel world (doc 50 §5.2). Immutable.
  *
- * <p>Points are where a body stands — the centre of its footprint, on the floor it rests on (for a body
- * wider than a block, the highest floor under it) — and each carries how it is reached from the one before:
- * walked, jumped onto, dropped to, climbed, swum, or through a door that has to be opened. A path following
- * component executes them by that kind; straightening never merges across anything but walking or swimming.
+ * <p>Points are where a body stands — the centre of its footprint, on the floor it rests on (for a body wider than a
+ * block, the highest floor under it; flown or dived, where the body's bottom is, with no floor under it) — and each
+ * carries how it is reached from the one before: walked, jumped onto, dropped to, climbed, swum, through a door that
+ * has to be opened, flown, dived or across a link. Path following executes them by that kind; {@code NavPathSmoother}
+ * never merges across anything but walking or swimming (a flown or dived path comes already cut down).
  *
- * <p>Each point also carries what the path has cost by the time it gets there, so a straightened line can be
- * held to never costing more than the stretch it replaces.
+ * <p>Each point also carries what the path has cost by the time it gets there, so a straightened line can be held to
+ * never costing more than the stretch it replaces.
  *
- * <p>It also remembers every section its cells came from and the version it read, so a later change to
- * any of them is known to touch it — without that, "did the world change under this path" is a guess. A section
- * read that was not built yet is remembered as {@link #UNBUILT}, so its being built is a change too.
+ * <p>It remembers every section its cells came from and the version it read, so a later change to any of them is
+ * known to touch it; without that, "did the world change under this path" is a guess. A section read that was not
+ * built yet is remembered as {@link #UNBUILT}, so its being built is a change too.
  *
- * <p>A <b>frontier</b> path stops where the built ground does, its way going on into ground not built yet: the
- * search took what nobody knows as walkable, and found the goal that way (doc 50 §5.8).
+ * <p>A frontier path stops where the built ground does, its way going on into ground not built yet: the search took
+ * what nobody knows as walkable, and found the goal that way (doc 50 §5.8).
  */
 public final class NavPath {
 

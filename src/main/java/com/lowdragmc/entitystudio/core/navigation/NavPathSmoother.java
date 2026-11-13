@@ -9,33 +9,29 @@ import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import java.util.Arrays;
 
 /**
- * <b>Straightens a path, and says whether a body walks straight from one place to another</b> — Unreal's
- * string pulling and {@code NavigationRaycast}, for a voxel world (doc 50 §5.2 拉直).
+ * Straightens a path, and says whether a body walks straight from one place to another — Unreal's string pulling and
+ * {@code NavigationRaycast}, for a voxel world (doc 50 §5.2 拉直).
  *
- * <p>Pure, like the search: it reads cells through a {@link NavSectionSource}. One instance per thread; it
- * lets go of what it read when a question is answered.
+ * <p>Pure, like the search: it reads cells through a {@link NavSectionSource}. One instance per thread; it lets go of
+ * what it read when a question is answered.
  *
- * <h2>The straight line</h2>
+ * <p>The straight line: the body's centre moves along it in quarter blocks, and the box it sweeps from one sample to
+ * the next — its real width, not its footprint — may lie over several columns (checking each sample's own square let a
+ * wall's corner slip between two of them). Walking, every one of them must hold a cell the body can be on: a floor
+ * within a step of where the body stands, nothing to hold on to, no doorway, water it walks in or none, room for the
+ * body at the highest of their floors. Where it then stands is the highest floor under its own square at the sample,
+ * not under the box it swept, which may still reach back over a bump it has walked off (a line broke at every carpet,
+ * and, measured from a slab already behind it, took a full block as a step). Swimming, every one must be water it
+ * swims in, at the same level.
  *
- * <p>The body's centre moves along the line in quarter blocks, and the box it sweeps from one sample to the
- * next — its real width, not its footprint — may lie over several columns (G2 review S15: checking each
- * sample's own square let a wall's corner slip between two of them). Walking, every one of them must hold a
- * cell the body can be on: a floor within a step of where the body stands, nothing to hold on to, no doorway,
- * water it walks in or none, room for the body at the highest of their floors. Where it then stands is the
- * highest floor under its own square at the sample — not under the box it swept, which may still reach back
- * over a bump it has walked off (G2 course: a line broke at every carpet, and measured from a slab already
- * behind it, took a full block as a step). Swimming, every one must be water it swims in, at the same level.
- *
- * <h2>Straightening</h2>
- *
- * <p>From each kept point, the farthest point of the walking (or swimming) run after it that is reached in a
- * straight line <b>costing no more than the stretch of path it replaces</b> (G2 review S2: comparing only the
- * ground's kind let a line cross a cobweb the search went round, or wade a pond because the start was by
- * water). The line's cost is its length at the body's pace times, sample by sample, the worst of the ground it
- * lies over — its multiplier, the slowing of whatever holds the body back — plus the entering cost each time
- * that ground changes. Found by halving the run, which takes it as given that a point reached straight has
- * the ones before it reached too; where that is not so, the point kept is one the line does reach. A jump, a
- * drop, a climb or a door keeps both its ends — the follower does those as what they are, not as a line.
+ * <p>Straightening: from each kept point, the farthest point of the walking (or swimming) run after it that is reached
+ * in a straight line costing no more than the stretch of path it replaces (comparing only the ground's kind let a line
+ * cross a cobweb the search went round, or wade a pond because the start was by water). The line's cost is its length
+ * at the body's pace times, sample by sample, the worst of the ground it lies over — its multiplier, the slowing of
+ * whatever holds the body back — plus the entering cost each time that ground changes. Found by halving the run, which
+ * takes it as given that a point reached straight has the ones before it reached too; where that is not so, the point
+ * kept is one the line does reach. A jump, a drop, a climb, a door or a link keeps both its ends: the follower does
+ * those as what they are, not as a line.
  */
 public final class NavPathSmoother {
 
@@ -115,7 +111,7 @@ public final class NavPathSmoother {
 
     // ---- straightening ----
 
-    /** <b>{@code path}, straightened</b>. The same path when nothing could be. */
+    /** {@code path}, straightened; the same path when nothing could be. */
     public NavPath smooth(NavSectionSource source, NavAgent agent, NavQueryFilter filter, NavPath path) {
         int n = path.size();
         if (n <= 2) {
@@ -245,12 +241,12 @@ public final class NavPathSmoother {
     public record Raycast(boolean hit, double x, double y, double z) {}
 
     /**
-     * <b>Walks the body straight from where it stands towards ({@code bx}, {@code bz})</b> — Unreal's
-     * {@code NavigationRaycast}. ({@code ax}, {@code ay}, {@code az}) is where the body stands: its centre, its
-     * feet on a floor ({@code ay} the floor's height, as {@link NavPathfinder#projectPoint} finds it). A body
-     * that does not fit where it stands is stopped there. Ground the filter excludes stops it, and so does
-     * anything the straight walk does not cross: a ladder, deep water, a doorway, a stair's rise (more than a
-     * step) — Unreal's ray crosses doorways and stairs, which its navmesh smooths into slopes; ours stops.
+     * Walks the body straight from where it stands towards ({@code bx}, {@code bz}) — Unreal's
+     * {@code NavigationRaycast}. ({@code ax}, {@code ay}, {@code az}) is where the body stands: its centre, its feet on
+     * a floor ({@code ay} the floor's height, as {@link NavPathfinder#projectPoint} finds it). A body that does not fit
+     * where it stands is stopped there. Ground the filter excludes stops it, and so does anything the straight walk
+     * does not cross: a ladder, deep water, a doorway, a stair's rise (more than a step). Unreal's ray crosses doorways
+     * and stairs, which its navmesh smooths into slopes; ours stops.
      */
     public Raycast raycast(
             NavSectionSource source,

@@ -1,29 +1,25 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 /**
- * <b>The navigation data of one 16³ chunk section</b> — layer L1 of doc 50 §4.2. Immutable.
+ * The navigation data of one 16³ chunk section — layer L1 of doc 50 §4.2. Immutable.
  *
- * <p>Built on a worker from a copy of the section's blocks ({@link NavSectionBuilder}) and published
- * whole, so a search on another worker reads a section that is either entirely the old one or entirely
- * the new one, never half of each. A section that changes is replaced, not edited.
+ * <p>Built on a worker from a copy of the section's blocks ({@link NavSectionBuilder}) and published whole, so a
+ * search on another worker reads a section that is either entirely the old one or entirely the new one, never half of
+ * each. A section that changes is replaced, not edited.
  *
- * <h2>Layout</h2>
+ * <p>Layout: cells are stored densely, column by column ({@code z} then {@code x}) and bottom to top within a column.
+ * {@link #columnStart}/{@link #columnEnd} give a column's range; most columns hold one cell or none, a cave column a
+ * few. Memory is the cells themselves plus 514 bytes of column index — a few kilobytes for a section of ground, next to
+ * nothing for one of air or stone, which share empty arrays.
  *
- * <p>Cells are stored densely, column by column ({@code z} then {@code x}) and bottom to top within a
- * column. {@link #columnStart}/{@link #columnEnd} give a column's range; most columns hold one cell or
- * none, a cave column a few. Memory is the cells themselves plus 514 bytes of column index — a few
- * kilobytes for a section of ground, next to nothing for one of air or stone, which share empty arrays.
- *
- * <h2>Version</h2>
- *
- * <p>{@link #version()} is the level's change clock when the copy was taken — every change anywhere in the
+ * <p>Version: {@link #version()} is the level's change clock when the copy was taken — every change anywhere in the
  * level moves it on, so a version is never reused, not even by a section dropped and tracked again — and
- * {@link #generation()} which block table the infos came from. A result that depends on a section
- * remembers both and is stale the moment either moves on.
+ * {@link #generation()} which block table the infos came from. A result that depends on a section remembers both and is
+ * stale the moment either moves on.
  *
- * <p>⚠️ It carries the entry profile table it was built against ({@link #profiles()}): a cell's profile is an
- * index into that table, and a section built before a {@code /reload} stays published until it is rebuilt —
- * read against the new table, a stair would be read as some other shape, or past the table's end.
+ * <p>It carries the entry profile table it was built against ({@link #profiles()}): a cell's profile is an index into
+ * that table, and a section built before a {@code /reload} stays published until it is rebuilt — read against the new
+ * table, a stair would be read as some other shape, or past the table's end.
  */
 public final class NavSection {
 
@@ -114,7 +110,7 @@ public final class NavSection {
     }
 
     /**
-     * Its space of medium {@code inWater} in pieces (doc 59 §9.5) — worked out the first time a search asks, on whatever
+     * Its space of medium {@code inWater} in pieces (doc 59 §10.2) — worked out the first time a search asks, on whatever
      * thread asks; two asking at once work out the same twice, and either is kept.
      */
     public NavVolumeRegions volumeRegions(boolean inWater) {

@@ -9,9 +9,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The registry of {@link NavCapability}s (doc 50 §5.10): the built-in six — what a nav mover's ticks say, and the bits
- * {@link NavAgent} has always had — then whatever an add-on registers from common setup, a bit each, 32 at most. Ground
- * an add-on adds can then need its own capability ({@link NavArea.Builder#requires}).
+ * The registry of {@link NavCapability}s (doc 50 §5.10): the built-in eight, what a nav mover's ticks say, then
+ * whatever an add-on registers from common setup, a bit each, 32 at most. Ground an add-on adds can then need its own
+ * capability ({@link NavArea.Builder#requires}).
  *
  * <p>Registering an id twice gives back the first; there is no unregistering — a bit stands for one capability for as
  * long as the game runs.

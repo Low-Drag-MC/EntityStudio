@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 /**
- * <b>How a path is looked for</b> — Unreal's {@code EPathFindingMode} ({@code NavigationSystemTypes.h}).
+ * How a path is looked for — Unreal's {@code EPathFindingMode} ({@code NavigationSystemTypes.h}).
  */
 public enum NavPathfindingMode {
     /** Cell by cell. */

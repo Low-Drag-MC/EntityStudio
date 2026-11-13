@@ -8,9 +8,9 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Something whose navigation modifier goes where it goes</b> (doc 60 §3.1) — a {@code nav_modifier} on a body, a
- * dynamic obstacle: asked every tick by its level's navigation ({@link NavigationSystem#addModifierSource}), which
- * builds again what its box moved off and onto. Unreal refreshes a modifier whenever its actor moves.
+ * Something whose navigation modifier goes where it goes (doc 60 §3.1) — a {@code nav_modifier} on a body, a dynamic
+ * obstacle: asked every tick by its level's navigation ({@link NavigationSystem#addModifierSource}), which builds again
+ * what its box moved off and onto. Unreal refreshes a modifier whenever its actor moves.
  */
 public interface NavModifierSource {
 

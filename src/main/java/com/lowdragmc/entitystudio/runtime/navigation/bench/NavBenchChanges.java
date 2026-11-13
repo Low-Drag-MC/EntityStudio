@@ -21,15 +21,16 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 
 /**
- * <b>Blocks changed round the crowd during a run</b>, for the bench's churn runs (doc 50 §5.16.10): what a world does to
- * the ground that a bench of standing ground leaves out.
+ * Blocks changed round the crowd during a run, for the bench's churn runs (doc 50 §5.16.10): what a world does to the
+ * ground that a bench of standing ground leaves out.
  *
  * <ul>
- *   <li><b>Sites</b> (churn runs only), one kind each in turn: a piston's two blocks there and gone every two ticks, as a
+ *   <li>Sites (runs with sites only), one kind each in turn: a piston's two blocks there and gone every two ticks, as a
  *       redstone clock drives one; a door opened and shut every ten; a water source set down and taken up, its water
  *       running out and back; and a 12 × 3 × 12 block of stone filled and cleared, as an explosion or an edit does.</li>
- *   <li><b>Probes</b> (every run): one block set down and taken up again, away from the sites, every two seconds a
- *       probe — how long an ordinary change waits to be built, with the sites and without.</li>
+ *   <li>Probes (every run of a churn plan, with sites or none): one block set down and taken up again, away from the
+ *       sites, every two seconds a probe — how long an ordinary change waits to be built, with the sites and
+ *       without.</li>
  * </ul>
  *
  * <p>Only ever on air, and put back when the run ends. Server thread.

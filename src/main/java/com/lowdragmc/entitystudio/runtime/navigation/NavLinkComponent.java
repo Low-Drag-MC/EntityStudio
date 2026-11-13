@@ -36,14 +36,14 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>Navigation links where its object is</b> — Unreal's {@code ANavLinkProxy} (doc 60 §3.2): a list of simple links, a
- * body walked straight across each; and one smart link, taken across by whoever listens — Smart Link Reached tells the
- * graph a body has come to it and where it is bound, the graph moves it (a teleport, a montage, a lift) and calls Resume
- * Path Following. Ends in the object's space, following it as it moves. On the server, while it runs.
+ * Navigation links where its object is — Unreal's {@code ANavLinkProxy} (doc 60 §3.2): a list of simple links, a body
+ * walked straight across each; and one smart link, taken across by whoever listens — Smart Link Reached tells the graph
+ * a body has come to it and where it is bound, the graph moves it (a teleport, a montage, a lift) and calls Resume Path
+ * Following. Ends in the object's space, following it as it moves. On the server, while it runs.
  *
- * <p>⚠️ While the smart link has a body, the body's path following asks nothing of its mover and judges nothing, however
- * long the graph takes (doc 60 §6 ②) — Unreal's says so, and still steers. A smart link no graph listens to has a body
- * walked across, as Unreal's with nothing bound.
+ * <p>While the smart link has a body, the body's path following asks nothing of its mover and judges nothing, however
+ * long the graph takes (doc 60 §6 ②): what Unreal's {@code OnLinkMoveStarted} comment says, though its path following
+ * still steers. A smart link no graph listens to has a body walked across, as Unreal's with nothing bound.
  */
 @ScriptClass(category = "es_ai/es_navigation")
 public class NavLinkComponent extends ESComponent implements NavLinkCustom {
@@ -54,8 +54,8 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
     public record SmartLinkReached(Entity agent, Vector3f destination) {}
 
     /**
-     * <b>Smart Link Reached</b> — Unreal's {@code ReceiveSmartLinkReached} / {@code OnSmartLinkReached}: a body following
-     * a path came to the smart link, bound for Destination. Move it there, then Resume Path Following.
+     * Smart Link Reached — Unreal's {@code ReceiveSmartLinkReached} / {@code OnSmartLinkReached}: a body following a path
+     * came to the smart link, bound for Destination. Move it there, then Resume Path Following.
      */
     public static final ESEvent<NavLinkComponent, SmartLinkReached> ON_SMART_LINK_REACHED = ESEvent.builder(
                     "entitystudio:nav_link/smart_link_reached",
@@ -409,7 +409,7 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
             registeredIn.removeModifier(obstacle);
             registeredIn = null;
         }
-        // the bodies it has are let go of: nothing is left to hand them back (review H1)
+        // the bodies it has are let go of: nothing is left to hand them back
         for (Object agent : List.copyOf(movingAgents)) {
             if (agent instanceof PathFollowingComponent following) {
                 following.finishUsingCustomLink(this);

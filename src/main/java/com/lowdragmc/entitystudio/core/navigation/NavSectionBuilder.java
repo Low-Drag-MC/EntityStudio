@@ -3,16 +3,16 @@ package com.lowdragmc.entitystudio.core.navigation;
 import java.util.Arrays;
 
 /**
- * <b>Turns one section's blocks into its cells</b> — doc 50 §4.14.
+ * Turns one section's blocks into its cells — doc 50 §4.14.
  *
- * <p>Pure: it reads {@link NavBlockInfo}s through a {@link NavBlockSource} and knows nothing about
- * Minecraft, which is what lets it run on a worker and be tested without a world. One instance per
- * worker thread: it keeps its scratch arrays between sections and is not safe to share.
+ * <p>Pure: it reads {@link NavBlockInfo}s through a {@link NavBlockSource} and knows nothing about Minecraft, which is
+ * what lets it run on a worker and be tested without a world. One instance per worker thread: it keeps its scratch
+ * arrays between sections and is not safe to share.
  *
- * <h2>The rules, per block of the section</h2>
+ * <p>The rules, per block of the section:
  *
  * <ol>
- *   <li><b>Where is the floor?</b> In the block itself when the block's collision stops short of its top
+ *   <li>Where is the floor? In the block itself when the block's collision stops short of its top
  *       ({@link NavBlockInfo#isFloorInside}: a slab, a carpet, a snow layer, a floating dripleaf) — or
  *       higher, when the block below reaches into this one (a carpet on a fence stands as high as the
  *       fence). Otherwise, when a body can stand in the block ({@link NavBlockInfo#isBodyPassable}), on the
@@ -20,15 +20,15 @@ import java.util.Arrays;
  *       block whose top stops lower holds its own cell instead. No floor and something to hold on to — a
  *       ladder, scaffolding, an open trapdoor over a ladder of its facing, the surface of deep water —
  *       still makes a cell, marked {@link NavCell#NO_FLOOR}.</li>
- *   <li><b>How much room is above it?</b> Up to the first thing a head hits
+ *   <li>How much room is above it? Up to the first thing a head hits
  *       ({@link NavBlockInfo#obstructionBottom}), at most {@link #HEADROOM_REACH} blocks. Less than
  *       {@link #MIN_HEADROOM} and it is no place at all. On the way up, the first thing that hurts or holds
  *       a body back — a cobweb at head height, fire, powder snow — is noted with its height
  *       ({@link NavSection#hazard}); whether a body meets it is the search's question.</li>
- *   <li><b>What is the body standing in?</b> The fluid from the body's lowest part up: from the floor's own
+ *   <li>What is the body standing in? The fluid from the body's lowest part up: from the floor's own
  *       block when it holds fluid, otherwise from the block above a floor inside its block — the water over
  *       a mangrove's mud, the lava over the nether's soul sand.</li>
- *   <li><b>What ground is it?</b> The worst of everything that applies ({@link #worse}): what the body is in,
+ *   <li>What ground is it? The worst of everything that applies ({@link #worse}): what the body is in,
  *       what it stands on — and, under a floor thinner than vanilla's step-on probe, the block under that —
  *       and the worst danger among the 24 neighbours (vanilla's {@code checkNeighbourBlocks}, but the worst
  *       rather than the first found: doc 50 §4.9 ③).</li>
@@ -147,11 +147,9 @@ public final class NavSectionBuilder {
     }
 
     /**
-     * The cell whose feet are in block ({@code lx}, {@code ly}, {@code lz}), or 0 when there is none; its
-     * hazard, if any, is left in {@link #hazard}.
-     *
-     * <p>⚠️ 0 is never a real cell: every real one has headroom of at least {@link #MIN_HEADROOM}, which
-     * sets a bit.
+     * The cell whose feet are in block ({@code lx}, {@code ly}, {@code lz}), or 0 when there is none; its hazard, if
+     * any, is left in {@link #hazard}. 0 is never a real cell: every real one has headroom of at least
+     * {@link #MIN_HEADROOM}, which sets a bit.
      */
     long cellAt(NavBlockSource src, int lx, int ly, int lz) {
         hazard = 0;
@@ -354,7 +352,7 @@ public final class NavSectionBuilder {
     }
 
     /**
-     * <b>Which of two areas a cell is</b>: the one of higher {@link NavArea#priority} — for the built-in ground, by
+     * Which of two areas a cell is: the one of higher {@link NavArea#priority} — for the built-in ground, by
      * vanilla's malus: what no agent enters by default first, then the most expensive.
      */
     private int worse(int a, int b) {

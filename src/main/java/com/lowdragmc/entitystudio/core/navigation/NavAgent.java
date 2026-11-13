@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 /**
- * <b>What a body can do, as navigation needs it</b> — Unreal's {@code FNavAgentProperties} plus the
- * capabilities a voxel world needs spelt out (doc 50 §5.2, §5.10).
+ * What a body can do, as navigation needs it — Unreal's {@code FNavAgentProperties} plus the capabilities a voxel
+ * world needs spelt out (doc 50 §5.2, §5.10).
  *
- * <p>Sizes are in sixteenths of a block, the unit cells are stored in, so every comparison the search
- * makes is between integers.
+ * <p>Sizes are in sixteenths of a block, the unit cells are stored in, so every comparison the search makes is
+ * between integers.
  *
  * @param footprint      the side of the square of columns the body stands over: 1 up to a block wide,
  *                       then rounded up. A node is the square's minimum corner; the body's centre is
@@ -53,10 +53,10 @@ public record NavAgent(
     public static final int NO_SWIM_EXIT = 2;
 
     /**
-     * <b>The body every example character has</b>: 0.8 × 1.9, step 0.6, jump apex 1.32 (doc 50 R5, held to
-     * 1.19 so a jump the search plans is one the mover lands), safe fall 3, walking 4.317 blocks a second,
-     * swimming 2.2, climbing 2.4 up (a held climb's 4 less a tick of gravity) and 3 down; opens wooden doors,
-     * swims, climbs — what {@code NavAgents.of} makes of the default character.
+     * The body every example character has: 0.8 × 1.9, step 0.6, jump apex 1.32 (doc 50 R5, held to 1.19 so a jump
+     * the search plans is one the mover lands), safe fall 3, walking 4.317 blocks a second, swimming 2.2, climbing 2.4
+     * up (a held climb's 4 less a tick of gravity) and 3 down; opens wooden doors, swims, climbs — what
+     * {@code NavAgents.of} makes of the default character.
      */
     public static final NavAgent HUMANOID = of(
             0.8f,

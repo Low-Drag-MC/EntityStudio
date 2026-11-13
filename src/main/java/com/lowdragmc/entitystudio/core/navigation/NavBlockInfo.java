@@ -1,22 +1,17 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 /**
- * <b>What one block state means to ground navigation</b>, packed in a {@code long} — layer L0 of
- * doc 50 §4.2.
+ * What one block state means to ground navigation, packed in a {@code long} — layer L0 of doc 50 §4.2. Worked out
+ * once per block state by {@code NavBlockTable} and read by {@link NavSectionBuilder} for every position of every
+ * section it builds, so it is a table lookup on the hottest path navigation has.
  *
- * <p>Worked out once per block state by {@code NavBlockTable} and read by {@link NavSectionBuilder}
- * for every position of every section it builds, so it is a table lookup on the hottest path
- * navigation has.
+ * <p>Everything the builder reads about a block is in here, not most of it — including the axis a door is gone
+ * through along and a fluid's height. That is what lets a block change be skipped by comparing two numbers: a
+ * redstone wire changing power, a crop growing, a leaf counting its distance to a log all change the block state and
+ * none changes a bit here, so none costs a section rebuild. A builder that started reading a property from the state
+ * itself would make that comparison silently wrong.
  *
- * <h2>⚠️ Everything the builder reads about a block is in here</h2>
- *
- * <p>Not most of it — all of it, including the axis a door is gone through along and a fluid's height. That is
- * what lets a block change be skipped by comparing two numbers: a redstone wire changing power, a
- * crop growing, a leaf counting its distance to a log all change the block state and none of them
- * changes a single bit here, so none of them costs a section rebuild. A builder that started reading
- * a property from the state itself would make that comparison silently wrong.
- *
- * <h2>Layout</h2>
+ * <p>Layout:
  *
  * <table>
  *   <tr><th>bits</th><th>what</th></tr>
@@ -120,10 +115,9 @@ public final class NavBlockInfo {
     /** A full cube of collision. */
     public static final long FULL = 1L << 31;
     /**
-     * ⚠️ <b>Not a property of the state alone</b>: a block whose shape or path type depends on where it
-     * is (a mod's override of the path type hooks, a dynamic shape this table does not special-case).
-     * Such a position is worked out at its position, on the server thread, when its section is
-     * snapshotted — never from this table.
+     * Not a property of the state alone: a block whose shape or path type depends on where it is (a mod's override of
+     * the path type hooks, a dynamic shape this table does not special-case). Such a position is worked out at its
+     * position, on the server thread, when its section is snapshotted — never from this table.
      */
     public static final long DYNAMIC = 1L << 32;
     /** The collision shape is not empty. */
@@ -241,16 +235,14 @@ public final class NavBlockInfo {
     // ---- what the builder asks ----
 
     /**
-     * <b>A body can stand inside this block</b> — its collision, if any, is out of the way or is a
-     * door the search decides about.
+     * A body can stand inside this block: no collision at all, or one of the kinds a body stands in on purpose — a
+     * ladder's panel, a door or a shut gate (whether this body may pass is the search's question, per agent),
+     * scaffolding.
      *
-     * <p>No collision at all, or one of the kinds a body stands in on purpose: a ladder's panel, a door or a
-     * shut gate (whether this body may pass is the search's question, per agent), scaffolding.
-     *
-     * <p>⚠️ Not an open trapdoor: its panel stands full height along one edge, and a body 0.8 wide centred
-     * in the block meets it. Open trapdoors are railings as often as they are hatches; the one hatch a body
-     * does go through — open over a ladder of the same facing — is the builder's special case, not this.
-     * Not a full block either, whatever it says it is: nothing stands inside a full cube.
+     * <p>Not an open trapdoor: its panel stands full height along one edge, and a body 0.8 wide centred in the block
+     * meets it. Open trapdoors are railings as often as they are hatches; the one hatch a body does go through — open
+     * over a ladder of the same facing — is the builder's special case, not this. Not a full block either, whatever it
+     * says it is: nothing stands inside a full cube.
      */
     public static boolean isBodyPassable(long info) {
         if (isUnknown(info)) {
@@ -267,12 +259,9 @@ public final class NavBlockInfo {
     }
 
     /**
-     * <b>This block's top is something to stand on</b>, and how high it is, in sixteenths of its own
-     * height — or −1.
-     *
-     * <p>What collides and is not stood in: every solid, a fence (24), a shut gate (24), scaffolding
-     * (16, stood on from above), a shut trapdoor. A door is not one — nobody paths over the top of a
-     * door.
+     * This block's top is something to stand on, and how high it is, in sixteenths of its own height — or −1. What
+     * collides and is not stood in: every solid, a fence (24), a shut gate (24), scaffolding (16, stood on from
+     * above), a shut trapdoor. A door is not one — nobody paths over the top of a door.
      */
     public static int supportTop(long info) {
         if (isUnknown(info) || (info & COLLIDES) == 0) {
@@ -288,7 +277,7 @@ public final class NavBlockInfo {
     }
 
     /**
-     * <b>A floor inside this block</b>: its collision stops short of its top — a bottom slab, a carpet, a
+     * A floor inside this block: its collision stops short of its top — a bottom slab, a carpet, a
      * snow layer, a bed, a chest, a shut bottom trapdoor, and the ones that float (a big dripleaf, a hanging
      * lantern): a body's box rests on whatever top is under it. A body stands in this block, on that top.
      */
@@ -301,11 +290,9 @@ public final class NavBlockInfo {
     }
 
     /**
-     * <b>Where this block starts getting in the way of a head</b>, in sixteenths of its height — or −1
-     * when it never does.
-     *
-     * <p>A shut gate is passable for the feet of an agent that opens it, and a head still meets it: over a
-     * cell, it is a ceiling.
+     * Where this block starts getting in the way of a head, in sixteenths of its height — or −1 when it never does. A
+     * shut gate is passable for the feet of an agent that opens it, and a head still meets it: over a cell, it is a
+     * ceiling.
      */
     public static int obstructionBottom(long info) {
         if (isUnknown(info)) {

@@ -5,10 +5,10 @@ import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Searches over the regions of one level of the region graph</b> (doc 50 §5.12) — a section's regions
- * ({@link NavRegionSearch}), or a coarser cell's groups ({@link NavCoarseSearch}): whether a goal is out of a body's reach
- * for certain, Unreal's hierarchical {@code TestPath}, and the corridor a long search is held to ({@link #corridor}).
- * One per thread, keeping its scratch.
+ * Searches over the regions of one level of the region graph (doc 50 §5.12) — a section's regions
+ * ({@link NavRegionSearch}), or a coarser cell's groups ({@link NavCoarseSearch}): whether a goal is out of a body's
+ * reach for certain, Unreal's hierarchical {@code TestPath}, and the corridor a long search is held to
+ * ({@link #corridor}). One per thread, keeping its scratch.
  *
  * <p>A unit once read is the one read for the rest of the question — the regions an edge names are that unit's. The edges
  * to the units round one are worked out the first time any search needs them and kept on the unit.
@@ -121,7 +121,7 @@ abstract class NavRegionGraphSearch<U> {
     boolean farPending;
 
     /**
-     * <b>The link steps out of region {@code region} of {@code unit}</b> — or, not {@code forwards}, into it — each told
+     * The link steps out of region {@code region} of {@code unit} — or, not {@code forwards}, into it — each told
      * to {@link #farOut} as the unit and region at its other end; an end that cannot be told, {@link #farUnknown} or
      * {@link #farPending} set. None at a level that knows no links.
      */
@@ -331,7 +331,7 @@ abstract class NavRegionGraphSearch<U> {
         int spent = 0;
         while (!forward.isEmpty()) {
             if (forwardUnknown || spent++ >= budget) {
-                // ⚠️ come to ground nobody has built: never whole, whatever more is gone through
+                // come to ground nobody has built: never whole, whatever more is gone through
                 return false;
             }
             expand(forward.pop(), true);
@@ -346,7 +346,7 @@ abstract class NavRegionGraphSearch<U> {
     /**
      * After {@link #exhaustForward}: whether cell {@code cell} of {@code section} may be on the body's side. True also for
      * one whose unit the question read as another than now — made again in between, its cells maybe the body's — the side
-     * it is safe to be wrong on here (review G4c-1 L2).
+     * it is safe to be wrong on here.
      */
     public abstract boolean reachedIn(NavSection section, int cell);
 
@@ -374,7 +374,7 @@ abstract class NavRegionGraphSearch<U> {
     // ---- whether it is out of reach ----
 
     /**
-     * <b>Whether the goal is out of reach for certain</b>: from the body's region forward and from the goal's regions
+     * Whether the goal is out of reach for certain: from the body's region forward and from the goal's regions
      * backward, each side up to {@code budget} regions, nearest the other end first. A side that runs out of regions
      * without meeting the other, and without coming to ground nobody has built, has gone through everything there is
      * on its side: the goal is {@link NavRegionSearch.Reach#UNREACHABLE}. The two meeting is
@@ -418,7 +418,7 @@ abstract class NavRegionGraphSearch<U> {
     }
 
     /**
-     * <b>Whether the goal is sealed off</b> — {@link #prove} going from the goal's side only, up to {@code budget}
+     * Whether the goal is sealed off — {@link #prove} going from the goal's side only, up to {@code budget}
      * regions: that side running out without coming to the body's region or to ground nobody has built is
      * {@link NavRegionSearch.Reach#UNREACHABLE}, the goal sealed off; coming to the body's region,
      * {@link NavRegionSearch.Reach#REACHABLE}. The body's side is not gone through — its own region marked, whatever
@@ -429,7 +429,7 @@ abstract class NavRegionGraphSearch<U> {
         seedGoals();
         if (backward.isEmpty()) {
             // nowhere near enough to be there — and the body's region marked all the same: a side gone on from nothing
-            // is not one gone through whole (review G4c-1 H1)
+            // is not one gone through whole
             reachForward(startNode);
             return NavRegionSearch.Reach.UNREACHABLE;
         }
@@ -570,7 +570,7 @@ abstract class NavRegionGraphSearch<U> {
     // ---- Unreal's hierarchical TestPath ----
 
     /**
-     * <b>Whether some way through the regions leads to the goal</b> — Unreal's {@code testClusterPath}
+     * Whether some way through the regions leads to the goal — Unreal's {@code testClusterPath}
      * ({@code DetourNavMeshQuery.cpp}): from the body's region, the one nearest the goal first, at most {@code budget}
      * regions looked at; reaching a goal region is true, and so is nothing else — running out of regions is false, as
      * Unreal's running out of nodes is. Ground nobody has built is not gone through; whether a cell not made again yet
@@ -666,7 +666,7 @@ abstract class NavRegionGraphSearch<U> {
     // ---- a corridor for the cell-by-cell search (doc 50 §5.12 G4c-2) ----
 
     /**
-     * <b>A way through the regions to the goal, and the corridor round it</b>: A* from the body's region along the edges
+     * A way through the regions to the goal, and the corridor round it: A* from the body's region along the edges
      * its body and filter pass — Detour's over its polygons ({@code DetourNavMeshQuery.cpp} {@code findPath}), measured
      * as Detour measures. A region is come into at the portal of the edge that led there ({@link NavRegionLinks#portal},
      * the middle of where the two meet, as Detour's node is at the middle of its polygon's portal edge; the body's own
@@ -838,8 +838,9 @@ abstract class NavRegionGraphSearch<U> {
         }
         far(unit, region, true);
         // an end on built ground not told here: a way across it may be shorter than any found — as a cell waiting to be
-        // made again. One on ground nobody built is no way the search takes: gone on without (bench: given up for it, a
-        // coarse corridor wherever links reached past the built ground — far ways' p99 10 → 19 ms)
+        // made again. One on ground nobody built is no way the search takes: gone on without. Taken as pending, as it
+        // once was, it gave the coarse corridor up wherever links reached past the built ground (bench, far ways with
+        // 2000 links: the coarse layer's share 12% before, 19% after, as without links)
         passedPending |= !round && farPending;
         for (int f = 0; f < farCount; f++) {
             if (!linkPasses(farSteps[f])) {
@@ -1001,9 +1002,8 @@ abstract class NavRegionGraphSearch<U> {
     // ---- units ----
 
     /**
-     * A node: a unit's slot and one of its regions. ⚠️ Not packed into an int: a section has at most 4096 regions, but a
-     * coarse cell's groups are as many as its children's that stay apart — a jungle's vines, each a region of its own and
-     * never walked between, run to tens of thousands in a cell of the coarsest level.
+     * A node: a unit's slot and one of its regions. Not packed into an int: a section has at most 4096 regions, but a
+     * coarse cell's groups are as many as its children's that stay apart, up to {@code NavRegionLinks.MAX_UNITS} (2^20).
      */
     private static long node(int slot, int region) {
         return (long) slot << 32 | region;

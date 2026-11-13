@@ -3,16 +3,16 @@ package com.lowdragmc.entitystudio.core.navigation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A navigation link</b> — Unreal's {@code FNavigationLink} (doc 60 §3.2): a way between two points that the ground
- * between them does not give — a gap jumped, a ledge dropped from, a teleporter, a lift. Left and right as Unreal's, the
- * ways it goes, how far each end looks for ground to stand on, the area it costs as; and for a smart link, who takes the
- * body across ({@link #custom}). Immutable; registered with a level's navigation, which numbers it.
+ * A navigation link — Unreal's {@code FNavigationLink} (doc 60 §3.2): a way between two points that the ground between
+ * them does not give — a gap jumped, a ledge dropped from, a teleporter, a lift. Left and right as Unreal's, the ways it
+ * goes, how far each end looks for ground to stand on, the area it costs as; and for a smart link, who takes the body
+ * across ({@link #custom}). Immutable; registered with a level's navigation, which numbers it.
  *
  * <p>Each end lands on a cell: of the columns within {@link #snapRadius} across, the cells whose floor is within the
  * end's height window — {@link #snapHeight} up and down (half a block when it does not use one), and for an end that
- * projects down, that far down — the cheapest area first when {@link #snapToCheapestArea}, then the nearest. ⚠️ The same
- * for every body: a link is one step in the one set of cells all bodies share, and the region graph has to name the very
- * cells the search steps between (doc 50 G4a).
+ * projects down, that far down — the cheapest area first when {@link #snapToCheapestArea}, then the nearest. The same
+ * for every body, deliberately: a link is one step in the one set of cells all bodies share, and the region graph has to
+ * name the very cells the search steps between (doc 50 G4a).
  */
 public final class NavLink {
 

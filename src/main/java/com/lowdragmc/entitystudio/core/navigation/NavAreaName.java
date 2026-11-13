@@ -4,7 +4,7 @@ import com.mojang.serialization.Codec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The name of an area</b>, as a field type (doc 60 §3.1) — so a field holding one is drawn as a choice among the
+ * The name of an area, as a field type (doc 60 §3.1) — so a field holding one is drawn as a choice among the
  * registered ground areas ({@link NavAreas}), as Unreal's {@code TSubclassOf<UNavArea>} is a choice among the area
  * classes. Blank is none.
  *

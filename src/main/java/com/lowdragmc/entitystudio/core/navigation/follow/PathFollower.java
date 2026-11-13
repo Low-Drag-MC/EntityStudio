@@ -7,21 +7,21 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Following a path</b> — Unreal's {@code UPathFollowingComponent}, the part of it that knows no world (doc 50 §5.4,
- * §5.5): the request and its id, the state machine, which point is being walked to and when it counts as reached,
- * what the body is asked to do to get there — by the kind of move the path says it is — and when it is stuck.
+ * Following a path — Unreal's {@code UPathFollowingComponent}, the part of it that knows no world (doc 50 §5.4, §5.5):
+ * the request and its id, the state machine, which point is being walked to and when it counts as reached, what the
+ * body is asked to do to get there — by the kind of move the path says it is — and when it is stuck.
  *
  * <p>Pure: told about the body each tick ({@link Body}), it answers with what to ask the mover for ({@link Command}).
  * The world's part — finding paths, opening doors, lining a body up with a doorway — is its owner's, through
  * {@link Command#repath} / {@link #setPath}, {@link Command#door} / {@link #doorOpened} and {@link PointAdjuster}.
  *
- * <h2>As Unreal</h2>
+ * <p>As Unreal:
  *
  * <ul>
  *   <li>A request gets a new id from one global count from 1. One made while another is under way ends that one
  *       {@code ABORTED | NEW_REQUEST}, its velocity kept. Asking again for a paused request's own path and goal
  *       resumes it, keeping its id.</li>
- *   <li>A move that ends tells its listener <b>at once</b>, after the follower has reset — so the listener may ask
+ *   <li>A move that ends tells its listener at once, after the follower has reset — so the listener may ask
  *       for the next move from inside. With {@link #stopMovementOnFinish} (back to true with every request) the mover
  *       is asked to stop — unless the body is in the air.</li>
  *   <li>A point along the way is reached when the body has gone past it ({@code dot(point − feet, way) < 0}) or
@@ -41,7 +41,7 @@ import org.jetbrains.annotations.Nullable;
  *       it comes, the old one is.</li>
  * </ul>
  *
- * <h2>Not as Unreal (doc 50 §5.5)</h2>
+ * <p>Not as Unreal (doc 50 §5.5):
  *
  * <ul>
  *   <li>Paths are found on a worker, so a request is usually made without one and waits for {@link #setPath}. A
@@ -98,7 +98,7 @@ public final class PathFollower {
     }
 
     /**
-     * <b>Where a move goes</b>: the place reached at its end, and how near is near enough.
+     * Where a move goes: the place reached at its end, and how near is near enough.
      *
      * @param x                        where the reach test measures to — a place, or the middle of a body
      * @param acceptanceRadius         how near across is near enough, blocks; {@link #DEFAULT_ACCEPTANCE_RADIUS} for
@@ -208,7 +208,7 @@ public final class PathFollower {
     private static final double STAND_HEIGHT = 0.5;
     /**
      * ...and a rung within this much: a body centred on a ladder is under every rung of it, and half a block short
-     * of one is not there yet — going on early lets go of the jump that holds it up (G3b review S7).
+     * of one is not there yet — going on early lets go of the jump that holds it up.
      */
     private static final double CLIMB_STAND_HEIGHT = 0.1;
     /** A take-off is reached this near across: the jump is pressed from here, the body still moving. */
@@ -222,8 +222,8 @@ public final class PathFollower {
     /**
      * ...or, walking or swimming, this far below the lower of the segment's two ends — a block's fall off a ledge
      * — or {@link #OFF_PATH_ABOVE} above the higher. Not against the straight line between them: a straightened
-     * walk up stairs and on across a floor is a block or two above that line where the stairs end (G3b review S6).
-     * The path's own — straightening holds a line to the same.
+     * walk up stairs and on across a floor is a block or two above that line where the stairs end. The path's own
+     * bounds — straightening holds a line to the same.
      */
     private static final double OFF_PATH_BELOW = NavPath.BELOW_SEGMENT;
 
@@ -236,8 +236,8 @@ public final class PathFollower {
      * a goal nobody can reach is not walked round for ever, the ground forgotten behind it looking walkable again. The
      * way round grows with the way there only so far: never more than {@link #EXPLORE_DETOUR_MAX} longer than straight
      * — what a body walks while the ground it saw is kept, two minutes, near enough; past that, ground it turned back
-     * from is forgotten and may be gone round again (review D6: 300 blocks across water from an island, a body went
-     * round its shore for ten minutes).
+     * from is forgotten and may be gone round again (without that bound: 300 blocks across water from an island, a body
+     * went round its shore for ten minutes).
      */
     private static final double EXPLORE_FACTOR = 8.0;
 
@@ -325,8 +325,8 @@ public final class PathFollower {
     private boolean repathAfterLink;
     /**
      * The segment last begun ({@link #beginSegment}): a resumed move begins it again only if it is another — a smart
-     * link already had the body there (review H2), as Unreal's {@code ResumeMove} sets the segment again only for a
-     * body that moved or a path that changed.
+     * link already had the body there — as Unreal's {@code ResumeMove} sets the segment again only for a body that
+     * moved or a path that changed.
      */
     @Nullable
     private NavPath begunPath;
@@ -440,7 +440,7 @@ public final class PathFollower {
      */
     public boolean isOnLink() {
         NavPath path = this.path;
-        // not at the end of a partial path a link ends: the way on from there is what it waits for (review M2)
+        // not at the end of a partial path a link ends: the way on from there is what it waits for
         return status == PathFollowingStatus.MOVING
                 && !bridging
                 && !atPartialEnd
@@ -456,7 +456,7 @@ public final class PathFollower {
     }
 
     /**
-     * <b>The smart link is done with the body</b> — Unreal's {@code FinishUsingCustomLink}, what a link's Resume Path
+     * The smart link is done with the body — Unreal's {@code FinishUsingCustomLink}, what a link's Resume Path
      * Following calls: told so, and the body walked on toward the link's end from wherever it is — at once past it, if
      * the link put it there. Nothing for a link that has not got the body.
      */
@@ -526,7 +526,7 @@ public final class PathFollower {
     // ---- requests ----
 
     /**
-     * <b>Starts a move</b> — Unreal's {@code RequestMove}. With no {@code path} it waits for {@link #setPath}, carrying
+     * Starts a move — Unreal's {@code RequestMove}. With no {@code path} it waits for {@link #setPath}, carrying
      * on along the path of the request it replaces meanwhile.
      *
      * @param replacedFlags what the request this replaces ends with, besides {@code USER_ABORT | NEW_REQUEST} —
@@ -583,7 +583,7 @@ public final class PathFollower {
     }
 
     /**
-     * <b>A move that ends as soon as it starts</b> — Unreal's {@code RequestMoveWithImmediateFinish}: a new id, and
+     * A move that ends as soon as it starts — Unreal's {@code RequestMoveWithImmediateFinish}: a new id, and
      * the listener told {@code result} at once. For a body already at its goal. A request under way ends
      * {@code ABORTED | NEW_REQUEST} and {@code replacedFlags} — as {@link #requestMove}'s — and the body is stopped.
      *
@@ -616,7 +616,7 @@ public final class PathFollower {
     }
 
     /**
-     * <b>The path</b>: the one a waiting request waited for, or a new one for a move under way — Unreal's path events
+     * The path: the one a waiting request waited for, or a new one for a move under way — Unreal's path events
      * {@code UpdatedDue…}. Followed from where the body is; a paused move takes it and stays paused.
      */
     public void setPath(NavPath path) {
@@ -633,7 +633,7 @@ public final class PathFollower {
             if (!takes(path)) {
                 // asked again at the end of a partial path, and still partial, getting no further: as near as there is
                 // a way. A whole one is taken however near its end lies across — the goal may be right overhead, up
-                // stairs that were not known before (G3b review S5)
+                // stairs that were not known before
                 finish(PathFollowingResult.of(PathFollowingResult.Code.BLOCKED, PathFollowingResult.PARTIAL_PATH));
                 return;
             }
@@ -652,7 +652,7 @@ public final class PathFollower {
     }
 
     /**
-     * <b>No path could be found</b> for this request: one waited for ends {@code INVALID}, a new one for a move under
+     * No path could be found for this request: one waited for ends {@code INVALID}, a new one for a move under
      * way ends it {@code ABORTED} (Unreal: {@code RePathFailed}, then {@code InvalidPath} the tick after) — both with
      * {@code INVALID_PATH}; at the end of a partial path, {@code BLOCKED | PARTIAL_PATH}.
      */
@@ -704,7 +704,7 @@ public final class PathFollower {
     }
 
     /**
-     * <b>Stops the move</b>, and the body — Unreal's {@code AbortMove}: nothing when idle or when {@code requestId} is
+     * Stops the move, and the body — Unreal's {@code AbortMove}: nothing when idle or when {@code requestId} is
      * neither this one's nor {@link #ANY_REQUEST}. It ends {@code ABORTED} with {@code flags}, less the outcome bits.
      */
     public boolean abortMove(int flags, long requestId) {
@@ -766,7 +766,7 @@ public final class PathFollower {
     // ---- following ----
 
     /**
-     * <b>One tick</b>: whether the goal or the point walked to is reached, whether the body is stuck or off its way —
+     * One tick: whether the goal or the point walked to is reached, whether the body is stuck or off its way —
      * and what to ask the mover for, written into {@code out}.
      */
     public void follow(Body body, float dt, Command out) {
@@ -810,7 +810,7 @@ public final class PathFollower {
                     || segmentEnd >= path.size()
                     || linkResolver.custom(path.link(segmentEnd)) != currentLink) {
                 // the link that took the body is gone — its body removed, switched off: let go, walked on as a simple
-                // one, rather than held for good (review H1)
+                // one, rather than held for good
                 releaseLink();
             } else {
                 // the smart link has the body: nothing asked of the mover — stopped once — and nothing judged, however
@@ -825,7 +825,7 @@ public final class PathFollower {
         }
         measureExploring(body, path);
         // stuck detection keeps the world's time, as Unreal's: in the air the feet are not sampled, but the time goes
-        // on — a jump that fails over and over is stuck too (G3b review S9)
+        // on — a jump that fails over and over is stuck too
         sinceSample += dt;
         if (!body.airborne) {
             if (atPartialEnd) {
@@ -841,7 +841,6 @@ public final class PathFollower {
                 return;
             }
             // the end is judged standing: not in the air, and not on a ladder — let go there and it slides back down
-            // (G3b review S7)
             if (!body.climbing) {
                 if (preciseCheckFrom == UNKNOWN_INDEX) {
                     preciseCheckFrom = preciseCheckStart(path, body);
@@ -856,7 +855,7 @@ public final class PathFollower {
                 }
                 if (exploring && walked > exploreLimit) {
                     // gone on through ground not built yet as far as any way there could reasonably be: as near as it
-                    // got. Judged standing, as the goal is (doc 50 §5.8 review C12)
+                    // got. Judged standing, as the goal is (doc 50 §5.8)
                     finish(PathFollowingResult.of(PathFollowingResult.Code.BLOCKED, PathFollowingResult.PARTIAL_PATH));
                     if (consumeStop()) {
                         stopUnlessInTheAir(body, out);
@@ -918,7 +917,7 @@ public final class PathFollower {
     /**
      * A stop, unless the body is in the air — Unreal stops a body only when it may stop following
      * ({@code ShouldStopMovementOnPathFinished}, {@code PauseMove}: {@code HasMovementAuthority}). Stopped in the air,
-     * a body half way up a jump onto a ledge would fall straight back down (G3b review S4).
+     * a body half way up a jump onto a ledge would fall straight back down.
      */
     private static void stopUnlessInTheAir(Body body, Command out) {
         if (!body.airborne) {
@@ -939,7 +938,7 @@ public final class PathFollower {
             doorOpen = false;
             if (!bridging) {
                 beginSegment(path);
-                // taken by a smart link — or the move ended or replaced from inside its notice (review M1)
+                // taken by a smart link — or the move ended or replaced from inside its notice
                 if (currentLink != null || this.path != path) {
                     return;
                 }
@@ -1188,7 +1187,7 @@ public final class PathFollower {
                 && Math.abs(bodyY - path.y(index)) <= STAND_HEIGHT) {
             // the last point of a whole path is the goal, wherever in its cell it is and wherever it has gone since —
             // once the body is down on its level: off a ledge or up a jump to a goal just past the edge, aimed at the
-            // goal it would stop with its box still over the ledge, held up there, and never fall (G3b, the ledge)
+            // goal it would stop with its box still over the ledge, held up there, and never fall
             scratch[0] = goal.x();
             scratch[2] = goal.z();
         }
@@ -1252,7 +1251,7 @@ public final class PathFollower {
 
     /**
      * Switches stuck detection on or off, the move under way included, its samples started over — Unreal's
-     * {@code SetBlockDetectionState} ({@code PathFollowingComponent.cpp:1618-1629}).
+     * {@code SetBlockDetectionState}.
      */
     public void setBlockDetection(boolean on) {
         useBlockDetection = on;
@@ -1291,11 +1290,11 @@ public final class PathFollower {
     }
 
     /**
-     * <b>How far it has gone on through ground not built yet</b>: counted from the first frontier path it takes — how far
-     * it may go is fixed then, by how far the goal lies across from there — to the first whole one, which leaves
-     * nothing to explore. A tick's move of more than {@link #FLUNG} is not walked: a teleport, or a knock far away
-     * (doc 50 §5.8 review C2: counted from the move's start, a long chase gave up the moment its goal stepped off the
-     * built ground).
+     * How far it has gone on through ground not built yet: counted from the first frontier path it takes — how far it
+     * may go is fixed then, by how far the goal lies across from there — to the first whole one, which leaves nothing
+     * to explore. Not from the move's start: counted from there, a long chase gave up the moment its goal stepped off
+     * the built ground (doc 50 §5.8). A tick's move of more than {@link #FLUNG} is not walked: a teleport, or a knock
+     * far away.
      */
     private void measureExploring(Body body, NavPath path) {
         if (!path.isPartial()) {

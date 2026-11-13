@@ -15,12 +15,12 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * <b>Doors and gates, as a body going through them uses them</b> (doc 50 §5.3, §5.5, §5.10): whatever opens as the
- * block table in use has it ({@link NavBlockTable#openableOf}, the openables the search planned with) — opened as its
- * {@link NavOpenable} opens it, closed behind as a villager closes them — and the clear middle of an open doorway
- * found from the block itself.
+ * Doors and gates, as a body going through them uses them (doc 50 §5.3, §5.5, §5.10): whatever opens as the block
+ * table in use has it ({@link NavBlockTable#openableOf}, the openables the search planned with) — opened as its
+ * {@link NavOpenable} opens it, closed behind as a villager closes them — and the clear middle of an open doorway found
+ * from the block itself.
  *
- * <p>An openable that throws — an add-on's mistake, or a class its optional dependency did not bring — is said in the
+ * <p>An openable that throws (an add-on's mistake, or a class its optional dependency did not bring) is said in the
  * log once, with where it threw, and taken as shut: its own blocks are, not the server's tick.
  */
 public final class NavDoors {
@@ -47,7 +47,7 @@ public final class NavDoors {
     }
 
     /**
-     * <b>Opens the door or gate at {@code pos}</b> for {@code opener}, if it opens by hand and {@code agent} can do
+     * Opens the door or gate at {@code pos} for {@code opener}, if it opens by hand and {@code agent} can do
      * what opening it needs ({@link NavOpenable#area}'s {@link com.lowdragmc.entitystudio.core.navigation.NavArea#requires
      * requires}): as its {@link NavOpenable} opens one. True when it is open now.
      */
@@ -70,7 +70,7 @@ public final class NavDoors {
         }
     }
 
-    /** <b>Closes the door or gate at {@code pos}</b> — one a hand opens; an iron door is left alone. */
+    /** Closes the door or gate at {@code pos}: one a hand opens; an iron door is left alone. */
     public static void close(Level level, BlockPos pos, Entity closer) {
         BlockState state = level.getBlockState(pos);
         NavOpenable openable = NavBlockTable.openableOf(state);
@@ -111,10 +111,10 @@ public final class NavDoors {
     }
 
     /**
-     * <b>How far the clear middle of the doorway at {@code pos} is from its column's middle</b>, across a body going
-     * through it along {@code along} — read from the block's collision shape as it is now (doc 50 §5.3: an open door's
-     * panel lies along one side, and the 13/16 left is 3/32 off the middle). The widest stretch across the column that
-     * nothing collides with; 0 when nothing does (an open gate) or everything does (a shut door).
+     * How far the clear middle of the doorway at {@code pos} is from its column's middle, across a body going through
+     * it along {@code along} — read from the block's collision shape as it is now (doc 50 §5.3: an open door's panel
+     * lies along one side, and the 13/16 left is 3/32 off the middle). The widest stretch across the column that nothing
+     * collides with; 0 when nothing does (an open gate) or everything does (a shut door).
      */
     public static double gapOffset(Level level, BlockPos pos, Entity body, Direction.Axis along) {
         BlockState state = level.getBlockState(pos);

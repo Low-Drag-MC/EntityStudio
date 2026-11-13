@@ -24,12 +24,12 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Navigation, asked from a script</b> — Unreal's {@code UNavigationSystemV1} Blueprint functions (doc 50 §5.11): put
- * a point on the ground, pick a random place, measure or find a path, cast a ray along the ground, have navigation built
+ * Navigation, asked from a script — Unreal's {@code UNavigationSystemV1} Blueprint functions (doc 50 §5.11): put a
+ * point on the ground, pick a random place, measure or find a path, cast a ray along the ground, have navigation built
  * round something.
  *
- * <p>Each takes a <b>Querier</b> Unreal's do not: Unreal's ask its main navigation data, built for one agent size, where
- * one set of cells here serves every body. The querier is the body the question is about — its nav mover's size and
+ * <p>Each takes a {@code Querier} pin, which Unreal's do not: Unreal's ask its main navigation data, built for one
+ * agent size, where one set of cells here serves every body. The querier is the body the question is about — its nav mover's size and
  * what it can do — and left unwired, a humanoid's. A filter left blank is the default one.
  *
  * <p>Server only: navigation is built on the server, and a client asking is answered as Unreal's level with no
@@ -339,7 +339,6 @@ public final class NavigationLibrary {
     public static boolean isNavigationBeingBuilt(ScriptContext run) {
         NavigationSystem system = systemOf(run);
         // the coarser levels too: false is the answers being final, and a long search's corridor comes from them
-        // (review of the navigation round B1)
         return system != null && !system.isHierarchySettled();
     }
 

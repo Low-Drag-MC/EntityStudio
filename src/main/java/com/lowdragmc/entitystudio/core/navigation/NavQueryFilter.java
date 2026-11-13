@@ -3,8 +3,8 @@ package com.lowdragmc.entitystudio.core.navigation;
 import java.util.Arrays;
 
 /**
- * <b>What a search pays for each kind of ground and each kind of move</b> — Unreal's {@code UNavigationQueryFilter} and
- * its {@code FNavigationQueryFilter} (doc 50 §4.5, §5.10). Immutable; {@link #toBuilder} to change one.
+ * What a search pays for each kind of ground and each kind of move — Unreal's {@code UNavigationQueryFilter} and its
+ * {@code FNavigationQueryFilter} (doc 50 §4.5, §5.10). Immutable; {@link #toBuilder} to change one.
  *
  * <p>Per {@link NavArea}, as Unreal's {@code Areas} entries: excluded, or its cost and entering cost overridden; what
  * is not overridden is the area's own default. Unreal's include and exclude flags are tested against each area's

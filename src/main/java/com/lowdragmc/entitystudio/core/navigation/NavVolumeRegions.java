@@ -5,8 +5,8 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A section's space, cut into the pieces a body gets between without leaving it</b> (doc 59 §9.5): the blocks of
- * one medium it can be in ({@link NavVolume#openRow}), joined face to face. Face to face is the whole of it: a step
+ * A section's space, cut into the pieces a body gets between without leaving it (doc 59 §10.2): the blocks of one
+ * medium it can be in ({@link NavVolume#openRow}), joined face to face. Face to face is the whole of it: a step
  * across an edge or a corner is one the search takes only with the blocks beside it open ({@code acrossClear}), so it
  * joins nothing faces did not already.
  *
@@ -14,8 +14,8 @@ import org.jetbrains.annotations.Nullable;
  * cannot be reached it cannot reach either — and where they say it can, the search through the blocks finds out.
  *
  * <p>Worked out when a search first needs them ({@link NavSection#volumeRegions}), not with the section: most sections
- * never have a body fly or swim through them. A section all one way is one shared piece, or none, and holds nothing; so
- * does a section in one piece.
+ * never have a body fly or swim through them. A section all one way is one shared piece, or none, and holds nothing; a
+ * section in one piece holds no per-block table, only the steps across its faces.
  */
 public final class NavVolumeRegions {
 
@@ -128,7 +128,7 @@ public final class NavVolumeRegions {
     }
 
     /**
-     * <b>The steps across face {@code face} into {@code neighbour}'s pieces</b> — which of this one's pieces touches which
+     * The steps across face {@code face} into {@code neighbour}'s pieces — which of this one's pieces touches which
      * of the neighbour's, each pair once, packed {@code mine << 16 | theirs}. Face: 0 −x, 1 +x, 2 −y, 3 +y, 4 −z, 5 +z.
      * Kept against the neighbour as it is now, and worked out again when it is another.
      */

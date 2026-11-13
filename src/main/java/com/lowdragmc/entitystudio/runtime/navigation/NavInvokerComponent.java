@@ -11,7 +11,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Has navigation built round its body</b> — Unreal's {@code UNavigationInvokerComponent} (doc 50 §5.11): for a body
+ * Has navigation built round its body — Unreal's {@code UNavigationInvokerComponent} (doc 50 §5.11): for a body
  * that follows no path itself — a player, a spawner, a camp — so the AI that come to it find the ground there built.
  * A {@code path_following} builds round its own body already. While it runs, and on the server, which builds.
  */
@@ -66,8 +66,8 @@ public class NavInvokerComponent extends ESComponent {
     }
 
     /**
-     * <b>How far round its body navigation is built, and how far it is kept</b> — Unreal's {@code SetGenerationRadii}:
-     * taken up the next time the range is looked at, about a second on. 0 builds nothing.
+     * How far round its body navigation is built, and how far it is kept — Unreal's {@code SetGenerationRadii}: taken up
+     * the next time the range is looked at, about a second on. 0 builds nothing.
      */
     public void setGenerationRadii(float generationRadius, float removalRadius) {
         this.generationRadius = Math.max(0f, generationRadius);

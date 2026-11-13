@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.core.navigation;
 import java.util.Arrays;
 
 /**
- * <b>A section's space for bodies that fly or swim</b> (doc 59 §5.1): per block, whether a body can be in it at all and
+ * A section's space for bodies that fly or swim (doc 59 §5.1): per block, whether a body can be in it at all and
  * whether it is water. Built with the section's cells, from the same copy, and published with them.
  *
  * <p>A block is blocked when anything collides with it — a fence, a slab, a pane as much as stone: planning keeps clear
@@ -57,7 +57,7 @@ public final class NavVolume {
     }
 
     /**
-     * <b>This volume with what modifiers close shut</b> (doc 60 §3.1) — the section's, its first block at ({@code ox},
+     * This volume with what modifiers close shut (doc 60 §3.1) — the section's, its first block at ({@code ox},
      * {@code oy}, {@code oz}); {@code modifiers} in {@link NavModifier#ORDER}. A block is closed where the dearest of
      * the modifiers giving their own area over it gives one nobody may walk; those replacing an area say nothing here,
      * where there are no areas.

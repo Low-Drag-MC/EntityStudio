@@ -10,75 +10,61 @@ import java.util.random.RandomGenerator;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A* over the cells of published sections</b> — doc 50 §5.2. Pure: it reads {@link NavSection}s through
- * a {@link NavSectionSource} and knows nothing about Minecraft.
+ * A* over the cells of published sections (doc 50 §5.2). Pure: it reads {@link NavSection}s through a
+ * {@link NavSectionSource} and knows nothing about Minecraft.
  *
- * <p>One instance per thread; it keeps its scratch between searches and allocates nothing while searching
- * except what a search touches for the first time (a section's scratch arrays, once, then reused). It lets
- * go of every section and source it read when a question is answered.
+ * <p>One instance per thread; it keeps its scratch between searches and allocates nothing while searching except
+ * what a search touches for the first time (a section's scratch arrays, once, then reused). It lets go of every
+ * section and source it read when a question is answered.
  *
- * <h2>Nodes</h2>
+ * <p>Nodes: a node is a cell, its section's slot in this search and its index in that section packed as
+ * {@code slot << 12 | index}. Each section the search touches gets a slot and arrays as long as its cell count — g,
+ * parent, the move that reached it, where the body stands, open / closed. Section key → slot is a hash map behind a
+ * small direct-mapped cache, so a column read is a cache hit nearly always.
  *
- * <p>A node is a cell: its section's slot in this search and its index in that section, packed as
- * {@code slot << 12 | index}. Each section the search touches gets a slot and arrays as long as its cell
- * count — g, parent, the move that reached it, where the body stands, open / closed. Section key → slot is a
- * hash map behind a small direct-mapped cache, so a column read is a cache hit nearly always.
- *
- * <h2>Moves, per side</h2>
- *
- * <p>A body standing at floor {@code S} moves into the next column in up to two ways (G2 review S1: a single
- * "highest floor within reach" hid the cell a walking body actually enters — a shut gate's own cell under its
- * top, a ladder's foot under its next rung, the room under a slab a short body walks beneath):
+ * <p>Moves, per side: a body standing at floor {@code S} moves into the next column in up to two ways. Not one
+ * "highest floor within reach": that hid the cell a walking body actually enters — a shut gate's own cell under its
+ * top, a ladder's foot under its next rung, the room under a slab a short body walks beneath.
  *
  * <ol>
- *   <li><b>Walking</b> — onto the highest cell no higher than a step up, or up a stair's front
- *       ({@link NavEntryProfiles}); higher cells are passed over, and whatever is under the one walked into
- *       is not looked at. It must have room for the body at the height it comes in at; no room is a wall.
- *       Lower than a step down is a drop — but walked, down a stair's front.</li>
- *   <li><b>Jumping</b> onto the highest cell within a jump that is more than a step up — or, holding a
- *       ladder, <b>climbing</b> up and over onto one up to a block and a step up.</li>
+ *   <li>Walking onto the highest cell no higher than a step up, or up a stair's front ({@link NavEntryProfiles});
+ *       higher cells are passed over, and whatever is under the one walked into is not looked at. It must have room
+ *       for the body at the height it comes in at; no room is a wall. Lower than a step down is a drop — but walked,
+ *       down a stair's front.</li>
+ *   <li>Jumping onto the highest cell within a jump that is more than a step up — or, holding a ladder, climbing up
+ *       and over onto one up to a block and a step up.</li>
  * </ol>
  *
  * <p>Swimming, the walk reaches higher: onto dry ground with a floor up to the body's {@link NavAgent#swimExit16} —
- * <b>climbing out</b> onto a bank, a walk that costs a jump's air time. A follower does it by swimming on at the
- * bank and up.
+ * climbing out onto a bank, a walk that costs a jump's air time. A follower does it by swimming on at the bank and up.
  *
- * <p>Climbing is also vertical, between a ladder's cells, and down into one from the cell above it (the top
- * of a scaffolding tower).
+ * <p>Climbing is also vertical, between a ladder's cells, and down into one from the cell above it (the top of a
+ * scaffolding tower).
  *
- * <h2>Water, for this body</h2>
+ * <p>Water, for this body: water deep enough to swim in is at the surface for a body whose head is out of it and under
+ * it for one whose head is not. A swimmer swims at the surface — entering deep water low down it comes up there; a
+ * body that walks underwater walks the bottom; one that does neither keeps out. A swimmer leaves water onto dry ground
+ * up to its {@link NavAgent#swimExit16} above it — a bank level with the water, climbed out of it as vanilla's swimmer
+ * does (doc 50 §4.10 ②). A body wider than a block does not leave water at all: some of its footprint is always still
+ * in it.
  *
- * <p>Water deep enough to swim in is <b>at the surface</b> for a body whose head is out of it and
- * <b>under it</b> for one whose head is not (G2 review S4). A swimmer swims at the surface — entering deep
- * water low down it comes up there; a body that walks underwater walks the bottom; one that does neither
- * keeps out. A swimmer leaves water onto dry ground up to its {@link NavAgent#swimExit16} above it — a bank level
- * with the water, climbed out of it as vanilla's swimmer does (doc 50 §4.10 ②). A body wider than a block does not
- * leave water at all: some of its footprint is always still in it (G3a review N2).
+ * <p>Doors, as vanilla ({@code WalkNodeEvaluator}): a shut wooden door needs a body that opens doors and passes them,
+ * an open one a body that passes them, an iron one is a wall; a shut gate needs a body that opens gates, an open one
+ * has nothing to collide with. A shut door or gate is only ever walked into — that is the {@link NavPath#DOOR} point a
+ * follower opens it at — never jumped or dropped at; a doorway is passed along its axis.
  *
- * <h2>Doors</h2>
+ * <p>Big bodies: a body wider than a block stands on the highest floor under its footprint, and every column under it
+ * must give footing within a step of that, room for it, and ground it may cross; it neither climbs nor uses doorways,
+ * and swims only with all of it in water.
  *
- * <p>As vanilla ({@code WalkNodeEvaluator}): a shut wooden door needs a body that opens doors and passes them,
- * an open one a body that passes them, an iron one is a wall; a shut gate needs a body that opens gates, an
- * open one has nothing to collide with. A shut door or gate is only ever walked into — that is the
- * {@link NavPath#DOOR} point a follower opens it at — never jumped or dropped at; a doorway is passed along
- * its axis.
- *
- * <h2>Big bodies</h2>
- *
- * <p>A body wider than a block stands on the highest floor under its footprint, and every column under it
- * must give footing within a step of that, room for it, and ground it may cross; it neither climbs nor uses
- * doorways, and swims only with all of it in water (G2 review S3).
- *
- * <h2>Ground not built yet (doc 50 §5.8)</h2>
- *
- * <p>Navigation is built round what finds paths, so a goal may lie in ground nobody has built — which is not ground
- * known to have no floor: such a goal is headed for, not refused ({@link Status#NO_END} is for built ground only).
- * A goal in such ground, or one a search in built ground cannot reach whose section is next to such ground, is
- * searched for by taking what is not built as walkable — Koenig and Likhachev's free-space assumption: each section
- * not built a single stand-in node, a section's walk apart, entered from a built cell whose next column is in one at
- * its own height. The way found is followed as far as the built ground goes ({@link NavPath#isFrontier}); built
- * further, it is looked at again. So a wall longer than the built ground round a body is gone round, along it, as
- * it is found — not given up at the foot of.
+ * <p>Ground not built yet (doc 50 §5.8): navigation is built round what finds paths, so a goal may lie in ground
+ * nobody has built — which is not ground known to have no floor: such a goal is headed for, not refused
+ * ({@link Status#NO_END} is for built ground only). A goal in such ground, or one a search in built ground cannot reach
+ * whose section is next to such ground, is searched for by taking what is not built as walkable — Koenig and
+ * Likhachev's free-space assumption: each section not built a single stand-in node, a section's walk apart, entered
+ * from a built cell whose next column is in one at its own height. The way found is followed as far as the built
+ * ground goes ({@link NavPath#isFrontier}); built further, it is looked at again. So a wall longer than the built
+ * ground round a body is gone round, along it, as it is found — not given up at the foot of.
  */
 public final class NavPathfinder {
 
@@ -135,7 +121,6 @@ public final class NavPathfinder {
     }
 
     // ---- what a search went by (Result.uses): counted, so whether the region graph answers is measured, not guessed
-    // ----
 
     /** The region graph showed the goal out of reach. */
     public static final int USED_PROVEN_UNREACHABLE = 1;
@@ -278,7 +263,7 @@ public final class NavPathfinder {
 
     private double floodRadius;
     /**
-     * <b>Going on through ground not built yet</b> (doc 50 §5.8) — Koenig and Likhachev's free-space assumption: what
+     * Going on through ground not built yet (doc 50 §5.8) — Koenig and Likhachev's free-space assumption: what
      * nobody knows is taken as walkable, a section a step, so a goal there, or one whose way runs out past what is
      * built, is headed for along the likeliest way rather than given up at the edge. Only for a goal in such ground
      * or next to it, and only within a box round the start and the goal: for any other, every way is in built ground.
@@ -375,14 +360,14 @@ public final class NavPathfinder {
 
     // ---- finding a path ----
 
-    /** <b>Finds a path</b> — Unreal's {@code FindPath}: see {@link NavPathQuery}. Not straightened. */
+    /** Finds a path — Unreal's {@code FindPath}: see {@link NavPathQuery}. Not straightened. */
     public Result find(NavSectionSource source, NavPathQuery query) {
         uses = 0;
         Result result = search(source, query, true);
         return result.withUses(uses);
     }
 
-    /** <b>Whether a path exists</b> — Unreal's {@code TestPath}: the same search, no path built. */
+    /** Whether a path exists — Unreal's {@code TestPath}: the same search, no path built. */
     public boolean testPath(NavSectionSource source, NavPathQuery query) {
         uses = 0;
         return search(source, query, false).status() == Status.SUCCESS;
@@ -395,7 +380,7 @@ public final class NavPathfinder {
     public record TestResult(boolean exists, int visited) {}
 
     /**
-     * <b>Whether a path exists</b>, by {@code mode} — Unreal's {@code TestPathSync} with its {@code EPathFindingMode}.
+     * Whether a path exists, by {@code mode} — Unreal's {@code TestPathSync} with its {@code EPathFindingMode}.
      * {@link NavPathfindingMode#HIERARCHICAL} with the default filter answers from the region graph alone, as
      * {@code ARecastNavMesh::TestHierarchicalPath} does from its clusters: some way through the regions within
      * {@link #HIERARCHICAL_NODES} of them, cell-by-cell steps unchecked (doc 50 §5.12). With any other filter it is the
@@ -424,19 +409,17 @@ public final class NavPathfinder {
                         && goal >= 0
                         && seeds(goal, query.acceptRadius())) {
                     try {
-                        // the coarsest level made over both ends, as Unreal's clusters are coarser than its polygons —
-                        // for
-                        // a body that walks wherever the default one does: Unreal's are its own agent type's (review
-                        // round 2), and a coarse level's groups are joined as the default body walks
+                        // the coarsest level made over both ends, as Unreal's clusters are coarser than its polygons
+                        // — for a body that walks wherever the default one does: Unreal's clusters are its own agent
+                        // type's, and a coarse level's groups are joined as the default body walks
                         int level = NavRegionHierarchy.walksAsReference(agent)
                                 ? coarseLevel(start, false, PROVING_LEVEL)
                                 : 1;
                         NavRegionGraphSearch<?> regions = level >= 2 ? beginRegions(start, level) : null;
                         if (regions != null) {
                             boolean reached = regions.test(HIERARCHICAL_NODES);
-                            // ⚠️ no way found past a cell not made again yet is not an answer: the sections under it
-                            // may
-                            // show one — asked of them (review H1)
+                            // no way found past a cell not made again yet is not an answer: the sections under it
+                            // may show one, so they are asked
                             if (reached || !regions.passedPending()) {
                                 return new TestResult(reached, regions.visited());
                             }
@@ -489,7 +472,7 @@ public final class NavPathfinder {
     private int seedCount;
 
     /**
-     * <b>Whether the region graph shows the goal out of reach for certain</b> — from {@code start}, to {@code goal} (a
+     * Whether the region graph shows the goal out of reach for certain — from {@code start}, to {@code goal} (a
      * node, or {@link #NONE}) or any cell the search would take as near enough; with {@code sealedGoal}, only by the
      * goal's side running out, the goal sealed off — and only that side gone through. Asked at the coarsest level made
      * over both ends first (doc 50 §5.12), then at the sections' own regions. False when it cannot say: a body it does
@@ -519,10 +502,9 @@ public final class NavPathfinder {
                         return true;
                     }
                     if (bound) {
-                        // ⚠️ part way through a search, one level asked and no more: most that get that far reach their
+                        // part way through a search, one level asked and no more: most that get that far reach their
                         // goal after all, and pay for every question. One shown nothing here is asked again at the end,
-                        // by both levels — the coarse one shows less for a body short of the default one (review G4c-1
-                        // M1)
+                        // by both levels — the coarse one shows less for a body short of the default one
                         return false;
                     }
                 }
@@ -620,7 +602,7 @@ public final class NavPathfinder {
     /** Per slot, while {@link #corridorOn}: its section's {@link #corridorWay}, or null — no place along it. */
     private int[][] wayOf = new int[64][];
     /**
-     * <b>The legs the corridor's way is searched along</b> — Castle Story's refinement (GDC 2018: the way from A to any
+     * The legs the corridor's way is searched along — Castle Story's refinement (GDC 2018: the way from A to any
      * child of B, doc 50 §4.15), all at once: the search heads for where the way comes into a region some
      * {@link #LEG} blocks on ({@link #legX}, {@link #legZ}), and once it has come to that region or past it, lets go of
      * what else it had open and heads for the next, the goal itself last. Each leg short and aimed along the way, a long
@@ -657,7 +639,7 @@ public final class NavPathfinder {
      * What the estimate is weighed by along the legs — more than it is: a leg is searched for as weighted A* is, a way
      * found at most this much dearer than the best the leg holds, for nodes enough to go the whole way. 1 found 87 of
      * those 146 ways over the hills, 1.5 141 — all of them with {@link #REGIONS_UNDER} at 4096 — a way 1.07 times the
-     * cheapest on average. ⚠️ On top of the filter's own heuristic scale, whatever it is (doc 50 §5.12 G4c-3).
+     * cheapest on average. On top of the filter's own heuristic scale, whatever it is (doc 50 §5.12 G4c-3).
      */
     private static final float LEG_WEIGHT = 1.5f;
     /**
@@ -689,7 +671,7 @@ public final class NavPathfinder {
     private final Above aboveB = new Above();
 
     /**
-     * <b>Narrows the search to a corridor</b> (doc 50 §5.12 G4c): the way through the sections' regions from
+     * Narrows the search to a corridor (doc 50 §5.12 G4c): the way through the sections' regions from
      * {@code start} to the cells near enough the goal ({@link NavRegionGraphSearch#corridor}), and the regions round it —
      * from now on the search opens no cell outside them. A long way, for a body the coarser levels' groups are made for,
      * is looked for at the coarsest level its length is worth ({@link #topLevel}) first, and each level under it only
@@ -703,7 +685,7 @@ public final class NavPathfinder {
         if (!useRegions || !NavRegionSearch.eligible(agent) || !NavRegionBuilder.groupedFor(agent, allowedAreas())) {
             return false;
         }
-        // ⚠️ the look round the goal is not the search meeting ground nobody built (review G4c-1 L3)
+        // the look round the goal is not the search meeting ground nobody built
         boolean met = metUnknown;
         try {
             if (!seeds(goal, accept) || seedCount == 0) {
@@ -713,9 +695,9 @@ public final class NavPathfinder {
             for (int level = topLevel(start); level >= 2; level--) {
                 Above made = above == aboveA ? aboveB : aboveA;
                 made.clear();
-                // ⚠️ a way that went by a cell waiting to be made again may have gone round the way there is: the
-                // cell's groups are not known, and the way round is all its search found (review G4c-3 M2). Every level
-                // over the section that changed waits as long
+                // a way that went by a cell waiting to be made again may have gone round the way there is: the
+                // cell's groups are not known, and the way round is all its search found. Every level over the
+                // section that changed waits as long
                 boolean found = beginRegions(start, level, level) != null
                         && coarseSearch.corridor(
                                 COARSE_REGIONS,
@@ -827,8 +809,8 @@ public final class NavPathfinder {
         }
         int made = coarseLevel(start, false, level);
         if (made < level) {
-            // ⚠️ the levels are made where searches ask for them: what is not made in time asked for along the way now,
-            // for the next search
+            // the levels are made where searches ask for them: what is not made in time is asked for along the way
+            // now, for the next search
             hierarchy.wantAlong(
                     level, columnX(start) + 0.5, floorOf(start) / 16.0, columnZ(start) + 0.5, goalX, goalY, goalZ);
         }
@@ -854,7 +836,7 @@ public final class NavPathfinder {
     };
 
     /**
-     * <b>A coarse level's corridor, for the level under it to be searched within</b>: by cell key, the cell the level's
+     * A coarse level's corridor, for the level under it to be searched within: by cell key, the cell the level's
      * search read and which of its groups the corridor holds. A unit a level down may be gone into where it is that very
      * cell's child and its region or group is carried up into one of them; a unit made again since the cell was —
      * numbered otherwise — is not held to it.
@@ -932,11 +914,10 @@ public final class NavPathfinder {
 
     /**
      * How this search prices the regions a corridor's way goes through (doc 50 §5.12 G4c-2): each region by one of its
-     * cells' ground ({@link NavRegions#first}), as Detour's way is by its polygons' areas. ⚠️ A region is of one kind,
+     * cells' ground ({@link NavRegions#first}), as Detour's way is by its polygons' areas. A region is of one kind,
      * area and band of headroom ({@link NavRegionBuilder}), but not of one speed or depth: soul sand joins the stone
      * round it, deep water's head-out and head-under bottoms are one region — the first cell may price it as either.
-     * Only the corridor is off for it, never the path: the cell-by-cell search prices every step itself (review of the
-     * navigation round B2).
+     * Only the corridor is off for it, never the path: the cell-by-cell search prices every step itself.
      */
     private final NavRegionGraphSearch.Pricing<NavSection> regionPricing = new NavRegionGraphSearch.Pricing<>() {
         /**
@@ -1130,8 +1111,8 @@ public final class NavPathfinder {
     }
 
     /**
-     * <b>The legs come to a dead end</b> — nothing open, every way on from where a leg ended gone through within the
-     * corridor (review G4c-3 M1: a step the regions take that the body cannot, its way round let go of a leg before):
+     * The legs come to a dead end — nothing open, every way on from where a leg ended gone through within the corridor
+     * (as where the regions take a step the body cannot, and the way round it was let go of when an earlier leg ended):
      * the legs given up, and everything let go of and not opened since taken up again as it was, for the goal itself.
      * The corridor is then searched as a whole, as it is without legs. False when there is nothing to take up.
      */
@@ -1190,23 +1171,20 @@ public final class NavPathfinder {
     }
 
     /**
-     * <b>How near the body can come to a goal shown sealed off</b> — {@code regions} the question that showed it, at
+     * How near the body can come to a goal shown sealed off — {@code regions} the question that showed it, at
      * {@code level}. If the body's side can be gone through whole, nothing the body may reach is off it: the nearest of
-     * its cells within {@link #NEAREST_RADIUS} gives {@link #goalBound}, and is {@link #nearest} — gone for at once — where
-     * that side is as true of this body as the level makes it: the sections' own regions for a body they are grouped for
-     * ({@link NavRegionBuilder#groupedFor}), a coarse level's groups for one that walks as the default one
-     * ({@link NavRegionHierarchy#walksAsReference}); a body short of it may find its side's nearest cell up a step it
-     * cannot take, and the search for it, and then the whole search again, would cost twice what it saves (review G4c-1
-     * M2). If the side cannot be gone through, no cell on the goal's side is
-     * reachable, and the nearest off it within {@link #BOUND_RADIUS} — ground nobody knows counting as near as its column
-     * is across — is only a bound.
+     * its cells within {@link #NEAREST_RADIUS} gives {@link #goalBound}, and is {@link #nearest} — gone for at once —
+     * where that side is as true of this body as the level makes it: the sections' own regions for a body they are
+     * grouped for ({@link NavRegionBuilder#groupedFor}), a coarse level's groups for one that walks as the default one
+     * ({@link NavRegionHierarchy#walksAsReference}). A body short of it may find its side's nearest cell up a step it
+     * cannot take, and the search for it, and then the whole search again, would cost twice what it saves. If the side
+     * cannot be gone through, no cell on the goal's side is reachable, and the nearest off it within
+     * {@link #BOUND_RADIUS} — ground nobody knows counting as near as its column is across — is only a bound.
      */
     private void bound(NavRegionGraphSearch<?> regions, int level) {
         boolean whole = regions.exhaustForward(REACH_REGIONS);
         // a coarse level's groups are joined as the default body walks by the default filter: a filter keeping it off
-        // some of that is a body short of it (review G4c-1 round 2, F2); the sections' regions, past half a block, as
-        // it
-        // jumps and drops
+        // some of that is a body short of it; the sections' regions, past half a block, as it jumps and drops
         boolean aim = whole
                 && (level == 1
                         ? NavRegionBuilder.groupedFor(agent, allowedAreas())
@@ -1220,8 +1198,7 @@ public final class NavPathfinder {
         int top = (int) Math.floor((goalY + radius) * 16.0);
         int bottom = (int) Math.ceil((goalY - radius) * 16.0);
         // ring by ring out from the goal's column, as far as a ring could still hold one nearer: a column r rings out
-        // is
-        // r − ½ across from the goal at least
+        // is r − ½ across from the goal at least
         for (int r = 0; r <= reach && r - 0.5 < boundBest; r++) {
             for (int gz = centreZ - r; gz <= centreZ + r; gz++) {
                 // the ring's first and last rows whole; the ones between, their two ends
@@ -1253,7 +1230,7 @@ public final class NavPathfinder {
         if (across >= boundBest * boundBest) {
             return;
         }
-        // ⚠️ every cell of the column, not through column(): the sixteen it keeps would drop some
+        // every cell of the column, not through column(): the sixteen it keeps would drop some
         int sx = gx >> 4;
         int sz = gz >> 4;
         int lx = gx & 15;
@@ -1279,7 +1256,7 @@ public final class NavPathfinder {
                         || (whole ? !regions.reachedIn(section, i) : regions.sealedIn(section, i))) {
                     continue;
                 }
-                // ⚠️ worked out as distanceToGoal works it out, to the bit: the search stops on equal
+                // worked out as distanceToGoal works it out, to the bit: the search stops on equal
                 double dy = floor / 16.0 - goalY;
                 double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
                 if (distance < boundBest) {
@@ -1391,7 +1368,7 @@ public final class NavPathfinder {
     /**
      * Begins a search over the regions of {@code level} — the sections' own at 1, the hierarchy's cells' above — from
      * {@code start} toward the seeds; null when one of them cannot be carried up to it after all, or is carried up to
-     * a cell other than one the search already read under its key — made again in between (review S1). Coarse cells it
+     * a cell other than one the search already read under its key — made again in between. Coarse cells it
      * meets not made it makes up to {@link #PROVING_LEVEL} — a proof's, a hierarchical test's.
      */
     @Nullable
@@ -1456,7 +1433,7 @@ public final class NavPathfinder {
      * <p>Both share one budget, {@link #setOptimisticNodes} times the filter's: the second goes on with what the first
      * left, and only when that is more than the first spent — it goes through all of that again before it gets
      * anywhere new. On the server's own thread a search so costs no more than it did before ground not built was gone
-     * on through (review D5).
+     * on through.
      *
      * <p>A first search taking a partial path, its goal shown sealed off part way and every place the body may get to
      * known, goes for the nearest of those at once instead of on round toward the goal (doc 50 §5.12 G4c): the path to
@@ -1465,7 +1442,7 @@ public final class NavPathfinder {
      * walks — the query is searched for as it ever was, with the filter's nodes again: rare, and twice the work then.
      */
     private Result search(NavSectionSource source, NavPathQuery query, boolean build) {
-        // ⚠️ never left over from a query before, whatever it ended on
+        // never left over from a query before, whatever it ended on
         towardNearest = false;
         Result first = search(source, query, build, false, 0);
         if (towardNearest) {
@@ -1482,7 +1459,7 @@ public final class NavPathfinder {
                 nearestRefused = false;
             }
         }
-        // ⚠️ read before the next search begins: whether this one went on through ground not built yet already, and
+        // read before the next search begins: whether this one went on through ground not built yet already, and
         // whether its goal is in or next to such ground — and not shown out of reach by the region graph, which a way
         // on through ground nobody has built would never lead to
         boolean again = !optimistic
@@ -1557,7 +1534,7 @@ public final class NavPathfinder {
 
     /**
      * The node of the cell {@link #nearest} names — the very cell, not the highest within half a block of its point, as
-     * {@link #project} would take (review G4c-1 L1); {@link #NONE} when its section is not that one any more.
+     * {@link #project} would take; {@link #NONE} when its section is not that one any more.
      */
     private int nearestNode(double x, double y, double z) {
         int slot = slot(NavSection.keyX(nearestKey), NavSection.keyY(nearestKey), NavSection.keyZ(nearestKey));
@@ -1714,7 +1691,7 @@ public final class NavPathfinder {
                 }
                 state[slot][index] = CLOSED;
                 expanded++;
-                // ⚠️ heading for the nearest place the body may reach: that place, and no other near it
+                // heading for the nearest place the body may reach: that place, and no other near it
                 if (node == goal || !reachAsPartial && accepted(node, accept)) {
                     return new Result(
                             reachAsPartial ? Status.PARTIAL : Status.SUCCESS,
@@ -1729,8 +1706,7 @@ public final class NavPathfinder {
                 }
                 if (bestDistance <= goalBound) {
                     // nothing the body can reach is nearer the goal, and only a nearer one takes the best's place:
-                    // where
-                    // the rest of the search would end anyway, Unreal's lastBestNode — got to without the rest
+                    // where the rest of the search would end anyway, Unreal's lastBestNode — got to without the rest
                     break;
                 }
                 if (expanded >= budget) {
@@ -1738,8 +1714,8 @@ public final class NavPathfinder {
                 }
                 if (askBound && expanded == PROVE_AFTER) {
                     askBound = false;
-                    // ⚠️ the question's own look round the goal is not the search meeting ground nobody built: what
-                    // the search met is what it says it met, and what decides on a second search (review G4c-1 L3)
+                    // the question's own look round the goal is not the search meeting ground nobody built: what
+                    // the search met is what it says it met, and what decides on a second search
                     boolean met = metUnknown;
                     provenUnreachable = provenUnreachable(start, goal, accept, true, true);
                     metUnknown = met;
@@ -1773,13 +1749,12 @@ public final class NavPathfinder {
             }
             // short of the goal: looked round only now, as a search that reaches it never needs to
             goalNearUnbuilt = goal == UNKNOWN || metUnknown && nearUnbuilt(goalSx, goalSy, goalSz);
-            // ⚠️ not asked again once shown sealed part way through; shown nothing then — one level, a smaller budget —
-            // asked as ever (review G4c-1 M1)
+            // not asked again once shown sealed part way through; shown nothing then (one level, a smaller budget),
+            // asked as ever
             if (goalNearUnbuilt && !optimistic && goal != UNKNOWN && build && query.allowPartialPaths() && !asked) {
                 // about to be searched for again on through ground not built yet — not when the region graph shows the
                 // goal sealed off in built ground, which no way on through what is not built leads into. Only the
-                // goal's
-                // side: a body sealed in still has the second search's larger budget to find a closer place in with
+                // goal's side: a body sealed in still has the second search's larger budget to find a closer place in
                 provenUnreachable = provenUnreachable(start, goal, accept, true);
                 uses |= provenUnreachable ? USED_PROVEN_UNREACHABLE : 0;
             }
@@ -1789,8 +1764,7 @@ public final class NavPathfinder {
             int guess = optimistic && expanded >= budget ? bestOpenVirtual() : NONE;
             if (guess != NONE) {
                 // out of nodes on the way through ground not built yet: on along the best guess it had open — not back
-                // to
-                // the built ground nearest the goal, which, round a wall, is its foot (doc 50 §5.8 review C3)
+                // to the built ground nearest the goal, which, round a wall, is its foot (doc 50 §5.8)
                 return new Result(
                         Status.PARTIAL,
                         build ? frontierPath(VIRTUAL | guess, expanded) : null,
@@ -1813,12 +1787,12 @@ public final class NavPathfinder {
     // ---- other questions ----
 
     /**
-     * <b>The place nearest ({@code x}, {@code y}, {@code z}) where this agent can be</b> — Unreal's
-     * {@code ProjectPointToNavigation}: in a column overlapping {@code extentXZ} blocks across from the point
-     * and {@code extentY} up or down, a cell with room for the body, ground the filter allows, and nothing
-     * this body cannot use (a ladder's rung, water it neither swims nor walks), the nearest by straight
-     * distance to the point. The location is the body's centre on that cell — the column's centre, where the
-     * data says a body fits — not the point; null when there is none, or none known.
+     * The place nearest ({@code x}, {@code y}, {@code z}) where this agent can be — Unreal's
+     * {@code ProjectPointToNavigation}: in a column overlapping {@code extentXZ} blocks across from the point and
+     * {@code extentY} up or down, a cell with room for the body, ground the filter allows, and nothing this body cannot
+     * use (a ladder's rung, water it neither swims nor walks), the nearest by straight distance to the point. The
+     * location is the body's centre on that cell — the column's centre, where the data says a body fits — not the
+     * point; null when there is none, or none known.
      */
     public NavLocation projectPoint(
             NavSectionSource source,
@@ -1890,11 +1864,11 @@ public final class NavPathfinder {
     }
 
     /**
-     * <b>A random place this agent can walk to</b> from where it stands within {@code radius} blocks across —
-     * Unreal's {@code GetRandomReachablePointInRadius}: every place on the ground reachable with the filter's
-     * moves and within the radius is as likely as any other, as far as the filter's node budget reaches. The
-     * search spreads by distance from the start, never past the radius. Null when the start stands on
-     * nothing, or on ground the filter will not have.
+     * A random place this agent can walk to from where it stands within {@code radius} blocks across — Unreal's
+     * {@code GetRandomReachablePointInRadius}: every place on the ground reachable with the filter's moves and within
+     * the radius is as likely as any other, as far as the filter's node budget reaches. The search spreads by distance
+     * from the start, never past the radius. Null when the start stands on nothing, or on ground the filter will not
+     * have.
      */
     public NavLocation randomReachable(
             NavSectionSource source,
@@ -1945,10 +1919,9 @@ public final class NavPathfinder {
     }
 
     /**
-     * <b>A random place on the navigation data</b> within {@code radius} blocks across of the point and as much
-     * up or down — Unreal's {@code GetRandomPointInNavigableRadius}: reachable from it or not, every place on
-     * the ground with room for the body and ground the filter allows as likely as any other. Null when there
-     * is none, or none known.
+     * A random place on the navigation data within {@code radius} blocks across of the point and as much up or down —
+     * Unreal's {@code GetRandomPointInNavigableRadius}: reachable from it or not, every place on the ground with room
+     * for the body and ground the filter allows as likely as any other. Null when there is none, or none known.
      */
     public NavLocation randomNavigable(
             NavSectionSource source,
@@ -2110,7 +2083,7 @@ public final class NavPathfinder {
     }
 
     /**
-     * <b>Across the links that start at {@code node}</b> — Recast's off-mesh connections: to the cell each one's other
+     * Across the links that start at {@code node} — Recast's off-mesh connections: to the cell each one's other
      * end lands on, when the body may cross it (its area, what that needs, the link's own say) and be there.
      */
     private void acrossLinks(int node) {
@@ -2185,11 +2158,11 @@ public final class NavPathfinder {
     }
 
     /**
-     * The least a block across can cost by any move this agent and filter allow, before the ground's own
-     * multiplier — what the estimate may assume. Every move's time is at least a walk's, or a swim's, times
-     * its area's multiplier (G2 review S10: a cheap jump or a fast swimmer made the plain walk an overestimate) —
-     * every kind of move's, an add-on's door's opening among them, which is walked ({@link NavAreas#isOpening}: never
-     * swimming's); the two situations never cost under the ground.
+     * The least a block across can cost by any move this agent and filter allow, before the ground's own multiplier —
+     * what the estimate may assume. Every move's time is at least a walk's, or a swim's, times its area's multiplier
+     * (taking the plain walk alone, a cheap jump or a fast swimmer made it an overestimate) — every kind of move's, an
+     * add-on's door's opening among them, which is walked ({@link NavAreas#isOpening}: never swimming's); the two
+     * situations never cost under the ground.
      */
     private float cheapestPerBlock() {
         float per = walkTicks;
@@ -2227,7 +2200,7 @@ public final class NavPathfinder {
     }
 
     /**
-     * <b>What this search went through</b>, when {@code query} asked — every node it closed and every one still open,
+     * What this search went through, when {@code query} asked — every node it closed and every one still open,
      * copied out of its arrays now it has finished, so the search itself is not slowed (doc 50 §5.6). Past what is
      * kept, the expanded ones go in first: they are what the search went through; the open ones only where it might
      * have gone next. Null when it did not ask.
@@ -2308,8 +2281,8 @@ public final class NavPathfinder {
             cacheKey[hash] = key;
             cacheSlot[hash] = found;
         }
-        // ⚠️ met every time it is read, not only the first: a question's look round the goal that read it first, its
-        // meeting put back, must not hide the search's own (review G4c-1 round 2, F1)
+        // met every time it is read, not only the first: a question's look round the goal that read it first, its
+        // meeting put back, must not hide the search's own
         if (found == UNKNOWN_SLOT) {
             metUnknown = true;
         }
@@ -2456,14 +2429,14 @@ public final class NavPathfinder {
         // nothing under the point itself: the nearest place within Unreal's query extent, as its search puts both ends
         // on the mesh (findNearestPoly with DefaultQueryExtent) — a body standing past a ledge's edge, held up by the
         // ledge, or a goal there, is the ledge's; looked for under the point alone, it was nowhere, and a body
-        // following somebody gave up the moment they stood at an edge (G3c obstacle course)
+        // following somebody gave up the moment they stood at an edge
         return nearest(x, y, z, QUERY_EXTENT_XZ, QUERY_EXTENT_Y);
     }
 
     /**
      * A search's start: {@link #project}, but a body that swims sunk in deep water — its head under, the bottom no
      * ground it walks — starts from the top of the water over it, where it swims: from the bottom it went nowhere, and an
-     * idle swimmer sinks (doc 59 §11 review).
+     * idle swimmer sinks (doc 59 §11).
      */
     private int projectStart(double x, double y, double z) {
         int start = project(x, y, z);
@@ -2488,8 +2461,9 @@ public final class NavPathfinder {
     private static final int SWIM_UP_TO = 32;
 
     /**
-     * Unreal's {@code DefaultQueryExtent} (50, 50, 250 cm, {@code NavigationTypes.h:17-18}): how far across, and up or
-     * down, the place nearest a search's end is looked for when there is none under it.
+     * Unreal's {@code DefaultQueryExtent} (50, 50, 250 cm: {@code DEFAULT_NAV_QUERY_EXTENT_HORIZONTAL} and
+     * {@code DEFAULT_NAV_QUERY_EXTENT_VERTICAL}): how far across, and up or down, the place nearest a search's end is looked for when there is
+     * none under it.
      */
     static final double QUERY_EXTENT_XZ = 0.5;
 
@@ -2550,7 +2524,7 @@ public final class NavPathfinder {
     private void open(int node, int standing, float cost, int from, byte kind, int landed, int situations) {
         int slot = node >>> 12;
         int index = node & 0xFFF;
-        // ⚠️ one let go of where a leg ended was opened before (review G4c-3 L3)
+        // one let go of where a leg ended was opened, and counted, before
         if (state[slot][index] == UNSEEN) {
             opened++;
         }
@@ -2735,7 +2709,7 @@ public final class NavPathfinder {
     }
 
     /**
-     * <b>From {@code from} on into column ({@code gx}, {@code gz}), section {@code sy}, where nothing is known</b>: when
+     * From {@code from} on into column ({@code gx}, {@code gz}), section {@code sy}, where nothing is known: when
      * that section is not built, into its stand-in node — priced as plain ground walked to its middle. Built, with
      * nothing in it to go into, it is a wall or a drop, as ever.
      */
@@ -2770,9 +2744,10 @@ public final class NavPathfinder {
     /**
      * The section of column ({@code gx}, {@code gz}) not built yet that a body standing at {@code standing} goes on
      * into: its own height's, else the nearest above or below it of those it could step, jump or drop into — the one
-     * above on a tie; its own height's when there is none, which {@link #frontier} then passes over. A hillside past
-     * the top or the foot of what is built (doc 50 §5.8 review C9, V5 — and F2: the farthest within reach was looked
-     * at, past the ones between, and for a narrow body the highest and the lowest met).
+     * above on a tie; its own height's when there is none, which {@link #frontier} then passes over. For a hillside
+     * going on past the top or the foot of what is built (doc 50 §5.8). The nearest, for a body of any width: a wide
+     * body's once looked at the farthest within reach, past the ones between, and a narrow body's at the highest and
+     * the lowest met.
      */
     private int nearestUnknown(int gx, int gz, int standing) {
         int sx = gx >> 4;
@@ -2967,8 +2942,8 @@ public final class NavPathfinder {
     // ---- one side, a body a block wide ----
 
     /**
-     * <b>The moves into the column at ({@code dx}, {@code dz})</b>, relaxed; true when one is a level walk (or a
-     * level swim), which is what a diagonal needs both sides to be.
+     * The moves into the column at ({@code dx}, {@code dz}), relaxed; true when one is a level walk (or a level swim),
+     * which is what a diagonal needs both sides to be.
      */
     private boolean side(int from, int side, int dx, int dz) {
         sideKind[side] = 0;
@@ -3007,7 +2982,7 @@ public final class NavPathfinder {
                     && NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD)
                     && !agent.can(NavCapabilities.CLIMB)) {
                 // and a rung hanging over nothing, one that does not climb falls through — a vine over a pond is no
-                // wall to a body that cannot hold on to it (G3a review N1)
+                // wall to a body that cannot hold on to it
                 continue;
             }
             int rise = floorOf(node) - standing;
@@ -3017,7 +2992,7 @@ public final class NavPathfinder {
                         && waterState(cell, agent) == DRY
                         && !NavCell.has(cell, NavCell.NO_FLOOR)) {
                     // out of the water onto the bank: the mover climbs out, as vanilla's swimmer does. Ground, not a
-                    // rung hanging over the water — that is no bank, and it would hide the water under it (review N1)
+                    // rung hanging over the water — that is no bank, and it would hide the water under it
                     walk = node;
                     break;
                 }
@@ -3037,7 +3012,7 @@ public final class NavPathfinder {
             break;
         }
         if (walk == NONE && jump == NONE && hold == NONE && colUnknown) {
-            // nothing known to go into, and not all of it known: on into what is not (doc 50 §5.8 review C9)
+            // nothing known to go into, and not all of it known: on into what is not (doc 50 §5.8)
             frontier(from, gx, gz, nearestUnknown(gx, gz, standing));
         }
         boolean level = walk >= 0 && walkInto(from, side, walk, standing, dx, dz, fromCell);
@@ -3067,8 +3042,9 @@ public final class NavPathfinder {
     }
 
     /**
-     * Whether a descent of {@code drop} off {@code fromNode} along ({@code dx}, {@code dz}) is walked: a step, or
-     * down a stair's front — the way up it from this side, backwards (G2 review S9).
+     * Whether a descent of {@code drop} off {@code fromNode} along ({@code dx}, {@code dz}) is walked: a step, or down
+     * a stair's front — the way up it from this side, backwards. Taken as a drop instead, a filter excluding drops let a
+     * body go up the stairs but not down.
      */
     private boolean descentWalked(int fromNode, long fromCell, int drop, int dx, int dz, boolean diagonal) {
         if (drop <= agent.step16()) {
@@ -3213,7 +3189,7 @@ public final class NavPathfinder {
                 && !NavCell.has(cell, NavCell.SWIM)
                 && (!agent.can(NavCapabilities.CLIMB) || !allows(CLIMB_AREA))) {
             // a rung in mid-air is caught only by a body that climbs — and then it is climbing, which a filter may
-            // keep it out of as it keeps it off a walk onto one (§5.10 second review 1)
+            // keep it out of as it keeps it off a walk onto one
             return;
         }
         if (doorway(target, dx, dz, false) != FREE) {
@@ -3267,9 +3243,9 @@ public final class NavPathfinder {
      * Whether a door or gate in node {@code node}'s cell lets this agent through along ({@code dx}, {@code dz}), and
      * whether it must be opened first. Leaving a doorway, only the axis matters.
      *
-     * <p>A door's panel takes {@code 16 − DOORWAY} of its block across, shut or open — open, it lies along one
-     * side of the doorway — so a body wider than {@link #DOORWAY} never fits through (G2 course review). An open
-     * gate has nothing to collide with. Opening one is its area's ({@link #openingArea}): what it needs, what it costs.
+     * <p>A door's panel takes {@code 16 − DOORWAY} of its block across, shut or open — open, it lies along one side of
+     * the doorway — so a body wider than {@link #DOORWAY} never fits through. An open gate has nothing to collide with.
+     * Opening one is its area's ({@link #openingArea}): what it needs, what it costs.
      */
     private int doorway(int node, int dx, int dz, boolean leaving) {
         long cell = cellOf(node);
@@ -3293,14 +3269,14 @@ public final class NavPathfinder {
             if (!alongAxis) {
                 return BLOCKED;
             }
-            // a gate an add-on keeps for redstone is no more opened than an iron door (§5.10 second commit review 1)
+            // a gate an add-on keeps for redstone is no more opened than an iron door
             return leaving ? FREE : NavCell.has(cell, NavCell.BY_HAND) && allows(openingArea(node)) ? OPENS : BLOCKED;
         }
         return FREE;
     }
 
     /**
-     * <b>The area of opening the door or gate at {@code node}</b> (doc 50 §5.10): an add-on's own, as its block table
+     * The area of opening the door or gate at {@code node} (doc 50 §5.10): an add-on's own, as its block table
      * entry says ({@link NavSection#opening}), or the built-in one of its kind.
      */
     private int openingArea(int node) {
@@ -3327,8 +3303,8 @@ public final class NavPathfinder {
             if (up >= 0) {
                 long above = cellOf(up);
                 // a door is gone through along its axis only — opened on the way in, a shut one's panel across the
-                // way out — never climbed up into (§5.10 review S3); nor is a shut gate, a bar across its middle; an
-                // open gate has nothing in the way
+                // way out — never climbed up into; nor is a shut gate, a bar across its middle; an open gate has
+                // nothing in the way
                 if (NavCell.headroom(above) >= height
                         && waterState(above, agent) == DRY
                         && !NavCell.has(above, NavCell.DOOR)
@@ -3387,9 +3363,9 @@ public final class NavPathfinder {
     // ---- diagonals ----
 
     /**
-     * <b>Between two level sides, the cell across the corner</b> — if it is as level, and the body has room
-     * over all four columns it crosses at the height of the highest of their floors, paying for the worst
-     * ground among the three it moves into (G2 review S13).
+     * Between two level sides, the cell across the corner — if it is as level, and the body has room over all four
+     * columns it crosses at the height of the highest of their floors, paying for the worst ground among the three it
+     * moves into.
      */
     private void diagonal(int from, int a, int b, int dx, int dz) {
         byte kind = sideKind[a];
@@ -3700,7 +3676,7 @@ public final class NavPathfinder {
     }
 
     /**
-     * <b>The situations a body is in, in {@code cell}</b> (doc 50 §5.10): {@link #IN_DOORWAY} — a door's block, open
+     * The situations a body is in, in {@code cell} (doc 50 §5.10): {@link #IN_DOORWAY} — a door's block, open
      * or opened on the way; {@link #UNDER} — the bottom of water deep enough to swim in, walked because the body does
      * not swim there ({@link #swimsIn}; a climb never ends in water). Each is an area of its own: the body is on it
      * unless its ground is dearer ({@link #situated}), and stepping into one pays its entering cost whatever the ground
@@ -3755,11 +3731,11 @@ public final class NavPathfinder {
     }
 
     /**
-     * <b>What a move from {@code from} to {@code to} costs</b>, in ticks: its time (doc 50 §5.2's table), times what
-     * it is on ({@code ground} in {@code situations}, {@link #situated}) and its kind of move's area — a jump, a door
-     * opened, a gate…; entering costs on a change only (Unreal's, {@code DetourNavMeshQuery.h}: G2 review S14): the
-     * ground's when the ground differs from what the body stood on at {@code from}, a situation's when it was not in it
-     * there, the kind of move's when the kind changes. −1 when this search never goes onto any of them.
+     * What a move from {@code from} to {@code to} costs, in ticks: its time (doc 50 §5.2's table), times what it is on
+     * ({@code ground} in {@code situations}, {@link #situated}) and its kind of move's area — a jump, a door opened, a
+     * gate…; entering costs on a change only, as Unreal's ({@code DetourNavMeshQuery.h}): the ground's when the ground
+     * differs from what the body stood on at {@code from}, a situation's when it was not in it there, the kind of
+     * move's when the kind changes. −1 when this search never goes onto any of them.
      *
      * @param rise       sixteenths, the move's change of standing height
      * @param ground     the worst ground the move touches, by number — where it lands, and what it rises or falls

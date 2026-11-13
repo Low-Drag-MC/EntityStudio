@@ -12,19 +12,20 @@ import java.util.random.RandomGenerator;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Finds a way through the air</b> for a body that flies (doc 59 §5.2) — what {@link NavPathfinder} is on the ground,
- * read from the sections' {@link NavVolume}s.
+ * Finds a way through the air for a body that flies (doc 59 §5.2), or through water for one that dives (doc 59 §11) —
+ * what {@link NavPathfinder} is on the ground, read from the sections' {@link NavVolume}s.
  *
  * <p>A body is a box {@code w × h × w} blocks ({@link NavAgent#footprint}, its height rounded up), placed by the block
- * at its lowest corner — its <i>anchor</i>. Each section's blocks a body can be in are worn down by the box (x and z by
+ * at its lowest corner — its anchor. Each section's blocks a body can be in are worn down by the box (x and z by
  * {@code w − 1}, y by {@code h − 1}, reading the sections on the far sides), so that an anchor free of the worn mask is a
  * whole body free — and the search is of a point. A body between two anchors overlaps both: a straight run is free
  * when every anchor its box overlaps on the way is ({@link #clear}).
  *
- * <p>The search: a straight run first, which in open air nearly always is all there is; else A* over anchors, 26 ways
- * round, never across a corner it does not clear; then the path cut down to the points it cannot see past. Every
- * section read is recorded, so the path is found again once one changes; one not built is no space at all, and once
- * built is a change.
+ * <p>The search: a straight run first, which in open air nearly always is all there is; else, for a goal two or more
+ * sections away, by the sections' pieces first ({@link #route}); else A* over anchors, 26 ways round, never across a
+ * corner it does not clear; then the path cut down to the points it cannot see past. Every section the anchors are
+ * read from is recorded, so the path is found again once one changes; one not built is no space at all — unless all of
+ * it is over its chunk's highest block, which is air (doc 59 §5.6) — and once built is a change.
  *
  * <p>One a thread, reused: not thread safe.
  */
@@ -74,7 +75,7 @@ public final class NavVolumeSearch {
     private float[] heapF = new float[1024];
     private int heapSize;
 
-    /** Whether a far way goes by the pieces of space first (doc 59 §9.5) — the region graph's switch on the ground. */
+    /** Whether a far way goes by the pieces of space first (doc 59 §10.2) — the region graph's switch on the ground. */
     private boolean byPieces = true;
 
     public NavVolumeSearch() {
@@ -115,7 +116,7 @@ public final class NavVolumeSearch {
 
     // ---- the search ----
 
-    /** <b>A way from the query's start to its goal</b>, or as near as it gets — {@link NavPathfinder#find}'s answer. */
+    /** A way from the query's start to its goal, or as near as it gets — {@link NavPathfinder#find}'s answer. */
     public NavPathfinder.Result find(NavSectionSource source, NavPathQuery query) {
         try {
             begin(source, query.agent());
@@ -192,7 +193,7 @@ public final class NavVolumeSearch {
     private boolean lastExhausted;
 
     /**
-     * <b>A* over anchors</b> from {@code from} to {@code to}, 26 ways round, never across a corner it does not clear:
+     * A* over anchors from {@code from} to {@code to}, 26 ways round, never across a corner it does not clear:
      * the node reached — at {@code to}, or within the query's accept radius of its goal when {@code near} is given — or
      * −1, {@link #best} then the nearest it came.
      */
@@ -266,7 +267,7 @@ public final class NavVolumeSearch {
         return reached;
     }
 
-    // ---- far: by the sections' pieces first (doc 59 §9.5) ----
+    // ---- far: by the sections' pieces first (doc 59 §10.2) ----
 
     /** How many pieces a side of the proof that a goal cannot be reached may look at. */
     private static final int PROOF_BUDGET = 256;
@@ -279,7 +280,7 @@ public final class NavVolumeSearch {
     private static final int ROUTE_RETRIES = 4;
 
     /**
-     * <b>A way between sections apart</b>: by the pieces of space first. Shut in where nothing is unknown — the goal's
+     * A way between sections apart: by the pieces of space first. Shut in where nothing is unknown — the goal's
      * side or the start's — the goal cannot be reached, and no anchor is opened to find that out. Else the way through
      * the pieces — to the goal's piece, or toward its section when the goal is in none (not built, or in a block) — then
      * the doorway into each next section on it, then each stretch between doorways searched on its own: a few sections'
@@ -302,8 +303,8 @@ public final class NavVolumeSearch {
             return null;
         }
         long goalSection = NavSection.key(keyX(goal) >> 4, keyY(goal) >> 4, keyZ(goal) >> 4);
-        // one budget for all the stretches, whichever way they are on: one run out ends the way there, as near as it
-        // came
+        // one budget for all the stretches, whichever way they are on: one run out ends the way there, as near as
+        // it came
         int spent = expanded;
         for (int attempt = 0; attempt <= ROUTE_RETRIES; attempt++) {
             int[] way = through(from, to, goalSection);
@@ -561,7 +562,7 @@ public final class NavVolumeSearch {
     }
 
     /**
-     * <b>The way through the pieces</b> from node {@code from} to node {@code to} (−1 for none: the goal in no piece) —
+     * The way through the pieces from node {@code from} to node {@code to} (−1 for none: the goal in no piece) —
      * A* over pieces toward section {@code goalKey}, a section's width a step — or, not getting there, to the piece it
      * came nearest that section in. Null when it went nowhere.
      */
@@ -711,7 +712,7 @@ public final class NavVolumeSearch {
     }
 
     /**
-     * <b>The doorway from node {@code a}'s piece into node {@code b}'s</b>: the pair of free anchors either side of
+     * The doorway from node {@code a}'s piece into node {@code b}'s: the pair of free anchors either side of
      * their shared face, each in its piece, that makes the shortest way from {@code coming} on to {@code going} — or null
      * when the body fits through nowhere.
      */
@@ -860,8 +861,8 @@ public final class NavVolumeSearch {
         for (int i = 0; i < keys.length; i++) {
             versions[i] = read.get(keys[i]);
         }
-        // stopped where nobody built: the way on is past its end, and is built toward the goal as it goes (doc 50
-        // §5.14)
+        // stopped where nobody built: the way on is past its end, and is built toward the goal as it goes
+        // (doc 50 §5.14)
         return new NavPath(
                 points, kinds, costs, partial, partial && awaited != Long.MIN_VALUE, explored, keys, versions);
     }
@@ -869,8 +870,9 @@ public final class NavVolumeSearch {
     // ---- other questions ----
 
     /**
-     * <b>Where a body would be nearest {@code (x, y, z)}</b>, within the extents — {@link NavPathfinder#projectPoint}
-     * for a body that flies: a place in the air, not on the ground. No ground cell: {@link NavLocation#cell} is −1.
+     * Where a body would be nearest {@code (x, y, z)}, within the extents — {@link NavPathfinder#projectPoint} for a
+     * body that flies or dives: a place in its medium, not on the ground. No ground cell: {@link NavLocation#cell} is
+     * −1.
      */
     @Nullable
     public NavLocation project(
@@ -924,8 +926,8 @@ public final class NavVolumeSearch {
     }
 
     /**
-     * <b>A random place within {@code radius} a body can fly to</b> — {@link NavPathfinder#randomReachable}: tried a few
-     * times, each a place in the air and a way to it.
+     * A random place within {@code radius} a body can fly or dive to — {@link NavPathfinder#randomReachable}: tried a
+     * few times, each a place in its medium and a way to it.
      */
     @Nullable
     public NavLocation randomReachable(
@@ -1181,7 +1183,7 @@ public final class NavVolumeSearch {
             if (sky >= 0L) {
                 // over its chunk's highest block: air, though nobody built it — gone stale when that sky rises
                 section = NavSection.empty(sx, sy, sz, 0, 0, NavVolume.AIR);
-                // ⚠️ the first version read: the column's sections share the key, and a sky risen between two of them
+                // the first version read: the column's sections share the key, and a sky risen between two of them
                 // kept at the later version would leave the path up to date through the block that raised it
                 long skyKey = NavSection.skyKey(sx, sz);
                 if (!read.containsKey(skyKey)) {

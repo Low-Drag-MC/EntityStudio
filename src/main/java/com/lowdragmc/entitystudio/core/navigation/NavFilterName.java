@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.core.navigation;
 import com.mojang.serialization.Codec;
 
 /**
- * <b>The name of a query filter</b>, as a field type (doc 50 §5.11) — so a field holding one is drawn as a choice among
+ * The name of a query filter, as a field type (doc 50 §5.11) — so a field holding one is drawn as a choice among
  * the registered filters ({@link NavQueryFilters}), as Unreal's {@code TSubclassOf<UNavigationQueryFilter>} is a choice
  * among the filter classes. Blank is "the default one where it is used".
  *

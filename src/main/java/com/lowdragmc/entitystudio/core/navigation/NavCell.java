@@ -1,19 +1,18 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 /**
- * <b>One place a body can be</b>, packed in a {@code long} — a cell of a {@link NavSection}
- * (doc 50 §4.14.1).
+ * One place a body can be, packed in a {@code long} — a cell of a {@link NavSection} (doc 50 §4.14.1).
  *
- * <p>A cell is the block the body's feet are in, plus where in that block the floor is: standing on a
- * bottom slab is the slab's own block with the floor at 8/16, standing on a fence is the block above
- * the fence with the floor at 8/16, standing on stone is the block above the stone with the floor at
- * 0. One block can hold at most one cell, so the block's position is the cell's identity.
+ * <p>A cell is the block the body's feet are in, plus where in that block the floor is: standing on a bottom slab is
+ * the slab's own block with the floor at 8/16, standing on a fence is the block above the fence with the floor at
+ * 8/16, standing on stone is the block above the stone with the floor at 0. One block can hold at most one cell, so the
+ * block's position is the cell's identity.
  *
- * <p>Everything here is about the place, not about who stands in it: the floor, the room above it,
- * the ground, the doors. Whether a body of some size and some capabilities can use it is the search's
- * question, asked with an agent's numbers — which is why one section serves every agent.
+ * <p>Everything here is about the place, not about who stands in it: the floor, the room above it, the ground, the
+ * doors. Whether a body of some size and some capabilities can use it is the search's question, asked with an agent's
+ * numbers — which is why one section serves every agent.
  *
- * <h2>Layout</h2>
+ * <p>Layout:
  *
  * <table>
  *   <tr><th>bits</th><th>what</th></tr>

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation.follow;
 
 /**
- * <b>How a move ended</b> — Unreal's {@code FPathFollowingResult}: a code and the flags that say more (doc 50 §5.4 2,
+ * How a move ended — Unreal's {@code FPathFollowingResult}: a code and the flags that say more (doc 50 §5.4 2,
  * §5.5).
  *
  * <p>The flag bits are Unreal's, in its order; {@link #PARTIAL_PATH} is ours (§5.5 deviation 2: the end of a partial

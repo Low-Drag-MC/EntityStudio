@@ -3,11 +3,11 @@ package com.lowdragmc.entitystudio.core.navigation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Who takes a body across a smart link</b> — Unreal's {@code INavLinkCustomInterface} (doc 60 §3.2): told when a body
+ * Who takes a body across a smart link — Unreal's {@code INavLinkCustomInterface} (doc 60 §3.2): told when a body
  * following a path comes to the link, and when it is done with it. {@code pathFollowing} is the body's path following —
  * what Unreal hands over as its {@code PathComp}; give it back to {@code finishUsingCustomLink} once the body is across.
  *
- * <p>⚠️ While it has the body (Unreal's {@code OnLinkMoveStarted} answering true), path following asks the mover for
+ * <p>While it has the body (Unreal's {@code OnLinkMoveStarted} answering true), path following asks the mover for
  * nothing, judges nothing — not stuck, not off its way — and finds no new path: the body is the link's to move, however
  * long that takes (doc 60 §6 ②). Unreal's interface says the same; its path following still steers.
  */

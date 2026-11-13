@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 /**
- * <b>Something a body can or cannot do</b>, as navigation asks it — swim, climb, open a door (doc 50 §5.10). Ground
+ * Something a body can or cannot do, as navigation asks it — swim, climb, open a door (doc 50 §5.10). Ground
  * that needs one ({@link NavArea#requires}) is ground a body without it is never sent onto, whatever filter its move
  * is asked with: a hard limit of the body, as Unreal's navigation data per kind of agent is; what a body prefers is its
  * filter's business. Registered with {@link NavCapabilities}; the built-in ones are what a nav mover's ticks say.

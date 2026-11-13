@@ -7,7 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * <b>The links a kind of block makes</b> (doc 60 §3.2, §6 ③) — a mod's lift, teleporter or launch pad: put down, it has
+ * The links a kind of block makes (doc 60 §3.2, §6 ③) — a mod's lift, teleporter or launch pad: put down, it has
  * its links; taken away, they go. Registered with {@link NavBlockLinks}, as a door is with {@link NavOpenables}. Asked
  * again whenever such a block is put down, changes or is taken away, as its chunk comes and goes — and whenever its mod
  * says ({@link NavigationSystem#refreshBlockLinks}), for links that follow something else: where a teleporter's pair is.

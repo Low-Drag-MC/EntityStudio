@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Changes the ground's area round its body</b> — Unreal's {@code UNavModifierComponent} (doc 60 §3.1): the cells in
+ * Changes the ground's area round its body — Unreal's {@code UNavModifierComponent} (doc 60 §3.1): the cells in
  * its box become {@link #areaClass} — by default {@link NavAreas#NULL}, nobody — or, with an area to replace, only the
  * cells of that one. The box is the body's own when it has one that is in the way, otherwise {@link #failsafeExtent}
  * round it ({@link #boxOf}); it follows the body, and what it leaves and comes to is built again. While it runs, and on
@@ -137,10 +137,11 @@ public class NavModifierComponent extends ESComponent {
 
     /**
      * The box a modifier on {@code host} covers: its own, when it has one that is in navigation's way — what Unreal's
-     * component reads from the actor's collision — or {@code extent} each way round its middle. ⚠️ Not a body that
-     * moves itself, a living one or one a mover moves: Unreal's character capsule never affects navigation
-     * ({@code Character.cpp}: {@code SetCanEverAffectNavigation(false)}), so a modifier on a character has its
-     * failsafe box round the capsule's middle (review M4).
+     * component reads from the actor's collision — or {@code extent} each way round its middle. Not the box of a body
+     * that moves itself, a living one or one a mover moves: Unreal's character capsule does not affect navigation (the
+     * {@code ACharacter} constructor calls {@code SetCanEverAffectNavigation(false)}, and the pawn's
+     * {@code bCanAffectNavigationGeneration}, which we have no counterpart for, is what turns it back on), so a
+     * modifier on a character has its failsafe box round the capsule's middle.
      */
     static AABB boxOf(Entity host, Vector3f extent) {
         AABB own = host.getBoundingBox();

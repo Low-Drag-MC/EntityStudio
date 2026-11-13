@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 /**
- * What happened to a path a script holds — Unreal's {@code ENavPathEvent} ({@code NavigationTypes.h:329-342}), what a
- * {@link NavigationPath}'s Path Updated says (doc 50 §5.11). Unreal's in their order; not its {@code Cleared},
- * {@code NewPath} or {@code MetaPathUpdate}, which nothing here sends: a script's path is never cleared from under it,
- * its first way is the one it was made with ({@code NewPath} fires inside {@code SetPath}, before a Blueprint could bind,
- * {@code NavigationPath.cpp:609}), and there are no meta paths.
+ * What happened to a path a script holds — Unreal's {@code ENavPathEvent}, what a {@link NavigationPath}'s Path
+ * Updated says (doc 50 §5.11). Unreal's in their order; not its {@code Cleared}, {@code NewPath} or
+ * {@code MetaPathUpdate}, which nothing here sends: a script's path is never cleared from under it, its first way is
+ * the one it was made with ({@code NewPath} fires inside {@code UNavigationPath::SetPath}, before a Blueprint could
+ * bind), and there are no meta paths.
  */
 public enum NavPathEvent {
     /** Found again to the body it goes to, which went further than the path's tether from where it ended. */

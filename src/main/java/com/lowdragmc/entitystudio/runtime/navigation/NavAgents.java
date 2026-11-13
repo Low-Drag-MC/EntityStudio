@@ -16,7 +16,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The agent a body is</b> — a {@link NavAgent} from the body and what its mover says it does (doc 50 §4.10 ③,
+ * The agent a body is — a {@link NavAgent} from the body and what its mover says it does (doc 50 §4.10 ③,
  * doc 59 §9.4). From the body, as Unreal's {@code UpdateNavAgent} reads its collision: its standing size, the step it
  * steps, the fall it takes. From the mover, whatever kind it is, its own answer
  * ({@link MovementComponent#movementForNavigation}): its speeds, its jump, its climb out of water. What it can do is
@@ -90,7 +90,7 @@ public final class NavAgents {
     }
 
     /**
-     * <b>How high a body climbs out of water</b>, sixteenths above the floor of the water it swims in: the water's top,
+     * How high a body climbs out of water, sixteenths above the floor of the water it swims in: the water's top,
      * then {@code climbOutHeight} on up, less a jump's margin. 0.42 over is 0.875 + 0.42 − 0.125, so 18: a bank level
      * with the water and a snow layer on it, which is what the mover was measured to do ({@code MovementGameTest}).
      * {@link NavAgent#NO_SWIM_EXIT} for a body that does not climb out.

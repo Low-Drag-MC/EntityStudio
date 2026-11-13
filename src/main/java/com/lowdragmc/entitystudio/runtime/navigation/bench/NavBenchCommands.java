@@ -16,8 +16,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>{@code /es nav bench ...}</b> — the navigation bench in a world of one's own (doc 50 §5.16), round where the command
- * is run, in the chunks loaded there:
+ * {@code /es nav bench ...} — the navigation bench in a world of one's own (doc 50 §5.16), round where the command is
+ * run, in the chunks loaded there:
  * <ul>
  *   <li>{@code run <count> <near|mid|far|very_far> [radius]} — that many walkers, that band, the region graph on and off;</li>
  *   <li>{@code matrix [radius]} — 100, 500, 1000 and 2000 walkers, every band, on and off;</li>

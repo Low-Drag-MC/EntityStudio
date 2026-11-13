@@ -4,21 +4,21 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 
 /**
- * <b>How a block's top rises as a body walks onto it, per side</b> — what makes a stair walkable
- * from the front and a jump from the back (doc 50 §4.4).
+ * How a block's top rises as a body walks onto it, per side — what makes a stair walkable from the front and a jump
+ * from the back (doc 50 §4.4).
  *
- * <p>A block's top is not always one height. A bottom stair is 0.5 on its front half and 1 on its back
- * half; a body stepping on from the front meets two rises of 0.5, which a step height of 0.6 takes, and
- * from the back or a side meets one rise of 1, which takes a jump. Vanilla records only the highest
- * point, so every stair is a jump and mobs hop up staircases.
+ * <p>A block's top is not always one height. A bottom stair is 0.5 on its front half and 1 on its back half; a body
+ * stepping on from the front meets two rises of 0.5, which a step height of 0.6 takes, and from the back or a side
+ * meets one rise of 1, which takes a jump. Vanilla records only the highest point, so every stair is a jump and mobs
+ * hop up staircases.
  *
  * <p>Per side, two numbers, both in sixteenths:
  *
  * <ul>
- *   <li><b>entry low</b> — how far below the top the first part of the shape a body meets from that
- *       side is. 8 for a stair's front, 0 for its back.</li>
- *   <li><b>max inner rise</b> — the largest single rise after that, walking across. 8 for a stair's
- *       front, 0 for anything flat.</li>
+ *   <li>entry low — how far below the top the first part of the shape a body meets from that side is. 8 for a
+ *       stair's front, 0 for its back.</li>
+ *   <li>max inner rise — the largest single rise after that, walking across. 8 for a stair's front, 0 for anything
+ *       flat.</li>
  * </ul>
  *
  * <p>Entering a cell whose floor is {@code F} from a floor {@code Fn} on side {@code s}, the largest
@@ -60,10 +60,7 @@ public final class NavEntryProfiles {
         return (int) (profiles[id] >>> (side * 10 + 5)) & 31;
     }
 
-    /**
-     * <b>The packed form of one profile</b>: per side, entry low then max inner rise, five bits each.
-     * Zero is flat.
-     */
+    /** The packed form of one profile: per side, entry low then max inner rise, five bits each. Zero is flat. */
     public static long pack(int[] entryLow, int[] maxInnerRise) {
         long packed = 0;
         for (int side = 0; side < 4; side++) {
@@ -74,16 +71,15 @@ public final class NavEntryProfiles {
     }
 
     /**
-     * <b>Works a profile out from a shape's top heights</b>, sampled on a 16 × 16 grid.
+     * Works a profile out from a shape's top heights, sampled on a 16 × 16 grid.
      *
-     * <p>{@code tops[z * 16 + x]} is the highest point of the shape over that pixel column in
-     * sixteenths, or −1 where nothing of the shape is above it. Walking in from a side, the rows are
-     * taken from that edge inward: the first row the shape reaches decides the entry, and every later
-     * row that is higher than all before it is one more rise.
+     * <p>{@code tops[z * 16 + x]} is the highest point of the shape over that pixel column in sixteenths, or −1 where
+     * nothing of the shape is above it. Walking in from a side, the rows are taken from that edge inward: the first row
+     * the shape reaches decides the entry, and every later row that is higher than all before it is one more rise.
      *
-     * <p>⚠️ A row the shape does not reach is a hole, not a floor at the block's bottom: a honey block
-     * is inset by a pixel, and a body coming in from a lower slab meets its 15/16 top, not a step at
-     * the block's base. Treating an empty edge row as height 0 would claim a rise that is not there.
+     * <p>A row the shape does not reach is a hole, not a floor at the block's bottom: a honey block is inset by a
+     * pixel, and a body coming in from a lower slab meets its 15/16 top, not a step at the block's base. Treating an
+     * empty edge row as height 0 would claim a rise that is not there.
      */
     public static long profileOf(int[] tops) {
         int top = -1;
@@ -141,7 +137,7 @@ public final class NavEntryProfiles {
         return pack(entryLow, innerRise);
     }
 
-    /** <b>Collects profiles while a table is being built</b>, sharing equal ones. */
+    /** Collects profiles while a table is being built, sharing equal ones. */
     public static final class Interner {
         private final LongArrayList list = new LongArrayList();
         private final Long2IntOpenHashMap index = new Long2IntOpenHashMap();

@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
 /**
- * <b>Furnishes a superflat bench world</b> (doc 50 §5.16): the square round the centre cut into plots
+ * Furnishes a superflat bench world (doc 50 §5.16): the square round the centre cut into plots
  * {@link #PLOT} a side, each given one thing from a seed — a maze ({@link NavMaze}, flat or on rising ground, corridors
  * one or two wide), a village (houses with doors, windows, a partition, some a second floor up a ladder, fenced gardens
  * with a gate), a lake (one to five deep, its banks stepping down, maybe an island), terraced hills and mesas with

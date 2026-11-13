@@ -3,10 +3,10 @@ package com.lowdragmc.entitystudio.core.navigation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every step a body could take between two cells, and what each way of taking it certainly needs</b> — the
- * region graph's edges (doc 50 §5.12). Pure, and stateless between calls.
+ * Every step a body could take between two cells, and what each way of taking it certainly needs — the region graph's
+ * edges (doc 50 §5.12). Pure, and stateless between calls.
  *
- * <p>⚠️ The region graph says a goal cannot be reached only when no edge leads to it, so this has to cover every step
+ * <p>The region graph says a goal cannot be reached only when no edge leads to it, so this has to cover every step
  * {@link NavPathfinder} takes — walked, climbed up a stair, jumped, climbed over from a ladder, climbed out of water,
  * walked or fallen down, swum, waded along the bottom, through a door opened or open, up or down a ladder — for every
  * body a block wide that {@link NavRegionSearch#eligible} lets in, whatever its filter. It is looser on purpose:
@@ -48,8 +48,8 @@ final class NavRegionMoves {
     }
 
     /**
-     * <b>Every step from a cell of {@code from} to a cell of {@code into}</b> — the same section, or one of the 26
-     * round it; the cells, by their index in their section.
+     * Every step from a cell of {@code from} to a cell of {@code into} — the same section, or one of the 26 round it;
+     * the cells, by their index in their section.
      */
     void enumerate(NavSection from, NavSection into, Sink sink) {
         enumerate(from, into, null, sink);
@@ -335,7 +335,7 @@ final class NavRegionMoves {
     }
 
     /**
-     * <b>The least rise into column ({@code cx}, {@code cz}) a diagonal's side could be</b> — {@code fs}'s own coordinates,
+     * The least rise into column ({@code cx}, {@code cz}) a diagonal's side could be — {@code fs}'s own coordinates,
      * a column over the edge of it at most — from a floor at {@code floor}: the search walks a side level into a cell
      * within the body's step, with a floor, no doorway and no gate ({@code NavPathfinder.walkInto}), and takes the
      * diagonal only with both sides so. −1 when no cell there is within {@link #STEP}, the most any body steps. Of the

@@ -19,16 +19,19 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * <b>{@code /es nav ...}</b> — navigation's console commands (doc 50 G1):
+ * {@code /es nav ...} — navigation's console commands (doc 50 G1):
  * <ul>
- *   <li>{@code show [radius [regions [level]]]} — see the cells around you (and have them built while you look),
+ *   <li>{@code show [radius [air | regions [level]]]} — see the cells around you (and have them built while you look),
  *       coloured by their region with {@code regions}, or by their group at a coarser level of the region graph, 2 to
- *       5, with a level (doc 50 §5.12);</li>
+ *       5, with a level (doc 50 §5.12); with {@code air}, the air a body that flies can be in where it meets what it
+ *       cannot (doc 59 §10.3);</li>
  *   <li>{@code hide};</li>
  *   <li>{@code cell} — the cell your feet are in, every field of it;</li>
  *   <li>{@code stats} — the block table, the workers, and this level's sections: how many, how long a build
  *       takes, how much memory;</li>
- *   <li>{@code rebuild} — every tracked section of this level built again.</li>
+ *   <li>{@code rebuild} — every tracked section of this level built again;</li>
+ *   <li>{@code bench ...} — {@link NavBenchCommands}, only where the bench is there at all
+ *       ({@link NavBench#enabled}).</li>
  * </ul>
  */
 public final class NavDebugCommands {

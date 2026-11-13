@@ -35,7 +35,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Follows a path</b> — Unreal's {@code UPathFollowingComponent} (doc 50 §5.4, §5.5), around the world-free
+ * Follows a path — Unreal's {@code UPathFollowingComponent} (doc 50 §5.4, §5.5), around the world-free
  * {@link PathFollower}: the request a move was asked with, finding its path on a worker and finding it again when the
  * ground it lies on changes, when the goal body walks off or when the body leaves its way, opening the doors on it
  * and closing them behind, and lining the body up with a doorway's — or a ladder's — clear middle.
@@ -46,7 +46,7 @@ import org.jetbrains.annotations.Nullable;
  * on the server replays that client's moves and asks no producer). A move whose mover stops asking part way — switched
  * off, taken over — ends {@code ABORTED | MOVEMENT_STOP} a second later rather than hanging.
  *
- * <p><b>Navigation is built around it</b>: while it runs, its body is a {@link NavInvoker} (doc 50 §4.13 ③: by
+ * <p>Navigation is built around it: while it runs, its body is a {@link NavInvoker} (doc 50 §4.13 ③: by
  * default only the places near something that finds paths are built). Unreal's invoker is a component of its own;
  * a body that follows paths is exactly the thing the data has to be there for, so here it comes with this one.
  *
@@ -175,7 +175,7 @@ public class PathFollowingComponent extends ESComponent {
     private boolean goalAwaitsGround;
     /**
      * The goal place as it was asked for, while it awaits its ground — put on the ground from here each time, never from
-     * where it was put last: a floor found on the half that was built may not be the one nearest it (review C10, D4).
+     * where it was put last: a floor found on the half that was built may not be the one nearest it.
      */
     @Nullable
     private Vec3 rawGoal;
@@ -187,8 +187,8 @@ public class PathFollowingComponent extends ESComponent {
     private final LongOpenHashSet heldKeys = new LongOpenHashSet();
     /**
      * The answer last waited past at this end — no further, the ground on still to come: what the half-second look
-     * compares the ground against meanwhile, not the path stood on, whose change that answer has seen already (review
-     * F1: every look found the same change again, and searched again).
+     * compares the ground against meanwhile, not the path stood on, whose change that answer has seen already
+     * (compared against the path stood on, every look found the same change again, and searched again).
      */
     @Nullable
     private NavPath waitedPast;
@@ -248,7 +248,7 @@ public class PathFollowingComponent extends ESComponent {
     private boolean recalculateOnInvalidation = true;
 
     /**
-     * <b>Told how the path of the move under way changes</b> — what an observer of Unreal's {@code FNavigationPath} is
+     * Told how the path of the move under way changes — what an observer of Unreal's {@code FNavigationPath} is
      * told (doc 50 §5.11): Get Current Path's {@link NavigationPath} is one. Each is the move's — told when it ends, and
      * let go of then. Server thread, from inside the move's tick or a search's answer: an observer that runs a script
      * waits for its own.
@@ -262,7 +262,7 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>The last search this body asked for, as the debug view draws it</b>: what it went through, how it ended, the
+     * The last search this body asked for, as the debug view draws it: what it went through, how it ended, the
      * path it gave — kept only while {@link #setRecordingSearches recording}.
      *
      * @param from where it was asked from, the body's feet then
@@ -289,7 +289,7 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>The smart link {@code link} is done with this body</b> — Unreal's {@code FinishUsingCustomLink}, what a nav link's
+     * The smart link {@code link} is done with this body — Unreal's {@code FinishUsingCustomLink}, what a nav link's
      * Resume Path Following calls: the body walks on toward the link's end from wherever it is, at once past it if the
      * link put it there. Nothing for a link that has not got the body.
      */
@@ -333,8 +333,7 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * Unreal's {@code SetBlockDetectionState}: taken up at once, by the move under way too, its samples started over
-     * (G3c review M1).
+     * Unreal's {@code SetBlockDetectionState}: taken up at once, by the move under way too, its samples started over.
      */
     public void setUseBlockDetection(boolean useBlockDetection) {
         this.useBlockDetection = useBlockDetection;
@@ -342,7 +341,7 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>How far round its body ground is built, and how far it is kept</b> — Unreal's
+     * How far round its body ground is built, and how far it is kept — Unreal's
      * {@code UNavigationInvokerComponent::SetGenerationRadii}: taken up the next time the range is looked at, about a
      * second on. A generation radius of 0 builds nothing round it: it goes by what others build.
      */
@@ -511,7 +510,7 @@ public class PathFollowingComponent extends ESComponent {
     /**
      * A search for this body ended — kept for the debug view when it was asked to be. One that went through nothing —
      * its start or its end on no cell, or a failure — is kept too, empty: it is the latest, and the one before it
-     * shown in its place would say the body has a way it does not (G3c review S1).
+     * shown in its place would say the body has a way it does not.
      */
     public void noteSearch(NavPathQuery query, NavPathfinder.Result result) {
         if (recordSearches && query.recordExplored()) {
@@ -591,7 +590,7 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>Whether move {@code requestId} finds its path again when the ground under it changes</b> — Unreal's
+     * Whether move {@code requestId} finds its path again when the ground under it changes — Unreal's
      * {@code EnableRecalculationOnInvalidation} on the path being followed, which Get Current Path's shares. Off, a
      * change under it ends the move {@code ABORTED | INVALID_PATH}, as Unreal's path following does with a path not
      * valid and not to be found again. Each move starts with it on, as Unreal's AI controller sets it on each. Nothing
@@ -662,7 +661,7 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>The agent this body is, now</b> ({@link NavMoverComponent#agent()}) — worked out once a tick: asking for a
+     * The agent this body is, now ({@link NavMoverComponent#agent()}) — worked out once a tick: asking for a
      * move reads it, the search reads it, and a chase asks every tick. Null without a nav mover or a mover.
      */
     @Nullable
@@ -681,12 +680,12 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>Starts a move</b> — Unreal's {@code RequestMove}: follows {@code path}, or with none finds one on a worker
-     * and waits for it. A move under way ends {@code ABORTED | NEW_REQUEST} (and {@code replacedFlags}).
+     * Starts a move — Unreal's {@code RequestMove}: follows {@code path}, or with none finds one on a worker and waits
+     * for it. A move under way ends {@code ABORTED | NEW_REQUEST} (and {@code replacedFlags}).
      *
      * <p>A move that asks for what the search already out asks — the same body, or a place within a block of it —
      * takes that search over: an answer lands a tick after its asking at the soonest, so a chase that asks again every
-     * tick, as Unreal's synchronous one may, would otherwise cancel every answer before it came (G3b review R1).
+     * tick, as Unreal's synchronous one may, would otherwise cancel every answer before it came.
      *
      * <p>Not the place a move is usually asked for — {@code AIControllerComponent.moveTo} checks the goal, puts it on
      * the ground and sees whether the body is there already first.
@@ -718,7 +717,7 @@ public class PathFollowingComponent extends ESComponent {
         Vec3 raw = awaitsGround ? asked.goalLocation() : null;
         if (raw != null) {
             // on what is built of its ground, for now: a goal off the ground is never reached, and all of it may never
-            // be built — a chunk beside it not loaded, a body that builds none (review D4)
+            // be built — a chunk beside it not loaded, a body that builds none
             Vec3 forNow = projectGoal(system, agent, filter, raw);
             if (forNow != null) {
                 asked.setGoalLocation(forNow);
@@ -792,7 +791,7 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>A move that ends as soon as it starts</b> — Unreal's {@code RequestMoveWithImmediateFinish}: a body already
+     * A move that ends as soon as it starts — Unreal's {@code RequestMoveWithImmediateFinish}: a body already
      * at its goal. The move under way, if any, ends {@code ABORTED | NEW_REQUEST} and {@code replacedFlags} — a script's
      * move adds {@code FORCED_SCRIPT}, as Unreal's {@code MoveToLocation} aborts the move first with it — and the body
      * stops.
@@ -804,7 +803,7 @@ public class PathFollowingComponent extends ESComponent {
         return follower.requestMoveWithImmediateFinish(result, replacedFlags);
     }
 
-    /** <b>Stops the move</b> and the body — Unreal's {@code AbortMove}; {@link PathFollower#ANY_REQUEST} for whichever. */
+    /** Stops the move and the body — Unreal's {@code AbortMove}; {@link PathFollower#ANY_REQUEST} for whichever. */
     public boolean abortMove(int flags, long requestId) {
         return follower.abortMove(flags, requestId);
     }
@@ -827,7 +826,7 @@ public class PathFollowingComponent extends ESComponent {
     /**
      * Whether {@code body} is where {@code request} goes — Unreal's {@code HasReached}, by the same test the move ends
      * by: Unreal's own asks first with the goal body's half height added, and so counts a body on a ledge above it as
-     * there — and then stands it there (G3b review S2).
+     * there — and then stands it there.
      */
     public static boolean hasReached(Entity body, MoveRequest request) {
         if (!request.isValid()) {
@@ -842,7 +841,7 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>{@code goal} put on the ground</b>, as Unreal's {@code MoveTo} projects its destination: the floor's height
+     * {@code goal} put on the ground, as Unreal's {@code MoveTo} projects its destination: the floor's height
      * there, and the place across as asked when the body standing there is on that ground — the search answers with
      * the middle of what it stands over, which is not where somebody asked to go. Null when there is no ground near.
      */
@@ -854,8 +853,7 @@ public class PathFollowingComponent extends ESComponent {
         }
         if (agent.throughVolume() && on.cell() < 0) {
             // a place in the air or water, not on the ground (doc 59 §5.4): the goal, moved no further than keeps the
-            // body's box
-            // inside the room found — the search's cells are whole blocks, the body a little less
+            // body's box inside the room found — the search's cells are whole blocks, the body a little less
             double slack = Math.max(0.0, (agent.footprint() - agent.width16() / 16.0) / 2.0);
             double headroom = Math.max(0.0, Math.ceil(agent.height16() / 16.0) - agent.height16() / 16.0);
             return new Vec3(
@@ -902,7 +900,7 @@ public class PathFollowingComponent extends ESComponent {
 
     /**
      * The reach test's goal for {@code request}: a place, or a body's feet — as Unreal's measures to a character's
-     * navigation location while following ({@code GetNavAgentLocation}, half height not added: G3b review S2) — with
+     * navigation location while following ({@code GetNavAgentLocation}, half height not added) — with
      * that body's radius when the request counts it.
      */
     static PathFollower.Goal goalOf(MoveRequest request) {
@@ -926,7 +924,7 @@ public class PathFollowingComponent extends ESComponent {
     // ---- each tick, from the nav mover ----
 
     /**
-     * <b>One tick of following</b>, from {@link NavMoverComponent} before the mover moves: the goal body's place, the
+     * One tick of following, from {@link NavMoverComponent} before the mover moves: the goal body's place, the
      * path's ground every half second, the follower, then what it asked of the world — a search, a door.
      */
     PathFollower.Command followTick(PathFollower.Body body) {
@@ -954,7 +952,7 @@ public class PathFollowingComponent extends ESComponent {
         follower.follow(body, TICK, command);
         // its own ask for a path at the end of a frontier path, the ground past it not built yet: searched once it is,
         // or has had its time. Only this ask: one for a goal that moved, or a way that changed, is searched for, and an
-        // answer that gets no further than this end is waited past (review C4, D8, E3)
+        // answer that gets no further than this end is waited past
         if (command.repath && !(follower.isAtPartialEnd() && holdFor(follower.path()))) {
             // at the end of a partial path, more may be built now; off its way, a reason Unreal's has no name for
             repath(follower.isAtPartialEnd() ? NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED : NavPathEvent.CUSTOM);
@@ -971,10 +969,9 @@ public class PathFollowingComponent extends ESComponent {
      * published anew since — or is not kept any more — or a goal body has gone more than a block from where the path
      * was asked for to. Either way a new path is found, and the old one followed until it comes.
      *
-     * <p>⚠️ Against what a search can read — the published section's version — not the level's own clock, which moves
-     * the moment a change is seen: asked before the rebuild lands, a search reads the same old cells, and the path it
-     * gives is out of date again at the next look, every half second for as long as the rebuild is behind (G3b
-     * review R6).
+     * <p>Against what a search can read — the published section's version — not the level's own clock, which moves the
+     * moment a change is seen: asked before the rebuild lands, a search reads the same old cells, and the path it gives
+     * is out of date again at the next look, every half second for as long as the rebuild is behind.
      */
     private void observe() {
         if (follower.status() != PathFollowingStatus.MOVING
@@ -984,8 +981,8 @@ public class PathFollowingComponent extends ESComponent {
             return;
         }
         if (follower.isOnLink()) {
-            // Unreal's ShouldPostponePathUpdates: nothing found again while the body is on a link — looked at once off
-            // it
+            // Unreal's ShouldPostponePathUpdates: nothing found again while the body is on a link — looked at once
+            // off it
             return;
         }
         Entity actor = request.goalActor();
@@ -1012,8 +1009,7 @@ public class PathFollowingComponent extends ESComponent {
         }
         NavigationSystem system = NavigationSystem.of(server);
         if (goalAwaitsGround && agent != null && rawGoal != null && goalGroundBuilt(system, rawGoal, agent)) {
-            // the goal's ground is all built now: a search, which puts it on the ground for good (doc 50 §5.8 review
-            // C1)
+            // the goal's ground is all built now: a search, which puts it on the ground for good (doc 50 §5.8)
             repath(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED);
             return;
         }
@@ -1118,7 +1114,7 @@ public class PathFollowingComponent extends ESComponent {
     /**
      * The search at the end of a frontier path, waiting for the ground past it: asked for as soon as that section is
      * built, or once it has waited its time — the follower told, meanwhile, that its path is coming, and once more as
-     * the search goes out, as it is answered a tick on at the soonest (doc 50 §5.8, review E4).
+     * the search goes out, as it is answered a tick on at the soonest (doc 50 §5.8).
      */
     private void awaitGround() {
         if (!follower.isAtPartialEnd()) {
@@ -1146,8 +1142,8 @@ public class PathFollowingComponent extends ESComponent {
      * after it was last seen: forgotten behind the body as its invoker moves on, a dead end it turned back from would be
      * ground nobody knows again — walkable, as far as a search goes — and send it back there, and back (doc 50 §5.8: a
      * walker went to and fro along a long wall until it gave up). Kept by time, not by move: a move asked for again
-     * keeps what the last one saw, and only what was seen lately is kept however far it goes (review C5, C7). Kept
-     * every half second at most — a move asked for again every tick takes a path every other one (review D7).
+     * keeps what the last one saw, and only what was seen lately is kept however far it goes. Kept every half second at
+     * most — a move asked for again every tick takes a path every other one.
      */
     private void keepGroundSeen() {
         NavPath path = follower.path();
@@ -1176,11 +1172,11 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>The ground ahead built before the body gets there</b> (doc 50 §5.14): while it follows a path that ends where
-     * ground nobody has built begins, the sections on from its end toward the goal ({@link NavigationSystem#buildAlong});
-     * with them, and for the rest of the move once there were any, the ground the path it follows was found through,
-     * which may be the last way on's. Asked for again every half second at most, from its looks and as each path is
-     * taken — a move asked for again every tick never has its looks (review).
+     * The ground ahead built before the body gets there (doc 50 §5.14): while it follows a path that ends where ground
+     * nobody has built begins, the sections on from its end toward the goal ({@link NavigationSystem#buildAlong}); with
+     * them, and for the rest of the move once there were any, the ground the path it follows was found through, which
+     * may be the last way on's. Asked for again every half second at most, from its looks and as each path is taken — a
+     * move asked for again every tick never has its looks.
      */
     private void buildAhead() {
         if (!(level() instanceof ServerLevel server)
@@ -1289,7 +1285,7 @@ public class PathFollowingComponent extends ESComponent {
         agent = fresh;
         follower.repathRequested();
         goalWhenFound = goal;
-        // at an end waited at, the section last waited for — the wait just over, as like as not (review F4)
+        // at an end waited at, the section last waited for — the wait just over, as like as not
         long awaiting = follower.isAtPartialEnd() && !heldKeys.isEmpty() ? awaitedKey : frontierKey(follower.path());
         askedAwaiting = built(awaiting) ? NO_KEY : awaiting;
         // asked by the body: whom a smart link is asked whether it may be planned across for (doc 60 §3.2)
@@ -1297,7 +1293,7 @@ public class PathFollowingComponent extends ESComponent {
                 queryFor(request, fresh, filter, host.position(), goal).withQuerier(host);
         if (goalAwaitsGround) {
             // its ground not all built: no ground found at the goal is not ground known to be missing — the ground for
-            // it may be in what is not built yet (review C1, D1)
+            // it may be in what is not built yet
             asked = asked.withRequireNavigableEndLocation(false);
         }
         NavPathQuery query = recordedIfWatched(asked);
@@ -1353,7 +1349,7 @@ public class PathFollowingComponent extends ESComponent {
                 if (path == null) {
                     pathNotFound();
                 } else if (follower.takes(path)) {
-                    // on from here: no wait goes on — one left running would put off whatever is asked for next (D3)
+                    // on from here: no wait goes on — one left running would put off whatever is asked for next
                     endHold();
                     takePath(path);
                     keepGroundSeen();
@@ -1361,15 +1357,13 @@ public class PathFollowingComponent extends ESComponent {
                 } else if (built(askedAwaiting) || built(frontierKey(path))) {
                     // an answer that gets no further, worked out before the ground it waited for was built: judged, it
                     // would end the move on the very tick that ground came — asked again, on the ground there is now
-                    // (review D3)
                     startRetries = START_RETRIES;
                     startQuery();
                 } else if (holdFor(path) || groundWait > 0 || holdFor(follower.path())) {
                     // an answer that gets no further, the ground on from this end still to come — where the answer goes
-                    // on into, first, even with a wait on for another (F3), or the path followed did: waited for, and
-                    // searched for again when it comes, rather than end the move (review C4, E1); looked at meanwhile
-                    // in
-                    // the answer's stead (F1)
+                    // on into, first, even with a wait on for another, or the path followed did: waited for, and
+                    // searched for again when it comes, rather than end the move; looked at meanwhile in the answer's
+                    // stead (waitedPast)
                     waitedPast = path;
                 } else {
                     // as near as there is a way: the end
@@ -1520,14 +1514,14 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>The follower's point adjuster</b>: a doorway — and the point before it, the body's approach — lie on the
-     * doorway's clear middle across the way through, read from the door as it is now. An open door's panel lies along
-     * one side, so that middle is 3/32 off the column's, and a body 13/16 wide has 1/80 to spare (doc 50 §5.3).
+     * The follower's point adjuster: a doorway — and the point before it, the body's approach — lie on the doorway's
+     * clear middle across the way through, read from the door as it is now. An open door's panel lies along one side,
+     * so that middle is 3/32 off the column's, and a body 13/16 wide has 1/80 to spare (doc 50 §5.3).
      *
      * <p>A point on a ladder is a doorway standing up: the ladder's plate takes 3/16 of its column, and a body centred
-     * there rubs it all the way up — and, come to it from above, stands on it and never drops in (G3b, the ladder
-     * walked down). Its points lie on the clear middle of the column too, both ways across — worked out once a path:
-     * a ladder changed is a section changed, and a new path.
+     * there rubs it all the way up — and, come to it from above, stands on it and never drops in. Its points lie on the
+     * clear middle of the column too, both ways across — worked out once a path: a ladder changed is a section changed,
+     * and a new path.
      */
     private void alignWithDoorway(NavPath path, int index, double[] xyz) {
         Level level = level();

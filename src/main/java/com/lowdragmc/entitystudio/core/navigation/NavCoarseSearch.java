@@ -6,9 +6,9 @@ import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Searches over a coarser level's groups</b> (doc 50 §5.12) — {@link NavRegionSearch}'s questions, asked of the cells of
- * one level of {@link NavRegionHierarchy}: far fewer nodes for the same ground, so a goal shut off from the body by more
- * than the first level's budget of regions is still shown out of reach. One per thread, keeping its scratch.
+ * Searches over a coarser level's groups (doc 50 §5.12) — {@link NavRegionSearch}'s questions, asked of the cells of
+ * one level of {@link NavRegionHierarchy}: far fewer nodes for the same ground, so a goal shut off from the body by
+ * more than the first level's budget of regions is still shown out of reach. One per thread, keeping its scratch.
  *
  * <p>A region of a section is carried up to its group only through cells made of that very section ({@link #levelOf}):
  * a cell made before the section was built again, or after a newer one replaced the one the question read, is not
@@ -42,7 +42,7 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
 
     /**
      * {@link #begin(NavSectionSource, int, NavAgent, long, long, int)} over {@code links} — the set the asking search
-     * began with, not one made since (review M2): a link it crosses the graph must have.
+     * began with, not one made since: a link it crosses the graph must have.
      */
     public void begin(
             NavSectionSource source,
@@ -124,7 +124,7 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
 
     /**
      * The steps whose end it leaves from ({@code from}) or comes to may land under {@code cell} — their whole window, as
-     * the link set indexes it (review H1: an end projected far down lands sections from its point) — worked out once a
+     * the link set indexes it, since an end projected far down lands sections from its point — worked out once a
      * question.
      */
     private int[] stepsUnder(NavRegionCell cell, boolean from) {
@@ -180,9 +180,9 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
     }
 
     /**
-     * <b>The coarsest level {@code section}'s regions can be carried up to</b>: through a cell at every level between that
-     * is up to date and made of the very unit below it — and, with {@code complete}, has all of its children: a search
-     * at a level whose cells are missing some can show nothing out of reach near them. 1 when not even the second.
+     * The coarsest level {@code section}'s regions can be carried up to: through a cell at every level between that is
+     * up to date and made of the very unit below it — and, with {@code complete}, has all of its children: a search at
+     * a level whose cells are missing some can show nothing out of reach near them. 1 when not even the second.
      */
     public static int levelOf(NavRegionHierarchy hierarchy, NavSection section, boolean complete) {
         return levelOf(hierarchy, section, complete, NavRegionHierarchy.TOP, null, null, Long.MIN_VALUE);
@@ -229,8 +229,8 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
     }
 
     /**
-     * <b>Each region of {@code section}, carried up to its group at {@code level}</b>, by region number — and the stamp of
-     * the cell at that level in {@code stamp[0]}; null when the section is not under cells of that level made of it.
+     * Each region of {@code section}, carried up to its group at {@code level}, by region number — and the stamp of the
+     * cell at that level in {@code stamp[0]}; null when the section is not under cells of that level made of it.
      */
     @Nullable
     public static int[] groupsOf(NavRegionHierarchy hierarchy, NavSection section, int level, long[] stamp) {
@@ -249,8 +249,8 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
             x >>= 1;
             y >>= 1;
             z >>= 1;
-            // ⚠️ asked for, as a search asks: the levels are made where something asks, and a view of a level that only
-            // read what was made showed nothing (uitest es_nav_debug) — kept while it is looked at, let go of after
+            // asked for, as a search asks: the levels are made where something asks, and a view of a level that only
+            // read what was made showed nothing; kept while it is looked at, let go of after
             cell = hierarchy.cell(k, x, y, z);
             if (cell == null || cell.child(index) != below) {
                 return null;
@@ -342,7 +342,7 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
         int x = cell.x() + NavRegions.dx(d);
         int y = cell.y() + NavRegions.dy(d);
         int z = cell.z() + NavRegions.dz(d);
-        // ⚠️ up to date — made now if need be — waiting to be made, or nothing: from one reading (review round 2)
+        // up to date (made now if need be), waiting to be made, or nothing: from one reading
         NavRegionCell there = cellOf(level, x, y, z);
         if (there == null && NavRegionCell.outsideWorld(source, level, y)) {
             // above the world or below it: nothing there, and known to be so, as a section there is

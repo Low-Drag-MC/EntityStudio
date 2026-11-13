@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 /**
- * <b>A block state's {@link com.lowdragmc.entitystudio.core.navigation.NavBlockInfo}, kept on the
- * state itself</b> — mixed into {@code BlockBehaviour.BlockStateBase}.
+ * A block state's {@link com.lowdragmc.entitystudio.core.navigation.NavBlockInfo}, kept on the state itself — mixed
+ * into {@code BlockBehaviour.BlockStateBase}.
  *
  * <p>A field rather than a table keyed by state id: building a section reads several thousand states,
  * and an id lookup is a hash probe each time where a field is one load. The same trade Lithium's

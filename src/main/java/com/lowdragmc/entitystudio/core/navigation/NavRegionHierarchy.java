@@ -8,11 +8,11 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The coarser levels of the region graph</b> (doc 50 §4.15, §5.12): cells of 2, 4, 8 and 16 sections a side — 32 to 256
+ * The coarser levels of the region graph (doc 50 §4.15, §5.12): cells of 2, 4, 8 and 16 sections a side — 32 to 256
  * blocks — each grouping its eight children's groups where the default body walks between them both ways
  * ({@link NavRegionCell}). One per level of the world; pure, like the rest of {@code core.navigation}.
  *
- * <h2>Made where searches ask, kept up to date while they do</h2>
+ * <p>Made where searches ask, kept up to date while they do:
  *
  * <ul>
  *   <li>Whoever publishes or drops a section says so ({@link #changed}): every cell over it is stamped with the hierarchy's
@@ -20,7 +20,8 @@ import org.jetbrains.annotations.Nullable;
  *       a cell that was), let go of otherwise.</li>
  *   <li>A search asking for a cell not made, or out of date, gets none and goes by a finer level — and the cell is marked
  *       to make, with every cell under it not made ({@link #want}); a long way's level is asked for along it at once
- *       ({@link #wantAlong}).</li>
+ *       ({@link #wantAlong}). Or the search makes it on its own thread, within the time it is given
+ *       ({@link #obtain}).</li>
  *   <li>A worker makes the marked cells, smallest first, all stamped with the clock as it began ({@link #rebuild}).</li>
  *   <li>A cell is handed out only when it is no older than the last change under it ({@link #cell}): a search never gets
  *       one that might say less than the sections it was made of now say.</li>
@@ -31,20 +32,19 @@ import org.jetbrains.annotations.Nullable;
  * <p>Made wherever sections were, the levels held most of what navigation held, and the time making them again took
  * nearly as long as building the sections — while searches only ever asked for a fifth of them, a long way's or a
  * proof's (doc 50 §5.16). Unreal's clusters are built with each tile; ours are not built until asked for, and the first
- * long way asked across new ground goes by the sections' regions.
+ * long way asked across new ground goes by the sections' regions alone unless it can make them in the time it has.
  *
- * <h2>Joined by the default body, like with like</h2>
- *
- * <p>The first level joins cells next to each other of one area and one band of headroom ({@link NavRegionBuilder}).
- * Here children's groups are joined further — across areas, sections' edges, drops and climbs out of a hollow taken by
- * edges rather than by side-by-side cells — when, both ways, some edge between them lets {@link NavAgent#HUMANOID} through
- * with the default filter the same way, and they are the same thing ({@link NavRegionBuilder#nature}): land with land on
- * its legs alone — walked, jumped or dropped; deep water with deep water swum; rungs over nothing with rungs climbed.
- * Never land with water or rungs, and never across a door: what a body without the capability does not cross stays
- * apart, and a lake or a ladder is one group it never comes into (doc 50 §5.16 — joined by legs alone, every cell of
- * water and every rung was a group of its own at every level, and the levels were copies of each other). That only makes
- * more seem reachable — never less — so a goal a coarse level shows out of reach is out of reach for every body; for one
- * that cannot jump or drop as far, a coarse level says so less often, and the first level is asked instead.
+ * <p>Joined by the default body, like with like. The first level joins cells next to each other of one area and one
+ * band of headroom ({@link NavRegionBuilder}). Here children's groups are joined further — across areas, sections'
+ * edges, drops and climbs out of a hollow taken by edges rather than by side-by-side cells — when, both ways, some edge
+ * between them lets {@link NavAgent#HUMANOID} through with the default filter the same way, and they are the same thing
+ * ({@link NavRegionBuilder#nature}): land with land on its legs alone — walked, jumped or dropped; deep water with deep
+ * water swum; rungs over nothing with rungs climbed. Never land with water or rungs, and never across a door: what a
+ * body without the capability does not cross stays apart, and a lake or a ladder is one group it never comes into
+ * (doc 50 §5.16 — joined by legs alone, every cell of water and every rung was a group of its own at every level, and
+ * the levels were copies of each other). That only makes more seem reachable — never less — so a goal a coarse level
+ * shows out of reach is out of reach for every body; for one that cannot jump or drop as far, a coarse level says so
+ * less often, and the first level is asked instead.
  */
 public final class NavRegionHierarchy {
 
@@ -60,8 +60,8 @@ public final class NavRegionHierarchy {
     /** Per level from 2, per cell: when something under it last changed, and the cell as last made. */
     private final ConcurrentHashMap<Long, Slot>[] levels;
     /**
-     * Moved on by every change; guarded by {@code this} — ⚠️ with the marks it moves with: a rebuild reading it apart
-     * from the marks could stamp a cell made before a change as made after it, or the other way round.
+     * Moved on by every change; guarded by {@code this}, together with the marks it moves with: a rebuild reading it
+     * apart from the marks could stamp a cell made before a change as made after it, or the other way round.
      */
     private long clock;
     /** Per level from 2, the cells to make again; guarded by {@code this}. */
@@ -82,7 +82,7 @@ public final class NavRegionHierarchy {
         /** The tick a search last asked for it — handed it, or told it was not made. */
         volatile long asked = NEVER;
         /**
-         * The tick it was last marked to make for a search ({@link #want}) — ⚠️ apart from {@link #asked}: one handed
+         * The tick it was last marked to make for a search ({@link #want}) — kept apart from {@link #asked}: one handed
          * out, or touched on the way to being made, is asked for and still has to be marked when it is not made.
          */
         volatile long marked = NEVER;
@@ -103,7 +103,7 @@ public final class NavRegionHierarchy {
     // ---- what changed ----
 
     /**
-     * <b>Section ({@code sx}, {@code sy}, {@code sz}) was published, or dropped</b> — after it is in place or gone, so a
+     * Section ({@code sx}, {@code sy}, {@code sz}) was published, or dropped — after it is in place or gone, so a
      * cell made from now on sees it. Every cell over it is out of date: marked to make again if it is kept, let go of if
      * not.
      */
@@ -142,7 +142,7 @@ public final class NavRegionHierarchy {
     }
 
     /**
-     * <b>A search asked for the cell at ({@code x}, {@code y}, {@code z}) of {@code level} and it is not made</b>, or out
+     * A search asked for the cell at ({@code x}, {@code y}, {@code z}) of {@code level} and it is not made, or out
      * of date: marked to make, with every cell under it not made — a cell is made of its children — all in the next go
      * ({@link #rebuild}), smallest first. Nothing for a place nothing is built under. Any thread.
      */
@@ -176,9 +176,9 @@ public final class NavRegionHierarchy {
     }
 
     /**
-     * <b>A long way's level asked for along it</b>: the cells of {@code level} over the line from one end to the other,
+     * A long way's level asked for along it: the cells of {@code level} over the line from one end to the other,
      * every one of each column between the two ends' heights and one more each way — the way climbs and falls anywhere
-     * between them, not along the straight line (review). A search at that level would otherwise find the cells it goes
+     * between them, not along the straight line. A search at that level would otherwise find the cells it goes
      * into not made one by one, a way's search at a time. Any thread.
      */
     public void wantAlong(int level, double x0, double y0, double z0, double x1, double y1, double z1) {
@@ -218,14 +218,14 @@ public final class NavRegionHierarchy {
     }
 
     /**
-     * <b>Lets go of what nobody has asked for</b> — a cell not kept ({@link #KEEP_TICKS}) is dropped, and a place nothing
+     * Lets go of what nobody has asked for — a cell not kept ({@link #KEEP_TICKS}) is dropped, and a place nothing
      * is built under any more forgotten: no section under a place of the second level, no place under one above.
      * {@code source} the sections, as the hierarchy reads them. Now and then, on the server thread.
      */
     public void evict(NavSectionSource source) {
         synchronized (this) {
-            // ⚠️ from the top down: a child let go of first, its parent touched by a search before the scan came to it
-            // would be kept pointing at a child made again as another — and never be usable (review)
+            // from the top down: a child let go of first, its parent touched by a search before the scan came to it
+            // would be kept pointing at a child made again as another — and never be usable
             for (int level = TOP; level >= 2; level--) {
                 for (var entry : levels[level].entrySet()) {
                     long key = entry.getKey();
@@ -296,7 +296,7 @@ public final class NavRegionHierarchy {
     }
 
     /**
-     * <b>The cell at ({@code x}, {@code y}, {@code z}) of {@code level}</b>, made since anything under it last changed —
+     * The cell at ({@code x}, {@code y}, {@code z}) of {@code level}, made since anything under it last changed —
      * or null: none made, or out of date, and so asked for ({@link #want}). Any thread.
      */
     @Nullable
@@ -336,9 +336,9 @@ public final class NavRegionHierarchy {
 
     /**
      * {@link #cell}, and whether it waits, from one reading — the cell; or {@link NavRegionCell#PENDING}, not made or out
-     * of date, though sections under it are built, and so asked for; or null, nothing ever built under it. ⚠️ Asked
-     * apart, the cell could be made in between, and a cell that was waiting be taken for ground nobody built (review round
-     * 2).
+     * of date, though sections under it are built, and so asked for; or null, nothing ever built under it. One reading
+     * because, asked apart, the cell could be made in between, and a cell that was waiting be taken for ground nobody
+     * built.
      */
     @Nullable
     NavRegionCell lookup(int level, int x, int y, int z) {
@@ -356,7 +356,7 @@ public final class NavRegionHierarchy {
     }
 
     /**
-     * <b>Whether {@code agent} goes everywhere the default body goes on its legs</b> — steps, jumps and drops as far, fits
+     * Whether {@code agent} goes everywhere the default body goes on its legs — steps, jumps and drops as far, fits
      * where it fits, and the default filter lets it onto every area it walks — so that a coarse level's groups, joined
      * where the default body walks, are joined where it walks too, and a way through them is one for it. Unreal's clusters
      * belong to the navmesh of the query's own agent type; a body short of the default one goes by the sections' regions.
@@ -431,9 +431,9 @@ public final class NavRegionHierarchy {
     // ---- making cells ----
 
     /**
-     * <b>Makes the marked cells again</b>, level by level from the smallest, reading sections from {@code source}, until
+     * Makes the marked cells again, level by level from the smallest, reading sections from {@code source}, until
      * {@code deadline} ({@link System#nanoTime}) — and at least the first. What is left stays marked, with every level over
-     * it: a cell is made from children already made. On a worker, or on the server thread without one — ⚠️ one at a time:
+     * it: a cell is made from children already made. On a worker, or on the server thread without one — one at a time:
      * two at once could put an older cell over a newer one.
      *
      * @return whether nothing is left
@@ -462,7 +462,7 @@ public final class NavRegionHierarchy {
                 try {
                     remake(level, keys[i], stamp, source, scratch);
                 } catch (RuntimeException | Error e) {
-                    // ⚠️ marked again, this one and every one after it: a cell left out of date and unmarked is never
+                    // marked again, this one and every one after it: a cell left out of date and unmarked is never
                     // made, and one over it made without it would take the ground under it for ground nobody built
                     markAgain(work, level, i);
                     throw e;
@@ -523,8 +523,8 @@ public final class NavRegionHierarchy {
                 }
             }
         }
-        // ⚠️ made over children not made, a cell would be handed out with holes, stamped as new, and nothing would ever
-        // make it again (review): its children marked, and it after them — a few goes at most, for one that cannot be
+        // made over children not made, a cell would be handed out with holes, stamped as new, and nothing would ever
+        // make it again: its children marked, and it after them — a few goes at most, for one that cannot be
         if (waiting != 0 && slot.waits < WAITS) {
             slot.waits++;
             synchronized (this) {
@@ -542,7 +542,7 @@ public final class NavRegionHierarchy {
             store(slot, scratch.make(level, x, y, z, stamp, children, unknown));
             return;
         }
-        // ⚠️ nothing at all under it: the slot goes too, or one is kept for every cell a body ever went by — unless
+        // nothing at all under it: the slot goes too, or one is kept for every cell a body ever went by — unless
         // something under it changed since this began, which marked it to make again and must find it
         synchronized (this) {
             slot.cell = null;
@@ -567,12 +567,12 @@ public final class NavRegionHierarchy {
     }
 
     /**
-     * <b>The cell at ({@code x}, {@code y}, {@code z}) of {@code level}, made now if it is not</b> — on the asking thread,
+     * The cell at ({@code x}, {@code y}, {@code z}) of {@code level}, made now if it is not — on the asking thread,
      * the cells under it it is made of first, until {@code until} ({@link System#nanoTime}): a search asking for a level
      * has it the first time, where making it takes no longer than that. Past it, asked for ({@link #want}) and
      * {@link NavRegionCell#PENDING}; null, nothing built under it. Any thread, {@code scratch} its own.
      *
-     * <p>⚠️ Stamped with the clock as it was before anything under it was read: what it is made of is never older than
+     * <p>Stamped with the clock as it was before anything under it was read: what it is made of is never older than
      * its stamp says, as for a rebuild's — the two may make the same cell at once, and either is right.
      */
     @Nullable
@@ -631,7 +631,7 @@ public final class NavRegionHierarchy {
         long begin = System.nanoTime();
         if (begin >= until) {
             // its children took the time: making it — the dearest part, its edges worked out down to sections — is
-            // left to a rebuild (review)
+            // left to a rebuild
             want(level, x, y, z);
             return NavRegionCell.PENDING;
         }
@@ -641,13 +641,12 @@ public final class NavRegionHierarchy {
         }
         store(slot, made);
         // asked for once it is made, not before: one touched on the way, its children then out of time, would never be
-        // marked (review)
+        // marked
         touch(slot);
         remakeNanos.addAndGet(System.nanoTime() - begin);
         remade.incrementAndGet();
-        // ⚠️ the cell the place holds, whichever was made: one there first and up to date stays, and a cell over this
-        // one
-        // made of the one that did not would never be carried up through (review)
+        // the cell the place holds, whichever was made: one there first and up to date stays, and a cell over this one
+        // made of the one that did not would never be carried up through
         NavRegionCell held = slot.cell;
         return held != null && held.stamp() >= slot.changed ? held : NavRegionCell.PENDING;
     }
@@ -670,7 +669,7 @@ public final class NavRegionHierarchy {
     // ---- the edges between two cells ----
 
     /**
-     * <b>The edges between {@code cell} and {@code neighbour}</b>, in direction {@code d} from it — kept on the cell, or
+     * The edges between {@code cell} and {@code neighbour}, in direction {@code d} from it — kept on the cell, or
      * worked out again from their children's: every pair of a child of one and a child of the other a step apart, their
      * edges carried up to the groups they are in.
      */
@@ -763,7 +762,7 @@ public final class NavRegionHierarchy {
     // ---- making one cell ----
 
     /**
-     * <b>What making cells needs, kept between them</b> — one per thread: the move enumeration and an edge builder per
+     * What making cells needs, kept between them — one per thread: the move enumeration and an edge builder per
      * level (working out a cell's edges works out its children's first, with the builder a level down).
      */
     public static final class Scratch {
@@ -816,7 +815,7 @@ public final class NavRegionHierarchy {
         }
 
         /**
-         * <b>How the default body crosses edge {@code e}</b>, by the default filter: on its legs alone
+         * How the default body crosses edge {@code e}, by the default filter: on its legs alone
          * ({@link NavRegionBuilder#LAND}) — the label asks for no area a capability is needed for, no swimming, wading,
          * climbing or door, nor water's either-or; swimming ({@code WATER}) — it asks for swimming or wading and for
          * nothing else such; climbing ({@code RUNGS}) the same; or −1, none of these: a door, or past its reach. Groups
@@ -944,7 +943,7 @@ public final class NavRegionHierarchy {
                 group[n] = group[root];
             }
             if (count > NavRegionLinks.MAX_UNITS) {
-                // ⚠️ more groups than an edge numbers: not made, and searched for by the finer levels, as one waiting
+                // more groups than an edge numbers: not made, and searched for by the finer levels, as one waiting
                 return null;
             }
             int[][] up = new int[8][];

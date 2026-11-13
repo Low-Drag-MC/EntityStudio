@@ -5,15 +5,13 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.Arrays;
 
 /**
- * <b>Edges between regions, each with what crossing it takes</b> (doc 50 §5.12): one region's edges to the regions of
- * one other section or of its own — or, a level up, one coarse cell's groups to another's or its own — packed by region
- * as a compressed row. Immutable once built.
- *
- * <h2>Labels</h2>
+ * Edges between regions, each with what crossing it takes (doc 50 §5.12): one region's edges to the regions of one
+ * other section or of its own — or, a level up, one coarse cell's groups to another's or its own — packed by region as
+ * a compressed row. Immutable once built.
  *
  * <p>An edge stands for every step a body could take from a cell of one region to a cell of the other. Each way of
- * taking such a step — a walk, a jump, a drop, a swim — is a <b>label</b>: three numbers, every one of which says only
- * what that way of taking the step <i>certainly</i> needs. A body passes a label when it has all of it
+ * taking such a step — a walk, a jump, a drop, a swim — is a label: three numbers, every one of which says only what
+ * that way of taking the step certainly needs. A body passes a label when it has all of it
  * ({@link #passes}); it can cross the edge when it passes any of the edge's labels. Saying less than a step needs only
  * makes the region graph think more is reachable than is — the cell-by-cell search then finds out; saying more would
  * make it think less is, and a goal that can be reached would be given up on.
@@ -101,7 +99,7 @@ public final class NavRegionLinks {
     }
 
     /**
-     * <b>Where edge {@code e}'s steps leave from</b> — the cell they leave, on the average over every step the edge
+     * Where edge {@code e}'s steps leave from — the cell they leave, on the average over every step the edge
      * stands for, in the leaving unit (a section, or a coarse cell — its children's edges' portals, carried up):
      * {@link #portalX}, {@link #portalZ}, {@link #portalFloor}, from the unit's lowest corner. The crossing a way through
      * the regions is measured through, as Detour's is through the middle of a polygon's portal edge (doc 50 §5.12 G4c).
@@ -236,7 +234,7 @@ public final class NavRegionLinks {
     // ---- building ----
 
     /**
-     * <b>Collects edges</b> — labelled steps from a region to a region — keeping per pair of regions only labels that
+     * Collects edges — labelled steps from a region to a region — keeping per pair of regions only labels that
      * do not cover each other, then lays them out by region. Reused: {@link #clear} between uses.
      */
     static final class Builder {
@@ -403,7 +401,7 @@ public final class NavRegionLinks {
                 }
             }
             if (tableCount == MAX_TABLE) {
-                // ⚠️ no room: the last one comes to say only what it and this both say — less than either, which
+                // no room: the last one comes to say only what it and this both say — less than either, which
                 // shows more within reach, never less
                 int last = 3 * (MAX_TABLE - 1);
                 table[last] = loosest(table[last], need);

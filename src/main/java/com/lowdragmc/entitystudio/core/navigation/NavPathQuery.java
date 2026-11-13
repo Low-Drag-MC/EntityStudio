@@ -3,11 +3,11 @@ package com.lowdragmc.entitystudio.core.navigation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a path is asked for</b> — Unreal's {@code FPathFindingQuery} (doc 50 §4.7). Immutable; the
- * {@code with…} methods make changed copies.
+ * What a path is asked for — Unreal's {@code FPathFindingQuery} (doc 50 §4.7). Immutable; the {@code with…} methods
+ * make changed copies.
  *
- * <p>Defaults as Unreal's ({@code NavigationSystemTypes.h}): partial paths allowed, the end required to be
- * navigable, no cost limit.
+ * <p>Defaults as Unreal's ({@code NavigationSystemTypes.h}): partial paths allowed, the end required to be navigable,
+ * no cost limit.
  *
  * @param agent                     the body
  * @param filter                    what it pays and what it will not cross

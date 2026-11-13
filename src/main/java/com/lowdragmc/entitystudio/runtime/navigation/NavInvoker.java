@@ -4,12 +4,12 @@ import java.util.function.Supplier;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>Something navigation data is built around</b> — Unreal's {@code UNavigationInvokerComponent}
- * (doc 50 §4.13 ③: by default, navigation is built only around these).
+ * Something navigation data is built around — Unreal's {@code UNavigationInvokerComponent} (doc 50 §4.13 ③: by
+ * default, navigation is built only around these).
  *
- * <p>Two radii, as Unreal's: sections within {@link #generationRadius()} are built, and a section
- * already built is kept until it is farther than {@link #removalRadius()} from every invoker — so a
- * body pacing on the edge does not have the same sections built and thrown away over and over.
+ * <p>Two radii, as Unreal's: sections within {@link #generationRadius()} are built, and a section already built is
+ * kept until it is farther than {@link #removalRadius()} from every invoker, so a body pacing on the edge does not
+ * have the same sections built and thrown away over and over.
  */
 public interface NavInvoker {
 

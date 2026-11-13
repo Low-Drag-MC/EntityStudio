@@ -27,41 +27,40 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>A path a script holds</b> — Unreal's {@code UNavigationPath} (doc 50 §5.11): what Find Path to Location / to Actor
+ * A path a script holds — Unreal's {@code UNavigationPath} (doc 50 §5.11): what Find Path to Location / to Actor
  * Synchronously hand back, and Get Current Path. Its points, how long and how dear it is, whether it stops short of its
- * goal, and whether it is valid — found, more than one point, and still what a search would find on what is built
- * ({@code NavigationData.h:94-97}).
+ * goal, and whether it is valid — found, more than one point, and still what a search would find on what is built, as
+ * {@code FNavigationPath::IsValid}.
  *
- * <h2>Found again when the ground changes</h2>
+ * <p>Found again when the ground changes, as Unreal's is by default ({@code FNavigationPath}'s
+ * {@code bDoAutoUpdateOnInvalidation}): the level's navigation looks at it every half second. A section it was found on
+ * built again since, and it says {@link NavPathEvent#INVALIDATED} — not valid now — and is found again on a worker,
+ * from where it started to where it went, saying {@link NavPathEvent#UPDATED_DUE_TO_NAVIGATION_CHANGED} with the new
+ * way or {@link NavPathEvent#RE_PATH_FAILED}. Recalculation switched off ({@link #enableRecalculationOnInvalidation}),
+ * a changed ground only leaves it not valid. One found to a body is found again, recalculation or not, once the body
+ * has gone further than its tether from where it was when the path was last found — Unreal's
+ * {@code GoalActorLastLocation}, looked at every {@code ObservedPathsTickInterval}, half a second —
+ * {@link NavPathEvent#UPDATED_DUE_TO_GOAL_MOVED}. Found again to a body gone, it goes to where that body was when it
+ * was last found, as Unreal's repath query keeps its end when there is no goal actor ({@code FPathFindingQuery}'s
+ * path-to-recalculate constructor).
  *
- * <p>As Unreal's by default ({@code bDoAutoUpdateOnInvalidation}, {@code NavigationPath.cpp:30}): the level's navigation
- * looks at it every half second. A section it was found on built again since, and it says
- * {@link NavPathEvent#INVALIDATED} — not valid now — and is found again on a worker, from where it started to where it
- * went, saying {@link NavPathEvent#UPDATED_DUE_TO_NAVIGATION_CHANGED} with the new way or
- * {@link NavPathEvent#RE_PATH_FAILED}. Recalculation switched off ({@link #enableRecalculationOnInvalidation}), a
- * changed ground only leaves it not valid. One found to a body is found again, recalculation or not, once the body has
- * gone further than its tether from where it was when the path was last found — Unreal's {@code GoalActorLastLocation},
- * looked at every {@code ObservedPathsTickInterval}, half a second — {@link NavPathEvent#UPDATED_DUE_TO_GOAL_MOVED}. Found again to a body gone, it goes to where that body was when it was
- * last found, as Unreal's query keeps its end ({@code NavigationData.cpp:82-88}).
- *
- * <h2>Get Current Path's</h2>
- *
- * <p>Unreal's shares the very path the move follows ({@code AIBlueprintHelperLibrary.cpp:357-363}), and so does this
- * one, as long as the move goes on: path following finds it again — as the ground changes, as the goal walks off — and
- * it is told each time, and says so; switching its recalculation switches the move's ({@code NavigationPath.cpp:524-534}
+ * <p>Get Current Path's: Unreal's shares the very path the move follows
+ * ({@code UAIBlueprintHelperLibrary::GetCurrentPath}), and so does this one, as long as the move goes on: path
+ * following finds it again — as the ground changes, as the goal walks off — and it is told each time, and says so;
+ * switching its recalculation switches the move's ({@code UNavigationPath::EnableRecalculationOnInvalidation} sets it
  * on the shared path), off ending the move once its ground changes, as Unreal's path following does with a path not
- * valid and not to be found again ({@code PathFollowingComponent.cpp:994-1000}). Once the move is over the path is its
- * own: what it last was, looked after as any — found again from where the body stands then, Unreal's source actor
- * ({@code NavigationData.cpp:73-80}), to its goal body within a block's tether, recalculated as the move was (on, as
- * Unreal's AI controller sets it, {@code AIController.cpp:913-916}, unless a script switched it off); and if the move
- * was finding it again when it ended, the path finds it again itself. Path following says what happened to its way
- * also when it found it again for the body leaving it — {@link NavPathEvent#CUSTOM}, a reason Unreal's has no name
- * for, its body never doing that.
+ * valid and not to be found again ({@code UPathFollowingComponent::UpdatePathSegment}). Once the move is over the path
+ * is its own: what it last was, looked after as any — found again from where the body stands then, Unreal's source
+ * actor, to its goal body within a block's tether, recalculated as the move was (on, as
+ * {@code AAIController::FindPathForMoveRequest} sets it, unless a script switched it off); and if the move was finding
+ * it again when it ended, the path finds it again itself. Path following says what happened to its way also when it
+ * found it again for the body leaving it — {@link NavPathEvent#CUSTOM}, a reason Unreal's has no name for, its body
+ * never doing that.
  *
- * <p>Not as Unreal's: it says what happened after it has changed, so a handler reads the new way (Unreal's says it first,
- * and its handlers read the old points, {@code NavigationPath.cpp:465-480}) — and, told by path following, at the
- * navigation's next tick rather than from inside the body's move; switching recalculation works on a path not valid as
- * well (Unreal's ignores it there, {@code :524-534}); and Is String Pulled is true, every way here having been
+ * <p>Not as Unreal's: it says what happened after it has changed, so a handler reads the new way (Unreal's
+ * {@code UNavigationPath::OnPathEvent} says it first, and its handlers read the old points) — and, told by path
+ * following, at the navigation's next tick rather than from inside the body's move; switching recalculation works on a
+ * path not valid as well (Unreal's ignores it there); and Is String Pulled is true, every way here having been
  * straightened (Unreal's is a stub that says false).
  *
  * <p>Held weakly — by the level's navigation, and Get Current Path's by its move too: a path nothing else refers to any
@@ -78,8 +77,8 @@ public final class NavigationPath implements ESTarget {
     public record PathUpdate(NavigationPath affectedPath, NavPathEvent pathEvent) {}
 
     /**
-     * <b>The path changed</b> — Unreal's {@code PathUpdatedNotifier} ({@code NavigationPath.h:25-26}). A path a script
-     * holds is no object of a tree: Bind Event it to the path.
+     * The path changed — Unreal's {@code PathUpdatedNotifier}. A path a script holds is no object of a tree: Bind Event
+     * it to the path.
      */
     public static final ESEvent<NavigationPath, PathUpdate> ON_PATH_UPDATED = ESEvent.builder(
                     "entitystudio:navigation_path/path_updated",
@@ -143,8 +142,8 @@ public final class NavigationPath implements ESTarget {
 
     private long move = PathFollower.INVALID_REQUEST;
     /**
-     * Told it is out of date and to be found again, and not yet told it was — Unreal's {@code bWaitingForRepath}
-     * ({@code NavigationPath.cpp:176-181}): a move that ends meanwhile leaves the finding to the path.
+     * Told it is out of date and to be found again, and not yet told it was — Unreal's {@code bWaitingForRepath}, set
+     * in {@code FNavigationPath::Invalidate}: a move that ends meanwhile leaves the finding to the path.
      */
     private boolean waitingForRepath;
     /** What path following told it, said at the navigation's next tick. */
@@ -185,7 +184,7 @@ public final class NavigationPath implements ESTarget {
     }
 
     /**
-     * <b>A path found now</b>, from {@code start} to {@code end} — or to {@code goalActor}, wherever it goes, found
+     * A path found now, from {@code start} to {@code end} — or to {@code goalActor}, wherever it goes, found
      * again once it has gone more than {@code tether} blocks — and looked after by {@code system} from then on. Not
      * valid, rather than null, when there is no way.
      */
@@ -206,7 +205,7 @@ public final class NavigationPath implements ESTarget {
     }
 
     /**
-     * <b>The path the move under way follows, shared</b> — Get Current Path's: told how path following finds it again
+     * The path the move under way follows, shared — Get Current Path's: told how path following finds it again
      * until the move ends, its own from then. Null while no move is under way, or while one waits for its first path.
      */
     @Nullable
@@ -233,7 +232,7 @@ public final class NavigationPath implements ESTarget {
         shared.upToDate = system.isUpToDate(now);
         shared.recalculate = following.recalculatesOnInvalidation();
         // out of date already: path following said so before this was made, or will — waiting for its finding, as
-        // Unreal's flag on the one shared path says to every holder of it (G3c review round 3 M1)
+        // Unreal's flag on the one shared path says to every holder of it
         shared.waitingForRepath = !shared.upToDate && shared.recalculate;
         shared.following = following;
         shared.move = following.currentRequestId();
@@ -442,7 +441,7 @@ public final class NavigationPath implements ESTarget {
     /**
      * The move is over: the way is this path's own from here, recalculated as the move's was. One the move was finding
      * again is found again by the path itself — as Unreal's, whose finding is the path's, not its follower's
-     * ({@code NavigationPath.cpp:176-181}; G3c review round 2 M1).
+     * ({@code FNavigationPath::Invalidate} requests the repath itself).
      */
     private void ownFromHere() {
         if (following != null) {

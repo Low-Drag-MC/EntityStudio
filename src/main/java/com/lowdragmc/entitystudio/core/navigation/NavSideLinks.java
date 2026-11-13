@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 /**
- * <b>The edges between the regions of one unit and those of one unit round it</b>, both ways (doc 50 §5.12) — two
+ * The edges between the regions of one unit and those of one unit round it, both ways (doc 50 §5.12) — two
  * sections ({@link #between(NavSection, NavSection, int, NavRegionMoves, NavRegionLinks.Builder)}), or two cells of a
  * coarser level ({@link NavRegionHierarchy}). Worked out when a search first needs them and kept on the first unit with
  * what the neighbour was then — a section's version, block table and size; a cell's serial, level and group count — which
@@ -39,7 +39,7 @@ final class NavSideLinks {
     }
 
     /**
-     * <b>The edges between {@code section} and {@code neighbour}</b>, in direction {@code d} from it — kept on the
+     * The edges between {@code section} and {@code neighbour}, in direction {@code d} from it — kept on the
      * section, or worked out again when they were worked out against another neighbour.
      */
     static NavSideLinks between(
@@ -57,7 +57,7 @@ final class NavSideLinks {
         return made;
     }
 
-    /** <b>Works out the edges between {@code section} and {@code neighbour}</b>, both with cells. */
+    /** Works out the edges between {@code section} and {@code neighbour}, both with cells. */
     static NavSideLinks of(
             NavSection section, NavSection neighbour, NavRegionMoves moves, NavRegionLinks.Builder builder) {
         NavRegions own = section.regions();

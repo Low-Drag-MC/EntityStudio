@@ -22,7 +22,7 @@ import net.minecraft.server.level.ServerLevel;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The navigation bench's body</b> (doc 50 §5.16): a living body with a mover, an AI controller, path following and the
+ * The navigation bench's body (doc 50 §5.16): a living body with a mover, an AI controller, path following and the
  * nav mover — what an AI that walks to places is, and nothing else. Built in code, from a source every library asks
  * first ({@link ESAssets#registerSource}), so the bench needs no asset in anybody's library.
  */

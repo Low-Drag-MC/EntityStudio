@@ -33,8 +33,8 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Moves a body along the path it follows</b> — Unreal's {@code UNavMoverComponent}, the bridge between path
- * following and the mover, with the gaps Unreal leaves in it filled (doc 50 §5.4 8, §5.5 deviation 6).
+ * Moves a body along the path it follows — Unreal's {@code UNavMoverComponent}, the bridge between path following and
+ * the mover, with the gaps Unreal leaves in it filled (doc 50 §5.4 8, §5.5 deviation 6).
  *
  * <p>An input producer: the mover asks it, inside its own tick and before it moves, and this is where the body's
  * {@code path_following} takes its tick — so the request it writes is for where the body is now and what it does this
@@ -55,7 +55,7 @@ import org.joml.Vector3fc;
  * body's, its speeds and jump what its mover says ({@link NavAgents}) unless set here, the deepest drop its safe fall's
  * unless set here. Defaults as vanilla's ground navigation: passes open doors, opens none.
  *
- * <p>⚠️ Intent only, as Unreal's: a velocity and two presses into the mover's input, its state read off its tags.
+ * <p>Intent only, as Unreal's: a velocity and two presses into the mover's input, its state read off its tags.
  * Which mode the body is in is its mover's business — a body that flies is put in flight by its mover (its starting
  * mode, or a mode queued), never by this (doc 59 §9.4).
  *
@@ -147,8 +147,8 @@ public class NavMoverComponent extends InputProducerComponent {
     private Vector3f requested;
     /**
      * A way a script pushed the body this tick, a unit vector — taken when nothing asks for a velocity, as Unreal's
-     * Mover takes its move intent only when no velocity was asked for ("Favor velocity input",
-     * {@code MoverExamplesCharacter.cpp:199-210}).
+     * Mover takes its move intent only when no velocity was asked for ("Favor velocity input" in
+     * {@code AMoverExamplesCharacter::OnProduceInput}).
      */
     @Nullable
     private Vector3f requestedIntent;
@@ -262,7 +262,7 @@ public class NavMoverComponent extends InputProducerComponent {
     }
 
     /**
-     * <b>The agent this body is</b>, now: its size and step from its body, its speeds and jump as its mover says
+     * The agent this body is, now: its size and step from its body, its speeds and jump as its mover says
      * ({@link NavAgents#of}) or as set here, what it can do as set here. Null without a mover. Server thread.
      */
     @Nullable
@@ -340,7 +340,7 @@ public class NavMoverComponent extends InputProducerComponent {
     }
 
     /**
-     * <b>Stops the body, and the move it was making</b> — Unreal's {@code StopActiveMovement} with
+     * Stops the body, and the move it was making — Unreal's {@code StopActiveMovement} with
      * {@code bStopMovementAbortPaths}: the path ends {@code ABORTED | MOVEMENT_STOP}. Unreal's Mover leaves the path
      * running, and the body starts walking again the next tick.
      */
@@ -371,8 +371,8 @@ public class NavMoverComponent extends InputProducerComponent {
         if (mover != null) {
             mover.stopMovementImmediately();
         }
-        // and what a script asked of this tick goes with it, as Unreal's zeroes its cached velocity and intent
-        // (NavMoverComponent.cpp:86-96)
+        // and what a script asked of this tick goes with it, as Unreal's StopMovementImmediately zeroes its cached
+        // velocity and intent
         requested = null;
         requestedIntent = null;
     }
@@ -519,7 +519,7 @@ public class NavMoverComponent extends InputProducerComponent {
             following.abortMove(PathFollowingResult.MOVEMENT_STOP, PathFollower.ANY_REQUEST);
         }
         // the buttons it last held stay held by the mover until something asks otherwise — a jump half way up a
-        // ladder — and a nav mover taken off the tree is never asked again to let go (G3b review R10)
+        // ladder — and a nav mover taken off the tree is never asked again to let go
         if (held) {
             MovementComponent mover = mover();
             if (mover != null) {
@@ -532,8 +532,8 @@ public class NavMoverComponent extends InputProducerComponent {
     // ---- each tick ----
 
     /**
-     * <b>This tick's request</b>: the path following's tick, then what it asked for, by kind of move, and which way
-     * to face and look. ⚠️ Called whether or not this is switched on — the mover does not ask — so it asks itself.
+     * This tick's request: the path following's tick, then what it asked for, by kind of move, and which way to face
+     * and look. Called whether or not this is switched on — the mover does not ask — so it asks itself.
      */
     @Override
     public void produceInput(int simTick, MoveIntentBuilder out) {
@@ -624,13 +624,14 @@ public class NavMoverComponent extends InputProducerComponent {
      * for a body that keeps facing it. The look — the control rotation — is the controller's focus. Neither written,
      * the body keeps its facing and looks where it faces.
      *
-     * <p>⚠️ Nothing to look at, the look goes back to the body's own — Unreal's {@code UpdateControlRotation} with no
-     * focal point and {@code bSetControlRotationFromPawnOrientation}, the control rotation set to the pawn's every tick
-     * ({@code AIController.cpp:445-466}). Here that is the mover's look let go: it is held from the last request that
-     * carried one ({@code MovementComponent.setControlRotation}), so a request that only leaves it out kept the last
-     * focus for ever — and her Rotate To Look turned her back to it after a montage had turned her away, a step left
-     * before every turn to the right. Not a look of the body's angles written every tick: that says somebody is
-     * looking, and the body-to-look leash holds a body that is told to face its look to where it already faces.
+     * <p>Nothing to look at, the look goes back to the body's own — Unreal's
+     * {@code AAIController::UpdateControlRotation} with no focal point and
+     * {@code bSetControlRotationFromPawnOrientation}, the control rotation set to the pawn's every tick. Here that is
+     * the mover's look let go: it is held from the last request that carried one
+     * ({@code MovementComponent.setControlRotation}), so a request that only leaves it out kept the last focus for
+     * ever, and Rotate To Look turned the body back to it after a montage had turned it away. Not a look of the body's
+     * angles written every tick: that says somebody is looking, and the body-to-look leash holds a body that is told to
+     * face its look to where it already faces.
      *
      * @return whether it wrote anything
      */
