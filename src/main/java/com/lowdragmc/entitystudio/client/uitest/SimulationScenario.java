@@ -2488,8 +2488,8 @@ public class SimulationScenario implements UIScenario {
     }
 
     /**
-     * The noted arrow dragged 40 pixels out along itself, as {@link EsUiTest#drag} drags, {@code atOnce} asked in the
-     * step the pointer gets there — before a tick could take the drag to the server and back.
+     * The noted arrow dragged out along itself ({@link #aimAlongArrow}), as {@link EsUiTest#drag} drags, {@code atOnce}
+     * asked in the step the pointer gets there — before a tick could take the drag to the server and back.
      */
     private static void dragNotedArrow(ScenarioBuilder s, String label, String atOnce, Predicate<TestContext> check) {
         dragNotedArrow(s, label, atOnce, check, null, null);
@@ -2506,12 +2506,7 @@ public class SimulationScenario implements UIScenario {
         float[] start = new float[2];
         float[] end = new float[2];
         s.step(label + " :aim", ctx -> {
-            // well out along the shaft: near the body the plane squares and the centre box crowd it
-            float[] arrow = EsUiTest.editor(ctx).gameView.arrowForTests(ctx.get(AXIS), 0.7);
-            start[0] = arrow[0];
-            start[1] = arrow[1];
-            end[0] = arrow[0] + arrow[2] * 40;
-            end[1] = arrow[1] + arrow[3] * 40;
+            aimAlongArrow(ctx, start, end);
             ctx.input().moveTo(start[0], start[1]);
         });
         s.step(label + " :press", ctx -> ctx.input().mouseDown(start[0], start[1], Keys.MOUSE_LEFT));
@@ -2528,6 +2523,21 @@ public class SimulationScenario implements UIScenario {
                 ctx.require(letGo, released.test(ctx));
             }
         });
+    }
+
+    /**
+     * A drag of the noted arrow: from well out along its shaft (near the body the plane squares and the centre box
+     * crowd it), twice its own length on. The gizmo keeps one size on screen, so that is the same stretch of world in
+     * any layout; a fixed count of pixels moved a body less than the checks ask in the default one.
+     */
+    private static void aimAlongArrow(TestContext ctx, float[] start, float[] end) {
+        int axis = ctx.get(AXIS);
+        float[] arrow = EsUiTest.editor(ctx).gameView.arrowForTests(axis, 0.7);
+        float out = (float) arrowLength(ctx, axis) * 2;
+        start[0] = arrow[0];
+        start[1] = arrow[1];
+        end[0] = arrow[0] + arrow[2] * out;
+        end[1] = arrow[1] + arrow[3] * out;
     }
 
     /** {@code label} holding every frame for a third of a second: what is taken back for a tick and put right shows. */
@@ -2689,11 +2699,7 @@ public class SimulationScenario implements UIScenario {
         String label = "drag the arrow out, then the right button";
         s.step(label + " :aim", ctx -> {
             ctx.put(STOOD_AT, placed(ctx).position());
-            float[] arrow = EsUiTest.editor(ctx).gameView.arrowForTests(ctx.get(AXIS), 0.7);
-            start[0] = arrow[0];
-            start[1] = arrow[1];
-            end[0] = arrow[0] + arrow[2] * 40;
-            end[1] = arrow[1] + arrow[3] * 40;
+            aimAlongArrow(ctx, start, end);
             ctx.input().moveTo(start[0], start[1]);
         });
         s.step(label + " :press", ctx -> ctx.input().mouseDown(start[0], start[1], Keys.MOUSE_LEFT));
