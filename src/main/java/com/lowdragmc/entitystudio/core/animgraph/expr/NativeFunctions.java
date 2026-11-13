@@ -7,16 +7,13 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The registry of callable functions — <b>empty until something fills it</b>, the same inversion
- * {@code ESComponents} and {@code ESAssets} use.
+ * The registry of callable functions — empty until something fills it, the same inversion {@code ESComponents} and
+ * {@code ESAssets} use.
  *
- * <p>{@code core} cannot name an entity, a level or a bone, so it cannot ship the functions that
- * read them; the host registers those on the way up. That is also what makes this the extension
- * point a third party wants: registering a function is how a mod adds a node without touching the
- * compiler or the machine.
- *
- * <p>Every registration is wrapped in a guard — see {@link #register}. A registry that third parties
- * write into cannot assume they got it right.
+ * <p>{@code core} cannot name an entity, a level or a bone, so functions that read them have to be registered from
+ * outside. That also makes this the extension point a third party wants: registering a function is how a mod adds a
+ * node without touching the compiler or the machine. So every registration is wrapped in a guard ({@link #register}):
+ * a registry third parties write into cannot assume they got it right.
  */
 public final class NativeFunctions {
 
@@ -29,11 +26,9 @@ public final class NativeFunctions {
     /**
      * Later registrations replace earlier ones, so a host can override a built-in.
      *
-     * <p>The function is wrapped so that a throw <b>cannot</b> take the graph down. Without that,
-     * one mod's arithmetic slip stops every animation on screen: the exception escapes the VM loop,
-     * escapes the update, and does it again next frame for every entity — a thousand broken
-     * characters from one bad function, with a stack trace naming the VM rather than the author.
-     * Guarded, the call yields zeroes, the function is disabled, and everything else keeps running.
+     * <p>The function is wrapped so that a throw cannot take the graph down. Unguarded, one mod's arithmetic slip
+     * escapes the VM loop and the update, again next frame for every entity, with a stack trace naming the VM rather
+     * than the author. Guarded, the call yields zeroes, the function is disabled, and everything else keeps running.
      */
     public static void register(NativeFunction function) {
         BY_NAME.put(function.name(), new Guarded(function));
@@ -54,13 +49,10 @@ public final class NativeFunctions {
     }
 
     /**
-     * Wraps a registered function so one throwing implementation degrades to zeroes instead of
-     * killing every graph that calls it.
-     *
-     * <p>Disabled on the first throw rather than retried: it runs per entity per frame, so
-     * "log and continue" would be a stack trace a hundred thousand times a second, and an
-     * implementation that threw on a given input will throw again on the next frame's identical
-     * input. Reported once, precisely, then silent.
+     * Wraps a registered function so one throwing implementation degrades to zeroes instead of killing every graph
+     * that calls it. Disabled on the first throw rather than retried: it runs per entity per frame, so "log and
+     * continue" would flood the log, and an implementation that threw on an input will throw again on the next frame's
+     * identical one. Reported once, then silent.
      */
     private static final class Guarded implements NativeFunction {
         private final NativeFunction delegate;

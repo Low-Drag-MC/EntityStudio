@@ -3,15 +3,13 @@ package com.lowdragmc.entitystudio.core.animgraph.expr;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A straight-line (branchless) register program over floats — the compiled form of an
- * expression-node island (value pins) or a transition-rule graph. Bool is 0/1; ints are
- * carried as floats (exact up to 2^24, design doc 07 §3.3). Zero allocation at run time:
- * the caller owns the register scratch array (shared across programs, sized to the max
- * register count of the compiled graph).
+ * A straight-line (branchless) register program over floats — the compiled form of an expression-node island (value
+ * pins), a transition-rule graph, or a movement graph. Bool is 0/1; ints are carried as floats (exact up to 2^24,
+ * design doc 07 §3.3). Zero allocation at run time: the caller owns the register scratch array (shared across
+ * programs, sized to the max register count of the compiled graph).
  *
- * <p>Instructions are packed as {op, a, b, dst} quads of shorts. {@code a}/{@code b} are
- * register indices except for the LOAD ops, where {@code a} indexes the parameter block,
- * constant pool or context array respectively.
+ * <p>Instructions are packed as {op, a, b, dst} quads of shorts. {@code a}/{@code b} are register indices except for
+ * the LOAD ops, where {@code a} indexes the parameter block, constant pool or context array respectively.
  */
 public final class ExprProgram {
     public static final int OP_LOAD_PARAM = 0;
@@ -34,10 +32,9 @@ public final class ExprProgram {
     public static final int OP_OR = 15;
     public static final int OP_NOT = 16;
 
-    // Scalar primitives. A Vector3 is three CONSECUTIVE registers, so vector add, subtract, scale
-    // and dot all lower to the ops above — the compiler emits three of them. Only the operations
-    // that genuinely cannot be expressed that way need an instruction of their own, which is why
-    // this list is short and why adding Rotator or Transform later will not lengthen it much.
+    // Scalar primitives. A Vector3 is three consecutive registers, so vector add, subtract, scale
+    // and dot all lower to the ops above (the compiler emits three of them). Only operations that
+    // cannot be expressed that way get an instruction of their own, which keeps this list short.
     public static final int OP_MOV = 19;
     public static final int OP_DIV = 20;
     public static final int OP_SQRT = 21;
@@ -50,30 +47,25 @@ public final class ExprProgram {
     /** Degrees, wrapped to (-180, 180] — the difference between two headings. */
     public static final int OP_WRAP_DEGREES = 26;
     /**
-     * {@code CALL a=function index, b=first argument register, dst=first result register}.
-     *
-     * <p>The one instruction that lets the node library grow without this list growing — see
-     * {@link NativeFunction}. Argument and result widths come from the function itself, so the
-     * instruction carries only where they start.
+     * {@code CALL a=function index, b=first argument register, dst=first result register}. The one instruction that
+     * lets the node library grow without this list growing — see {@link NativeFunction}. Argument and result widths
+     * come from the function itself, so the instruction carries only where they start.
      */
     public static final int OP_CALL = 27;
 
     /**
-     * {@code regs[dst] = regs[a] > 0.5 ? regs[b] : regs[dst]} — a conditional move, which is how a
-     * branch is expressed in a straight-line program.
+     * {@code regs[dst] = regs[a] > 0.5 ? regs[b] : regs[dst]} — a conditional move, which is how a branch is expressed
+     * in a straight-line program.
      *
-     * <p>Two operands rather than three, so it still fits the quad: the compiler emits the
-     * <i>else</i> value into {@code dst} first and this overwrites it when the condition holds. Both
-     * sides are therefore always evaluated, which is exactly the property that keeps the program
-     * branchless — and it is safe here because every instruction in this set is total (a zero
-     * divisor yields 0, a negative square root yields 0), so evaluating the side that will be
-     * discarded cannot fault.
+     * <p>Two operands rather than three, so it still fits the quad: the compiler emits the else value into
+     * {@code dst} first and this overwrites it when the condition holds. Both sides are always evaluated, which keeps
+     * the program branchless, and that is safe because every instruction in this set is total (a zero divisor yields
+     * 0, a negative square root yields 0).
      *
-     * <p>⚠️ <b>This is what lets a movement graph express a real move.</b> Unreal's
-     * {@code FLayeredMove_RadialImpulse} is "if the body is inside the radius, push it; otherwise
-     * contribute nothing", and half of {@code MoveTo} is a speed clamp. Without a select those are
-     * not expressible at all, and with a jump they would stop being a straight-line program — which
-     * is the property that makes this safe to run inside a replayed solver.
+     * <p>This is what lets a movement graph express a real move: Unreal's {@code FLayeredMove_RadialImpulse} is "if the
+     * body is inside the radius, push it; otherwise contribute nothing", and half of {@code MoveTo} is a speed clamp.
+     * Without a select those are not expressible, and with a jump the program would stop being straight-line — the
+     * property that makes it safe to run inside a replayed solver.
      */
     public static final int OP_SELECT = 28;
 
@@ -81,13 +73,15 @@ public final class ExprProgram {
     private final float[] constants;
     private final int regCount;
     private final int resultReg;
-    /** 1 for a scalar, 3 for a vector — the result then occupies {@code resultReg .. +2}. */
+    /**
+     * 1 for a scalar, 3 for a vector (the result then occupies {@code resultReg .. +2}); a movement graph's block is
+     * as wide as it declares (see {@link #runInto}).
+     */
     private final int resultWidth;
     /**
-     * Functions this program calls, indexed by {@link #OP_CALL}'s first operand.
-     *
-     * <p>Resolved implementations rather than names: the compiled graph is an in-memory artifact
-     * (only the IR is persisted), so there is nothing to gain from a second lookup at run time.
+     * Functions this program calls, indexed by {@link #OP_CALL}'s first operand. Resolved implementations rather than
+     * names: the compiled graph is an in-memory artifact (only the IR is persisted), so a second lookup at run time
+     * would gain nothing.
      */
     private final NativeFunction[] functions;
 
@@ -118,8 +112,7 @@ public final class ExprProgram {
 
     /**
      * Where the result starts. A caller wanting a vector runs the program and then reads
-     * {@code regs[resultRegister() + 0..2]} — no allocation, and {@link #run} still hands back the
-     * first component so every scalar caller is unchanged.
+     * {@code regs[resultRegister() + 0..2]}, with no allocation; {@link #run} hands back the first component.
      */
     public int resultRegister() {
         return resultReg;
@@ -134,16 +127,12 @@ public final class ExprProgram {
     }
 
     /**
-     * The parameter slot this program reads, when reading one slot is <b>all</b> it does, else
-     * {@code -1}.
+     * The parameter slot this program reads, when reading one slot is all it does, else {@code -1}.
      *
-     * <p>Unreal's Fast Path in miniature: a pin wired straight to a variable compiles to a single
-     * {@code LOAD_PARAM}, and running it through {@link #run} costs a call, a loop, a switch and a
-     * register round-trip to fetch one float out of an array. A caller that recognises this shape
-     * can read the array itself — see {@code ValuePin.param}.
-     *
-     * <p>Width matters: a vector-valued getter also emits one instruction per component, and its
-     * result is a <i>span</i> of registers rather than the single value a scalar caller expects.
+     * <p>Unreal's Fast Path in miniature: a pin wired straight to a variable compiles to a single {@code LOAD_PARAM},
+     * and running it through {@link #run} costs a call, a loop, a switch and a register round-trip to fetch one float.
+     * A caller that recognises this shape can read the array itself — see {@code ValuePin.param}. Scalar only: a
+     * vector getter's result is a span of registers, not the single value a scalar caller expects.
      */
     public int singleParamSlot() {
         if (ops.length == 4 && ops[0] == OP_LOAD_PARAM && ops[3] == resultReg && resultWidth == 1) {
@@ -158,9 +147,8 @@ public final class ExprProgram {
     }
 
     /**
-     * Runs the program. {@code regs} is caller-owned scratch with length ≥ {@link #regCount()};
-     * its prior content is irrelevant. {@code host} is handed to any {@link NativeFunction} the
-     * program calls.
+     * Runs the program. {@code regs} is caller-owned scratch with length ≥ {@link #regCount()}; its prior content is
+     * irrelevant. {@code host} is handed to any {@link NativeFunction} the program calls.
      */
     public float run(float[] params, float[] ctx, float[] regs, @Nullable Object host) {
         for (int i = 0; i < ops.length; i += 4) {
@@ -210,11 +198,8 @@ public final class ExprProgram {
     }
 
     /**
-     * {@code Mth.wrapDegrees}, reimplemented.
-     *
-     * <p>Not borrowed: {@code core/**} may only reach java.* and JOML (design doc 01 §3, and the
-     * architecture guard enforces it), because this layer is what a headless tool or a test runs
-     * without Minecraft on the classpath.
+     * {@code Mth.wrapDegrees}, reimplemented rather than borrowed: {@code core} does not name Minecraft (design doc 01
+     * §3), because it is what a headless tool or a test runs without Minecraft on the classpath.
      */
     private static float wrapDegrees(float degrees) {
         float wrapped = degrees % 360f;
@@ -233,18 +218,17 @@ public final class ExprProgram {
     }
 
     /**
-     * Runs the program and copies its whole result — <b>for a program whose answer is a block of
-     * floats rather than one number</b>.
+     * Runs the program and copies its whole result — for a program whose answer is a block of floats rather than one
+     * number.
      *
-     * <p>{@link #run} hands back {@code regs[resultReg]}, which is the transition rule's and the
-     * value pin's shape: one scalar, or a vector the caller reads three registers of. A movement
-     * graph's answer is neither — it is a proposed move, which is a velocity, three angular rates,
-     * whether this source contributed at all, and possibly a mode to switch to. Those travel as one
-     * {@link #resultWidth}-wide block so that the whole answer is one contiguous copy.
+     * <p>{@link #run} hands back {@code regs[resultReg]}, the transition rule's and the value pin's shape: one scalar,
+     * or a vector the caller reads three registers of. A movement graph's answer is a proposed move (a velocity, three
+     * angular rates, whether this source contributed at all, possibly a mode to switch to) plus its new state, one
+     * {@link #resultWidth}-wide block so the whole answer is one contiguous copy (layout in {@code MoveGraphResult}).
      *
-     * <p>⚠️ Copied out rather than left in {@code regs} for the caller to read: the register scratch
-     * is shared between programs (a mover runs one of these per active layered move per tick), so a
-     * result read after the next program has run would be that program's.
+     * <p>Copied out rather than left in {@code regs}: the register scratch is shared between programs (a mover runs one
+     * of these per active layered move per tick), so a result read after the next program has run would be that
+     * program's.
      *
      * @param out where to copy {@link #resultWidth} floats; must have room from {@code outOffset}
      */

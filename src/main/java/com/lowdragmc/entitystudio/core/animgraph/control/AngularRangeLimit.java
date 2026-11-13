@@ -5,12 +5,12 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
 /**
- * One bone's angular range — Unreal's {@code FAngularRangeLimit} ({@code AnimNode_ApplyLimits.h}),
- * one row of an Apply Limits node's list.
+ * One bone's angular range — Unreal's {@code FAngularRangeLimit}, one row of an Apply Limits node's
+ * list.
  *
- * <p>The angles are degrees <b>away from the bind pose</b>, about X, then Y, then Z. Unreal's
- * vector means Yaw/Pitch/Roll in that order instead; see {@code AngularLimit} for why ours is
- * spelled the way {@code Modify Bone}'s rotation pin already is.
+ * <p>The angles are degrees away from the bind pose, about X, then Y, then Z. Unreal's vector means
+ * Yaw/Pitch/Roll in that order instead; see {@code AngularLimit} for why ours is spelled the way
+ * {@code Modify Bone}'s rotation pin already is.
  */
 public final class AngularRangeLimit {
 
@@ -29,10 +29,9 @@ public final class AngularRangeLimit {
     /**
      * Unreal's {@code AngularOffsets} entry: the whole range moved, so a limit can follow something.
      *
-     * <p>⚠️ <b>A row here, a pin in Unreal.</b> Unreal exposes the offsets as an array pin, so a
-     * graph can drive them per frame (a limit that opens as a door opens). Our pins are single
-     * values and there is no array pin; an authored offset covers the static case, which is all
-     * either of the shipped examples needs. Doc 36 §4 records the gap.
+     * <p>A row here, a pin in Unreal: Unreal exposes the offsets as an array pin, so a graph can drive
+     * them per frame (a limit that opens as a door opens). There is no array pin here; an authored
+     * offset covers the static case, which is all the shipped examples need. Doc 36 §4 records the gap.
      */
     @Configurable(name = "es.apply_limits.offset", tips = "es.apply_limits.offset.tips")
     public Vector3f offset = new Vector3f();

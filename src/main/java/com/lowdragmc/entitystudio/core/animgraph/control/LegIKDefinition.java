@@ -5,19 +5,19 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * One leg of a Leg IK node — Unreal's {@code FAnimLegIKDefinition}
- * ({@code AnimNode_LegIK.h:102-153}), under Unreal's names, plus one of ours.
+ * One leg of a Leg IK node — Unreal's {@code FAnimLegIKDefinition}, under Unreal's names, plus one of
+ * ours.
  *
- * <p>The goal is a <b>bone in the pose</b> ({@link #ikFootBone}): the node reads where that bone is
- * and bends the leg to put the foot there. Nothing here traces the ground — whatever put the IK
- * bone where it is (the animation, a Modify Bone, a Foot Placement upstream) did that, which is the
- * split doc 36 §3.1 describes.
+ * <p>The goal is a bone in the pose ({@link #ikFootBone}): the node reads where that bone is and
+ * bends the leg to put the foot there. Nothing here traces the ground; whatever put the IK bone where
+ * it is (the animation, a Modify Bone, a Foot Placement upstream) did that, the split doc 36 §3.1
+ * describes.
  *
- * <p>The chain is the FK foot and {@link #numBonesInLimb} of its parents. ⚠️ A rig whose leg ends
- * at the knee joint — hf_man's {@code Thigh_L → Leg_L}, whose "foot" is a marker bone
- * ({@code Leg_ik_L}) sitting where the shin's tail is — names the marker as {@link #fkFootBone}
- * <b>and</b> the shin as {@link #lowerBone}; the foot is then the shin's tail, where the marker sat
- * in the bind pose, and the chain is the shin and its parents. See {@link LimbChain}.
+ * <p>The chain is the FK foot and {@link #numBonesInLimb} of its parents. A rig whose leg ends at the
+ * knee joint (hf_man's {@code Thigh_L → Leg_L}, whose "foot" is a marker bone {@code Leg_ik_L} at the
+ * shin's tail) names the marker as {@link #fkFootBone} and the shin as {@link #lowerBone}; the foot
+ * is then the shin's tail, where the marker sat in the bind pose, and the chain is the shin and its
+ * parents. See {@link LimbChain}.
  *
  * <p>One row of the node's legs list, persisted through {@link SettingsRowCodec}.
  */

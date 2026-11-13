@@ -15,17 +15,15 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Modify Bone</b> — Unreal's {@code FAnimNode_ModifyBone} ({@code AnimNode_ModifyBone.cpp}):
- * sets or adds to one bone's translation, rotation and scale, each in a space of its own choosing.
- * The tool that puts an IK goal bone where the ground is, and the simplest way to see a bone move.
+ * Modify Bone — Unreal's {@code FAnimNode_ModifyBone}: sets or adds to one bone's translation, rotation and scale,
+ * each in a space of its own choosing. What puts an IK goal bone where the ground is.
  *
- * <p>Applied in Unreal's fixed order — <b>scale, then rotation, then translation</b> — "the same as
- * FMatrix or FTransform"; its comment says to translate first you need two nodes, and so it is
- * here. Each channel is converted into its space, changed and converted back before the next, so
- * a translation in bone space happens along the axes the rotation just turned.
+ * <p>Applied in Unreal's fixed order, scale, then rotation, then translation ("the same as FMatrix or FTransform");
+ * to translate first takes two nodes, there as here. Each channel is converted into its space, changed and converted
+ * back before the next, so a translation in bone space moves along the axes the rotation just turned.
  *
- * <p>The three pins are vectors; the rotation is Euler degrees about X, then Y, then Z — the same
- * reading Observe Bone shows, so what one node prints the other can be handed.
+ * <p>The rotation pin is Euler degrees about X, then Y, then Z — the reading Observe Bone shows, so what one node
+ * prints the other can be handed.
  */
 public final class ModifyBoneNode extends SkeletalControlNode<ModifyBoneNode.Bound> {
 

@@ -3,10 +3,10 @@ package com.lowdragmc.entitystudio.core.animgraph.control;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>How a node's alpha is made</b> — the five properties Unreal repeats, under the same names, on every node with
- * an alpha to drive: the skeletal controls ({@code FAnimNode_SkeletalControlBase}, {@code AnimNode_SkeletalControlBase.h:35-56})
- * and Two Way Blend ({@code FAnimNode_TwoWayBlend}, {@code AnimNode_TwoWayBlend.h:27-63}). Unreal writes them out on
- * each; here they are one table both extend, so the recipe and its Inspector rows are written once.
+ * How a node's alpha is made: the five properties Unreal repeats, under the same names, on every node with an alpha
+ * to drive, the skeletal controls ({@code FAnimNode_SkeletalControlBase}) and Two Way Blend
+ * ({@code FAnimNode_TwoWayBlend}). Unreal writes them out on each; here they are one table both extend, so the recipe
+ * and its Inspector rows are written once.
  *
  * <p>One of three recipes, chosen by {@link #alphaInputType} (both nodes' {@code Update_AnyThread}):
  *
@@ -60,7 +60,7 @@ public class AlphaSettings {
     }
 
     /**
-     * This update's alpha, <b>unclamped</b> — Unreal's switch on {@code AlphaInputType}.
+     * This update's alpha, unclamped — Unreal's switch on {@code AlphaInputType}.
      *
      * @param alpha   the {@code alpha} pin, read only by {@code Float}
      * @param enabled the {@code enabled} pin, read only by {@code Bool}

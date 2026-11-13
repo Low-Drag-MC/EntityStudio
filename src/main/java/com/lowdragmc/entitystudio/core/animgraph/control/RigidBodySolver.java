@@ -17,9 +17,9 @@ import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 /**
- * <b>What steps a Rigid Body node's bodies</b> (doc 56 §18) — Unreal's ImmediatePhysics simulation behind a seam: core has
- * no physics engine, the client installs MineBox3D's ({@code RigidBodySimulation}). With none installed — a server, a unit
- * test — the node passes its pose through: it runs on clients only (the user's ruling, §18.4).
+ * What steps a Rigid Body node's bodies (doc 56 §18) — Unreal's ImmediatePhysics simulation behind a seam: core has
+ * no physics engine, the client installs MineBox3D's ({@code RigidBodySimulation}). With none installed (a server, a
+ * unit test) the node passes its pose through: it runs on clients only (the user's ruling, §18.4).
  */
 public interface RigidBodySolver extends AutoCloseable {
 
@@ -85,7 +85,7 @@ public interface RigidBodySolver extends AutoCloseable {
         /** The asset's physical materials by reference, looked up when the asset was */
         public Map<String, PhysicalMaterial> materials = Map.of();
         /**
-         * The rig's place this frame: a whole block near it, double, and the rig from there. ⚠️ Not one float matrix: a
+         * The rig's place this frame: a whole block near it, double, and the rig from there. Not one float matrix: a
          * float's resolution a million blocks out is 6 cm (see {@code PrefabInstance.hostToWorld}).
          */
         public final Vector3d anchor = new Vector3d();
@@ -100,8 +100,9 @@ public interface RigidBodySolver extends AutoCloseable {
         /** Unreal's {@code ResetDynamics(ETeleportType::ResetPhysics)}: back to the animation; taken by the next evaluation */
         public boolean reset;
         /**
-         * What the world around is gathered from (Enable World Geometry, 3b): the level, or null in a preview; the entity the
-         * graph is on, or null — it, what it rides and what rides it are never met. Opaque here: core has no Minecraft.
+         * What the world around is gathered from (Enable World Geometry): the level, or null in a preview; the entity
+         * the graph is on, or null — it, what it rides and what rides it are never met. Opaque here: core has no
+         * Minecraft.
          */
         @Nullable
         public Object level;
@@ -114,16 +115,16 @@ public interface RigidBodySolver extends AutoCloseable {
         public float frameSeconds;
         /**
          * The radial pushes the pose source was given, until a step takes them — Unreal's {@code PendingRadialForces},
-         * which a node applies to its own bodies too. ⚠️ Kept to the step, not the frame: a frame that does not step (a reset,
-         * a node not reached) would lose an impulse
+         * which a node applies to its own bodies too. Kept until a step, not for the frame: a frame that does not step
+         * (a reset, a node not reached) would lose an impulse
          */
         public final List<RadialForce> radialForces = new ArrayList<>();
 
         /**
          * The rig's place once a tick (a preview's once a frame), newest last — what the space's speed and change of speed
-         * are worked out from. ⚠️ Not from the frames: a host moves per tick and is drawn on a straight line between, and
-         * the frame clock is not the tick clock, so speeds read off frames jitter by the difference (the lesson
-         * {@code AnimDynamicsSim.sampleMotion} learnt).
+         * are worked out from. Not from the frames: a host moves per tick and is drawn on a straight line between, and
+         * the frame clock is not the tick clock, so speeds read off frames jitter by the difference (as
+         * {@code AnimDynamicsSim.sampleMotion} found).
          */
         public final Vector3d[] sampleAnchors = {new Vector3d(), new Vector3d(), new Vector3d()};
 

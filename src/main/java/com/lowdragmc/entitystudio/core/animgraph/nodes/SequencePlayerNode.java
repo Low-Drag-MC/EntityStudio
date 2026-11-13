@@ -13,37 +13,31 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * Plays one clip (referenced by asset name via a clip slot, resolved at bind time).
- * Keeps a monotonic raw playhead; loop wrapping/clamping happens at sample and event
- * collection time so the raw times stay usable for exit-time window checks.
+ * Plays one clip (referenced by asset name via a clip slot, resolved at bind time, or named by a variable). Keeps an
+ * unwrapped raw playhead; loop wrapping and clamping happen at sample and event collection time, so the raw times stay
+ * usable for exit-time window checks.
  *
  * <p>An unresolved clip evaluates to the bind pose (a binding diagnostic was recorded).
  */
 public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     private final int clipSlot;
     /**
-     * The reference lane this player takes its clip from, or {@code -1} for the ordinary kind whose
-     * clip is settled at bind time — design doc 39 §8.
-     *
-     * <p>⚠️ A reference lane and not a parameter slot: {@code ExprProgram} is a register machine
-     * over floats, so a clip cannot travel through a pin expression at all.
+     * The reference lane this player takes its clip from, or {@code -1} for the ordinary kind whose clip is settled at
+     * bind time (design doc 39 §8). A reference lane, not a parameter slot: {@code ExprProgram} is a register machine
+     * over floats, so a clip cannot travel through a pin expression.
      */
     private final int clipRefIndex;
 
     private final ValuePin playRate;
     private final LoopMode loopMode;
     /**
-     * Overrides {@link #loopMode} while the setting is pinned — Unreal's {@code bLoopAnimation},
-     * which is a pin there too. Null for the ordinary kind, whose three-way setting (including
-     * "follow the clip") is settled at compile time; a pin can only carry the two the graph can
-     * decide between.
+     * Overrides {@link #loopMode} while the setting is pinned — Unreal's {@code bLoopAnimation}, a pin there too. Null
+     * for the ordinary kind, whose three-way setting (including "follow the clip") is settled at compile time; a pin
+     * can only carry the two the graph can decide between.
      */
     @Nullable
     private final ValuePin loopPin;
-    /**
-     * Where the playhead starts — Unreal's {@code StartPosition}, a pin there and here. Read on
-     * reset, the only moment it means anything.
-     */
+    /** Where the playhead starts — Unreal's {@code StartPosition}, a pin there and here. Read on reset. */
     private final ValuePin startPosition;
 
     private final int syncGroup;
@@ -98,9 +92,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Which of the binding's clip slots this plays, or {@code -1} when the clip comes from a
-     * variable — what a binding-time check needs to look it up, and what tells it there is nothing
-     * to look up.
+     * Which of the binding's clip slots this plays, or {@code -1} when the clip comes from a variable and a
+     * binding-time check has nothing to look up.
      */
     public int clipSlot() {
         return clipSlot;
@@ -141,8 +134,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         /** The reference this state's clip was resolved from, for the driven kind. */
         String boundRef = "";
         /**
-         * ⚠️ The start position is a pin, and {@code createState} has no instance to evaluate it
-         * against — so the seeding is finished on the first update, before anything reads the head.
+         * The start position is a pin and {@code createState} has no instance to evaluate it against, so the seeding
+         * is finished on the first update, before anything reads the head.
          */
         boolean startPending = true;
     }
@@ -175,20 +168,16 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * This player's clip right now: the one bound to its slot, or the one the variable names.
-     *
-     * <p>⚠️ Changing the variable re-seeds the playhead — a clip swapped under a running one would
-     * otherwise come in at whatever second the old one had reached. Unreal reinitialises too.
+     * This player's clip right now: the one bound to its slot, or the one the variable names. Changing the variable
+     * re-seeds the playhead, as Unreal reinitialises; otherwise the new clip would come in at whatever second the old
+     * one had reached.
      */
     @Nullable
     private Clip clipOf(AnimGraphInstance instance) {
         return clipOf(instance, state(instance));
     }
 
-    /**
-     * The same, for a caller that already has the state — which the per-frame ones do. An ordinary
-     * player then costs a field read and a branch here, and touches nothing else.
-     */
+    /** The same, for a caller that already has the state; an ordinary player costs a field read and a branch. */
     @Nullable
     private Clip clipOf(AnimGraphInstance instance, State s) {
         if (clipRefIndex < 0) {
@@ -242,8 +231,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (clip == null) {
             return;
         }
-        // just-reset: the notifies' first crossing takes the start itself — (prev, cur] would miss a
-        // point there. The exit test and the root motion still read the start as a hair behind it
+        // just-reset: the notifies' first crossing takes the start itself, which (prev, cur] would miss. The exit test
+        // and the root motion still read the start as a hair behind it
         boolean placed = s.justReset;
         float from = s.raw;
         float prev = placed ? s.raw - 1e-4f : s.raw;
@@ -261,16 +250,12 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Adds this player's share of every named curve the clip carries: {@code weight × value}.
+     * Adds this player's share of every named curve the clip carries: {@code weight × value}. The weight is the one
+     * {@code update} handed this node, exactly its share of the final pose (as for root motion, and the rule Unreal's
+     * {@code BlendCurves} applies), so no blend node has to cooperate and a pruned branch contributes nothing.
      *
-     * <p>The weight is the one {@code update} handed this node, which is exactly its share of the
-     * final pose — the same argument root motion above rests on, and the same rule Unreal's
-     * {@code BlendCurves} applies ({@code AnimationRuntime.cpp:230-241}). No blend node has to
-     * cooperate and a pruned branch contributes nothing without a special case.
-     *
-     * <p>No relevancy gate here, unlike {@code collectEvents}: a notify either fires or it does not,
-     * so a threshold is a decision, whereas {@code 0.0001 × v} is simply a contribution of about
-     * nothing. Adding one would be a second, differently-shaped answer to the same question.
+     * <p>No relevancy gate, unlike the notifies: a notify fires or not, so a threshold is a decision, whereas
+     * {@code 0.0001 × v} is simply a contribution of about nothing.
      */
     private void contributeCurves(AnimGraphInstance instance, Clip clip, State s, float weight) {
         int n = s.curveSlots.length;
@@ -280,23 +265,23 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         float t = sampleTime(instance, clip, s.raw);
         AdditiveSampler additive = s.additive;
         for (int i = 0; i < n; i++) {
-            // -1 = a curve the graph's table has no column for, which only a run-time clip can
-            // produce (the table is sized at bind time). See AnimGraphBinding#dynamicClip.
+            // -1 = a curve the graph's table has no column for, which only a run-time clip can produce (the table is
+            // sized at bind time; see AnimGraphBinding#dynamicClip)
             if (s.curveSlots[i] < 0) {
                 continue;
             }
-            // an additive clip's curves are deltas too — Unreal subtracts them alongside the pose
-            // (AnimSequence.cpp:1922), or a curve on an additive clip would carry its base's value
+            // an additive clip's curves are deltas too, as Unreal subtracts them alongside the pose; otherwise a curve
+            // on an additive clip would carry its base's value
             float value = additive != null ? additive.curveDelta(i, t, s.cursors) : s.cursors.sampleCurve(clip, i, t);
             instance.accumulateCurve(s.curveSlots[i], value * weight);
         }
     }
 
     /**
-     * How far the playhead moves this frame: normally {@code dt × play rate}, but a member of a
-     * sync group takes the group's phase delta scaled to its own cycle instead, which is what locks
-     * a walk and a run to each other. The result is still a forward step rather than an absolute
-     * position, so the raw playhead stays monotonic and the exit-time / event windows keep working.
+     * How far the playhead moves this frame: {@code dt × play rate}, or for a sync group member the group's step
+     * (by marker, else the phase delta scaled to its own cycle), which locks a walk and a run to each other. Always a
+     * step rather than an absolute position, so the raw playhead stays a running total and the exit-time and event
+     * windows keep working.
      */
     private float advance(AnimGraphInstance instance, Clip clip, float dt) {
         if (syncGroup >= 0) {
@@ -317,26 +302,21 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * The step that puts this player where the group's leader says it should be, in <b>marker</b>
-     * terms — or {@code NaN} when this frame has no such answer and phase sync should run.
+     * The step that puts this player where the group's leader says it should be, in marker terms, or {@code NaN} when
+     * this frame has no such answer and phase sync should run.
      *
-     * <p>Phase sync keeps two clips at the same fraction of their own cycles, which is only the same
-     * thing as "in step" when both cycles have the same internal shape. A walk whose left foot lands
-     * at 8% and a run whose left foot lands at 15% are both "18% through" and their feet are
-     * nowhere near each other. Markers name the instants instead, so this player finds <i>its own</i>
+     * <p>Phase sync keeps two clips at the same fraction of their own cycles, which is "in step" only when both cycles
+     * have the same internal shape: a walk whose left foot lands at 8% and a run whose left foot lands at 15% are both
+     * "18% through" with their feet nowhere near each other. Markers name the instants, so this player finds its own
      * {@code LeftFoot} and sits the same fraction of the way past it.
      *
-     * <p><b>Still returned as a delta</b>, like every other branch of {@code advance}, because the
-     * raw playhead has to stay a running total: the exit-time windows and the notify collection
-     * window both ask "did I cross X since last frame", and a player that assigned an absolute time
-     * would answer that question wrongly for ever after.
+     * <p>Still a delta, like every other branch of {@code advance}: the exit-time and notify windows both ask "did I
+     * cross X since last frame", which an assigned absolute time would answer wrongly for ever after.
      *
-     * <p>⚠️ The delta is the <b>shortest signed</b> way round, so it can be slightly negative when
-     * this player has drifted ahead of where the leader now says it should be. A negative step means
-     * {@code collectEvents} sees {@code cur <= prev} and emits nothing for that frame, so a notify
-     * sitting exactly in the overshoot can be skipped. That is the same trade Unreal makes for a
-     * follower, and it is the right one: a foot that lands in the wrong place is visible, and one
-     * skipped footstep sound is not.
+     * <p>The delta is the shortest signed way round, so it can be slightly negative when this player has drifted ahead
+     * of where the leader now says it should be. Notify collection ({@code Clip.collectNotifies}) takes a negative
+     * step as the playhead moving backwards, so a notify sitting in the overshoot can be crossed again. Accepted: a
+     * foot that lands in the wrong place is visible, a stray footstep sound is not.
      */
     private float markerDelta(AnimGraphInstance instance, Clip clip) {
         if (clip.syncMarkerCount() == 0) {
@@ -349,8 +329,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         float current = clip.normalizeTime(state(instance).raw);
         float target = MarkerSync.timeFor(clip, position, current);
         if (target < 0f) {
-            // this clip has no marker of one of those names — it cannot honour the position, and
-            // guessing would look synced and be wrong. Phase sync is the honest weaker answer.
+            // this clip lacks one of those markers: guessing would look synced and be wrong, so phase sync instead
             return Float.NaN;
         }
         float delta = target - current;
@@ -366,14 +345,12 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Feeds this player's share of the frame's root motion to the instance. Under a mode that drives
-     * the owner, every clip's (the graph-wide rule, as before). Under the others, a clip whose own
-     * {@link Clip#enableRootMotion} is on: Unreal samples a root motion delta into the pose's attributes
-     * for every sequence that has root motion enabled, whatever the mode ({@code HasRootMotion},
-     * {@code AnimSequence.cpp:1702-1712}), so the warping nodes downstream can read it — and the mode
-     * decides only whether the owner takes it ({@code AnimGraphInstance.consumeRootMotion}). The
-     * weight is the one this node was updated with, which is exactly its share of the final pose (see
-     * {@code AnimGraphInstance.accumulateRootMotion}).
+     * Feeds this player's share of the frame's root motion to the instance: every clip's under a mode that drives the
+     * owner, otherwise only a clip whose own {@link Clip#enableRootMotion} is on. Unreal samples a root motion delta
+     * into the pose's attributes for every sequence with root motion enabled whatever the mode
+     * ({@code HasRootMotion}), so the warping nodes downstream can read it; the mode decides only whether the owner
+     * takes it ({@code AnimGraphInstance.consumeRootMotion}). The weight is the one this node was updated with,
+     * exactly its share of the final pose ({@code AnimGraphInstance.accumulateRootMotion}).
      */
     private void contributeRootMotion(
             AnimGraphInstance instance, Clip clip, boolean loop, float prev, float raw, float weight) {
@@ -382,8 +359,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
                 || !(clip.enableRootMotion() || instance.rootMotionMode().drivesOwner())) {
             return;
         }
-        // in the root's heading, as Unreal extracts it: the owner turns by the yaw too, and a
-        // displacement in the clip's space would be turned twice (RootMotionTrack.localDeltaBetween)
+        // in the root's heading, as Unreal extracts it: the owner turns by the yaw too, and a displacement in the
+        // clip's space would be turned twice (RootMotionTrack.localDeltaBetween)
         Vector3f delta = motion.localDeltaBetween(prev, raw, loop, new Vector3f());
         instance.accumulateRootMotion(weight, delta.x, delta.y, delta.z, motion.deltaYawBetween(prev, raw, loop));
     }
@@ -400,9 +377,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         ClipBinding clipBinding = s.clipBinding;
         AdditiveSampler additive = s.additive;
         if (additive != null) {
-            // An additive clip's poses are deltas, so this player outputs a delta — which only
-            // means anything under an Apply Additive (doc 30 §3.3). Root motion is deliberately not
-            // put back: travel added to a delta would be applied on top of the base pose's own.
+            // an additive clip's poses are deltas, so this outputs a delta, meaningful only under an Apply Additive
+            // (doc 30 §3.3). Root motion is not put back: travel added to a delta would land on top of the base's own
             additive.sample(sampleTime(instance, clip, s.raw), out, s.cursors);
             return;
         }
@@ -412,17 +388,16 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Puts the extracted motion back on the root joint when the mode keeps it in the pose — the
-     * character then travels inside the component exactly as the animator authored it, which is
-     * what Unreal does for any animation the current mode does not extract from (so, with the
-     * default {@code Root Motion from Montages Only} and no montages, all of them).
+     * Puts the extracted motion back on the root joint when the mode keeps it in the pose, so the character travels
+     * inside the component as authored — what Unreal does for any animation the current mode does not extract from
+     * (with the default {@code Root Motion from Montages Only} and no montages, all of them).
      *
-     * <p>⚠️ At the time the pose was sampled at, which is the node's loop mode's and not the clip's:
-     * a looping clip held at its end by a Once player samples its last frame, and the clip's own
-     * wrap put the travel back from its first — the root jumped back to where the clip began.
+     * <p>At the time the pose was sampled at, which follows the node's loop mode, not the clip's: a looping clip held
+     * at its end by a Once player samples its last frame, and the clip's own wrap would put back the travel from its
+     * first (the root jumped back to where the clip began).
      *
-     * <p>Not for a {@link Clip#forceRootLock() locked} clip, whatever the mode: its root is held at the
-     * first frame instead, as Unreal's {@code bForceRootLock} holds it.
+     * <p>Not for a {@link Clip#forceRootLock() locked} clip, whatever the mode: its root is held at the first frame
+     * instead, as Unreal's {@code bForceRootLock} holds it.
      */
     private void restoreRootMotionToPose(
             AnimGraphInstance instance, Clip clip, ClipBinding binding, LocalPose out, float time) {
@@ -457,9 +432,9 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Normalizes the raw playhead for sampling under the effective loop mode. When the node
-     * overrides a looping clip to one-shot, the end time is nudged below the duration so the
-     * clip's own wrap ({@code Clip.normalizeTime}) cannot fold it back to the start.
+     * Normalizes the raw playhead for sampling under the effective loop mode. When the node overrides a looping clip to
+     * one-shot, the end time is nudged below the duration so the clip's own wrap ({@code Clip.normalizeTime}) cannot
+     * fold it back to the start.
      */
     private float sampleTime(@Nullable AnimGraphInstance instance, Clip clip, float raw) {
         float d = clip.duration();
@@ -475,17 +450,15 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Hands this update's crossings to the instance's queue, over the raw {@code (prev, cur]} and
-     * with the loop flag this node decided (it may override the clip's).
+     * Hands this update's crossings to the instance's queue, over the raw {@code (prev, cur]} and with the loop flag
+     * this node decided (it may override the clip's).
      *
-     * <p><b>An animation that is not contributing to the pose does not fire its notifies</b> —
-     * Unreal's {@code TriggerWeightThreshold}, checked where the queue takes the crossing
-     * ({@code AnimNotifyQueue.cpp:64}). Every blend, state machine and layered node already prunes
-     * below {@link AnimNode#RELEVANCY_EPS}, and the event's default threshold is that same number,
-     * so the gate is stated once in the queue rather than remembered by every parent.
+     * <p>An animation not contributing to the pose does not fire its notifies — Unreal's
+     * {@code TriggerWeightThreshold}, checked where the queue takes the crossing. Every blend, state machine and
+     * layered node already prunes below {@link AnimNode#RELEVANCY_EPS}, the event's default threshold, so the gate is
+     * stated once in the queue rather than remembered by every parent.
      *
-     * <p>Whether this player leads its sync group is what decides if its notifies fire at all by
-     * default — a follower's do not, unless the notify says otherwise.
+     * <p>By default a sync group follower's notifies do not fire, unless the notify says otherwise.
      */
     private void collectNotifies(
             AnimGraphInstance instance, Clip clip, boolean loop, float prev, float cur, float weight, boolean placed) {

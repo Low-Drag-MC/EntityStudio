@@ -15,20 +15,14 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Observe Bone</b> — Unreal's {@code FAnimNode_ObserveBone} ({@code AnimNode_ObserveBone.cpp}):
- * reads one bone's transform out of the pose, in a chosen space, and keeps it where the editor can
- * show it. It moves nothing.
+ * Observe Bone — Unreal's {@code FAnimNode_ObserveBone}: reads one bone's transform out of the pose, in a chosen
+ * space, and keeps it where the editor can show it. It moves nothing; the other skeletal controls are tuned by
+ * watching a bone.
  *
- * <p>The first skeletal control on purpose. Every other one is tuned by watching a bone — "where is
- * the foot, in which space, and how far is that from the bind pose" — and until this existed the
- * only way to know was to add a print statement. Thirty lines in Unreal, and the same here.
- *
- * <p>Two of the four spaces need a word. {@code ParentBoneSpace} is the bone's own local transform,
- * which is what the animation authored. {@code BoneSpace} is the bone relative to itself — identity
- * — and is here because Unreal's enum has it; it starts saying something once
- * {@code relativeToRefPose} is on. That switch is copied exactly as Unreal has it, including the
- * oddity that it divides out the bone's <b>local</b> reference transform whatever the display space
- * ({@code .cpp:47-51}), so it reads cleanly only in {@code ParentBoneSpace}.
+ * <p>{@code ParentBoneSpace} is the bone's own local transform, what the animation authored. {@code BoneSpace} is the
+ * bone relative to itself (identity), here because Unreal's enum has it; it says something only with
+ * {@code relativeToRefPose} on. That switch is copied exactly from Unreal, including the oddity that it divides out the
+ * bone's local reference transform whatever the display space, so it reads cleanly only in {@code ParentBoneSpace}.
  */
 public final class ObserveBoneNode extends SkeletalControlNode<ObserveBoneNode.Observed> {
 

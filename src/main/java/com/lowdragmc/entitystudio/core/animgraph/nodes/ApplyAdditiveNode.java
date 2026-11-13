@@ -6,18 +6,16 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.function.Consumer;
 
 /**
- * Adds an additive pose on top of a base pose at {@code alpha} — Unreal's
- * {@code FAnimNode_ApplyAdditive} ({@code AnimNode_ApplyAdditive.cpp:71-93}) and, with
+ * Adds an additive pose on top of a base pose at {@code alpha} — Unreal's {@code FAnimNode_ApplyAdditive} and, with
  * {@link #meshSpaceRotation} set, {@code FAnimNode_ApplyMeshSpaceAdditive}. Design doc 30 §3.3.
  *
- * <p>Two shapes rather than one node with a mode read off the incoming pose, because that is where
- * the distinction actually lives: a clip is authored as one kind or the other (doc 30 §2.2), and a
- * single node fed one of each would have no defined meaning. Unreal splits them for the same reason.
+ * <p>Two shapes rather than one node with a mode read off the incoming pose, because that is where the distinction
+ * lives: a clip is authored as one kind or the other (doc 30 §2.2), and a single node fed one of each would have no
+ * defined meaning. Unreal splits them for the same reason.
  *
- * <p>⚠️ Below the relevance threshold the additive branch is <b>not updated at all</b> — its time
- * freezes, exactly as the inactive side of a {@link BlendNode} does. That is Unreal's behaviour
- * ({@code AnimNode_ApplyAdditive.cpp:63-66}) and the reason a recoil that has faded out does not
- * keep paying for itself.
+ * <p>Below the relevance threshold the additive branch is not updated at all, so its time freezes, as the inactive
+ * side of a {@link BlendNode} does. That is Unreal's behaviour, and why a recoil that has faded out does not keep
+ * paying for itself.
  */
 public final class ApplyAdditiveNode extends AnimNode {
     private final AnimNode base;
@@ -40,12 +38,11 @@ public final class ApplyAdditiveNode extends AnimNode {
     }
 
     /**
-     * Reports what is actually feeding the additive input, so a binding can say whether those
-     * sources are additive at all and of the right kind (doc 30 §3.3).
+     * Reports what is actually feeding the additive input, so a binding can say whether those sources are additive at
+     * all and of the right kind (doc 30 §3.3).
      *
-     * <p>Stops at a {@link MakeDynamicAdditiveNode}: that node's children are ordinary poses on
-     * purpose — it is the thing that makes a delta out of them — so it is itself a source and
-     * walking past it would report the very poses it subtracted as mistakes.
+     * <p>Stops at a {@link MakeDynamicAdditiveNode}: its children are ordinary poses on purpose (it makes the delta out
+     * of them), so it is itself the source, and walking past it would report the poses it subtracted as mistakes.
      */
     public void visitAdditiveSources(Consumer<AnimNode> visitor) {
         walkSources(additive, visitor);

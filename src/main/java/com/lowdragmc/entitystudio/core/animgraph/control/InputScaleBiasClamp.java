@@ -5,25 +5,25 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Remap, scale and bias, clamp, then ease — Unreal's {@code FInputScaleBiasClamp}
- * ({@code InputScaleBias.cpp:119-148}), the inner modifier of a {@link AlphaInputType#Float} alpha
- * and the only one of a {@link AlphaInputType#Curve} alpha.
+ * Remap, scale and bias, clamp, then ease — Unreal's {@code FInputScaleBiasClamp}, the inner
+ * modifier of a {@link AlphaInputType#Float} alpha and the only one of a {@link AlphaInputType#Curve}
+ * alpha.
  *
- * <p>Four stages, each behind its own switch and in Unreal's order:
+ * <p>Four stages, scale and bias always applied, the other three each behind its own switch, in
+ * Unreal's order:
  * <ol>
  *   <li>{@link #mapRange}: {@code [inRangeMin, inRangeMax] → [outRangeMin, outRangeMax]},
- *       <b>unclamped</b> — a value outside the in-range maps outside the out-range;</li>
+ *       unclamped: a value outside the in-range maps outside the out-range;</li>
  *   <li>{@code × scale + bias};</li>
  *   <li>{@link #clampResult}: into {@code [clampMin, clampMax]};</li>
  *   <li>{@link #interpResult}: {@code FInterpTo} towards the result at one of two speeds, the
- *       rising one when the target is above where the value was and the falling one otherwise —
+ *       rising one when the target is not below where the value was and the falling one otherwise,
  *       which is how "foot IK fades in slowly and snaps off" is written.</li>
  * </ol>
  *
- * <p>The easing is the one stage with memory, and the memory is <b>per graph instance</b>
- * ({@link State}) rather than on these settings: a compiled node is shared by every entity running
- * the blueprint, and Unreal's 5.8 split of the same struct into {@code Constants} + {@code State}
- * exists for exactly that reason.
+ * <p>The easing is the one stage with memory, and the memory is per graph instance ({@link State})
+ * rather than on these settings: a compiled node is shared by every entity running the blueprint,
+ * which is why Unreal 5.8 split the same struct into {@code Constants} + {@code State}.
  */
 public final class InputScaleBiasClamp {
 
@@ -134,8 +134,8 @@ public final class InputScaleBiasClamp {
 
     /**
      * {@code FMath::GetMappedRangeValueUnclamped}: {@code GetRangePct} then a lerp across the out
-     * range. ⚠️ {@code GetRangePct} on an empty in-range does not divide by zero: it answers 1 for a
-     * value at or past the end and 0 otherwise ({@code UnrealMathUtility.h}).
+     * range. {@code GetRangePct} on an empty in-range does not divide by zero: it answers 1 for a
+     * value at or past the end and 0 otherwise.
      */
     static float mappedRangeValueUnclamped(float inMin, float inMax, float outMin, float outMax, float value) {
         float divisor = inMax - inMin;

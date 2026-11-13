@@ -3,17 +3,13 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import org.joml.Vector3f;
 
 /**
- * What a point-reaching chain solver can be asked about after it has run — the shape a debug
- * drawing needs, and nothing else.
+ * What a point-reaching chain solver can be asked about after it has run — the shape a debug drawing needs. Shared by
+ * {@link FabrikNode} and {@link CcdIkNode}, which answer identically (a run of bones and the effector they aimed at),
+ * so one gizmo draws both.
  *
- * <p>{@link FabrikNode} and {@link CcdIkNode} answer identically: a run of bones and the effector
- * they were aiming at. Their two gizmos were the same file modulo a colour, which is what this
- * exists to stop.
- *
- * <p>⚠️ {@link #hasEvaluated()} is the gate, not "did the solve move anything". A chain already on
- * its goal moves nothing and is still a chain worth drawing; a node whose alpha is zero or whose
- * LOD gate closed has stale numbers from whenever it last ran, and drawing those is how a debug
- * view lies.
+ * <p>{@link #hasEvaluated()} is the gate, not "did the solve move anything": a chain already on its goal moves nothing
+ * and is still worth drawing, while a node whose alpha is zero or whose LOD gate closed has stale numbers from whenever
+ * it last ran.
  */
 public interface SolvedChain {
 

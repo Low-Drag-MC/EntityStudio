@@ -5,9 +5,9 @@ import com.lowdragmc.entitystudio.core.animgraph.control.PinHiddenByDefault;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>A Blend node's settings</b> — Unreal's {@code FAnimNode_TwoWayBlend} ({@code AnimNode_TwoWayBlend.h:27-63}):
- * the alpha's recipe ({@link AlphaSettings}, the Settings category — the same five properties a skeletal control's
- * Alpha category has) and the two of the Option category.
+ * A Blend node's settings — Unreal's {@code FAnimNode_TwoWayBlend}: the alpha's recipe ({@link AlphaSettings}, the
+ * Settings category — the same five properties a skeletal control's Alpha category has) and the two of the Option
+ * category.
  */
 public final class TwoWayBlendSettings extends AlphaSettings {
 

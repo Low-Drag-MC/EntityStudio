@@ -5,10 +5,10 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One compiled state: its pose graph root (the state's ANIMGRAPH subgraph, rooted at its
- * OutputPose node), outgoing transitions sorted by priority (ties broken by editor order),
- * and the players found in its subtree (Sequence Player or Blend Space) — the "most-relevant player" (highest weight
- * last update) anchors exit time and Playback Ratio (design doc 06 §6.2).
+ * One compiled state: its pose graph root (the state's ANIMGRAPH subgraph, rooted at its OutputPose node), its outgoing
+ * transitions sorted by priority (ties broken by editor order), and the players in its subtree (Sequence Player or
+ * Blend Space). The most relevant player (highest weight last update) anchors exit time and Playback Ratio (design doc
+ * 06 §6.2).
  */
 public final class CompiledState {
     final String name;
@@ -22,11 +22,10 @@ public final class CompiledState {
     final Notifies notifies;
 
     /**
-     * Unreal's {@code StateEntered}, {@code StateLeft} and {@code StateFullyBlended}, baked as its are
-     * ({@code AnimGraphNode_StateMachineBase.cpp:453-455}) and fired where its are: entered and left as the machine
-     * goes from one state to the next ({@code AnimNode_StateMachine.cpp:1305-1306}) — entered too for the state it
-     * starts in, on its first update ({@code :451}) — and fully blended as the crossfade into it completes
-     * ({@code :556}).
+     * Unreal's {@code StateEntered}, {@code StateLeft} and {@code StateFullyBlended}, baked as its are (by
+     * {@code AnimGraphNode_StateMachineBase}) and fired where its are: entered and left as the machine goes from one
+     * state to the next ({@code TransitionToState}) — entered too for the state it starts in, on its first update — and
+     * fully blended as the crossfade into it completes.
      */
     public record Notifies(
             @Nullable NotifyEvent entered, @Nullable NotifyEvent left, @Nullable NotifyEvent fullyBlended) {

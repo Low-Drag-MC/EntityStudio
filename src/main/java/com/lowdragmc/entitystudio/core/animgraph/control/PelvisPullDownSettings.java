@@ -4,17 +4,17 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Unreal's {@code FIKFootPelvisPullDownSolver} ({@code BoneControllerSolvers.h:14-47}): with the
- * feet warped away from where the animation put them, the pelvis is pulled towards them so the legs
- * still reach, a few iterations at a time and then sprung.
+ * Unreal's {@code FIKFootPelvisPullDownSolver}: with the feet warped away from where the animation
+ * put them, the pelvis is pulled towards them so the legs still reach, a few iterations at a time
+ * and then sprung.
  *
  * <p>Distances are in model units, Unreal's centimetres divided by a hundred.
  *
- * <p>⚠️ This is <b>not</b> Foot Placement's pelvis. That one solves the offset that keeps every leg
- * inside its own reach (Johansen), against the ground each foot is planted on. This one only knows
- * how far each FK foot was from the pelvis and where the warped IK feet ended up, and averages the
- * pelvis position that would restore those distances. A graph that runs both gets Stride Warping's
- * answer first and Foot Placement's on top of it, which is the order Unreal's own sample runs them.
+ * <p>Not Foot Placement's pelvis. That one solves the offset that keeps every leg inside its own
+ * reach (Johansen), against the ground each foot is planted on. This one only knows how far each FK
+ * foot was from the pelvis and where the warped IK feet ended up, and averages the pelvis position
+ * that would restore those distances. A graph that runs both gets Stride Warping's answer first and
+ * Foot Placement's on top, the order Unreal's own sample runs them in.
  */
 public final class PelvisPullDownSettings {
 
@@ -48,9 +48,9 @@ public final class PelvisPullDownSettings {
 
     /**
      * Unreal's {@code PelvisAdjustmentErrorTolerance}: the solve stops once an iteration moves the
-     * pelvis less than this. ⚠️ Unreal's own comment says "the default value of 0.01 specifies 1
-     * centimetre", which its units do not bear out — 0.01 centimetres is a tenth of a millimetre.
-     * The number is carried over as it is, the sentence is not.
+     * pelvis less than this. Unreal's comment says "the default value of 0.01 specifies 1
+     * centimetre", which its units do not bear out (0.01 centimetres is a tenth of a millimetre);
+     * the number is carried over, the sentence is not.
      */
     @Configurable(
             name = "es.stride_warping.pelvis_error_tolerance",

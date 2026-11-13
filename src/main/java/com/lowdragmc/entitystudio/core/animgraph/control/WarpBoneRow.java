@@ -7,11 +7,10 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * One bone, as a row of a list — Unreal's {@code TArray<FBoneReference>} where the array holds
  * nothing but bones ({@code FAnimNode_OrientationWarping::SpineBones} and its {@code IKFootBones}).
  *
- * <p>A row type for a single field looks like ceremony and is not: every other list on these nodes
- * is a row list, which is what gives an author the add/remove/reorder controls and a bone field they
- * can drag a bone onto from the Skeleton panel. A plain {@code ;}-separated String in a text box
- * would be the only list on any of these nodes that had to be typed by hand, and the only one that
- * could not tell the author a name is not on the rig.
+ * <p>A row type for a single field, because every other list on these nodes is a row list: that gives
+ * the author add/remove/reorder controls and a bone field to drag a bone onto from the Skeleton
+ * panel. A {@code ;}-separated String in a text box would be the only list typed by hand, and the
+ * only one that could not say a name is not on the rig.
  */
 public final class WarpBoneRow {
 

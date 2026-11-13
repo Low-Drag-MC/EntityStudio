@@ -3,12 +3,10 @@ package com.lowdragmc.entitystudio.core.animgraph.expr;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The functions {@code core} can supply on its own: pure maths over floats and vectors, needing no
- * host and no Minecraft.
- *
- * <p>They exist as functions rather than instructions on purpose — each one is a node the library
- * gains for free, and the machine stays the size it is. Anything that has to <i>ask the world</i>
- * something (velocity, yaw, a bone's position) cannot live here; the host registers those.
+ * The functions {@code core} can supply on its own: pure maths over floats and vectors, needing no host and no
+ * Minecraft. Functions rather than instructions on purpose: each is a node the library gains while the machine stays
+ * the size it is. Anything that has to ask the world something (velocity, yaw, a bone's position) cannot live here and
+ * has to be registered from outside.
  */
 public final class NativeMath {
 

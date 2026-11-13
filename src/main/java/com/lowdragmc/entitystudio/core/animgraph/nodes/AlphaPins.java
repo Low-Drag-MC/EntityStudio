@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.control.AlphaSettings;
 
 /**
  * {@link AlphaSettings}' recipe fed from a node's pins — the {@code alpha} pin, the {@code enabled} pin or the named
- * curve, whichever the input type reads and <b>only</b> that one, as Unreal's switch reads only its own property.
+ * curve, whichever the input type reads and only that one, as Unreal's switch reads only its own property.
  * Shared by the skeletal controls and Two Way Blend.
  */
 final class AlphaPins {

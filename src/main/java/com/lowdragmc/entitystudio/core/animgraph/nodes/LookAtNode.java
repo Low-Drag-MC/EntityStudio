@@ -14,22 +14,19 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Look At</b> — Unreal's {@code FAnimNode_LookAt} ({@code AnimNode_LookAt.cpp}): one bone turned
- * so an axis of its own points at a target — a bone in the pose with the location pin as an offset
- * in that bone's space, or the pin alone as a point in the world. The turn may be clamped to an
- * angle, kept in the plane of a look-up axis, and swung to a new target over a time with one of
- * Unreal's seven easings. A head following a target, a turret, an eye.
+ * Look At — Unreal's {@code FAnimNode_LookAt}: one bone turned so an axis of its own points at a target, either a
+ * bone in the pose with the location pin as an offset in that bone's space, or the pin alone as a point in the world.
+ * The turn may be clamped to an angle, kept in the plane of a look-up axis, and swung to a new target over a time with
+ * one of Unreal's seven easings. A head following a target, a turret, an eye.
  *
- * <p>Unreal's order ({@code EvaluateSkeletalControl_AnyThread}): the target in component space;
- * the interpolation bookkeeping — a target that moved past the trigger threshold starts a new
- * swing from the old one, the time already accumulated by {@link #updateInternal}; the look-at
- * point lerped between the two by the eased alpha; {@code AnimationCore::SolveAim} from the bone's
- * transformed axes ({@link IkMath#solveAim}); the delta rotation put in front of the bone's.
+ * <p>In Unreal's order: the target in component space; a target that moved past the trigger threshold starts a new
+ * swing from the old one (the time is accumulated by {@link #updateInternal}); the look-at point lerped between the
+ * two by the eased alpha; {@code AnimationCore::SolveAim} ({@link IkMath#solveAim}) from the bone's transformed axes;
+ * the delta rotation put in front of the bone's.
  *
- * <p>⚠️ One deviation: once the swing's time is up Unreal leaves the look-at point at the last
- * frame's lerp — {@code CurrentLookAtLocation} is only written while {@code alpha < 1} — so a
- * swing of sixty frames ends a frame short of its target and stays there. Here a finished swing
- * looks at the target.
+ * <p>One deviation: once the swing's time is up Unreal leaves the look-at point at the last frame's lerp (it only
+ * writes {@code CurrentLookAtLocation} while {@code alpha < 1}), so a swing ends a frame short of its target and stays
+ * there. Here a finished swing looks at the target.
  */
 public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
 

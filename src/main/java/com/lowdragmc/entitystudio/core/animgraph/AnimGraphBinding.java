@@ -33,53 +33,48 @@ public final class AnimGraphBinding {
     private final Clip[] clips;
     private final ClipBinding[] clipBindings;
     /**
-     * Per clip slot: how to turn that clip into a delta pose, or {@code null} for the ordinary
-     * absolute kind — doc 30 §3.2. Immutable and shared by every instance of this binding.
+     * Per clip slot: how to turn that clip into a delta pose, or {@code null} for the ordinary absolute kind (doc 30
+     * §3.2). Immutable and shared by every instance of this binding.
      */
     private final AdditiveSampler[] additiveSamplers;
     /** Every {@link BlendProfileSlot} of the graph, expanded against this skeleton. */
     private final float[][] profileWeights;
     /**
-     * The mode each expanded table was written in, kept because expanding loses it and a
-     * transition needs it to know whether its numbers are times or weights.
+     * The mode each expanded table was written in: expanding loses it, and a transition needs it to know whether its
+     * numbers are times or weights.
      */
     private final BlendProfileMode[] profileModes;
 
     private final Map<String, BlendSpaceBinding> blendSpaces;
     private final List<String> diagnostics;
     /**
-     * Every named curve any clip in this graph carries, deduplicated, in first-seen order.
-     *
-     * <p>The index into this array is what the whole runtime uses for a curve — a player accumulates
-     * into it and {@code Get Curve Value} reads out of it — so that the per-frame path is array
-     * arithmetic and the string only appears when something is first resolved.
+     * Every named curve any clip in this graph carries, deduplicated, in first-seen order. The index into this array
+     * is what the runtime uses for a curve (a player accumulates into it, {@code Get Curve Value} reads it), so the
+     * per-frame path is array arithmetic and the string only appears when something is first resolved.
      */
     private final String[] curveNames;
     /**
-     * Each resolved clip's own curve order mapped onto {@link #curveNames}.
-     *
-     * <p>Keyed by clip <b>identity</b>: two slots naming the same asset resolve to the same
-     * immutable {@link Clip}, so they share one map and a crowd sharing this binding shares the
-     * arrays too. A node caches its own {@code int[]} once at state creation, which is why the hot
-     * path never touches this table.
+     * Each resolved clip's own curve order mapped onto {@link #curveNames}. Keyed by clip identity: two slots naming
+     * the same asset resolve to the same immutable {@link Clip}, so they share one map, and a crowd sharing this
+     * binding shares the arrays too. A node caches its own {@code int[]} at state creation, so the hot path never
+     * touches this table.
      */
     private final IdentityHashMap<Clip, int[]> curveSlots;
 
     private static final int[] NO_CURVE_SLOTS = new int[0];
 
     /**
-     * Kept past bind time only for a driven asset pin — see {@link #dynamicClip(String)}.
-     *
-     * <p>⚠️ A binding is cached and shared, so <b>a resolver handed to {@link #bind} must not
-     * capture per-entity state</b> or it pins that entity for as long as the cache holds this.
+     * Kept past bind time only for a driven asset pin — see {@link #dynamicClip(String)}. A binding is cached and
+     * shared, so a resolver handed to {@link #bind} must not capture per-entity state, or it pins that entity for as
+     * long as the cache holds this.
      */
     private final ClipResolver resolver;
     /**
-     * Clips named by a variable at run time, bound on first use; {@link #UNRESOLVED} for a name that
-     * resolves to nothing, so it is not looked up again every frame.
+     * Clips named by a variable at run time, bound on first use; {@link #UNRESOLVED} for a name that resolves to
+     * nothing, so it is not looked up again every frame.
      *
-     * <p>⚠️ Concurrent because a binding is shared by a crowd that updates in parallel (doc 23 §4).
-     * Bounded and cleared wholesale — the same rule and number as a Slot node's clip cache.
+     * <p>Concurrent because a binding is shared by a crowd that updates in parallel (doc 23 §4). Bounded and cleared
+     * wholesale — the same rule and number as a Slot node's clip cache.
      */
     private final ConcurrentHashMap<String, Object> dynamicClips = new ConcurrentHashMap<>();
     /** The same, for a Blend Space Player whose asset pin is driven — see {@link #dynamicBlendSpace}. */
@@ -92,9 +87,9 @@ public final class AnimGraphBinding {
     /**
      * A clip the graph did not know about at bind time, bound to this skeleton.
      *
-     * <p>⚠️ {@code curveSlots} maps onto the table this binding already has; a name not in it gets
-     * {@code -1} and the player skips it. The table — and every instance's curve array — is sized
-     * at bind time, so a run-time clip can raise a known curve and cannot invent a new one.
+     * <p>{@code curveSlots} maps onto the table this binding already has; a name not in it gets {@code -1} and the
+     * player skips it. The table is fixed at bind time, so a run-time clip can raise a known curve and cannot invent a
+     * new one.
      */
     public record BoundClip(Clip clip, ClipBinding binding, @Nullable AdditiveSampler additive, int[] curveSlots) {}
 
@@ -127,7 +122,7 @@ public final class AnimGraphBinding {
         this.curveSlots = curveSlots;
     }
 
-    /** Graphs with no blend space nodes bind exactly as before. */
+    /** With no blend space resolver, for a graph with no blend space nodes. */
     public static AnimGraphBinding bind(CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver) {
         return bind(graph, skeleton, resolver, name -> null);
     }
@@ -151,9 +146,9 @@ public final class AnimGraphBinding {
             for (String joint : bindings[i].unresolvedJoints()) {
                 diagnostics.add("clip " + name + ": joint not in skeleton: " + joint);
             }
-            // An additive clip samples a delta, and that needs its base pose resolved here — the
-            // base clip comes through the same resolver, so a mistyped reference is reported with
-            // every other binding diagnostic rather than surfacing as a character folded in half.
+            // an additive clip's base pose is resolved here, through the same resolver, so a mistyped
+            // reference is reported with every other binding diagnostic rather than surfacing as a
+            // character folded in half
             if (clip.additive().isAdditive()) {
                 Clip base = clip.additive().baseClipRef().isEmpty()
                         ? null
@@ -169,10 +164,10 @@ public final class AnimGraphBinding {
         BlendProfileMode[] profileModes = new BlendProfileMode[profileCount];
         for (int i = 0; i < profileCount; i++) {
             BlendProfileSlot slot = graph.profileSlot(i);
-            // ⚠️ Two mechanisms, two sets of arithmetic. An inline branch filter is Unreal's
-            // CreateMaskWeights — a falloff per entry, accumulating where entries overlap. A named
-            // table is a BlendProfile — one value per bone, later entries winning. Running the
-            // filter through the profile's expansion is what silently threw its depths away.
+            // Two mechanisms, two sets of arithmetic. An inline branch filter is Unreal's
+            // CreateMaskWeights: a falloff per entry, accumulating where entries overlap. A named
+            // table is a BlendProfile: one value per bone, later entries winning. Running the
+            // filter through the profile's expansion silently threw its depths away.
             if (slot.inline() != null) {
                 profileWeights[i] = BranchFilterWeights.compute(
                         skeleton, slot.inline().bones(), slot.inline().depths(), diagnostics::add);
@@ -215,12 +210,9 @@ public final class AnimGraphBinding {
     }
 
     /**
-     * Binds a clip named at <b>run time</b> — a Sequence Player whose clip pin is driven by a Clip
-     * variable (design doc 39 §8).
-     *
-     * <p>The result is still shared: the binding, the sampler and the curve map are immutable, so a
-     * crowd pointing one variable at one clip binds it once. The per-player {@code SampleCursors}
-     * are deliberately not here — they are state.
+     * Binds a clip named at run time — a Sequence Player whose clip pin is driven by a Clip variable (design doc 39
+     * §8). The result is still shared (the binding, sampler and curve map are immutable), so a crowd pointing one
+     * variable at one clip binds it once; the per-player {@code SampleCursors} are state, and not here.
      *
      * @return the bound clip, or {@code null} for a blank name or one that resolves to nothing
      */
@@ -242,8 +234,8 @@ public final class AnimGraphBinding {
             return null;
         }
         ClipBinding clipBinding = ClipBinding.bind(clip, skeleton);
-        // the same thing bind() reports for a clip the graph named itself — a clip chosen at run
-        // time can be as wrong for this rig, and silence there is a character that just stops moving
+        // what bind() reports for a clip the graph named itself: one chosen at run time can be as
+        // wrong for this rig, and silence there is a character that just stops moving
         for (String joint : clipBinding.unresolvedJoints()) {
             WarnOnce.warn("dynamic-clip-joint:" + ref + ":" + joint, "clip {}: joint not in skeleton: {}", ref, joint);
         }
@@ -295,14 +287,12 @@ public final class AnimGraphBinding {
     }
 
     /**
-     * Says so when what feeds an Apply Additive is not an additive of that kind — doc 30 §3.3.
+     * Says so when what feeds an Apply Additive is not an additive of that kind (doc 30 §3.3).
      *
-     * <p>Here rather than in the compiler because it is only knowable here: whether a clip is
-     * additive is a fact about the <b>asset</b>, and assets resolve at bind time. Unreal answers the
-     * same question with a debug-only check on the pose context
-     * ({@code FScopedExpectsAdditiveOverride}); a diagnostic beside the others is worth more,
-     * because the symptom — a character folded in half, or an aim offset that does nothing — says
-     * nothing at all about which clip was mismarked.
+     * <p>Here rather than in the compiler because whether a clip is additive is a fact about the asset, and assets
+     * resolve at bind time. Unreal has only a debug-only check on the pose context
+     * ({@code FScopedExpectsAdditiveOverride}); a diagnostic is worth more, because the symptom — a character folded
+     * in half, or an aim offset that does nothing — says nothing about which clip was mismarked.
      */
     private static void checkAdditiveSources(
             CompiledAnimGraph graph,
@@ -367,10 +357,9 @@ public final class AnimGraphBinding {
     /**
      * The profile behind one slot: the node's own inline table, or the asset it names.
      *
-     * <p>Never null. A name the rig does not carry degrades to an empty profile <b>in the
-     * usage's own natural mode</b>, so a missing mask contributes nothing and a missing transition
-     * profile leaves the crossfade exactly as it was — in both cases "as if the author had not set
-     * one", which is the only degradation that cannot be mistaken for an authored intent.
+     * <p>Never null. A name the rig does not carry degrades to an empty profile in the usage's own natural mode, so a
+     * missing mask contributes nothing and a missing transition profile leaves the crossfade as it was: "as if the
+     * author had not set one", the only degradation that cannot be mistaken for an authored intent.
      */
     private static BlendProfile resolveProfile(BlendProfileSlot slot, Skeleton skeleton, List<String> diagnostics) {
         BlendProfileMode neutral = slot.usage() == BlendProfileSlot.Usage.MASK
@@ -385,17 +374,14 @@ public final class AnimGraphBinding {
             return BlendProfile.empty(slot.name(), neutral);
         }
         if (!slot.accepts(resolved.mode())) {
-            // Not a degradation to neutral: the author picked this asset on purpose and the numbers
-            // in it are still the ones they wrote. Reading them in the wrong role is the quiet
-            // failure (see BlendProfileSlot.Usage), so it is said out loud and then honoured.
+            // Not a degradation to neutral: the author picked this asset on purpose, so a profile
+            // in the wrong role is reported (see BlendProfileSlot.Usage) and then honoured.
             //
-            // ⚠️ The two directions do NOT behave the same, and the message has to say which one
-            // this is. A TIME_FACTOR table on a mask layer really is read, so its default applies.
-            // A BLEND_MASK on a transition is not: BlendProfileWeights.boneAlpha answers
-            // `case BLEND_MASK -> alpha` for every bone, listed or not, so the table has no effect
-            // whatsoever. One message for both used to promise that unlisted bones would take 0 —
-            // the author then watched an ordinary crossfade and had no way to tell whether the
-            // warning or the picture was lying.
+            // The two directions do not behave the same, and the message has to say which this is.
+            // A TIME_FACTOR table on a mask layer really is read, so its default applies. A
+            // BLEND_MASK on a transition is not: BlendProfileWeights.boneAlpha answers the
+            // transition's own alpha for every bone, so the table has no effect. (One message for
+            // both used to promise unlisted bones would take 0, over an ordinary crossfade.)
             diagnostics.add(
                     resolved.mode() == BlendProfileMode.BLEND_MASK
                             ? "blend profile '" + slot.name() + "' is a BLEND_MASK used as a "
@@ -428,10 +414,8 @@ public final class AnimGraphBinding {
     }
 
     /**
-     * Resolves every blend space the compiled tree references. The names are discovered by walking
-     * the nodes rather than carried in a compile-time table: the tree is the only thing that can
-     * actually be out of date, so reading it directly cannot fall out of sync with what the graph
-     * really contains.
+     * Resolves every blend space the compiled tree references, found by walking the nodes rather than from a
+     * compile-time table: the tree is what will run, so reading it cannot fall out of sync with it.
      */
     private static Map<String, BlendSpaceBinding> bindBlendSpaces(
             CompiledAnimGraph graph,
@@ -442,17 +426,15 @@ public final class AnimGraphBinding {
         // insertion-ordered: the curve name table is built by walking this, and an index order that
         // depended on hash iteration would differ between two runs of the same build
         Map<String, BlendSpaceBinding> bound = new LinkedHashMap<>();
-        // every root, not just Main: a blend space used only inside an animation layer is still
-        // going to be evaluated — by whichever blueprint links to that layer; and inside a pose
-        // cache too
+        // every root, not just Main: a blend space only inside an animation layer (evaluated for
+        // whichever blueprint links to it) or a pose cache is still evaluated
         for (AnimNode root : graph.allRoots()) {
             root.visitSubtree(node -> {
                 if (!(node instanceof BlendSpaceNode blendSpace)) {
                     return;
                 }
-                // ⚠️ A driven player's setting is not its asset — the variable is. Resolving the
-                // name it happens to still hold reported "blend space not found" for an asset the
-                // graph will never ask for, which reads as a broken node and is not one.
+                // a driven player's asset is the variable, not the name it still holds; resolving
+                // that would report "not found" for an asset the graph never asks for
                 if (blendSpace.isAssetDriven()) {
                     return;
                 }
@@ -479,13 +461,10 @@ public final class AnimGraphBinding {
     }
 
     /**
-     * The same for a name that only exists once the graph is running — a Blend Space Player whose
-     * asset pin is driven by a Blend Space variable (design doc 39 §8).
-     *
-     * <p>A name the graph already referenced comes straight out of the bind-time table; anything
-     * else is bound on first use under the same cap and the same wholesale-clear rule as
-     * {@link #dynamicClip(String)}. Curves behave the same way too: a sample's curve that the
-     * graph's table has no column for is skipped.
+     * The same for a name that only exists once the graph is running — a Blend Space Player whose asset pin is driven
+     * by a Blend Space variable (design doc 39 §8). A name the graph already referenced comes out of the bind-time
+     * table; anything else is bound on first use under {@link #dynamicClip(String)}'s cap and clear rule, and a
+     * sample's curve the graph's table has no column for is skipped.
      */
     @Nullable
     public BlendSpaceBinding dynamicBlendSpace(@Nullable String ref) {
@@ -520,9 +499,8 @@ public final class AnimGraphBinding {
     }
 
     /**
-     * A sample clip's curve order mapped onto this binding's fixed table, for a blend space bound at
-     * run time. Public because the node caches it per sample, the same as it does for a bind-time
-     * one — where {@link #curveSlotsFor(Clip)} already knows the answer.
+     * A sample clip's curve order mapped onto this binding's fixed table, for a blend space bound at run time. Public
+     * because the node caches it per sample, as it does {@link #curveSlotsFor(Clip)} for a bind-time one.
      */
     public int[] runtimeCurveSlotsFor(@Nullable Clip clip) {
         if (clip == null) {
@@ -549,10 +527,7 @@ public final class AnimGraphBinding {
         return clipBindings[slot];
     }
 
-    /**
-     * How to sample the slot's clip as a delta, or {@code null} when it is an ordinary clip — a
-     * null is the signal to take the absolute path, which is every clip written before doc 30.
-     */
+    /** How to sample the slot's clip as a delta, or {@code null} for an ordinary clip (take the absolute path). */
     @Nullable
     public AdditiveSampler additiveSampler(int slot) {
         return additiveSamplers[slot];
@@ -578,10 +553,8 @@ public final class AnimGraphBinding {
     }
 
     /**
-     * Where a clip's own curve order lands in this binding's table.
-     *
-     * <p>Zero-length for a clip with no curves and for an unresolved slot, so a caller can loop
-     * over it without a null check.
+     * Where a clip's own curve order lands in this binding's table. Zero-length for a clip with no curves and for an
+     * unresolved slot, so a caller can loop over it without a null check.
      */
     public int[] curveSlotsFor(Clip clip) {
         int[] slots = clip == null ? null : curveSlots.get(clip);

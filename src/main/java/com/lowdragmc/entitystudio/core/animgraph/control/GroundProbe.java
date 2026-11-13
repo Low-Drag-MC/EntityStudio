@@ -4,19 +4,18 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>What Foot Placement asks the world</b> — Unreal's two dependencies on the game behind one
- * interface: the sphere sweep it does in {@code FindPlantTraceImpact}
- * ({@code AnimNode_FootPlacement.cpp:141-202}) and the four things it reads off the character's
+ * What Foot Placement asks the world: Unreal's two dependencies on the game behind one interface,
+ * the sphere sweep in {@code FindPlantTraceImpact} and the four things it reads off the character's
  * movement component ({@code FEvaluationContext}: on the ground or not, where the floor is, which
  * way it faces, how fast the character moves). {@code core} names no level and no entity, so the
  * host hands the graph one of these ({@code AnimGraphInstance.setGroundProbe}): the runtime a scan
  * of the block column under the foot, the editor's preview a flat plane, a test whatever ground it
  * is testing.
  *
- * <p><b>⚠️ Called on the evaluation worker, every frame, per foot</b> — doc 36 §7 Q1. An
- * implementation may not allocate, may not lock, and may not touch anything the game thread could
- * be mutating without a reason it can write down; the runtime's writes that reason down in its own
- * class note. Everything is in world units and world space.
+ * <p>Called on the evaluation worker, every frame, per foot (doc 36 §7 Q1). An implementation may
+ * not allocate, may not lock, and may not touch anything the game thread could be mutating without a
+ * reason it can write down; the runtime's writes that reason in its own class note. Everything is in
+ * world units and world space.
  */
 public interface GroundProbe {
 
@@ -51,8 +50,8 @@ public interface GroundProbe {
     /**
      * Whether there is a body behind {@link #velocity} at all — a mover carrying the rig through
      * the world, as opposed to a preview or a test, where the rig goes nowhere but where the graph's
-     * own root motion puts it. ⚠️ It decides what a foot's speed is made of in Foot Placement's
-     * Graph mode (doc 36 §4): with a body, the body's motion; without one, the graph's root motion.
+     * own root motion puts it. It decides what a foot's speed is made of in Foot Placement's Graph
+     * mode (doc 36 §4): with a body, the body's motion; without one, the graph's root motion.
      */
     default boolean hasBody() {
         return false;

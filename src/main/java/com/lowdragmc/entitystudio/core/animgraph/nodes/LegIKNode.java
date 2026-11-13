@@ -18,24 +18,22 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Leg IK</b> — Unreal's {@code FAnimNode_LegIK} ({@code AnimNode_LegIK.cpp}): every leg of a
- * character bent so its foot lands on its IK bone. The node the foot placement of doc 36 ends in,
- * and the one that knows a knee from an elbow: a minimum angle so the leg never folds onto itself,
- * a remembered bend direction for the frames the leg is too straight to say which way it bends,
- * soft IK so the knee does not pop at full extension, and a twist correction that turns the leg
- * to match the IK foot's facing.
+ * Leg IK — Unreal's {@code FAnimNode_LegIK}: every leg of a character bent so its foot lands on its IK bone. The node
+ * the foot placement of doc 36 ends in, and the one that knows a knee from an elbow: a minimum angle so the leg never
+ * folds onto itself, a remembered bend direction for the frames the leg is too straight to say which way it bends,
+ * soft IK so the knee does not pop at full extension, and a twist correction that turns the leg to match the IK foot's
+ * facing.
  *
- * <p>The goal of each leg is <b>a bone in the pose</b>: nothing here reads the ground. Per leg, in
- * Unreal's order: orient the whole leg from the hip towards the goal, reach with the chain solver
- * ({@link IKChain}), correct the knee twist, and give the FK foot the IK foot's rotation.
+ * <p>The goal of each leg is a bone in the pose: nothing here reads the ground. Per leg, in Unreal's order: orient the
+ * whole leg from the hip towards the goal, reach with the chain solver ({@link IKChain}), correct the knee twist, and
+ * give the FK foot the IK foot's rotation.
  *
- * <p>A leg with fewer than three joints is dropped at bind time, as Unreal drops it — but a leg
- * whose foot is the shin's tail counts that tail as a joint ({@link LimbChain}), which is how a
- * two-joint rig gets a leg here at all. ⚠️ Such a leg gets <b>no knee twist correction</b>, whatever
- * its definition says: the correction turns the leg about hip→foot until the FK foot faces the
- * way the IK foot does, and with no foot bone there is no FK facing — the shin's forward axis runs
- * down the shin, the marker's is whatever the rigger left — so the turn is by an angle that means
- * nothing, up to a half turn. That was hf_man walking with its knees bent backwards (doc 36 §9.6).
+ * <p>A leg with fewer than three joints is dropped at bind time, as Unreal drops it, but a leg whose foot is the
+ * shin's tail counts that tail as a joint ({@link LimbChain}), which is how a two-joint rig gets a leg here at all.
+ * Such a leg gets no knee twist correction, whatever its definition says: the correction turns the leg about hip→foot
+ * until the FK foot faces the way the IK foot does, and with no foot bone there is no FK facing (the shin's forward
+ * axis runs down the shin, the marker's is whatever the rigger left), so the turn is by a meaningless angle, up to a
+ * half turn. That was hf_man walking with its knees bent backwards (doc 36 §9.6).
  */
 public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
 
@@ -65,8 +63,9 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
         final Quaternionf ikFootRot = new Quaternionf();
         final Vector3f ikFootScale = new Vector3f(1f, 1f, 1f);
         /**
-         * Whether the marker the virtual foot is measured from hangs off the leg's own lower bone — a foot that is its
-         * own IK goal (the snow sword's), where hf_man's marker is the pelvis's sibling. See {@code evaluateSkeletalControl}.
+         * Whether the marker the virtual foot is measured from hangs off the leg's own lower bone: a foot that is its
+         * own IK goal (the snow sword's), where hf_man's marker is the pelvis's sibling. See
+         * {@code evaluateSkeletalControl}.
          */
         boolean markerCarried;
 
@@ -158,7 +157,7 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
                     state.m,
                     state.m2,
                     state.scratch);
-            // at least three joints — hip, knee and foot — or the leg is dropped (.cpp:889)
+            // at least three joints (hip, knee and foot) or the leg is dropped, as in Unreal
             leg.numBones = resolved && leg.ikFoot.isValid() && leg.chain.count >= 3 ? leg.chain.count : 0;
             leg.markerCarried = leg.numBones > 0
                     && leg.chain.footIsVirtual
@@ -215,11 +214,8 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
             boolean oriented = orientLegTowardsIK(leg, s);
             // expand / compress the leg so the foot reaches the effector
             boolean reached = doLegReachIK(leg, s);
-            // adjust the knee's twist — ⚠️ only with a foot bone to twist towards. On a rig whose leg
-            // ends at the shin's tail there is no foot: the "FK foot" is the shin, whose forward axis
-            // runs down the shin itself, and the "IK foot" is a marker with whatever orientation the
-            // rigger left on it. Aligning those two turns the whole leg about hip→foot by an angle
-            // that means nothing — up to a half turn, which is a knee bent the wrong way.
+            // adjust the knee's twist, only with a foot bone to twist towards (see the class comment: on a leg ending
+            // at the shin's tail it turns the leg by a meaningless angle, up to a knee bent the wrong way)
             boolean twisted =
                     leg.definition.enableKneeTwistCorrection && !leg.chain.footIsVirtual && adjustKneeTwist(leg, s);
 
@@ -238,12 +234,11 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
                     }
                 }
             }
-            // ⚠️ A marker the lower bone carries is the foot itself, and whatever wrote it as a goal (Stride Warping,
-            // Foot Placement) wrote it in the rig's space, so its own offset from the shin no longer is the bind's. The
-            // solve puts the shin's bind tail on the goal; left as it was, the foot hangs off that tail by the offset
-            // it
-            // was written at — short of its goal, by as much as the warp shortened the leg. So it goes on the solved
-            // tail, with the goal's rotation, which is what Unreal's FK foot takes from its IK foot.
+            // A marker the lower bone carries is the foot itself, and whatever wrote it as a goal (Stride Warping, Foot
+            // Placement) wrote it in the rig's space, so its offset from the shin is no longer the bind's. The solve
+            // puts the shin's bind tail on the goal; left as it was, the foot would hang off that tail by the offset it
+            // was written at, short of its goal by as much as the warp shortened the leg. So it goes on the solved
+            // tail, with the goal's rotation, as Unreal's FK foot takes its IK foot's.
             if (leg.markerCarried) {
                 out.add(leg.chain.marker).translationRotateScale(leg.pos[0], leg.ikFootRot, leg.ikFootScale);
             }
@@ -356,14 +351,12 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
         // both forwards made perpendicular to hip→foot: (Z × X) × Z
         perpendicular(footAxisZ, fkForward, s.d);
         perpendicular(footAxisZ, ikForward, s.d);
-        // ⚠️ Not normalised, because Unreal does not normalise them either
-        // (AnimNode_LegIK.cpp:818-822 hands the double cross product straight on). A double cross
-        // product of unit vectors is as long as the sine of the angle between them, and
-        // FindBetweenNormals, which assumes unit input, turns by less than the full angle when it is
-        // shorter — so Unreal's knee twist correction is gentler than the geometry asks for.
-        // Normalising first would correct that and make this leg turn further than the same leg
-        // turns in Unreal, which is not a difference worth having in the one correction that already
-        // put this character's knees on backwards (doc 36 §9.6).
+        // Not normalised, because Unreal hands the double cross product straight on too. A double cross product of
+        // unit vectors is as long as the sine of the angle between them, and FindBetweenNormals, which assumes unit
+        // input, turns by less than the full angle when it is shorter, so Unreal's knee twist correction is gentler
+        // than the geometry asks for. Normalising would make this leg turn further than the same leg does in Unreal,
+        // which is not a difference worth having in the one correction that already put a character's knees on
+        // backwards (doc 36 §9.6).
         return rotateLegByDeltaNormals(fkForward, ikForward, leg, s);
     }
 

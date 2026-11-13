@@ -4,9 +4,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Unreal's {@code FFootPlacementPelvisSettings} ({@code AnimNode_FootPlacement.h:362-412}): how the
- * pelvis follows the feet down, and how it rides out the body's own vertical moves. Lengths in
- * model units.
+ * Unreal's {@code FFootPlacementPelvisSettings}: how the pelvis follows the feet down, and how it
+ * rides out the body's own vertical moves. Lengths in model units.
  */
 public final class FootPlacementPelvisSettings {
 
@@ -61,25 +60,23 @@ public final class FootPlacementPelvisSettings {
     public float heelLiftRatio = 0.5f;
 
     /**
-     * Unreal's {@code PelvisHeightMode}. ⚠️ <b>Read by nothing</b>, here or in Unreal: 5.8 declares
-     * the enum and the field ({@code AnimNode_FootPlacement.h:335, :397}) and never looks at either
-     * — {@code SolvePelvis} takes every leg whatever it says. Carried so a blueprint written here
-     * still means the same thing there, and so the setting does not quietly reappear the day Unreal
-     * starts reading it. Same treatment as {@code separationStiffness} in the interpolation
-     * settings, and for the same reason.
+     * Unreal's {@code PelvisHeightMode}. Read by nothing, here or in Unreal: 5.8 declares the enum
+     * and the field and never looks at either; {@code SolvePelvis} takes every leg whatever it says.
+     * Carried so a blueprint written here still means the same thing there, and so the setting does
+     * not quietly reappear the day Unreal starts reading it. Same treatment, for the same reason, as
+     * {@code separationStiffness} in the interpolation settings.
      */
     @Configurable(name = "es.foot_placement.pelvis_height_mode", tips = "es.foot_placement.pelvis_height_mode.tips")
     public PelvisHeightMode pelvisHeightMode = PelvisHeightMode.AllLegs;
 
     /**
-     * Unreal's {@code ActorMovementCompensationMode}. ⚠️ Unreal defaults to {@code SuddenMotionOnly}:
-     * through a step the pelvis holds in the world and springs up after the capsule, which reads as
-     * a smooth climb over a 40 cm step. A Minecraft step is a whole block, more than a leg folds:
-     * held in the world through it, the pelvis is a block under the body until the spring catches
-     * up, the legs fold into the block and the hyper-compression clip pushes the feet into it —
-     * a body sunk to the hips on every step, measured on the staircase scenario at a whole block
-     * of offset. Vanilla bodies pop up a step and no one minds, so the default here follows the
-     * body (doc 36 §4); the other two modes stay for a mover that smooths its own steps.
+     * Unreal's {@code ActorMovementCompensationMode}, with a different default. Unreal's is
+     * {@code SuddenMotionOnly}: through a step the pelvis holds in the world and springs up after the
+     * capsule, a smooth climb over a 40 cm step. A Minecraft step is a whole block, more than a leg
+     * folds: held in the world, the pelvis is a block under the body until the spring catches up, the
+     * legs fold into the block and the hyper-compression clip pushes the feet into it, a body sunk to
+     * the hips on every step. Vanilla bodies pop up a step and no one minds, so the default here
+     * follows the body (doc 36 §4); the other two modes stay for a mover that smooths its own steps.
      */
     @Configurable(
             name = "es.foot_placement.actor_movement_compensation_mode",

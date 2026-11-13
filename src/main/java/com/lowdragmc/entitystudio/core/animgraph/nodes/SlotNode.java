@@ -31,16 +31,15 @@ import org.joml.Vector3f;
  * Where montages enter the pose graph — Unreal's {@code FAnimNode_Slot} with
  * {@code FAnimInstanceProxy::SlotEvaluatePose} folded in (doc 24 §4.3, §4.9.2).
  *
- * <p>Reads the {@link MontagePlayer}'s evaluation snapshot, never the live instances: the game
- * thread advances montages before the frame forks and this runs on a worker afterwards. Every
- * montage playing on this node's slot is sampled at its snapshot position and blended over the
- * source by weight; the source is updated only for the weight it has left
- * ({@code SourceWeight = 1 − Σ montage weight}), and not at all once the montages own the pose.
+ * <p>Reads the {@link MontagePlayer}'s evaluation snapshot, never the live instances: the game thread advances
+ * montages before the frame forks and this runs on a worker afterwards. Every montage playing on this node's slot is
+ * sampled at its snapshot position and blended over the source by weight; the source is updated only for the weight
+ * the non-additive montages leave it (renormalised by the total when that exceeds 1, so additives raise its share), and
+ * not at all once they own the pose.
  *
- * <p><b>What is left out</b>, on purpose: additive slots (§9-16); sync groups (§9-10). A montage's
- * clip is bound to the skeleton here, lazily and per clip, because which clips will play is not
- * known when the graph is bound — and so is the per-bone table a montage's blend names, for the
- * same reason ({@link MontageBoneBlend}, doc 24 §4.15).
+ * <p>Left out on purpose: sync groups (doc 24 §9). A montage's clip is bound to the skeleton here, lazily and per
+ * clip, because which clips will play is not known when the graph is bound; so is the per-bone table a montage's blend
+ * names ({@link MontageBoneBlend}, doc 24 §4.15).
  */
 public final class SlotNode extends AnimNode {
 
@@ -80,9 +79,8 @@ public final class SlotNode extends AnimNode {
         float slotWeight;
         float sourceWeight;
         /**
-         * The slot's total montage weight, additives included and <b>not</b> clamped — Unreal's
-         * {@code out_TotalNodeWeight}. Over 1 it is what every pose's weight is divided by in the
-         * scalar path ({@code AnimInstanceProxy.cpp:2023-2034}).
+         * The slot's total montage weight, additives included and not clamped — Unreal's {@code out_TotalNodeWeight}.
+         * Over 1 it is what every pose's weight is divided by in the scalar path.
          */
         float totalWeight;
 
@@ -125,8 +123,8 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * {@code Update_AnyThread} + {@code GetSlotWeight}: how much of this pose the montages take,
-     * the source updated for the rest, and the slot's relevance reported for the notify gate.
+     * {@code Update_AnyThread} + {@code GetSlotWeight}: how much of this pose the montages take, the source updated
+     * for the rest, and the slot's relevance reported for the notify gate.
      */
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
@@ -135,13 +133,11 @@ public final class SlotNode extends AnimNode {
         float total = totalWeight(montages);
         s.totalWeight = total;
         s.slotWeight = Math.min(1f, total);
-        // 1 - NonAdditiveTotalWeight, itself renormalised when the slot's total went over 1 —
-        // Unreal's GetSlotWeight ({@code AnimInstanceProxy.cpp:2148-2169})
+        // 1 - NonAdditiveTotalWeight, renormalised when the slot's total went over 1, as Unreal's GetSlotWeight
         s.sourceWeight = 1f - nonAdditiveWeight(montages) / Math.max(1f, total);
         if (montages != null) {
-            // ⚠️ The SLOT's weight, not this node's. Unreal reports SlotNodeWeight
-            // (AnimNode_Slot.cpp:58); the node's own weight says whether the node is being asked
-            // for a pose, which is true of a slot with nothing playing on it.
+            // the slot's weight, not this node's, as Unreal reports SlotNodeWeight: the node's own weight says whether
+            // it is asked for a pose, which is true of a slot with nothing playing on it
             montages.noteSlotRelevance(slotName, relevant(weight) && relevant(s.slotWeight));
         }
         if (relevant(s.sourceWeight)) {
@@ -153,10 +149,9 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * Σ weight of every snapshot montage that has segments on this slot, additive ones included —
-     * Unreal's {@code NewSlotNodeWeight} / {@code out_TotalNodeWeight}
-     * ({@code AnimInstanceProxy.cpp:2116-2143}). This is what says the slot is relevant at all and
-     * what the curve shares are normalised by.
+     * Σ weight of every snapshot montage that has segments on this slot, additive ones included — Unreal's
+     * {@code NewSlotNodeWeight} / {@code out_TotalNodeWeight}. It says whether the slot is relevant at all, and
+     * normalises the curve shares.
      */
     private float totalWeight(MontagePlayer montages) {
         if (montages == null) {
@@ -173,15 +168,12 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * Σ weight of the <b>non-additive</b> montages on this slot — Unreal's
-     * {@code NonAdditiveTotalWeight} ({@code AnimInstanceProxy.cpp:2124-2127}), and the source's
-     * weight is one minus it.
+     * Σ weight of the non-additive montages on this slot — Unreal's {@code NonAdditiveTotalWeight}; the source's weight
+     * is one minus it.
      *
-     * <p>⚠️⚠️ This is the difference an additive slot turns on: an additive montage does not
-     * <i>replace</i> what the graph is doing, it is added on top of it, so a recoil at full weight
-     * must leave the run underneath at full weight too. Counting it against the source would fade
-     * the graph out and then add the recoil to the bind pose — which is what the first version of
-     * this did, and what {@code AdditiveSlotTest} caught.
+     * <p>An additive montage does not replace what the graph is doing, it is added on top, so a recoil at full weight
+     * must leave the run underneath at full weight too. Counting it against the source would fade the graph out and
+     * add the recoil to the bind pose ({@code AdditiveSlotTest} covers this).
      */
     private float nonAdditiveWeight(MontagePlayer montages) {
         if (montages == null) {
@@ -199,21 +191,17 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * The named curves each montage contributes, by its share of this node's weight — the segment
-     * clip's, and the montage's own on top of them.
+     * The named curves each montage contributes, by its share of this node's weight: the segment clip's, and the
+     * montage's own on top of them.
      *
-     * <p>⚠️ <b>On top of, not beside.</b> Unreal extracts the slot's pose — which carries the segment
-     * clip's curves — and then folds the montage's own in with {@code FBlendedCurve::Combine}
-     * ({@code AnimInstanceProxy.cpp:1636-1641}, and again at {@code :1969-1973} for the additive
-     * pass), and Combine <i>overwrites</i> an element it already has rather than adding to it. So a
-     * montage curve called {@code FootIK} replaces what the clip playing under it says {@code FootIK}
-     * is, for as long as that montage is the one being asked — and two montages still blend against
-     * each other by weight, because each contributes its own share.
+     * <p>On top of, not beside: Unreal extracts the slot's pose (carrying the segment clip's curves) and then folds the
+     * montage's own in with {@code FBlendedCurve::Combine}, in the additive pass too, and Combine overwrites an element
+     * it already has rather than adding to it. So a montage curve called {@code FootIK} replaces what the clip under it
+     * says {@code FootIK} is, while two montages still blend against each other by weight, each contributing its share.
      *
-     * <p>⚠️ <b>The montage's own curves do not depend on there being a segment here.</b> Unreal's
-     * Combine sits outside the pose extraction and runs for any valid slot; the gap between two
-     * segments is a hole in the <i>animation</i>, not in the montage's curve. Nesting it inside the
-     * segment lookup made a curve go silent for the length of the gap.
+     * <p>The montage's own curves do not depend on there being a segment here: Unreal's Combine sits outside the pose
+     * extraction and runs for any valid slot, and the gap between two segments is a hole in the animation, not in the
+     * montage's curve. Nested inside the segment lookup, a curve went silent for the length of the gap.
      */
     private void contributeCurves(
             AnimGraphInstance instance, State s, MontagePlayer montages, float weight, float total) {
@@ -248,13 +236,12 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * One montage's own curves, sampled in MONTAGE time — they are authored against its timeline.
+     * One montage's own curves, sampled in montage time, the timeline they are authored against.
      *
-     * <p>⚠️ Nothing here allocates. This runs once per playing montage per update, on the animation
-     * path: the slot table and the sample cursors are cached per montage beside the clip bindings
-     * ({@link Bound}), and the one float the sampler writes into is the state's own. The cursors are
-     * what make a curve sample O(1) rather than a scan from the first key — the same trick
-     * {@code SampleCursors} plays for a clip's curves.
+     * <p>Allocates nothing, as it runs per playing montage per update: the slot table and the sample cursors are cached
+     * per montage beside the clip bindings ({@link Bound}), and the sampler writes into the state's own float. The
+     * cursors make a curve sample O(1) rather than a scan from the first key, as {@code SampleCursors} does for a
+     * clip's curves.
      */
     private void contributeMontageCurves(
             AnimGraphInstance instance, State s, Montage montage, float position, float share) {
@@ -280,9 +267,9 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * {@code Evaluate_AnyThread} → {@code SlotEvaluatePose}: the source for what weight it kept,
-     * then each montage's pose folded in by weight. Weights over 1 in total normalise themselves:
-     * every pose is blended in at its share of what has been accumulated so far.
+     * {@code Evaluate_AnyThread} → {@code SlotEvaluatePose}: the source for what weight it kept, then each montage's
+     * pose folded in by weight. Weights over 1 in total normalise themselves: every pose is blended in at its share of
+     * what has been accumulated so far.
      */
     @Override
     public void evaluate(AnimGraphInstance instance, LocalPose out) {
@@ -297,18 +284,16 @@ public final class SlotNode extends AnimNode {
         if (sourceKept) {
             source.evaluate(instance, out);
         } else {
-            // the first montage pose replaces this outright (alpha 1); it only shows through when
-            // every montage on the slot is weightless, which is the reference pose Unreal shows too
+            // the first montage pose replaces this outright (alpha 1); it only shows through when every montage on the
+            // slot is weightless, the reference pose Unreal shows too
             instance.binding().skeleton().copyBindPoseTo(out);
         }
         if (anyBlendProfile(instance, s, montages)) {
             evaluatePerBone(instance, s, montages, out, sourceKept);
             return;
         }
-        // ⚠️ Over a total of 1 EVERY pose's weight is divided by the total, additives included —
-        // Unreal's re-normalisation ({@code AnimInstanceProxy.cpp:2023-2034}). So an additive
-        // playing beside an ordinary montage does dilute it; that is Unreal's arithmetic, and the
-        // per-bone path below deliberately does something else (it says so in its own note).
+        // over a total of 1 every pose's weight is divided by the total, additives included, as Unreal re-normalises:
+        // an additive beside an ordinary montage does dilute it. The per-bone path deliberately differs (see its note)
         float scale = 1f / Math.max(1f, s.totalWeight);
         float accumulated = sourceKept ? sourceWeight : 0f;
         LocalPose sample = instance.pool().borrow();
@@ -329,18 +314,17 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * The second pass: every additive montage on this slot, added on top of what the first pass
-     * blended — Unreal's two passes ({@code AnimInstanceProxy.cpp:1828-1855} and {@code :2087-2094}).
+     * The second pass: every additive montage on this slot, added on top of what the first pass blended, as in
+     * Unreal's two passes.
      *
-     * <p>⚠️ After the normalisation, never inside it: an additive pose is not one of the poses being
-     * blended between, it is a delta applied to the result, and a delta that took part in
-     * "everybody's share of one" would be diluted by whatever else happened to be playing.
+     * <p>After the normalisation, never inside it: an additive pose is a delta applied to the result, not one of the
+     * poses being blended between, and taking part in "everybody's share of one" would dilute it by whatever else
+     * happened to be playing.
      *
-     * @param perJoint per-joint weights when a blend profile is running, else null for the scalar
-     *                 weight — the same asymmetry as the non-additive path
-     * @param scale    what the scalar path divides every weight by; ⚠️ the per-bone path passes 1,
-     *                 because Unreal explicitly does not normalise additives there
-     *                 ({@code AnimInstanceProxy.cpp:1756} "we don't normalize the additive poses")
+     * @param perJoint per-joint weights when a blend profile is running, else null for the scalar weight — the same
+     * asymmetry as the non-additive path
+     * @param scale what the scalar path divides every weight by; the per-bone path passes 1, because Unreal explicitly
+     * does not normalise additives there ("we don't normalize the additive poses")
      */
     private void accumulateAdditives(
             AnimGraphInstance instance,
@@ -374,13 +358,12 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * Whether any montage on this slot is blending under a <b>per-bone profile</b> — the one thing
-     * that sends the whole slot down the per-bone path, as it does in Unreal
-     * ({@code AnimInstanceProxy.cpp:1907-1914}).
+     * Whether any montage on this slot is blending under a per-bone profile, which sends the whole slot down the
+     * per-bone path, as in Unreal.
      *
-     * <p>⚠️ Asked before anything is evaluated, and false for every slot in every frame that has no
-     * profile in play: a montage's blend is one number per bone for at most the length of its blend
-     * in and out, and the scalar path above must stay exactly what it was for everything else.
+     * <p>Asked before anything is evaluated, and false in every frame with no profile in play: a montage's blend is one
+     * number per bone for at most the length of its blend in and out, and the scalar path must stay as it was for
+     * everything else.
      */
     private boolean anyBlendProfile(AnimGraphInstance instance, State s, MontagePlayer montages) {
         for (int i = 0; i < montages.evalCount(); i++) {
@@ -398,23 +381,20 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * The same blend, <b>one weight per joint</b> — {@code SlotEvaluatePoseWithBlendProfiles}.
+     * The same blend, one weight per joint — {@code SlotEvaluatePoseWithBlendProfiles}.
      *
-     * <p>Two passes, because a joint's share cannot be known until every montage has said what it
-     * wants of that joint: the first adds up each montage's per-joint weights, and the second blends
-     * each pose in at its share of what has accumulated, seeded with what the pose underneath keeps
-     * ({@link MontageBoneBlend#seed}). A montage with no profile takes part with its scalar weight on
-     * every joint, so that a profiled montage beside it still normalises against it.
+     * <p>Two passes, because a joint's share is not known until every montage has said what it wants of that joint:
+     * the first adds up each montage's per-joint weights, the second blends each pose in at its share of what has
+     * accumulated, seeded with what the pose underneath keeps ({@link MontageBoneBlend#seed}). A montage with no
+     * profile takes part with its scalar weight on every joint, so a profiled montage beside it still normalises
+     * against it.
      *
-     * <p>⚠️ Curves are <b>not</b> touched here and are accumulated in {@code updateNode} at the
-     * scalar weight, which is Unreal's own asymmetry ({@code AnimInstanceProxy.cpp:1863-1866}): a
-     * curve has no bones to be weighted per.
+     * <p>Curves are not touched here; they are accumulated in {@code updateNode} at the scalar weight, Unreal's own
+     * asymmetry: a curve has no bones to be weighted per.
      *
-     * <p>⚠️ Each montage's weights are computed <b>twice</b> — once per pass — rather than kept in a
-     * row per pose the way Unreal keeps them ({@code PerBoneWeights[pose][bone]}). That is one
-     * multiply, or two easing curves, per joint per montage, and only while a blend profile is
-     * running; a row per pose would mean a second dimension to grow and to bound. If this ever shows
-     * up in a profile, that is the trade to revisit.
+     * <p>Each montage's weights are computed once per pass rather than kept in a row per pose as Unreal does
+     * ({@code PerBoneWeights[pose][bone]}): one multiply, or two easing curves, per joint per montage while a profile
+     * runs, against a second dimension to grow and bound. The trade to revisit if this shows up in a profile.
      */
     private void evaluatePerBone(
             AnimGraphInstance instance, State s, MontagePlayer montages, LocalPose out, boolean sourceKept) {
@@ -442,7 +422,7 @@ public final class SlotNode extends AnimNode {
             samplePose(instance, s, state, sample);
             out.blendPerJoint(sample, bone.alphas);
         }
-        // and the additives on top, with their own per-bone weights (AnimInstanceProxy.cpp:1836-1852)
+        // and the additives on top, with their own per-bone weights, as in Unreal
         accumulateAdditives(instance, s, montages, out, sample, bone, 1f);
         instance.pool().release(sample);
     }
@@ -486,13 +466,11 @@ public final class SlotNode extends AnimNode {
             return;
         }
         clip.sample(time, bound.binding, dest, bound.cursors);
-        // The root's travel stays in the pose unless this montage is actually taking it as
-        // movement. ⚠️ "Taking it" means the FIRST slot track: that is the only one
-        // MontagePlayer extracts from (Unreal's ExtractRootMotionFromTrackRange). Stripping it
-        // from a second slot's clip as well would lose the travel entirely — not in the pose,
-        // not on the owner.
-        // A locked clip's root is held at its first frame whether or not the travel is taken
-        // (Unreal: extracting, or bForceRootLock).
+        // The root's travel stays in the pose unless this montage takes it as movement, which only the first slot
+        // track can: it is the only one MontagePlayer extracts from (Unreal's ExtractRootMotionFromTrackRange).
+        // Stripping it from a second slot's clip too would lose the travel entirely, from the pose and the owner.
+        // A locked clip's root is held at its first frame whether or not the travel is taken (Unreal: extracting,
+        // or bForceRootLock).
         RootMotionTrack motion = clip.rootMotion();
         boolean taken = slotIndex == 0
                 && clip.enableRootMotion()
@@ -510,14 +488,11 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * How many montage clips one slot keeps bindings for. ⚠️ A cap, because the map is keyed by
-     * clip and a character that plays fifty different montages over its life would otherwise hold
-     * fifty bindings until its graph is rebuilt. Cleared wholesale rather than evicted one by one:
-     * the cost of a miss is one bind, and a slot showing more than this many distinct clips inside
-     * one session is not the case worth optimising.
-     *
-     * <p>The graph-less server path keeps the same cap for the same reason and by the same rule —
-     * see {@link MontagePose.Cache}, whose copy of this number is deliberately the same one.
+     * How many montage clips one slot keeps bindings for. A cap, because the map is keyed by clip and a character
+     * playing fifty different montages over its life would otherwise hold fifty bindings until its graph is rebuilt.
+     * Cleared wholesale rather than evicted one by one: a miss costs one bind, and a slot showing more distinct clips
+     * than this in one session is not worth optimising. The graph-less server path ({@link MontagePose.Cache}) keeps
+     * the same cap by the same rule, deliberately.
      */
     private static final int MAX_BOUND_CLIPS = 16;
 
@@ -535,8 +510,8 @@ public final class SlotNode extends AnimNode {
             ClipBinding clipBinding = ClipBinding.bind(clip, rig);
             AdditiveSampler additive = AdditiveSampler.of(clip, clipBinding, rig, baseClip);
             if (additive != null && !additive.issue().isEmpty()) {
-                // a montage's clips are resolved per play, so this cannot go in the graph's
-                // binding diagnostics — once per cause is what the rest of the runtime does
+                // a montage's clips are resolved per play, so this cannot go in the graph's binding diagnostics; once
+                // per cause, as the rest of the runtime does
                 WarnOnce.warn("montage-additive:" + clip.name(), "{}", additive.issue());
             }
             bound = new Bound(clipBinding, new SampleCursors(clip), curveSlots, additive);

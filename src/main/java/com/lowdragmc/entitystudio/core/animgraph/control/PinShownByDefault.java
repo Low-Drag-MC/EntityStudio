@@ -6,7 +6,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * <b>A settings field that is a pin until the author says otherwise</b> — Unreal's
+ * A settings field that is a pin until the author says otherwise — Unreal's
  * {@code meta=(PinShownByDefault)}. The same switch as {@link PinHiddenByDefault}, starting on.
  */
 @Retention(RetentionPolicy.RUNTIME)

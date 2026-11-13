@@ -4,9 +4,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * {@code value × scale + bias}, clamped to {@code [0, 1]} — Unreal's {@code FInputScaleBias}
- * ({@code InputScaleBias.cpp:13-16}), the outer of the two modifiers a {@link AlphaInputType#Float}
- * alpha goes through.
+ * {@code value × scale + bias}, clamped to {@code [0, 1]} — Unreal's {@code FInputScaleBias}, the
+ * outer of the two modifiers a {@link AlphaInputType#Float} alpha goes through.
  *
  * <p>The clamp is the difference between this and {@link InputScaleBiasClamp}'s own scale and bias:
  * this one always lands in {@code [0, 1]}, because it is the last thing before the alpha is used as

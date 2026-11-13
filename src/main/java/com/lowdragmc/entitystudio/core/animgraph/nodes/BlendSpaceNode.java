@@ -15,19 +15,17 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * Plays a {@link BlendSpace}: the X (and Y) inputs pick a point in the space, the samples around it
- * get barycentric weights, and their poses are blended (design doc 06 §5.7).
+ * Plays a {@link BlendSpace}: the X (and Y) inputs pick a point in the space, the samples around it get barycentric
+ * weights, and their poses are blended (design doc 06 §5.7).
  *
- * <p>The part that makes it a blend space rather than "a blend of players" is the <b>shared
- * normalized phase</b>: every sample plays at the same fraction of its own cycle, and that fraction
- * advances at a rate set by the weighted blend of the samples' durations. A 1.2s walk and a 0.7s
- * run therefore stay foot-locked to each other through the whole transition — blending them at
- * independent rates is exactly what produces sliding feet.
+ * <p>What makes it a blend space rather than a blend of players is the shared normalized phase: every sample plays at
+ * the same fraction of its own cycle, and that fraction advances at a rate set by the weighted blend of the samples'
+ * durations. A 1.2s walk and a 0.7s run therefore stay foot-locked through the whole transition; blending them at
+ * independent rates is what makes feet slide.
  *
- * <p>Inputs are smoothed per axis before they are used ({@link BlendSpace.Axis#smoothing}, run by a
- * {@link BlendAxisFilter} per axis — Unreal's {@code FBlendFilter}); a gameplay speed that snaps
- * from 0 to 6 would otherwise pop the blend. The smoothed point is then clamped to the axes, or
- * folded round the ones that wrap, and that is where the space is sampled.
+ * <p>Inputs are smoothed per axis before use ({@link BlendSpace.Axis#smoothing}, by a {@link BlendAxisFilter} per axis
+ * — Unreal's {@code FBlendFilter}); a gameplay speed that snaps from 0 to 6 would otherwise pop the blend. The smoothed
+ * point is then clamped to the axes, or folded round the ones that wrap, and that is where the space is sampled.
  */
 public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
 
@@ -35,23 +33,22 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     private final ValuePin x;
     private final ValuePin y;
     /**
-     * <b>How fast the shared phase advances</b>, 1 = the blended cycle length.
-     * {@code FAnimNode_BlendSpacePlayer::PlayRate}, and the twin of {@link SequencePlayerNode}'s.
+     * How fast the shared phase advances, 1 = the blended cycle length — {@code FAnimNode_BlendSpacePlayer::PlayRate},
+     * the twin of {@link SequencePlayerNode}'s.
      *
-     * <p>⚠️ It scales the <b>phase</b>, not the samples' own times: everything downstream — sampling,
-     * notifies, root motion, curves — is already expressed against the shared phase, so playing the
-     * space faster speeds all of them up together and the foot-lock the shared phase exists for is
-     * untouched. Scaling per-sample times instead is the thing this node is built not to do.
+     * <p>It scales the phase, not the samples' own times: sampling, notifies, root motion and curves are all expressed
+     * against the shared phase, so they speed up together and the foot-lock is untouched. Scaling per-sample times is
+     * what this node is built not to do.
      *
-     * <p>Why a locomotion set needs it: in-place walk cycles carry no stride, so nothing relates the
-     * speed the body travels at to the speed its legs move at. Without this pin the only knob is how
-     * fast the character <i>travels</i>, which slides the feet rather than moving them.
+     * <p>A locomotion set needs it because in-place walk cycles carry no stride: nothing relates the speed the body
+     * travels at to the speed its legs move at, and without this pin the only knob is the travel speed, which slides
+     * the feet.
      */
     private final ValuePin playRate;
     /**
-     * The instance reference lane this player takes its asset from, or {@code -1} for the ordinary
-     * kind named at compile time — the twin of {@link SequencePlayerNode}'s clip lane, and there
-     * for the same reason: an asset cannot travel through a float register machine.
+     * The instance reference lane this player takes its asset from, or {@code -1} for one named at compile time — the
+     * twin of {@link SequencePlayerNode}'s clip lane, for the same reason: an asset cannot travel through a float
+     * register machine.
      */
     private final int spaceRefIndex;
 
@@ -122,8 +119,8 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     @Override
     protected Object createState(AnimGraphBinding binding) {
         State s = new State();
-        // A driven player has nothing to resolve yet — the variable is only readable once the
-        // instance is running, so the first update binds it.
+        // a driven player has nothing to resolve yet: the variable is readable only once the instance is running, so
+        // the first update binds it
         bindTo(s, binding, spaceRefIndex < 0 ? binding.blendSpace(blendSpaceName) : null);
         resetState(s);
         return s;
@@ -148,9 +145,8 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Re-resolves the asset when the variable driving it has moved — see
-     * {@code SequencePlayerNode#clipOf}, which this mirrors, including re-seeding the phase: a
-     * blend space swapped under a running phase would come in part-way through its own cycle.
+     * Re-resolves the asset when the variable driving it has moved, mirroring {@code SequencePlayerNode#clipOf}, phase
+     * re-seeding included: a blend space swapped under a running phase would come in part-way through its own cycle.
      */
     private void refreshDrivenAsset(AnimGraphInstance instance, State s) {
         if (spaceRefIndex < 0) {
@@ -216,36 +212,33 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         s.justReset = false;
         float phase = s.phase;
         if (syncGroup >= 0 && syncRole == SyncRole.CAN_BE_LEADER) {
-            // ⚠️ The rate-scaled length, not the blended one: a group led by a blend space playing at
-            // twice speed has to run at twice speed, or the leader's own followers would contradict
-            // the leader. SequencePlayerNode reports naturalDuration for the same reason.
+            // the rate-scaled length, not the blended one: a group led by a blend space at twice speed has to run at
+            // twice speed, or its followers would contradict the leader. SequencePlayerNode does the same
             instance.reportSyncCandidate(syncGroup, weight, naturalDuration(instance));
         }
         float groupDelta = syncGroup < 0 ? -1f : instance.syncPhaseDelta(syncGroup);
         if (groupDelta >= 0f) {
-            // the group sets the rate; this node is already normalized, so it IS the phase delta —
-            // and the play rate is deliberately NOT applied on top, because a follower that ran at
-            // its own rate would be exactly the unsynced node the group exists to prevent
+            // the group sets the rate, and this node's phase is already normalized, so it is the phase delta. The play
+            // rate is deliberately not applied on top: a follower at its own rate is the unsynced node the group
+            // exists to prevent
             phase = wrap(s.phase + groupDelta);
         } else if (s.duration > 1e-6f) {
             phase = wrap(s.phase + dt * playRate.eval(instance) / s.duration);
         }
         s.prevPhase = prev;
         s.phase = phase;
-        // the notifies' first crossing takes the start itself rather than a hair behind it — a
-        // window that ends there is over (Clip.collectNotifies)
+        // the notifies' first crossing takes the start itself rather than a hair behind it: a window that ends there is
+        // over (Clip.collectNotifies)
         collectNotifies(instance, s, weight, from, phase, placed);
         contributeRootMotion(instance, s, weight, prev, phase);
         contributeCurves(instance, s, weight, phase);
     }
 
     /**
-     * The node's share of each named curve is the weighted sum of its samples' — so a walk and a run
-     * that both carry {@code FootIK} produce the blended value at the blend the character is
-     * actually at, not one clip's or the other's.
-     *
-     * <p>Each sample is read at the shared phase mapped onto its own seconds, which is the same
-     * mapping sampling, events and root motion already use (§7 follower rule).
+     * The node's share of each named curve is the weighted sum of its samples', so a walk and a run that both carry
+     * {@code FootIK} give the value at the blend the character is actually at. Each sample is read at the shared phase
+     * mapped onto its own seconds, the mapping sampling, notifies and root motion use too (the sync-group follower
+     * rule, doc 06 §7).
      */
     private void contributeCurves(AnimGraphInstance instance, State s, float weight, float phase) {
         for (int i = 0; i < s.weights.length; i++) {
@@ -263,16 +256,14 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * The node's share of the frame's root motion is the weighted sum of its samples' shares — a
-     * walk↔run blend moves the owner at the blended speed rather than at either clip's.
-     *
-     * <p>Each sample's delta is taken over its own {@code (prev, cur]} in its own seconds, which is
-     * the same mapping the shared phase already imposes on sampling and events (§7 follower rule).
+     * The node's share of the frame's root motion is the weighted sum of its samples', so a walk↔run blend moves the
+     * owner at the blended speed. Each sample's delta is taken over its own {@code (prev, cur]} in its own seconds, the
+     * same follower mapping as the curves.
      */
     private void contributeRootMotion(AnimGraphInstance instance, State s, float weight, float prevPhase, float phase) {
-        // the sequence player's rule: every sample under a mode that drives the owner, else the samples
-        // whose own Enable Root Motion is on (Unreal's HasRootMotion) — for a Stride Warping in Graph
-        // mode to read; whether the owner takes it is AnimGraphInstance.consumeRootMotion's call
+        // the sequence player's rule: every sample under a mode that drives the owner, else the samples whose own
+        // Enable Root Motion is on (Unreal's HasRootMotion), for a Stride Warping in Graph mode to read. Whether the
+        // owner takes it is AnimGraphInstance.consumeRootMotion's call
         boolean drives = instance.rootMotionMode().drivesOwner();
         boolean wrapped = phase < prevPhase;
         float to = wrapped ? phase + 1f : phase;
@@ -288,9 +279,9 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             }
             RootMotionTrack motion = clip.rootMotion();
             float duration = clip.duration();
-            // looping is forced here: a phase that wrapped means the sample cycled, whatever the
-            // clip's own loop flag says — the blend space is what owns the playhead. In the root's
-            // heading, as the sequence player takes it (RootMotionTrack.localDeltaBetween).
+            // looping is forced: the blend space owns the playhead, so a wrapped phase means the sample cycled,
+            // whatever the clip's own loop flag says. In the root's heading, as the sequence player takes it
+            // (RootMotionTrack.localDeltaBetween)
             motion.localDeltaBetween(prevPhase * duration, to * duration, true, delta);
             instance.accumulateRootMotion(
                     weight * share,
@@ -307,13 +298,12 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Notifies come from the samples that are actually contributing, each over its own
-     * {@code (prev, cur]} in its own time — the same rule a sync-group follower uses (§7).
+     * Notifies come from the samples actually contributing, each over its own {@code (prev, cur]} in its own time, the
+     * sync-group follower rule.
      *
-     * <p>A sample's weight for the queue's threshold is {@code weight × share}: its real share of
-     * the final pose, the same number its root motion is accumulated at. Whether the blend space
-     * leads its sync group is asked with no clip, because a blend space reports none as leader
-     * (see {@code reportSyncCandidate}).
+     * <p>A sample's weight for the queue's threshold is {@code weight × share}: its real share of the final pose, the
+     * number its root motion is accumulated at. Leadership of the sync group is asked with no clip, because a blend
+     * space reports none as leader ({@code reportSyncCandidate}).
      */
     private void collectNotifies(
             AnimGraphInstance instance, State s, float weight, float prevPhase, float phase, boolean placed) {
@@ -326,8 +316,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             }
             float from = prevPhase * clip.duration();
             float to = (wrapped ? phase + 1f : phase) * clip.duration();
-            // looping is forced: the blend space owns the playhead and it cycles, whatever the
-            // clip's own flag says — the same word contributeRootMotion gives
+            // looping is forced, as in contributeRootMotion
             instance.notifyQueue().collectFrom(clip, from, to, true, weight * s.weights[i], leader, 0, placed);
         }
     }
@@ -350,8 +339,8 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             }
             float time = clip.normalizeTime(s.phase * clip.duration());
             if (accumulated <= 0f) {
-                // first contributor lands straight in the output; the rest blend into it, so a
-                // single-sample query costs exactly one sample and no blend
+                // the first contributor lands straight in the output and the rest blend into it, so a single-sample
+                // query costs one sample and no blend
                 binding.skeleton().copyBindPoseTo(out);
                 clip.sample(time, s.binding.clipBinding(i), out, s.cursors[i]);
                 lockRoot(clip, s.binding.clipBinding(i), out);
@@ -381,14 +370,10 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Puts the blended travel back on the root joint when the mode keeps motion in the pose.
-     *
-     * <p>The travel is blended, not the per-sample poses' roots: each sample's clip plays in place
-     * after import, so there is nothing on the root to blend. Summing the samples' own travel curves
-     * at the shared phase is the direct analogue of what the pose blend does everywhere else.
-     *
-     * <p>A {@link Clip#forceRootLock() locked} sample adds its first frame's: it was held there as it
-     * was sampled, and its share of the blend stays there.
+     * Puts the blended travel back on the root joint when the mode keeps motion in the pose. The travel is blended, not
+     * the samples' roots: each clip plays in place after import, so there is nothing on the root to blend. A
+     * {@link Clip#forceRootLock() locked} sample adds its first frame's: it was held there as it was sampled, and its
+     * share of the blend stays there.
      */
     private void restoreRootMotionToPose(AnimGraphInstance instance, State s, LocalPose out) {
         if (!instance.rootMotionMode().keepsInPose()) {
@@ -461,10 +446,9 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * The blended cycle length as it is actually being played — what the group adopts as its rate
-     * when this node leads. {@link SequencePlayerNode#naturalDuration} divides by the rate the same
-     * way, and clamps the same way: a rate at or below zero would otherwise report a negative or
-     * infinite cycle to the group.
+     * The blended cycle length as actually played, which the group adopts as its rate when this node leads. Divided by
+     * the rate and clamped as {@link SequencePlayerNode#naturalDuration} is: a rate at or below zero would otherwise
+     * report a negative or infinite cycle to the group.
      */
     @Override
     public float naturalDuration(AnimGraphInstance instance) {
@@ -474,10 +458,9 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     // ---- tooling
 
     /**
-     * <b>Where the space is actually being sampled</b>, in axis units: the input after its smoothing,
-     * clamped to the axes or folded round the ones that wrap — the second, dimmer marker Unreal's
-     * blend space editor draws beside the preview point ({@code SAnimationBlendSpaceGridWidget.cpp:675-680},
-     * clamped and wrapped the same way at {@code :2628-2631}). {@code y} is 0 on a 1D space.
+     * Where the space is actually being sampled, in axis units: the input after its smoothing, clamped to the axes or
+     * folded round the ones that wrap — the second, dimmer marker Unreal's blend space editor draws beside the preview
+     * point ({@code SAnimationBlendSpaceGridWidget}), clamped and wrapped the same way. {@code y} is 0 on a 1D space.
      *
      * @return {@code {x, y}}, or null while the node has no blend space to play
      */
@@ -499,12 +482,10 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Where each contributing sample currently sits in <b>its own</b> cycle, as a fraction.
-     *
-     * <p>These must all be equal — that is the shared-phase property this node exists for, and the
-     * only directly observable form of "the feet do not slide". Computed from each clip's own
-     * duration rather than read off the shared phase, so it would actually catch a sample being
-     * advanced independently.
+     * Where each contributing sample sits in its own cycle, as a fraction. These must all be equal: the shared-phase
+     * property this node exists for, and the only directly observable form of "the feet do not slide". Computed from
+     * each clip's own duration rather than read off the shared phase, so it would catch a sample advanced
+     * independently.
      */
     public float[] debugSamplePhases(AnimGraphInstance instance) {
         State s = state(instance);

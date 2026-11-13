@@ -7,7 +7,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * What a Spline IK node is told besides its two bones and its control points — Unreal's
- * {@code FAnimNode_SplineIK} ({@code AnimNode_SplineIK.h}), under Unreal's names.
+ * {@code FAnimNode_SplineIK}, under Unreal's names.
  */
 public final class SplineIkSettings {
 

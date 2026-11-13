@@ -16,25 +16,21 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>FABRIK</b> — Unreal's {@code FAnimNode_Fabrik} ({@code AnimNode_Fabrik.cpp}): a chain of
- * <b>any</b> length from a root bone to a tip bone, pulled onto an effector. A tail reaching for a
- * point, a tentacle, a neck, a spider's leg of four joints — everything Two Bone IK cannot do
- * because it is exactly two bones, and everything Leg IK does not do because a leg has a knee.
+ * FABRIK — Unreal's {@code FAnimNode_Fabrik}: a chain of any length from a root bone to a tip bone, pulled onto an
+ * effector. A tail reaching for a point, a tentacle, a neck, a spider's leg of four joints — what Two Bone IK cannot
+ * do because it is exactly two bones, and what Leg IK does not do because a leg has a knee.
  *
- * <p>The solve is position-only ({@link Fabrik}); the rotations are rebuilt here, from how each
- * bone's direction to its child changed. ⚠️ <b>The "before" direction is read from the incoming
- * pose</b>, not from the bone already written this frame — every bone's delta is measured against
- * the animation, and measuring against a neighbour that has just moved compounds the error down
- * the chain.
+ * <p>The solve is position-only ({@link Fabrik}); the rotations are rebuilt here from how each bone's direction to its
+ * child changed. The "before" direction is read from the incoming pose, not from the bone already written this frame:
+ * measuring against a neighbour that has just moved compounds the error down the chain.
  *
- * <p>⚠️⚠️ <b>Zero-length bones never enter the chain.</b> A bone sitting exactly on its parent has
- * no direction and no length to preserve; FABRIK would divide by its length. It rides its parent
- * link instead, taking its position and the same delta rotation — which is what makes a rig with
- * twist bones or helper joints in the chain solve at all.
+ * <p>Zero-length bones never enter the chain: a bone on its parent has no direction and no length to preserve, and
+ * FABRIK would divide by its length. It rides its parent link instead, taking its position and the same delta
+ * rotation, which is what lets a rig with twist bones or helper joints in the chain solve at all.
  *
- * <p>⚠️⚠️⚠️ <b>Not the FABRIK inside Leg IK.</b> Unreal ships two and so do we: {@code IKChain}'s
- * averages a forward and a backward pull and constrains minimum angles (a knee must not fold
- * through itself); this node exposes the plain algorithm, which is what a tail wants.
+ * <p>Not the FABRIK inside Leg IK. Unreal ships two and so do we: {@code IKChain}'s averages a forward and a backward
+ * pull and constrains minimum angles (a knee must not fold through itself); this node exposes the plain algorithm,
+ * which is what a tail wants.
  */
 public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
 
@@ -149,11 +145,9 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
     }
 
     /**
-     * Walks from the tip up to the root, as Unreal does, and keeps the bones root-first.
-     *
-     * <p>A tip that is not a descendant of the root leaves the chain empty — Unreal's
-     * {@code IsValidToEvaluate} asks {@code BoneIsChildOf} for the same reason, and its own walk
-     * would otherwise run off the top of the skeleton.
+     * Walks from the tip up to the root, as Unreal does, and keeps the bones root-first. A tip that is not a descendant
+     * of the root leaves the chain empty; Unreal's {@code IsValidToEvaluate} asks {@code BoneIsChildOf} for the same
+     * reason, as its walk would otherwise run off the top of the skeleton.
      */
     @Override
     protected void initializeBoneReferences(Skeleton skeleton, Bound state) {
@@ -243,13 +237,11 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
                 if (!IkMath.safeNormalize(s.oldDir) || !IkMath.safeNormalize(s.newDir)) {
                     continue;
                 }
-                // ⚠️ The shortest rotation between the two directions, NOT Unreal's
-                // {@code FQuat(cross.GetSafeNormal(), acos(dot))}. The two agree everywhere except
-                // where the directions are exactly opposite — the cross product is then zero, its
-                // safe normal is zero, and the quaternion that comes out turns the bone by nothing
-                // at all. That case is not exotic: it is a chain being straightened toward a goal
-                // on the far side of its root, and it left the tip half a bone behind the rest of
-                // the chain (measured, on a tail told to point straight up while hanging down).
+                // the shortest rotation between the two directions, not Unreal's FQuat(cross.GetSafeNormal(),
+                // acos(dot)). They agree except where the directions are exactly opposite: the cross product's safe
+                // normal is then zero and Unreal's turns the bone by nothing. That is not exotic — a chain straightened
+                // toward a goal on the far side of its root (a hanging tail told to point straight up) — and it left
+                // the tip half a bone behind the rest of the chain
                 s.delta.rotationTo(s.oldDir, s.newDir);
                 for (int i = 0; i < s.boneCount; i++) {
                     if (s.linkOf[i] == link) {

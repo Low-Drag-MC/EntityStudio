@@ -6,9 +6,9 @@ import com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 
 /**
- * <b>The pose a snapshot kept</b> — Unreal's {@code FAnimNode_PoseSnapshot} in its Named Snapshot mode: the reference pose,
- * with every joint the snapshot saved under its name has put as it was — what a body getting up blends out of after lying
- * as a ragdoll. A name nothing was saved under is the reference pose.
+ * The pose a snapshot kept — Unreal's {@code FAnimNode_PoseSnapshot} in its Named Snapshot mode: the reference pose
+ * with every joint the snapshot under that name saved put back as it was. What a body getting up blends out of after
+ * lying as a ragdoll. A name nothing was saved under gives the reference pose.
  */
 public final class PoseSnapshotNode extends AnimNode {
 

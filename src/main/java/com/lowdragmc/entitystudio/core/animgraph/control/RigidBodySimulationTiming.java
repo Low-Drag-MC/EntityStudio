@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
 /**
- * Unreal's {@code ESimulationTiming} ({@code AnimNode_RigidBody.h:34-44}): whether a Rigid Body node's step is waited for in
- * the frame that asks for it.
+ * Unreal's {@code ESimulationTiming}: whether a Rigid Body node's step is waited for in the frame that asks for it.
  */
 public enum RigidBodySimulationTiming {
     /** Unreal's default: as Synchronous (its console switch to make it Deferred everywhere is not ours) */

@@ -5,13 +5,12 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * Everything a Foot Placement node is told besides its legs — Unreal's {@code FAnimNode_FootPlacement}'s
- * own properties ({@code AnimNode_FootPlacement.h:523-560}): the two bones, the speed mode, and its
- * four settings structs, nested here the way its details panel nests them.
+ * own properties: the two bones, the speed mode, and its four settings structs, nested here the way its
+ * details panel nests them.
  *
- * <p>⚠️ {@link #ikFootRootBone} is optional here where Unreal's is required: it is the bone whose
- * plane is "the ground the animation was made on", and a rig without one (hf_man) uses the rig's
- * own origin plane — the same thing on a rig whose IK root sits at the origin, which is where every
- * rig's does.
+ * <p>{@link #ikFootRootBone} is optional here where Unreal's is required: it is the bone whose plane
+ * is "the ground the animation was made on", and a rig without one (hf_man) uses the rig's own origin
+ * plane, which is the same thing on a rig whose IK root sits at the origin, as every rig's does.
  */
 public final class FootPlacementSettings {
 

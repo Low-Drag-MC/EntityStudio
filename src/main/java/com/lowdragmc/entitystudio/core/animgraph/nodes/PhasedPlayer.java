@@ -3,15 +3,13 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 
 /**
- * A node that plays clips on a playhead — a Sequence Player, or a Blend Space playing several clips
- * locked to one normalized phase. Everything that needs to ask "where is this state's animation up
- * to" talks to this interface rather than to the concrete node:
+ * A node that plays clips on a playhead — a Sequence Player, or a Blend Space playing several clips locked to one
+ * normalized phase. What asks "where is this state's animation up to" asks this interface, not the concrete node:
  *
  * <ul>
- *   <li>a transition's <b>exit time</b> and the <b>Playback Ratio</b> pin anchor to the state's
- *       most-relevant player (design doc 06 §6.2 — which the doc defines as "Sequence Player
- *       <i>or</i> Blend Space", so it cannot be the concrete class);</li>
- *   <li><b>sync groups</b> (§7) pick a leader among members and align the rest to it.</li>
+ *   <li>a transition's exit time and the Playback Ratio pin anchor to the state's most-relevant player, which design
+ *       doc 06 §6.2 defines as a Sequence Player or a Blend Space;
+ *   <li>sync groups (§7) pick a leader among members and align the rest to it.
  * </ul>
  */
 public interface PhasedPlayer {
@@ -26,12 +24,12 @@ public interface PhasedPlayer {
     boolean crossedExitTime(AnimGraphInstance instance, float exitNorm);
 
     /**
-     * Does the playhead stand at or past {@code exitNorm × duration} with no way of crossing it
-     * again — a player that does not loop, already there. Always false for one that loops: its
-     * next lap crosses the point, which is what {@link #crossedExitTime} is for.
+     * Does the playhead stand at or past {@code exitNorm × duration} with no way of crossing it again — a player that
+     * does not loop, already there. Always false for one that loops: its next lap crosses the point, which is what
+     * {@link #crossedExitTime} is for.
      *
-     * <p>What a state machine asks of a state it re-entered <b>without</b> restarting it (Unreal's
-     * {@code bAlreadyActive}) — see {@code StateMachineNode.State#resumed}.
+     * <p>What a state machine asks of a state it re-entered without restarting it (Unreal's {@code bAlreadyActive}),
+     * see {@code StateMachineNode.State#resumed}.
      */
     boolean pastExitTime(AnimGraphInstance instance, float exitNorm);
 

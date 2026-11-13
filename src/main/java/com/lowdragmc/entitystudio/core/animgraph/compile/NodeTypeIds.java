@@ -104,7 +104,7 @@ public final class NodeTypeIds {
      * A run of bones laid along a curve the author shapes (Unreal's Spline IK). Options
      * {@code startBone}, {@code endBone}; {@code SplineIkSettings}' fields; option
      * {@code controlPoints} as one String of {@code ;}-separated {@code SplineControlPoint} rows,
-     * each an OFFSET from the bind pose's point; the shared skeletal control options.
+     * each an offset from the bind pose's point; the shared skeletal control options.
      */
     public static final String SPLINE_IK = "anim.spline_ik";
     /**
@@ -133,7 +133,7 @@ public final class NodeTypeIds {
     /**
      * The lower body turned onto the direction of travel while the spine is turned back (Unreal's
      * Orientation Warping). {@code OrientationWarpingSettings}' fields, its bone lists as Strings of
-     * {@code ;}-separated names ({@code spineBones}, {@code ikFootBones}); value pins
+     * {@code ;}-separated {@code WarpBoneRow} rows ({@code spineBones}, {@code ikFootBones}); value pins
      * {@code orientationAngle}, {@code locomotionAngle} and {@code clipTime}; vector pins
      * {@code locomotionDirection} and {@code manualRootMotionVelocity}; option {@code currentClip}
      * naming the clip whose root motion is read ahead; the shared skeletal control options.
@@ -165,14 +165,13 @@ public final class NodeTypeIds {
     public static final String STATE_TIME = "rule.state_time";
     public static final String PLAYBACK_RATIO = "rule.playback_ratio";
 
-    // movement graphs — an authored layered move, and later an authored movement mode
+    // movement graphs: an authored layered move or turn generator
     /**
      * One reading off the movement frame; the {@code reading} option names which.
      *
-     * <p>One type rather than one per slot because the editor shows them as separate nodes anyway
-     * (each fixing the option) while the IR keeps one shape — and because a graph reading a vector
-     * and a graph reading a number differ only in what the compiler hands back, which is exactly
-     * what {@code MoveGraphContext.widthOf} answers.
+     * <p>One type rather than one per slot: the editor shows them as separate nodes anyway (each
+     * fixing the option) while the IR keeps one shape, and a vector reading differs from a number
+     * only in the width the compiler hands back ({@code MoveGraphContext.widthOf}).
      */
     public static final String MOVE_CONTEXT = "move.context";
     /** The proposal a movement graph answers with — velocity, turn, whether it contributed. */
@@ -208,7 +207,7 @@ public final class NodeTypeIds {
     /** Wraps an angle to (-180, 180] — what "the difference between two headings" needs. */
     public static final String EXPR_WRAP_DEGREES = "expr.wrap_degrees";
 
-    // vectors. Three consecutive registers, so most of these lower to three scalar ops.
+    // vectors: consecutive registers, so most of these lower to one scalar op per component
     public static final String EXPR_MAKE_VECTOR = "expr.make_vector";
     /** Splits a vector; which component a reader gets is decided by the output port it wires from. */
     public static final String EXPR_BREAK_VECTOR = "expr.break_vector";

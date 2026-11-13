@@ -6,20 +6,17 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.function.Consumer;
 
 /**
- * One node of a compiled animation graph. The compiled form is an immutable object graph
- * (children referenced directly — the pose flow is a tree thanks to single-connection pose
- * pins); all mutable per-instance state lives in {@link AnimGraphInstance} indexed by
- * {@link #stateSlot}.
+ * One node of a compiled animation graph. The compiled form is immutable, children referenced directly (pose pins
+ * take one connection, so the pose flow is a tree); all mutable per-instance state lives in
+ * {@link AnimGraphInstance}, indexed by {@link #stateSlot}.
  *
  * <p>Three phases (design doc 06 §4):
  * <ul>
- *   <li>{@code reset}/{@link #initializeSubtree}: instance creation and state re-entry —
- *       playheads back to start, cursors invalidated.</li>
- *   <li>{@link #updateNode}: top-down weight and time propagation. Branches below the
- *       {@link #RELEVANCY_EPS} weight are skipped entirely — their time freezes. Value pins
- *       are evaluated here.</li>
- *   <li>{@link #evaluate}: bottom-up pose production; only pulls branches that were active
- *       in update.</li>
+ *   <li>{@code reset}/{@link #initializeSubtree}: instance creation and state re-entry — playheads back to start,
+ *       cursors invalidated.</li>
+ *   <li>{@link #updateNode}: top-down weight and time propagation. Branches below {@link #RELEVANCY_EPS} are
+ *       skipped entirely, so their time freezes. Value pins are evaluated here.</li>
+ *   <li>{@link #evaluate}: bottom-up pose production; pulls only the branches that were active in update.</li>
  * </ul>
  */
 public abstract class AnimNode {
@@ -28,7 +25,7 @@ public abstract class AnimNode {
     public static final float RELEVANCY_EPS = 1e-4f;
 
     /**
-     * Unreal's {@code ZERO_ANIMWEIGHT_THRESH}: the weight under which a node's own input is not there — what the nodes
+     * Unreal's {@code ZERO_ANIMWEIGHT_THRESH}: the weight under which a node's own input is not there, which the nodes
      * ported from Unreal test their local weights against ({@link BlendListNode}, {@link BlendNode}).
      */
     public static final float ZERO_ANIMWEIGHT_THRESH = 1e-5f;
@@ -36,9 +33,9 @@ public abstract class AnimNode {
     /** Index into the instance's node-state array, or {@code -1} for stateless nodes. */
     protected final int stateSlot;
     /**
-     * Slot in the instance's debug-weight array, or {@code -1} when this node carries no tooling
-     * identity (built in Java rather than compiled from an editor graph). Every compile assigns one;
-     * whether anything is <i>recorded</i> into it is the instance's ({@link AnimGraphInstance#acquireDebug}).
+     * Slot in the instance's debug-weight array, or {@code -1} for a node built in Java rather than compiled from an
+     * editor graph. Every compile assigns one; whether anything is recorded into it is the instance's choice
+     * ({@link AnimGraphInstance#acquireDebug}).
      */
     private int debugSlot = -1;
 
@@ -56,11 +53,9 @@ public abstract class AnimNode {
     }
 
     /**
-     * This node's index into the instance's node-state array, or {@code -1} when it keeps none.
-     *
-     * <p>Exposed so an assembler can check that no two nodes were handed the same one — see
-     * {@code AnimGraphBuilder.build()}. Sharing a slot is silent at run time: two players advance
-     * one playhead, and the pose is merely wrong.
+     * This node's index into the instance's node-state array, or {@code -1} when it keeps none. Exposed so an
+     * assembler can check no two nodes share one ({@code AnimGraphBuilder.build()}): at run time sharing is silent —
+     * two players advance one playhead and the pose is merely wrong.
      */
     public int stateSlot() {
         return stateSlot;
@@ -78,10 +73,9 @@ public abstract class AnimNode {
     protected void visitChildren(Consumer<AnimNode> visitor) {}
 
     /**
-     * The single choke point every parent calls — records this node's update weight for the
-     * data-flow overlay (the editor's preview, the debugger), then runs the node. The instance is
-     * asked first: every compiled node has a slot now, and an instance nobody is debugging answers
-     * with one field read, so a graph in the game pays nothing measurable for it.
+     * What every parent calls: records this node's update weight for the data-flow overlay (the editor's preview, the
+     * debugger), then runs the node. An instance nobody is debugging answers with one field read, so a graph in the
+     * game pays nothing measurable for it.
      */
     public final void update(AnimGraphInstance instance, float weight, float dt) {
         if (instance.isDebugEnabled()) {
@@ -123,10 +117,9 @@ public abstract class AnimNode {
     }
 
     /**
-     * An alpha clamped to {@code [0, 1]} as Unreal's {@code FMath::Clamp} clamps it — <b>NaN to 1</b>, where
-     * {@link #clamp01} lets NaN through ({@code Max(Min(X, 1), 0)}, {@code GenericPlatformMath.h:966-970}). An alpha pin
-     * that divides by zero then means the whole of what the alpha drives, as it does there, rather than a value every
-     * relevance test reads as nothing.
+     * An alpha clamped to {@code [0, 1]} as Unreal's {@code FMath::Clamp} ({@code Max(Min(X, 1), 0)}) clamps it: NaN
+     * to 1, where {@link #clamp01} lets NaN through. An alpha pin that divides by zero then means the whole of what the
+     * alpha drives, as it does there, rather than a value every relevance test reads as nothing.
      */
     protected static float clampAlpha(float v) {
         return v < 0f ? 0f : v < 1f ? v : 1f;

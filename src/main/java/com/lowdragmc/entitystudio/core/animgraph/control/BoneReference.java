@@ -7,9 +7,9 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
  * {@code FBoneReference}: the name is authored, the index is looked up once
  * ({@code Initialize(RequiredBones)}) and read every frame.
  *
- * <p>Per <b>instance state</b>, not per node: one compiled node serves every entity running the
- * blueprint, and two of them may be bound to rigs where the same name is a different index. The
- * name is the node's; only the index lives here.
+ * <p>Per-instance state, not per node: one compiled node serves every entity running the blueprint,
+ * and two of them may be bound to rigs where the same name is a different index. The name is the
+ * node's; only the index lives here.
  */
 public final class BoneReference {
 

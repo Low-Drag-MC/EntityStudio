@@ -30,59 +30,57 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Foot Placement</b> — Unreal's {@code FAnimNode_FootPlacement} ({@code AnimNode_FootPlacement.cpp},
- * the Animation Warping plugin): the ground under each foot found, the foot held where it landed
- * while the animation says it is planted, lifted with the animation when it says it is not, and the
- * IK foot bones written where a Leg IK downstream should bend the legs to. Design doc 36 §3.1, §6 I2.
+ * Foot Placement — Unreal's {@code FAnimNode_FootPlacement} (the Animation Warping plugin): the ground under each foot
+ * found, the foot held where it landed while the animation says it is planted, lifted with the animation when it says
+ * it is not, and the IK foot bones written where a Leg IK downstream should bend the legs to. Design doc 36 §3.1,
+ * §6 I2.
  *
- * <p>Per leg, in Unreal's order ({@code EvaluateSkeletalControl_AnyThread :1166}):
+ * <p>Per leg, in Unreal's order ({@code EvaluateSkeletalControl_AnyThread}):
  * <ol>
- *   <li><b>gather</b> — the FK and IK feet, the hip and the ball out of the pose; the foot's speed,
- *       from its curve or from how far the ball moved; how high the animation holds the foot above
- *       its own ground plane; how aligned to the ground it should be at that speed;</li>
- *   <li><b>the character</b> — did the body just step up or down; if it did, the plant planes and
- *       the pelvis interpolator are offset so the feet stay where they were in the world and the
- *       springs absorb the step;</li>
- *   <li><b>plant</b> — planted, replanted or unplanted this frame ({@code DeterminePlantType}); a
- *       planted foot holds last frame's world transform, pivoting about the ball or the ankle; an
- *       unplanted one springs its offset from the animation back to nothing;</li>
- *   <li><b>the ground</b> — one probe per foot ({@link GroundProbe}), the hit made into a plant
- *       plane whose height and normal are sprung frame to frame ({@code UpdatePlantingPlaneInterpolation});</li>
- *   <li><b>align</b> — the foot dropped onto the plane keeping the height the animation gave it
- *       above its own ground, turned to the plane's normal, with the twist that turning puts into
- *       the ankle partly taken back ({@code AlignPlantToGround});</li>
- *   <li><b>finalize</b> — the leg kept from over-extending (heel lift first, then the foot pulled
- *       towards the hip), from sinking through the plant plane, from over-compressing; a disabled
- *       leg blended back to the animation ({@code FinalizeFootAlignment}).</li>
+ *   <li>gather — the FK and IK feet, the hip and the ball out of the pose; the foot's speed, from its curve or from how
+ *       far the ball moved; how high the animation holds the foot above its own ground plane; how aligned to the
+ *       ground it should be at that speed;</li>
+ *   <li>the character — did the body just step up or down; if so, the plant planes and the pelvis interpolator are
+ *       offset so the feet stay where they were in the world and the springs absorb the step;</li>
+ *   <li>plant — planted, replanted or unplanted this frame ({@code DeterminePlantType}); a planted foot holds last
+ *       frame's world transform, pivoting about the ball or the ankle; an unplanted one springs its offset from the
+ *       animation back to nothing;</li>
+ *   <li>the ground — one probe per foot ({@link GroundProbe}), the hit made into a plant plane whose height and normal
+ *       are sprung frame to frame ({@code UpdatePlantingPlaneInterpolation});</li>
+ *   <li>align — the foot dropped onto the plane keeping the height the animation gave it above its own ground, turned
+ *       to the plane's normal, the twist that turning puts into the ankle partly taken back
+ *       ({@code AlignPlantToGround});</li>
+ *   <li>finalize — the leg kept from over-extending (heel lift first, then the foot pulled towards the hip), from
+ *       sinking through the plant plane, from over-compressing; a disabled leg blended back to the animation
+ *       ({@code FinalizeFootAlignment}).</li>
  * </ol>
  *
- * <p>Then the pelvis ({@code SolvePelvis}, doc 36 §6 I3): shifted over the feet's offsets, dropped
- * or raised so every leg keeps the reach the animation gave it — the lowest leg's wish weighed
- * against the most extended leg's limit (Johansen 7.4.2) — sprung towards that with its own
- * spring, and the legs finalised against the pelvis that came out. The pelvis is written, and the
- * root with it when asked ({@code bSmoothRootBone}).
+ * <p>Then the pelvis ({@code SolvePelvis}, doc 36 §6 I3): shifted over the feet's offsets, dropped or raised so every
+ * leg keeps the reach the animation gave it — the lowest leg's wish weighed against the most extended leg's limit
+ * (Johansen 7.4.2) — sprung towards that with its own spring, and the legs finalised against the pelvis that came out.
+ * The pelvis is written, and the root with it when asked ({@code bSmoothRootBone}).
  *
- * <p>⚠️ {@code PelvisHeightMode} is declared, shown and read by nothing — as in Unreal 5.8, whose
- * {@code SolvePelvis} considers every leg whatever the mode says.
+ * <p>{@code PelvisHeightMode} is declared, shown and read by nothing, as in Unreal 5.8, whose {@code SolvePelvis}
+ * considers every leg whatever the mode says.
  *
- * <h2>Where this differs from Unreal, and why</h2>
+ * <p>Where this differs from Unreal, and why:
  * <ul>
- *   <li><b>Root space is component space.</b> Unreal keeps the plant planes and the locked feet
- *       relative to the root bone so a root that moves in the animation carries them. Root motion
- *       here is extracted onto the entity and the root bone stays put, so the two spaces differ by
- *       a constant and the bookkeeping is done once, in component space.</li>
- *   <li><b>No ball bone is allowed.</b> Unreal's {@code IsValidToEvaluate} refuses a leg without one;
- *       a rig with no foot bone at all (hf_man, whose foot is the shin's tail — {@link LimbChain})
- *       has nothing to name. Without a ball the foot pivots about the ankle whatever the lock type
- *       says, the foot's length is zero so no heel ever lifts, and the ball's height is the foot's.</li>
- *   <li><b>No IK foot root bone is allowed</b> either: its plane becomes the rig's origin plane.</li>
- *   <li><b>The probe is a block column, not a sphere sweep</b>, and it runs on the worker — doc 36
- *       §7 Q1; the runtime's {@code BlockColumnProbe} says why that is safe.</li>
- *   <li><b>Lengths are model units</b> (a block on an imported rig), scaled into the world by the
- *       rig's matrix where the world is measured; Unreal's are centimetres.</li>
- *   <li>The foot keeps its animated scale through the alignment; Unreal rebuilds it with scale 1.
- *       A moving base ({@code BaseTranslationDelta}) and the mesh component's teleport threshold are
- *       not modelled: a teleport shows as one unplant.</li>
+ *   <li>Root space is component space. Unreal keeps the plant planes and the locked feet relative to the root bone so
+ *       a root that moves in the animation carries them. Here root motion is extracted onto the entity and the root
+ *       bone stays put, so the two spaces differ by a constant and the bookkeeping is done once, in component
+ *       space.</li>
+ *   <li>A leg without a ball bone is allowed. Unreal's {@code IsValidToEvaluate} refuses one; a rig with no foot bone
+ *       at all (hf_man, whose foot is the shin's tail — {@link LimbChain}) has nothing to name. Without a ball the
+ *       foot pivots about the ankle whatever the lock type says, the foot's length is zero so no heel ever lifts, and
+ *       the ball's height is the foot's.</li>
+ *   <li>A missing IK foot root bone is allowed too: its plane becomes the rig's origin plane.</li>
+ *   <li>The probe is a block column, not a sphere sweep, and it runs on the worker — doc 36 §7 Q1; the runtime's
+ *       {@code BlockColumnProbe} says why that is safe.</li>
+ *   <li>Lengths are model units (a block on an imported rig), scaled into the world by the rig's matrix where the
+ *       world is measured; Unreal's are centimetres.</li>
+ *   <li>The foot keeps its animated scale through the alignment; Unreal rebuilds it with scale 1. A moving base
+ *       ({@code BaseTranslationDelta}) and the mesh component's teleport threshold are not modelled: a teleport shows
+ *       as one unplant.</li>
  * </ul>
  */
 public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNode.Bound> {
@@ -530,8 +528,8 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
     // ---- the pelvis
 
     /**
-     * Unreal's {@code -0.05f} on {@code DesiredOffsetMin} ({@code SolvePelvis}): half a millimetre of
-     * its centimetres, so the pelvis sits a hair below the leg that wants it highest. In model units.
+     * Unreal's {@code -0.05f} on {@code DesiredOffsetMin} ({@code SolvePelvis}): half a millimetre of its centimetres,
+     * so the pelvis sits a hair below the leg that wants it highest. In model units.
      */
     private static final float PELVIS_NUDGE = 0.0005f;
 
@@ -587,20 +585,16 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         float pelvisOffsetZ = Math.abs(divisor) < IkMath.KINDA_SMALL
                 ? desiredOffsetMin
                 : desiredOffsetMin + (minToAvg * minToMax) / divisor;
-        // The hips kept inside what every leg can take — Unreal's
-        // FMath::Clamp(PelvisOffsetZ, MinOffsetMax, MaxOffsetMin) (:1974), spelled the way Unreal
-        // spells it: Max(Min(X, MaxValue), MinValue) (UnrealMathUtility.h:594).
+        // The hips kept inside what every leg can take — Unreal's FMath::Clamp(PelvisOffsetZ, MinOffsetMax,
+        // MaxOffsetMin), spelled as Unreal spells it: Max(Min(X, MaxValue), MinValue).
         //
-        // The two bounds do cross — one foot far enough above the other and the high leg's
-        // compression bound rises past the low leg's extension bound, with no offset suiting both —
-        // and Unreal's spelling hands that tie to the lower argument, so the high leg keeps its pose
-        // and the low leg over-extends for the heel lift and the pull towards the hip to clean up.
-        // ⚠️ But the tie never reaches here: each leg's desired offset lies inside its own maximum,
-        // so the minimum taken over the legs keeps desiredOffsetMin <= maxOffsetMin, minToMax >= 0,
-        // and the blend above lands inside [desiredOffsetMin, maxOffsetMin] — already below
-        // minOffsetMax whenever the bounds cross. Both spellings therefore return the same number;
-        // this one is here because it is Unreal's. Measured, not assumed: the mutation that swaps it
-        // for "X < min ? min : min(X, max)" survives the whole suite.
+        // The two bounds do cross (one foot far enough above the other, and the high leg's compression bound rises
+        // past the low leg's extension bound), and that spelling hands the tie to MinValue: the high leg keeps its pose
+        // and the low leg over-extends, for the heel lift and the pull towards the hip to clean up. X is already below
+        // MinValue whenever the bounds cross (each leg's desired offset lies inside its own maximum, so the blend above
+        // lands in [desiredOffsetMin, maxOffsetMin]), so a min-first spelling agrees; a max-first one, or Java's
+        // Math.clamp (which throws when min > max), would not. No test pins the spelling: it is kept because it is
+        // Unreal's.
         pelvisOffsetZ = Math.max(Math.min(pelvisOffsetZ, maxOffsetMin), minOffsetMax);
         pelvisOffsetDelta.fma(-pelvisOffsetZ, APPROACH_CS);
         s.pelvisCS.translation.add(pelvisOffsetDelta);
@@ -696,9 +690,9 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
     }
 
     /**
-     * {@code UpdatePelvisInterpolationRootSpace}: the offset from the animation's pelvis clamped to
-     * {@code MaxOffset} and sprung — clamped <i>before</i> the spring, so the limit is smoothed too
-     * and may be exceeded only by the spring's own overshoot.
+     * {@code UpdatePelvisInterpolationRootSpace}: the offset from the animation's pelvis clamped to {@code MaxOffset}
+     * and sprung — clamped before the spring, so the limit is smoothed too and may be exceeded only by the spring's own
+     * overshoot.
      */
     private void updatePelvisInterpolation(Bound s, float dt) {
         FootPlacementPelvisSettings pelvis = settings.pelvisSettings;
@@ -772,14 +766,12 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
             // how far the ball moved, plus how far the body took it — in the rig's own frame
             Vector3f delta = s.v1.set(leg.ballCS.translation).sub(lastBallLocation);
             if (s.probe.hasBody()) {
-                // ⚠️ Unreal adds the graph's root motion here, because in Unreal the capsule follows
-                // it and nothing else moves the body. Here the body is the mover's: root motion
-                // reaches it as a layered move, and a locomotion clip that has none is carried by
-                // the capsule at whatever speed the mover picks — which is every walk in this
-                // project. So the body's motion is read off the mover, root motion included, and
-                // the foot on the ground counts as still while the animation slides it back under
-                // the body. Unreal's own answer for capsule-driven clips is a speed curve baked per
-                // clip, which cannot know the capsule's speed either. Doc 36 §4.
+                // Unreal adds the graph's root motion here, because there the capsule follows it and nothing else
+                // moves the body. Here the body is the mover's: root motion reaches it as a layered move, and a
+                // locomotion clip with none (every walk in this project) is carried at whatever speed the mover picks.
+                // So the body's motion is read off the mover, root motion included, and the foot on the ground counts
+                // as still while the animation slides it back under the body. Unreal's own answer for capsule-driven
+                // clips, a speed curve baked per clip, cannot know the capsule's speed either. Doc 36 §4.
                 Vector3f bodyMoveCS = s.componentToWorld
                         .inverseTransformDirection(s.v2.set(s.velocityWS))
                         .mul(dt);
@@ -1072,7 +1064,7 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
                 offset.set(planeNormal).mul(-distance);
             }
             if (interp.enableSeparationInterpolation) {
-                // ⚠️ the FLOOR stiffness and damping, as Unreal's code has it — not the separation ones it declares
+                // the floor stiffness and damping, as Unreal's code has it, not the separation ones it declares
                 SpringInterp.interp(
                         leg.separatingPlaneOffset,
                         offset,
@@ -1197,7 +1189,7 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         Trs inputFootWS = s.t5.mul(s.componentToWorld, leg.footCS);
         Trs ikRootWS = s.t6.mul(s.componentToWorld, s.ikRootCS);
         Vector3f rootUp = ikRootWS.transformDirection(s.v0.set(UP_CS));
-        // ⚠️ Unreal's own TODO: one plant plane per animation, so a walk-upstairs animation does not fit
+        // Unreal's own TODO: one plant plane per animation, so a walk-upstairs animation does not fit
         Plane3 ikRootPlane = s.p3.set(ikRootWS.translation, rootUp);
         float targetDistance = ikRootPlane.distanceAlong(inputFootWS.translation, s.approachDirWS);
         Vector3f correctedLocation = plantPlaneWS

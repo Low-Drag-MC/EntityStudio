@@ -7,15 +7,14 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * A switch turned into a fade — Unreal's {@code FInputAlphaBoolBlend}
- * ({@code InputScaleBias.cpp:401-433}): {@code true} travels to 1 over {@link #blendInTime},
- * {@code false} to 0 over {@link #blendOutTime}, along {@link #blendOption} (or the drawn
- * {@link #customCurve} when that is {@code Custom}).
+ * A switch turned into a fade — Unreal's {@code FInputAlphaBoolBlend}: {@code true} travels to 1
+ * over {@link #blendInTime}, {@code false} to 0 over {@link #blendOutTime}, along
+ * {@link #blendOption} (or the drawn {@link #customCurve} when that is {@code Custom}).
  *
- * <p>The traveller is a {@link AlphaBlend}, the same one a montage's weight rides on, and the
- * first call <b>snaps</b>: Unreal resets the blend with a zero time on initialisation, so a control
- * that starts enabled starts at full strength rather than fading in from nothing on the first frame
- * of every entity that spawns with it.
+ * <p>The traveller is a {@link AlphaBlend}, the same one a montage's weight rides on, and the first
+ * call snaps: Unreal resets the blend with a zero time on initialisation, so a control that starts
+ * enabled starts at full strength rather than fading in on the first frame of every entity spawned
+ * with it.
  */
 public final class InputAlphaBoolBlend {
 

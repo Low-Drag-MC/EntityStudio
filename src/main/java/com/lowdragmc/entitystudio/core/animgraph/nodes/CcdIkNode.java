@@ -17,18 +17,16 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>CCDIK</b> — Unreal's {@code FAnimNode_CCDIK} ({@code AnimNode_CCDIK.cpp}): a chain of any
- * length turned joint by joint until its tip reaches an effector, with a <b>per-joint angle
- * limit</b>.
+ * CCDIK — Unreal's {@code FAnimNode_CCDIK}: a chain of any length turned joint by joint until its tip reaches an
+ * effector, with a per-joint angle limit.
  *
- * <p>The other any-length solver beside {@link FabrikNode}, and the choice between them is a
- * choice of feel. FABRIK drags positions and the whole chain flows toward the goal; CCDIK turns
- * joints one at a time from the tip down, so the end of the chain does most of the work and the
- * base barely moves — a finger, a gun arm, a turret. And only this one can be told how far each
- * joint may turn, because only this one is <i>made</i> of joint rotations.
+ * <p>The other any-length solver beside {@link FabrikNode}, and the choice between them is one of feel. FABRIK drags
+ * positions and the whole chain flows toward the goal; CCDIK turns joints one at a time from the tip down, so the end
+ * of the chain does most of the work and the base barely moves — a finger, a gun arm, a turret. Only this one can be
+ * told how far each joint may turn, because only this one is made of joint rotations.
  *
- * <p>⚠️ Zero-length bones stay out of the chain and inherit their parent link's whole transform,
- * as they do in FABRIK — a bone on top of its parent has no direction to turn toward anything.
+ * <p>Zero-length bones stay out of the chain and inherit their parent link's whole transform, as in FABRIK: a bone on
+ * top of its parent has no direction to turn.
  */
 public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
 
@@ -179,8 +177,8 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
             s.solved[i].set(s.source[i]);
         }
 
-        // the chain: non-zero-length bones only, each carrying its transform relative to the
-        // PREVIOUS LINK — which is its parent unless zero-length bones were skipped between them
+        // the chain: non-zero-length bones only, each carrying its transform relative to the previous link, which is
+        // its parent unless zero-length bones were skipped between them
         s.chain.clear();
         s.linkOf[0] = 0;
         s.local.identity();
@@ -208,9 +206,8 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
                 s.limits,
                 s.scratch);
         if (s.solvedThisFrame) {
-            // ⚠️ the WHOLE transform, not the position: this solver produces rotations, and a
-            // zero-length child takes its parent link's transform entire (Unreal assigns the same
-            // FTransform to both)
+            // the whole transform, not the position: this solver produces rotations, and a zero-length child takes its
+            // parent link's transform entire (Unreal assigns the same FTransform to both)
             for (int i = 0; i < s.boneCount; i++) {
                 s.solved[i].set(s.chain.transform(s.linkOf[i]));
             }

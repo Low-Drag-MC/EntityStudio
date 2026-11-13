@@ -5,33 +5,26 @@ import com.lowdragmc.entitystudio.core.clip.SyncMarker;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Marker-based sync: the arithmetic that lets a walk and a run agree about where their feet are
- * rather than merely about what fraction of their own loop they are at.
+ * Marker-based sync: the arithmetic that lets a walk and a run agree about where their feet are rather than merely
+ * about what fraction of their own loop they are at.
  *
- * <p>Both directions are Unreal's, from {@code AnimSequence.cpp}:
- * {@link #positionAt} is {@code GetMarkerSyncPositionFromMarkerIndicies} (:4177), and
- * {@link #timeFor} is {@code GetMarkerIndicesForPosition} (:4259) composed with
- * {@code GetCurrentTimeFromMarkers} (:4229).
+ * <p>Both directions are Unreal's, from {@code AnimSequence.cpp}: {@link #positionAt} is
+ * {@code GetMarkerSyncPositionFromMarkerIndicies}, and {@link #timeFor} is {@code GetMarkerIndicesForPosition}
+ * composed with {@code GetCurrentTimeFromMarkers}.
  *
- * <h2>How the two halves fit together</h2>
+ * <p>The group's leader turns its own playhead into a {@link Position} ("40% of the way from {@code LeftFoot} to
+ * {@code RightFoot}"), and every follower turns that back into a time in its own clip, using its own markers of those
+ * names. Only the names and the fraction reach the follower, not the leader's duration or step count. That is the
+ * difference from phase sync, which shares a number that only means the same thing in both clips if both cycles have
+ * the same internal shape.
  *
- * <p>The group's leader turns its own playhead into a {@link Position} — "40% of the way from
- * {@code LeftFoot} to {@code RightFoot}" — and every follower turns that back into a time <b>in its
- * own clip</b>, using its own markers of those names. Nothing about the leader's duration, its
- * number of steps, or where in its cycle those steps sit reaches the follower; only the names and
- * the fraction do. That is the whole difference from phase sync, which shares a number that only
- * means the same thing in both clips if both cycles have the same internal shape.
- *
- * <h2>⚠️ One deliberate simplification from Unreal</h2>
- *
- * <p>Unreal tracks marker <i>indices</i> across frames on the tick record, so a player knows which
- * of its several {@code LeftFoot} markers it last passed. We derive the pair from the playhead
- * instead ({@link #positionAt}) and, on the follower side, break ties by <b>which candidate pair
- * lands nearest the follower's current time</b> — which is Unreal's own tie-break in the same
- * function, and gives the same answer for a playhead that moves forward in steps smaller than the
- * gap between two same-named markers. What it cannot do is survive a jump of more than half a
- * cycle in one frame; a clip scrubbed like that re-anchors to the nearest interpretation, which is
- * the behaviour you want from a scrub anyway.
+ * <p>One deliberate simplification from Unreal, which tracks marker indices across frames on the tick record, so a
+ * player knows which of its several {@code LeftFoot} markers it last passed. We derive the pair from the playhead
+ * instead ({@link #positionAt}) and, on the follower side, break ties by which candidate pair lands nearest the
+ * follower's current time — Unreal's own tie-break in the same function, giving the same answer for a playhead that
+ * moves forward in steps smaller than the gap between two same-named markers. It cannot survive a jump of more than
+ * half a cycle in one frame: a clip scrubbed like that re-anchors to the nearest interpretation, which is what a scrub
+ * wants anyway.
  */
 public final class MarkerSync {
 
@@ -79,11 +72,10 @@ public final class MarkerSync {
             }
         }
         if (clip.loop()) {
-            // ⚠️ On a looping clip there is no boundary: past the last marker the next one is the
-            // first marker of the following lap, and before the first it is the last of the
-            // previous. Falling back to the clip's start and end here instead would make the
-            // stretch across the loop point the one place two clips are NOT locked together — the
-            // seam nobody looks at, in the mode whose entire purpose is looping locomotion.
+            // On a looping clip there is no boundary: past the last marker the next one is the
+            // first of the following lap, and before the first it is the last of the previous.
+            // Falling back to the clip's start and end instead would leave the stretch across the
+            // loop point the one place two clips are not locked together.
             if (prev < 0) {
                 prev = count - 1;
             }
@@ -115,16 +107,15 @@ public final class MarkerSync {
     }
 
     /**
-     * The follower's half: the time in <b>this</b> clip that matches the leader's position, or
-     * {@code -1} when this clip cannot honour it.
+     * The follower's half: the time in this clip that matches the leader's position, or {@code -1} when this clip
+     * cannot honour it.
      *
-     * <p>⚠️ Returning -1 rather than a guess is the point. A clip that carries no marker of the
-     * leader's name has no opinion about where {@code LeftFoot} is, and inventing one — falling
-     * back to the phase, clamping to zero, taking the first marker — would look synced and be
-     * wrong. The caller runs it on phase sync instead, which is the honest weaker guarantee.
+     * <p>-1 rather than a guess: a clip with no marker of the leader's names has no opinion about where
+     * {@code LeftFoot} is, and inventing one (the phase, zero, the first marker) would look synced and be wrong. The
+     * caller runs it on phase sync instead, the honest weaker guarantee.
      *
-     * @param currentTime this clip's normalized playhead, used only to disambiguate between
-     *                    several candidate pairs with the same names
+     * @param currentTime this clip's normalized playhead, used only to choose between several candidate pairs with
+     *                    the same names
      */
     public static float timeFor(Clip clip, Position position, float currentTime) {
         if (position.isEmpty() || clip.syncMarkerCount() == 0) {
@@ -169,10 +160,9 @@ public final class MarkerSync {
     /**
      * How far apart two times are, the short way round on a looping clip.
      *
-     * <p>⚠️ Plain {@code abs(a - b)} is what makes the tie-break pick the wrong pair at the seam: a
-     * candidate at 0.02 and a playhead at 0.98 are 0.04 apart on a one-second loop and 0.96 apart
-     * by subtraction, so the pair on the far side of the clip wins and the follower jumps a whole
-     * cycle backwards exactly as it crosses the loop point.
+     * <p>Not plain {@code abs(a - b)}, which picks the wrong pair at the seam: a candidate at 0.02 and a playhead at
+     * 0.98 are 0.04 apart on a one-second loop and 0.96 by subtraction, so the follower would jump a whole cycle back
+     * as it crosses the loop point.
      */
     private static float cyclicDistance(float a, float b, float duration, boolean looping) {
         float diff = Math.abs(a - b);
@@ -180,10 +170,9 @@ public final class MarkerSync {
     }
 
     /**
-     * Whether two clips can be marker-synced at all — do they share any marker name?
-     *
-     * <p>Used to decide a group's mode once rather than per frame, and to say something useful when
-     * an author marks up one clip of a locomotion set and not the others.
+     * Whether two clips can be marker-synced at all — do they share any marker name? Only tests call it: the runtime
+     * decides per frame, from the leader's markers ({@code AnimGraphInstance.syncMarkerPosition}) and the follower's
+     * ({@link #timeFor}).
      */
     public static boolean shareAnyMarker(@Nullable Clip a, @Nullable Clip b) {
         if (a == null || b == null) {

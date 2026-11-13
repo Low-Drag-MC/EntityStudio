@@ -6,7 +6,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * What a FABRIK node is told besides its two bones and its effector pin — Unreal's
- * {@code FAnimNode_Fabrik} ({@code AnimNode_Fabrik.h}), under Unreal's names.
+ * {@code FAnimNode_Fabrik}, under Unreal's names.
  *
  * <p>The chain itself is on the node body (root bone and tip bone), as Two Bone IK's limb is.
  */
@@ -31,8 +31,8 @@ public final class FabrikSettings {
     /**
      * Unreal's {@code Precision}: how near the goal counts as solved, in blocks.
      *
-     * <p>⚠️ Must be above zero — Unreal refuses to evaluate the node otherwise, because the loop's
-     * exit condition is a comparison against it and zero never passes.
+     * <p>Must be above zero, as Unreal refuses to evaluate the node otherwise: the loop exits on a
+     * comparison against it, and zero never passes.
      */
     @Configurable(name = "es.fabrik.precision", tips = "es.fabrik.precision.tips")
     @ConfigNumber(

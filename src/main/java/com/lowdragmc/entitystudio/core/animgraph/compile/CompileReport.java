@@ -5,10 +5,9 @@ import java.util.*;
 /**
  * Collected compiler diagnostics. Any error means no compiled graph is produced.
  *
- * <p><b>Deduplicated.</b> An animation layer's body is compiled once per call site plus once as
- * the linkable root, so a single mistake in it reports as many times as the layer is used — three
- * identical lines under one node, which reads like three problems. Same severity, same node, same
- * text is the same problem however many times the compiler walked past it.
+ * <p>Deduplicated: an animation layer's body is compiled once per call site plus once as the
+ * linkable root, so one mistake in it would otherwise be reported once per use and read as several
+ * problems. Same severity, node and text is one problem.
  */
 public final class CompileReport {
     private final List<CompileMessage> messages = new ArrayList<>();

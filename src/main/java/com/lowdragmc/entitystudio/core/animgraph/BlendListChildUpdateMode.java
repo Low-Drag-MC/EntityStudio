@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 /**
- * What a blend list does with the poses it is not showing — Unreal's {@code EBlendListChildUpdateMode}
- * ({@code AnimNode_BlendListBase.h:23-33}), which replaced its {@code bResetChildOnActivation} flag in 5.6.
+ * What a blend list does with the poses it is not showing — Unreal's {@code EBlendListChildUpdateMode}, which replaced
+ * its {@code bResetChildOnActivation} flag in 5.6.
  */
 public enum BlendListChildUpdateMode {
     /** A pose with no weight is not updated, and picks up where it froze when it comes back. */

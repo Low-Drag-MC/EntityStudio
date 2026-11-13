@@ -4,8 +4,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Unreal's {@code FFootPlacementTraceSettings} ({@code AnimNode_FootPlacement.h:277-316}): the
- * probe under each foot, in model units (Unreal's centimetres divided by a hundred).
+ * Unreal's {@code FFootPlacementTraceSettings}: the probe under each foot, in model units (Unreal's
+ * centimetres divided by a hundred).
  *
  * <p>Absent, deliberately: {@code bDisableComplexTrace} and the two trace channels. Unreal chooses
  * between a simple and a complex collision mesh and a channel to sweep on; a level of blocks has

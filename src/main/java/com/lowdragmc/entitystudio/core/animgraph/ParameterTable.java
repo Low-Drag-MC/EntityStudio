@@ -8,27 +8,21 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The compiled parameter block layout: blueprint variable names resolved to integer slots.
  *
- * <p><b>Two index spaces, and mixing them is the one way to get this wrong.</b> A variable is not
- * a slot: a scalar occupies one, a {@link VarType#VECTOR} occupies three consecutive ones. So every
- * accessor here says which space it speaks —
+ * <p>Separate index spaces, and mixing them is the way to get this wrong. A variable is not a slot: a scalar occupies
+ * one, a {@link VarType#VECTOR} three consecutive ones. So every accessor here says which space it speaks:
  *
  * <ul>
- *   <li><b>variable index</b>, {@code 0 .. variableCount()} — {@link #name}, {@link #type},
- *       {@link #defaultValue}, {@link #slotOf(int)}. The space the inspector iterates.</li>
- *   <li><b>slot</b>, {@code 0 .. slotCount()} — an offset into the running parameter block; what
- *       {@link #slotOf(String)} returns and what compiled programs read and write.</li>
- *   <li><b>reference index</b>, {@code 0 .. refCount()} — an offset into the running <i>reference</i>
- *       lane, for the variables whose type {@link VarType#isReference() is not a number}. What
- *       {@link #refIndexOf(String)} returns.</li>
+ *   <li>variable index, {@code 0 .. variableCount()} — {@link #name}, {@link #type}, {@link #defaultValue},
+ *       {@link #slotOf(int)}. The space the inspector iterates.</li>
+ *   <li>slot, {@code 0 .. slotCount()} — an offset into the running parameter block; what {@link #slotOf(String)}
+ *       returns and what compiled programs read and write.</li>
+ *   <li>reference index, {@code 0 .. refCount()} — an offset into the running reference lane, for the variables
+ *       whose type {@link VarType#isReference() is not a number}. What {@link #refIndexOf(String)} returns.</li>
  * </ul>
  *
- * <p>The first two coincided while every value was a single float, which is precisely why the
- * difference now lives in the method names instead of in a comment.
- *
- * <p><b>A reference variable has no slot, and {@link #slotOf(String)} says so by returning -1.</b>
- * It would otherwise return the offset it shares with whatever is declared after it — a valid index
- * into the float block holding somebody else's value. Everything that reads the block goes through
- * here, so refusing once here is what stops that read from existing anywhere.
+ * <p>A reference variable has no slot, and {@link #slotOf(String)} says so by returning -1. It would otherwise return
+ * the offset it shares with whatever is declared after it — a valid index into the float block holding somebody
+ * else's value. Everything that reads the block goes through here, so refusing here stops that read everywhere.
  */
 public final class ParameterTable {
     private final String[] names;
@@ -39,10 +33,9 @@ public final class ParameterTable {
     /** Reference-lane index of each variable; parallel to {@link #names}. -1 for a number. */
     private final int[] refOffsets;
     /**
-     * What each reference variable was declared pointing at, <b>by lane</b>.
-     *
-     * <p>An asset variable's default, the same way {@link #defaults} holds a float's. Null for a
-     * reference nobody gave one — the runtime-only kinds ({@code Entity}, {@code Level}) always are.
+     * What each reference variable was declared pointing at, by lane: an asset variable's default, as {@link #defaults}
+     * holds a float's. Null for a reference nobody gave one, which the runtime-only kinds ({@code Entity},
+     * {@code Level}) always are.
      */
     private final String[] refDefaults;
 
@@ -51,20 +44,19 @@ public final class ParameterTable {
     private final Map<String, Integer> slotByName;
 
     /**
-     * @param defaults one value per <b>slot</b>, not per variable — a vector contributes three, so
-     *                 an author can default a facing to {@code (0, 0, 1)}. Length is checked
-     *                 against the computed slot count so passing the older per-variable array
-     *                 fails loudly the moment a vector exists rather than shifting every default
-     *                 after it onto the wrong parameter.
+     * @param defaults one value per slot, not per variable — a vector contributes three, so an author can default a
+     *                 facing to {@code (0, 0, 1)}. The length is checked against the computed slot count, so a
+     *                 per-variable array fails loudly once a vector exists rather than shifting every later default
+     *                 onto the wrong parameter.
      */
     public ParameterTable(String[] names, VarType[] types, float[] defaults) {
         this(names, types, defaults, null);
     }
 
     /**
-     * @param referenceDefaults one entry per <b>variable</b> (not per slot), holding the library
-     *                          path an asset variable was declared with and {@code null} everywhere
-     *                          else. May be {@code null} for a table with no such defaults.
+     * @param referenceDefaults one entry per variable (not per slot), holding the library path an asset variable was
+     *                          declared with and {@code null} everywhere else. May be {@code null} for a table with no
+     *                          such defaults.
      */
     public ParameterTable(String[] names, VarType[] types, float[] defaults, String @Nullable [] referenceDefaults) {
         if (names.length != types.length) {
@@ -112,12 +104,12 @@ public final class ParameterTable {
         return names.length;
     }
 
-    /** How many floats the running parameter block needs — never fewer than the variable count. */
+    /** How many floats the running parameter block needs; a reference variable adds none. */
     public int slotCount() {
         return slotCount;
     }
 
-    /** @return the first slot of the named variable, or {@code -1} if there is no such variable */
+    /** @return the first slot of the named variable, or {@code -1} if there is no such variable or it is a reference */
     public int slotOf(String name) {
         Integer slot = slotByName.get(name);
         return slot == null ? -1 : slot;
@@ -129,10 +121,10 @@ public final class ParameterTable {
     }
 
     /**
-     * @return the variable index of the named variable, or {@code -1} if there is no such variable
+     * Separate from {@link #slotOf(String)}: the two differ once a vector or a reference exists, and a caller that
+     * wants the type of a name needs the index, not the slot.
      *
-     * <p>Separate from {@link #slotOf(String)} because the two coincide only until a vector exists,
-     * and a caller that wants the <i>type</i> of a name needs the index, not the slot.
+     * @return the variable index of the named variable, or {@code -1} if there is no such variable
      */
     public int indexOf(String name) {
         for (int i = 0; i < names.length; i++) {
@@ -182,9 +174,8 @@ public final class ParameterTable {
     }
 
     /**
-     * The asset a reference lane was declared pointing at, or {@code null} — what
-     * {@code AnimGraphInstance} seeds its lane from, so a Clip variable's default is in place
-     * before the first update.
+     * The asset a reference lane was declared pointing at, or {@code null} — what {@code AnimGraphInstance} seeds its
+     * lane from, so a Clip variable's default is in place before the first update.
      */
     @Nullable
     public String refDefault(int refIndex) {
@@ -196,7 +187,7 @@ public final class ParameterTable {
         return defaults[slot];
     }
 
-    /** Slots this variable occupies: 1 for a scalar, 3 for a vector. */
+    /** Slots this variable occupies: 1 for a scalar, 3 for a vector, 0 for a reference. */
     public int width(int variableIndex) {
         return types[variableIndex].width();
     }

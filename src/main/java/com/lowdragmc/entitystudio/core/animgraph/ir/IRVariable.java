@@ -7,18 +7,15 @@ import org.jetbrains.annotations.Nullable;
 /**
  * One blueprint variable declaration.
  *
- * <p>The default is an array because a vector's components are independent: an author setting a
- * default facing of {@code (0, 0, 1)} cannot express that with one number, and "one number applied
- * to all three" quietly yields {@code (1, 1, 1)} — a value that is wrong for essentially every use
- * a vector has. Scalars carry a one-element array (bool = 0/1).
+ * <p>The default is an array because a vector's components are independent: a default facing of {@code (0, 0, 1)}
+ * cannot be expressed with one number, and "one number applied to all three" quietly yields {@code (1, 1, 1)}. Scalars
+ * carry a one-element array (bool = 0/1).
  *
- * <p>A {@link VarType#isReference() reference} variable carries no numbers — its array is empty —
- * but it may carry {@code referenceDefault}: the library path of the asset the author picked.
- *
- * <p>⚠️⚠️ <b>An asset reference IS authored, unlike the kinds this was written for.</b> The old rule
- * ("a reference is filled in at runtime by whatever decides what this graph is about") holds for
- * {@code Entity} and {@code Level}; an asset is picked in the blackboard beside every other default
- * and has to survive into the running graph. Without it a Clip variable posed the bind pose.
+ * <p>A {@link VarType#isReference() reference} variable carries no numbers (its array is empty) but may carry
+ * {@code referenceDefault}: the library path of the asset the author picked. Unlike {@code Entity} and {@code Level},
+ * which are filled in at runtime by whatever decides what this graph is about, an asset reference is authored in the
+ * blackboard beside every other default and has to survive into the running graph; without it a Clip variable posed
+ * the bind pose.
  */
 public record IRVariable(String name, VarType type, float[] defaults, @Nullable String referenceDefault) {
 
@@ -76,16 +73,14 @@ public record IRVariable(String name, VarType type, float[] defaults, @Nullable 
         return defaults.clone();
     }
 
-    /* An array component makes the generated equals/hashCode compare by IDENTITY, so two
-     * declarations of the same variable would never be equal — which is exactly what a codec
-     * round-trip asserts. Compare by value. */
+    /* An array component makes the generated equals/hashCode compare by identity, so two
+     * declarations of the same variable would never be equal, which is what a codec round-trip
+     * asserts. Compare by value. */
 
     @Override
     public boolean equals(Object other) {
-        // ⚠️ type.equals, not ==. It was identity while every VarType came from a registry, so one
-        // id meant one instance; types are derived now and a round trip legitimately produces a
-        // different instance of the same type. Identity here made the codec's own round-trip test
-        // pass for the wrong reason and fail for no reason.
+        // type.equals, not ==: types are derived, and a round trip legitimately produces a
+        // different instance of the same type
         return other instanceof IRVariable variable
                 && name.equals(variable.name)
                 && type.equals(variable.type)

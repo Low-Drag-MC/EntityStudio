@@ -5,12 +5,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * What a Leg IK node is told besides its legs — Unreal's {@code FAnimNode_LegIK}'s own
- * {@code Settings} ({@code AnimNode_LegIK.h:191-207}).
+ * {@code Settings}.
  *
- * <p>⚠️ {@code ReachPrecision} is a length: Unreal's default is 0.01 of its centimetres. In model
- * units — a block, on an imported rig — the equivalent is a tenth of a millimetre, and 0.001 is
- * used here: close enough for a foot, and not so small that a rig scaled in tens of units never
- * counts as arrived.
+ * <p>{@code ReachPrecision} is a length: Unreal's default is 0.01 of its centimetres, a tenth of a
+ * millimetre. 0.001 model units (blocks) is used here: close enough for a foot, and not so small that
+ * a rig scaled in tens of units never counts as arrived.
  */
 public final class LegIKSettings {
 

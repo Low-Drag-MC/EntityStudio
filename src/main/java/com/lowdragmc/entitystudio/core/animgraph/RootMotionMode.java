@@ -3,14 +3,13 @@ package com.lowdragmc.entitystudio.core.animgraph;
 import java.util.Locale;
 
 /**
- * How a blueprint treats the root motion its clips carry — Unreal's {@code ERootMotionMode} on the
- * Animation Blueprint's class defaults, same four options and same default.
+ * How a blueprint treats the root motion its clips carry — Unreal's {@code ERootMotionMode} on the Animation
+ * Blueprint's class defaults, same four options and same default.
  *
- * <p>The importer always lifts the root joint's horizontal travel and yaw — and its height, unless
- * the source leaves that in the pose — out of a clip into a
- * {@link com.lowdragmc.entitystudio.core.clip.RootMotionTrack} (design doc 05 §4). This setting
- * decides what happens to it afterwards — and the two questions are independent, which is the part
- * that reads as surprising:
+ * <p>The importer always lifts the root joint's horizontal travel and yaw (and its height, unless the source leaves
+ * that in the pose) out of a clip into a {@link com.lowdragmc.entitystudio.core.clip.RootMotionTrack} (design doc 05
+ * §4). This setting decides what happens to it afterwards, and the two columns below are independent, which is the
+ * surprising part:
  *
  * <table>
  *   <caption>mode behaviour</caption>
@@ -21,10 +20,11 @@ import java.util.Locale;
  *   <tr><td>{@link #ROOT_MOTION_FROM_MONTAGES_ONLY}</td><td>put back, animates as authored</td><td>no</td></tr>
  * </table>
  *
- * <p><b>We have no montages yet</b>, so under the default no animation qualifies as a root motion
- * source and every clip keeps its travel in the pose — a walk cycle visibly walks away, exactly as
- * it does in Unreal when a non-montage animation plays under that mode. The editor preview has its
- * own in-place toggle (Persona's "Process Root Motion") so authoring does not have to fight this.
+ * <p>The table is for what the pose graph plays itself. A montage's travel is handled on the montage path (the Slot
+ * node, {@code MontagePose}, the animation component), which reads this mode too: only the two extracting modes move
+ * the owner by it, and No Extraction leaves it in the pose. So under the default no graph-played clip drives the owner and each keeps its
+ * travel in the pose — a walk cycle visibly walks away, as in Unreal under that mode. The editor preview has its own
+ * in-place toggle (Persona's "Process Root Motion") so authoring does not have to fight this.
  */
 public enum RootMotionMode {
     /** Leave the motion in the animation: the root bone animates as authored. */
@@ -40,7 +40,7 @@ public enum RootMotionMode {
 
     /** Whether a graph-played clip's motion moves the owner this mode. */
     public boolean drivesOwner() {
-        // MONTAGES_ONLY excludes everything the anim graph plays — we have no montages to include
+        // MONTAGES_ONLY excludes everything the graph plays; a montage's travel is the montage path's
         return this == ROOT_MOTION_FROM_EVERYTHING;
     }
 

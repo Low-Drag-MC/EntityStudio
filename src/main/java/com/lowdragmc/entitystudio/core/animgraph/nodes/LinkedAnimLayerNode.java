@@ -8,26 +8,23 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Calls an animation layer — Unreal's {@code Linked Anim Layer} node (design doc 06 §5.15).
+ * Calls an animation layer — Unreal's {@code Linked Anim Layer} node (design doc 06 §5.15). Two implementations,
+ * chosen per instance at runtime:
  *
- * <p>Two implementations, chosen per instance at runtime:
  * <ul>
- *   <li><b>Self</b> (the default): {@link #selfRoot} is this blueprint's own body for the layer,
- *       compiled inline at this call site. It has its own state slots, so calling one layer from
- *       two places gives two independent playbacks — a function, not a shared singleton.</li>
- *   <li><b>Linked</b>: another blueprint's instance, installed with
- *       {@link AnimGraphInstance#linkLayers}. Unreal's {@code Link Anim Class Layers}.</li>
+ *   <li>Self (the default): {@link #selfRoot}, this blueprint's own body for the layer, compiled inline at this call
+ *       site with its own state slots, so calling one layer from two places gives two independent playbacks.
+ *   <li>Linked: another blueprint's instance, installed with {@link AnimGraphInstance#linkLayers} — Unreal's
+ *       {@code Link Anim Class Layers}.
  * </ul>
  *
- * <p><b>The swap is state, not structure.</b> Nothing in a running graph is mutable — the
- * compiled tree, the binding and the instance's slot arrays are all fixed at construction — so
- * "switch the weapon layer without restarting the walk cycle" can only work by having this node
- * consult per-instance state on every update. Which it does: linking writes one reference into
- * one slot, and the base graph's state machines, playheads and sync phases never learn about it.
+ * <p>The swap is state, not structure: the compiled tree, the binding and the slot arrays are fixed at construction,
+ * so linking writes one reference into this node's slot and the node consults it every update. The base graph's state
+ * machines, playheads and sync phases never learn about it, which is how a weapon layer switches without restarting
+ * the walk cycle.
  *
- * <p>Both paths publish the caller's input poses the same way (see {@link LayerInputPoseNode}),
- * so an author's Self implementation behaves identically once it moves into its own blueprint —
- * a preview that lied about that would be worse than no preview.
+ * <p>Both paths publish the caller's input poses the same way ({@link LayerInputPoseNode}), so a Self implementation
+ * behaves identically once moved into its own blueprint; a preview that differed would be worse than none.
  */
 public final class LinkedAnimLayerNode extends AnimNode {
 
@@ -67,9 +64,8 @@ public final class LinkedAnimLayerNode extends AnimNode {
     /**
      * Points this call site at another blueprint's instance, or back at Self with {@code null}.
      *
-     * @return false when the implementation does not match this call site's signature (name and
-     *         input pose names), in which case nothing changes — a mismatched link would produce
-     *         a plausible-looking wrong pose rather than an error.
+     * @return false, changing nothing, when the implementation does not match this call site's name and input pose
+     * names: a mismatched link would produce a plausible-looking wrong pose rather than an error
      */
     public boolean link(AnimGraphInstance instance, @Nullable AnimGraphInstance impl) {
         Link link = state(instance);
@@ -122,8 +118,8 @@ public final class LinkedAnimLayerNode extends AnimNode {
         AnimGraphInstance impl = link == null ? null : link.impl;
         AnimGraphInstance target = impl == null ? instance : impl;
         AnimNode root = impl == null ? selfRoot : impl.layerRoot(layerName);
-        // busy = this node is already on the evaluation stack, i.e. the layers form a cycle. One
-        // flag per node per instance is exact: any cycle has to pass through some node twice.
+        // busy = this node is already on the evaluation stack, i.e. the layers form a cycle. One flag per node per
+        // instance is exact: any cycle has to pass through some node twice.
         if (link == null || link.busy || root == null) {
             instance.binding().skeleton().copyBindPoseTo(out);
             return;
@@ -163,8 +159,8 @@ public final class LinkedAnimLayerNode extends AnimNode {
     }
 
     /**
-     * Per-instance link state. {@code slots} is scratch for the borrowed input poses — allocated
-     * once with the instance so a call site costs no allocation per frame.
+     * Per-instance link state. {@code slots} is scratch for the borrowed input poses, allocated once with the instance
+     * so a call site costs no allocation per frame.
      */
     static final class Link {
         @Nullable

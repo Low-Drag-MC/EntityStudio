@@ -18,41 +18,35 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Turns an authored movement graph into something the solver can run</b> — IR in, a
+ * Turns an authored movement graph into something the solver can run: IR in, a
  * {@link CompiledMoveGraph} out.
  *
- * <p>In this package rather than beside the runtime because everything it needs —
- * {@link ExprCompiler}, {@link GraphIndex}, {@link NodeTypeIds} — lives here and is package-private.
- * The package is "the compilers" rather than "the animation compilers": {@code ExprCompiler} has
- * served transition rules and value pins since long before this.
+ * <p>In this package rather than beside the runtime because what it needs ({@link ExprCompiler},
+ * {@link GraphIndex}, {@link NodeTypeIds}) is here and package-private. The package is "the
+ * compilers", not "the animation compilers".
  *
- * <h2>Three programs out of one graph</h2>
- *
- * <p>An author draws <b>one</b> graph and it compiles to three programs, each walking back from its
- * own result nodes:
+ * <p>An author draws one graph and it compiles to three programs, each walking back from its own
+ * result nodes:
  *
  * <ul>
- *   <li><b>{@link NodeTypeIds#MOVE_PROPOSED}</b> — required. With the {@code Set State} nodes, it
- *       becomes {@code GenerateMove}: a {@link MoveGraphResult} block <i>and</i> the graph's own
- *       state after this tick, as one contiguous result.</li>
- *   <li><b>{@link NodeTypeIds#MOVE_INITIAL_STATE}</b> — optional, any number. Becomes
- *       {@code OnStart}: what a fresh activation begins with.</li>
- *   <li><b>{@link NodeTypeIds#RESULT}</b> — optional. Becomes {@code IsFinished}, and it is
- *       literally the transition rule's own bool result node, because it is the same question.</li>
+ *   <li>{@link NodeTypeIds#MOVE_PROPOSED}, required. With the {@code Set State} nodes it becomes
+ *       {@code GenerateMove}: a {@link MoveGraphResult} block and the graph's own state after this
+ *       tick, as one contiguous result.</li>
+ *   <li>{@link NodeTypeIds#MOVE_INITIAL_STATE}, optional, any number. Becomes {@code OnStart}: what
+ *       a fresh activation begins with.</li>
+ *   <li>{@link NodeTypeIds#RESULT}, optional. Becomes {@code IsFinished}; it is the transition
+ *       rule's own bool result node, because it is the same question.</li>
  * </ul>
  *
- * <p>One graph rather than three, which an earlier draft of this had: {@code Set State} and
- * {@code Initial State} are two values of one variable, and splitting them across documents would
- * hide from an author that they are about the same thing. The cost is that a subexpression two
- * programs share is compiled into both — a few instructions, in a program that is already
- * straight-line arithmetic.
+ * <p>One graph rather than three (an earlier draft): {@code Set State} and {@code Initial State} are
+ * two values of one variable, and splitting them across documents would hide that. The cost is that
+ * a subexpression two programs share is compiled into both, a few instructions of straight-line
+ * arithmetic.
  *
- * <h2>⚠️ A state variable nobody sets keeps its value</h2>
- *
- * <p>The state half of the result is <b>every</b> state variable, every tick — the program answers
- * the whole block or the block would be half-written. So a variable with no {@code Set State} node
- * feeding it compiles to a read of itself: unchanged, rather than reset to zero. Without that, a
- * graph that updates one of its three counters would silently clear the other two.
+ * <p>A state variable nobody sets keeps its value. The state half of the result is every state
+ * variable, every tick, or the block would be half-written; a variable with no {@code Set State}
+ * node compiles to a read of itself rather than to zero. Otherwise a graph that updates one of three
+ * counters would silently clear the other two.
  */
 public final class MoveGraphCompiler {
 
@@ -63,13 +57,12 @@ public final class MoveGraphCompiler {
     private MoveGraphCompiler() {}
 
     /**
-     * <b>Compiles a graph that carries its own settings</b> — the ordinary path, and the one an
-     * asset takes.
+     * Compiles a graph that carries its own settings: the ordinary path, and the one an asset takes.
      *
-     * <p>They live as options on the {@code Proposed Move} node rather than beside the graph, which
-     * is what lets a movement graph be one graph and nothing else — see
-     * {@code MoveResultEditorNodes.Proposed}. The {@code modes} list is derived from what that node
-     * actually asks for, so a graph naming one mode declares one mode.
+     * <p>They are options on the {@code Proposed Move} node rather than beside the graph, so a
+     * movement graph is one graph and nothing else ({@code MoveResultEditorNodes.Proposed}). The
+     * {@code modes} list is derived from what that node asks for, so a graph naming one mode declares
+     * one mode.
      */
     @Nullable
     public static CompiledMoveGraph compile(
@@ -198,9 +191,8 @@ public final class MoveGraphCompiler {
         roots.add(root(index, compiler, proposed, "yaw", MoveGraphResult.ANGULAR_YAW, 1, 0f, report));
         roots.add(root(index, compiler, proposed, "pitch", MoveGraphResult.ANGULAR_PITCH, 1, 0f, report));
         roots.add(root(index, compiler, proposed, "roll", MoveGraphResult.ANGULAR_ROLL, 1, 0f, report));
-        // ⚠️ Unwired means YES. A graph with a Proposed Move node in it is a graph that means to
-        // propose something; making the common case wire a constant true would be a pin every
-        // author has to remember and whose absence produces a move that silently does nothing.
+        // Unwired means yes: a graph with a Proposed Move node means to propose something, and a
+        // required constant true would be a pin whose absence silently does nothing.
         roots.add(root(index, compiler, proposed, "contributed", MoveGraphResult.CONTRIBUTED, 1, 1f, report));
         // the mode is an option rather than a pin: it names one of a fixed authored list, and a
         // number arriving on a wire could not be checked against that list at compile time
@@ -240,14 +232,10 @@ public final class MoveGraphCompiler {
             int width = table.width(variable);
             IRNode initial = nodeFor(graph, NodeTypeIds.MOVE_INITIAL_STATE, name);
             if (initial == null) {
-                // ⚠️ The variable's DECLARED default, not zero. An author who gave a state variable
-                // a default meant it, and an activation is exactly where a default applies.
-                //
-                // ⚠️⚠️⚠️ PER COMPONENT. `defaultValue(variable)` is component 0 alone, and a single
-                // float handed to a three-wide root is broadcast — so a vector declared (1,2,3)
-                // started at (1,1,1). It agreed with `defaultState` only while the graph had no
-                // Initial State node at all, because that path is per slot; adding one for ANY
-                // variable moved every other vector onto this branch and changed it silently.
+                // The variable's declared default, not zero: an activation is where a default applies.
+                // Per component: `defaultValue(variable)` is component 0 alone and would be broadcast,
+                // so a vector declared (1,2,3) would start at (1,1,1) as soon as the graph had an
+                // Initial State node for any other variable (see ExprCompiler.BlockRoot).
                 roots.add(new ExprCompiler.BlockRoot(
                         slot,
                         width,
@@ -282,16 +270,14 @@ public final class MoveGraphCompiler {
     }
 
     /**
-     * ⚠️⚠️ <b>"I set a turn rate and nothing turns."</b>
+     * Warns when a graph under a partial override (neither Override All nor additive) sets a turn,
+     * on the premise that the mixer copies angular rates only under Override All.
      *
-     * <p>{@code LayeredMoveGroup.mix} copies a source's angular rates only when its mix mode
-     * overrides <i>everything</i> — Unreal's rule, and the right one: an override of the velocity is
-     * a statement about where the body goes, not about where it looks, so a dash does not stop a
-     * player steering. But a graph that fills in Turn Yaw under such a mode has written a number
-     * that is discarded in silence, and there is nothing on screen to say so.
+     * <p>That premise is out of date: {@code MovementMixer} now takes a graph's turn under every
+     * override, so this warns about a turn that is kept.
      *
      * <p>A warning rather than an error: it is a legitimate thing to leave wired while trying mix
-     * modes out, and refusing to compile would be worse than saying so.
+     * modes out.
      */
     private static void warnIfTheTurnIsDiscarded(
             GraphIndex index, IRNode proposed, Settings settings, CompileReport report) {
@@ -383,22 +369,16 @@ public final class MoveGraphCompiler {
     }
 
     /**
-     * ⚠️⚠️ <b>Both ways a state write can go nowhere, said out loud.</b>
-     *
-     * <p>{@link #nodeFor} takes the first node naming a variable and {@link #addStateRoots} only
-     * looks for variables that were declared, so without this pass two mistakes compile cleanly and
-     * do nothing:
+     * Reports both ways a state write can go nowhere. {@link #nodeFor} takes the first node naming a
+     * variable and {@link #addStateRoots} only looks for declared variables, so without this pass two
+     * mistakes compile cleanly and do nothing:
      *
      * <ul>
-     *   <li><b>Two nodes writing one variable</b> — one of them silently wins. Easy to reach now
-     *       that a variable can be written by a scalar node or a vector one, which sit beside each
-     *       other in the palette and differ only in their pin.</li>
-     *   <li><b>A write naming a variable that does not exist</b> — a typo, or a rename that left
-     *       the node behind. Nothing looks for it, so nothing misses it.</li>
+     *   <li>Two nodes writing one variable: one silently wins. Easy to reach, since a scalar and a
+     *       vector writer sit side by side in the palette and differ only in their pin.</li>
+     *   <li>A write naming a variable that does not exist: a typo, or a rename that left the node
+     *       behind.</li>
      * </ul>
-     *
-     * <p>Both read on screen as "I set it and nothing happened", which is the hardest kind of
-     * nothing to chase.
      */
     private static void checkStateWrites(
             IRGraph graph, ParameterTable table, int firstStateVariable, CompileReport report) {
@@ -443,10 +423,9 @@ public final class MoveGraphCompiler {
     /**
      * A block root fed by whatever is wired into {@code port}.
      *
-     * <p>⚠️ With nothing wired it reads the pin's own literal, the way every other pin in this
-     * compiler does ({@code ExprCompiler.input}): a number typed into Yaw is a number typed into
-     * Yaw, and an author should not have to wire a constant node to say so. {@code fallback} is what
-     * a pin that was never even typed into means.
+     * <p>With nothing wired it reads the pin's own literal, as every other pin in this compiler does
+     * ({@code ExprCompiler.input}), so an author need not wire a constant node. {@code fallback} is
+     * what a pin never typed into means.
      */
     private static ExprCompiler.BlockRoot root(
             GraphIndex index,
@@ -476,10 +455,9 @@ public final class MoveGraphCompiler {
             CompileReport report) {
         IRWire wire = index.singleIncoming(into.id(), port, report);
         if (wire == null) {
-            // ⚠️⚠️ A WIDE pin carries no constant — there is no box on it for an author to type
-            // into — so there is nothing here to prefer over the declaration, and broadcasting the
-            // first component instead would turn a declared (1,2,3) into (1,1,1). A scalar pin does
-            // have a box, and what is in it is the author's more recent word than the declaration.
+            // A wide pin has no box to type into, so the declaration stands; broadcasting the first
+            // component would turn a declared (1,2,3) into (1,1,1). A scalar pin's box is the author's
+            // more recent word than the declaration.
             if (width > 1) {
                 return new ExprCompiler.BlockRoot(slot, width, null, null, fallback, fallbacks);
             }

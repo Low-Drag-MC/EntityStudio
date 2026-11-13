@@ -4,10 +4,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * One connection of an {@link IRGraph}. In a state machine graph, wires between state nodes
- * are transitions: {@code attrs} carries {@code duration}/{@code hasExitTime}/{@code exitTime}/
- * {@code priority}/{@code blendProfile} and {@code nestedKey} (nullable) points at the
- * transition-rule graph in {@link IRGraph#nested()}.
+ * One connection of an {@link IRGraph}. In a state machine graph, wires between state nodes are transitions:
+ * {@code attrs} carries the transition's settings ({@code duration}, {@code hasExitTime}, {@code exitTime},
+ * {@code priority}, {@code blendProfile}, {@code blendMode} and the rest), and {@code nestedKey} (nullable) points at
+ * the transition-rule graph in {@link IRGraph#nested()}.
  */
 public record IRWire(
         UUID fromNode, String fromPort, UUID toNode, String toPort, Map<String, Object> attrs, String nestedKey) {

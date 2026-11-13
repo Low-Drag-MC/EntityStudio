@@ -6,9 +6,8 @@ import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 /**
- * Unreal's {@code FAxis} ({@code CommonAnimTypes.h:13-60}): a direction, and whether it is the
- * bone's own (rotated by the bone) or the rig's (taken as is). A nested settings table, as its
- * struct is a struct property.
+ * Unreal's {@code FAxis}: a direction, and whether it is the bone's own (rotated by the bone) or the
+ * rig's (taken as is). A nested settings table, as its struct is a struct property.
  */
 public final class AnimAxis {
 

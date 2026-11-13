@@ -5,23 +5,19 @@ import java.util.function.BiConsumer;
 import org.joml.Vector3f;
 
 /**
- * <b>The lines that say what Foot Placement did</b>, built once and drawn by both viewers.
+ * The lines that say what Foot Placement did, built once and drawn by both viewers.
  *
- * <p>Unreal's {@code DrawDebug} ({@code a.AnimNode.FootPlacement.Debug}) in geometry form: the FK
- * foot the animation asked for, the IK foot the node settled on coloured by its plant, the drop
- * from it to the plant plane, and on that plane the unplant circle (with the replant circle inside
- * it when they differ) that decide when a planted foot lets go. The pelvis gets the same pair —
- * where the animation had it, where the feet pulled it to.
+ * <p>Unreal's {@code DrawDebug} ({@code a.AnimNode.FootPlacement.Debug}) in geometry form: the FK foot the animation
+ * asked for, the IK foot the node settled on coloured by its plant, the drop from it to the plant plane, and on that
+ * plane the unplant circle (with the replant circle inside it when they differ) that decide when a planted foot lets
+ * go. The pelvis gets the same pair: where the animation had it, where the feet pulled it to.
  *
- * <p><b>Why it is a class and not a method on the gizmo.</b> The editor's preview and the world
- * ({@code FootPlacementOutlines}, F3+B) have to draw the <i>same</i> picture or the debug view is
- * lying about the thing it is there to explain: an author who learns the colours in the blueprint
- * has to be able to read them on a body in a world. {@code ChainOutline} is here for the same
- * reason and set the pattern.
+ * <p>A class rather than a method on the gizmo because the editor's preview and the world
+ * ({@code FootPlacementOutlines}, F3+B) have to draw the same picture: an author who learns the colours in the
+ * blueprint has to be able to read them on a body in a world. {@code ChainOutline} set the pattern for the same reason.
  *
- * <p>Everything is in <b>component space</b>, which is the space the node works in — except
- * {@link Part#GROUND}, which is the probe's world-space impact and is emitted separately for that
- * reason (see {@link #ground}).
+ * <p>Everything is in component space, the space the node works in, except the probe's world-space ground impact,
+ * which is emitted separately for that reason ({@link #ground}).
  */
 public final class FootPlacementOutline {
 
@@ -43,11 +39,9 @@ public final class FootPlacementOutline {
     private FootPlacementOutline() {}
 
     /**
-     * Every line of one node's state, as {@code (part, {x1,y1,z1,x2,y2,z2})} in component space.
-     *
-     * <p>A leg the node could not resolve contributes nothing — a drawing of a bone that is not
-     * there would be a drawing of zeros at the rig's origin, which reads as "the solver sent my
-     * foot to the middle of the body".
+     * Every line of one node's state, as {@code (part, {x1,y1,z1,x2,y2,z2})} in component space. A leg the node could
+     * not resolve contributes nothing: drawing it would draw zeros at the rig's origin, which reads as "the solver sent
+     * my foot to the middle of the body".
      */
     public static void edges(FootPlacementNode node, FootPlacementNode.Bound bound, BiConsumer<Part, float[]> out) {
         float unplantRadius = node.settings().plantSettings.unplantRadius;
@@ -82,12 +76,10 @@ public final class FootPlacementOutline {
     }
 
     /**
-     * Where each leg's probe met the ground, in <b>world</b> space, for the legs that found any.
-     *
-     * <p>⚠️ Separate from {@link #edges} because it is the one reading that is not in the rig's
-     * frame, and because it is the first question anybody asks of a foot that did not lift onto a
-     * step: <i>did the trace find that block at all?</i> A leg with no ground under it draws
-     * nothing here, and that absence is the answer.
+     * Where each leg's probe met the ground, in world space, for the legs that found any. Separate from {@link #edges}
+     * because it is the one reading not in the rig's frame, and because it answers the first question asked of a foot
+     * that did not lift onto a step: did the trace find that block at all? A leg with no ground under it draws nothing
+     * here, and that absence is the answer.
      */
     public static void ground(FootPlacementNode.Bound bound, BiConsumer<Part, float[]> out) {
         for (int i = 0; i < bound.legCount(); i++) {
@@ -96,8 +88,7 @@ public final class FootPlacementOutline {
                 continue;
             }
             Vector3f at = leg.impact(new Vector3f());
-            // a flat square lying on the impact, so it reads as a patch of ground rather than as a
-            // point floating near one
+            // a flat square on the impact, so it reads as a patch of ground rather than a point floating near one
             float r = 0.15f;
             Vector3f a = new Vector3f(at.x - r, at.y, at.z - r);
             Vector3f b = new Vector3f(at.x + r, at.y, at.z - r);

@@ -6,11 +6,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * What a Look At node is told besides the bone on its body and its location pin — Unreal's
- * {@code FAnimNode_LookAt} ({@code AnimNode_LookAt.h:39-102}) under Unreal's names.
+ * {@code FAnimNode_LookAt} under Unreal's names.
  *
- * <p>The target is a <b>bone</b> or nothing: Unreal's {@code FBoneSocketTarget} also takes a
- * socket, and this rig has no sockets. With a bone the location pin is an offset in that bone's
- * space; without, it is a point in the world.
+ * <p>The target is a bone or nothing: Unreal's {@code FBoneSocketTarget} also takes a socket, and
+ * this rig has no sockets. With a bone the location pin is an offset in that bone's space; without,
+ * it is a point in the world.
  *
  * <p>Unreal's {@code LookAtClamp}, {@code InterpolationTime} and {@code InterpolationTriggerThreashold}
  * are pins hidden by default there; here they are settings. Lengths in model units — the

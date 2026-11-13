@@ -8,14 +8,13 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.function.Consumer;
 
 /**
- * <b>Two poses mixed by an alpha</b> — Unreal's Two Way Blend ({@code FAnimNode_TwoWayBlend},
- * {@code AnimNode_TwoWayBlend.cpp}): {@code lerp(A, B, alpha)} per channel (rotation nlerp), the alpha made by one of
- * {@link AlphaSettings}' three recipes — a number (through its clamp and scale), a switch faded in and out, or a
- * named curve — and clamped to {@code [0, 1]}.
+ * Two poses mixed by an alpha — Unreal's Two Way Blend ({@code FAnimNode_TwoWayBlend}): {@code lerp(A, B, alpha)} per
+ * channel (rotation nlerp), the alpha made by one of {@link AlphaSettings}' three recipes — a number (through its clamp
+ * and scale), a switch faded in and out, or a named curve — and clamped to {@code [0, 1]}.
  *
  * <ul>
- *   <li><b>A side with no weight is not updated</b>, so its time freezes — Unreal's relevance, read off the node's own
- *       alpha ({@code IsFullWeight} / {@code IsRelevant}); unless {@link TwoWayBlendSettings#alwaysUpdateChildren}, which
+ *   <li>A side with no weight is not updated, so its time freezes — Unreal's relevance, read off the node's own alpha
+ *       ({@code IsFullWeight} / {@code IsRelevant}); unless {@link TwoWayBlendSettings#alwaysUpdateChildren}, which
  *       ticks it at the smallest weight that still counts.</li>
  *   <li>{@link TwoWayBlendSettings#resetChildOnActivation}: a side that becomes relevant again starts from its
  *       beginning.</li>
@@ -107,8 +106,8 @@ public final class BlendNode extends AnimNode {
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         State s = state(instance);
         pins.apply(instance, s.settings);
-        // ⚠️ The curve as the previous update finished it, Unreal's GetCurveValue: read now, this update's is still
-        // empty of whatever A and B carry — they update after this
+        // the curve as the previous update finished it, Unreal's GetCurveValue: this update's has nothing yet from A
+        // and B, which update after this
         s.alpha = clampAlpha(AlphaPins.alpha(s.settings, s.alphaState, instance, alpha, enabled, true, dt));
         boolean aRelevant = s.alpha < 1f - ZERO_ANIMWEIGHT_THRESH;
         boolean bRelevant = s.alpha > ZERO_ANIMWEIGHT_THRESH;

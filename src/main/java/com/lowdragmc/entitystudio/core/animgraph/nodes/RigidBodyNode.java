@@ -19,14 +19,13 @@ import org.joml.Vector3dc;
 import org.joml.Vector3fc;
 
 /**
- * <b>Hair, clothes and charms swung by physics</b> — Unreal's {@code FAnimNode_RigidBody} (RBAN, {@code AnimNode_RigidBody.cpp}),
- * doc 56 §18: a physics asset's bodies on the bones of the pose flowing through, its Simulated bodies (and its Default ones
- * with Use Default As Simulated) swinging, the rest following the animation; the simulated bones written back, blended by
- * the alpha.
+ * Hair, clothes and charms swung by physics — Unreal's {@code FAnimNode_RigidBody} (RBAN), doc 56 §18: a physics
+ * asset's bodies on the bones of the pose flowing through, its Simulated bodies (and its Default ones with Use Default
+ * As Simulated) swinging, the rest following the animation; the simulated bones written back, blended by the alpha.
  *
- * <p>Unreal's two halves: {@link #preUpdate} on the game thread reads the world — the asset, where the rig is, gravity, the
- * clock — and the evaluation steps a physics world of the node's own ({@link RigidBodySolver}) on whichever thread evaluates
- * the pose. With no solver installed (a server, which evaluates no pose anyway) the pose passes through.
+ * <p>Unreal's two halves: {@link #preUpdate} on the game thread reads the world (the asset, where the rig is, gravity,
+ * the clock), and the evaluation steps a physics world of the node's own ({@link RigidBodySolver}) on whichever thread
+ * evaluates the pose. With no solver installed (a server, which evaluates no pose anyway) the pose passes through.
  */
 public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State> {
 
@@ -99,8 +98,8 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
     @Override
     protected void updateInternal(AnimGraphInstance instance, State state, float dt) {
         state.accumulated += dt;
-        // ⚠️ only once it simulates — Unreal's UpdateInternal returns before this while !bEnabled (no asset, switched
-        // off): a node that simulates nothing (a server's pose, no asset, out of worlds) must not freeze what comes in
+        // started only once it simulates, as Unreal's UpdateInternal returns before this while !bEnabled: a node that
+        // simulates nothing (a server's pose, no asset, out of worlds) must not freeze what comes in
         RigidBodySolver solver = state.solver;
         if (solver != null && solver.isRunning()) {
             state.started = true;
@@ -188,9 +187,9 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
     // ---- the game thread
 
     /**
-     * <b>The game-thread half</b> — Unreal's {@code PreUpdate}, by whoever owns the graph, every frame, whether or not the
-     * node is reached: the asset (Unreal makes the simulation again when it changes), where the rig is, gravity and the
-     * clock.
+     * The game-thread half — Unreal's {@code PreUpdate}, called by whoever owns the graph every frame, whether or not
+     * the node is reached: the asset (Unreal makes the simulation again when it changes), where the rig is, gravity and
+     * the clock.
      */
     public void preUpdate(
             AnimGraphInstance instance,
@@ -215,8 +214,8 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
     }
 
     /**
-     * The world around, last in the game-thread half: what it is gathered from — the level and the host, opaque here — and
-     * gathered now when the node is set to meet it (Enable World Geometry).
+     * The world around, last in the game-thread half: what it is gathered from (the level and the host, opaque here),
+     * and gathered now when the node is set to meet it (Enable World Geometry).
      */
     public void gatherWorld(
             AnimGraphInstance instance,
@@ -236,7 +235,10 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
         }
     }
 
-    /** Radial pushes on the pose source, for the node's bodies too (Unreal's {@code PendingRadialForces}); the next step takes them. */
+    /**
+     * Radial pushes on the pose source, for the node's bodies too (Unreal's {@code PendingRadialForces}); the next step
+     * takes them.
+     */
     public void radialForces(AnimGraphInstance instance, List<RigidBodySolver.RadialForce> forces) {
         state(instance).feed.radialForces.addAll(forces);
     }
@@ -281,7 +283,7 @@ public final class RigidBodyNode extends SkeletalControlNode<RigidBodyNode.State
         }
     }
 
-    /** The asset this node names for itself — the reference its pin reads when wired — or empty for the pose source's. */
+    /** The asset this node names for itself (what its pin reads when wired), or empty for the pose source's. */
     public String overrideAssetRef(AnimGraphInstance instance) {
         if (overrideLane >= 0) {
             return instance.getRef(overrideLane) instanceof String ref ? ref : "";

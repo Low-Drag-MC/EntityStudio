@@ -6,8 +6,8 @@ import org.joml.Matrix4f;
 
 /**
  * The two conversions every space-taking node needs — Unreal's
- * {@code FAnimationRuntime::ConvertCSTransformToBoneSpace} / {@code ConvertBoneSpaceTransformToCS}
- * ({@code AnimationRuntime.cpp:2506-2577}), on our matrices.
+ * {@code FAnimationRuntime::ConvertCSTransformToBoneSpace} / {@code ConvertBoneSpaceTransformToCS},
+ * on our matrices.
  *
  * <p>Column-major throughout: Unreal's {@code SetToRelativeTransform(Parent)} is
  * {@code parent⁻¹ × this} here, and its {@code *= ComponentTransform} is

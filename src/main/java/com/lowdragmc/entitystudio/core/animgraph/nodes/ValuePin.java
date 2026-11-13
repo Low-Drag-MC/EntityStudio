@@ -17,17 +17,11 @@ import org.jetbrains.annotations.Nullable;
  *   <tr><td>{@link #dynamic}</td><td>a Java-assembled graph</td><td>one virtual call</td></tr>
  * </table>
  *
- * <p><b>{@link #param} is why this class has four shapes and not two.</b> "Read a variable" is the
- * single most common thing a pin does, and it used to compile to a one-instruction
- * {@link ExprProgram} — which meant entering {@code run}, setting up a loop, switching on an
- * opcode, writing a register and reading it back, to fetch one float out of an array. Unreal
- * special-cases exactly this and calls it the Fast Path (its compiler turns simple member reads
- * into direct memory copies that bypass the Blueprint VM, and it will <i>warn</i> an author whose
- * node missed it — {@code UAnimInstance::PCV_ShouldWarnAboutNodesNotUsingFastPath}).
- *
- * <p>⚠️ <b>The branch order in {@link #eval} is the point</b>, not an accident: the two cheap
- * shapes are tested first, so adding them did not make the expression path any more expensive than
- * the single branch it used to pay.
+ * <p>{@link #param} exists because reading a variable is the most common thing a pin does, and as a one-instruction
+ * {@link ExprProgram} it ran the whole VM loop to fetch one float out of an array. Unreal special-cases exactly this
+ * as the Fast Path: simple member reads compile to direct copies that bypass the Blueprint VM, and an author whose
+ * node missed it is warned ({@code UAnimInstance::PCV_ShouldWarnAboutNodesNotUsingFastPath}). That is why
+ * {@link #eval} tests it first.
  */
 public final class ValuePin {
 
@@ -35,12 +29,11 @@ public final class ValuePin {
     @FunctionalInterface
     public interface Dynamic {
         /**
-         * ⚠️ <b>May be called on a worker thread.</b> The pose graph's update phase runs off the
-         * render thread whenever the host allows it ({@code AnimationBlueprintComponent}'s
-         * {@code parallelPoseGraph}), so this may read the instance and values the graph owns, and
-         * may not touch the world, the entity or anything else the game thread writes. Everything
-         * a pin needs from gameplay should already be in the parameter block, put there by the
-         * Event Graph — which is the half that runs where the world is.
+         * May be called on a worker thread: the pose graph's update phase runs off the render thread whenever the host
+         * allows it ({@code AnimationBlueprintComponent}'s {@code parallelPoseGraph}). So it may read the instance and
+         * values the graph owns, and may not touch the world, the entity or anything else the game thread writes.
+         * What a pin needs from gameplay should already be in the parameter block, put there by the Event Graph, the
+         * half that runs where the world is.
          */
         float eval(AnimGraphInstance instance);
     }
@@ -68,9 +61,8 @@ public final class ValuePin {
     /**
      * Reads one slot of the parameter block directly.
      *
-     * @param slot a <b>slot</b>, not a variable ordinal — what
-     *             {@code ParameterTable.slotOf} and {@code AnimGraphBuilder.declareVariable}
-     *             return. A vector's Y component is the X slot plus one.
+     * @param slot a slot, not a variable ordinal: what {@code ParameterTable.slotOf} and
+     * {@code AnimGraphBuilder.declareVariable} return. A vector's Y component is the X slot plus one.
      */
     public static ValuePin param(int slot) {
         if (slot < 0) {
@@ -83,7 +75,7 @@ public final class ValuePin {
         return new ValuePin(fallback, -1, program, null);
     }
 
-    /** A pin a Java-assembled graph computes. ⚠️ See {@link Dynamic#eval} about threads. */
+    /** A pin a Java-assembled graph computes. See {@link Dynamic#eval} about threads. */
     public static ValuePin dynamic(Dynamic fn) {
         return new ValuePin(0f, -1, null, fn);
     }

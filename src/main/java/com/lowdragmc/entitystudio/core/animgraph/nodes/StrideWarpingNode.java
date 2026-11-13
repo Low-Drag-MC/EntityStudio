@@ -22,36 +22,32 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Unreal's {@code FAnimNode_StrideWarping}</b> ({@code AnimNode_StrideWarping.cpp}), the
- * AnimationWarping plugin node that makes a walk cycle cover the ground the body actually covers.
+ * Unreal's {@code FAnimNode_StrideWarping}, the AnimationWarping plugin node that makes a walk cycle cover the ground
+ * the body actually covers.
  *
- * <p>Each IK foot is pushed away from, or pulled towards, a line dropped from its own thigh onto the
- * floor, along the direction of travel, by one scale factor; the pelvis is then pulled towards the
- * feet so the legs still reach, and each thigh is turned to follow its foot so the leg keeps its
- * shape. What comes out is the same cadence over a longer or shorter stride — as opposed to raising
- * the play rate, which changes the cadence and reads as a scurry.
+ * <p>Each IK foot is pushed away from, or pulled towards, a line dropped from its own thigh onto the floor, along the
+ * direction of travel, by one scale factor; the pelvis is then pulled towards the feet so the legs still reach, and
+ * each thigh is turned to follow its foot so the leg keeps its shape. The result is the same cadence over a longer or
+ * shorter stride, where raising the play rate changes the cadence and reads as a scurry.
  *
  * <p>Where the scale comes from is {@link StrideWarpingSettings#mode}:
+ *
  * <ul>
- *   <li><b>Manual</b> — the {@code strideScale} pin, from a curve or a variable.</li>
- *   <li><b>Graph</b> — the {@code locomotionSpeed} pin over the animation's own root motion speed,
- *       along the direction that root motion went (the direction pin is overridden, as Unreal's
- *       {@code AnimNode_StrideWarping.cpp:116-122} does), and the warped root motion is written back
- *       so whatever consumes it downstream sees the stride that was actually taken. The root motion
- *       is there under every {@code RootMotionMode}, the default Montages Only included: the players
- *       hand it to the graph whether or not the owner takes it, as Unreal samples it into the pose's
- *       attributes for every sequence that has it.</li>
+ *   <li>Manual: the {@code strideScale} pin, from a curve or a variable.
+ *   <li>Graph: the {@code locomotionSpeed} pin over the animation's own root motion speed, along the direction that
+ *       root motion went (overriding the direction pin, as Unreal does), and the warped root motion is written back so
+ *       whatever consumes it downstream sees the stride actually taken. The root motion is there under every
+ *       {@code RootMotionMode}, the default Montages Only included: the players hand it to the graph whether or not
+ *       the owner takes it, as Unreal samples it into the pose's attributes for every sequence that has it.
  * </ul>
  *
- * <p>⚠️ Graph mode divides by root motion, so a clip authored in place has nothing to divide by:
- * under {@link StrideWarpingSettings#minRootMotionSpeedThreshold} the scale snaps back to 1, and
- * with {@link StrideWarpingSettings#disableIfMissingRootMotion} the node does nothing at all. The
- * hf_man and spider walks are authored in place, so they use Manual mode with a scale the graph
- * computes (body speed over the clip's authored speed) — doc 36 §9.7. The snow sword's walks travel,
- * and use Graph mode.
+ * <p>Graph mode divides by root motion, so a clip authored in place has nothing to divide by: under
+ * {@link StrideWarpingSettings#minRootMotionSpeedThreshold} the scale snaps back to 1, and with
+ * {@link StrideWarpingSettings#disableIfMissingRootMotion} the node does nothing at all. Walks authored in place use
+ * Manual mode with a scale the graph computes (body speed over the clip's authored speed), doc 36 §9.7.
  *
- * <p>Deviations from Unreal, all recorded in doc 36 §4: no debug draw (the gizmo draws it instead);
- * no actor-space vectors ({@code WarpingVectorMode}); the IK foot root bone is optional.
+ * <p>Deviations from Unreal, all recorded in doc 36 §4: no debug draw (the gizmo draws it instead); no actor-space
+ * vectors ({@code WarpingVectorMode}); the IK foot root bone is optional.
  */
 public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNode.Bound> {
 
@@ -209,7 +205,7 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
         s.pelvisSpring.reset();
         s.strideScaleState.reinitialize();
         s.actualStrideScale = 1f;
-        // Unreal's ActualStrideDirection = ForwardVector (AnimNode_StrideWarping.cpp:56)
+        // Unreal's ActualStrideDirection = ForwardVector
         s.strideDirectionCS.set(FORWARD_CS);
         s.pelvisOffset.set(0f, 0f, 0f);
         s.warped = false;
@@ -281,15 +277,14 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
         boolean graphDriven = settings.mode == WarpingEvaluationMode.Graph;
         float travelled = 0f;
         if (graphDriven) {
-            // this branch's own travel, not the graph's: the graph's is diluted by every blend above
-            // this node and carries every branch beside it (SkeletalControlNode.State.branchRootMotion)
+            // this branch's own travel, not the graph's: the graph's is diluted by every blend above this node and
+            // carries every branch beside it (SkeletalControlNode.State.branchRootMotion)
             System.arraycopy(s.branchRootMotion, 0, s.rootMotion, 0, 4);
             s.v1.set(s.rootMotion[0], s.rootMotion[1], s.rootMotion[2]);
             travelled = s.v1.length();
-            // ⚠️ Graph mode overrides the pin with where this sub-graph's root motion went
-            // (AnimNode_StrideWarping.cpp:116-122): a four-way walk blended at 45° strides along
-            // its own diagonal, which a direction pin left at forward would not. A frame that went
-            // nowhere keeps last frame's (GetSafeNormal(…, PreviousStrideDirection))
+            // Graph mode overrides the pin with where this sub-graph's root motion went, as Unreal does: a four-way
+            // walk blended at 45° strides along its own diagonal, which a pin left at forward would not. A frame that
+            // went nowhere keeps last frame's (GetSafeNormal(…, PreviousStrideDirection))
             s.strideDirectionCS.set(travelled > DELTA ? s.v1.div(travelled) : s.previousStrideDirectionCS);
         }
         if (settings.orientStrideDirectionUsingFloorNormal) {
@@ -305,11 +300,10 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
             if (travelled <= 0f && settings.disableIfMissingRootMotion) {
                 return; // nothing under this node carries root motion; leave the pose alone
             }
-            // over the update the travel was added in, which is the last one (s.deltaSeconds), not
-            // every update since the last evaluation
+            // over the update the travel was added in, the last one (s.deltaSeconds), not every update since the last
+            // evaluation
             float rootMotionSpeed = s.deltaSeconds > DELTA ? travelled / s.deltaSeconds : 0f;
-            // ⚠️ Divides by the animation's own speed, so below the threshold there is no ratio to
-            // take and the scale goes back to 1 rather than to infinity
+            // divides by the animation's own speed, so below the threshold the scale goes back to 1, not to infinity
             scale = rootMotionSpeed <= settings.minRootMotionSpeedThreshold || rootMotionSpeed <= DELTA
                     ? 1f
                     : locomotionSpeed.eval(instance) / rootMotionSpeed;
@@ -363,9 +357,9 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
     }
 
     /**
-     * One foot scaled along the stride direction, about a point under its own thigh: the thigh is
-     * dropped along gravity onto the plane the foot stands on, and that point, projected onto the
-     * plane whose normal is the stride direction, is what the foot is scaled away from.
+     * One foot scaled along the stride direction, about a point under its own thigh: the thigh is dropped along
+     * gravity onto the plane the foot stands on, and that point, projected onto the plane whose normal is the stride
+     * direction, is what the foot is scaled away from.
      */
     private void warpFoot(Bound s, Foot foot) {
         Vector3f ikFoot = foot.ikFootCS.translation;
@@ -388,9 +382,8 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
     }
 
     /**
-     * Unreal's {@code FIKFootPelvisPullDownSolver::Solve}: the pelvis put where every leg would
-     * still be the length the animation had it, averaged over the legs, a few iterations at a time,
-     * then sprung and clamped.
+     * Unreal's {@code FIKFootPelvisPullDownSolver::Solve}: the pelvis put where every leg would still be the length the
+     * animation had it, averaged over the legs, a few iterations at a time, then sprung and clamped.
      */
     private void solvePelvis(Bound s, float dt) {
         PelvisPullDownSettings pull = settings.pelvisSolver;
@@ -430,9 +423,9 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
     }
 
     /**
-     * The thigh turned so the leg still points at its foot, and — with
-     * {@link StrideWarpingSettings#clampIkUsingFkLimits} — the foot pulled back in if the warp put it
-     * further away than the animation's leg could reach.
+     * The thigh turned so the leg still points at its foot, and, with
+     * {@link StrideWarpingSettings#clampIkUsingFkLimits}, the foot pulled back in if the warp put it further than the
+     * animation's leg could reach.
      */
     private void compensateThigh(Bound s, Foot foot, ModelPose model, BoneTransforms out) {
         Trs thigh = s.t0.set(model.matrix(foot.thigh.index()));

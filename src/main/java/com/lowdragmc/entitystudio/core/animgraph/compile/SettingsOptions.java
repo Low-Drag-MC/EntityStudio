@@ -12,28 +12,27 @@ import java.lang.reflect.Modifier;
 import org.joml.Vector3f;
 
 /**
- * <b>Fills a settings object from a node's options, field by field.</b>
+ * Fills a settings object from a node's options, field by field.
  *
- * <p>A settings class — {@code SkeletalControlAlpha}, {@code AnimDynamicsSettings} — is one table:
- * its public {@code @Configurable} fields name the properties, their types pick the editor, their
- * initialisers are the defaults. The editor already builds its Inspector rows and its option ids
- * off that table by reflection; this is the same walk on the compiler's side, so the third copy of
- * the list (a hand-written {@code settings.x = node.floatOption("x", settings.x)} per property)
- * does not exist and cannot fall out of step.
+ * <p>A settings class ({@code SkeletalControlAlpha}, {@code AnimDynamicsSettings}) is one table: its
+ * public {@code @Configurable} fields name the properties, their types pick the editor, their
+ * initialisers are the defaults. The editor builds its Inspector rows and option ids off that table
+ * by reflection; this is the same walk on the compiler's side, so there is no hand-written third copy
+ * of the list to fall out of step.
  *
  * <p>The option id is the field's name; a field whose type is itself a settings class is walked
- * with its name as a prefix ({@code alphaScaleBiasClamp/clampMin}) — Unreal's property path, and
- * the shape its details panel shows. An option that is absent leaves the field at its default,
- * which is how a graph saved before a property existed keeps working.
+ * with its name as a prefix ({@code alphaScaleBiasClamp/clampMin}), Unreal's property path. An absent
+ * option leaves the field at its default, which is how a graph saved before a property existed keeps
+ * working.
  *
  * <p>Compile-time only: one reflective walk per node per compile, never per frame.
  */
 public final class SettingsOptions {
 
     /**
-     * What joins a nested table's name to its field's in an option id. ⚠️ Not Unreal's {@code .}:
-     * an option is a port to the toolkit, and {@code PortModel.validateId} rejects a dot because
-     * sub-ports use it.
+     * What joins a nested table's name to its field's in an option id. Not Unreal's {@code .}: an
+     * option is a port to the toolkit, and {@code PortModel.validateId} rejects a dot because sub-ports
+     * use it.
      */
     public static final String NESTED = "/";
 

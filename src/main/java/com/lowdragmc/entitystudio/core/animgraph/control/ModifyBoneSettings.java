@@ -4,11 +4,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * What a Modify Bone node is told besides the bone and the three pins — Unreal's
- * {@code FAnimNode_ModifyBone}'s {@code Translation} / {@code Rotation} / {@code Scale} categories
- * ({@code AnimNode_ModifyBone.h:51-73}): each channel has its own mode and its own space.
+ * {@code FAnimNode_ModifyBone}'s {@code Translation} / {@code Rotation} / {@code Scale} categories:
+ * each channel has its own mode and its own space.
  *
- * <p>⚠️ Unreal's header calls the scale "only worldspace"; the code has a {@code ScaleSpace}
- * defaulting to component space like the others, and that is what is copied.
+ * <p>Unreal's header calls the scale "only worldspace"; its code has a {@code ScaleSpace} defaulting
+ * to component space like the others, and the code is what is copied.
  */
 public final class ModifyBoneSettings {
 

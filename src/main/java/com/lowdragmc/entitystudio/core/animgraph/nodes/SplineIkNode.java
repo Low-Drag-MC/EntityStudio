@@ -18,25 +18,20 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Spline IK</b> — Unreal's {@code FAnimNode_SplineIK} ({@code AnimNode_SplineIK.cpp}): a run of
- * bones laid along a curve the author shapes with handles.
+ * Spline IK — Unreal's {@code FAnimNode_SplineIK}: a run of bones laid along a curve the author shapes with handles.
+ * FABRIK, CCDIK and Two Bone IK reach for a point; this reaches for a shape. A spine that arches, a snake, a rope
+ * bridge, a tentacle whose curl is authored rather than aimed.
  *
- * <p>The fourth and last of the chain solvers, and the one that is not a solver in the same sense:
- * FABRIK, CCDIK and Two Bone IK all reach for a <b>point</b>, and this reaches for a <b>shape</b>.
- * A spine that arches, a snake, a rope bridge, a tentacle whose curl is authored rather than aimed.
+ * <p>The curve is the bind pose plus the handles: at bind time the chain's rest positions become the control points,
+ * and each {@link SplineControlPoint} offsets one of them. All handles at zero leave the chain where the rig has it, so
+ * a freshly added node does nothing until something is dragged and is safe to drop into a working graph.
  *
- * <p><b>The curve is the bind pose plus the handles.</b> At bind time the chain's own rest
- * positions become the control points; each {@link SplineControlPoint} then offsets one of them.
- * All handles at zero therefore leave the chain exactly where the rig has it — a freshly added node
- * does nothing until something is dragged, which is the behaviour an author expects and the one
- * that makes the node safe to drop into a working graph.
+ * <p>Each bone walks the curve by its own length rather than an even share of the parameter, so the bones cannot
+ * stretch as the curve bends; {@code Stretch} deliberately lets them, and at 0 a chain does not reach the end of a
+ * curve longer than it.
  *
- * <p>⚠️ <b>Each bone walks the curve by its own length</b> rather than by an even share of the
- * parameter, so the bones cannot stretch as the curve bends — {@code Stretch} is the setting that
- * deliberately lets them, and at 0 a chain simply does not reach the end of a curve longer than it.
- *
- * <p>⚠️⚠️ <b>At full alpha this replaces the animation on its chain.</b> The incoming pose is read
- * only for which way each bone's axis currently points, so the solve can turn it onto the curve.
+ * <p>At full alpha this replaces the animation on its chain: the incoming pose is read only for which way each bone's
+ * axis currently points, so the solve can turn it onto the curve.
  */
 public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> {
 
@@ -63,20 +58,18 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
     public static final class Bound extends State {
         int[] bones = new int[0];
         int boneCount;
-        /** Each bone's distance from the previous one in the BIND pose; index 0 is 0. */
+        /** Each bone's distance from the previous one in the bind pose; index 0 is 0. */
         float[] boneLengths = new float[0];
         /**
-         * Per bone, the turn from "pointing at the previous bone" to "pointing along its own axis",
-         * measured in the bind pose — Unreal's {@code CachedOffsetRotations}. Without it a rig whose
-         * bones do not point exactly down the chosen axis comes out twisted by that difference.
+         * Per bone, the turn from "pointing at the previous bone" to "pointing along its own axis", measured in the
+         * bind pose — Unreal's {@code CachedOffsetRotations}. Without it a rig whose bones do not point exactly down
+         * the chosen axis comes out twisted by that difference.
          */
         Quaternionf[] offsetRotations = new Quaternionf[0];
         /**
-         * The BONES' own bind transforms, component space — one per bone.
-         *
-         * <p>⚠️ Not the same length as the curve's points: with {@code autoCalculateSpline} off
-         * there are {@code pointCount} points and any number of bones. Indexing one array with the
-         * other's index is the defect this naming exists to prevent.
+         * The bones' own bind transforms, component space, one per bone. Not the same length as the curve's points
+         * ({@link #pointBindPosition}): with {@code autoCalculateSpline} off there are {@code pointCount} points and
+         * any number of bones, and the names keep the two indices apart.
          */
         Vector3f[] boneBindPosition = new Vector3f[0];
 
@@ -125,7 +118,7 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
             }
         }
 
-        /** The curve's own arrays, which are as long as the POINT count, not the bone count. */
+        /** The curve's own arrays, as long as the point count, not the bone count. */
         void sizePoints(int count) {
             if (rotationKeys.length >= count && pointBindPosition.length >= count) {
                 return;
@@ -145,9 +138,8 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         }
 
         /**
-         * The curve's control points as the bind pose gives them, before the handles move them —
-         * as many as {@link #pointCount}, which is NOT the bone count when the author asked for
-         * fewer handles than bones.
+         * The curve's control points as the bind pose gives them, before the handles move them: {@link #pointCount} of
+         * them, which is not the bone count when the author asked for a different number of points.
          */
         Vector3f[] pointBindPosition = new Vector3f[0];
 
@@ -185,12 +177,9 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
     }
 
     /**
-     * Resolves the chain and measures everything the curve is built from — once, at bind time.
-     *
-     * <p>Unreal's {@code GatherBoneReferences} plus {@code BuildBoneSpline}: the bones from start to
-     * end, their bind lengths and axis corrections, and the control points — either one per bone
-     * ({@code autoCalculateSpline}) or {@code pointCount} of them sampled evenly along a curve
-     * through the bones.
+     * Resolves the chain and measures everything the curve is built from, once, at bind time — Unreal's
+     * {@code GatherBoneReferences} plus {@code BuildBoneSpline}: the bones from start to end, their bind lengths and
+     * axis corrections, and the control points.
      */
     @Override
     protected void initializeBoneReferences(Skeleton skeleton, Bound state) {
@@ -218,9 +207,8 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         for (int i = 1; i < depth; i++) {
             state.vector.set(state.boneBindPosition[i]).sub(state.boneBindPosition[i - 1]);
             state.boneLengths[i] = state.vector.length();
-            // Unreal's BoneOffsetRotation: from the direction of the bone to the axis it points
-            // along, so a rig whose bones are not modelled down the chosen axis still comes out
-            // facing the way it was authored
+            // Unreal's BoneOffsetRotation: from the direction of the bone to the axis it points along, so a rig whose
+            // bones are not modelled down the chosen axis still comes out facing the way it was authored
             settings.boneAxis.of(state.boneBindRotation[i], state.other);
             if (IkMath.safeNormalize(state.vector) && IkMath.safeNormalize(state.other)) {
                 IkMath.findBetweenNormals(state.vector, state.other, state.offsetRotations[i]);
@@ -233,10 +221,8 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
     }
 
     /**
-     * The curve's keys: one per bone, or {@code pointCount} sampled along a curve through the bones.
-     *
-     * <p>The second case is Unreal's two-step build — a curve through every bone first, then evenly
-     * spaced samples of <i>that</i> — and it is what gives a long chain a smooth shape with three
+     * The curve's keys: one per bone ({@code autoCalculateSpline}), or {@code pointCount} sampled evenly along a curve
+     * through the bones. The second is Unreal's two-step build, and gives a long chain a smooth shape with three
      * handles instead of twenty.
      */
     private void buildControlPoints(Bound state, int boneCount) {
@@ -302,12 +288,9 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         s.spline.clear();
         for (int i = 0; i < s.pointCount; i++) {
             SplineControlPoint handle = i < controlPoints.size() ? controlPoints.get(i) : null;
-            // ⚠️⚠️⚠️ The POINT's bind values, not bone number i's. These are two different arrays
-            // of two different lengths: with autoCalculateSpline off there are pointCount handles
-            // and any number of bones, and the sampled keys buildControlPoints worked out at bind
-            // time are the whole reason that path exists. Reading boneBindRotation[i] here threw
-            // them away every frame and gave point i the rotation of BONE i — on a five-bone tail
-            // with two points, the tip took bone 1's rotation instead of bone 4's.
+            // the point's bind values, not bone i's: with autoCalculateSpline off the two arrays differ in length, and
+            // the keys buildControlPoints sampled at bind time are why that path exists. Reading boneBindRotation[i]
+            // gave point i bone i's rotation (on a five-bone tail with two points, the tip took bone 1's, not bone 4's)
             s.vector.set(s.pointBindPosition[i]);
             if (handle != null) {
                 s.vector.add(handle.translation);

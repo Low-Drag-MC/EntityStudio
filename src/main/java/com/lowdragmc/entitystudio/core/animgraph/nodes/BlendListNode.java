@@ -14,23 +14,22 @@ import java.util.Arrays;
 import java.util.function.Consumer;
 
 /**
- * <b>A pose picked from a list, faded in over the pose's own blend time</b> — Unreal's
- * {@code FAnimNode_BlendListBase} ({@code AnimNode_BlendListBase.cpp}), ported update for update: Blend Poses by Bool
- * and by Int are this with a different answer to "which one".
+ * A pose picked from a list, faded in over the pose's own blend time — Unreal's {@code FAnimNode_BlendListBase}
+ * ({@code AnimNode_BlendListBase.cpp}), ported update for update. Blend Poses by Bool and by Int are this with a
+ * different answer to "which one".
  *
  * <ul>
- *   <li><b>Every pose has a weight of its own</b>, carried by an {@link AlphaBlend} of its own: the one picked
- *       travels to 1, every other to 0, along {@link BlendListSettings#blendType} (or the drawn curve). So a pick that
- *       changes again mid-fade fades three poses at once, not two — and the weights are renormalised to sum to 1.</li>
- *   <li><b>The fade takes the picked pose's own blend time</b>, scaled by how far it has to go: from no weight, the
- *       whole time; from half, half of it (Unreal's {@code RemainingBlendTime = BlendTime[Child] * WeightDifference}).
- *       </li>
- *   <li><b>The first pick snaps</b>: there was nothing to fade from.</li>
- *   <li><b>A blend profile</b> makes the fade per bone: each pose's weight on each bone through
- *       {@link BlendProfileWeights#calculateBoneWeight}, normalised per bone across the poses. Which profile is
- *       decided at each pick, by the pose picked — Unreal's {@code SetCurrentBlendProfile(GetBlendProfile())},
- *       which is how Blend Poses by Bool fades into false with a profile of its own.</li>
- *   <li><b>What happens to the poses not shown</b> is {@link BlendListSettings#childUpdateMode}.</li>
+ *   <li>Every pose has a weight, carried by an {@link AlphaBlend} of its own: the one picked travels to 1, every other
+ *       to 0, along {@link BlendListSettings#blendType} (or the drawn curve). So a pick that changes again mid-fade
+ *       fades three poses at once, not two; the weights are renormalised to sum to 1.</li>
+ *   <li>The fade takes the picked pose's own blend time, scaled by how far it has to go: from no weight, the whole
+ *       time; from half, half of it (Unreal's {@code RemainingBlendTime = BlendTime[Child] * WeightDifference}).</li>
+ *   <li>The first pick snaps: there was nothing to fade from.</li>
+ *   <li>A blend profile makes the fade per bone: each pose's weight on each bone through
+ *       {@link BlendProfileWeights#calculateBoneWeight}, normalised per bone across the poses. The profile is decided
+ *       at each pick, by the pose picked — Unreal's {@code SetCurrentBlendProfile(GetBlendProfile())}, which is how
+ *       Blend Poses by Bool fades into false with a profile of its own.</li>
+ *   <li>What happens to the poses not shown is {@link BlendListSettings#childUpdateMode}.</li>
  * </ul>
  */
 public abstract class BlendListNode extends AnimNode {
@@ -180,8 +179,8 @@ public abstract class BlendListNode extends AnimNode {
             if (poseWeight > ZERO_ANIMWEIGHT_THRESH) {
                 poses[i].update(instance, weight * poseWeight, dt);
             } else if (childUpdateMode == BlendListChildUpdateMode.AlwaysTickChildren && i != cut) {
-                // ⚠️ Not the pose a cut left behind this frame: it had its update in pick, and Unreal updating it again
-                // here (AnimNode_BlendListBase.cpp:181 and :258) plays it a second frame's worth in one
+                // not the pose a cut left behind this frame: it had its update in pick. Unreal updates it again here,
+                // which plays it a second frame's worth in one
                 poses[i].update(instance, weight * SMALLEST_RELEVANT_WEIGHT, dt);
             }
         }
@@ -191,7 +190,7 @@ public abstract class BlendListNode extends AnimNode {
     }
 
     /**
-     * Unreal's handling of a change of the active child ({@code AnimNode_BlendListBase.cpp:123-221}).
+     * Unreal's handling of a change of the active child, at the top of its {@code Update_AnyThread}.
      *
      * @return the pose a cut left behind and updated here, or −1
      */
@@ -207,7 +206,7 @@ public abstract class BlendListNode extends AnimNode {
             cut = s.lastActive;
             poses[cut].update(instance, 0f, dt);
         }
-        // the profile can change with the pose picked (AnimNode_BlendListBase.cpp:125)
+        // the profile can change with the pose picked, as in Unreal
         s.profile = profileWhenPicked[child];
         boolean profiled = s.profile >= 0;
         for (int i = 0; i < poses.length; i++) {

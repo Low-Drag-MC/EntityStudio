@@ -5,48 +5,40 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Unreal's {@code FAnimNode_OrientationWarping} ({@code AnimNode_OrientationWarping.h:33-254})
- * minus its pins and its debug draw: how far the lower body is turned off the animation's own
- * direction, and what is turned against what to keep the upper body where it was looking.
+ * Unreal's {@code FAnimNode_OrientationWarping} minus its pins and its debug draw: how far the lower
+ * body is turned off the animation's own direction, and what is turned against what to keep the
+ * upper body where it was looking.
  *
- * <p><b>What the node is for.</b> A character has one forward run. Strafe right and the animation
- * still runs forward while the body travels sideways — the feet point one way and the body goes
- * another. The usual patch is a blend space with eight directions, which is eight clips to author
- * and eight to keep in step. Orientation warping instead <b>turns the lower body</b> onto the
- * direction of travel and <b>counter-turns the spine</b> by the same amount, so one forward run
- * strafes in every direction with the chest still facing where the character looks.
+ * <p>A character has one forward run; strafing right, the animation still runs forward while the
+ * body travels sideways. Rather than an eight-direction blend space (eight clips to author and keep
+ * in step), orientation warping turns the lower body onto the direction of travel and counter-turns
+ * the spine by the same amount, so one forward run strafes in every direction with the chest still
+ * facing where the character looks.
  *
- * <p>Unreal's own summary, which is the whole node in one line: <i>"Maintains a look at direction
- * for the upper body (orientation), while rotating the lower body to match capsule velocity
- * direction. Does nothing if the root motion velocity direction matches the desired / current
- * capsule velocity direction."</i>
- *
- * <h2>The three turns</h2>
+ * <p>The three turns:
  *
  * <ol>
- *   <li>the <b>root</b> bone turns by {@code angle × }{@link #distributedBoneOrientationAlpha} —
- *       one rotation that carries the whole pose, which is why Unreal does it first and calls it
- *       cheap;</li>
- *   <li>each <b>spine</b> bone turns back by {@code −angle × alpha × weight}, the weights sharing
- *       one whole turn along the chain, so the chest ends where it started;</li>
- *   <li>the <b>IK foot root</b> turns by {@code angle × (1 − alpha)} and each <b>IK foot</b> turns
- *       back by the same, so the feet are carried around by their parent without their own
- *       orientation changing.</li>
+ *   <li>the root bone turns by {@code angle × }{@link #distributedBoneOrientationAlpha}, one rotation
+ *       that carries the whole pose, which is why Unreal does it first and calls it cheap;</li>
+ *   <li>each spine bone turns back by {@code −angle × alpha × weight}, the weights sharing one whole
+ *       turn along the chain, so the chest ends where it started;</li>
+ *   <li>the IK foot root turns by {@code angle × (1 − alpha)} and each IK foot turns back by the
+ *       same, so the feet are carried around by their parent without their own orientation
+ *       changing.</li>
  * </ol>
  *
- * <p>{@link #distributedBoneOrientationAlpha} is the split between the two halves: at 1 the whole
- * turn is the body's and the IK feet do not move, at 0 the whole turn is the IK chain's.
+ * <p>At alpha 1 the whole turn is the body's and the IK feet do not move; at 0 it is the IK chain's.
  *
- * <h2>⚠️ Deviations from Unreal, all deliberate</h2>
+ * <p>Deliberate deviations from Unreal:
  *
  * <ul>
- *   <li><b>{@link #rotationAxis} defaults to Y, not Z.</b> Unreal's up is Z and this project's is
- *       Y. The same axis, a different name.</li>
- *   <li><b>{@code WarpingSpace.RootBoneTransform} is not offered.</b> It reads the root transform
- *       published by Unreal's {@code OffsetRootBone} node, which this project does not have; a
- *       setting whose only value degrades to the component transform is a setting that lies.</li>
- *   <li><b>Speeds are blocks per second</b>, Unreal's centimetres divided by a hundred — so its
- *       {@code 10} is {@link #minRootMotionSpeedThreshold}'s {@code 0.1}, as in Stride Warping.</li>
+ *   <li>{@link #rotationAxis} defaults to Y, not Z: the same up axis, a different name.</li>
+ *   <li>{@code WarpingSpace.RootBoneTransform} is not offered. It reads the root transform published
+ *       by Unreal's {@code OffsetRootBone} node, which this project does not have; a setting whose
+ *       only value degrades to the component transform would lie.</li>
+ *   <li>Speeds are blocks per second, Unreal's centimetres divided by a hundred: its {@code 10} is
+ *       {@link #minRootMotionSpeedThreshold}'s {@code 0.1}, as in Stride Warping.</li>
+ *   <li>{@link #rootBone} exists here and not in Unreal.</li>
  * </ul>
  */
 public final class OrientationWarpingSettings {
@@ -55,9 +47,9 @@ public final class OrientationWarpingSettings {
      * Unreal's {@code Mode}: {@code Graph} derives the angle from the animation's own root motion,
      * {@code Manual} takes {@code orientationAngle} from its pin.
      *
-     * <p>⚠️ Graph mode needs root motion to have a direction to warp <i>away from</i>. A clip
-     * authored in place has none, and the node holds at zero — the same trap Stride Warping has, and
-     * the reason both default to Manual.
+     * <p>Graph mode needs root motion to have a direction to warp away from. A clip authored in place
+     * has none, and the node holds at zero: the same trap Stride Warping has, and the reason both
+     * default to Manual.
      */
     @Configurable(name = "es.orientation_warping.mode", tips = "es.orientation_warping.mode.tips")
     public WarpingEvaluationMode mode = WarpingEvaluationMode.Manual;
@@ -65,8 +57,8 @@ public final class OrientationWarpingSettings {
     /**
      * Which axis the body turns about — Unreal's {@code RotationAxis}, its {@code EAxis::Z}.
      *
-     * <p>⚠️ Y here, because up is Y in this project. Turning about anything else is a character
-     * lying down, which is a legal thing to ask for and not what this defaults to.
+     * <p>Y here, because up is Y in this project. Turning about anything else is a character lying
+     * down, which is a legal thing to ask for and not the default.
      */
     @Configurable(name = "es.orientation_warping.rotation_axis", tips = "es.orientation_warping.rotation_axis.tips")
     public BoneAxis rotationAxis = BoneAxis.Y;
@@ -75,9 +67,9 @@ public final class OrientationWarpingSettings {
      * The spine bones counter-turned to keep the upper body facing where it was — Unreal's
      * {@code SpineBones}.
      *
-     * <p>⚠️ <b>Without at least one the node does nothing at all</b> (Unreal's
-     * {@code IsValidToEvaluate} returns false on an empty array). That is the honest behaviour: a
-     * turn with nothing to turn back is just spinning the character, which the mover already does.
+     * <p>Without at least one the node does nothing at all, as Unreal's {@code IsValidToEvaluate}
+     * returns false on an empty array: a turn with nothing to turn back is just spinning the
+     * character, which the mover already does.
      */
     @Configurable(name = "es.orientation_warping.spine_bones", tips = "es.orientation_warping.spine_bones.tips")
     public String spineBones = "";
@@ -85,12 +77,11 @@ public final class OrientationWarpingSettings {
     /**
      * The bone the whole turn is applied to first — the one that carries the body.
      *
-     * <p>⚠️⚠️⚠️ <b>Unreal has no such setting and cannot need one.</b> It turns compact pose index 0,
-     * which in Unreal is always <i>the</i> root bone, because a USkeleton has exactly one. This
-     * project's skeletons come out of glTF and routinely have <b>several</b> top-level bones: on
-     * {@code hf_man} the bone at index 0 is {@code bei_L}, a helper, and the bone called {@code Root}
-     * is near the end of the list. Copying Unreal's {@code 0} there turns a helper nobody is skinned
-     * to and leaves the body where it was — a warp that does nothing, with no error anywhere.
+     * <p>Unreal has no such setting and cannot need one: it turns compact pose index 0, always the
+     * root bone, because a USkeleton has exactly one. Skeletons here come out of glTF and routinely
+     * have several top-level bones: on {@code hf_man} the bone at index 0 is {@code bei_L}, a helper,
+     * and {@code Root} is near the end of the list. Unreal's {@code 0} there turns a helper nobody is
+     * skinned to and leaves the body where it was, a warp that does nothing, with no error anywhere.
      *
      * <p>Empty keeps Unreal's behaviour (joint 0), which is right for a rig with one root and is
      * what the tests use.
@@ -128,10 +119,9 @@ public final class OrientationWarpingSettings {
      * Root motion slower than this (blocks per second) warps by nothing — Unreal's
      * {@code MinRootMotionSpeedThreshold}, its 10 cm/s.
      *
-     * <p>⚠️ It is what stops a start, a stop or an idle — the parts of a clip with no travel in them
-     * — from being re-oriented by whatever noise the root track has there. Unreal's note: with this
-     * above zero, interpolation is recommended, or the angle snaps to zero the moment the character
-     * slows down.
+     * <p>It stops a start, a stop or an idle (the parts of a clip with no travel in them) from being
+     * re-oriented by whatever noise the root track has there. Unreal's note: with this above zero,
+     * interpolation is recommended, or the angle snaps to zero the moment the character slows down.
      */
     @Configurable(
             name = "es.orientation_warping.min_root_motion_speed",
@@ -146,10 +136,10 @@ public final class OrientationWarpingSettings {
      * Past this many degrees the locomotion direction is inverted instead — Unreal's
      * {@code LocomotionAngleDeltaThreshold}, 0 disables it.
      *
-     * <p>⚠️ Unreal's own example is the whole reason it exists: a forward run played while the body
-     * travels backwards asks for a 180° warp, which folds the character in half. Inverting the
-     * locomotion direction turns that into a 0° warp and a character running backwards, which is
-     * wrong in a way an animator can see and fix rather than wrong in a way that breaks the pose.
+     * <p>Unreal's example: a forward run played while the body travels backwards asks for a 180°
+     * warp, which folds the character in half. Inverting the locomotion direction turns that into a
+     * 0° warp and a character running backwards, wrong in a way an animator can see and fix rather
+     * than in a way that breaks the pose.
      */
     @Configurable(
             name = "es.orientation_warping.angle_delta_threshold",
@@ -164,9 +154,9 @@ public final class OrientationWarpingSettings {
      * Degrees of alpha per second toward the target angle — Unreal's {@code RotationInterpSpeed}.
      * 0 snaps.
      *
-     * <p>⚠️ The first update after the node becomes relevant always snaps, whatever this says:
-     * interpolating from an angle the node never had is a correction the character did not ask for,
-     * and Unreal says so in the same words.
+     * <p>The first update after the node becomes relevant always snaps, whatever this says, as in
+     * Unreal: interpolating from an angle the node never had is a correction the character did not
+     * ask for.
      */
     @Configurable(
             name = "es.orientation_warping.rotation_interp_speed",
@@ -192,11 +182,11 @@ public final class OrientationWarpingSettings {
      * Whether the interpolation is countered by the animation's own turning — Unreal's
      * {@code bCounterCompenstateInterpolationByRootMotion} (its spelling).
      *
-     * <p>⚠️ <b>What it is for:</b> a clip that turns as it plays is already rotating the root motion
-     * direction, so an interpolator chasing the target angle spends the whole clip fighting it and
-     * the character drifts. Countering by the frame's root motion delta angle keeps the animation's
-     * own turn and interpolates only the rest. Unreal's note: turn it off if the root motion is
-     * jittery and you would rather have this smooth it out.
+     * <p>A clip that turns as it plays is already rotating the root motion direction, so an
+     * interpolator chasing the target angle spends the whole clip fighting it and the character
+     * drifts. Countering by the frame's root motion delta angle keeps the animation's own turn and
+     * interpolates only the rest. Unreal's note: turn it off if the root motion is jittery and you
+     * would rather have this smooth it out.
      */
     @Configurable(
             name = "es.orientation_warping.counter_compensate",
@@ -231,10 +221,10 @@ public final class OrientationWarpingSettings {
      * How far ahead the animation's root motion is read to decide the angle — Unreal's
      * {@code TargetTime}, seconds. 0 reads only this frame.
      *
-     * <p>⚠️ Unreal marks this Experimental and its comment says why it exists: root motion can have
-     * several directions inside one clip, so a frame where the animation happens to travel sideways
-     * asks for a warp that the next frame asks to undo. Looking {@code TargetTime} ahead and taking
-     * whichever direction needs the smaller warp keeps that flicker out.
+     * <p>Experimental in Unreal. Root motion can have several directions inside one clip, so a frame
+     * where the animation happens to travel sideways asks for a warp that the next frame undoes.
+     * Looking {@code TargetTime} ahead and taking whichever direction needs the smaller warp keeps
+     * that flicker out.
      */
     @Configurable(name = "es.orientation_warping.target_time", tips = "es.orientation_warping.target_time.tips")
     @ConfigNumber(
@@ -262,9 +252,9 @@ public final class OrientationWarpingSettings {
      * Whether the root motion velocity is taken from {@code manualRootMotionVelocity} rather than
      * the graph — Unreal's {@code bUseManualRootMotionVelocity}, Experimental.
      *
-     * <p>⚠️ Unreal's own {@code @todo} above it reads "Graph mode using a manual value makes no
-     * sense. Restructure logic to address this in the future." Kept because it is there and because
-     * it is the only way to warp a pose whose root motion this graph cannot see.
+     * <p>Unreal's own {@code @todo} above it says Graph mode using a manual value makes no sense and
+     * should be restructured. Kept because it is there and because it is the only way to warp a pose
+     * whose root motion this graph cannot see.
      */
     @Configurable(
             name = "es.orientation_warping.use_manual_velocity",

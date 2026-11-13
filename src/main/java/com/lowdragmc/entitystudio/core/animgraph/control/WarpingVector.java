@@ -6,8 +6,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
 /**
- * Unreal's {@code FWarpingVectorValue} ({@code BoneControllerTypes.h:38-50}): a direction plus the
- * space it was authored in. A nested settings table, as its struct is a struct property.
+ * Unreal's {@code FWarpingVectorValue}: a direction plus the space it was authored in. A nested
+ * settings table, as its struct is a struct property.
  */
 public final class WarpingVector {
 

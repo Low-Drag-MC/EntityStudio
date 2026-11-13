@@ -6,10 +6,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
 /**
- * What a Rigid Body node is told besides its physics asset — Unreal's {@code FAnimNode_RigidBody}
- * ({@code AnimNode_RigidBody.h}, defaults from its constructor, {@code AnimNode_RigidBody.cpp:183-252}), under Unreal's
- * names; its {@code FSimSpaceSettings} flattened in as {@code simSpace…} (doc 56 §18). Lengths are blocks, not Unreal's
- * centimetres: a default of Unreal's 10000 cm/s is 100 blocks/s here.
+ * What a Rigid Body node is told besides its physics asset — Unreal's {@code FAnimNode_RigidBody} (defaults from its
+ * constructor), under Unreal's names; its {@code FSimSpaceSettings} flattened in as {@code simSpace…} (doc 56 §18).
+ * Lengths are blocks, not Unreal's centimetres: a default of Unreal's 10000 cm/s is 100 blocks/s here.
  *
  * <p>Not here: {@code OverlapChannel} (what a body meets is the physics asset's, each body's three switches),
  * {@code bUseExternalClothCollision} (no cloth), {@code bAllowPoseScalePropagation} (behind a console switch Unreal leaves

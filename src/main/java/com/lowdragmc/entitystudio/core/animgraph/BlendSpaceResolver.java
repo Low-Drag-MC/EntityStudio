@@ -3,12 +3,11 @@ package com.lowdragmc.entitystudio.core.animgraph;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 
 /**
- * Resolves a blend space asset name to a {@link BlendSpace} at bind time — the clip-side
- * {@link ClipResolver} for the other shared asset a graph can reference.
+ * Resolves a blend space asset name to a {@link BlendSpace} at bind time — {@link ClipResolver}'s counterpart for the
+ * other shared asset a graph can reference.
  *
- * <p>Blend spaces resolve here rather than being baked into the compiled graph precisely because
- * they are shared: several blueprints (and, later, several weapon layers) point at one locomotion
- * set, and editing it has to reach all of them without re-saving each.
+ * <p>Resolved here rather than baked into the compiled graph because blend spaces are shared: several blueprints point
+ * at one locomotion set, and editing it has to reach all of them without re-saving each.
  */
 @FunctionalInterface
 public interface BlendSpaceResolver {

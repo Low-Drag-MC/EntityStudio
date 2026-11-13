@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
 /**
- * Unreal's {@code EActorMovementCompensationMode} ({@code AnimNode_FootPlacement.h:351-359}): what the
- * pelvis and the plant planes do when the character's own body moves vertically — a step up a block.
+ * Unreal's {@code EActorMovementCompensationMode}: what the pelvis and the plant planes do when the
+ * character's own body moves vertically — a step up a block.
  */
 public enum ActorMovementCompensationMode {
     /** Follow the body: the pelvis stays in component space through every vertical move. Smooth ground, or a moving platform. */

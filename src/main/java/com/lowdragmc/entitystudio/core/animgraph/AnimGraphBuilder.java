@@ -15,25 +15,20 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The bookkeeping half of making a {@link CompiledAnimGraph}: every index a node constructor takes
- * comes from here.
+ * The bookkeeping half of making a {@link CompiledAnimGraph}: every index a node constructor takes (state slot, clip
+ * slot, sync group, blend profile) comes from here. The graph itself is a plain {@link AnimNode} tree; the indices are
+ * what Java could not assemble one without.
  *
- * <p>The compiled graph was always a plain {@link AnimNode} tree; what stopped Java from assembling
- * one was the indices — state slot, clip slot, sync group, blend profile — which only
- * {@code AnimGraphCompiler}'s private state knew how to hand out.
+ * <p>One allocator, two front-ends: the compiler calls this, and so does Java code that wants a graph without a
+ * blueprint. Two allocators would drift, and drift here is silent: a state slot issued twice is two nodes sharing one
+ * playhead.
  *
- * <p><b>One allocator, two front-ends.</b> The compiler calls this, and so does Java code that
- * wants a graph without a blueprint. Two allocators would drift, and drift here is silent: a state
- * slot issued twice is two nodes sharing one playhead.
+ * <p>Deliberately not a node DSL (no {@code blend(...)} / {@code sequence(...)} helpers): the node constructors already
+ * say what they take, and wrapping them would bake one project's idea of a convenient graph into the framework.
+ * Callers write {@code new BlendNode(a, b, pin, builder.nextStateSlot())}.
  *
- * <p><b>Deliberately not a node DSL</b> — no {@code blend(...)} / {@code sequence(...)} helpers.
- * The node constructors already say what they take, and wrapping them would bake one project's
- * idea of a convenient graph into the framework. Callers write
- * {@code new BlendNode(a, b, pin, builder.nextStateSlot())}.
- *
- * <p>⚠️ <b>A pose input is non-null</b> — pass a {@link BindPoseNode} for "nothing here", which is
- * what the compiler substitutes for an unconnected pin. {@code OutputPoseNode} is the one
- * exception. Not thread-safe: one caller, one graph.
+ * <p>A pose input is non-null — pass a {@link BindPoseNode} for "nothing here", which is what the compiler substitutes
+ * for an unconnected pin. {@code OutputPoseNode} is the one exception. Not thread-safe: one caller, one graph.
  */
 public final class AnimGraphBuilder {
 
@@ -63,26 +58,23 @@ public final class AnimGraphBuilder {
     private final Map<UUID, List<StateMachineNode>> debugMachines = new LinkedHashMap<>();
 
     /**
-     * ⚠️ Every graph carries its debug tables. They were an editor-preview option, which meant a body in
-     * the world could never be debugged: its shared binding had no way back to the graph it came from.
-     * Unreal keeps the same tables on every generated class; what costs is <b>recording</b>, and that is
-     * per instance and off until something debugs it ({@link AnimGraphInstance#acquireDebug}).
+     * Every graph carries its debug tables, as Unreal keeps them on every generated class. As an editor-preview
+     * option they left a body in the world undebuggable: its shared binding had no way back to its graph. What costs
+     * is recording, which is per instance and off until something debugs it ({@link AnimGraphInstance#acquireDebug}).
      */
     public AnimGraphBuilder() {}
 
     // ---- variables -------------------------------------------------------------------------
 
     /**
-     * Declares a variable and returns its <b>slot</b> in the parameter block — the index a
-     * {@code ValuePin.param} pin or an {@code ExprProgram} reads, not the variable's ordinal.
+     * Declares a variable and returns its slot in the parameter block — the index a {@code ValuePin.param} pin or an
+     * {@code ExprProgram} reads, not the variable's ordinal. A variable occupies {@link VarType#width()} consecutive
+     * slots.
      *
-     * <p>A vector occupies {@link VarType#width()} consecutive slots.
-     *
-     * @return the first slot this variable owns, or <b>{@code -1} for a reference type</b>, which
-     *         occupies none — references live in the instance's reference lane (README §4.1),
-     *         reached through {@code parameterTable().refIndexOf(name)}.
-     *         ⚠️ -1 rather than the running total, which would be the slot of the <i>next</i>
-     *         variable declared.
+     * @return the first slot this variable owns, or {@code -1} for a reference type, which occupies none: references
+     *         live in the instance's reference lane (design README §4.1), reached through
+     *         {@code parameterTable().refIndexOf(name)}. -1 rather than the running total, which would be the slot of
+     *         the next variable declared.
      */
     public int declareVariable(String name, VarType type) {
         if (prebuiltParams != null) {
@@ -128,9 +120,8 @@ public final class AnimGraphBuilder {
     // ---- slot allocation -------------------------------------------------------------------
 
     /**
-     * ⚠️ <b>Call once per node.</b> Two nodes given the same slot share one piece of per-instance
-     * state — one playhead for two players, one machine position for two state machines — and
-     * nothing reports it at run time. {@link #build} checks for it instead.
+     * Call once per node. Two nodes given the same slot share one piece of per-instance state (one playhead for two
+     * players), and nothing reports it at run time; {@link #build} checks for it instead.
      */
     public int nextStateSlot() {
         return stateSlots++;
@@ -147,10 +138,8 @@ public final class AnimGraphBuilder {
     }
 
     /**
-     * Adds a per-bone table and returns its index.
-     *
-     * <p>Not interned, unlike clips and sync groups: a slot is expanded against a skeleton into its
-     * own weight array, and an inline branch filter has no name to intern by.
+     * Adds a per-bone table and returns its index. Not interned, unlike clips and sync groups: a slot is expanded
+     * against a skeleton into its own weight array, and an inline branch filter has no name to intern by.
      */
     public int profileSlot(BlendProfileSlot slot) {
         profileSlots.add(slot);
@@ -173,12 +162,10 @@ public final class AnimGraphBuilder {
     }
 
     /**
-     * Widens the expression scratch space to fit a program that needs {@code regCount} registers.
-     *
-     * <p>The register array is allocated once per instance at the maximum over every program in the
-     * graph, so every program compiled into this graph has to be declared here. One that is not
-     * will read and write past the end of the array — or, when it happens to fit, work until the
-     * day a shorter program is edited out.
+     * Widens the expression scratch space to fit a program that needs {@code regCount} registers. The register array
+     * is allocated once per instance at the maximum over the graph's programs, so every program compiled into it must
+     * be declared here. One that is not runs past the end of the array — or, when it happens to fit, works until a
+     * longer program is edited out.
      */
     public void noteExprRegisters(int regCount) {
         maxExprRegs = Math.max(maxExprRegs, regCount);
@@ -230,16 +217,14 @@ public final class AnimGraphBuilder {
     // ---- build -----------------------------------------------------------------------------
 
     /**
-     * @throws IllegalStateException when a state slot was handed to more than one node, or when a
-     *         node carries a slot this builder never issued. Both are silent at run time — the
-     *         first makes two nodes share a playhead, the second reads a neighbour's state or runs
-     *         off the end of the array — so they are caught here, where the caller still exists.
+     * @throws IllegalStateException when a state slot was handed to more than one node, or a node carries a slot this
+     *         builder never issued. Both are silent at run time (a shared playhead; a neighbour's state or a read off
+     *         the end of the array), so they are caught here, where the caller still exists.
      */
     public CompiledAnimGraph build() {
         if (built) {
-            // Two graphs off one builder would share their node objects, and a node addresses its
-            // per-instance state by a slot number — so the second graph's instances would write
-            // over the first's. Nothing about that is visible at run time.
+            // two graphs off one builder would share their node objects, which address per-instance
+            // state by slot number, so one graph's instances would silently write over the other's
             throw new IllegalStateException("this builder has already produced a graph; use a new one");
         }
         built = true;

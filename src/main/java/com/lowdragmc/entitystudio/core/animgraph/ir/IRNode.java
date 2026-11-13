@@ -6,10 +6,9 @@ import java.util.UUID;
 /**
  * One node of an {@link IRGraph}.
  *
- * <p>{@code options} values are restricted to what the NBT codec can carry:
- * {@code String}, {@code Integer}, {@code Float}, {@code Boolean}, {@code int[]},
- * {@code float[]}, {@code String[]}. Unconnected-pin default values use the key
- * convention {@code "pin.<portId>"}.
+ * <p>{@code options} values are restricted to what the NBT codec can carry: {@code String}, {@code Integer},
+ * {@code Float}, {@code Boolean}, {@code int[]}, {@code float[]}, {@code String[]}. Unconnected-pin default values use
+ * the key convention {@code "pin.<portId>"}.
  */
 public record IRNode(UUID id, String typeId, Map<String, Object> options) {
 
@@ -24,16 +23,10 @@ public record IRNode(UUID id, String typeId, Map<String, Object> options) {
     /**
      * A number option.
      *
-     * <p>⚠️ <b>The fallback is load-bearing and it is silent</b>, which is worth knowing before
-     * trusting it. The front-end's {@code exportedOptions()} route once copied every option through
-     * {@code readStringOption}, which returns {@code ""} for anything that is not a String — so a
-     * physics bone's entire settings block arrived here blank, every read below returned the
-     * caller's own default, and the solver ran on numbers nobody had chosen. The tail still swung.
-     * Nothing an author typed did anything, and no assertion about motion could tell.
-     *
-     * <p>It is fixed at the source — the export carries the stored type now — so the only thing
-     * left on this side is a reader that cannot tell "absent" from "wrong". Anything new that reads
-     * an option should be checked by reading the VALUE back off the compiled node, the way
+     * <p>The fallback is silent: this reader cannot tell "absent" from "wrong type". Once the front-end exported every
+     * option as a string, so a physics bone's whole settings block arrived blank, every read returned the caller's
+     * default, and the tail still swung on numbers nobody had chosen — no assertion about motion could tell. Anything
+     * new that reads an option should be checked by reading the value back off the compiled node, as
      * {@code AnimGraphGameTest.aNodesOwnOptionsReachTheCompiledNode} does.
      */
     public float floatOption(String key, float fallback) {

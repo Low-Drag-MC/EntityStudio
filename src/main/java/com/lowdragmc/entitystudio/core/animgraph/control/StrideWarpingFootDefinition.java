@@ -4,17 +4,15 @@ import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * One foot of a Stride Warping node — Unreal's {@code FStrideWarpingFootDefinition}
- * ({@code AnimNode_StrideWarping.h:17-33}).
+ * One foot of a Stride Warping node — Unreal's {@code FStrideWarpingFootDefinition}.
  *
- * <p>Three bones, and each is read for a different reason: the <b>FK foot</b> says where the
- * animation put this foot and how long the leg was, the <b>IK foot</b> is the bone the node moves
- * (and a Leg IK downstream bends the leg onto), and the <b>thigh</b> is where the leg hangs from —
- * the stride is scaled about a point under it, not about the body's centre, so each leg scales
- * about its own hip.
+ * <p>Three bones, each read for a different reason: the FK foot says where the animation put this
+ * foot and how long the leg was, the IK foot is the bone the node moves (and a Leg IK downstream
+ * bends the leg onto), and the thigh is where the leg hangs from: the stride is scaled about a point
+ * under it, so each leg scales about its own hip rather than the body's centre.
  *
- * <p>⚠️ On a rig whose leg ends at the shin with a marker beside it (hf_man), name that marker as
- * both the FK and the IK foot, exactly as a Foot Placement leg does.
+ * <p>On a rig whose leg ends at the shin with a marker beside it (hf_man), name that marker as both
+ * the FK and the IK foot, as a Foot Placement leg does.
  *
  * <p>One row of the node's feet list, persisted through {@link SettingsRowCodec}.
  */

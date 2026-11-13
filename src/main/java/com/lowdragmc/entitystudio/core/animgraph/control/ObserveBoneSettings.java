@@ -4,7 +4,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * What an Observe Bone node is told besides the bone — Unreal's {@code FAnimNode_ObserveBone}'s
- * {@code SkeletalControl} category ({@code AnimNode_ObserveBone.h:26-32}), under Unreal's names.
+ * {@code SkeletalControl} category, under Unreal's names.
  */
 public final class ObserveBoneSettings {
 

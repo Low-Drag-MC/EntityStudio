@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
 /**
- * Unreal's {@code EInterpolationBlend} ({@code AnimNode_LookAt.h:20-33}): the shape of Look At's
- * swing from one target to the next, over its interpolation time. The maths is Unreal's
- * {@code AlphaToBlendType} ({@code AnimNode_LookAt.cpp:67-80}).
+ * Unreal's {@code EInterpolationBlend}: the shape of Look At's swing from one target to the next,
+ * over its interpolation time. The maths is Unreal's {@code AlphaToBlendType}.
  */
 public enum InterpolationBlend {
     Linear,

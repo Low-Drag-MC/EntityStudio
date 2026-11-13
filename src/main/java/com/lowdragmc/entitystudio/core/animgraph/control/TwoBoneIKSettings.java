@@ -7,13 +7,13 @@ import org.joml.Vector3f;
 
 /**
  * What a Two Bone IK node is told besides its bones and its two pins — Unreal's
- * {@code FAnimNode_TwoBoneIK} ({@code AnimNode_TwoBoneIK.h}), under Unreal's names, with the
- * 5.8 stretch limits ({@code StartStretchRatio} / {@code MaxStretchScale}; the old
- * {@code StretchLimits} vector is deprecated there and absent here).
+ * {@code FAnimNode_TwoBoneIK}, under Unreal's names, with the 5.8 stretch limits
+ * ({@code StartStretchRatio} / {@code MaxStretchScale}; the old {@code StretchLimits} vector is
+ * deprecated there and absent here).
  *
- * <p>The bones are on the node body: the IK bone (Unreal's), and — ours — the optional lower bone
- * for a rig whose IK bone is a marker rather than a joint of the leg (doc 36 §4). The effector and
- * joint-target <i>bones</i> are here, because they are only read for the two bone spaces.
+ * <p>The bones are on the node body: the IK bone (Unreal's) and, ours, the optional lower bone for a
+ * rig whose IK bone is a marker rather than a joint of the leg (doc 36 §4). The effector and
+ * joint-target bones are here, because they are only read for the two bone spaces.
  */
 public final class TwoBoneIKSettings {
 
@@ -77,7 +77,7 @@ public final class TwoBoneIKSettings {
 
     /**
      * Unreal's {@code TwistAxis}: the bone's own axis the twist is measured about, in bone space.
-     * ⚠️ Unreal's default is +X because its bones run along X; a glTF rig's run along +Y.
+     * Unreal's default is +X because its bones run along X; a glTF rig's run along +Y.
      */
     @Configurable(name = "es.two_bone_ik.twist_axis", tips = "es.two_bone_ik.twist_axis.tips")
     public Vector3f twistAxis = new Vector3f(0f, 1f, 0f);

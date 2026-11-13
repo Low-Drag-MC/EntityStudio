@@ -6,18 +6,17 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 /**
  * The entry of an animation layer body: the pose its caller passed in (design doc 06 §5.15).
  *
- * <p>{@link AnimNode#evaluate} has no incoming-pose parameter — the pose flow is pulled, not
- * pushed — so a layer's input cannot arrive as an argument. It arrives on the instance instead:
- * {@link LinkedAnimLayerNode} evaluates the caller's subtrees into pool poses and publishes them
- * for the duration of the layer's evaluation.
+ * <p>{@link AnimNode#evaluate} has no incoming-pose parameter (the pose flow is pulled, not pushed), so a layer's
+ * input arrives on the instance instead: {@link LinkedAnimLayerNode} evaluates the caller's subtrees into pool poses
+ * and publishes them for the duration of the layer's evaluation.
  *
- * <p><b>Deliberately not modelled on Save/Use Cached Pose.</b> A cache memoises one pose per
- * index per frame, which is right for "one producer, many readers" and wrong here: a layer called
- * from two places has two different inputs, and a memo would hand the second call site the first
- * one's pose. The publication is a stack instead, pushed and popped around each call.
+ * <p>Deliberately not modelled on Save/Use Cached Pose. A cache memoises one pose per index per frame, right for one
+ * producer and many readers but wrong here: a layer called from two places has two different inputs, and a memo would
+ * hand the second call site the first one's pose. The publication is a stack instead, pushed and popped around each
+ * call.
  *
- * <p>The time side needs nothing: the caller updates its input subtrees itself, with the same
- * weight it hands the layer, so this node has no work to do in {@code update} and no state.
+ * <p>The time side needs nothing: the caller updates its input subtrees itself, with the same weight it hands the
+ * layer, so this node has no work in {@code update} and no state.
  */
 public final class LayerInputPoseNode extends AnimNode {
 

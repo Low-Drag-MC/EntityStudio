@@ -5,11 +5,11 @@ import org.joml.Vector3f;
 
 /**
  * One handle of a Spline IK curve — Unreal's {@code ControlPoints} entry
- * ({@code FAnimNode_SplineIK}), a transform <b>added to</b> the bind pose's point.
+ * ({@code FAnimNode_SplineIK}), a transform added to the bind pose's point.
  *
- * <p>⚠️ An offset, not a position: the curve starts as the chain's own bind pose, and these move it
- * from there. All zeroes means the chain lies exactly where the rig put it, which is why a freshly
- * added Spline IK node changes nothing until a handle is dragged.
+ * <p>An offset, not a position: the curve starts as the chain's own bind pose, and these move it
+ * from there. All zeroes leaves the chain where the rig put it, which is why a freshly added Spline
+ * IK node changes nothing until a handle is dragged.
  */
 public final class SplineControlPoint {
 

@@ -17,18 +17,16 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Two Bone IK</b> — Unreal's {@code FAnimNode_TwoBoneIK} ({@code AnimNode_TwoBoneIK.cpp}): a
- * limb of two bones bent so its end reaches the effector, the joint pulled towards the joint
- * target. The arm reaching for a rail, the leg placed on a step.
+ * Two Bone IK — Unreal's {@code FAnimNode_TwoBoneIK}: a limb of two bones bent so its end reaches the effector, the
+ * joint pulled towards the joint target. The arm reaching for a rail, the leg placed on a step.
  *
- * <p>Unreal's limb is the IK bone and its two parents. Ours can also be a shin and its parent with
- * the end at the shin's <b>tail</b>, for a rig whose leg has no ankle joint but a marker bone where
- * the tail is (doc 36 §4; {@link LimbChain}) — then only the two limb bones are written, and the
- * tail rides on the shin. Everything else is the port: the law-of-cosines solve
- * ({@link TwoBoneIK}), stretching, the twist taken back from the animation when
+ * <p>Unreal's limb is the IK bone and its two parents. Ours can also be a shin and its parent with the end at the
+ * shin's tail, for a rig whose leg has no ankle joint but a marker bone where the tail is (doc 36 §4;
+ * {@link LimbChain}); then only the two limb bones are written and the tail rides on the shin. The rest is the port:
+ * the law-of-cosines solve ({@link TwoBoneIK}), stretching, the twist taken back from the animation when
  * {@code allowTwist} is off, and the end bone's three ways of choosing a rotation.
  *
- * <p>⚠️ No joint limit: the knee folds backwards if the goal is behind it. Leg IK has the limit.
+ * <p>No joint limit: the knee folds backwards if the goal is behind it. Leg IK has the limit.
  */
 public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound> {
 
@@ -240,12 +238,10 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
             if (effectorInBoneSpace && settings.takeRotationFromEffectorSpace) {
                 s.endRot.set(s.effectorRot);
             } else if (settings.maintainEffectorRelRot) {
-                // ⚠️ The whole transform, not only the rotation: Unreal writes
-                // {@code EndBoneCSTransform = EndBoneLocalTransform * LowerLimbCSTransform}
-                // (AnimNode_TwoBoneIK.cpp:187), so the end bone hangs off the solved shin at the
-                // length the animation gave it. Keeping the solved position instead only agreed
-                // while the limb was not stretched — with AllowStretching on and the target out of
-                // reach, Unreal's end bone stays short of the target and ours reached it.
+                // the whole transform, not only the rotation: Unreal writes
+                // EndBoneCSTransform = EndBoneLocalTransform * LowerLimbCSTransform, so the end bone hangs off the
+                // solved shin at the length the animation gave it. The solved position agrees only while the limb is
+                // not stretched: with AllowStretching on and the target out of reach, Unreal's end bone stays short
                 s.jointRot.mul(s.endLocalRot, s.endRot);
                 s.endPos.set(s.endLocalPos).mul(s.jointScale);
                 s.jointRot.transform(s.endPos).add(s.jointPos);
@@ -255,8 +251,8 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
     }
 
     /**
-     * {@code FAnimNode_TwoBoneIK::GetTargetTransform}: a pin's vector, in its space, as a
-     * component-space position (and rotation, for the bone space that has one).
+     * {@code FAnimNode_TwoBoneIK::GetTargetTransform}: a pin's vector, in its space, as a component-space position (and
+     * rotation, for the bone space that has one).
      */
     private static void targetTransform(
             AnimGraphInstance instance,
@@ -283,11 +279,10 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
                     model.matrix(parent).transformPosition(outPos);
                 }
                 if (outRot != null) {
-                    // ⚠️ The parent's own rotation, not the identity. Unreal composes the whole
-                    // transform — {@code InOutBoneSpaceTM *= ParentTM} (AnimationRuntime.cpp:2560) —
-                    // and the input rotation is the identity, so what comes out is the parent's.
-                    // Left at the identity, TakeRotationFromEffectorSpace pinned the end bone to the
-                    // rig's own axes instead of turning with the bone the target hangs from.
+                    // the parent's own rotation, not the identity: Unreal composes the whole transform
+                    // (InOutBoneSpaceTM *= ParentTM) onto an identity rotation, so what comes out is the parent's. At
+                    // the identity, TakeRotationFromEffectorSpace pinned the end bone to the rig's own axes instead of
+                    // turning with the bone the target hangs from
                     if (parent >= 0) {
                         model.matrix(parent).getUnnormalizedRotation(outRot).normalize();
                     } else {
@@ -311,8 +306,8 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
     }
 
     /**
-     * The {@code RemoveTwist} lambda: the bone's new swing about {@code twistAxis} with its
-     * <b>old</b> twist — so a limb that was told not to twist keeps the twist the animation gave it.
+     * Unreal's {@code RemoveTwist} lambda: the bone's new swing about {@code twistAxis} with its old twist, so a limb
+     * told not to twist keeps the twist the animation gave it.
      */
     private void removeTwist(Bound s, Quaternionf parentRot, Quaternionf inOutRot, Quaternionf originalLocalRot) {
         // local = inOut relative to parent

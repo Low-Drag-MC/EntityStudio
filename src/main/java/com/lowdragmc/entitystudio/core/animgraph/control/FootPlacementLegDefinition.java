@@ -5,19 +5,19 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * One leg of a Foot Placement node — Unreal's {@code FFootPlacemenLegDefinition}
- * ({@code AnimNode_FootPlacement.h:415-451}) plus the one field of ours every leg row carries.
+ * One leg of a Foot Placement node — Unreal's {@code FFootPlacemenLegDefinition} plus the one field
+ * of ours every leg row carries.
  *
- * <p>Two feet per leg: the <b>FK foot</b> is read — where the animation put the foot, and the leg
- * above it is measured from there — and the <b>IK foot</b> is written, which is what a Leg IK
- * downstream bends the leg onto. The ball is a third bone the plant pivots about and the heel lift
- * is measured with; ⚠️ Unreal refuses to run without one, this node runs without: a rig with no
- * ball bone (hf_man) plants about the ankle and never lifts a heel, which is what its feet can do.
+ * <p>Two feet per leg: the FK foot is read (where the animation put the foot; the leg above it is
+ * measured from there) and the IK foot is written, which is what a Leg IK downstream bends the leg
+ * onto. The ball is a third bone the plant pivots about and the heel lift is measured with. Unreal
+ * refuses to run without one; this node runs without: a rig with no ball bone (hf_man) plants about
+ * the ankle and never lifts a heel, which is what its feet can do.
  *
- * <p>⚠️ The FK foot may be a <b>marker</b> rather than a joint (hf_man's {@code Leg_ik_L}): name
- * the shin as {@link #lowerBone} and the foot is the shin's tail, as Leg IK reads it
- * ({@link LimbChain}). The IK foot on such a rig is that same marker — read for the FK, written for
- * the IK, and the Leg IK after this node reads what was written.
+ * <p>The FK foot may be a marker rather than a joint (hf_man's {@code Leg_ik_L}): name the shin as
+ * {@link #lowerBone} and the foot is the shin's tail, as Leg IK reads it ({@link LimbChain}). The IK
+ * foot on such a rig is that same marker, read for the FK and written for the IK; the Leg IK after
+ * this node reads what was written.
  *
  * <p>One row of the node's legs list, persisted through {@link SettingsRowCodec}.
  */

@@ -4,12 +4,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Unreal's {@code FFootPlacementPlantSettings} ({@code AnimNode_FootPlacement.h:453-517}): when a
- * foot counts as planted, what a plant holds, and how far it may drift before it lets go.
+ * Unreal's {@code FFootPlacementPlantSettings}: when a foot counts as planted, what a plant holds,
+ * and how far it may drift before it lets go.
  *
- * <p>⚠️ Every length is in <b>model units</b> — a block, on an imported rig — where Unreal's are
- * centimetres; the defaults are Unreal's divided by a hundred (35 cm → 0.35). Speeds likewise, per
- * second.
+ * <p>Every length is in model units (a block, on an imported rig) where Unreal's are centimetres; the
+ * defaults are Unreal's divided by a hundred (35 cm → 0.35). Speeds likewise, per second.
  */
 public final class FootPlacementPlantSettings {
 

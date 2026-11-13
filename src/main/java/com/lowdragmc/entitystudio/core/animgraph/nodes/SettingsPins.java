@@ -9,22 +9,20 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>The settings fields an author wired, written into the instance's own copy each update</b> —
- * Unreal's exposed-value handler: a node's pinned properties are copied from their pins into the
- * node before it updates ({@code GetEvaluateGraphExposedInputs().Execute},
- * {@code AnimNode_SkeletalControlBase.cpp:80}).
+ * The settings fields an author wired, written into the instance's own copy each update — Unreal's exposed-value
+ * handler, which copies a node's pinned properties from their pins into the node before it updates
+ * ({@code GetEvaluateGraphExposedInputs().Execute}).
  *
- * <p>⚠️ Into a <b>copy</b>, not the node's settings. A compiled node is shared by every instance of
- * the graph and only its state slot is per instance; Unreal's node structs live inside each anim
- * instance, so it can write in place and this cannot. A node with nothing wired keeps the shared
- * object and pays nothing ({@link #instanceCopy}).
+ * <p>Into a copy, not the node's settings: a compiled node is shared by every instance of the graph and only its state
+ * slot is per instance, where Unreal's node structs live inside each anim instance and can be written in place. A node
+ * with nothing wired keeps the shared object and pays nothing ({@link #instanceCopy}).
  *
- * <p>Numbers, flags and vectors at the top of a table: a field the editor may pin is a {@code float}, a
- * {@code boolean} or a {@code Vector3f} ({@code SettingsRows}).
+ * <p>A field the editor may pin is a top-level {@code float}, {@code boolean} or {@code Vector3f}
+ * ({@code SettingsRows}).
  */
 public final class SettingsPins {
 
-    /** One wired field: the pin that drives it — a value's or a vector's — and the field it writes. */
+    /** One wired field: the value or vector pin that drives it, and the field it writes. */
     public record Entry(@Nullable ValuePin pin, @Nullable VectorPin vector, Field field) {
         public Entry(ValuePin pin, Field field) {
             this(pin, null, field);

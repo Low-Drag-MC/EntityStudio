@@ -4,14 +4,14 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Unreal's {@code FFootPlacementInterpolationSettings} ({@code AnimNode_FootPlacement.h:231-274}):
- * the springs. A stiffness is the spring constant over a unit mass — its square root is the angular
- * frequency — and a damping of 1 is critical; neither depends on the length unit.
+ * Unreal's {@code FFootPlacementInterpolationSettings}: the springs. A stiffness is the spring
+ * constant over a unit mass (its square root is the angular frequency) and a damping of 1 is
+ * critical; neither depends on the length unit.
  *
- * <p>⚠️ {@code separationStiffness} / {@code separationDamping} are declared and shown, as Unreal
- * declares and shows them, and read by nothing: Unreal's separation spring runs on the
- * <i>floor</i> stiffness and damping ({@code AnimNode_FootPlacement.cpp:1823-1827}), and so does
- * this one. Copied as found, and noted rather than fixed, so the two behave the same.
+ * <p>{@code separationStiffness} / {@code separationDamping} are declared and shown, as Unreal
+ * declares and shows them, and read by nothing: Unreal's separation spring runs on the floor
+ * stiffness and damping, and so does this one. Copied as found, not fixed, so the two behave the
+ * same.
  */
 public final class FootPlacementInterpolationSettings {
 

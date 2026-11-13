@@ -34,9 +34,9 @@ public final class AnimGraphCompiler {
      * Every index a compiled node carries — state slots, clip slots, sync groups, per-bone tables,
      * pose caches — comes from here, and so does the finished {@link CompiledAnimGraph}.
      *
-     * <p>⚠️ <b>It is not private to this class on purpose.</b> {@link AnimGraphBuilder} is the same
-     * allocator Java code uses to assemble a graph without a blueprint. Two allocators would drift,
-     * and drift here is silent: a state slot issued twice is two nodes sharing one playhead.
+     * <p>Not private to the compiler on purpose: {@link AnimGraphBuilder} is the same allocator Java
+     * code uses to assemble a graph without a blueprint. Two allocators would drift, silently: a state
+     * slot issued twice is two nodes sharing one playhead.
      */
     private final AnimGraphBuilder builder;
 
@@ -372,12 +372,10 @@ public final class AnimGraphCompiler {
                         ValuePin yPin = valuePin(index, node, "y", 0f, visited);
                         ValuePin alpha = valuePin(index, node, "alpha", 1f, visited);
                         // One authored node, the two runtime nodes it means. Unreal fuses them into
-                        // FAnimNode_RotationOffsetBlendSpace, which IS a blend space player with a base
-                        // pose pin (AnimNode_RotationOffsetBlendSpace.cpp:40-68); building it out of the
-                        // pieces we already have keeps one implementation of each half.
-                        // ⚠️ Rate 1 and no pin for it: an aim offset's samples are poses at angles rather
-                        // than cycles, so "play it faster" has nothing to mean. Unreal's own node exposes
-                        // no play rate either.
+                        // FAnimNode_RotationOffsetBlendSpace, a blend space player with a base pose pin;
+                        // building it from the pieces we have keeps one implementation of each half.
+                        // Rate 1 and no pin for it: the samples are poses at angles, not cycles, so "play
+                        // it faster" means nothing. Unreal's node exposes no play rate either.
                         AnimNode samples = new BlendSpaceNode(
                                 asset,
                                 assetRef,
@@ -397,9 +395,9 @@ public final class AnimGraphCompiler {
                             report.error(node.id(), "Blend Space has no asset assigned");
                             yield new BindPoseNode();
                         }
-                        // the asset itself is resolved at BIND time, not here: it is shared, and baking a
-                        // copy of its samples into every graph that references it would mean re-saving them
-                        // all after an edit (design doc 06 Q5, decided 2026-08-09)
+                        // the asset is resolved at bind time, not here: it is shared, and baking its samples
+                        // into every graph that references it would mean re-saving them all after an edit
+                        // (doc 06 Q5)
                         ValuePin xPin = valuePin(index, node, "x", 0f, visited);
                         ValuePin yPin = valuePin(index, node, "y", 0f, visited);
                         ValuePin ratePin = valuePin(index, node, "playRate", 1f, visited);
@@ -587,11 +585,10 @@ public final class AnimGraphCompiler {
                     case NodeTypeIds.ORIENTATION_WARPING -> {
                         var settings = new OrientationWarpingSettings();
                         SettingsOptions.read(node, "", settings);
-                        // ⚠️ Optional, and -1 when unset rather than an error: the look-ahead is what the
-                        // clip is FOR, and a node without one still warps — it just cannot see past this
-                        // frame. Unreal treats its CurrentAnimAsset the same way (a null asset skips the
-                        // prediction and nothing else).
-                        // wired, the clip comes from a variable each frame, as a Sequence Player's does
+                        // Optional, -1 when unset rather than an error: the clip is only for the look-ahead,
+                        // and a node without one still warps, it just cannot see past this frame. Unreal's
+                        // null CurrentAnimAsset likewise skips the prediction and nothing else. Wired, the
+                        // clip comes from a variable each frame, as a Sequence Player's does.
                         int aheadLane = assetReferenceLane(
                                 index, node, "currentClip", "an Orientation Warping's Current Clip pin", visited);
                         String ahead = node.stringOption("currentClip", "");
@@ -787,10 +784,9 @@ public final class AnimGraphCompiler {
         ValuePin playRate = valuePin(index, node, "playRate", 1f, visited);
         LoopMode loop = LoopMode.parse(node.stringOption("loop", "UseClip"), LoopMode.USE_CLIP);
         ValuePin loopPin = loopPin(index, node, loop, visited);
-        // ⚠️ valuePin, not floatOption. A setting the author may promote to a pin has to be READ as
-        // a pin, or promoting it produces a port whose wire the compiler never looks at — which is
-        // precisely the bug the clip pin had. valuePin falls back to the port's own constant, and
-        // that constant is seeded from the setting, so an unpinned node is unchanged.
+        // pinnableValuePin, not floatOption: a setting the author may promote to a pin has to be read
+        // as a pin, or promoting it gives a port whose wire the compiler never looks at (the clip pin
+        // once had exactly that bug). Unwired, it reads the setting, so an unpinned node is unchanged.
         ValuePin startPosition = pinnableValuePin(index, node, "startPosition", 0f, visited);
         return new SequencePlayerNode(
                 slot,
@@ -808,9 +804,9 @@ public final class AnimGraphCompiler {
      * The Sequence Player's Loop, when the author promoted it — Unreal's {@code bLoopAnimation},
      * a pin there too. {@code null} while it is an ordinary setting.
      *
-     * <p>⚠️ Its own case because the pin's type is not the setting's: three ways to answer it as a
-     * setting ("follow the clip" is one), two as a wire. So the setting keeps its string and the
-     * pin's value is read from {@code pin.loop} rather than through it.
+     * <p>Its own case because the pin's type is not the setting's: three answers as a setting ("follow
+     * the clip" is one), two as a wire. So the setting keeps its string and the pin's value is read
+     * from {@code pin.loop} rather than through it.
      */
     @Nullable
     private ValuePin loopPin(GraphIndex index, IRNode node, LoopMode authored, Set<UUID> visited) {
@@ -825,13 +821,13 @@ public final class AnimGraphCompiler {
     /**
      * A numeric setting an author may promote to a pin, read whichever way it currently is.
      *
-     * <p>Three states, one call: not pinned, so there is no port and the <b>setting</b> is the
-     * value; pinned and unwired, where the port's own constant has already been copied over the
-     * setting by the front-end; pinned and wired, which is an ordinary expression pin.
+     * <p>Three states: not pinned, so there is no port and the setting is the value; pinned and
+     * unwired, where the front-end has already copied the port's constant over the setting; pinned
+     * and wired, an ordinary expression pin.
      *
-     * <p>⚠️ The difference from {@link #valuePin} is the fallback. That one falls back to the
-     * caller's literal, which for a pinnable setting is the type's zero — so an unpinned node would
-     * compile as if the author had never touched it.
+     * <p>The difference from {@link #valuePin} is the fallback: that one falls back to the caller's
+     * literal rather than the setting, so an unpinned node would compile as if the author had never
+     * touched it.
      */
     private ValuePin pinnableValuePin(GraphIndex index, IRNode node, String id, float fallback, Set<UUID> visited) {
         float authored = node.floatOption(id, fallback);
@@ -842,7 +838,7 @@ public final class AnimGraphCompiler {
     }
 
     /**
-     * The settings-table fields an author pinned <b>and wired</b>, for the node to write into its
+     * The settings-table fields an author pinned and wired, for the node to write into its
      * instance's copy each update ({@link SettingsPins}). Call after {@link SettingsOptions#read}:
      * the table's values are what a pin falls back to.
      *
@@ -879,15 +875,14 @@ public final class AnimGraphCompiler {
      * The reference lane a wired asset pin reads from, or {@code -1} when the pin is not wired —
      * the ordinary case, where the node's own setting names the asset (design doc 39 §8).
      *
-     * <p>⚠️⚠️ <b>Only a variable's getter can drive one — forced, not chosen.</b> Every other pin on
-     * a pose node compiles to an {@code ExprProgram}, a register machine over floats, and no
-     * register can hold an asset ({@code ExprCompiler#compileVarGet}). A getter's value is a lane on
-     * the instance and its index is a compile-time constant, so it is the one shape that works.
-     * Anything else is reported rather than compiled into a player that keeps its old asset.
+     * <p>Only a variable's getter can drive one, by necessity: every other pin on a pose node compiles
+     * to an {@code ExprProgram}, a register machine over floats, and no register can hold an asset
+     * ({@code ExprCompiler#compileVarGet}). A getter's value is a lane on the instance with a
+     * compile-time index. Anything else is reported rather than compiled into a player that keeps its
+     * old asset.
      *
-     * <p>⚠️ Which <i>kind</i> of asset is not checked here: the pin carries the kind's own
-     * {@code TypeHandle}, so the editor refuses a mismatched wire before it is drawn. Core knows
-     * nothing about asset kinds.
+     * <p>Which kind of asset is not checked here: the pin carries the kind's own {@code TypeHandle},
+     * so the editor refuses a mismatched wire. Core knows nothing about asset kinds.
      *
      * @param what how to name this pin in an error, e.g. {@code "a Sequence Player's Clip pin"}
      */
@@ -909,9 +904,8 @@ public final class AnimGraphCompiler {
                             + " from the blackboard");
             return -1;
         }
-        // ⚠️ Reached, and that has to be recorded here: every other pin marks its source inside the
-        // expression compiler, which this path does not go through — so the getter compiled
-        // correctly and was then reported as an unreachable node.
+        // Marked reached here: other pins mark their source inside the expression compiler, which this
+        // path skips, so otherwise the getter is reported as an unreachable node.
         visited.add(source.id());
         String name = source.stringOption("var", "");
         int variable = params.indexOf(name);
@@ -949,10 +943,10 @@ public final class AnimGraphCompiler {
             report.error(node.id(), "Layered Blend Per Bone needs at least one layer");
             return new BindPoseNode();
         }
-        // Unreal's ELayeredBoneBlendMode (AnimNode_LayeredBoneBlend.h:13-16): the filter written on
-        // the node, or a shared Blend Mask asset per layer. Both, and not one replacing the other,
-        // for the reason Unreal keeps both — a one-off "everything above the spine" is not worth an
-        // asset, and an upper-body mask used by four layers must not be written out four times.
+        // Unreal's ELayeredBoneBlendMode: the filter written on the node, or a shared Blend Mask asset
+        // per layer. Both, for the reason Unreal keeps both: a one-off "everything above the spine" is
+        // not worth an asset, and an upper-body mask used by four layers must not be written out four
+        // times.
         boolean useMasks = "BlendMask".equalsIgnoreCase(node.stringOption("blendMode", "BranchFilter"));
         AnimNode base = poseInput(index, node, "base", visited, building, true);
         AnimNode[] layers = new AnimNode[layerCount];
@@ -986,10 +980,10 @@ public final class AnimGraphCompiler {
     }
 
     /**
-     * What is wrong with a Custom blend's curve, as the end of a warning, or null. No keys — the Linear it is shown as, never
-     * edited — is legal and linear, but almost certainly an author who picked the mode and never drew anything. Keys all at one
-     * time (one key) give the blend no time range to read across, so it holds one value the whole way — Unreal reads it so
-     * too ({@code AlphaBlend.cpp:256-266}).
+     * What is wrong with a Custom blend's curve, as the end of a warning, or null. No keys (the Linear it is shown
+     * as, never edited) is legal and linear, but almost certainly an author who picked the mode and never drew
+     * anything. Keys all at one time give the blend no range to read across, so it holds one value the whole way;
+     * Unreal reads it so too.
      */
     @Nullable
     private static String customCurveProblem(RichCurve curve) {
@@ -1024,12 +1018,9 @@ public final class AnimGraphCompiler {
     }
 
     /**
-     * A layer's inline branch filter, as a profile.
-     *
-     * <p>⚠️ A <b>positive</b> depth is reported. Unreal reads it as a graded fade over that many
-     * bones; this project's expansion is v1a and treats anything {@code >= 0} as a hard include, so
-     * an author copying Unreal's habit of writing {@code spine_01:3} gets a hard edge where they
-     * asked for a ramp. Silently, until now — and the answer looks entirely plausible.
+     * A layer's inline branch filter, as a profile. Depths go through as written: the binding runs
+     * Unreal's falloff ({@code BranchFilterWeights}), so {@code spine_01:3} ramps in over three bones
+     * as it does in Unreal.
      */
     private BlendProfileSlot branchFilterSlot(IRNode node, int layer) {
         Object bones = node.options().get("layer" + layer + ".bones");
@@ -1043,9 +1034,6 @@ public final class AnimGraphCompiler {
         if (boneArray.length == 0) {
             report.warning(node.id(), "layer " + layer + " has an empty branch filter (layer has no effect)");
         }
-        // ⚠️ No warning about graded depths any more, and that is the point: they used to be
-        // silently flattened to a hard include, so the compiler said so. Now the binding runs
-        // Unreal's own falloff (BranchFilterWeights), and `spine_01:3` means what Unreal means.
         return BlendProfileSlot.inline(boneArray, depthArray, BlendProfileSlot.Usage.MASK);
     }
 
@@ -1139,10 +1127,9 @@ public final class AnimGraphCompiler {
                 report.warning(wire.fromNode(), "ignoring wire that does not connect two states");
                 continue;
             }
-            // Unreal's bDisabled: the transition is simply not baked
-            // ({@code AnimGraphNode_StateMachineBase.cpp:658} does the same `continue`). Skipped
-            // HERE rather than flagged on the compiled transition, so a disabled one costs nothing
-            // at runtime and cannot be half-considered by a future rule.
+            // Unreal's bDisabled: the transition is not baked, as Unreal's state machine compiler
+            // skips it. Skipped here rather than flagged on the compiled transition, so a disabled one
+            // costs nothing at runtime and cannot be half-considered by a future rule.
             if (wire.boolAttr("disabled", false)) {
                 continue;
             }
@@ -1212,9 +1199,8 @@ public final class AnimGraphCompiler {
         if (rule == null && !hasExitTime) {
             report.warning(wire.fromNode(), "transition has no rule and no exit time: it will never fire");
         }
-        // Unreal's per-bone transition (AnimNode_StateMachine.h:68). A slot is only registered when
-        // one is named: every transition allocating an unused table would make the binding expand a
-        // full-length weight array per transition per skeleton for nothing.
+        // Unreal's per-bone transition. A slot is only registered when one is named: otherwise the
+        // binding would expand a full-length weight array per transition per skeleton for nothing.
         String profileRef = wire.stringAttr("blendProfile", "");
         int profileIndex = -1;
         if (!profileRef.isEmpty()) {
@@ -1258,8 +1244,8 @@ public final class AnimGraphCompiler {
 
     /**
      * The named notifies a transition fires, baked once — Unreal's {@code TransitionStart},
-     * {@code TransitionEnd} and {@code TransitionInterrupt} ({@code AnimStateTransitionNode.h:81-92}),
-     * which likewise end up in the generated class rather than being looked up per crossing.
+     * {@code TransitionEnd} and {@code TransitionInterrupt}, which likewise end up in the generated
+     * class rather than being looked up per crossing.
      *
      * <p>A blank name is no notify; an unregistered notify type is no notify either, and no
      * diagnostic — see {@link com.lowdragmc.entitystudio.core.notify.NotifyTypes#named}.
@@ -1401,12 +1387,10 @@ public final class AnimGraphCompiler {
         if (result == null) {
             return ValuePin.constant(fallback);
         }
-        // ⚠️ Unreal's Fast Path, and the reason it is here and not inside ValuePin: only the
-        // compiler knows the program is finished. A pin wired straight to a variable compiles to a
-        // single LOAD_PARAM, and running that through the register VM costs a call, a loop, a
-        // switch and a register round-trip to fetch one float out of an array. Reading the array
-        // directly is the same value by construction — `singleParamSlot` returns -1 for anything
-        // that is not exactly that shape, including a wide one, where the result is a span.
+        // Unreal's Fast Path, here and not inside ValuePin because only the compiler knows the program
+        // is finished. A pin wired straight to a variable compiles to a single LOAD_PARAM; reading the
+        // array directly skips the register VM for the same value. `singleParamSlot` is -1 for any
+        // other shape, including a wide one, whose result is a span.
         int fastSlot = result.program().singleParamSlot();
         if (fastSlot >= 0) {
             return ValuePin.param(fastSlot);
@@ -1417,9 +1401,9 @@ public final class AnimGraphCompiler {
 
     /**
      * A three-wide value pin: the port's own vector when unwired (exported as three floats under
-     * {@code pin.<port>}), or an expression whose result is a vector. ⚠️ A number wired into it is
-     * an error rather than a vector with one component filled — the same rule the vector nodes
-     * apply to their own pins.
+     * {@code pin.<port>}), or an expression whose result is a vector. A number wired into it is an
+     * error rather than a vector with one component filled, as the vector nodes rule for their own
+     * pins.
      */
     private VectorPin vectorPin(
             GraphIndex index, IRNode node, String port, float x, float y, float z, Set<UUID> visited) {

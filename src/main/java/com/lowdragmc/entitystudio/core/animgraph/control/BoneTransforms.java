@@ -4,19 +4,18 @@ import java.util.Arrays;
 import org.joml.Matrix4f;
 
 /**
- * <b>What a skeletal control hands back</b>: the bones it moved and their new component-space
- * matrices — Unreal's {@code TArray<FBoneTransform> OutBoneTransforms}.
+ * What a skeletal control hands back: the bones it moved and their new component-space matrices —
+ * Unreal's {@code TArray<FBoneTransform> OutBoneTransforms}.
  *
- * <p>Owned by the node's per-instance state and reused every frame; the arrays grow on first use
- * and never again, so a control that writes three bones a frame allocates nothing after its first.
+ * <p>Owned by the node's per-instance state and reused every frame; the arrays only grow, so a
+ * control that writes the same bones each frame allocates nothing after its first.
  *
- * <p>⚠️ <b>Order does not matter here, and that is a deliberate difference from Unreal.</b>
- * {@code LocalBlendCSBoneTransforms} {@code check}s that the array is sorted parent-first, because
- * it applies the writes one at a time into a lazily evaluated component-space pose, and a child
- * written before its parent would have its local transform derived against the parent's <i>old</i>
- * matrix. {@code SkeletalControlNode} instead re-walks the rig from the lowest written joint to the
- * highest once all the writes are in, which needs no order and cannot get one wrong — so the
- * constraint is dropped rather than copied ({@code SkeletalControlNodeTest.childBeforeParentIsTheSameAsParentBeforeChild}).
+ * <p>Order does not matter here, a deliberate difference from Unreal. Its
+ * {@code LocalBlendCSBoneTransforms} checks the array is sorted parent-first, because it applies the
+ * writes one at a time into a lazily evaluated component-space pose, and a child written before its
+ * parent would be derived against the parent's old matrix. {@code SkeletalControlNode} instead
+ * re-walks the rig from the lowest written joint to the highest once all writes are in, which needs
+ * no order ({@code SkeletalControlNodeTest.childBeforeParentIsTheSameAsParentBeforeChild}).
  */
 public final class BoneTransforms {
 

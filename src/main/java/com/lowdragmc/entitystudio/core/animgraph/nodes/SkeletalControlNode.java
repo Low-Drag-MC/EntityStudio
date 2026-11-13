@@ -15,55 +15,41 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A node that moves some bones of the pose flowing through it</b> — Unreal's
- * {@code FAnimNode_SkeletalControlBase} ({@code AnimNode_SkeletalControlBase.cpp}), the base of
- * its thirty-three bone controllers: Observe Bone, Modify Bone, Two Bone IK, Leg IK, Look At,
- * Foot Placement and the rest. Design doc 36 §3.3.
+ * A node that moves some bones of the pose flowing through it — Unreal's {@code FAnimNode_SkeletalControlBase}, the
+ * base of its bone controllers: Observe Bone, Modify Bone, Two Bone IK, Leg IK, Look At, Foot Placement and the rest.
+ * Design doc 36 §3.3.
  *
- * <h2>What the base does and what the node does</h2>
+ * <p>The base owns what they have in common, in Unreal's order ({@code Update_AnyThread},
+ * {@code EvaluateComponentSpace_AnyThread}):
  *
- * <p>The base owns everything the thirty-three have in common, in Unreal's order
- * ({@code Update_AnyThread} :59-117 and {@code EvaluateComponentSpace_AnyThread} :143-202):
  * <ol>
- *   <li>the <b>source always updates and evaluates</b>, whatever this node decides;</li>
- *   <li>the LOD gate ({@link SkeletalControlAlpha#lodThreshold}); a node below it does not even
- *       read its pins;</li>
- *   <li>the alpha, by one of three recipes ({@link AlphaInputType}), clamped to {@code [0, 1]};</li>
- *   <li>below {@link #RELEVANCY_EPS} nothing else happens and the pose passes through;</li>
- *   <li>{@link #isValidToEvaluate}: are the bones the node names on this rig? If not, nothing
- *       else happens either — a node naming a bone the rig lacks is a pass-through, not a crash;</li>
- *   <li>the local pose is composed into component space ({@link ModelPose}), the node reads it
- *       and hands back the bones it moved ({@link BoneTransforms});</li>
- *   <li>the writes go back into the local pose and, at an alpha below 1, are blended towards what
- *       the animation had <b>in local space</b>.</li>
+ *   <li>the source always updates and evaluates, whatever this node decides;
+ *   <li>the LOD gate ({@link SkeletalControlAlpha#lodThreshold}); a node below it does not even read its pins;
+ *   <li>the alpha, by one of three recipes ({@link AlphaInputType}), clamped to {@code [0, 1]};
+ *   <li>below {@link #RELEVANCY_EPS} nothing else happens and the pose passes through;
+ *   <li>{@link #isValidToEvaluate}: a node naming a bone the rig lacks is a pass-through, not a crash;
+ *   <li>the local pose is composed into component space ({@link ModelPose}), the node reads it and hands back the
+ *       bones it moved ({@link BoneTransforms});
+ *   <li>the writes go back into the local pose and, at an alpha below 1, are blended towards what the animation had,
+ *       in local space.
  * </ol>
  *
- * <p>A node implements the four hooks and nothing else: {@link #initializeBoneReferences},
- * {@link #isValidToEvaluate}, {@link #updateInternal} and {@link #evaluateSkeletalControl}.
+ * <p>A node implements only the four hooks: {@link #initializeBoneReferences}, {@link #isValidToEvaluate},
+ * {@link #updateInternal} and {@link #evaluateSkeletalControl}.
  *
- * <h2>⚠️ Component space is made here, per node</h2>
+ * <p>Component space is made here, per node. Unreal's controls take a {@code FComponentSpacePoseLink}, converted once
+ * and shared downstream; this graph flows local poses only ({@code POSE_LOCAL}), so each control composes its own
+ * {@link ModelPose}, as {@link AnimDynamicsNode} did first (doc 36 §2.2). Two controls in a row pay the forward pass
+ * twice; a shared component-space stage would change the graph's pin vocabulary and is not this node's to make.
  *
- * <p>Unreal's controls take a {@code FComponentSpacePoseLink}: the graph converts once and every
- * control downstream shares the result. This graph flows local poses only ({@code POSE_LOCAL}), so
- * each control composes its own {@link ModelPose} from the pose it is handed — the precedent
- * {@link AnimDynamicsNode} set (doc 36 §2.2). One forward pass over the rig per control; two
- * controls in a row pay it twice. A shared component-space stage is a change to the graph's pin
- * vocabulary and is not this node's to make.
- *
- * <h2>⚠️ The write-back is a re-walk, not Unreal's lazy pose</h2>
- *
- * <p>Unreal's {@code LocalBlendCSBoneTransforms} ({@code BonePose.h:769-860}) sets each written
- * bone into a component-space pose that re-derives locals on demand, and therefore <i>requires</i>
- * the writes sorted parent-first. Here the writes go in all at once and the rig is re-walked from
- * the lowest written joint to the highest: a written joint takes its new matrix and gets its local
- * derived against its parent's <b>current</b> matrix; an unwritten joint in that range is recomposed
- * so that a child of a moved bone moves with it. Order-free by construction, so the constraint is
- * dropped rather than copied — see {@link BoneTransforms}.
- *
- * <p>The half-weight blend is then per written joint in local space
- * ({@link LocalPose#blendJoint}), which is exactly Unreal's {@code BlendWith(SavedLocal, 1 - Alpha)}
- * — and, unlike {@link AnimDynamicsNode}'s whole-pose lerp, costs three joints' worth for a
- * three-joint control.
+ * <p>The write-back is a re-walk, not Unreal's lazy pose. Unreal's {@code LocalBlendCSBoneTransforms} sets each
+ * written bone into a component-space pose that re-derives locals on demand, and so requires the writes sorted
+ * parent-first. Here the rig is re-walked from the lowest written joint to the highest: a written joint takes its new
+ * matrix and gets its local derived against its parent's current matrix; an unwritten joint in that range is
+ * recomposed so a child of a moved bone moves with it. Order-free, so the constraint is dropped rather than copied
+ * (see {@link BoneTransforms}). The partial-alpha blend is then per written joint in local space
+ * ({@link LocalPose#blendJoint}), exactly Unreal's {@code BlendWith(SavedLocal, 1 - Alpha)}, and unlike
+ * {@link AnimDynamicsNode}'s whole-pose lerp costs only the written joints.
  *
  * @param <S> the node's per-instance state, a subclass of {@link State} when it has anything to add
  */
@@ -97,8 +83,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     }
 
     /**
-     * Everything the base remembers per graph instance. A node with state of its own extends this
-     * and returns it from {@link #newState}.
+     * Everything the base remembers per graph instance. A node with state of its own extends this and returns it from
+     * {@link #newState}.
      */
     public static class State {
         final ModelPose model;
@@ -112,20 +98,16 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         float actualAlpha;
         /**
          * How much of the graph's output this node's branch is contributing — Unreal's
-         * {@code Context.GetFinalBlendWeight()}, recorded because the weight is handed to every node
-         * on the way down anyway.
-         *
-         * <p>⚠️ Not the same thing as {@link #actualAlpha}. The alpha is what the author set on this
-         * node; this is how much the branch it sits in counts for right now. A control fading out
-         * through a state transition has a full alpha and a falling weight.
+         * {@code Context.GetFinalBlendWeight()}. Not {@link #actualAlpha}, which is what the author set on this node:
+         * a control fading out through a state transition has a full alpha and a falling weight.
          */
         float blendWeight;
         /**
-         * <b>This branch's own root motion this update</b>, {@code [dx, dy, dz, dyaw]}, at full weight — Unreal's root
-         * motion attribute as it reaches this node. Taken as what the instance's travel grew by while the source
-         * updated, over {@link #blendWeight}: a graph's travel is one sum, weighted by everything above each player, so
-         * read whole it is diluted by every blend this node sits under (a slot fading its source out for a montage) and
-         * carries every branch beside it.
+         * This branch's own root motion this update, {@code [dx, dy, dz, dyaw]}, at full weight — Unreal's root motion
+         * attribute as it reaches this node. Taken as what the instance's travel grew by while the source updated, over
+         * {@link #blendWeight}: a graph's travel is one sum, weighted by everything above each player, so read whole it
+         * is diluted by every blend this node sits under (a slot fading its source out for a montage) and carries every
+         * branch beside it.
          */
         final float[] branchRootMotion = new float[4];
 
@@ -134,28 +116,24 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         boolean valid;
         /**
          * Whether the update before the current one reached {@link #updateInternal} — Unreal's
-         * {@code UpdateCounter.WasSynchronizedCounter}, which a node with history (Foot Placement)
-         * reads to start afresh after a spell of being gated off or weightless.
+         * {@code UpdateCounter.WasSynchronizedCounter}, which a node with history (Foot Placement) reads to start
+         * afresh after a spell of being gated off or weightless.
          */
         boolean wasRelevant;
 
         boolean relevant;
         /**
-         * Whether this control actually wrote bones on the frame just evaluated — false while its
-         * alpha is below {@code RELEVANCY_EPS}, while its bones are missing, and when the solver ran
-         * and chose to write nothing.
+         * Whether this control actually wrote bones on the frame just evaluated — false while its alpha is below
+         * {@code RELEVANCY_EPS}, while its bones are missing, and when the solver ran and chose to write nothing.
          *
-         * <p>⚠️ It says nothing about a node the graph <b>did not reach</b> this frame: the flag is
-         * cleared at the top of {@link #evaluate}, so a node behind a branch that was not taken
-         * keeps whatever it last said. Ask it of controls on the path being evaluated, which is
-         * what a skeletal control on a main graph always is.
+         * <p>Says nothing about a node the graph did not reach this frame: the flag is cleared in {@link #evaluate}, so
+         * a node behind a branch not taken keeps whatever it last said. Ask it of controls on the path being evaluated,
+         * which a skeletal control on a main graph always is.
          *
-         * <p>⚠️ <b>This is the only honest way to ask "is this control off right now".</b> A node's
-         * own per-leg flags are written inside {@code evaluateSkeletalControl}, so a control that
-         * has stopped running keeps whatever it last said — the readout freezes at "yes, I moved
-         * the leg" exactly when the answer has become no. Asking the settings instead
-         * ({@link #alpha()}) reports what the author wired, not what the curve made of it this
-         * frame. A test that wants to assert "a full-body montage owns the legs" has to read this.
+         * <p>The only reliable way to ask "is this control off right now" (say, whether a full-body montage owns the
+         * legs). A node's own per-leg flags are written inside {@code evaluateSkeletalControl}, so they freeze at "yes,
+         * I moved the leg" exactly when the answer becomes no; the settings ({@link #alpha()}) report what the author
+         * wired, not what the curve made of it this frame.
          */
         boolean evaluated;
         /** The settings this instance reads — see {@link SettingsPins#instanceCopy}. */
@@ -195,9 +173,9 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     protected void updateInternal(AnimGraphInstance instance, S state, float dt) {}
 
     /**
-     * {@code EvaluateSkeletalControl_AnyThread}: read {@code model} (and {@code local}), and hand
-     * back the moved bones in {@code out}, in component space. A node that only looks — Observe
-     * Bone — writes nothing and the pose passes through.
+     * {@code EvaluateSkeletalControl_AnyThread}: read {@code model} (and {@code local}), and hand back the moved bones
+     * in {@code out}, in component space. A node that only looks (Observe Bone) writes nothing and the pose passes
+     * through.
      */
     protected abstract void evaluateSkeletalControl(
             AnimGraphInstance instance,
@@ -236,9 +214,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     }
 
     /**
-     * The settings table this instance reads: the compiled one, with whatever the author wired
-     * written over it this update. A node reads its pinnable fields through here rather than
-     * through its own field, or a wired pin is a port that changes nothing.
+     * The settings table this instance reads: the compiled one, with whatever the author wired written over it this
+     * update. A node reads its pinnable fields through here rather than its own field, or a wired pin changes nothing.
      */
     @SuppressWarnings("unchecked")
     protected final <T> T settings(S s) {
@@ -258,8 +235,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         s.valid = false;
         s.relevant = false;
         s.wasRelevant = false;
-        // interned rather than looked up per frame: a name nothing produces reads 0 forever, which
-        // is what Unreal's GetCurveValue answers for an unknown curve too
+        // interned rather than looked up per frame: a name nothing produces reads 0 forever, as Unreal's GetCurveValue
+        // answers for an unknown curve
         s.alphaState.curveIndex = alpha.readsCurve() ? instance.internCurve(alpha.alphaCurveName) : -1;
         initializeBoneReferences(instance.binding().skeleton(), s);
     }
@@ -273,8 +250,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     protected final void updateNode(AnimGraphInstance instance, float weight, float dt) {
         S s = state(instance);
         instance.peekRootMotion(s.branchRootMotion);
-        // the source runs whatever this node decides — Unreal's UpdateComponentPose_AnyThread is
-        // unconditional (:75), and a control gated off must not freeze the animation below it
+        // the source runs whatever this node decides, as Unreal's UpdateComponentPose_AnyThread does: a control gated
+        // off must not freeze the animation below it
         updateSource(instance, s, weight, dt);
         instance.rootMotionSince(s.branchRootMotion, weight);
         s.deltaSeconds = dt;
@@ -284,7 +261,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         s.wasRelevant = s.relevant;
         s.relevant = false;
         if (!lodEnabled(instance)) {
-            return; // ⚠️ not even the pins: Unreal evaluates the exposed inputs inside the gate (:80)
+            return; // not even the pins: Unreal evaluates the exposed inputs inside the gate
         }
         pins.apply(instance, s.settings);
         s.actualAlpha = clampAlpha(AlphaPins.alpha(alpha, s.alphaState, instance, alphaPin, enabledPin, false, dt));
@@ -299,8 +276,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     }
 
     /**
-     * Unreal's {@code IsLODEnabled}: a threshold of −1 is every tier, otherwise the control runs
-     * while the instance's tier is at or below it.
+     * Unreal's {@code IsLODEnabled}: a threshold of −1 is every tier, otherwise the control runs while the instance's
+     * tier is at or below it.
      */
     private boolean lodEnabled(AnimGraphInstance instance) {
         return alpha.lodThreshold < 0 || instance.lodLevel() <= alpha.lodThreshold;
@@ -318,11 +295,9 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         s.model.computeFrom(skeleton, out);
         s.writes.clear();
         evaluateSkeletalControl(instance, skeleton, s, s.model, out, s.writes);
-        // ⚠️ Settled AFTER the solve, not before it. A control the alpha let run and that then
-        // decided to write nothing — an orientation warp handed an angle of zero, a solver whose
-        // effector is already where it wants it — has not touched these bones, and "did this control
-        // own these bones this frame" is the only question anything asks this. Set before the solve
-        // it answered yes for a node that did nothing, which is what a gizmo drew arrows from.
+        // settled after the solve: a control the alpha let run that then wrote nothing (an orientation warp handed an
+        // angle of zero, a solver whose effector is already in place) did not own these bones this frame. Set before
+        // the solve it said yes for a node that did nothing, and a gizmo drew arrows from it
         s.evaluated = s.writes.count() > 0;
         if (s.evaluated) {
             writeBack(skeleton, s, out);
@@ -330,10 +305,10 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     }
 
     /**
-     * The re-walk described in the class note: written joints take their component-space matrix
-     * and get a local derived against their parent's current one; unwritten joints between the
-     * first and last write are recomposed under whatever their parent now is; then the written
-     * joints are blended back towards the animation by {@code 1 − alpha} in local space.
+     * The re-walk described in the class note: written joints take their component-space matrix and get a local
+     * derived against their parent's current one; unwritten joints between the first and last write are recomposed
+     * under whatever their parent now is; then the written joints are blended back towards the animation by
+     * {@code 1 − alpha} in local space.
      */
     private void writeBack(Skeleton skeleton, S s, LocalPose out) {
         BoneTransforms writes = s.writes;
@@ -396,11 +371,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     }
 
     /**
-     * Whether this control ran on the frame just evaluated — {@link State#evaluated}.
-     *
-     * <p>On the base rather than on each node so a caller can ask it of <b>every</b> control in a
-     * graph without naming their types. A test that lists the node types it expects is a test of
-     * what its author remembered.
+     * Whether this control ran on the frame just evaluated ({@link State#evaluated}). On the base so a caller can ask
+     * it of every control in a graph without naming their types.
      */
     public boolean hasEvaluated(AnimGraphInstance instance) {
         return state(instance).evaluated;

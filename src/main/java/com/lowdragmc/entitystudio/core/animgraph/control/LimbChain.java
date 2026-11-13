@@ -5,19 +5,18 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>The bones of a limb, from the foot up</b> — what Two Bone IK and Leg IK both resolve at bind
- * time, with the one extension both share (doc 36 §4, "两骨 IK 怎么取骨").
+ * The bones of a limb, from the foot up: what Two Bone IK and Leg IK both resolve at bind time,
+ * with the one extension both share (doc 36 §4, "两骨 IK 怎么取骨").
  *
  * <p>Unreal's rule ({@code PopulateLegBoneIndices}, {@code TwoBoneIK::InitializeBoneReferences}):
- * the end bone, then its parents. That needs the end to be a <b>joint</b> of the leg — an ankle
- * whose parents are the shin and the thigh.
+ * the end bone, then its parents. That needs the end to be a joint of the leg, an ankle whose
+ * parents are the shin and the thigh.
  *
- * <p>Ours, on top: when the end bone is not a joint of the leg but a <b>marker</b> sitting at the
- * shin's tail (hf_man's {@code Leg_ik_L}, a Blender IK target that is a sibling of the pelvis), the
- * caller names the shin as {@code lowerBone}; the chain is then the shin and its parents, and the
- * foot is a <b>virtual joint at the shin's tail</b> — where the marker sat, relative to the shin,
- * in the bind pose ({@link #tailLocal}). Nothing is written to the marker; the shin's rotation
- * carries the tail.
+ * <p>Ours, on top: when the end bone is a marker at the shin's tail rather than a joint of the leg
+ * (hf_man's {@code Leg_ik_L}, a Blender IK target that is a sibling of the pelvis), the caller names
+ * the shin as {@code lowerBone}; the chain is then the shin and its parents, and the foot is a
+ * virtual joint at the shin's tail, where the marker sat relative to the shin in the bind pose
+ * ({@link #tailLocal}). Nothing is written to the marker; the shin's rotation carries the tail.
  */
 public final class LimbChain {
 

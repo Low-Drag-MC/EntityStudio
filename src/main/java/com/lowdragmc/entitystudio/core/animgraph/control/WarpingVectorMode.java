@@ -1,14 +1,11 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
 /**
- * Unreal's {@code EWarpingVectorMode} ({@code BoneControllerTypes.h:25-35}): which space a warping
- * node's authored direction is given in.
+ * Unreal's {@code EWarpingVectorMode}: which space a warping node's authored direction is given in.
  *
- * <p>⚠️ Unreal's fourth mode, {@code ActorSpaceVector}, is absent. It is the difference between the
- * actor's transform and the mesh component's, and this framework has no such difference: the rig's
- * space <b>is</b> the component's space, which is the deviation doc 36 §4 records for the whole IK
- * line. Adding a mode that behaved identically to {@link #ComponentSpace} would be a setting that
- * does nothing.
+ * <p>Unreal's fourth mode, {@code ActorSpaceVector}, is absent. It differs from component space by
+ * the actor-to-mesh transform, and here the rig's space is the component's space (the deviation doc
+ * 36 §4 records for the whole IK line), so it would behave exactly like {@link #ComponentSpace}.
  */
 public enum WarpingVectorMode {
     /** The direction is in the rig's own space, and turns with the body. */

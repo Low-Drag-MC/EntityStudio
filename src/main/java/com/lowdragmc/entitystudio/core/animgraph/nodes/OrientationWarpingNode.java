@@ -20,31 +20,26 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Orientation Warping</b> — Unreal's {@code FAnimNode_OrientationWarping}
- * ({@code AnimNode_OrientationWarping.cpp}): the lower body turned onto the direction the body is
- * actually travelling while the spine is turned back by the same amount, so one forward run strafes
- * in every direction with the chest still facing where the character looks.
+ * Orientation Warping — Unreal's {@code FAnimNode_OrientationWarping}: the lower body turned onto the direction the
+ * body is actually travelling while the spine is turned back by the same amount, so one forward run strafes in every
+ * direction with the chest still facing where the character looks.
  *
- * <p>See {@link OrientationWarpingSettings} for what each property is and for the deviations. What
- * this class adds is the order of operations, which is Unreal's and matters:
+ * <p>{@link OrientationWarpingSettings} has what each property is and the deviations. This class has the order of
+ * operations, which is Unreal's and matters:
  *
  * <ol>
- *   <li>the angle is decided — taken from the pin in Manual mode, or measured between the
- *       animation's own root motion direction and the locomotion direction in Graph mode;</li>
- *   <li>it is interpolated toward, countered by the animation's own turning, and clamped;</li>
- *   <li>the root turns, the spine turns back, the IK foot root turns, the IK feet turn back.</li>
+ *   <li>the angle is decided: the pin in Manual mode, or in Graph mode the angle between the animation's own root
+ *       motion direction and the locomotion direction;
+ *   <li>it is interpolated toward, countered by the animation's own turning, and clamped;
+ *   <li>the root turns, the spine turns back, the IK foot root turns, the IK feet turn back.
  * </ol>
  *
- * <h2>⚠️ The alpha is applied once, by the base class</h2>
- *
- * <p>Unreal multiplies the angle by {@code ActualAlpha} and writes the result in full. This
- * project's {@link SkeletalControlNode} instead writes in full and blends the written joints back
- * toward the animation by {@code 1 − alpha} in local space. Doing Unreal's multiply as well would
- * apply the alpha twice and a half-weight warp would come out at a quarter. So the angle here is
- * <b>not</b> scaled by the alpha — the deviation is in the bookkeeping, not in the result.
- *
- * <p>{@link OrientationWarpingSettings#scaleByGlobalBlendWeight} is a different number and is
- * applied, because nothing else applies it.
+ * <p>The alpha is applied once, by the base class. Unreal multiplies the angle by {@code ActualAlpha} and writes the
+ * result in full; {@link SkeletalControlNode} writes in full and blends the written joints back toward the animation
+ * by {@code 1 − alpha} in local space. Doing both would apply it twice (a half-weight warp would come out at a
+ * quarter), so the angle here is not scaled by the alpha: the deviation is in the bookkeeping, not the result.
+ * {@link OrientationWarpingSettings#scaleByGlobalBlendWeight} is a different number and is applied, because nothing
+ * else applies it.
  */
 public final class OrientationWarpingNode extends SkeletalControlNode<OrientationWarpingNode.Bound> {
 
@@ -57,9 +52,9 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     private final VectorPin locomotionDirection;
     private final VectorPin manualRootMotionVelocity;
     /**
-     * The clip whose root motion is read ahead of the playhead — Unreal's {@code CurrentAnimAsset},
-     * {@code -1} for none. Handed in by the author exactly as Unreal has it: the node does not go
-     * looking for what is playing, because a graph knows and a bone controller does not.
+     * The clip whose root motion is read ahead of the playhead — Unreal's {@code CurrentAnimAsset}, {@code -1} for
+     * none. Handed in by the author, as in Unreal: the node does not look for what is playing, because a graph knows
+     * and a bone controller does not.
      */
     private final int clipSlot;
     /** The reference lane the clip comes from when its pin is wired to a variable, or {@code -1}. */
@@ -94,8 +89,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     private static final class Turn {
         int joint = -1;
         /**
-         * The multiple of the warp angle this bone must END UP at, counting what it inherits.
-         * {@code NaN} while a spine bone waits to be told what its ancestor reached.
+         * The multiple of the warp angle this bone must end up at, counting what it inherits. {@code NaN} while a spine
+         * bone waits to be told what its ancestor reached.
          */
         float target;
     }
@@ -234,13 +229,10 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         String[] footNames = split(settings.ikFootBones);
         s.size(spineNames.length, footNames.length);
         s.ikFootRoot.initialize(skeleton, settings.ikFootRootBone.name());
-        // empty means Unreal's compact index 0 — see OrientationWarpingSettings.rootBone for why a
-        // rig out of glTF may need to say which bone that is.
-        // ⚠️ A name the rig does NOT have is a different thing from no name at all, and must not
-        // land on the same joint 0: on a rig with several top-level bones that is a helper nobody is
-        // skinned to, so a bone renamed in Blender would leave the node reporting an angle,
-        // answering hasEvaluated() and turning something invisible. Every other bone here refuses
-        // the node when it cannot be found; this one now does too.
+        // empty means Unreal's compact index 0 (OrientationWarpingSettings.rootBone says why a glTF rig may need to
+        // name it). A name the rig lacks must not also land on joint 0: on a rig with several top-level bones that is
+        // a helper nobody is skinned to, and the node would report an angle and hasEvaluated() while turning
+        // something invisible. So it refuses the node, as every other missing bone here does.
         s.rootJoint = settings.rootBone.name().isEmpty() ? 0 : skeleton.indexOf(settings.rootBone.name());
 
         s.spineCount = 0;
@@ -252,8 +244,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
             }
             s.spine[s.spineCount++] = joint;
         }
-        // parent before child, which is what the weights below are shared along and what the turns
-        // are applied in — our joints are topologically ordered, so the index IS the order
+        // parent before child, the order the weights are shared along and the turns applied in; joints are
+        // topologically ordered, so the index is that order
         Arrays.sort(s.spine, 0, s.spineCount);
         shareSpineWeights(skeleton, s);
 
@@ -269,13 +261,12 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     /**
-     * Unreal's weight sharing ({@code InitializeBoneReferences} :752-797): one whole counter-turn is
-     * divided along each run of ancestors, so a chain of three spine bones takes a third each and
-     * the chest ends where it started whatever the chain's length.
+     * Unreal's weight sharing (in its {@code InitializeBoneReferences}): one whole counter-turn is divided along each
+     * run of ancestors, so three spine bones take a third each and the chest ends where it started whatever the
+     * chain's length.
      *
-     * <p>⚠️ The division is per <b>chain</b>, not per array. A bone whose ancestors already hold
-     * weight takes only what is left, which is what makes a Y-shaped set — two chains out of one
-     * root — counter-turn each branch once rather than twice.
+     * <p>Per chain, not per array: a bone whose ancestors already hold weight takes only what is left, so a Y-shaped
+     * set (two chains out of one root) counter-turns each branch once rather than twice.
      */
     private static void shareSpineWeights(Skeleton skeleton, Bound s) {
         Arrays.fill(s.spineWeight, 0, s.spineCount, 0f);
@@ -317,11 +308,9 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     /**
-     * The bone names of a {@code ;}-separated list of {@link WarpBoneRow}s.
-     *
-     * <p>⚠️ Rows, not bare names: a row is written {@code bone=Spine_01} by
-     * {@code SettingsRowCodec}, so splitting on {@code ;} and taking the pieces as names finds a
-     * rig with no bone called {@code bone=Spine_01} and silently warps nothing.
+     * The bone names of a {@code ;}-separated list of {@link WarpBoneRow}s. Rows, not bare names: a row is written
+     * {@code bone=Spine_01} by {@code SettingsRowCodec}, and taking the pieces as names would find no such bone and
+     * silently warp nothing.
      */
     private static String[] split(String packed) {
         if (packed == null || packed.isBlank()) {
@@ -339,13 +328,11 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
 
     @Override
     protected boolean isValidToEvaluate(Skeleton skeleton, Bound s) {
-        // Unreal's IsValidToEvaluate (:678-731), in its order: no spine, no IK foot root or no IK
-        // feet and the node does nothing — a turn with nothing to turn back is just spinning the
-        // character, which the mover already does
-        // ⚠️ The bones only. Unreal also refuses here when a Manual angle is 0 or ±180, but it can
-        // read its own property; this hook is handed no instance, so a pin cannot be evaluated in
-        // it — and a version of this that "read" the pin anyway got 0 every time and disabled the
-        // node for ever. The angle check is in evaluate, where the pin exists.
+        // Unreal's IsValidToEvaluate: no spine, no IK foot root or no IK feet and the node does nothing (a turn with
+        // nothing to turn back just spins the character, which the mover already does).
+        // The bones only. Unreal also refuses a Manual angle of 0 or ±180 here, but this hook is handed no instance,
+        // so a pin cannot be evaluated (a version that tried got 0 every time and disabled the node for ever). The
+        // angle check is in evaluate.
         return s.rootJoint >= 0 && s.spineCount != 0 && s.ikFootRoot.isValid() && s.ikFootCount != 0;
     }
 
@@ -376,22 +363,18 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
             BoneTransforms out) {
         OrientationWarpingSettings settings = settings(s);
         float dt = s.deltaSeconds;
-        // ⚠️⚠️⚠️ NEGATED, and this is the whole reason the node turns the way a player expects.
+        // NEGATED: this is what makes the node turn the way a player expects.
         //
-        // The angle is the one Calculate Direction and Unreal both produce: positive means the body
-        // is travelling to its RIGHT. Unreal is left-handed with Z up, so a positive rotation about
-        // its up axis carries forward (+X) towards right (+Y) and the two agree for free. This
-        // project is right-handed with Y up, and a rig faces −Z with its right at +X — so a positive
-        // rotation about +Y carries forward towards the body's LEFT, the mirror of what was asked.
+        // The angle is the one Calculate Direction and Unreal both produce: positive means travelling to the body's
+        // right. Unreal is left-handed with Z up, so a positive rotation about its up axis carries forward (+X)
+        // towards right (+Y). This project is right-handed with Y up and a rig faces −Z with its right at +X, so a
+        // positive rotation about +Y carries forward towards the body's left, the mirror of what was asked. Renaming
+        // Unreal's Z to Y fixes the axis but not the direction, and a warp that turns the legs to the far side of the
+        // travel looks, from behind, exactly like one that works, because the magnitude is right.
         //
-        // Renaming Unreal's axis Z → Y answers "about which axis" and leaves "in which direction"
-        // wrong, which is a warp that turns the legs to the far side of the travel — and looks, from
-        // behind, exactly like a warp that works, because the magnitude is right.
-        //
-        // Negating here rather than at each use is deliberate: every angle in this node is read and
-        // written about this vector (signedAngle, rotateAxis, rotationAbout, rotateRootMotion), so
-        // one negation turns the node's whole public convention over at once and cannot be applied
-        // an odd number of times. Flattening is unaffected — a plane has no handedness.
+        // Negated here rather than at each use: every angle in this node is read and written about this vector
+        // (signedAngle, rotateAxis, rotationAbout, rotateRootMotion), so one negation flips the whole convention and
+        // cannot be applied an odd number of times. Flattening is unaffected: a plane has no handedness.
         axisVector(settings.rotationAxis, s.axis).negate();
         s.usedFutureRootMotion = false;
         s.graphDriven = settings.mode == WarpingEvaluationMode.Graph;
@@ -402,9 +385,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         } else {
             float degrees = IkMath.normalizeAngleDegrees(orientationAngle.eval(instance));
             if (isNothingAngle(degrees)) {
-                // Unreal's IsValidToEvaluate refuses the node outright for these two angles: 0 warps
-                // by nothing and ±180 folds the character in half. Nothing is written and nothing is
-                // remembered, so the node is as if it had not run — which is what Unreal means.
+                // Unreal's IsValidToEvaluate refuses these two angles outright: 0 warps by nothing and ±180 folds the
+                // character in half. Nothing is written or remembered, so the node is as if it had not run, as there.
                 return;
             }
             targetRad = (float) Math.toRadians(degrees);
@@ -414,15 +396,15 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         float maxCorrectionRad = (float) Math.toRadians(settings.maxCorrectionDegrees);
         if (settings.rotationInterpSpeed > 0f && !s.firstUpdate) {
             float smoothed = IkMath.interpTo(s.actualAngleRad, targetRad, dt, settings.rotationInterpSpeed);
-            // Unreal clamps the STEP as well as the total, which is what keeps a big target change
-            // from popping through in one frame
+            // Unreal clamps the step as well as the total, which keeps a big target change from popping through in one
+            // frame
             s.actualAngleRad =
                     Math.clamp(smoothed, s.actualAngleRad - maxCorrectionRad, s.actualAngleRad + maxCorrectionRad);
         } else {
             s.actualAngleRad = targetRad;
         }
         s.actualAngleRad = Math.clamp(s.actualAngleRad, -maxCorrectionRad, maxCorrectionRad);
-        // ⚠️ NOT multiplied by the alpha — the base class blends the writes by it. See the class note.
+        // not multiplied by the alpha: the base class blends the writes by it (see the class note)
         if (settings.scaleByGlobalBlendWeight) {
             s.actualAngleRad *= s.blendWeight;
         }
@@ -436,8 +418,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     /**
-     * Unreal's graph-driven branch (:205-358): the angle between where the animation is going and
-     * where the body is going, and the root motion re-aimed by it on the way out.
+     * Unreal's graph-driven branch: the angle between where the animation is going and where the body is going, and
+     * the root motion re-aimed by it on the way out.
      */
     private float graphAngle(AnimGraphInstance instance, Bound s, float dt) {
         OrientationWarpingSettings settings = settings(s);
@@ -455,8 +437,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
 
         float speed = dt > 0f ? s.delta.length() / dt : 0f;
         if (speed < settings.minRootMotionSpeedThreshold) {
-            // Unreal snaps the TARGET to zero and lets the interpolation carry the rest, so a
-            // character slowing to a stop unwinds rather than snapping straight
+            // Unreal snaps the target to zero and lets the interpolation carry the rest, so a character slowing to a
+            // stop unwinds rather than snapping straight
             return 0f;
         }
 
@@ -468,8 +450,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
 
         if (settings.locomotionAngleDeltaThreshold > 0f
                 && Math.abs(Math.toDegrees(target)) > settings.locomotionAngleDeltaThreshold) {
-            // Unreal's guard against a forward animation played while travelling backwards: warping
-            // 180° folds the character in half, so the locomotion direction is inverted instead
+            // Unreal's guard against a forward animation played while travelling backwards: warping 180° folds the
+            // character in half, so the locomotion direction is inverted instead
             target = unwind(target + (float) Math.PI);
             s.rootMotionDirection.negate();
         }
@@ -477,16 +459,16 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         target = preferFutureRootMotion(instance, s, target);
         target = counterCompensate(s, previousYaw, dt, target);
 
-        // Unreal rotates the root motion delta by the warped angle and puts it back, so the body
-        // travels where the feet were just pointed — without this the two disagree by the warp
+        // Unreal rotates the root motion delta by the warped angle and puts it back, so the body travels where the feet
+        // were just pointed; without this the two disagree by the warp
         instance.rotateRootMotion(s.axis, target);
         return target;
     }
 
     /**
-     * Unreal's {@code TargetTime} look-ahead (:263-320, Experimental): a clip can travel in several
-     * directions, and a frame that happens to point sideways asks for a warp the next frame undoes.
-     * Whichever of now and {@code TargetTime} ahead needs the smaller warp wins.
+     * Unreal's (experimental) {@code TargetTime} look-ahead: a clip can travel in several directions, and a frame that
+     * happens to point sideways asks for a warp the next frame undoes. Whichever of now and {@code TargetTime} ahead
+     * needs the smaller warp wins.
      */
     private float preferFutureRootMotion(AnimGraphInstance instance, Bound s, float target) {
         OrientationWarpingSettings settings = settings(s);
@@ -507,8 +489,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         s.predicted.normalize();
         float futureError = signedAngle(s.predicted, s.locomotionForward, s.axis);
         if (Math.abs(futureError) + IkMath.KINDA_SMALL < Math.abs(target)) {
-            // ⚠️ The root motion direction is NOT updated: it is what is playing, not what is
-            // coming, and moving it would break the counter-compensation that reads its delta
+            // the root motion direction is not updated: it is what is playing, not what is coming, and moving it would
+            // break the counter-compensation that reads its delta
             s.usedFutureRootMotion = true;
             return futureError;
         }
@@ -529,16 +511,16 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     /**
-     * Unreal's counter-compensation (:322-344): the animation's own turning is handed straight
-     * through instead of being fought by the interpolator.
+     * Unreal's counter-compensation: the animation's own turning is handed straight through instead of being fought by
+     * the interpolator.
      */
     private float counterCompensate(Bound s, float previousYaw, float dt, float target) {
         if (!settings.counterCompensateInterpolationByRootMotion
                 || s.v0.lengthSquared() <= IkMath.KINDA_SMALL * IkMath.KINDA_SMALL) {
             return target;
         }
-        // the previous direction is relative to the previous rotation delta, so it is unrotated by
-        // it before the two are compared — Unreal's PreviousRootMotionDeltaRotation.UnrotateVector
+        // the previous direction is relative to the previous rotation delta, so it is unrotated by it before the two
+        // are compared (Unreal's PreviousRootMotionDeltaRotation.UnrotateVector)
         s.q0.identity().rotateAxis(-previousYaw, s.axis.x, s.axis.y, s.axis.z);
         s.q0.transform(s.v1.set(s.v0));
         float rootTurn = signedAngle(s.rootMotionDirection, s.v1, s.axis);
@@ -553,7 +535,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         return target;
     }
 
-    /** Unreal's locomotion forward (:230-248): the vector wins over the angle when it is set. */
+    /** Unreal's locomotion forward: the vector wins over the angle when it is set. */
     private void locomotionForward(AnimGraphInstance instance, Bound s) {
         locomotionDirection.eval(instance, s.v1);
         if (s.v1.lengthSquared() > IkMath.KINDA_SMALL * IkMath.KINDA_SMALL) {
@@ -571,33 +553,30 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     /**
-     * The three turns, in Unreal's order (:605-672) and by its arithmetic.
+     * The three turns, in Unreal's order and by its arithmetic.
      *
-     * <p>⚠️ Unreal mutates a component-space pose that re-derives a child from its parent on demand,
-     * so each bone it reads already carries the turns of everything above it. This project's writes
-     * are collected and applied at the end, so the same effect is built by hand: every bone's final
-     * transform is its own, with the delta of each turned ancestor applied in joint order. Skipping
-     * that would counter-turn the spine against a root that had not moved yet.
+     * <p>Unreal mutates a component-space pose that re-derives a child from its parent on demand, so each bone it reads
+     * already carries the turns of everything above it. Here writes are collected and applied at the end, so that is
+     * built by hand: each bone's transform with the delta of each turned ancestor applied in joint order. Skipping it
+     * would counter-turn the spine against a root that had not moved yet.
      */
     private void applyTurns(Skeleton skeleton, Bound s, ModelPose model, BoneTransforms out, float distributed) {
         s.turnCount = 0;
         if (Math.abs(s.actualAngleRad) < SMALL_ANGLE_RAD) {
             return;
         }
-        // ⚠️⚠️⚠️ Each bone is given the orientation it must END UP with, and its own share is then
-        // whatever is left after what it inherits. Unreal instead writes the shares directly —
-        // alpha on the root, 1 − alpha on the IK foot root, and so on — which is exact only because
-        // a USkeleton has one root and everything hangs under it. A glTF rig does not oblige: on
-        // hf_man the IK foot root IS the root bone (both are {@code Root}) and the IK markers are
-        // top-level siblings of it rather than its children. Unreal's shares on that rig give the
-        // root alpha + 1 and the feet nothing, which is a character whose legs never turn.
+        // Deviation: each bone is given the orientation it must end up with, and its own share is what is left after
+        // what it inherits. Unreal writes the shares directly (alpha on the root, 1 − alpha on the IK foot root, ...),
+        // which is exact only because a USkeleton has one root with everything under it. A glTF rig need not: on
+        // hf_man the IK foot root is the root bone (both {@code Root}) and the IK markers are its top-level siblings,
+        // so Unreal's shares give the root alpha + 1 and the feet nothing, and the legs never turn.
         //
         // Targets, as multiples of the angle:
-        //   IK foot root  1     — the lower body faces the way the body travels. That is the node.
+        //   IK foot root  1     — the lower body faces the way the body travels; that is the node
         //   the root      alpha — the body's own share of getting there
-        //   spine i       what its ancestor has, less its share of one whole turn, so the top of the
-        //                 spine reaches 0 and the upper body has not moved
-        //   IK feet       alpha — a foot follows the BODY turning and ignores the IK chain's extra
+        //   spine i       what its ancestor has, less its share of one whole turn, so the top of the spine reaches 0
+        //                 and the upper body has not moved
+        //   IK feet       alpha — a foot follows the body turning and ignores the IK chain's extra
         addTarget(s, s.rootJoint, distributed);
         for (int i = 0; i < s.spineCount; i++) {
             addTarget(s, s.spine[i], Float.NaN); // filled below: it needs what it inherits first
@@ -621,18 +600,12 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
                 }
             }
             if (Float.isNaN(turn.target)) {
-                // ⚠️⚠️ Measured from what the spine hangs under, NOT from the bone above it.
-                //
-                // Unreal takes −angle × alpha × weight off EVERY spine bone, so each one gives back
-                // its own share of the SAME whole turn. Written as targets that is
-                // base × (1 − running total of the weights), where base is the orientation at the
-                // top of the chain. Using the bone above instead multiplies the fractions together:
-                // three bones at a third each come out 2/3, 2/9, 0 instead of 2/3, 1/3, 0 — the
-                // middle of the spine short by a third of its share, the ends right.
-                //
-                // ⚠️ Two bones is the one length where the two agree (½ × ½ = 1 − ½), and two bones
-                // is what a fixture reaches for, so this is invisible until a rig has three. Unreal's
-                // own mannequin has spine_01..03.
+                // Measured from what the spine hangs under, not from the bone above it. Unreal takes
+                // −angle × alpha × weight off every spine bone, each giving back its share of the same whole turn; as
+                // targets that is base × (1 − running total of the weights), base being the orientation at the top of
+                // the chain. Using the bone above multiplies the fractions: three bones at a third each come out
+                // 2/3, 2/9, 0 instead of 2/3, 1/3, 0. Two bones is the one length where both agree (½ × ½ = 1 − ½),
+                // so a two-bone fixture cannot catch it; Unreal's mannequin has spine_01..03.
                 if (previousSpine < 0 || !isAncestor(skeleton, previousSpine, turn.joint)) {
                     cumulative = 0f; // a second chain under the same root starts its own
                     spineBase = inherited;
@@ -659,11 +632,10 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     /**
-     * ⚠️ One entry per bone, and a <b>later target wins</b>. A rig may name the same bone twice: on
-     * hf_man the body's root and the IK foot root are both {@code Root}. Two entries would each read
-     * the pose from before the other, because a bone is not its own ancestor. The IK foot root is
-     * added last on purpose — where the two disagree, the lower body facing its travel is the whole
-     * point of the node and the body's share is only how it gets there.
+     * One entry per bone, and a later target wins. A rig may name the same bone twice (on hf_man the body's root and
+     * the IK foot root are both {@code Root}), and two entries would each read the pose from before the other, because
+     * a bone is not its own ancestor. The IK foot root is added last on purpose: where the two disagree, the lower body
+     * facing its travel is the point of the node and the body's share is only how it gets there.
      */
     private static void addTarget(Bound s, int joint, float target) {
         if (joint < 0) {
@@ -710,8 +682,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     }
 
     /**
-     * Unreal's {@code GetAxisVector}, with its Z read as this project's Y — the axis itself, before
-     * the handedness correction its one caller applies.
+     * Unreal's {@code GetAxisVector}, with its Z read as this project's Y — the axis itself, before the handedness
+     * correction its one caller applies.
      */
     private static Vector3f axisVector(BoneAxis axis, Vector3f dest) {
         return switch (axis) {

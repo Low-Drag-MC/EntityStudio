@@ -4,13 +4,12 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.BlendListSettings;
 
 /**
- * Unreal's Blend Poses by Bool ({@code FAnimNode_BlendListByBool}): a blend list of two, the true pose first —
- * Unreal's own "intentionally flipped" order ({@code AnimNode_BlendListByBool.cpp:12-13}), which is also the order of
- * its blend times, True Blend Time then False Blend Time.
+ * Unreal's Blend Poses by Bool ({@code FAnimNode_BlendListByBool}): a blend list of two, the true pose first — Unreal's
+ * own "intentionally flipped" order, which is also the order of its blend times, True Blend Time then False Blend
+ * Time.
  *
- * <p>The one thing of its own is <b>a second blend profile for false</b> ({@code bUseSeperateBlendProfileForFalse},
- * {@code AnimNode_BlendListByBool.cpp:31-39}): the fade into false can be per bone differently from the fade into
- * true. Everything else is {@link BlendListNode}'s.
+ * <p>The one thing of its own is a second blend profile for false ({@code bUseSeperateBlendProfileForFalse}): the fade
+ * into false can be per bone differently from the fade into true. Everything else is {@link BlendListNode}'s.
  */
 public final class BlendPosesByBoolNode extends BlendListNode {
     private final ValuePin active;

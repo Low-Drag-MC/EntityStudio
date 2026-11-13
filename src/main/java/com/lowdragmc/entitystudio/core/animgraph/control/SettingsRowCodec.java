@@ -9,21 +9,20 @@ import java.util.List;
 import org.joml.Vector3f;
 
 /**
- * <b>One row of a list, as text</b> — how a settings table becomes one entry of a packed list
- * option: {@code field=value|field=value|…}, the fields being the table's public
- * {@code @Configurable} ones.
+ * One row of a list, as text: how a settings table becomes one entry of a packed list option,
+ * {@code field=value|field=value|…}, the fields being the table's public {@code @Configurable} ones.
  *
- * <p>By <b>name</b>, not by position: the hand-written codecs of the Anim Dynamics rows
- * ({@code AnimPhysSphericalLimit.write}) write fields in a fixed order, and adding one in the
- * middle would re-read every saved row wrong. A named field can be added, removed or moved and an
- * old row still opens with its values in the right places and the new field at its default.
+ * <p>By name, not by position: the hand-written Anim Dynamics row codecs
+ * ({@code AnimPhysSphericalLimit.write}) write fields in a fixed order, and adding one in the middle
+ * would re-read every saved row wrong. A named field can be added, removed or moved and an old row
+ * still opens, the new field at its default.
  *
- * <p>Separators: {@code |} between fields and {@code =} after a name — neither appears in a bone
- * name or a curve name; a vector is {@code x,y,z}. The rows of a list are joined with {@code ;} by
- * whoever holds the list (the same separator the Anim Dynamics lists use).
+ * <p>Separators: {@code |} between fields and {@code =} after a name, neither of which appears in a
+ * bone or curve name; a vector is {@code x,y,z}. The rows of a list are joined with {@code ;} by
+ * whoever holds the list, as the Anim Dynamics lists are.
  *
- * <p>⚠️ A malformed value is the default, never an exception: a row from a newer build or a
- * hand-edited file opens with one odd leg rather than taking the blueprint down.
+ * <p>A malformed value is the default, never an exception: a row from a newer build or a hand-edited
+ * file opens with one odd leg rather than taking the blueprint down.
  */
 public final class SettingsRowCodec {
 

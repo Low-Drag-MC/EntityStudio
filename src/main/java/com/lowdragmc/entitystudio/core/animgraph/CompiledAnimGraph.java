@@ -7,15 +7,13 @@ import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The immutable compiled form of an animation graph: skeleton-agnostic, clips referenced by
- * name. Produced by the compiler back-end from {@code IRGraph}; bound to a concrete skeleton
- * via {@link AnimGraphBinding#bind}.
+ * The immutable compiled form of an animation graph: skeleton-agnostic, clips referenced by name. Produced by the
+ * compiler back-end from {@code IRGraph}; bound to a concrete skeleton via {@link AnimGraphBinding#bind}.
  *
- * <p>{@code roots} holds {@link #MAIN_ROOT} plus one entry per animation layer this blueprint
- * declares. A layer root is the <b>linkable</b> form of that layer: it is what another
- * blueprint's {@code Linked Anim Layer} node evaluates when it links to this one. The same
- * layer is compiled a second time, inline at each of this blueprint's own call sites, which is
- * what gives a layer called twice two independent playbacks.
+ * <p>{@code roots} holds {@link #MAIN_ROOT} plus one entry per animation layer this blueprint declares. A layer root is
+ * the linkable form of that layer: what another blueprint's {@code Linked Anim Layer} node evaluates when it links to
+ * this one. The same layer is also compiled inline at each of this blueprint's own call sites, which gives a layer
+ * called twice two independent playbacks.
  */
 public final class CompiledAnimGraph {
     public static final String MAIN_ROOT = "Main";
@@ -24,18 +22,17 @@ public final class CompiledAnimGraph {
     /** Layer name → its declared signature; keys match {@link #roots} minus {@link #MAIN_ROOT}. */
     private final Map<String, IRLayer> layers;
     /**
-     * Sync group index → its authored name. Kept so a linked layer's groups can be matched onto
-     * the host's <b>by name</b> at link time: the indices are per-compile and two blueprints
-     * agree on nothing but the names (design doc 06 §7).
+     * Sync group index → its authored name, so a linked layer's groups can be matched onto the host's by name at link
+     * time: the indices are per compile, and two blueprints agree on nothing but the names (design doc 06 §7).
      */
     private final String[] syncGroupNames;
 
     private final ParameterTable params;
     private final String[] clipNames;
     /**
-     * Every per-bone table this graph needs, in slot order — a layered blend's branch filter or
-     * blend mask, a transition's blend profile. Unexpanded: a table is bone <i>names</i> until a
-     * skeleton turns up, and an asset reference until {@code AnimGraphBinding} resolves it.
+     * Every per-bone table this graph needs, in slot order — a layered blend's branch filter or blend mask, a
+     * transition's blend profile. Unexpanded: bone names until a skeleton turns up, and an asset reference until
+     * {@code AnimGraphBinding} resolves it.
      */
     private final BlendProfileSlot[] profileSlots;
 
@@ -43,23 +40,21 @@ public final class CompiledAnimGraph {
     private final int stateSlotCount;
     private final int maxExprRegs;
     /**
-     * <b>The bridge from an edit-time graph element back to what it compiled into</b> — Unreal's
-     * {@code FAnimBlueprintDebugData} maps ({@code NodeGuidToIndexMap} and friends,
-     * {@code AnimBlueprintGeneratedClass.h:162}), kept on every compiled graph as Unreal keeps them on
-     * every generated class: a table and an int per node, which costs nothing until somebody debugs an
-     * instance ({@link AnimGraphInstance#acquireDebug}).
+     * The bridge from an edit-time graph element back to what it compiled into — Unreal's
+     * {@code FAnimBlueprintDebugData} maps ({@code NodeGuidToIndexMap} and friends), kept on every compiled graph as
+     * Unreal keeps them on every generated class: a table and an int per node, which costs nothing until somebody
+     * debugs an instance ({@link AnimGraphInstance#acquireDebug}).
      *
-     * @param slots    editor-node uuid → debug-weight slot: what the data-flow overlay on the wires reads
-     *                 (one per uuid, however many copies — its weight is the hottest copy's)
-     * @param nodes    editor-node uuid → <b>every</b> node compiled from it, for a readout of a node's own
-     *                 state (a sequence player's playhead)
-     * @param machines editor state uuid → every state machine it is a state of, so a state machine canvas
-     *                 can find its machine from any state it draws
+     * <p>Every copy, not the first: a layer is compiled once per place that calls it (a Main graph calling its own
+     * layer, and the layer's own root a host links), and only the copy on the branch that runs has anything to say.
+     * The first copy is often the frozen one. Readers pick the copy that ran this frame.
      *
-     * <p>⚠️ <b>Every copy, not the first.</b> A layer is compiled once per place that calls it (a Main graph
-     * calling its own layer, and the layer's own root a host links), and only the copy on the branch that
-     * runs has anything to say: the first copy is often the one that is not running, and its frozen state
-     * is the wrong answer. Readers pick the copy that ran this frame.
+     * @param slots    editor-node uuid → debug-weight slot: what the data-flow overlay on the wires reads (one per
+     *                 uuid, however many copies — its weight is the hottest copy's)
+     * @param nodes    editor-node uuid → every node compiled from it, for a readout of a node's own state (a sequence
+     *                 player's playhead)
+     * @param machines editor state uuid → every state machine it is a state of, so a state machine canvas can find
+     *                 its machine from any state it draws
      */
     public record DebugInfo(
             Map<UUID, Integer> slots, Map<UUID, List<AnimNode>> nodes, Map<UUID, List<StateMachineNode>> machines) {
@@ -145,20 +140,19 @@ public final class CompiledAnimGraph {
     }
 
     /**
-     * Every root of this graph — the main tree plus one per declared layer. What every traversal
-     * that used to say {@code mainRoot()} has to walk: a clip, blend space, sync group or state
-     * slot living only inside a layer is otherwise never bound and never allocated.
+     * Every root of this graph — the main tree plus one per declared layer. What a traversal has to walk rather than
+     * {@code mainRoot()}: a clip, blend space, sync group or state slot living only inside a layer is otherwise never
+     * bound and never allocated.
      */
     public Collection<AnimNode> roots() {
         return roots.values();
     }
 
     /**
-     * {@link #roots()} plus the root of every pose cache — <b>every subtree that runs</b>. What a
-     * walk that asks "what is in this graph" has to cover: a state machine, blend space or sync
-     * group behind a Save Cached Pose is reached by no other root, and a walk over {@link #roots()}
-     * alone reported a graph whose locomotion lives in a cache as having no state machine at all
-     * (the sword character's, once its locomotion was cached to feed an upper-body layer).
+     * {@link #roots()} plus the root of every pose cache — every subtree that runs. What a walk asking "what is in this
+     * graph" has to cover: a state machine, blend space or sync group behind a Save Cached Pose is reached by no other
+     * root, so a graph whose locomotion is cached (to feed an upper-body layer) would otherwise seem to have no state
+     * machine at all.
      */
     public List<AnimNode> allRoots() {
         List<AnimNode> all = new ArrayList<>(roots.values());

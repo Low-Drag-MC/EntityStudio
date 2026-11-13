@@ -5,13 +5,13 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>How a blend list fades between its poses</b> — the settings of Unreal's {@code FAnimNode_BlendListBase}
- * ({@code AnimNode_BlendListBase.h:47-69}) other than its per-pose blend times, which are pins, and its blend profile,
- * which names a table on the skeleton. One table for Blend Poses by Bool and by Int, as Unreal's base struct is one.
+ * How a blend list fades between its poses — the settings of Unreal's {@code FAnimNode_BlendListBase} other than its
+ * per-pose blend times, which are pins, and its blend profile, which names a table on the skeleton. One table for Blend
+ * Poses by Bool and by Int, as Unreal's base struct is one.
  *
- * <p>⚠️ Not here: Unreal's {@code TransitionType} ({@code StandardBlend} / {@code Inertialization}). An
- * inertialization request needs an Inertialization node downstream to answer it, and there is none yet; every blend
- * list here is a standard blend.
+ * <p>Not here: Unreal's {@code TransitionType} ({@code StandardBlend} / {@code Inertialization}). An inertialization
+ * request needs an Inertialization node downstream to answer it, and there is none yet; every blend list here is a
+ * standard blend.
  */
 public final class BlendListSettings {
 

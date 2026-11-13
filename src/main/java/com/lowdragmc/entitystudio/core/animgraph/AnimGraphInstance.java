@@ -35,13 +35,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The mutable evaluation state of one bound graph — the core of the future AnimInstance.
- * Entirely clock-driven from outside: the host feeds {@link #update} a delta (editor
- * PreviewClock today, game clock later) and pulls the pose with {@link #evaluate}.
+ * The mutable evaluation state of one bound graph, in the role of Unreal's {@code UAnimInstance}. Entirely
+ * clock-driven from outside: the host feeds {@link #update} a delta and pulls the pose with {@link #evaluate}.
  *
- * <p>Per frame: {@code update(dt)} → {@code evaluate(out)} → {@code dispatchNotifies(dt)}, the last
- * on the game thread once the first two have been joined. The notify queue and the state-change
- * buffer are both cleared at the start of each update.
+ * <p>Per frame: {@code update(dt)} → {@code evaluate(out)} → {@code dispatchNotifies(dt)}, the last on the game thread
+ * once the first two have been joined. The notify queue and the state-change buffer are both cleared at the start of
+ * each update.
  */
 public final class AnimGraphInstance implements NamedNotifyTarget {
     private final AnimGraphBinding binding;
@@ -49,12 +48,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private final Object[] nodeStates;
     private final float[] params;
     /**
-     * The values of this graph's {@link com.lowdragmc.entitystudio.core.animgraph.ir.VarType#isReference()
-     * reference} variables — the lane beside the parameter block (design doc 14 §7.4).
-     *
-     * <p>Zero-length for the blueprints that declare none, which is all of them until an author asks
-     * for one. Never serialized and never replicated: what these hold is a live object on this side
-     * of the network, put there by whoever decides what this graph is about.
+     * The values of this graph's {@link com.lowdragmc.entitystudio.core.animgraph.ir.VarType#isReference() reference}
+     * variables — the lane beside the parameter block (design doc 14 §7.4). Zero-length for a blueprint that declares
+     * none. Never serialized and never replicated from here: an asset variable starts at the library path its author
+     * picked (see the constructor), and the runtime kinds hold a live object on this side of the network, put there by
+     * whoever decides what this graph is about.
      */
     private final Object[] refs;
 
@@ -62,11 +60,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /** Rule-graph context: [0] = state time, [1] = playback ratio. Written by the state machine. */
     public final float[] exprCtx = new float[2];
     /**
-     * What this graph is running for — passed to every {@link NativeFunction} it calls.
-     *
-     * <p>{@code Object} because {@code core} may not name an entity (design doc 01 §3). The client
-     * runtime sets it to the prefab instance; an editor preview leaves it null, which every host
-     * function has to tolerate.
+     * What this graph is running for — passed to every {@link NativeFunction} it calls. {@code Object} because
+     * {@code core} may not name it (design doc 01 §3). The animation component sets it to the {@code ESObject} it is
+     * on; an editor preview may leave it null, which every host function has to tolerate.
      */
     @Nullable
     private Object host;
@@ -75,30 +71,29 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     @Nullable
     private Object movementSource;
     /**
-     * The screen-size tier the host is being evaluated at — what a skeletal control's LOD threshold
-     * is compared against. 0 is the biggest on screen, and the editor preview; see
+     * The screen-size tier the host is being evaluated at — what a skeletal control's LOD threshold is compared
+     * against. 0 is the biggest on screen, and the editor preview; see
      * {@link com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha#lodThreshold}.
      */
     private int lodLevel;
     /**
-     * The rig's matrix into the level, entity and all — Unreal's {@code GetComponentTransform()},
-     * which its controls read for {@code WorldSpace} and the editor's gizmos read to draw where a
-     * bone is. Written by the host on the game thread before the frame ({@link #setRigToWorld}),
-     * read on whichever thread evaluates; identity for a graph nothing has placed in a level.
+     * The rig's matrix into the level, entity and all — Unreal's {@code GetComponentTransform()}, which its controls
+     * read for {@code WorldSpace} and the editor's gizmos read to draw where a bone is. Written by the host on the game
+     * thread before the frame ({@link #setRigToWorld}), read on whichever thread evaluates; identity for a graph
+     * nothing has placed in a level.
      */
     private final Matrix4f rigToWorld = new Matrix4f();
     /**
-     * What Foot Placement asks about the ground — Unreal's world trace and the movement component's
-     * floor, behind one interface the host implements ({@link #setGroundProbe}): the block column
-     * under a foot in a level, a flat plane in a preview, nothing at all for a graph nobody placed.
-     * Read on whichever thread evaluates; see {@code GroundProbe} for what that demands of it.
+     * What Foot Placement asks about the ground — Unreal's world trace and the movement component's floor, behind one
+     * interface the host implements ({@link #setGroundProbe}): the block column under a foot in a level, a flat plane
+     * in a preview, nothing for a graph nobody placed. Read on whichever thread evaluates; see {@code GroundProbe} for
+     * what that demands of it.
      */
     private GroundProbe groundProbe = GroundProbe.NONE;
 
     /**
-     * What derives this graph's parameters each update, or null when the blueprint has no Event
-     * Graph — which is every blueprint that has not asked for one. Installed by the host, because
-     * {@code core} cannot name what implements it (see {@link EventGraphRunner}).
+     * What derives this graph's parameters each update, or null when the blueprint has no Event Graph. Installed by
+     * the host, because {@code core} cannot name what implements it (see {@link EventGraphRunner}).
      */
     @Nullable
     private EventGraphRunner eventGraph;
@@ -107,49 +102,43 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /** State-machine enter/exit events, for the host to drain. See {@link GraphEvent}. */
     private final List<GraphEvent> events = new ArrayList<>();
     /**
-     * What this update's players crossed, filled during the tree walk on whatever thread it runs
-     * on, and delivered by {@link #dispatchNotifies} on the game thread. See
-     * {@link NotifyQueue} for why the two are separate.
+     * What this update's players crossed, filled during the tree walk on whatever thread it runs on, and delivered by
+     * {@link #dispatchNotifies} on the game thread. See {@link NotifyQueue} for why the two are separate.
      */
     private final NotifyQueue notifyQueue = new NotifyQueue();
     /**
-     * Where the crossings go: the one table of open windows, per instance like Unreal's, and the
-     * calls on the notifies themselves. This instance is its {@link NamedNotifyTarget} — the
-     * {@code UAnimInstance} a named notify reaches — and its host, montage player and environment
-     * are handed on as they arrive.
+     * Where the crossings go: the one table of open windows, per instance like Unreal's, and the calls on the notifies
+     * themselves. This instance is its {@link NamedNotifyTarget} (the {@code UAnimInstance} a named notify reaches),
+     * and its host, montage player and environment are handed on as they arrive.
      */
     private final NotifyDispatcher notifyDispatcher = new NotifyDispatcher(new NotifyEnvironment());
 
     @Nullable
     private MontagePlayer montages;
     /**
-     * This frame's named curve values, indexed by {@link #curveNames} — Unreal's
-     * {@code FBlendedCurve}, flattened into an array because the set of names is known at bind time.
+     * This frame's named curve values, indexed by {@link #curveNames} — Unreal's {@code FBlendedCurve}, flattened into
+     * an array because the names are known at bind time.
      *
-     * <p><b>Weighted sum, and that is not an approximation.</b> Unreal's N-way rule is
-     * {@code BlendCurves} = {@code Override(first, w0)} then {@code Accumulate(rest, wi)}, where
-     * {@code Accumulate} is a union by name with {@code value += other * weight}
-     * ({@code AnimationRuntime.cpp:230-241}, {@code AnimCurveTypes.h:817-829, 919-932}). Starting
-     * from zero and adding {@code w × v} for every player that ran is exactly that — including for a
-     * curve only one input has, which contributes {@code v × w} rather than its full value. Cleared
-     * at the start of every update, the same as {@link #rootMotion}.
+     * <p>A weighted sum, and not an approximation: Unreal's N-way {@code BlendCurves} is {@code Override(first, w0)}
+     * then {@code Accumulate(rest, wi)}, where {@code Accumulate} is a union by name with
+     * {@code value += other * weight} ({@code AnimationRuntime.cpp:230-241}, {@code AnimCurveTypes.h:817-829,
+     * 919-932}). Starting from zero and adding {@code w × v} for every player that ran is exactly that, including for
+     * a curve only one input has, which contributes {@code v × w} rather than its full value.
+     * Cleared at the start of every update, as {@link #rootMotion} is.
      */
     private float[] curveValues;
     /**
-     * {@link #curveValues} as the <b>previous</b> update finished them — what Unreal's
-     * {@code UAnimInstance::GetCurveValue} answers to a node mid-update, since the proxy's curves are filled by the
-     * evaluation before ({@code AnimInstance.cpp:2184-2193}). Kept for a reader that runs before the branch carrying
-     * its curve: a Two Way Blend's {@code Curve} alpha, read before either of its poses updates.
+     * {@link #curveValues} as the previous update finished them — what Unreal's {@code UAnimInstance::GetCurveValue}
+     * answers to a node mid-update, since the proxy's curves are filled by the evaluation before. Kept for a reader
+     * that runs before the branch carrying its curve: a Two Way Blend's {@code Curve} alpha, read before either of its
+     * poses updates.
      */
     private float[] previousCurveValues;
     /**
-     * The names behind {@link #curveValues}.
-     *
-     * <p>Seeded from the binding and <b>grown on demand</b>. Growth is what stops a name from being
-     * silently dropped: a linked layer hands its curves up to this graph, and a reader may ask for a
-     * name before any clip that carries it is bound. A fixed table would answer both with 0 and give
-     * no way to tell "nothing wrote it" from "this graph has never heard of it". Growth happens once
-     * per distinct name per entity and never in the steady state.
+     * The names behind {@link #curveValues}, seeded from the binding and grown on demand. Growth stops a name from
+     * being silently dropped: a linked layer hands its curves up to this graph, and a reader may ask for a name before
+     * any clip carrying it is bound. A fixed table would answer both with 0, with no way to tell "nothing wrote it"
+     * from "never heard of it". Growth happens once per distinct name per entity, never in the steady state.
      */
     private String[] curveNames;
 
@@ -161,9 +150,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private final float[] cacheLastMax;
     private final float[] cacheThisMax;
     /**
-     * Per-node update weights for tooling, indexed by {@link AnimNode#debugSlot()}. Null while nothing
-     * debugs this instance ({@link #acquireDebug}), so a graph running in the game allocates nothing and
-     * records nothing.
+     * Per-node update weights for tooling, indexed by {@link AnimNode#debugSlot()}. Null while nothing debugs this
+     * instance ({@link #acquireDebug}), so a graph running in the game allocates and records nothing.
      */
     private float[] debugWeights;
     /** Per-node update weights by state slot — one per compiled copy, unlike {@link #debugWeights}. */
@@ -173,15 +161,14 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /**
      * Root motion accumulated this frame: {@code [dx, dy, dz, dyaw]}, already weighted.
      *
-     * <p>Blending needs no cooperation from the blend nodes: the weight {@code update} hands a
-     * player IS its effective contribution to the final pose, so summing {@code weight × delta}
-     * over the players that ran is the same weighted average the poses get — and a branch pruned
-     * below {@link AnimNode#RELEVANCY_EPS} never runs, so it contributes nothing without a special
-     * case. Cleared at the start of every update; the host drains it after.
+     * <p>Blending needs no cooperation from the blend nodes: the weight {@code update} hands a player is its effective
+     * contribution to the final pose, so summing {@code weight × delta} over the players that ran is the same weighted
+     * average the poses get, and a branch pruned below {@link AnimNode#RELEVANCY_EPS} never runs, so it contributes
+     * nothing without a special case. Cleared at the start of every update; the host drains it after.
      *
-     * <p>Filled under every {@link RootMotionMode}, as Unreal's root motion attribute is: what the
-     * mode decides is whether the host gets it ({@link #drivenRootMotion}), not whether the nodes
-     * that warp the pose by it can read it ({@link #peekRootMotion}).
+     * <p>Filled under every {@link RootMotionMode}, as Unreal's root motion attribute is: the mode decides whether the
+     * host gets it ({@link #drivenRootMotion}), not whether the nodes that warp the pose by it can read it
+     * ({@link #peekRootMotion}).
      */
     private final float[] rootMotion = new float[4];
     /**
@@ -191,15 +178,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     private final float[] drivenRootMotion = new float[4];
     /**
-     * Sync groups (design doc 06 §7). The GROUP owns the phase, not the leader: each frame it
-     * advances by {@code dt / leaderDuration} and every member maps that one normalized phase onto
-     * its own cycle.
+     * Sync groups (design doc 06 §7). The group owns the phase, not the leader: each frame it advances by
+     * {@code dt / leaderDuration} and every member maps that one normalized phase onto its own cycle.
      *
-     * <p>Doing it this way rather than "read the leader's playhead" matters for two reasons. The
-     * update is a recursive walk, so a follower can be visited before its leader — reading the
-     * leader would make the result depend on graph topology. And when the leader changes (a blend
-     * shifts the highest weight from walk to run) only the RATE changes, never the phase, so the
-     * feet cannot pop mid-stride.
+     * <p>Rather than "read the leader's playhead", for two reasons. The update is a recursive walk, so a follower can
+     * be visited before its leader, and reading the leader would make the result depend on graph topology. And when
+     * the leader changes (a blend shifts the highest weight from walk to run) only the rate changes, never the phase,
+     * so the feet cannot pop mid-stride.
      */
     private final float[] syncPhase;
 
@@ -208,14 +193,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private final float[] syncBestWeight;
     private final float[] syncNextDuration;
     /**
-     * The clip the current leader of each group is playing, and next frame's candidate — the marker
-     * half of {@link #syncLeaderDuration}, adopted at the same moment and by the same rule.
+     * The clip the current leader of each group is playing, and next frame's candidate — the marker half of
+     * {@link #syncLeaderDuration}, adopted at the same moment by the same rule.
      *
-     * <p>Holding the leader's <b>clip</b> rather than its node is what makes marker sync independent
-     * of the order the tree happens to be walked in. The group already knows where the leader is
-     * ({@link #syncPhase} × its duration), so any member can ask for the leader's marker position at
-     * any point in the walk and get the same answer — whereas Unreal solves the same problem by
-     * sorting the tick records so the leader ticks first, which a fixed graph topology cannot do.
+     * <p>Holding the leader's clip rather than its node makes marker sync independent of walk order. The group already
+     * knows where the leader is ({@link #syncPhase} × its duration), so any member can ask for the leader's marker
+     * position at any point in the walk and get the same answer. Unreal instead sorts the tick records so the leader
+     * ticks first, which a fixed graph topology cannot do.
      */
     private final Clip[] syncLeaderClip;
 
@@ -233,9 +217,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             params[slot] = table.slotDefault(slot);
         }
         this.refs = table.refCount() == 0 ? EMPTY_REFS : new Object[table.refCount()];
-        // ⚠️ Seeded, exactly like the float block above. An asset variable's default is authored in
-        // the blackboard beside every other default, and a lane that started empty meant a Clip
-        // variable wired into a Sequence Player's pin posed nothing until somebody wrote it by hand.
+        // seeded like the float block: an asset variable's default is authored in the blackboard,
+        // and a lane that started empty left a Clip variable wired into a Sequence Player posing
+        // nothing until somebody wrote it by hand
         for (int lane = 0; lane < refs.length; lane++) {
             refs[lane] = table.refDefault(lane);
         }
@@ -248,8 +232,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         this.previousCurveValues = new float[curveCount];
         this.exprRegs = new float[graph.maxExprRegs()];
         this.pool = new PosePool(binding.skeleton().jointCount());
-        // group count is read off the compiled tree rather than carried in the graph header — the
-        // tree is the only thing that can be stale, so it cannot disagree with itself
+        // group count is read off the compiled tree too (see countSyncGroups): the tree cannot
+        // disagree with itself
         int groups = countSyncGroups(graph);
         this.syncPhase = new float[groups];
         this.syncPhaseDelta = new float[groups];
@@ -286,14 +270,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     // ---- debug weights (the data-flow overlay, in the editor and the debugger)
 
     /**
-     * <b>Starts recording per-node weights</b> for one more tool — Unreal's {@code bIsBeingDebugged}
-     * ({@code AnimInstanceProxy.cpp:538}): the tables are on every compiled graph, but only an instance
-     * somebody is looking at pays for filling them ({@code GetAnimBlueprintDebugData}, {@code :3693}).
+     * Starts recording per-node weights for one more tool — Unreal's {@code bIsBeingDebugged}: the tables are on every
+     * compiled graph, but only an instance somebody is looking at pays for filling them.
      *
-     * <p>Counted, because two tools can look at one body — a debugger window each — and the first to
-     * stop must not switch the other off. Pair every call with {@link #releaseDebug}.
+     * <p>Counted, because two tools can look at one body (a debugger window each) and the first to stop must not
+     * switch the other off. Pair every call with {@link #releaseDebug}.
      *
-     * <p>⚠️ Between frames, on the render thread: the workers that record are not running then.
+     * <p>Between frames, on the render thread: the workers that record are not running then.
      */
     public void acquireDebug() {
         if (debugUsers++ == 0) {
@@ -315,9 +298,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Records a node's update weight this frame: into its editor element's slot, where every copy of the
-     * element shares one and the hottest wins, and — for a node with state of its own — into the node's
-     * own state slot, so a tool can tell the copy that ran from the copy that is frozen.
+     * Records a node's update weight this frame: into its editor element's slot, which every copy of the element
+     * shares (the hottest wins), and, for a node with state of its own, into its state slot, so a tool can tell the
+     * copy that ran from the frozen one.
      */
     public void recordDebugWeight(int slot, int nodeStateSlot, float weight) {
         float[] weights = debugWeights;
@@ -344,8 +327,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The weight the node in that slot was last updated with, or {@code 0} when it was pruned
-     * this frame (or debug is off). Slots come from {@link CompiledAnimGraph#debugSlot}.
+     * The weight the node in that slot was last updated with, or {@code 0} when it was pruned this frame (or debug is
+     * off). Slots come from {@link CompiledAnimGraph#debugSlot}.
      */
     public float debugWeight(int slot) {
         float[] weights = debugWeights;
@@ -353,13 +336,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * <b>Every physics-bone node in this graph</b>, collected once.
-     *
-     * <p>Two callers and both need the list rather than a visit: the frame's game-thread half, which
-     * hands each of them the rig's world matrix before the graph is evaluated
-     * ({@code AnimDynamicsNode.preUpdate}), and the editor's gizmo, which draws where the solver
-     * actually put the bones. ⚠️ Cached because the first runs every frame and a subtree walk per
-     * frame per chain is exactly the kind of cost that never shows up in a profile as itself.
+     * Every physics-bone node in this graph, collected once. For the frame's game-thread half, which hands each the
+     * rig's world matrix before the graph is evaluated ({@code AnimDynamicsNode.preUpdate}), and the editor's gizmo,
+     * which draws where the solver put the bones. Cached because the first runs every frame, and a subtree walk per
+     * frame per chain is the kind of cost that never shows up in a profile as itself.
      */
     public List<AnimDynamicsNode> animDynamicsNodes() {
         if (animDynamicsNodes == null) {
@@ -380,9 +360,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private List<AnimDynamicsNode> animDynamicsNodes;
 
     /**
-     * Lets go of what this instance's nodes hold outside the heap — the Rigid Body nodes' physics worlds (doc 56 §18). By
-     * whoever drops the instance or switches it off; a node that runs again makes its world again. The linked layers' are
-     * their own instances' to let go.
+     * Lets go of what this instance's nodes hold outside the heap — the Rigid Body nodes' physics worlds (doc 56 §18).
+     * Called by whoever drops the instance or switches it off; a node that runs again makes its world again. The
+     * linked layers' are their own instances' to let go.
      */
     public void releaseNodes() {
         for (var node : nodesOf(RigidBodyNode.class)) {
@@ -391,12 +371,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * <b>Every node of one type in this graph</b>, collected once per type and kept — the general
-     * form of {@link #animDynamicsNodes()}, for the editor's gizmos and readouts (an Observe Bone's
-     * triad, later an IK goal), which ask every frame and must not walk the tree to answer.
+     * Every node of one type in this graph, collected once per type and kept — for the editor's gizmos and readouts
+     * (an Observe Bone's triad), which ask every frame and must not walk the tree to answer.
      *
-     * <p>⚠️ The main graph's roots only, not the linked layers': a layer is its own instance with
-     * its own answer, and whoever draws for both asks both ({@link #linkedInstances()}).
+     * <p>This instance's graph only, not the linked layers': a layer is its own instance with its own answer, and
+     * whoever draws for both asks both ({@link #linkedInstances()}).
      */
     @SuppressWarnings("unchecked")
     public <T extends AnimNode> List<T> nodesOf(Class<T> type) {
@@ -419,8 +398,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private final Map<Class<?>, List<?>> nodesByType = new HashMap<>();
 
     /**
-     * The first Blend Space node in the graph, for tooling that wants to look inside one — the
-     * blend space editor's preview, whose synthesized blueprint holds exactly one.
+     * The first Blend Space node in the graph, for tooling that wants to look inside one — the blend space editor's
+     * preview, whose synthesized blueprint holds exactly one.
      */
     @Nullable
     public BlendSpaceNode debugFindBlendSpaceNode() {
@@ -436,16 +415,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The name of the state the first state machine in this graph is in, or {@code ""} when there
-     * is no state machine.
+     * The name of the state the first state machine in this graph is in, or {@code ""} when there is none — for the
+     * ordinary case of one locomotion machine; {@link #activeStateNames()} answers for a graph with several.
      *
-     * <p>"The first" is the honest scope: a graph may hold several, and this is for the ordinary
-     * case of one locomotion machine plus tooling that wants to say what it is doing. Anything that
-     * genuinely has two needs to name which, which is a bigger API than the question deserves today.
-     *
-     * <p><b>What an assertion about animation should ask.</b> Comparing poses instead asserts that
-     * two clips differ — and an idle and a crouch-idle can agree closely enough to pass while the
-     * machine is in entirely the wrong state.
+     * <p>What an assertion about animation should ask. Comparing poses instead asserts that two clips differ, and an
+     * idle and a crouch-idle can agree closely enough to pass while the machine is in the wrong state.
      */
     public String activeStateName() {
         var found = new StateMachineNode[1];
@@ -460,18 +434,15 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The state every state machine <b>that ran this frame</b> is in, in tree order — for the graph
-     * that genuinely has two (a sheathed and an armed locomotion picked by a blend), where
-     * {@link #activeStateName()} answers for the first alone.
+     * The state every state machine that ran this frame is in, in tree order — for a graph with several (a sheathed
+     * and an armed locomotion picked by a blend).
      *
-     * <p>⚠️ Only the machines the blend reached. A machine on the side a blend is not showing is
-     * not updated, and still holds a state — the one it was frozen in — so listing every machine
-     * would say "armed" of a sheathed body for ever. What an assertion about two sets wants to know
-     * is which set is <i>playing</i>. Empty before the first frame, and when there is none.
+     * <p>Only the machines the blend reached. A machine on the side a blend is not showing is not updated and still
+     * holds the state it was frozen in, so listing every machine would say "armed" of a sheathed body forever. Empty
+     * before the first frame, and when there is none.
      *
-     * <p>Across every subtree that runs, pose caches included: a locomotion cached to be read twice
-     * (as a layered blend's base and as an upper-body slot's source) is still the machine playing,
-     * and a walk of the main roots alone said such a graph had none.
+     * <p>Across every subtree that runs, pose caches included: a locomotion cached to be read twice (as a layered
+     * blend's base and as an upper-body slot's source) is still the machine playing.
      */
     public List<String> activeStateNames() {
         List<String> names = new ArrayList<>();
@@ -496,8 +467,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
 
     private static int countSyncGroups(CompiledAnimGraph graph) {
         // Both, and the larger wins. The compiled table is what a link matches names against, but
-        // the tree is the only thing that can actually be out of date with what will run — the same
-        // reasoning AnimGraphBinding uses to discover blend spaces by walking rather than by table.
+        // the tree is what will run — the reason AnimGraphBinding finds blend spaces by walking too.
         int[] max = {graph.syncGroupCount() - 1};
         for (AnimNode root : graph.allRoots()) {
             root.visitSubtree(node -> {
@@ -510,9 +480,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * How far the group moved this frame, as a fraction of a cycle. Members advance their own
-     * playhead by this × their own duration, which keeps their raw time monotonic (the exit-time
-     * and event windows depend on that) while locking them to each other.
+     * How far the group moved this frame, as a fraction of a cycle. Members advance their own playhead by this × their
+     * own duration, which keeps their raw time monotonic (the exit-time and event windows depend on that) while
+     * locking them to each other.
      *
      * @return the delta, or {@code -1} when the group has no rate yet (first frame: run free)
      */
@@ -530,10 +500,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * @param clip what this candidate is playing, so the group can read the leader's sync markers.
-     *             Null from a candidate with no single clip — a blend space is playing several, and
-     *             which one's markers would be the group's is a question with no answer. Such a
-     *             candidate can still lead; the group simply falls back to phase sync under it.
+     * @param clip what this candidate is playing, so the group can read the leader's sync markers. Null from a
+     *             candidate with no single clip (a blend space plays several, and none of their markers is the
+     *             group's). Such a candidate can still lead; the group falls back to phase sync under it.
      */
     public void reportSyncCandidate(int group, float weight, float duration, @Nullable Clip clip) {
         int hosted = hostSyncGroup(group);
@@ -549,18 +518,15 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Where the group's leader is, as a marker position — or {@link MarkerSync#NONE} when this
-     * group is not marker-synced this frame.
+     * Where the group's leader is, as a marker position — or {@link MarkerSync#NONE} when this group is not
+     * marker-synced this frame.
      *
-     * <p><b>Derived, not published.</b> The leader does not report this; the group works it out from
-     * the phase it already owns and the clip it adopted last frame, so the answer does not depend on
-     * whether the leader's node has been walked yet. That is the one thing our fixed tree topology
-     * cannot borrow from Unreal, which sorts its tick records to put the leader first
-     * ({@code FAnimGroupInstance::GroupLeaderIndex}).
+     * <p>Derived, not published: the group works it out from the phase it owns and the clip it adopted last frame, so
+     * the answer does not depend on whether the leader's node has been walked yet (see {@link #syncLeaderClip}; Unreal
+     * sorts its tick records to put the leader first, {@code FAnimGroupInstance::GroupLeaderIndex}).
      *
-     * <p>Marker sync is therefore <b>opt-in by data</b>: a group whose leader's clip carries no
-     * markers gets {@code NONE} and every member runs on phase, which is what every existing
-     * blueprint does today and what they keep doing until somebody marks a clip up.
+     * <p>Marker sync is opt-in by data: a group whose leader's clip carries no markers gets {@code NONE}, and every
+     * member runs on phase until somebody marks a clip up.
      */
     public MarkerSync.Position syncMarkerPosition(int group) {
         int hosted = hostSyncGroup(group);
@@ -575,20 +541,19 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         if (leader == null || leader.syncMarkerCount() == 0 || duration <= 1e-6f) {
             return MarkerSync.NONE;
         }
-        // The leader's own playhead, in its own clip's seconds. syncPhase is already this frame's —
-        // beginSyncFrame advanced it — so this is where the leader IS, not where it was.
+        // the leader's own playhead, in its own clip's seconds; beginSyncFrame already advanced
+        // syncPhase, so this is where the leader is now, not where it was
         return MarkerSync.positionAt(leader, leader.normalizeTime(syncPhase[group] * leader.duration()));
     }
 
     /**
-     * Where one of this instance's sync groups lives when it is running as somebody's linked
-     * layer, or {@code -1} when it owns the group itself.
+     * Where one of this instance's sync groups lives when it is running as somebody's linked layer, or {@code -1} when
+     * it owns the group itself.
      *
-     * <p><b>Why this exists.</b> Sync group indices are handed out per compile, so a weapon layer
-     * in its own blueprint has no way to name the host's "Locomotion" group by number. Without the
-     * redirect a linked layer would keep a private phase and the classic symptom of S1 would come
-     * straight back: the arms and the legs each cycling correctly and disagreeing with each other.
-     * Names are all two separately compiled blueprints share, so names are what the link matches on.
+     * <p>Sync group indices are handed out per compile, so a weapon layer in its own blueprint cannot name the host's
+     * "Locomotion" group by number. Without this redirect a linked layer would keep a private phase, and the arms and
+     * the legs would each cycle correctly and disagree with each other. Names are all two separately compiled
+     * blueprints share, so names are what the link matches on.
      */
     private int hostSyncGroup(int group) {
         int[] map = syncHostGroups;
@@ -626,8 +591,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /**
      * Adds one player's contribution, pre-scaled by the weight it was updated with — to what the warping nodes read
      * whatever the mode, and to what the owner takes only under a mode that drives it: this instance's own, which for
-     * a linked layer is the layer's, as Unreal consumes each linked instance by its own mode
-     * ({@code SkeletalMeshComponent.cpp:4532-4536}).
+     * a linked layer is the layer's, as Unreal consumes each linked instance by its own mode.
      */
     public void accumulateRootMotion(float weight, float dx, float dy, float dz, float dyaw) {
         rootMotion[0] += dx * weight;
@@ -643,13 +607,12 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Hands out the root motion of the last update into {@code dest} ({@code [dx, dy, dz, dyaw]})
-     * and clears it, so a host that skips a frame cannot apply the same displacement twice.
+     * Hands out the root motion of the last update into {@code dest} ({@code [dx, dy, dz, dyaw]}) and clears it, so a
+     * host that skips a frame cannot apply the same displacement twice.
      *
-     * <p>⚠️ <b>Only what was added under a mode that drives the owner</b> ({@link #drivenRootMotion}). The players
-     * add their travel to the graph whatever the mode, which is Unreal's root motion attribute
-     * ({@code AnimSequence.cpp:1702-1712}): the warping nodes read that ({@link #peekRootMotion}) under every mode,
-     * and only this decides whether the body moves by it.
+     * <p>Only what was added under a mode that drives the owner ({@link #drivenRootMotion}). The players add their
+     * travel to the graph whatever the mode, as Unreal's root motion attribute does: the warping nodes read that
+     * ({@link #peekRootMotion}) under every mode, and only this decides whether the body moves by it.
      *
      * @return true when there was anything to apply
      */
@@ -665,9 +628,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The root motion of the last update, <b>without</b> clearing it — for a node that reads it
-     * during evaluation (Foot Placement's foot speed, Unreal's {@code RootMotionTransformDelta}
-     * attribute) while the host has yet to consume it.
+     * The root motion of the last update, without clearing it — for a node that reads it during evaluation (Foot
+     * Placement's foot speed, Unreal's {@code RootMotionTransformDelta} attribute) before the host consumes it.
      */
     public void peekRootMotion(float[] dest) {
         System.arraycopy(rootMotion, 0, dest, 0, 4);
@@ -686,12 +648,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
 
     /**
      * The root motion of the last update multiplied by {@code factor} — Unreal's
-     * {@code RootMotionProvider::OverrideRootMotion} as Stride Warping uses it
-     * ({@code AnimNode_StrideWarping.cpp:224}), where a node that made the feet cover more ground
-     * has to say so, or the body and the feet disagree by exactly the amount it warped.
+     * {@code RootMotionProvider::OverrideRootMotion} as Stride Warping uses it: a node that made the feet cover more
+     * ground has to say so, or the body and the feet disagree by exactly the amount it warped.
      *
-     * <p>⚠️ Only the translation. Unreal scales the translation of the delta and leaves its rotation
-     * alone, and the yaw here is that rotation.
+     * <p>Only the translation: Unreal scales the delta's translation and leaves its rotation (the yaw here) alone.
      */
     public void scaleRootMotion(float factor) {
         scaleTranslation(rootMotion, factor);
@@ -705,17 +665,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The root motion of the last update turned about {@code axis} by {@code radians} — the other
-     * half of {@code RootMotionProvider::OverrideRootMotion}, as Orientation Warping uses it
-     * ({@code AnimNode_OrientationWarping.cpp:347}).
+     * The root motion of the last update turned about {@code axis} by {@code radians} — the other half of
+     * {@code RootMotionProvider::OverrideRootMotion}, as Orientation Warping uses it. A node that turned the feet onto
+     * a new direction has to turn the travel with them, or the body walks where the animation was going while the legs
+     * point where the player is going.
      *
-     * <p>A node that turned the feet onto a new direction has to turn the travel with them, or the
-     * body walks where the animation was going while the legs point where the player is going —
-     * which is the same disagreement Stride Warping's scale exists to avoid, in the other axis.
-     *
-     * <p>⚠️ <b>Only the translation</b>, exactly as Unreal does it: it calls
-     * {@code RootMotionTransformDelta.SetTranslation(...)} and leaves the delta's rotation alone.
-     * The yaw here is that rotation, and turning it as well would double the animation's own turn.
+     * <p>Only the translation, as Unreal ({@code RootMotionTransformDelta.SetTranslation(...)}) leaves the delta's
+     * rotation alone. The yaw here is that rotation, and turning it as well would double the animation's own turn.
      */
     public void rotateRootMotion(Vector3fc axis, float radians) {
         if (radians == 0f) {
@@ -726,8 +682,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     private static void rotateTranslation(float[] motion, Vector3fc axis, float radians) {
-        // Rodrigues by hand rather than a JOML call on a temporary: this runs inside the per-frame
-        // evaluation, where the rule is that a frame allocates nothing (doc 08 §6).
+        // Rodrigues by hand rather than a JOML call on a temporary: per-frame evaluation allocates
+        // nothing (doc 08 §6)
         float x = motion[0];
         float y = motion[1];
         float z = motion[2];
@@ -743,15 +699,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         motion[2] = z * cos + (kx * y - ky * x) * sin + kz * dot * oneMinusCos;
     }
 
-    /** Advances the graph: event graph, time, weights, transitions, value pins, event collection. */
     /**
-     * Opt-in stopwatch for the Event Graph alone.
-     *
-     * <p>Lives here rather than in the client profiler because the Event Graph runs <i>inside</i>
-     * {@link #update}, so timing it from outside would only ever measure both halves together —
-     * which is exactly the shape of the mistake that made us optimise CPU skinning when the real
-     * cost was vertex upload (doc 08 §6). Off by default: a static boolean read, no allocation, and
-     * no per-instance state.
+     * Opt-in stopwatch for the Event Graph alone. Here rather than in the client profiler because the Event Graph runs
+     * inside {@link #update}, so timing from outside would only measure both halves together. Off by default: a
+     * static boolean read, no allocation, no per-instance state.
      */
     private static volatile boolean profileEventGraph;
     /** 1 = every update. See {@link #setEventUpdateInterval}. */
@@ -764,23 +715,15 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private static final AtomicLong EVENT_GRAPH_NANOS = new AtomicLong();
 
     /**
-     * Run the Event Graph once every N updates instead of every one — Unreal's Update Rate
-     * Optimization, applied to the half of the work that tolerates it.
+     * Run the Event Graph once every N updates instead of every one — Unreal's Update Rate Optimization, applied to the
+     * half of the work that tolerates it.
      *
-     * <p>Micro-optimisation has run out here: the VM is already about four nanoseconds an
-     * instruction, which is a switch dispatch plus a few array accesses. On a machine three times
-     * slower than the one these numbers came from, the only lever with a multiplier on it is doing
-     * the work <b>less often</b>.
+     * <p>Safe because our stateful nodes take dt: {@code Interp To} eases by {@code clamp(rate × dt)}, so ten updates
+     * a second with a tenth of a second each converge on the same curve as sixty with a sixtieth, as long as the
+     * accumulated delta is passed through rather than dropped.
      *
-     * <p><b>Safe because our stateful nodes take dt.</b> {@code Interp To} eases by
-     * {@code clamp(rate × dt)}, so ten updates a second with a tenth of a second each converges on
-     * the same curve as sixty with a sixtieth — the accumulated delta is passed through, not
-     * dropped. A design that hardcoded a per-frame step could not do this without changing how
-     * everything feels.
-     *
-     * <p>The mechanism is here; <b>the policy is not</b>. What counts as "far enough away to run at
-     * 10Hz" depends on the game, so the host decides — and a host that decides nothing keeps every
-     * entity at 1, which is exactly today's behaviour.
+     * <p>The mechanism is here, the policy is not: what counts as "far enough away to run at 10Hz" depends on the game,
+     * so the host decides, and a host that decides nothing keeps every entity at 1.
      */
     public void setEventUpdateInterval(int updatesPerRun) {
         this.eventUpdateInterval = Math.max(1, updatesPerRun);
@@ -799,6 +742,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         return EVENT_GRAPH_NANOS.getAndSet(0L);
     }
 
+    /** Advances the graph: event graph, time, weights, transitions, value pins, event collection. */
     public void update(float dt) {
         beginFrame(dt);
         root.update(this, 1f, dt);
@@ -806,25 +750,22 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Set by {@link #runEventGraphs} and consumed by the next {@link #beginFrame}, so a step whose
-     * Event Graph was run ahead of the tree walk is not charged for it twice.
+     * Set by {@link #runEventGraphs} and consumed by the next {@link #beginFrame}, so a step whose Event Graph was run
+     * ahead of the tree walk does not run it twice.
      */
     private boolean eventGraphRanAhead;
 
     /**
-     * Runs this graph's Event Graph, and every linked layer's, <b>ahead of</b> the tree walk that
-     * would otherwise do it — after which {@link #update} skips that step for the same {@code dt}.
+     * Runs this graph's Event Graph, and every linked layer's, ahead of the tree walk that would otherwise do it;
+     * {@link #update} then skips that step for the same {@code dt}. Optional: {@link #update} alone runs the Event
+     * Graph first, inside it.
      *
-     * <p><b>This exists so that the tree walk can leave the render thread when the Event Graph may not</b> —
-     * one that has not run and sealed yet, or holds a node that may not leave the game thread
-     * ({@link #eventGraphsReadyForWorker}). An Event Graph is a KilaGraph blueprint, and KilaGraph resolves a
-     * graph's structure lazily into a {@code PreparedGraph} that is <i>shared by every executor over that graph</i>
-     * and can grow during a run until it is sealed ({@code PreparedGraph.node} → {@code admit}). Unreal's
-     * {@code BlueprintUpdateAnimation} is always game thread and the node tree goes to a worker through a proxy; a
-     * graph of thread-safe nodes, here, goes along with the tree — our own step, doc 47 §12.
-     *
-     * <p>Calling this is optional. A caller that just calls {@link #update} gets exactly the previous
-     * behaviour — the Event Graph runs first, inside it.
+     * <p>So the tree walk can leave the render thread when the Event Graph may not — one that has not run and sealed
+     * yet, or holds a node that may not leave the game thread ({@link #eventGraphsReadyForWorker}). KilaGraph resolves
+     * a graph's structure lazily into a {@code PreparedGraph} that is shared by every executor over that graph and can
+     * grow during a run until it is sealed ({@code PreparedGraph.node} → {@code admit}). Unreal's
+     * {@code BlueprintUpdateAnimation} is always on the game thread and the node tree goes to a worker through a proxy;
+     * here a graph of thread-safe nodes goes along with the tree — our own step, doc 47 §12.
      */
     public void runEventGraphs(float dt) {
         tickEventGraph(dt);
@@ -834,26 +775,23 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         }
     }
 
-    /**
-     * Whether every Event Graph in this tree says it can run on a worker
-     * ({@link EventGraphRunner#readyForWorker()}).
-     *
-     * <p><b>All or nothing, and that is the point.</b> A base graph and the layers linked into it
-     * update as one tree, in one order; running half of them ahead on the render thread and half
-     * inside the tree walk would mean an overlay reading the base's parameters from the wrong side
-     * of its own update. So one unready runner anywhere keeps the whole tree on the render thread —
-     * which costs a frame of the saving and cannot cost correctness.
-     *
-     * <p>Asked every frame rather than cached: readiness is a state machine that can move in either
-     * direction (an asset is re-saved, a seal is breached), and a cache of it here would be a second
-     * thing to invalidate.
-     */
     /** This instance's Event Graph runner, or null when the blueprint carries none. */
     @Nullable
     public EventGraphRunner eventGraph() {
         return eventGraph;
     }
 
+    /**
+     * Whether every Event Graph in this tree says it can run on a worker ({@link EventGraphRunner#readyForWorker()}).
+     *
+     * <p>All or nothing: a base graph and the layers linked into it update as one tree, in one order, and running some
+     * ahead on the render thread and some inside the tree walk would have an overlay read the base's parameters from
+     * the wrong side of its update. So one unready runner keeps the whole tree on the render thread, which costs a
+     * frame of the saving and cannot cost correctness.
+     *
+     * <p>Asked every frame rather than cached: readiness can move in either direction (an asset is re-saved, a seal is
+     * breached), and a cache here would be a second thing to invalidate.
+     */
     public boolean eventGraphsReadyForWorker() {
         if (eventGraph != null && !eventGraph.readyForWorker()) {
             return false;
@@ -867,9 +805,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * FIRST, and inside update() rather than as something callers must remember: a variable the Event
-     * Graph computes has to be the value this same update reads, or the character reacts one frame
-     * late to everything it derives.
+     * First in the frame, and here rather than something callers must remember: a variable the Event Graph computes
+     * has to be the value this same update reads, or the character reacts a frame late to everything it derives.
      */
     private void tickEventGraph(float dt) {
         eventPendingDt += dt;
@@ -892,10 +829,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Everything an update does around the tree walk itself. Split out because an instance running
-     * as somebody's <b>linked layer</b> needs all of it — its own Event Graph, its own sync frame,
-     * its own pose caches — but must NOT have its Main root walked: the host decides which of its
-     * roots run, and Main is not one of them.
+     * Everything an update does around the tree walk itself. Split out because an instance running as somebody's
+     * linked layer needs all of it (its own Event Graph, sync frame, pose caches) but must not have its Main root
+     * walked: the host decides which of its roots run, and Main is not one of them.
      */
     private void beginFrame(float dt) {
         frame++;
@@ -905,9 +841,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             tickEventGraph(dt);
         }
         events.clear();
-        // ⚠️ What the previous update queued is gone here whether or not anybody dispatched it. The
-        // host dispatches between the join and the next update — see dispatchNotifies — and a host
-        // that never does loses one update's notifies rather than accumulating them for ever.
+        // What the previous update queued is gone here whether or not anybody dispatched it. The
+        // host dispatches between the join and the next update (dispatchNotifies); a host that
+        // never does loses one update's notifies rather than accumulating them forever.
         notifyQueue.reset();
         updatedLayerRootCount = 0;
         Arrays.fill(rootMotion, 0f);
@@ -925,13 +861,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             Arrays.fill(nodeWeights, 0f);
         }
         beginSyncFrame(dt);
-        // Linked layers open their frame before ANY of our tree walks into them — and that means
-        // before the pose caches, not just before the main tree. A Linked Anim Layer node may sit
-        // inside a Save Cached Pose subtree, and the cache loop below advances it; if the
-        // implementation's own frame opened afterwards it would clear the root motion and the
-        // events that update had just produced, so the layer would animate but never travel and
-        // never fire a notify. It would also read last frame's parameters, since its Event Graph
-        // runs on the way in.
+        // Linked layers open their frame before any of our tree walks into them, which means
+        // before the pose caches too: a Linked Anim Layer node may sit inside a Save Cached Pose
+        // subtree, which the loop below advances. Opened afterwards, the layer's frame would clear
+        // the root motion and events that update had just produced (it would animate but never
+        // travel or fire a notify), and its Event Graph would not have run yet.
         for (AnimGraphInstance linked : linkedInstances) {
             linked.beginLinkedFrame(dt, this);
         }
@@ -969,7 +903,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         Arrays.fill(syncPhase, 0f);
         Arrays.fill(syncLeaderDuration, 0f);
         // nor do the curves of before the rewind reach its first update (a Blend's Curve alpha reads the previous
-        // one) — Unreal's proxy drops its curves on Uninitialize (AnimInstanceProxy.cpp:463)
+        // one), as Unreal's proxy drops its curves on Uninitialize
         Arrays.fill(curveValues, 0, curveCount, 0f);
         Arrays.fill(previousCurveValues, 0, curveCount, 0f);
         CompiledAnimGraph graph = binding.graph();
@@ -982,10 +916,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         for (AnimNode graphRoot : graph.roots()) {
             graphRoot.initializeSubtree(this);
         }
-        // A linked implementation is part of what this graph is currently playing, so "back to the
-        // start" has to mean all of it. Without this the transport's Stop rewinds the locomotion
-        // and leaves the weapon layer mid-swing. Safe to recurse: linkLayers refuses a link that
-        // would close a cycle.
+        // a linked implementation is part of what this graph is playing, so "back to the start"
+        // means all of it (else Stop rewinds the locomotion and leaves the weapon layer mid-swing).
+        // Safe to recurse: linkLayers refuses a link that would close a cycle.
         for (AnimGraphInstance linked : linkedInstances) {
             linked.resetToInitial();
         }
@@ -994,9 +927,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     // ---- animation layers (design doc 06 §5.15)
 
     /**
-     * The instances implementing one or more of this graph's layers. Rebuilt whenever a link
-     * changes, never per frame: the host has to open and close their frames, and re-deriving a set
-     * that changes once an hour sixty times a second would be a strange way to spend a budget.
+     * The instances implementing one or more of this graph's layers. Rebuilt whenever a link changes, never per frame,
+     * although every frame opens and closes theirs: the set rarely changes.
      */
     private List<AnimGraphInstance> linkedInstances = List.of();
     /** Guards a diamond (two call sites, one implementation) against opening the frame twice. */
@@ -1008,10 +940,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     @Nullable
     private int[] syncHostGroups;
     /**
-     * The poses a caller published for the layer currently being evaluated. A STACK, not one slot
-     * per layer: layers nest, and each call site has its own inputs (see
-     * {@link com.lowdragmc.entitystudio.core.animgraph.nodes.LayerInputPoseNode}). It grows to the
-     * deepest nesting ever reached and never allocates again.
+     * The poses a caller published for the layer currently being evaluated. A stack, not one slot per layer: layers
+     * nest, and each call site has its own inputs (see
+     * {@link com.lowdragmc.entitystudio.core.animgraph.nodes.LayerInputPoseNode}). It grows to the deepest nesting ever
+     * reached and never allocates again.
      */
     private LocalPose[] layerInputs = new LocalPose[0];
 
@@ -1031,11 +963,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Whether this graph declares that layer with exactly that input pose signature.
-     *
-     * <p>The rule itself lives on {@link com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer};
-     * spelling it out a second time here is how the two would eventually disagree about what
-     * "same signature" means.
+     * Whether this graph declares that layer with exactly that input pose signature. The rule lives on
+     * {@link com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer} only, so the two cannot disagree about what "same
+     * signature" means.
      */
     public boolean implementsLayer(String layerName, String[] inputNames) {
         var declared = binding.graph().layer(layerName);
@@ -1045,12 +975,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /**
      * Advances one of this graph's layer roots on behalf of the blueprint that linked to it.
      *
-     * <p><b>At most once per frame per root</b>, however many call sites point at it. A linked
-     * implementation has ONE root for a layer — unlike the Self path, where each call site gets its
-     * own inlined body — so two call sites calling it twice would advance one playhead by twice the
-     * delta, fire its notifies twice, and double its root motion. The symptom would be that a layer
-     * plays at 1× until you link it and then at 2×, which is the sort of thing that gets blamed on
-     * the animation.
+     * <p>At most once per frame per root, however many call sites point at it. A linked implementation has one root
+     * for a layer (unlike the Self path, where each call site gets its own inlined body), so two call sites would
+     * otherwise advance one playhead by twice the delta, fire its notifies twice and double its root motion: a layer
+     * that plays at 1× until linked and then at 2×.
      */
     public void updateLayerRoot(String layerName, float weight, float dt) {
         AnimNode layer = layerRoot(layerName);
@@ -1075,18 +1003,17 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Points every {@code Linked Anim Layer} call site in this graph that {@code impl} implements
-     * at {@code impl} — Unreal's {@code Link Anim Class Layers}. {@code null} sends them all back
-     * to this blueprint's own implementations.
+     * Points every {@code Linked Anim Layer} call site in this graph that {@code impl} implements at {@code impl} —
+     * Unreal's {@code Link Anim Class Layers}. {@code null} sends them all back to this blueprint's own
+     * implementations.
      *
-     * <p><b>Nothing else is touched.</b> Not the state machines, not the playheads, not the sync
-     * phases, not the pose caches: linking writes one reference into one node's state slot per call
-     * site. That is the whole reason the swap is a link and not a rebuild — a character can change
-     * weapon mid-stride and keep the stride.
+     * <p>Nothing else is touched (state machines, playheads, sync phases, pose caches): linking writes one reference
+     * into one node's state slot per call site. That is why the swap is a link and not a rebuild — a character can
+     * change weapon mid-stride and keep the stride.
      *
      * @return how many call sites now point at {@code impl}
-     * @throws IllegalArgumentException when the implementation was bound to a different skeleton:
-     *         its poses would be indexed by joint numbers that mean something else here
+     * @throws IllegalArgumentException when the implementation was bound to a different skeleton: its poses would be
+     *         indexed by joint numbers that mean something else here
      */
     public int linkLayers(@Nullable AnimGraphInstance impl) {
         if (impl != null) {
@@ -1135,14 +1062,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Whether linking {@code impl} would close a loop — it being us, or something that already
-     * (transitively) links back to us.
+     * Whether linking {@code impl} would close a loop — it being us, or something that already (transitively) links
+     * back to us.
      *
-     * <p>Refused rather than survived. The per-node re-entrancy flag saves {@code evaluate}, but
-     * nothing saves the rest: the {@code syncHost} chain becomes circular so
-     * {@link #syncPhaseDelta} recurses until the stack ends, and the frames open each other in a
-     * ring so an Event Graph runs twice with the same delta. Both were reproduced. A cycle has no
-     * sensible meaning anyway — there is no "first" implementation in a ring of them.
+     * <p>Refused rather than survived. The per-node re-entrancy flag saves {@code evaluate}, but nothing saves the
+     * rest: the {@code syncHost} chain becomes circular so {@link #syncPhaseDelta} recurses until the stack ends, and
+     * the frames open each other in a ring so an Event Graph runs twice with the same delta. A cycle has no meaning
+     * anyway: there is no "first" implementation in a ring.
      */
     private boolean wouldCycle(AnimGraphInstance impl) {
         if (impl == this) {
@@ -1163,18 +1089,17 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The implementations currently linked into this graph. The host needs them to hand each one
-     * the same {@link com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction} host and the
-     * same gameplay context this instance gets — a linked blueprint has its own variable table, and
-     * nothing would ever write to it otherwise.
+     * The implementations currently linked into this graph. The host needs them to hand each the same
+     * {@link com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction} host and gameplay context this instance
+     * gets: a linked blueprint has its own variable table, and nothing would write to it otherwise.
      */
     public List<AnimGraphInstance> linkedInstances() {
         return linkedInstances;
     }
 
     /**
-     * Bumped whenever the linked set changes, so a host can cache whatever it derives from that set
-     * instead of rebuilding it every frame.
+     * Bumped whenever the linked set changes, so a host can cache what it derives from that set instead of rebuilding
+     * it every frame.
      */
     public int linkGeneration() {
         return linkGeneration;
@@ -1185,9 +1110,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /** Takes an implementation into our frame: same host, and our sync groups where names agree. */
     private void adopt(AnimGraphInstance impl) {
         impl.setHost(host);
-        // ⚠️ And the montages. A Slot node inside a linked layer reads them exactly as one in the
-        // main graph does, and without this it reads null — the layer shows the source pose and
-        // every montage is silently invisible in a layered blueprint.
+        // and the montages: a Slot node inside a linked layer reads them as one in the main graph
+        // does, and without this reads null, so every montage is silently invisible in the layer
         impl.setMontagePlayer(montages);
         // and what its Event Graph's members are about: the pawn's mover, the component running it
         impl.setMovementSource(movementSource);
@@ -1279,7 +1203,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             drivenRootMotion[i] = 0f;
         }
         // a layer's state changes are hoisted so a host draining the top instance sees them; its
-        // notifies are NOT — each instance dispatches its own, see dispatchNotifies
+        // notifies are not: each instance dispatches its own (dispatchNotifies)
         parent.events.addAll(events);
         events.clear();
         hoistCurvesTo(parent);
@@ -1288,16 +1212,14 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /**
      * Adds this layer's blended curve values into the graph that linked it.
      *
-     * <p>In Unreal a curve travels <b>with the pose</b>: a linked layer's output carries it, and it
-     * blends into the parent along with the bones. Ours are accumulated per instance rather than
-     * carried on the pose, so the handover is explicit — and it has to exist, or a weapon overlay's
-     * {@code FootIK} would be computed and then thrown away, which reads as "my curve node returns
-     * zero" with nothing anywhere to explain it.
+     * <p>In Unreal a curve travels with the pose: a linked layer's output carries it, and it blends into the parent
+     * along with the bones. Ours are accumulated per instance rather than carried on the pose, so the handover is
+     * explicit — without it a weapon overlay's {@code FootIK} would be computed and thrown away, and "my curve node
+     * returns zero" would have nothing to explain it.
      *
-     * <p>By name, not by index: the two graphs have separate tables built from their own clips. The
-     * mapping is worked out once per (layer, parent) pair rather than per frame, and the parent
-     * <b>interns</b> names it does not have — otherwise a curve only the overlay's clips define
-     * would be dropped exactly as silently.
+     * <p>By name, not by index: the two graphs have separate tables built from their own clips. The mapping is worked
+     * out once per (layer, parent) pair, and the parent interns names it does not have, or a curve only the overlay's
+     * clips define would be dropped just as silently.
      */
     private void hoistCurvesTo(AnimGraphInstance parent) {
         if (curveCount == 0) {
@@ -1310,11 +1232,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The other way: what the previous update finished with is the <b>parent's</b> table, the whole graph's — Unreal
-     * copies the main instance's curves into every linked one after it evaluates ({@code LinkedInstance->
-     * CopyCurveValues}, {@code SkeletalMeshComponent.cpp:3293-3298}). So a Two Way Blend inside a layer reads a curve
-     * the base locomotion plays, as the same body inlined in the parent would. Called once the parent has kept its
-     * own table, before any of this layer walks.
+     * The other way: what the previous update finished with is the parent's table, the whole graph's — Unreal copies
+     * the main instance's curves into every linked one after it evaluates ({@code LinkedInstance->CopyCurveValues}).
+     * So a Two Way Blend inside a layer reads a curve the base locomotion plays, as the same body inlined in the parent
+     * would. Called once the parent has kept its own table, before any of this layer walks.
      */
     private void takePreviousCurvesFrom(AnimGraphInstance parent) {
         if (curveCount == 0) {
@@ -1490,14 +1411,12 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         params[index] = value;
     }
 
-    // ---- named curves (design doc README §4.1; Unreal's FBlendedCurve)
+    // ---- named curves (Unreal's FBlendedCurve)
 
     /**
-     * The table index for a curve name, <b>creating one</b> if this graph has not seen it.
-     *
-     * <p>For whoever is about to read or write that curve repeatedly: resolve once, keep the index.
-     * A reader that interns a name nothing writes simply reads 0 forever, which is the honest answer
-     * and distinguishable — {@link #curveIndex} still reports whether anything ever claimed it.
+     * The table index for a curve name, creating one if this graph has not seen it — for whoever is about to read or
+     * write that curve repeatedly: resolve once, keep the index. A reader that interns a name nothing writes reads 0
+     * forever, which is the honest answer.
      */
     public int internCurve(String name) {
         int existing = curveIndex(name);
@@ -1517,11 +1436,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The table index for a curve name, or {@code -1}.
-     *
-     * <p>A linear scan on purpose: a graph carries a handful of curves, an array walk over that many
-     * interned strings beats a hash lookup, and it allocates nothing. Everything that reads a curve
-     * per frame resolves its index once and keeps it.
+     * The table index for a curve name, or {@code -1}. A linear scan on purpose: a graph carries a handful of curves,
+     * and it allocates nothing. Everything that reads a curve per frame resolves its index once and keeps it.
      */
     public int curveIndex(String name) {
         for (int i = 0; i < curveCount; i++) {
@@ -1559,11 +1475,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /**
      * What the last update blended for that curve, or 0 for a name nothing produced.
      *
-     * <p><b>One update behind whoever reads it from the Event Graph</b>, and Unreal is too: curves
-     * are produced while the pose graph walks, and the Event Graph runs before that walk so the pose
-     * graph can read what it derives. {@code UAnimInstance::GetCurveValue} reads the proxy's
-     * animation curves, which are filled during evaluation ({@code AnimInstance.cpp:2184-2193}), so
-     * a {@code BlueprintUpdateAnimation} sees the previous frame's there as well.
+     * <p>One update behind for a reader in the Event Graph, and Unreal is too: curves are produced while the pose
+     * graph walks, and the Event Graph runs before that walk so the pose graph can read what it derives. Unreal's
+     * {@code GetCurveValue} reads the proxy's curves, filled during evaluation, so a {@code BlueprintUpdateAnimation}
+     * sees the previous frame's as well.
      */
     public float curveValue(String name) {
         return curveValue(curveIndex(name));
@@ -1576,9 +1491,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Hands out every state change collected by the last update, then clears the buffer.
-     *
-     * <p>⚠️ Called only by tests — see {@link GraphEvent} for why it is still here.
+     * Hands out every state change collected by the last update, then clears the buffer. Called only by tests — see
+     * {@link GraphEvent} for why it is still here.
      */
     public void drainEvents(Consumer<GraphEvent> out) {
         for (GraphEvent event : events) {
@@ -1595,8 +1509,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The dispatcher: which windows are open, and — as a {@code BranchingPointSink} — where the
-     * montage player sends its branching points so that they sit in the same table.
+     * The dispatcher: which windows are open, and (as a {@code BranchingPointSink}) where the montage player sends its
+     * branching points so that they sit in the same table.
      */
     public NotifyDispatcher notifyDispatcher() {
         return notifyDispatcher;
@@ -1644,23 +1558,19 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Delivers what the last update queued — <b>on the game thread, after that update has been
-     * joined</b>.
+     * Delivers what the last update queued — on the game thread, after that update has been joined.
      *
-     * <p>This is the far end of a notify, and the place its thread is decided. The tree walk that
-     * found the crossing may have been on a worker; the handler it reaches may spawn a particle,
-     * deal damage or set a variable another entity reads. Unreal separates the two in exactly this
-     * way — {@code FAnimNotifyQueue} is filled during the parallel update and
-     * {@code ConditionallyDispatchQueuedAnimEvents} runs on the game thread after it
-     * ({@code SkeletalMeshComponent.cpp:2114-2135}) — and so does this.
+     * <p>This is where a notify's thread is decided. The tree walk that found the crossing may have been on a worker;
+     * the handler it reaches may spawn a particle, deal damage or set a variable another entity reads. Unreal
+     * separates the two the same way: {@code FAnimNotifyQueue} is filled during the parallel update and
+     * {@code ConditionallyDispatchQueuedAnimEvents} runs on the game thread after it.
      *
-     * <p><b>Each instance dispatches its own, linked layers first.</b> A linked layer runs its own
-     * blueprint with its own Event Graph, so its notify belongs to that graph; Unreal's
-     * {@code ConditionallyDispatchQueuedAnimEvents} calls each linked instance before the main one.
+     * <p>Each instance dispatches its own, linked layers first: a linked layer runs its own blueprint with its own
+     * Event Graph, so its notify belongs to that graph, and Unreal also calls each linked instance before the main
+     * one.
      *
-     * <p>Routing is the notify type's own: a named one comes back here as
-     * {@link #onNamedNotify} and enters the Event Graph, a montage one reaches the player, a
-     * sound plays. Listeners see every delivery afterwards.
+     * <p>Routing is the notify type's own: a named one comes back here as {@link #onNamedNotify} and enters the Event
+     * Graph, a montage one reaches the player, a sound plays. Listeners see every delivery afterwards.
      *
      * @param deltaSeconds how much time the update covered — what a state's tick reports
      */
@@ -1670,9 +1580,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         }
         // what the montages queued before the fork joins the graph's own crossings here, after
         // it: one dispatch, one active-state table, one order (points, then ends, begins, ticks).
-        // ⚠️ On the root instance only: the layers share the player, and were the first of them
-        // to look allowed to drain the queue, the montage's notifies would go to the layer's Event
-        // Graph and its state windows would be tracked by a dispatcher a relink can discard.
+        // On the root instance only: the layers share the player, and if one of them drained the
+        // queue the montage's notifies would go to the layer's Event Graph, and its state windows
+        // would be tracked by a dispatcher a relink can discard.
         if (syncHost == null && montages != null && !montages.notifyQueue().isEmpty()) {
             notifyQueue.addAll(montages.notifyQueue());
             montages.notifyQueue().reset();
@@ -1684,8 +1594,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Ends every active state notify now, as cut short — the instance is going away, or a preview
-     * was reset. Unreal's {@code EndNotifyStates}. Layers first, like {@link #dispatchNotifies}.
+     * Ends every active state notify now, as cut short — the instance is going away, or a preview was reset. Unreal's
+     * {@code EndNotifyStates}. Layers first, like {@link #dispatchNotifies}.
      */
     public void endNotifyStates() {
         for (AnimGraphInstance linked : linkedInstances) {
@@ -1699,13 +1609,12 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private static final Logger LOGGER = LoggerFactory.getLogger(AnimGraphInstance.class);
 
     /**
-     * Whether a player in {@code group} playing {@code clip} is the group's leader — the one whose
-     * notifies fire by default ({@code FAnimNotifyQueue::AddAnimNotifies}'s {@code bSrcIsLeader},
-     * {@code AnimNotifyQueue.cpp:60}).
+     * Whether a player in {@code group} playing {@code clip} is the group's leader — the one whose notifies fire by
+     * default ({@code FAnimNotifyQueue::AddAnimNotifies}'s {@code bSrcIsLeader}).
      *
-     * <p>By clip, because that is what the group remembers of its leader (see
-     * {@link #syncMarkerPosition}). A group whose leader reported no clip — a blend space — has no
-     * single clip to name, and then every member counts as leading rather than none of them.
+     * <p>By clip, because that is what the group remembers of its leader (see {@link #syncMarkerPosition}). A group
+     * whose leader reported no clip (a blend space) has no single clip to name, and then every member counts as
+     * leading rather than none.
      */
     public boolean isSyncLeader(int group, @Nullable Clip clip) {
         int hosted = hostSyncGroup(group);
@@ -1730,11 +1639,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Installs what derives this graph's parameters, replacing whatever was there.
-     *
-     * <p>Per instance, not per binding: the runner holds this entity's cross-frame state (a damped
-     * value's memory, an edge detector's last sample), so two entities playing one blueprint must
-     * not share one.
+     * Installs what derives this graph's parameters, replacing whatever was there. Per instance, not per binding: the
+     * runner holds this entity's cross-frame state (a damped value's memory, an edge detector's last sample), so two
+     * entities playing one blueprint must not share one.
      */
     public void setEventGraph(@Nullable EventGraphRunner runner) {
         this.eventGraph = runner;
@@ -1756,8 +1663,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The montages playing on the component this graph belongs to — what every Slot node reads.
-     * Set by the component that owns both; null in a graph nothing plays montages on.
+     * The montages playing on the component this graph belongs to — what every Slot node reads. Set by the component
+     * that owns both; null in a graph nothing plays montages on.
      */
     public void setMontagePlayer(@Nullable MontagePlayer montages) {
         this.montages = montages;
@@ -1775,16 +1682,14 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * The mover this graph reads, when something has chosen one for it.
+     * The mover this graph reads, when something has chosen one for it — Unreal's
+     * {@code BlueprintInitializeAnimation} caching {@code TryGetPawnOwner()} into a variable: something outside
+     * decides which movement component the graph is about, rather than the graph assuming it belongs to the entity it
+     * is drawn on. Null means there is no mover, and the nodes that read it answer zero; deliberately, there is
+     * nothing else for them to fall back to.
      *
-     * <p>Unreal's {@code BlueprintInitializeAnimation} caching {@code TryGetPawnOwner()} into a
-     * variable, at the stage this project has reached: something outside decides which movement
-     * component the graph is about, and the graph asks for it rather than assuming it belongs to the
-     * entity it is drawn on. <b>Null means there is no mover</b>, and the nodes that read it answer
-     * zero — there is nothing else for them to fall back to, deliberately.
-     *
-     * <p>{@code Object} for the same reason {@link #host} is: this layer may not name a type that
-     * lives in {@code runtime}. The one reader casts.
+     * <p>{@code Object} for the same reason {@link #host} is: this layer may not name a type that lives in
+     * {@code runtime}. The one reader casts.
      */
     public void setMovementSource(@Nullable Object source) {
         this.movementSource = source;
@@ -1814,7 +1719,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         }
     }
 
-    /** ⚠️ Read-only by contract: the nodes read it on a worker while nothing writes it. */
+    /** Read-only by contract: the nodes read it on a worker while nothing writes it. */
     public Matrix4f rigToWorld() {
         return rigToWorld;
     }
@@ -1865,9 +1770,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Runs a program whose result is three wide and reads the three registers — what a vector pin
-     * evaluates. The compiler guarantees the width ({@code vectorPin}); a narrower program read
-     * here would hand back whatever the registers past its result happen to hold.
+     * Runs a program whose result is three wide and reads the three registers — what a vector pin evaluates. The
+     * compiler guarantees the width ({@code vectorPin}); a narrower program read here would hand back whatever the
+     * registers past its result happen to hold.
      */
     public Vector3f runExprVector(ExprProgram program, Vector3f dest) {
         program.run(params, exprCtx, exprRegs, host);

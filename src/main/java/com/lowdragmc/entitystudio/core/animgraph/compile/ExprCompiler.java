@@ -11,16 +11,15 @@ import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Compiles one expression island (the nodes feeding a value pin, or a transition-rule graph) into
- * an {@link ExprProgram}.
+ * Compiles one expression island (the nodes feeding a value pin, a transition-rule graph, or a
+ * movement graph, whose result blocks go through {@link #compileBlock}) into an {@link ExprProgram}.
+ * The Event Graph is a KilaGraph blueprint with its own arithmetic (doc 18 §14) and does not come
+ * through here.
  *
- * <p>The Event Graph used to be a third caller; it is a KilaGraph blueprint now (doc 18 §14) and
- * carries its own arithmetic, so what is left here is exactly the pose graph's side.
- *
- * <p><b>A vector is three consecutive registers</b>, which is why the instruction set has no vector
- * instructions at all: add, subtract and scale lower to three scalar ones here, dot to five, length
- * to a dot plus a square root. Nothing is boxed and nothing is allocated at run time — a vector
- * costs exactly the three floats it is.
+ * <p>A vector is consecutive registers (three for a Vector3), which is why the instruction set has no
+ * vector instructions: add, subtract and scale lower to one scalar instruction per component, a
+ * three-wide dot to five, length to a dot plus a square root. Nothing is boxed or allocated at run
+ * time.
  *
  * <p>Every value therefore carries a width. Wiring a vector into a pin that wants a number is a
  * compile error rather than a silently truncated value, and a single component is selected by which
@@ -116,20 +115,15 @@ final class ExprCompiler {
     /**
      * One slot of a block result: where it goes, how wide it is, and what fills it.
      *
-     * <h2>⚠️⚠️⚠️ {@code fallback} is ONE number and a vector needs three</h2>
+     * <p>{@code fallback} is one number and a vector needs a value per component. A wide root with only
+     * {@code fallback} has it broadcast into every component ({@link #constFill}), so a vector declared
+     * {@code (1, 2, 3)} arrives as {@code (1, 1, 1)}: right for an unwired pin, which carries one
+     * editable number, and wrong for a declared default, which has a value per component.
      *
-     * <p>A wide root whose fallback is a single float has that float <b>broadcast</b> into every
-     * component ({@link #constFill}), so a vector declared {@code (1, 2, 3)} arrives as
-     * {@code (1, 1, 1)}. That is right for an unwired pin — a pin carries one editable number and
-     * broadcasting it is what "scale by 2" means — and wrong for a declared default, which really
-     * does have a value per component.
-     *
-     * <p>{@code fallbacks} is that per-component form, and when it is present it wins. It was
-     * missing, and the way that showed is worth keeping: a movement graph with no
-     * {@code Initial State} node at all was correct, because a null start program falls back to
-     * {@code CompiledMoveGraph.defaultState}, which is built per slot. Adding an
-     * {@code Initial State} node <b>for an unrelated variable</b> switched every other vector
-     * variable onto this path and silently changed its starting value.
+     * <p>{@code fallbacks} is the per-component form and wins when present. The trap it closes: a
+     * movement graph with no {@code Initial State} node starts from {@code CompiledMoveGraph.defaultState},
+     * built per slot, so adding an {@code Initial State} node for one variable would otherwise silently
+     * change the start of every other vector variable.
      *
      * @param source    the node feeding it, or null for a slot nothing is wired to
      * @param fromPort  which of that node's outputs, so a vector's component can be taken
@@ -151,18 +145,15 @@ final class ExprCompiler {
     }
 
     /**
-     * <b>Compiles several values into one program whose answer is a contiguous block.</b>
+     * Compiles several values into one program whose answer is a contiguous block.
      *
      * <p>{@link #compile} answers one value, which is what a transition rule and a value pin are. A
-     * movement graph's answer is a {@code MoveGraphResult} — a velocity, three turn rates, a
-     * contribution flag, a mode, and the graph's own state after this tick — and compiling those as
-     * separate programs would evaluate every shared subexpression once per slot. Here they share
-     * one {@code nodeResult} memo, so a graph that derives a direction and uses it three times
-     * derives it once.
+     * movement graph's answer is a {@code MoveGraphResult} (velocity, three turn rates, a
+     * contribution flag, a mode, and the graph's own state after this tick); separate programs would
+     * evaluate every shared subexpression once per slot. Here they share one {@code nodeResult} memo.
      *
-     * <p>The block is allocated <b>last</b> and filled by moves: a root's value lands wherever the
-     * allocator put it, and the alternative — forcing each root to compute into its final slot —
-     * would mean a value that two slots share could not be shared.
+     * <p>The block is allocated last and filled by moves. Forcing each root to compute into its final
+     * slot instead would mean a value two slots share could not be shared.
      */
     Result compileBlock(List<BlockRoot> roots, int width) {
         List<Val> values = new ArrayList<>(roots.size());
@@ -246,10 +237,9 @@ final class ExprCompiler {
                         int cond = scalarInput(node, "cond", 0f);
                         int tv = scalarInput(node, "true", 0f);
                         int fv = scalarInput(node, "false", 0f);
-                        // ⚠️ A conditional move, not `cond*true + !cond*false`. That form was four
-                        // instructions instead of two, and — the reason it was worth changing — it is not
-                        // safe against a discarded branch: `0 * NaN` is NaN, so a side that was not chosen
-                        // could still poison the answer. A native function is free to return one.
+                        // A conditional move, not `cond*true + !cond*false`: that form is four instructions
+                        // instead of two and not safe against the discarded branch, since `0 * NaN` is NaN
+                        // and a native function is free to return one.
                         int result = emit(ExprProgram.OP_MOV, fv, 0);
                         emitRaw(ExprProgram.OP_SELECT, cond, tv, result);
                         yield Val.scalar(result);
@@ -289,7 +279,7 @@ final class ExprCompiler {
         return Val.wide(base, 3);
     }
 
-    /** Vector op vector, one component at a time — three scalar instructions, no vector opcode. */
+    /** Vector op vector, one component at a time — one scalar instruction per component, no vector opcode. */
     private Val componentWise(IRNode node, int op) {
         Val a = vectorInput(node, "a");
         Val b = vectorInput(node, "b");
@@ -419,10 +409,9 @@ final class ExprCompiler {
     private Val compileVarGet(IRNode node) {
         String name = node.stringOption("var", "");
         int variable = params.indexOf(name);
-        // A reference has no slot, so this has to be asked BEFORE the slot lookup — otherwise the
-        // message would say the variable does not exist, which is both wrong and unhelpful to the
-        // one person who needs it. See design doc 14 §7.4: this machine runs on floats, and it is
-        // the reason a reference cannot appear here at all rather than merely being awkward.
+        // Asked before the slot lookup: a reference has no slot, so the message would otherwise say
+        // the variable does not exist. This machine runs on floats, which is why a reference cannot
+        // appear here at all (doc 14 §7.4).
         if (variable >= 0 && params.type(variable).isReference()) {
             report.error(
                     node.id(),
@@ -438,8 +427,8 @@ final class ExprCompiler {
             failed = true;
             return constReg(0f);
         }
-        // the variable's OWN width, not a hardcoded three: this is what lets a registered type
-        // of any width be read whole instead of silently losing every component past the first
+        // the variable's own width, not a hardcoded three, so a registered type of any width is read
+        // whole
         int width = params.widthOf(name);
         if (width > 1) {
             int base = allocBlock(width);
@@ -521,13 +510,12 @@ final class ExprCompiler {
         return value.reg();
     }
 
-    /** @return a three-wide operand; a number wired here is a compile error */
     /**
-     * A pin that needs more than one component.
+     * A pin that needs more than one component; a number wired here is a compile error.
      *
      * <p>Width is not pinned to three: the vector nodes work on whatever width reaches them, so a
-     * type a mod registers with four components adds, scales and normalises without a single new
-     * node or instruction. Only the mismatch is an error.
+     * type a mod registers with four components adds, scales and normalises with no new node or
+     * instruction.
      */
     private Val vectorInput(IRNode node, String port) {
         Val value = input(node, port, 0f);
@@ -584,8 +572,8 @@ final class ExprCompiler {
     }
 
     /**
-     * Narrowing a wide value to one component costs no instruction at all — the component already
-     * <i>is</i> a register. This is why Break Vector compiles to nothing.
+     * Narrowing a wide value to one component costs no instruction: the component already is a
+     * register. This is why Break Vector compiles to nothing.
      */
     private static final List<String> COMPONENT_ORDER = List.of("x", "y", "z", "w");
 
@@ -607,11 +595,9 @@ final class ExprCompiler {
     /**
      * A value of {@code width} registers all holding {@code value}.
      *
-     * <p>⚠️ Not {@link #constReg} for a wide slot, which is the bug this replaced: a three-wide slot
-     * filled from a one-wide constant copied the two registers <b>after</b> the constant's, and
-     * those belong to whatever the allocator handed out next. An unwired velocity pin therefore
-     * proposed the constant, then two unrelated numbers — a body drifting sideways for no visible
-     * reason, and only on graphs that left the pin alone.
+     * <p>Not {@link #constReg} for a wide slot: copying three registers from a one-wide constant reads
+     * the two after it, which belong to whatever the allocator handed out next. That once made an
+     * unwired velocity pin propose two unrelated numbers, a body drifting sideways.
      */
     private Val constFill(float value, int width) {
         Val scalar = constReg(value);
@@ -628,9 +614,9 @@ final class ExprCompiler {
     /**
      * A value of {@code width} registers holding one constant each — a declared vector default.
      *
-     * <p>⚠️ Allocates the block <b>after</b> every constant, for the reason {@link #constFill}
-     * gives: a wide value has to own consecutive registers, and a constant emitted into the middle
-     * of a block it is being copied into would be read back as whatever was allocated next.
+     * <p>Allocates the block after every constant: a wide value has to own consecutive registers, and
+     * a constant emitted into the middle of the block it is being copied into would be read back as
+     * whatever was allocated next.
      */
     private Val constBlock(float[] values, int width) {
         int[] scalars = new int[width];

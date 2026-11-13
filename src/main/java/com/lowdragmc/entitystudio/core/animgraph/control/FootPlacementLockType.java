@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
-/** Unreal's {@code EFootPlacementLockType} ({@code AnimNode_FootPlacement.h:217-228}): what a planted foot holds still. */
+/** Unreal's {@code EFootPlacementLockType}: what a planted foot holds still. */
 public enum FootPlacementLockType {
     /** The foot never locks; it is aligned to the ground and nothing else. */
     Unlocked,

@@ -7,7 +7,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * What a CCDIK node is told besides its two bones and its effector pin — Unreal's
- * {@code FAnimNode_CCDIK} ({@code AnimNode_CCDIK.h}), under Unreal's names.
+ * {@code FAnimNode_CCDIK}, under Unreal's names.
  */
 public final class CcdIkSettings {
 
@@ -43,11 +43,11 @@ public final class CcdIkSettings {
     public boolean startFromTail = true;
 
     /**
-     * Unreal's {@code bEnableRotationLimit}: whether {@link #rotationLimits} <b>accumulates</b>.
+     * Unreal's {@code bEnableRotationLimit}: whether {@link #rotationLimits} accumulates.
      *
-     * <p>⚠️ Off does <b>not</b> mean "no limit". The per-joint angle clamps every single step
-     * either way; this only decides whether a joint's running total over the whole solve is tracked
-     * and then refused. Unreal reads it exactly this way, and the array is its step size.
+     * <p>Off does not mean "no limit": the per-joint angle clamps every single step either way; this
+     * only decides whether a joint's running total over the whole solve is tracked and then refused.
+     * Unreal reads it this way too, the array being its step size.
      */
     @Configurable(name = "es.ccdik.enable_rotation_limit", tips = "es.ccdik.enable_rotation_limit.tips")
     public boolean enableRotationLimit = false;
@@ -55,10 +55,9 @@ public final class CcdIkSettings {
     /**
      * Unreal's {@code RotationLimitPerJoints}, in degrees, root first, comma separated.
      *
-     * <p>Unreal keeps an array sized to the chain and shown as a fixed-size list; a chain's length
-     * is only known once the bones resolve, so this is the same list as text — the same shape every
-     * other per-row setting on this line takes. <b>A joint past the end of the list gets Unreal's
-     * default of 30°</b>, so leaving it blank is leaving every joint at 30.
+     * <p>Unreal keeps an array sized to the chain, shown as a fixed-size list; a chain's length is
+     * only known once the bones resolve, so this is the same list as text. A joint past the end of
+     * the list gets Unreal's default of 30°, so blank leaves every joint at 30.
      */
     @Configurable(name = "es.ccdik.rotation_limits", tips = "es.ccdik.rotation_limits.tips")
     public String rotationLimits = "";

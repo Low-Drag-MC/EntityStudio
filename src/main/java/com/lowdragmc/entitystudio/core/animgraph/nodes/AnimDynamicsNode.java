@@ -15,26 +15,20 @@ import java.util.function.Consumer;
 import org.joml.Matrix4f;
 
 /**
- * <b>A run of bones that swings</b> — a braid, a tail, a cape, a skirt — or one body on one bone.
+ * A run of bones that swings — a braid, a tail, a cape, a skirt — or one body on one bone.
  *
- * <p>Unreal's {@code FAnimNode_AnimDynamics}, and like it this is a <b>node in the graph</b>:
- * {@code FAnimNode_AnimDynamics : FAnimNode_SkeletalControlBase}, which takes an input pose
- * ({@code FComponentSpacePoseLink ComponentPose}) and carries an {@code Alpha} pin, and whose
- * {@code EvaluateComponentSpace_AnyThread} blends what the solver produced back over what came in
- * ({@code Output.Pose.LocalBlendCSBoneTransforms(BoneTransforms, BlendWeight)}).
+ * <p>Unreal's {@code FAnimNode_AnimDynamics}, and like it a node in the graph: there an
+ * {@code FAnimNode_SkeletalControlBase}, which takes an input pose, carries an {@code Alpha} pin, and blends what the
+ * solver produced back over what came in ({@code LocalBlendCSBoneTransforms}).
  *
- * <p>⚠️ It was a component here first, which is the wrong shape and was mine rather than Unreal's: a
- * component runs unconditionally, cannot be blended out, and cannot be driven by a variable — so a
- * cape that should go rigid while a character is frozen, or fade in as it is drawn, had nowhere to
- * say so. As a node it is ordered by the graph, takes its alpha from a pin like everything else, and
- * can sit under a state machine that only reaches it in some states.
+ * <p>It was a component here first, which was the wrong shape: a component runs unconditionally, cannot be blended
+ * out and cannot be driven by a variable, so a cape that should go rigid while a character is frozen, or fade in as it
+ * is drawn, had nowhere to say so. As a node it is ordered by the graph, takes its alpha from a pin, and can sit under
+ * a state machine that only reaches it in some states.
  *
- * <h2>⚠️ The half that cannot run here</h2>
- *
- * <p>The solver needs the rig's <b>world</b> matrix and the world's gravity, and this method runs on
- * a worker while the game thread is free to be writing both. So the reading is done for it, once per
- * frame, by whoever owns the graph — {@link #preUpdate} — exactly as Unreal splits
- * {@code PreUpdate} (game thread) from {@code EvaluateSkeletalControl_AnyThread}.
+ * <p>The solver needs the rig's world matrix and the world's gravity, and evaluation runs on a worker while the game
+ * thread is free to be writing both. So whoever owns the graph does that reading once per frame ({@link #preUpdate}),
+ * as Unreal splits {@code PreUpdate} (game thread) from {@code EvaluateSkeletalControl_AnyThread}.
  */
 public final class AnimDynamicsNode extends AnimNode {
 
@@ -116,8 +110,8 @@ public final class AnimDynamicsNode extends AnimNode {
         }
         Skeleton skeleton = instance.binding().skeleton();
         s.model.computeFrom(skeleton, out);
-        // ⚠️ Kept only when there is something to blend BACK to. At alpha 1 — the ordinary case — a
-        // full pose copy and a full lerp per frame would be the whole cost of the feature twice over.
+        // the animated pose is kept only when there is something to blend back to: at alpha 1, the ordinary case, a
+        // full pose copy and lerp every frame would be paid for nothing
         LocalPose animated = s.alpha < 1f - RELEVANCY_EPS ? instance.pool().borrow() : null;
         if (animated != null) {
             animated.copyFrom(out);
@@ -144,11 +138,9 @@ public final class AnimDynamicsNode extends AnimNode {
     }
 
     /**
-     * <b>The game-thread half</b>: hand the simulation the rig's place in the world.
-     *
-     * <p>Called by whoever owns the graph, once per frame, before it is evaluated. A frame that never
-     * gets this still evaluates — the chain simply measures no travel and no turn, which is what a
-     * rig standing still looks like, rather than a chain flung across the map by a stale matrix.
+     * The game-thread half: hands the simulation the rig's place in the world. Called by whoever owns the graph, once
+     * per frame, before it is evaluated. A frame without it still evaluates, measuring no travel and no turn (a rig
+     * standing still) rather than flinging the chain across the map with a stale matrix.
      *
      * @param rigToWorld   the rig root's full matrix into the level, entity and all
      * @param modelToActor the rig root's matrix into its prefab — Unreal's Actor space
@@ -159,10 +151,9 @@ public final class AnimDynamicsNode extends AnimNode {
     }
 
     /**
-     * The other game-thread reading: where the rig has moved to since the last time this was
-     * called, over {@code seconds}. ⚠️ On a ticked host this is called <b>once a tick</b> with the
-     * tick's own transform, not once a frame with the interpolated one — see
-     * {@link AnimDynamicsSim#sampleMotion} for what happens otherwise.
+     * The other game-thread reading: where the rig has moved since the last call, over {@code seconds}. On a ticked
+     * host it is called once a tick with the tick's own transform, not once a frame with the interpolated one —
+     * {@link AnimDynamicsSim#sampleMotion} says what happens otherwise.
      */
     public void sampleMotion(AnimGraphInstance instance, Matrix4f rigToWorld, Matrix4f modelToActor, float seconds) {
         state(instance).sim.sampleMotion(rigToWorld, modelToActor, seconds, settings);
@@ -201,14 +192,10 @@ public final class AnimDynamicsNode extends AnimNode {
     }
 
     /**
-     * Replaces a list on a graph that is already running.
-     *
-     * <p>⚠️ The mutable things on a compiled node, and they are here for the same reason Unreal's
-     * details panel edits a live {@code FAnimNode_AnimDynamics} rather than rebuilding the blueprint:
-     * a limit is tuned by watching the chain, and recompiling the whole graph on every keystroke
-     * would throw the simulation's state away on each one — which is exactly the thing being looked
-     * at. Every instance of this graph shares the list, which is what "a property of the node"
-     * means; a new list is a new identity, which is how the simulation knows to rebuild its bodies.
+     * Replaces a list on a graph that is already running. Mutable on a compiled node for the reason Unreal's details
+     * panel edits a live {@code FAnimNode_AnimDynamics}: a limit is tuned by watching the chain, and recompiling the
+     * graph on every keystroke would throw away the simulation state being watched. Every instance of the graph shares
+     * the list; a new list is a new identity, which is how the simulation knows to rebuild its bodies.
      */
     public void setBodies(List<AnimPhysBodyDefinition> next) {
         bodies = List.copyOf(next);
