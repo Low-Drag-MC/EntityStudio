@@ -32,7 +32,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A physics asset generated from a model</b> (doc 56 §17.5) — UE's {@code FPhysicsAssetUtils::CreateFromSkeletalMesh}:
+ * A physics asset generated from a model (doc 56 §17.5) — UE's {@code FPhysicsAssetUtils::CreateFromSkeletalMesh}:
  * bones too small merged into their parents leaf to root, a body on each bone big enough fitted to the triangles its
  * vertices touch, a constraint from each to its nearest ancestor with a body at the child bone, the bodies kept from
  * colliding with each other or, short of that, the ones overlapping in the bind pose.

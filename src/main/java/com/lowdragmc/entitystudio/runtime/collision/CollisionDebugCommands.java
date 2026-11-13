@@ -9,16 +9,17 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>{@code /es collision ...}</b> — Unreal's collision console commands (doc 41 §13.3):
+ * {@code /es collision ...} — Unreal's collision console commands (doc 41 §13.3):
  * <ul>
- *   <li>{@code tracetag <name>} — {@code TraceTag}: every query tagged {@code name} draws itself; with
- *       no name, none does. A trace or overlap function is tagged with its name ({@code lineTraceByChannel}).</li>
+ *   <li>{@code tracetag <name>} — {@code TraceTag}: every query tagged {@code name} draws itself; with no name, none
+ *       does. A trace or overlap function is tagged with its name ({@code lineTraceByChannel}).</li>
  *   <li>{@code tracetagall} — {@code TraceTagAll}: every query draws itself, tagged or not; again to stop.</li>
  *   <li>{@code flushpersistentdebuglines} — {@code FlushPersistentDebugLines}.</li>
- *   <li>{@code stats} — which backend answers queries here (or why none does), then every collision world on
- *       this machine: its volumes by state and the last whole
- *       tick's work ({@link CollisionStats}). Both sides in single player; on a dedicated server, the
- *       server's.</li>
+ *   <li>{@code targetinglog} — {@code ts.debug.PrintTargetingDebugToLog}: every finished targeting search, task by
+ *       task, in the log; again to stop.</li>
+ *   <li>{@code stats} — which backend answers queries here (or why none does), then every collision world on this
+ *       machine: its volumes by state and the last whole tick's work ({@link CollisionStats}). Both sides in single
+ *       player; on a dedicated server, the server's.</li>
  * </ul>
  */
 public final class CollisionDebugCommands {
@@ -47,7 +48,6 @@ public final class CollisionDebugCommands {
                     context.getSource().sendSuccess(() -> Component.literal("persistent debug lines flushed"), false);
                     return 1;
                 }))
-                // Unreal's ts.debug.PrintTargetingDebugToLog: every finished search, task by task, in the log
                 .then(Commands.literal("targetinglog").executes(context -> {
                     boolean on = !Targeting.logResults;
                     Targeting.logResults = on;

@@ -147,9 +147,8 @@ public final class HumanoidRig {
         }
 
         // a plain "arm" or "leg" is the upper one (Mixamo's LeftArm, a block model's whole leg) unless an upper one is
-        // above
-        // it (Mixamo's LeftLeg); a part below itself or below what comes after it is a second segment of it (Rigify's
-        // .001)
+        // above it (Mixamo's LeftLeg); a part below itself or below what comes after it is a second segment of it
+        // (Rigify's .001)
         Map<Integer, Slot> slots = new HashMap<>();
         for (int j = 0; j < count; j++) {
             Slot slot = named[j];

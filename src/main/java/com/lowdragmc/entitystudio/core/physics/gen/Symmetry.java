@@ -24,7 +24,7 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Symmetry</b> (doc 56 §17.14, 2e-3): a change made on one side made on the other in the same step — beyond UE, as
+ * Symmetry (doc 56 §17.14.3): a change made on one side made on the other in the same step — beyond UE, as
  * Blender's X-axis mirror — and UE's Mirror, made of the same pieces ({@link Mirror}). Only what changed goes over, part by
  * part: a mass typed on the left leaves the right's shapes its own. What a chain makes is the chain's: the chain across is
  * set the same and made again, and only what was edited by hand on its bodies goes over body by body. A change made on both
@@ -309,8 +309,7 @@ public final class Symmetry {
                 parts = EnumSet.allOf(Mirror.JointPart.class);
             }
             // the way round the two were written to each other — asked of the frames before the change: a joint turned
-            // a
-            // quarter (Q) would leave it a toss — and its settings written that way again with its frames
+            // a quarter (Q) would leave it a toss — and its settings written that way again with its frames
             boolean turned = Mirror.turned(was != null ? was : now, fresh ? null : there, opposites);
             if (parts.contains(Mirror.JointPart.FRAMES)) {
                 there.parentBone = parentAcross(asset, opposites, now.parentBone, other);

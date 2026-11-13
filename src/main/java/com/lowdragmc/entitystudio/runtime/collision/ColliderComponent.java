@@ -63,50 +63,35 @@ import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 /**
- * <b>One query volume on a body</b> — a hurt box, a shield, a blade, a trigger (doc 41 §4).
+ * One query volume on a body — a hurt box, a shield, a blade, a trigger (doc 41 §4): what an attack finds, a trigger
+ * notices and a trace stops at, Unreal's query-only shape components. Nothing to do with walking: the body's one
+ * Minecraft box moves it and stops it at terrain ({@code BodyShapeComponent}), and a volume is never consulted for
+ * that.
  *
- * <p>What it is not: anything to do with walking. The body's one Minecraft box moves it and stops it
- * at terrain ({@code BodyShapeComponent}); a volume is never consulted for that. What it <i>is</i> is
- * the thing an attack finds, a trigger notices and a trace stops at — Unreal's query-only shape
- * components.
+ * <p>Three values decide what it does, as on an Unreal primitive: whether it takes part
+ * ({@link #isCollisionEnabled()}), what it is ({@link #objectType()}), and what it does about every channel
+ * ({@link #responses()}). A profile ({@link CollisionProfile}; the editor calls it a preset, as Unreal's Details panel
+ * does) fills all three. Editing any of them makes the volume {@link CollisionProfiles#CUSTOM Custom}, and a volume on
+ * a profile re-reads it every time it is loaded, so changing a profile changes every volume on it — Unreal's rule
+ * ({@code InvalidateCollisionProfileName}, {@code FixupData}).
  *
- * <h2>Its collision: a profile, or Custom</h2>
+ * <p>It is wherever its object is: the object's world matrix plus this volume's offset and turn. A volume on a joint
+ * object follows the animation; one on a plain object follows the body.
  *
- * <p>Three values decide what it does, exactly as on an Unreal primitive: whether it takes part
- * ({@link #isCollisionEnabled()}), what it is ({@link #objectType()}), and what it does about every
- * channel ({@link #responses()}). A <b>profile</b> ({@link CollisionProfile} — the editor calls it a
- * preset, as Unreal's Details panel does) fills all three; editing any of them makes the volume
- * {@link CollisionProfiles#CUSTOM Custom}, and a volume on a profile re-reads it every time it is
- * loaded, so changing a profile changes every volume on it — Unreal's rule
- * ({@code BodyInstance.cpp:564–611, 4542–4575}).
+ * <p>A bone with no pose has no place to be. A joint nothing poses falls back to its reference pose, a real matrix in
+ * the wrong place, and on a dedicated server that is the normal state ({@code ServerPoseEvaluation}, default
+ * {@code NEVER}); so a joint-mounted volume is in the world only while its joint is posed. The entity is then met as
+ * its own box instead ({@link Body}, "precise first") rather than not at all.
  *
- * <h2>Where it is</h2>
+ * <p>Nothing here is replicated, and Unreal's is not either: {@code UPrimitiveComponent} has no replicated collision
+ * state, and what flips it is a notify, an ability or a blueprint, all of which run on every machine. Putting a switch
+ * behind {@code Switch Has Authority} is the one way to make the two sides disagree (doc 41 §12).
  *
- * <p>Wherever its object is: the object's world matrix plus this volume's offset and turn. A volume on
- * a joint object follows the animation; one on a plain object follows the body.
- *
- * <h2>⚠️ A bone with no pose has no place to be</h2>
- *
- * <p>A joint with nothing posing it falls back to its reference pose — a real matrix, and a wrong
- * place. On a dedicated server that is the normal state ({@code ServerPoseEvaluation}, default
- * {@code NEVER}), so a joint-mounted volume is <b>in the world only while its joint is posed</b>. The
- * entity is then met as its own box instead ({@link Body}, "precise first") rather than not at all.
- *
- * <h2>⚠️ Nothing here is replicated, and Unreal's is not either</h2>
- *
- * <p>{@code UPrimitiveComponent} has no replicated collision state; what flips it is a notify, an
- * ability or a blueprint, all of which run on every machine. Putting a switch behind
- * {@code Switch Has Authority} is the one way to make the two sides disagree (doc 41 §12).
- *
- * <h2>From a script</h2>
- *
- * <p>Every {@code @ScriptCallable} below is a node (doc 47), named as Unreal's primitive-component function
- * it is. The script name is what a saved graph stores: where it is pinned with {@code name}, a Java rename leaves
- * the node alone; where it is the Java name, a rename renames the node — keep the old one in {@code formerNames}.
- *
- * <p>⚠️ A member's javadoc is what a script author reads (doc 47): it names other members by their node titles, and
- * keeps what only a Java reader needs — sources, design-doc sections — under {@code @implNote}, which the build
- * leaves out.
+ * <p>Every {@code @ScriptCallable} below is a node (doc 47), named as the Unreal primitive-component function it is. A
+ * saved graph stores the script name: where it is pinned with {@code name}, a Java rename leaves the node alone; where
+ * it is the Java name, a rename renames the node, so keep the old one in {@code formerNames}. A member's javadoc is
+ * what a script author reads: it names other members by their node titles and keeps what only a Java reader needs
+ * (sources, design-doc sections) under {@code @implNote}, which the build leaves out.
  */
 @ScriptClass(category = "es_collision")
 public class ColliderComponent extends ESComponent {
@@ -147,10 +132,9 @@ public class ColliderComponent extends ESComponent {
             requireProfile(CollisionProfiles.HURT_BOX).responses().rules());
 
     /**
-     * <b>Whether this volume reports what walks into and out of it</b> — Unreal's
-     * {@code bGenerateOverlapEvents}. Both sides of a pair must have it on (Unreal's rule,
-     * {@code PrimitiveComponent.cpp:224–231}). Its starting value comes from how the volume was added:
-     * a hurt box off (as Unreal's skeletal mesh, {@code SkeletalMeshComponent.cpp:449}), a trigger on.
+     * Whether this volume reports what walks into and out of it — Unreal's {@code bGenerateOverlapEvents}. Both sides
+     * of a pair must have it on, as in Unreal's {@code CanComponentsGenerateOverlap}. Its starting value comes from how
+     * the volume was added: a hurt box off (as Unreal's skeletal mesh component's constructor sets it), a trigger on.
      */
     @Persisted
     protected boolean generateOverlapEvents = false;
@@ -160,9 +144,9 @@ public class ColliderComponent extends ESComponent {
     protected GameplayTag surface = GameplayTag.NONE;
 
     /**
-     * Whether this volume also gets a {@link ColliderPartEntity}, so <b>somebody else's</b> area code
-     * — an explosion, another mod's AoE, which only ever calls {@code level.getEntities(box)} — can
-     * find it (doc 41 §9.3). Off: every {@code getEntities} in the level scans parts linearly.
+     * Whether this volume also gets a {@link ColliderPartEntity}, so somebody else's area code — an explosion, another
+     * mod's AoE, which only ever calls {@code level.getEntities(box)} — can find it (doc 41 §9.3). Off by default:
+     * every {@code getEntities} in the level scans the parts linearly.
      */
     @Configurable(name = "es.collider.expose_part", tips = "es.collider.expose_part.tips")
     protected boolean exposePartEntity = false;
@@ -225,9 +209,9 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * What this volume is overlapping — Unreal's {@code OverlappingComponents}, and like it kept on
-     * <b>both</b> volumes of a pair: whichever of the two noticed first writes it into the other too,
-     * so the second one's own update finds the pair already open and says nothing.
+     * What this volume is overlapping — Unreal's {@code OverlappingComponents}, and like it kept on both volumes of a
+     * pair: whichever of the two noticed first writes it into the other too, so the second one's own update finds the
+     * pair already open and says nothing.
      */
     private final transient List<Contact> contacts = new ArrayList<>(0);
     /** The level's ledger the open pairs were counted in — kept, because the end may come after the volume left it. */
@@ -276,14 +260,12 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>The volumes an author means by a name</b> — every active volume on the object called
-     * {@code under} and below it (the whole prefab when empty; none when no object is called that), of
-     * one of {@code objectTypes} (any when empty). What an Attack Window swings and a Collision Window
-     * lights.
+     * The volumes an author means by a name: every active volume on the object called {@code under} and below it (the
+     * whole prefab when empty; none when no object is called that), of one of {@code objectTypes} (any when empty).
+     * What an Attack Window swings and a Collision Window lights.
      *
-     * <p>A <b>name</b> and not a reference because both windows live on montages, which are played on
-     * whatever prefab has the animation — the only portable way to point at an object is what it is
-     * called, the same reason a bone is a name.
+     * <p>A name and not a reference because both windows live on montages, which are played on whatever prefab has the
+     * animation: the only portable way to point at an object is what it is called, the same reason a bone is a name.
      */
     public static List<ColliderComponent> find(
             PrefabInstance tree, @Nullable String under, Collection<String> objectTypes) {
@@ -325,8 +307,8 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>The bone this volume rides</b> — Unreal's {@code FHitResult.BoneName}: a carried shape's bone,
-     * else the nearest object at or above this one that is a joint of the rig; empty for none.
+     * The bone this volume rides — Unreal's {@code FHitResult.BoneName}: a carried shape's bone, else the nearest
+     * object at or above this one that is a joint of the rig; empty for none.
      */
     public String bone() {
         if (placement != null) {
@@ -361,11 +343,11 @@ public class ColliderComponent extends ESComponent {
     private transient Placement placement;
 
     /**
-     * <b>A volume no object carries</b> — what an attack window makes for its own Shape (doc 41 §7.2):
-     * on {@code tree}'s entity, put where {@code placement} says every time it is ticked, with
-     * {@code profile}'s collision and its overlap events on. In the world exactly as a volume of the
-     * prefab would be, so a shield's overlaps see it and every query meets it; its owner ticks it
-     * ({@link #updateTick}) and ends it ({@link #discard()}), because no object does.
+     * A volume no object carries — what an attack window makes for its own Shape (doc 41 §7.2): on {@code tree}'s
+     * entity, put where {@code placement} says every time it is ticked, with {@code profile}'s collision and its
+     * overlap events on. In the world exactly as a volume of the prefab would be, so a shield's overlaps see it and
+     * every query meets it; its owner ticks it ({@link #updateTick}) and ends it ({@link #discard()}), because no
+     * object does.
      */
     public static ColliderComponent carried(
             PrefabInstance tree,
@@ -392,12 +374,10 @@ public class ColliderComponent extends ESComponent {
     private transient boolean discarded;
 
     /**
-     * <b>Whether this volume may be in the world at all</b> — a component running on its tree, or a
-     * carried volume not yet discarded.
-     *
-     * <p>⚠️ Asked by everything that places it, not only by the tick: a query aimed at a volume places it
-     * first ({@link #syncNow()}), and a disabled component — or a Shape whose window closed from inside
-     * its own tick — used to come back into the world that way, never to be taken out again.
+     * Whether this volume may be in the world at all: a component running on its tree, or a carried volume not yet
+     * discarded. Asked by everything that places it, not only by the tick: a query aimed at a volume places it first
+     * ({@link #syncNow()}), and a disabled component, or a Shape whose window closed from inside its own tick, used to
+     * come back into the world that way, never to be taken out again.
      */
     private boolean live() {
         return carriedOn != null ? !discarded : isActive();
@@ -432,8 +412,7 @@ public class ColliderComponent extends ESComponent {
      * name is no profile at all, and changes nothing.
      *
      * @param profile the profile's id — {@code es:hurt_box}, say
-     * @implNote Unreal's unregistered profile: {@code LoadProfileData} → {@code InvalidateCollisionProfileName},
-     * {@code BodyInstance.cpp:4508–4512}.
+     * @implNote Unreal's unregistered profile: {@code LoadProfileData} → {@code InvalidateCollisionProfileName}.
      */
     @ScriptCallable(name = "setCollisionProfileName")
     public void setProfile(@ScriptPin(kind = "collision_profile") String profile) {
@@ -548,9 +527,8 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * Unreal's {@code InvalidateCollisionProfileName}: a volume whose values were edited no longer
-     * follows a profile, even if the edit happens to land on another profile's values — it is Custom
-     * until somebody picks one ({@code BodyInstance.cpp:564–611}).
+     * Unreal's {@code InvalidateCollisionProfileName}: a volume whose values were edited no longer follows a profile,
+     * even if the edit happens to land on another profile's values; it is Custom until somebody picks one.
      */
     private void becomeCustom() {
         profile = ProfileName.of(CollisionProfiles.CUSTOM);
@@ -677,10 +655,10 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * The switch as it was last written — by a profile, Set Collision Enabled or the editor — without the
-     * leases {@link #collisionMode()} adds on top. For the debugger ({@link ColliderReading}): "on, because
-     * an attack window borrows it" and "on" are the two answers to "why is this blade hitting", and the switch
-     * alone cannot tell them apart.
+     * The switch as it was last written — by a profile, Set Collision Enabled or the editor — without the leases
+     * {@link #collisionMode()} adds on top. For the debugger ({@link ColliderReading}): "on, because an attack window
+     * borrows it" and "on" are the two answers to "why is this blade hitting", and the effective mode alone cannot tell
+     * them apart.
      */
     public CollisionEnabled switchMode() {
         return collisionEnabled;
@@ -695,12 +673,11 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * Gives one lease back. The last one leaves the volume off <b>at its next placement</b>, not now — unlike
-     * a write of the switch ({@link #setCollisionEnabled}), which is immediate.
-     *
-     * <p>⚠️ A combo's windows hand the blade from one to the next inside one dispatch, the old one's END
-     * delivered before the new one's BEGIN. Switched off on the spot, the blade left the world and came back,
-     * and a shield it was in heard an end and a fresh begin — its parry twice (doc 41 §7.1).
+     * Gives one lease back. The last one leaves the volume off at its next placement, not now, unlike a write of the
+     * switch ({@link #setCollisionEnabled}), which is immediate. Deferred because a combo's windows hand the blade from
+     * one to the next inside one dispatch, the old one's END delivered before the new one's BEGIN. Switched off on the spot, the blade
+     * left the world and came back, and a shield it was in heard an end and a fresh begin: its parry twice
+     * (doc 41 §7.1).
      */
     void returnLease() {
         if (leases == 0) {
@@ -808,8 +785,8 @@ public class ColliderComponent extends ESComponent {
      * @param traceColor     the colour the query is drawn in
      * @param traceHitColor  the colour of what it found
      * @param drawTime       how long a Draw Time drawing stays, seconds
-     * @implNote An empty list in Unreal hands an invalid object filter to {@code ComponentOverlapMulti}, which then
-     * asks as the component: {@code KismetSystemLibrary.cpp:1863–1882}. Ours: the volume's current place rather than a
+     * @implNote An empty list in Unreal ({@code ComponentOverlapComponents}) hands an invalid object filter to
+     * {@code ComponentOverlapMulti}, which then asks as the component. Ours: the volume's current place rather than a
      * transform pin, and Ignore Self.
      */
     @ScriptCallable(keywords = {"area", "overlap"})
@@ -863,8 +840,8 @@ public class ColliderComponent extends ESComponent {
     @ScriptCallable(name = "isOverlappingComponent", pure = true)
     public boolean isOverlapping(ColliderComponent other) {
         // a contact with a body, not a volume, has no other volume, and nothing is not overlapping: every overlap
-        // Unreal keeps is with a component (PrimitiveComponent.cpp:3994-4004). End Overlap's Other Comp is nothing
-        // when a body left
+        // Unreal keeps is with a component (IsOverlappingComponent). End Overlap's Other Comp is nothing when a
+        // body left
         if (other == null) {
             return false;
         }
@@ -973,9 +950,9 @@ public class ColliderComponent extends ESComponent {
     private final transient List<ColliderComponent> ignoredVolumes = new ArrayList<>(0);
 
     /**
-     * Forgets what has gone for good — Unreal's stale-reference sweep on the same lists
-     * ({@code PrimitiveComponent.cpp:4397}, {@code :4414–4424}). An arena trigger ignoring each mob after its
-     * first entry kept every mob it had ever seen, and scanned them all in every query it asked.
+     * Forgets what has gone for good — Unreal's stale-reference sweep on the same lists ({@code IgnoreActorWhenMoving},
+     * {@code CopyArrayOfMoveIgnoreActors}). An arena trigger ignoring each mob after its first entry kept every mob it
+     * had ever seen, and scanned them all in every query it asked.
      */
     private void pruneIgnored() {
         ignoredEntities.removeIf(ColliderComponent::goneForGood);
@@ -1044,29 +1021,28 @@ public class ColliderComponent extends ESComponent {
     // ---- this volume's events (doc 41 §6.1): Unreal's component delegates ----
 
     /**
-     * <b>Something started overlapping this volume</b> — Unreal's {@code OnComponentBeginOverlap}.
-     * Both volumes of a pair hear it, each first in its own {@link Overlap}; a body has no volume, so
-     * its side is its entity's {@link Body#onBeginOverlap}. The volume needs Overlap Events on, and so
-     * does the other when it is a volume.
+     * Something started overlapping this volume — Unreal's {@code OnComponentBeginOverlap}. Both volumes of a pair hear
+     * it, each first in its own {@link Overlap}; a body has no volume, so its side is its entity's
+     * {@link Body#onBeginOverlap}. The volume needs Overlap Events on, and so does the other when it is a volume.
      */
     public Subscription onBeginOverlap(Consumer<Overlap> listener) {
         return beginOverlap.add(listener);
     }
 
     /**
-     * <b>It stopped</b> — including for reasons that are not movement: this volume switched off, its
-     * events turned off, out of its pose, released, or the other entity leaving the world.
+     * Something stopped overlapping this volume — including for reasons that are not movement: this volume switched
+     * off, its events turned off, out of its pose, released, or the other entity leaving the world.
      */
     public Subscription onEndOverlap(Consumer<Overlap> listener) {
         return endOverlap.add(listener);
     }
 
-    /** <b>An attack swung with this volume found something</b> — the attacker's side, at the volume. */
+    /** An attack swung with this volume found something — the attacker's side, at the volume. */
     public Subscription onHit(Consumer<Hit> listener) {
         return hitDealt.add(listener);
     }
 
-    /** <b>An attack found this volume</b> — the defender's side, at the part that was struck. */
+    /** An attack found this volume — the defender's side, at the part that was struck. */
     public Subscription onTakeHit(Consumer<Hit> listener) {
         return hitTaken.add(listener);
     }
@@ -1084,13 +1060,13 @@ public class ColliderComponent extends ESComponent {
     // ---- a prefab's volumes, as a script hears them (ESEvent) ----
 
     /**
-     * <b>Something started overlapping one of this prefab's volumes</b> — Unreal's
-     * {@code OnComponentBeginOverlap}, for the volume a script names (its object's Name) or, unnamed, for
-     * every volume of the script's prefab: the ones on its objects and an attack window's Shape alike. A
-     * script that starts inside something is told once it has begun ({@code UpdateInitialOverlaps}).
+     * Something started overlapping one of this prefab's volumes — Unreal's {@code OnComponentBeginOverlap}, for the
+     * volume a script names (its object's Name) or, unnamed, for every volume of the script's prefab: the ones on its
+     * objects and an attack window's Shape alike. A script that starts inside something is told once it has begun
+     * ({@code UpdateInitialOverlaps}).
      *
-     * <p>⚠️ Heard through the entity's volume-level stream and kept to the script's own tree — a window's
-     * Shape is on the tree and on no object, so a per-object subscription would not hear it. Both sides.
+     * <p>Heard through the entity's volume-level stream and kept to the script's own tree: a window's Shape is on the
+     * tree and on no object, so a per-object subscription would not hear it. Both sides.
      */
     public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_BEGIN_OVERLAP = overlapEvent(
                     "entitystudio:collider/begin_overlap",
@@ -1111,7 +1087,7 @@ public class ColliderComponent extends ESComponent {
                             overlap.volume() != null && overlap.volume().holds(overlap))
             .build();
 
-    /** <b>It stopped</b> — Unreal's {@code OnComponentEndOverlap}. */
+    /** Something stopped overlapping one of this prefab's volumes — Unreal's {@code OnComponentEndOverlap}. */
     public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_END_OVERLAP = overlapEvent(
                     "entitystudio:collider/end_overlap",
                     "es.event.collider.end_overlap",
@@ -1211,11 +1187,10 @@ public class ColliderComponent extends ESComponent {
     // ---- loading ----
 
     /**
-     * Reads the values back, and then: a volume on a profile takes the profile's <i>current</i> values
-     * (a changed profile changes every volume on it — Unreal's {@code FixupData} → {@code LoadProfileData},
-     * {@code BodyInstance.cpp:4542–4575}); a file from before profiles keeps its old table, with its old
-     * default as the table's fallback, and is Custom — as Unreal marks data saved before profiles
-     * existed ({@code :4549–4555}) rather than guessing which profile it meant.
+     * Reads the values back, and then: a volume on a profile takes the profile's current values (a changed profile
+     * changes every volume on it — Unreal's {@code FixupData} → {@code LoadProfileData}); a file from before profiles
+     * keeps its old table, with its old default as the table's fallback, and is Custom, as Unreal's {@code FixupData}
+     * marks data saved before profiles existed rather than guessing which profile it meant.
      */
     @Override
     public void deserialize(CompoundTag tag) {
@@ -1239,8 +1214,8 @@ public class ColliderComponent extends ESComponent {
             becomeCustom();
             return;
         }
-        // ⚠️ A profile not registered keeps its name here, unlike setProfile: a file names a profile
-        // from a settings table that may simply not be loaded, and Custom would lose the link on save
+        // a profile not registered keeps its name here, unlike setProfile and unlike Unreal's load: a file names a
+        // profile from a settings table that may simply not be loaded, and Custom would lose the link on save
         CollisionProfile values = CollisionProfiles.get(profile.id());
         if (values != null) {
             applyValues(values.enabled(), values.objectType(), values.responses(), false);
@@ -1366,12 +1341,10 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>The response grid</b> — one row per channel, three toggles each, every name at one width so the
-     * toggles form columns as Unreal's do. Shared by a collider's fold and a profile's row in the
-     * collision settings tab, so a profile is written exactly the way a volume on it is read.
-     *
-     * <p>The rows follow {@code channels}, compared each tick: a channel declared while the grid is open
-     * gets its row then, rather than when the panel is next built.
+     * The response grid: one row per channel, three toggles each, every name at one width so the toggles form columns
+     * as Unreal's do. Shared by a collider's fold and a profile's row in the collision settings tab, so a profile is
+     * written exactly the way a volume on it is read. The rows follow {@code channels}, compared each tick: a channel
+     * declared while the grid is open gets its row then, rather than when the panel is next built.
      *
      * @param idPrefix every row is addressable — {@code es_collider_response_attack}, its toggles
      *                 {@code ..._ignore}, {@code ..._overlap}, {@code ..._block} — so a scenario presses
@@ -1657,12 +1630,13 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>Who is in this volume now, and who stopped being</b> — Unreal's {@code UpdateOverlaps}: an
-     * overlap of this volume's own shape and profile, kept to the things that also report overlaps and
-     * that the two sides agree to <i>overlap</i> rather than block (Unreal: {@code bIgnoreBlocks}).
+     * Who is in this volume now, and who stopped being — Unreal's {@code UpdateOverlaps}: an overlap of this volume's
+     * own shape and profile, kept to the things that also report overlaps and that the two sides agree to overlap
+     * rather than block (Unreal: {@code bIgnoreBlocks}).
      *
-     * <p>⚠️ The else branch matters as much as the rest: a volume switched off, out of its pose or
-     * with its events off ends everything it was holding — Unreal's own comment on that line.
+     * <p>The early return matters as much as the rest: a volume switched off, out of its pose or with its events off
+     * ends everything it was holding, as Unreal's else branch there ends every overlap in case its overlap events were
+     * just turned off.
      */
     private void updateOverlaps() {
         if (!reportsOverlaps()) {
@@ -1671,10 +1645,9 @@ public class ColliderComponent extends ESComponent {
         }
         Entity self = host();
         List<Contact> now = new ArrayList<>(2);
-        // ⚠️ Not precise-first: Unreal meets every component on its own here, and an entity's body
-        // stepping aside the moment one of its blades lights up would end its overlap with every
-        // trigger it stands in and begin it again through the blade. Rigid bodies are not pairs: an overlap event is
-        // between two entities
+        // Not precise-first: Unreal meets every component on its own here, and an entity's body stepping aside the
+        // moment one of its blades lights up would end its overlap with every trigger it stands in and begin it again
+        // through the blade. Rigid bodies are not pairs: an overlap event is between two entities
         for (OverlapResult found : Collision.overlapVolume(this)
                 .ignoreBlocks()
                 .world(false)
@@ -1733,10 +1706,9 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * Whether what the query found can still be overlapped — in the world, switched on, reporting, and
-     * the two sides still agreeing on Overlap: Unreal's {@code CanComponentsGenerateOverlap}, asked
-     * before every begin ({@code PrimitiveComponent.cpp:223–231}), because a begin handler before this
-     * one may have changed any of it.
+     * Whether what the query found can still be overlapped — in the world, switched on, reporting, and the two sides
+     * still agreeing on Overlap: Unreal's {@code CanComponentsGenerateOverlap}, asked before every begin, because a
+     * begin handler before this one may have changed any of it.
      */
     private boolean stillThere(Contact contact) {
         if (contact.other.isRemoved()
@@ -1791,11 +1763,10 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * Opens a pair — Unreal's {@code BeginComponentOverlap}: written into both volumes' lists and
-     * counted, the component events sent to both, then the entity-level ones when this made the two
-     * entities overlap and they still do once those handlers are done ({@code PrimitiveComponent.cpp:4124}).
-     *
-     * <p>⚠️ Counted <b>before</b> anybody is told — see {@link OverlapLedger} on why the order matters.
+     * Opens a pair — Unreal's {@code BeginComponentOverlap}: written into both volumes' lists and counted, the
+     * component events sent to both, then the entity-level ones when this made the two entities overlap and they still
+     * do once those handlers are done. Counted before anybody is told; see {@link OverlapLedger} on why the order
+     * matters.
      */
     private void beginPair(Contact contact) {
         Entity self = contact.self;
@@ -1910,9 +1881,9 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>Out of the world until the next tick places it again</b> — for an entity its level stopped
-     * tracking without removing it: it does not tick, so its volumes would otherwise stay where it
-     * was, to be found there by every trigger and every attack until it is tracked again.
+     * Out of the world until the next tick places it again — for an entity its level stopped tracking without removing
+     * it: it does not tick, so its volumes would otherwise stay where it was, to be found there by every trigger and
+     * every attack until it is tracked again.
      */
     public void leaveWorld() {
         if (volume != null) {
@@ -1956,19 +1927,19 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * Works out where the volume is being <b>drawn</b> — the client only, between ticks, so a debug
-     * outline sits on the model ({@link #drawnPositionAbsolute}).
+     * Works out where the volume is being drawn — the client only, between ticks, so a debug outline sits on the model
+     * ({@link #drawnPositionAbsolute}).
      *
-     * <p>⚠️ Into fields of its own, never the collision world: that is the tick's. Written here, every
-     * volume sat at a render-interpolated pose between a frame and the next tick, and whatever ticked
-     * before it on the client — a trigger's overlaps, a window's sweep — met it somewhere the server's
-     * copy never was, and began and ended overlaps the server did not.
+     * <p>Into fields of its own, never the collision world: that is the tick's. Written here, every volume sat at a
+     * render-interpolated pose between a frame and the next tick, and whatever ticked before it on the client (a
+     * trigger's overlaps, a window's sweep) met it somewhere the server's copy never was, and began and ended overlaps
+     * the server did not.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
-        // ⚠️ Switched on is enough, in the world or not: a volume the tick could not place is still drawn
-        // where it is — never where the last placement left it, which froze a blade's outline in the air
-        // at the end of every swing. Switched off is never drawn, so it is never worked out.
+        // switched on is enough, in the world or not: a volume the tick could not place is still drawn where it is,
+        // never where the last placement left it, which froze a blade's outline in the air at the end of every swing.
+        // Switched off is never drawn, so it is never worked out
         drawnThisFrame = isCollisionEnabled() && placeInWorld(world, FrameTime.partialTicks(), drawnOrigin);
         if (drawnThisFrame) {
             world.getTranslation(drawnPosition);
@@ -1986,17 +1957,16 @@ public class ColliderComponent extends ESComponent {
     private final transient Quaternionf drawnOrientation = new Quaternionf();
 
     /**
-     * <b>Whether there is an honest place to draw this volume</b>: this frame worked one out, or the tick
-     * put it in the world. Neither, and the only place left is the last placement — somewhere the volume
-     * was, not where it is.
+     * Whether there is an honest place to draw this volume: this frame worked one out, or the tick put it in the world.
+     * Neither, and the only place left is the last placement — somewhere the volume was, not where it is.
      */
     public boolean hasDrawnPlace() {
         return drawnThisFrame || inWorld;
     }
 
     /**
-     * Where this volume is <b>drawn</b> this frame, in the level — its tick placement moved along to the
-     * frame's partial tick, as the model is; where the last tick put it on a frame that did not work it out.
+     * Where this volume is drawn this frame, in the level — its tick placement moved along to the frame's partial
+     * tick, as the model is; where the last tick put it on a frame that did not work it out.
      */
     public Vec3 drawnPositionAbsolute() {
         if (!drawnThisFrame) {
@@ -2012,9 +1982,9 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>Puts this volume where it belongs right now</b>, before somebody asks it a question: a
-     * collider ticks after the animation that moves it, and the things that ask it questions run
-     * earlier. Unconditional — a stamp keyed on game time does not advance in a hand-driven test.
+     * Puts this volume where it belongs right now, before somebody asks it a question: a collider ticks after the
+     * animation that moves it, and the things that ask it questions run earlier. Unconditional: a stamp keyed on game
+     * time does not advance in a hand-driven test.
      */
     public void syncNow() {
         Level level = level();
@@ -2038,9 +2008,9 @@ public class ColliderComponent extends ESComponent {
         long wantChannel = objectTypeBit();
         long wantMask = responses().anyMask();
         if (wantMask == 0L) {
-            // ⚠️ Ignoring every channel is not "found by nothing": an object-type query does not ask
-            // responses, as in Unreal. Box3D wants a bit of the mask either way, so this one takes every
-            // query natively and the responses turn the channel queries away (CollisionQuery.agree).
+            // ignoring every channel is not "found by nothing": an object-type query does not ask responses, as in
+            // Unreal. Box3D wants a bit of the mask either way, so this one takes every query natively and the
+            // responses turn the channel queries away (CollisionQuery.agree)
             wantMask = ~0L;
         }
         CollisionWorld world = CollisionWorld.of(level);
@@ -2064,7 +2034,7 @@ public class ColliderComponent extends ESComponent {
         }
         if (wantChannel == 0L) {
             release();
-            // ⚠️ After release, which says "not running": placeOrRemove leaves a missing volume's reason alone
+            // after release, which says "not running": placeOrRemove leaves a missing volume's reason alone
             outOfWorld = OutOfWorld.UNKNOWN_OBJECT_TYPE;
             WarnOnce.warn(
                     "collider-channel-" + channel,
@@ -2075,10 +2045,10 @@ public class ColliderComponent extends ESComponent {
             return;
         }
         if (sameWorld) {
-            // ⚠️ Made again, not released: in the same world its pairs are still this volume's, and
-            // this tick's overlap update keeps the ones it still meets and ends the rest — Unreal's
-            // UpdateOverlaps after a settings change (PrimitiveComponentPhysics.cpp:1352–1358). Released
-            // here, every pair ended and began again whenever a bone's scale moved: every tick.
+            // made again, not released: in the same world its pairs are still this volume's, and this tick's overlap
+            // update keeps the ones it still meets and ends the rest — Unreal's UpdateOverlaps after a settings change
+            // (OnComponentCollisionSettingsChanged). Released here, every pair ended and began again whenever a bone's
+            // scale moved: every tick
             volume.close();
         } else {
             release();
@@ -2096,18 +2066,18 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>How much bigger this volume is than the numbers on it, along each of its own axes</b> — the
-     * object's chain times the mount's scale, measured through the collider's own rotation: the length
-     * each of the shape's axes comes out at in the world. Unreal's {@code GetComponentTransform().GetScale3D()}
-     * under the rules of {@link EsShape#scaled(org.joml.Vector3fc, EsShape)}: a box is stretched along
-     * the axis it is stretched along, and a sphere or a capsule stays one.
+     * How much bigger this volume is than the numbers on it, along each of its own axes: the object's chain times the
+     * mount's scale, measured through the collider's own rotation, the length each of the shape's axes comes out at in
+     * the world. Unreal's {@code GetComponentTransform().GetScale3D()} under the rules of
+     * {@link EsShape#scaled(org.joml.Vector3fc, EsShape)}: a box is stretched along the axis it is stretched along, and
+     * a sphere or a capsule stays one.
      *
-     * <p>⚠️ It used to be one number, the largest axis — "uniform, because a physics shape is" — so a box
-     * scaled (1, 2.2, 1.3) to make a blade went into the world as a cube 2.2 times the size in every
-     * direction, while the editor drew the blade. A volume ahead of the blade, and one beside it, hit.
+     * <p>Per axis because it used to be one number, the largest axis ("uniform, because a physics shape is"): a box
+     * scaled (1, 2.2, 1.3) into a blade went into the world as a cube 2.2 times the size, while the editor drew the
+     * blade, and volumes ahead of and beside the blade were hit.
      *
-     * <p>A shear — a non-uniform scale above a rotated child — cannot be a box, and comes out as the
-     * box its axes' lengths describe, as Unreal's transforms, which carry no shear, have it.
+     * <p>A shear (a non-uniform scale above a rotated child) cannot be a box, and comes out as the box its axes'
+     * lengths describe, as Unreal's transforms, which carry no shear, have it.
      */
     public Vector3f worldScale(Vector3f dest) {
         Matrix4f frame = new Matrix4f();
@@ -2191,8 +2161,8 @@ public class ColliderComponent extends ESComponent {
     }
 
     private void placeOrRemove() {
-        // ⚠️ A dead volume too: counted as in the world, a body would step aside for volumes nothing can
-        // find, and a machine without a backend could hit no body of ours at all (doc 41 §3.4)
+        // a dead volume too: counted as in the world, a body would step aside for volumes nothing can find, and a
+        // machine without a backend could hit no body of ours at all (doc 41 §3.4)
         if (volume == null || volume.isDead()) {
             inWorld = false;
             // no volume at all: ensureVolume let it go and said why (an object type nobody registered)
@@ -2213,8 +2183,8 @@ public class ColliderComponent extends ESComponent {
         if (!placeInWorld(world, 1f, placedOrigin)) {
             volume.setEnabled(false);
             inWorld = false;
-            // ⚠️ only the pose can refuse here: both callers return before this without a level, and with one
-            // there is a tree and something to follow — so a bone with no pose, and no second look to say so
+            // only the pose can refuse here: both callers return before this without a level, and with one there is a
+            // tree and something to follow; so it is a bone with no pose, and needs no second look to say so
             outOfWorld = OutOfWorld.NO_POSE;
             return;
         }
@@ -2238,10 +2208,9 @@ public class ColliderComponent extends ESComponent {
         double x = placedOrigin.x + position.x;
         double y = placedOrigin.y + position.y;
         double z = placedOrigin.z + position.z;
-        // ⚠️ Not moved, not written: the native write is the biggest cost this layer has (doc 41
-        // §13.1), and a volume standing still — a trigger, a body at rest — would otherwise pay it
-        // every tick. `!(… <=)` so that the NaN a new volume's written position is reset to forces the
-        // write: a volume made again in place is still in the world
+        // not moved, not written: the native write is the biggest cost this layer has (doc 41 §13.1), and a volume
+        // standing still (a trigger, a body at rest) would otherwise pay it every tick. `!(… <=)` so that the NaN a new
+        // volume's written position is reset to forces the write: a volume made again in place is still in the world
         if (!inWorld
                 || !(writtenPosition.distanceSquared(x, y, z) <= 1.0E-10)
                 || Math.abs(writtenOrientation.dot(orientation)) < 1f - 1.0E-9f) {
@@ -2292,8 +2261,8 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * This collider's matrix <b>measured from {@code origin}</b> — its tree's place in the level, written there, since a
-     * float measured from the level's zero is a block out far from spawn — or false when it has nowhere honest to be.
+     * This collider's matrix measured from {@code origin} — its tree's place in the level, written there, since a float
+     * measured from the level's zero is a block out far from spawn — or false when it has nowhere honest to be.
      */
     private boolean placeInWorld(Matrix4f dest, float partialTicks, Vector3d origin) {
         ESObject owner = owner();
@@ -2309,7 +2278,7 @@ public class ColliderComponent extends ESComponent {
         Vec3 at = tree.levelOrigin(partialTicks);
         if (placement != null) {
             if (!placement.place(dest, partialTicks, at.x, at.y, at.z)) {
-                return false; // ⚠️ the origin kept too: with this one, the last place read as somewhere it never was
+                return false; // the origin kept too: with this one, the last place read as somewhere it never was
             }
         } else {
             owner.levelMatrix(dest, partialTicks, at.x, at.y, at.z);
@@ -2333,10 +2302,10 @@ public class ColliderComponent extends ESComponent {
     private transient boolean inWorld;
 
     /**
-     * <b>Why a volume is out of the world</b> — what {@link ColliderComponent#isInWorld()} alone cannot say, and
-     * the first thing somebody asks of a blade that does not hit. Unreal has no such answer to give: a primitive
-     * there is placed wherever its transform says, while one here stays out rather than stand somewhere it is not.
-     * Read by the debugger ({@link ColliderReading}); one field store where the volume is taken out.
+     * Why a volume is out of the world — what {@link ColliderComponent#isInWorld()} alone cannot say, and the first
+     * thing somebody asks of a blade that does not hit. Unreal has no such answer to give: a primitive there is placed
+     * wherever its transform says, while one here stays out rather than stand somewhere it is not. Read by the debugger
+     * ({@link ColliderReading}); one field store where the volume is taken out.
      */
     public enum OutOfWorld {
         /** It has not been placed since it was made — it has not ticked yet. */
@@ -2358,9 +2327,11 @@ public class ColliderComponent extends ESComponent {
         /** Its body takes no part in collision: switched off (Set Actor Enable Collision), or a spectator. */
         BODY_OFF("its body takes no part in collision"),
         /**
-         * ⚠️ Its bone has no pose this tick — a joint nothing poses, which on a dedicated server is every joint
-         * outside a montage window ({@code ServerPoseEvaluation} defaults to {@code NEVER}), or an attack
-         * window's shape on a bone the pose does not have. Its reference pose is a matrix, not a place.
+         * Its bone has no pose this tick: a joint nothing poses, which on a dedicated server is an animation
+         * blueprint's every joint under the default {@code ServerPoseEvaluation.NEVER}, and under
+         * {@code WHILE_MONTAGE_PLAYING} every joint while no montage plays; or an attack window's shape on a bone the
+         * pose does not have. Its reference
+         * pose is a matrix, not a place.
          */
         NO_POSE("its bone has no pose this tick"),
         /** Its transform came out not-a-number this tick. */
@@ -2393,7 +2364,7 @@ public class ColliderComponent extends ESComponent {
         return inWorld ? null : outOfWorld;
     }
 
-    /** Where this volume was last put, <b>measured from {@link #placedOrigin()}</b>. Live and reused. */
+    /** Where this volume was last put, measured from {@link #placedOrigin()}. Live and reused. */
     public Vector3f worldPosition() {
         return position;
     }
@@ -2403,7 +2374,7 @@ public class ColliderComponent extends ESComponent {
         return placedOrigin;
     }
 
-    /** Where this volume is <b>in the level</b>, in full precision. */
+    /** Where this volume is in the level, in full precision. */
     public Vec3 worldPositionAbsolute() {
         return new Vec3(placedOrigin.x + position.x, placedOrigin.y + position.y, placedOrigin.z + position.z);
     }

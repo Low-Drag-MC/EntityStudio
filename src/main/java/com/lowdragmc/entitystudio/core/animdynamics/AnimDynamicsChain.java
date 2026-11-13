@@ -12,41 +12,28 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>One simulated bone chain</b> — a braid, a tail, a strand of a cape — or one body on one bone.
+ * One simulated bone chain (a braid, a tail, a strand of a cape) or one body on one bone — Unreal's
+ * {@code FAnimNode_AnimDynamics}: one rigid body per bone from a bound bone down to a chain end, each joined to the one
+ * above by the joint its {@link AnimPhysBodyDefinition} describes and limited to a cone or a per-axis range. The root
+ * is joined to wherever the animation put its bone, which makes the chain follow the character while lagging behind
+ * it.
  *
- * <p>Unreal's {@code FAnimNode_AnimDynamics}: a run of bones from a bound bone down to a chain end,
- * one rigid body per bone, each joined to the one above it by the joint its
- * {@link AnimPhysBodyDefinition} describes and limited to a cone or a per-axis range. The root is
- * joined to wherever the <b>animation</b> put its bone, which is what makes the whole chain follow
- * the character while still lagging behind it.
+ * <p>{@link #step} advances the solver at a fixed rate however long the frame was, and {@link #writeLocal} puts the
+ * result back as local transforms, which is what a graph node hands on. Both run on the worker thread inside pose
+ * evaluation and touch nothing outside: where the rig is and how fast it turns are measured on the game thread and
+ * handed over; the shapes it must miss come from the pose being evaluated ({@link AnimDynamicsColliders}).
  *
- * <h2>The frame</h2>
- *
- * <ol>
- *   <li>{@link #step} advances the solver at a fixed rate, however long the frame was.</li>
- *   <li>{@link #writeLocal} puts the result back as local transforms, which is what a graph node
- *       hands on.</li>
- * </ol>
- *
- * <p>Both run on the worker thread, inside the pose evaluation. Neither touches the world: everything
- * the simulation needs from outside — where the rig is, how fast it is turning, which spheres it must
- * miss — is measured on the game thread and handed over.
- *
- * <h2>⚠️ Space</h2>
- *
- * <p>Everything here is in <b>one space</b>: whatever pose it is handed. {@link AnimDynamicsSim}
- * decides which — the rig's own, a bone's, the world's ({@link AnimPhysSimSpaceType}) — and hands
- * the pose over already expressed in it. The chain never knows.
+ * <p>Everything here is in one space, that of the pose it is handed. {@link AnimDynamicsSim} decides which (the rig's,
+ * a bone's, the world's: {@link AnimPhysSimSpaceType}) and hands the pose over already expressed in it; the chain never
+ * knows.
  */
 public final class AnimDynamicsChain {
 
     /**
-     * ⚠️ A ceiling on catching up, in substeps.
-     *
-     * <p>A frame that took a second — a chunk load, a window drag — would otherwise ask for sixty
-     * substeps at once, which costs more than the stall did and can make the chain overshoot wildly.
-     * Unreal clamps the same way, and keeps the remainder as debt so a steady 50 fps still averages
-     * out to the right amount of simulation.
+     * A ceiling on catching up, in substeps. A frame that took a second (a chunk load, a window drag) would otherwise
+     * ask for sixty at once, which costs more than the stall did and can make the chain overshoot wildly. Unreal clamps
+     * the same way and keeps the remainder as debt, so a steady 50 fps still averages out to the right amount of
+     * simulation.
      */
     private static final int MAX_SUBSTEPS = 4;
     /** How much unspent time may be carried, in substeps. Unreal's {@code MaxTimeDebt} is five. */
@@ -62,15 +49,15 @@ public final class AnimDynamicsChain {
     /** Down the bone, in the bone's own axes — the body's side of the cone limit. */
     private Vector3f[] forwards = new Vector3f[0];
     /**
-     * Where the <b>animation</b> has each bone this frame: its rotation, the direction down it, and
-     * where that puts the body's centre. Rewritten every step from the incoming pose, which is what
-     * keeps a chain following a walk cycle instead of wandering away from it; see {@code buildLimits}.
+     * Where the animation has each bone this frame: its rotation, the direction down it, and where that puts the
+     * body's centre. Rewritten every step from the incoming pose, which keeps a chain following a walk cycle instead of
+     * wandering away from it; see {@code buildLimits}.
      */
     private Quaternionf[] animatedRotations = new Quaternionf[0];
 
     private Vector3f[] animatedForwards = new Vector3f[0];
     private Vector3f[] animatedCentres = new Vector3f[0];
-    /** The bone's origin in the <b>previous</b> body's axes, so the chain link has both ends. */
+    /** The bone's origin in the previous body's axes, so the chain link has both ends. */
     private Vector3f[] parentAnchors = new Vector3f[0];
     /** The joint's own scale, kept out of the simulation and put back on the way out. */
     private float[] jointScales = new float[0];
@@ -119,12 +106,10 @@ public final class AnimDynamicsChain {
     }
 
     /**
-     * <b>Where the joint this body hangs off is</b>, in the simulation's space: the body's centre
-     * less its offset arm, which is also where the link above it ends.
-     *
-     * <p>For the gizmo — Unreal draws the same line from every live body ({@code LocalPinOffset} in
-     * {@code FAnimDynamicsEditMode::Render}) — and it is the position {@link #writeLocal} writes
-     * back to the bone, so a picture drawn from it is a picture of what the pose will say.
+     * Where the joint this body hangs off is, in the simulation's space: the body's centre less its offset arm, which
+     * is also where the link above it ends. For the gizmo (Unreal draws the same line from every live body,
+     * {@code LocalPinOffset} in {@code FAnimDynamicsEditMode::Render}); it is the position {@link #writeLocal} writes
+     * back to the bone, so a picture drawn from it is what the pose will say.
      */
     public Vector3f jointAnchor(int index, Vector3f dest) {
         bodies[index].orientation.transform(jointOffsets[index], dest);
@@ -178,9 +163,9 @@ public final class AnimDynamicsChain {
                 length = scratchB.length();
             }
             if (length < 1.0E-5f) {
-                // ⚠️ A tip bone with nothing under it — which is most tips. There is no direction to
-                // read off the rig, so the link above lends both its direction and its length; a
-                // chain of one bone has neither and falls back to the bone's own +Y.
+                // A tip bone with nothing under it, which is most tips: no direction to read off the rig, so
+                // the link above lends its direction and length; a one-bone chain has neither and falls back
+                // to the bone's own +Y.
                 if (i > 0) {
                     forwards[i].set(forwards[i - 1]);
                     length = lengths[i - 1];
@@ -205,9 +190,8 @@ public final class AnimDynamicsChain {
             AnimPhysBody body = bodies[i];
             float t = Math.max(definition.sphereCollisionRadius, 1.0E-3f);
             if (definition.fitsBox()) {
-                // ⚠️ Fitted to the bone rather than authored: the long axis is however the rig runs,
-                // which differs per exporter, so projecting the forward direction onto each axis is
-                // what makes one radius work on any rig.
+                // The long axis is however the rig runs, which differs per exporter, so projecting the
+                // forward direction onto each axis is what makes one radius work on any rig.
                 scratchExtents.set(
                         t + Math.abs(forwards[i].x) * Math.max(0f, half - t),
                         t + Math.abs(forwards[i].y) * Math.max(0f, half - t),
@@ -254,13 +238,12 @@ public final class AnimDynamicsChain {
     }
 
     /**
-     * <b>Which joints the chain is</b>, root first: the bound bone alone when {@code chain} is off,
-     * else every bone from it down to the chain end — or, with no chain end, down first children to
-     * a leaf. Null when the rig has no such root, or the tip is not under it.
+     * Which joints the chain is, root first: the bound bone alone when {@code chain} is off, else every bone from it
+     * down to the chain end (or, with no chain end, down first children to a leaf). Null when the rig has no such root
+     * or the tip is not under it.
      *
-     * <p>Public because the editor keeps one body definition per bone of the chain the way Unreal's
-     * {@code UpdateChainPhysicsBodyDefinitions} does, and has to agree with the solver about which
-     * bones those are.
+     * <p>Public because the editor keeps one body definition per bone of the chain, as Unreal's
+     * {@code UpdateChainPhysicsBodyDefinitions} does, and has to agree with the solver about which bones those are.
      */
     public static int[] chainJoints(Skeleton skeleton, String rootBone, String tipBone, boolean chain) {
         int root = skeleton.indexOf(rootBone);
@@ -359,11 +342,9 @@ public final class AnimDynamicsChain {
     }
 
     /**
-     * Puts the whole chain back exactly where the animation has it, at rest.
-     *
-     * <p>What a teleport, a mount and the first frame all need. Also what {@link #step} falls back to
-     * when the chain has ended up further from the animation than
-     * {@link AnimDynamicsSettings#resetDistance} — see the note there.
+     * Puts the whole chain back exactly where the animation has it, at rest: what a teleport, a mount and the first
+     * frame need. {@link #step} falls back to it when the chain has ended up further from the animation than
+     * {@link AnimDynamicsSettings#resetDistance}.
      */
     public void reset(ModelPose animated) {
         for (int i = 0; i < bodyCount; i++) {
@@ -402,10 +383,9 @@ public final class AnimDynamicsChain {
         Matrix4f rootModel = animated.matrix(joints[0]);
         rootModel.getTranslation(anchorPosition);
         rotationOf(rootModel, anchorRotation);
-        // ⚠️⚠️ Where the ANIMATION has each bone, this frame. This is what every link's limits and
-        // springs are measured against — see buildLimits — so it has to be re-read every step rather
-        // than captured when the chain was built, or the limit is a cone around where the tail was
-        // when the character spawned.
+        // Where the animation has each bone this frame. Every link's limits and springs are measured
+        // against it (see buildLimits), so it is re-read every step rather than captured at build, or the
+        // limit is a cone around where the tail was when the character spawned.
         for (int i = 0; i < bodyCount; i++) {
             Matrix4f model = animated.matrix(joints[i]);
             rotationOf(model, animatedRotations[i]);
@@ -415,18 +395,17 @@ public final class AnimDynamicsChain {
             animatedCentres[i].add(scratchC);
         }
 
-        // ⚠️ Before anything else: a chain that is nowhere near the animation is not a simulation
-        // that needs more iterations, it is one that was teleported. Snapping is the only recovery
-        // that takes one frame.
+        // First: a chain nowhere near the animation does not need more iterations, it was teleported, and
+        // snapping is the only recovery that takes one frame.
         if (animatedCentres[0].distanceSquared(bodies[0].position) > settings.resetDistance * settings.resetDistance
                 || !bodies[0].isFinite()) {
             reset(animated);
             return 0;
         }
 
-        // ⚠️ Pushed every frame, so the Inspector is live: an author dragging the damping slider has
-        // to see the tail change while they drag it, not after a reload. Three float comparisons per
-        // body; the ones that need the bodies rebuilding — the box, the offset — are the sim's job.
+        // Pushed every frame (three float comparisons per body) so the Inspector is live: dragging the
+        // damping slider changes the tail while dragging, not after a reload. Settings that need the bodies
+        // rebuilt (the box, the offset) are the sim's job.
         for (int i = 0; i < bodyCount; i++) {
             bodies[i].setDamping(settings.linearDamping, settings.angularDamping);
             bodies[i].gravityScale = settings.gravityScale;
@@ -458,19 +437,16 @@ public final class AnimDynamicsChain {
     }
 
     /**
-     * Rebuilds the constraint set for one substep.
+     * Rebuilds the constraint set for one substep: every constraint is a target speed, true only for where the bodies
+     * are right now (see {@link AnimPhysLimits}).
      *
-     * <p>Rebuilt rather than kept because every constraint is a <i>target speed</i>, which is only
-     * true for the positions the bodies are in right now — see {@link AnimPhysLimits}.
-     *
-     * <p>⚠️⚠️ Every link's limits are measured against WHERE THE ANIMATION PUT THAT BONE — which is
-     * what Unreal's first link does ({@code ConstrainConeAngle(.., nullptr, BoundBoneTransform
-     * .GetAxisX(), ..)}: with no first body the reference is used as given). Unreal passes the parent
-     * body for the links below, so their reference is the parent's SIMULATED orientation, and the
-     * animation stops anchoring them at all: three links of 30° compose to 90° from anywhere, nothing
-     * pulls the chain back, and a tail knots and then drifts off. The rule here is the one an author
-     * can hold in their head — "a bone may bend this far from where the animation has it" — and it is
-     * the difference between a tail that follows a walk cycle and one that wanders.
+     * <p>Every link's limits are measured against where the animation put that bone. That is what Unreal does for the
+     * first link ({@code ConstrainConeAngle} with no first body uses {@code BoundBoneTransform.GetAxisX()} as given),
+     * but for the links below Unreal passes the parent body, so their reference is the parent's simulated orientation
+     * and the animation stops anchoring them: three links of 30° compose to 90° from anywhere, nothing pulls the chain
+     * back, and a tail knots and drifts off. Deliberately different here: "a bone may bend this far from where the
+     * animation has it" is a rule an author can hold in their head, and is what makes a tail follow a walk cycle
+     * rather than wander.
      */
     private void buildLimits(float deltaTime, AnimDynamicsSettings settings, AnimDynamicsColliders colliders) {
         limits.clear();
@@ -478,7 +454,7 @@ public final class AnimDynamicsChain {
         for (int i = 0; i < bodyCount; i++) {
             AnimPhysBody body = bodies[i];
             AnimPhysBodyDefinition definition = definitions[i];
-            // the bone's origin in this body's own axes — the body sits half a bone further down
+            // the bone's origin in this body's own axes — the body sits its joint offset further down
             scratchB.set(jointOffsets[i]).negate();
             AnimPhysBody parent = i == 0 ? null : bodies[i - 1];
             Vector3f anchor = i == 0 ? anchorPosition : parentAnchors[i];
@@ -487,7 +463,7 @@ public final class AnimDynamicsChain {
             if (definition.linearFullyLocked()) {
                 limits.positionNailed(deltaTime, parent, anchor, body, scratchB);
             } else {
-                // each axis of the ANIMATED bone's frame, as the reference for how far it may slide
+                // each axis of the animated bone's frame, as the reference for how far it may slide
                 slide(
                         deltaTime,
                         definition.linearXLimitType,
@@ -563,19 +539,15 @@ public final class AnimDynamicsChain {
     }
 
     /**
-     * <b>A torque back towards where the animation has this bone</b>, proportional to how far off it
-     * is — Unreal's {@code FAnimPhysSpring::ApplyAngular}, which takes the rotation from the body's
-     * own forward to the target and adds {@code axis · (K · angle) · dt} to its angular momentum.
+     * A torque back towards where the animation has this bone, proportional to how far off it is — Unreal's
+     * {@code FAnimPhysSpring::ApplyAngular}, which takes the rotation from the body's own forward to the target and
+     * adds {@code axis · (K · angle) · dt} to its angular momentum. A force, not a constraint, so it goes on before the
+     * solver's iterations rather than into the limit list. Without it the cone is all that resists gravity, so a chain
+     * sags to the limit and stays there, hanging off the animation instead of swinging about it.
      *
-     * <p>A force and not a constraint, so it goes on before the solver's iterations rather than into
-     * the limit list. ⚠️ Without it the cone is the only thing resisting gravity, so a chain sags to
-     * the limit and stops there: a tail that hangs off the animation instead of swinging about it.
-     *
-     * <p>One deliberate difference from Unreal: it puts the equal and opposite momentum on the
-     * <i>parent body</i>, because its spring joins two bodies. Ours pulls towards the animation,
-     * which is kinematic — there is no body on the other end to push, and handing the reaction to
-     * the link above would have each link shoving its parent off the pose it is also being pulled
-     * towards.
+     * <p>Deliberately unlike Unreal's, which puts the equal and opposite momentum on the parent body because its spring
+     * joins two bodies. Ours pulls towards the kinematic animation, with no body on the other end; handing the reaction
+     * to the link above would have each link shove its parent off the pose it is also being pulled towards.
      */
     private void springTowardsAnimation(float deltaTime, float stiffness, AnimPhysBody body, int index) {
         if (!(stiffness > 0f)) {
@@ -598,11 +570,10 @@ public final class AnimDynamicsChain {
     }
 
     /**
-     * <b>A pull back to where the animation has this body's centre</b> — Unreal's
-     * {@code FAnimPhysSpring::ApplyLinear}: an impulse of {@code K · distance · dt} along the line
-     * from the body to its anchor. Unreal's anchor is the joint on the parent body; ours is the
-     * body's own animated centre, because our bodies hang below their joints rather than sitting on
-     * them, and a pull towards the joint would drag every body up onto its bone.
+     * A pull back to where the animation has this body's centre — Unreal's {@code FAnimPhysSpring::ApplyLinear}, an
+     * impulse of {@code K · distance · dt} along the line from the body to its anchor. Unreal's anchor is the joint on
+     * the parent body; ours is the body's own animated centre, because our bodies hang below their joints and a pull
+     * towards the joint would drag every body up onto its bone.
      */
     private void springTowardsAnimatedCentre(float deltaTime, float stiffness, AnimPhysBody body, int index) {
         if (!(stiffness > 0f)) {
@@ -614,20 +585,17 @@ public final class AnimDynamicsChain {
     }
 
     /**
-     * <b>Writes the chain back as LOCAL transforms</b> — what a pose graph node outputs.
+     * Writes the chain back as local transforms, which is what a pose graph node outputs.
      *
-     * <p>The solver works in the pose's space, so each chained joint's answer is a matrix in that
-     * space; a node hands on a {@link LocalPose} and whoever consumes it composes the model pose
-     * again. So each joint is converted by its parent's <i>already written</i> matrix, which is what
-     * Unreal's {@code LocalBlendCSBoneTransforms} does with the component-space transforms a
-     * skeletal control produces. A local transform is the same whatever common space the parent
-     * and child are expressed in, which is what lets {@link AnimDynamicsSim} choose the space.
+     * <p>Each chained joint's answer is a matrix in the pose's space, while a node hands on a {@link LocalPose} that
+     * its consumer composes again. So each joint is converted by its parent's already-written matrix, as Unreal's
+     * {@code LocalBlendCSBoneTransforms} does with the component-space transforms a skeletal control produces. A local
+     * transform is the same in any common space of parent and child, which is what lets {@link AnimDynamicsSim} choose
+     * the space.
      *
-     * <p>⚠️ This and {@link #writeInto} are not interchangeable. {@code writeInto} edits a model pose
-     * in place and leaves the local pose alone — which was right when a chain ran <i>after</i> a pose
-     * source had finished and was the last thing to touch its matrices. Called from a node, that
-     * writes into a scratch nobody reads: the tail then moves by whatever the animation was doing and
-     * every counter says the simulation is running.
+     * <p>Not interchangeable with {@link #writeInto}, which edits a model pose in place and leaves the local pose
+     * alone: called from a node, that writes into a scratch nobody reads, and the tail moves by the animation alone
+     * while every counter says the simulation is running.
      *
      * @param model scratch, already holding the incoming pose in the simulation's space; used for the parents
      */
@@ -654,9 +622,9 @@ public final class AnimDynamicsChain {
                             scale,
                             scale,
                             scale);
-            // …and back into its parent's frame. The parent is either outside the chain (untouched,
-            // so the incoming pose is its answer) or the previous link, written a moment ago —
-            // which is why one forward pass in joint order is enough.
+            // …and back into its parent's frame. The parent is either outside the chain (untouched, so the
+            // incoming pose is its answer) or the previous link, written a moment ago, so one forward pass in
+            // joint order is enough.
             int parent = skeleton.joint(joint).parent();
             if (parent < 0) {
                 scratchMatrix.set(model.matrix(joint));
@@ -677,12 +645,9 @@ public final class AnimDynamicsChain {
     }
 
     /**
-     * Writes the simulated chain back into a model pose in place, and re-derives everything hanging
-     * off it — for tests and tools that hold a model pose rather than a graph.
-     *
-     * <p>⚠️ <b>The second half is not optional.</b> {@link ModelPose} is fully composed — every
-     * joint's matrix already has its parents multiplied in — so moving a bone leaves every descendant
-     * of it holding a matrix derived from where that bone used to be.
+     * Writes the simulated chain into a model pose in place and re-derives everything hanging off it, for tests and
+     * tools that hold a model pose rather than a graph. The re-derivation is not optional: {@link ModelPose} is fully
+     * composed, so moving a bone leaves every descendant holding a matrix derived from where that bone used to be.
      */
     public void writeInto(Skeleton skeleton, ModelPose pose, LocalPose local) {
         if (!built || bodyCount == 0) {

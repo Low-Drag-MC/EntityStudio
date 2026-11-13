@@ -10,46 +10,42 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>One Anim Dynamics node, running.</b> The state and the two halves of a frame, with nothing in
- * it that knows about entities, components or graphs.
- *
- * <p>{@link AnimDynamicsChain} is the solver over a run of bones; this is everything around it that
- * has to be remembered between frames — the chain, the limit shapes, the rig's motion turned into the
- * simulation's own space, the rig's scale, and <b>which space that is</b>.
- *
- * <h2>The two halves, and why they are separate calls</h2>
+ * One Anim Dynamics node, running: the state and the two halves of a frame, with nothing in it that knows about
+ * entities, components or graphs. {@link AnimDynamicsChain} is the solver over a run of bones; this is what has to be
+ * remembered around it between frames — the chain, the limit shapes, the rig's motion turned into the simulation's
+ * space, the rig's scale, and which space that is.
  *
  * <ul>
- *   <li>{@link #measure} takes the rig's <b>world</b> matrix and the world's gravity, and
- *       {@link #sampleMotion} how that matrix has moved. Everything they read comes from outside
- *       the rig, so they belong on whichever thread owns those — the render thread, here as in
- *       Unreal, whose {@code FAnimNode_AnimDynamics::PreUpdate} does the same and for the same
- *       reason. ⚠️ They are two calls because they run on two clocks: gravity is a per-frame fact,
- *       but a ticked entity's motion is only true once a tick — see {@code sampleMotion}.</li>
- *   <li>{@link #apply} takes a pose and edits it. It reads nothing but that pose and what the two
- *       above left behind, which is what makes it safe on a worker.</li>
+ *   <li>{@link #measure} takes the rig's world matrix and the world's gravity, and {@link #sampleMotion} how that
+ *       matrix has moved. Everything they read comes from outside the rig, so they belong on the thread that owns
+ *       those — the render thread here; Unreal's {@code FAnimNode_AnimDynamics::PreUpdate} does the same for the same
+ *       reason.
+ *       They are two calls because they run on two clocks: gravity is a per-frame fact, but a ticked entity's motion
+ *       is only true once a tick (see {@code sampleMotion}).
+ *   <li>{@link #apply} takes a pose and edits it, reading nothing but that pose and what the two above left behind,
+ *       which is what makes it safe on a worker.
  * </ul>
  *
- * <h2>The simulation space</h2>
+ * <p>The chain works in whatever space its pose is in. This class chooses it ({@link AnimPhysSimSpaceType}) by
+ * left-multiplying the whole incoming pose into that space before the step and reading the answer back from there; a
+ * local transform is the same in any common space of parent and child, so the write-back does not care. The rig's
+ * motion is measured on that space's world transform, so a chain simulated relative to a head bone feels the head
+ * turning only by what {@code SimSpaceAngularAlpha} lets through, and a chain simulated in the world feels nothing but
+ * its nailed root being dragged along.
  *
- * <p>The chain works in whatever space its pose is in. This class chooses it
- * ({@link AnimPhysSimSpaceType}) by left-multiplying the whole incoming pose into that space before
- * the step and reading the answer back from there — a local transform is the same in any common
- * space of parent and child, so the write-back does not care. The rig's motion is then measured on
- * <i>that space's</i> world transform, so a chain simulated relative to a head bone feels the head
- * turning only by the amount {@code SimSpaceAngularAlpha} lets through, and a chain simulated in the
- * world feels nothing at all except its nailed root being dragged along.
- *
- * <p>⚠️ Not thread-safe and not meant to be: one of these belongs to one chain on one rig, and the
- * calls are ordered by the frame rather than by a lock.
+ * <p>Not thread-safe and not meant to be: one belongs to one chain on one rig, and the calls are ordered by the frame
+ * rather than by a lock.
  */
 public final class AnimDynamicsSim {
 
     private final AnimDynamicsChain chain = new AnimDynamicsChain();
     private final AnimDynamicsColliders colliders = new AnimDynamicsColliders();
-    /** The settings with their lengths turned into the rig's own units — see {@code copyScaledInto}. */
+    /**
+     * The settings with their lengths in the space's units (the rig's, or blocks in World space) — see
+     * {@code copyScaledInto}.
+     */
     private final AnimDynamicsSettings inModelUnits = new AnimDynamicsSettings();
-    /** The body definitions the chain was built from, scaled — rebuilt when the node's list changes. */
+    /** The node's definition list the chain was built from, compared by identity: a new list means a rebuild. */
     private List<AnimPhysBodyDefinition> builtFrom;
 
     private final ArrayList<AnimPhysBodyDefinition> scaledDefinitions = new ArrayList<>();
@@ -112,32 +108,28 @@ public final class AnimDynamicsSim {
     }
 
     /**
-     * <b>The render-thread half, per frame</b>: the world's gravity and the rig's scale, turned into
-     * the simulation's space — what the rig <i>is</i> this frame, as opposed to how it is moving,
-     * which is {@link #sampleMotion}'s and arrives on its own clock.
+     * The render-thread half, per frame: the world's gravity and the rig's scale, turned into the simulation's space —
+     * what the rig is this frame, as opposed to how it moves, which is {@link #sampleMotion}'s and arrives on its own
+     * clock.
      *
-     * @param rigToWorld   the rig root's <b>full</b> matrix into the level, entity and all
+     * @param rigToWorld   the rig root's full matrix into the level, entity and all
      * @param modelToActor the rig root's matrix into the prefab it sits in — the Actor space
      * @param worldGravity blocks per second squared, positive
      */
     public void measure(Matrix4f rigToWorld, Matrix4f modelToActor, float worldGravity, AnimDynamicsSettings settings) {
         framesMeasured++;
         lastRigToWorld.set(rigToWorld);
-        // ⚠️⚠️ The rig's scale is not a detail. glTF carries no unit convention, so a model's own
-        // space can be anything — the Khronos fox is about eighty units tall where a Mixamo rig is
-        // about one — and the import bakes "how many blocks is one of those" onto the rig's root
-        // joint. Every length and every acceleration crossing between the world and the simulation
-        // has to go through it, or a fox's tail gets a gravity eighty times too small and a reset
+        // The rig's scale is not a detail. The import bakes its fit into the asset, so this is 1 on a rig
+        // nothing scales, but anything that scales the rig into the world changes it, and every length and
+        // acceleration crossing between the world and the simulation goes through it. Missed, a rig eighty
+        // units tall (the Khronos fox in its own units) gets a gravity eighty times too small and a reset
         // distance eighty times too short, and the chain decides it has been teleported every frame.
         float scale = uniformScale(rigToWorld);
         modelUnitsPerBlock = scale > 1.0E-4f ? 1f / scale : 1f;
-        // ⚠️⚠️⚠️ Whether that scale is a reason to rebuild is decided in ONE place, and it is not this
-        // one — {@link #apply} makes the same comparison against the same field, on the quantity it
-        // actually recorded. There were two, and they did not agree: this one compared the RIG's units
-        // per block, while apply records the SPACE's, which World space pins to 1 however the rig is
-        // scaled. A World-space chain on a rig that was not exactly one unit to the block therefore
-        // asked to be rebuilt every frame for ever — and a rebuild puts every body back on the
-        // animation, so that chain simply never hung.
+        // Whether the scale is a reason to rebuild is decided only in apply, on the units it actually scaled
+        // into: the space's, which World space pins to 1 however the rig is scaled. A second check here
+        // compared the rig's units instead, so a World-space chain on a rig not exactly one unit to the block
+        // rebuilt every frame, and since a rebuild puts every body back on the animation it never hung.
         // the space's own place in the world, from the pose the previous frame stepped in
         spaceToWorld(rigToWorld, modelToActor, settings, simToWorld);
         simToWorld.getUnnormalizedRotation(scratchQ);
@@ -150,8 +142,8 @@ public final class AnimDynamicsSim {
         if (settings.useGravityOverride) {
             scratchB.set(settings.gravityOverride);
             if (settings.gravityOverrideInSimSpace) {
-                // already along the space's axes; only the units change — the SPACE's, which in
-                // World space are blocks whatever the rig is scaled by
+                // already along the space's axes; only the units change — the space's, which in World
+                // space are blocks whatever the rig is scaled by
                 gravity.set(scratchB).div(spaceScale);
             } else {
                 scratchB.div(spaceScale);
@@ -167,11 +159,10 @@ public final class AnimDynamicsSim {
     }
 
     /**
-     * The simulation space's transform into the world: where the chain's coordinates sit in the level.
-     *
-     * <p>Uses the pose the previous frame stepped in for the bone-relative spaces — a frame late, as
-     * Unreal's {@code PreUpdate} is with its component transform, and for the same reason: this runs
-     * before this frame's pose exists.
+     * The simulation space's transform into the world: where the chain's coordinates sit in the level. The
+     * bone-relative spaces use the pose the previous frame stepped in — a frame late, because this runs before this
+     * frame's pose exists. Not Unreal's: its bone-relative spaces read the bone off the pose being evaluated
+     * ({@code GetSimToWorldSpaceTransform}).
      */
     private void spaceToWorld(
             Matrix4f rigToWorld, Matrix4f modelToActor, AnimDynamicsSettings settings, Matrix4f dest) {
@@ -190,30 +181,23 @@ public final class AnimDynamicsSim {
     private final Matrix4f scratchMatrixB = new Matrix4f();
 
     /**
-     * <b>How the rig moved</b> since the last sample: the simulation space's velocity, acceleration,
-     * angular velocity and angular acceleration in the world, turned into the space and kept until
-     * the next sample. The frames in between run on these numbers.
+     * How the rig moved since the last sample: the simulation space's velocity, acceleration, angular velocity and
+     * angular acceleration in the world, turned into the space and kept until the next sample. The frames in between
+     * run on these numbers.
      *
-     * <h2>⚠️ Why the rig's motion has to be injected at all</h2>
+     * <p>Injected because the simulation runs in its own space, where a character walking or turning has not moved: a
+     * chain would hang perfectly still while its owner sprinted past. Unreal does the same with
+     * {@code ComponentLinearAccScale}, {@code ComponentLinearVelScale} and {@code SimSpaceAngularAlpha} (all three
+     * shipping at zero there): measure the space's motion in the world, turn it round, and apply it as the
+     * pseudo-force of an accelerating frame. In {@code World} space there is nothing to inject: the space is the level,
+     * and only the nailed root drags the chain along.
      *
-     * <p>The simulation runs in its own space, so a character walking or turning has not moved as
-     * far as the solver can see — a chain would hang perfectly still while its owner sprinted past.
-     * Unreal solves it the same way and calls the knobs {@code ComponentLinearAccScale},
-     * {@code ComponentLinearVelScale} and {@code SimSpaceAngularAlpha}: measure the space's motion
-     * in the world, turn it round, and apply it as the pseudo-force of an accelerating frame. (⚠️
-     * Unreal ships all three at <b>zero</b>.) In {@code World} space there is nothing to inject: the
-     * space is the level, and only the nailed root drags the chain along.
-     *
-     * <h2>⚠️⚠️ Sample it where the motion is MADE, not where it is drawn</h2>
-     *
-     * <p>Unreal measures per frame because its actors move per frame. A Minecraft entity moves
-     * <b>per tick</b> and is drawn between ticks by interpolation, so its rendered position is a
-     * line with a corner in it twenty times a second. Differentiate that per frame and the velocity
-     * is a staircase; differentiate twice and the acceleration is <i>zero everywhere except at the
-     * corners</i>, where it is the whole tick's change of speed divided by one frame's sixteen
-     * milliseconds — a hammer blow at 60 fps, three times harder at 180. A caller with a ticked host
-     * therefore hands this the host's <b>tick</b> transform once per tick, with a tick's worth of
-     * seconds; a caller whose rig moves smoothly (a preview playing root motion) samples per frame.
+     * <p>Sample where the motion is made, not where it is drawn. Unreal measures per frame because its actors move per
+     * frame. A Minecraft entity moves per tick and is interpolated between ticks, so its drawn position is a line with
+     * a corner twenty times a second: differentiated per frame the velocity is a staircase, and the acceleration is
+     * zero except at the corners, where it is a whole tick's change of speed over one frame — a hammer blow at 60 fps,
+     * three times harder at 180. So a caller with a ticked host passes the host's tick transform once per tick with a
+     * tick's worth of seconds; a caller whose rig moves smoothly (a preview playing root motion) samples per frame.
      *
      * @param rigToWorld   the rig root's full matrix into the level at the moment of the sample
      * @param modelToActor the rig root's matrix into its prefab at the same moment
@@ -267,13 +251,10 @@ public final class AnimDynamicsSim {
             scratchB.mul(-settings.componentLinearVelScale / scale);
             scratchQ.transformInverse(scratchB, scratchA);
             externalAcceleration.add(scratchA);
-            // ⚠️⚠️ Into the SPACE's units, like everything else that crosses this boundary. The two
-            // lines above divide the world acceleration by `scale` to get there, so a ceiling written
-            // in blocks has to make the same trip — comparing a space-unit vector against an authored
-            // number in blocks means the clamp bites at a different physical acceleration on every rig
-            // that is not one unit to the block, which is the one thing an authored limit must not do.
-            // (`copyScaledInto` already scales this field for the worker's copy; the game-thread half
-            // never reached that copy, so it used the raw number.)
+            // The ceiling is authored in blocks and goes into the space's units the same way the lines above
+            // take the acceleration (divided by `scale`), or the clamp bites at a different physical
+            // acceleration on every rig not one unit to the block. copyScaledInto scales this field only in
+            // the worker's copy, which this half never reads.
             clamp(externalAcceleration, settings.componentAppliedLinearAccClamp / scale);
         }
 
@@ -313,7 +294,7 @@ public final class AnimDynamicsSim {
         }
     }
 
-    // ---- what the last samples looked like, for a test that wants to know WHY a tail moved ----
+    // ---- what the last samples looked like, for a test that wants to know why a tail moved ----
 
     private int motionSamples;
     private float lastSampleSeconds;
@@ -346,8 +327,8 @@ public final class AnimDynamicsSim {
     }
 
     /**
-     * <b>The worker half</b>: put the pose into the simulation's space, step the solver there, and
-     * write the chain's bones into {@code local}.
+     * The worker half: put the pose into the simulation's space, step the solver there, and write the chain's bones
+     * into {@code local}.
      *
      * @param definitions the node's per-body setup, in blocks; the chain is rebuilt when the list changes
      * @return false when the rig has no such bone, so a caller can leave the pose alone
@@ -363,8 +344,8 @@ public final class AnimDynamicsSim {
             List<AnimPhysBodyDefinition> definitions,
             List<AnimPhysSphericalLimit> sphericalLimits,
             List<AnimPhysPlanarLimit> planarLimits) {
-        // ⚠️ Lengths go into the SPACE's units: the rig's model units everywhere except World space,
-        // whose coordinates are the level's blocks whatever the rig is scaled by
+        // Lengths go into the space's units: the rig's model units everywhere except World space, whose
+        // coordinates are the level's blocks whatever the rig is scaled by
         float unitsPerBlock = settings.simulationSpace == AnimPhysSimSpaceType.World ? 1f : modelUnitsPerBlock;
         spaceUnitsPerBlock = unitsPerBlock;
         settings.copyScaledInto(inModelUnits, unitsPerBlock);
@@ -384,17 +365,16 @@ public final class AnimDynamicsSim {
             if (!chain.build(skeleton, pose, rootBone, tipBone, settings.chain, inModelUnits, scaledDefinitions)) {
                 return false; // said by the editor, not by a log every frame
             }
-            // ⚠️ Counted only when one was actually made. A build that fails — a bound bone the rig has
-            // not got, which is the commonest authoring mistake there is — leaves the chain unbuilt, so
-            // the block above is re-entered every frame; counting the attempts would make {@link #builds}
-            // climb for ever and turn "built once" from an invariant into a statistic.
+            // Counted only when a chain was made: a failed build (a bound bone the rig has not got, the
+            // commonest authoring mistake) re-enters this block every frame, and counting attempts would make
+            // builds() climb for ever and turn "built once" from an invariant into a statistic.
             builds++;
         }
         if (settings.doUpdate) {
             collectLimits(skeleton, pose, sphericalLimits, planarLimits);
-            // ⚠️ Unreal's ExternalForce is a momentum per second on every body, which is exactly what
-            // the travel injection already is — one push, applied the same way, so the two are summed
-            // rather than plumbed separately (FAnimPhys::PhysicsUpdate: LinearMomentum += Force * dt)
+            // Unreal's ExternalForce is a momentum per second on every body (FAnimPhys::PhysicsUpdate:
+            // LinearMomentum += Force * dt), which is what the travel injection already is, so the two are
+            // summed rather than plumbed separately
             scratchPush.set(externalAcceleration).add(externalForce);
             substepsRun += chain.step(
                     deltaSeconds,
@@ -451,11 +431,10 @@ public final class AnimDynamicsSim {
     /**
      * Puts this frame's limit shapes where their bones are, in the simulation's space.
      *
-     * <p>⚠️ Done <b>here</b> rather than beside the measurement, which is the one place this deviates
-     * from Unreal. Unreal's cloth colliders are gathered in {@code PreUpdate} and are therefore a
-     * frame behind; ours are read out of the very pose the chain is about to be checked against, so
-     * a sphere on the head is exactly where the head is this frame. It costs nothing extra and it is
-     * safe: the pose belongs to this rig, and reading it is what this call is already doing.
+     * <p>Done here, in the worker half, rather than beside the measurement: the shapes are read out of the very pose
+     * the chain is about to be checked against, so a sphere on the head is exactly where the head is this frame.
+     * Unreal's {@code UpdateLimits} does the same ({@code GetBoneTransformInSimSpace} on the pose being evaluated). It
+     * costs nothing extra and is safe: the pose belongs to this rig, and reading it is what this call already does.
      */
     private void collectLimits(
             Skeleton skeleton, ModelPose model, List<AnimPhysSphericalLimit> limits, List<AnimPhysPlanarLimit> planes) {
@@ -493,10 +472,9 @@ public final class AnimDynamicsSim {
             if (!(limit.radius > 0f)) {
                 continue;
             }
-            // ⚠️ Authored in blocks, like everything else an author types, and used in model space —
-            // so both the radius and the offset go through the rig's scale. A quarter-block ball on a
-            // fox's head is otherwise about the size of one of its whiskers.
-            // the radius is a length IN the space; the offset rides on a bone and goes through that bone's matrix
+            // Authored in blocks like everything an author types, so both go through a scale: the radius is a
+            // length in the space and takes the space's units; the offset takes the rig's, then rides on its
+            // bone through that bone's matrix.
             float radius = limit.radius * spaceUnitsPerBlock;
             scratchLimit.set(limit.offset).mul(modelUnitsPerBlock);
             String bone = limit.bone.name();
@@ -550,14 +528,11 @@ public final class AnimDynamicsSim {
     }
 
     /**
-     * <b>How many times the chain has been built from scratch.</b>
-     *
-     * <p>⚠️ One, for the life of a chain whose rows nobody is editing — and that is an <i>invariant</i>,
-     * not a statistic. Building puts every body back exactly where the animation has it
-     * ({@link AnimDynamicsChain#build}), so a rebuild is a visible snap: whatever the chain had swung
-     * out to is gone that frame. A build per frame therefore looks like a chain that will not hang at
-     * all, flickering between the pose and the animation, and it reads as the solver being broken
-     * rather than as something rebuilding it.
+     * How many times the chain has been built from scratch: one for the life of a chain whose rows nobody is editing,
+     * an invariant rather than a statistic. Building puts every body back where the animation has it
+     * ({@link AnimDynamicsChain#build}), so a rebuild is a visible snap; a build per frame looks like a chain that will
+     * not hang, flickering between pose and animation, and reads as a broken solver rather than as something
+     * rebuilding it.
      */
     public int builds() {
         return builds;
@@ -566,22 +541,14 @@ public final class AnimDynamicsSim {
     // ---- arithmetic ----
 
     /**
-     * <b>Whether the rig has really been resized</b>, as opposed to having been turned.
+     * Whether the rig has really been resized, as opposed to turned. The tolerance is the whole of it: this number is
+     * {@code 1 / |first row of the rig's matrix|}, mathematically constant for anything not being scaled, but in floats
+     * 1.0 ± an ULP or two, because a rotation row is built from a sine and a cosine. Compared with {@code !=} it held
+     * while the body faced one way and broke on the frames it turned, and every break rebuilt the chain onto the
+     * animation: a ribbon that flickered, jumped and reset to vertical while the mouse moved, and behaved while the
+     * player only walked.
      *
-     * <p>⚠️⚠️⚠️ Compared with a tolerance, and the tolerance is the whole of it. This number is
-     * {@code 1 / |first row of the rig's matrix|}, which is <i>mathematically</i> constant for anything
-     * that is not being scaled — and in floats it is 1.0 ± an ULP or two, because a rotation matrix's
-     * row is built from a sine and a cosine. Compared with {@code !=} it therefore held while the body
-     * faced one way and broke on the frames it turned, and every break rebuilt the chain, which puts
-     * every body back exactly where the animation has it.
-     *
-     * <p>What that looked like, from the session that found it: a ribbon that would not stay on the
-     * body while the mouse moved, that flickered and jumped, that sometimes began to trail and then
-     * <i>reset to vertical</i>, and that behaved perfectly as long as the player walked with the keys
-     * and did not turn. One in about seven frames of turning was enough to produce all of it.
-     *
-     * <p>A thousandth is far below anything an author can mean — a rig resized by that much is the same
-     * rig — and far above the noise.
+     * <p>A thousandth is far below anything an author can mean and far above the noise.
      */
     private boolean scaleChanged(float unitsPerBlock) {
         return Math.abs(unitsPerBlock - builtScale) > Math.max(1.0E-4f, Math.abs(builtScale) * 1.0E-3f);

@@ -14,8 +14,9 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A joint's child put back on it</b> (doc 56 §21.11.3) — Unreal's projection as Chaos's joint solver runs it
- * ({@code PBDJointCachedSolverGaussSeidel.cpp:1886-2305}): the child alone (body B) moves, its parent as if immovable.
+ * A joint's child put back on it (doc 56 §21.11.3) — Unreal's projection as Chaos's joint solver runs it
+ * ({@code FPBDJointCachedSolver::ApplyProjections} and {@code ApplyTeleports}): the child alone (body B) moves, its
+ * parent as if immovable.
  * <ol>
  *     <li>Teleport: pulled further than the linear tolerance off a joint locked in place, it is put back whole.</li>
  *     <li>Then the semi-physical part: what is left of the error — along locked axes, and limited ones past their limit —
@@ -25,7 +26,7 @@ import org.joml.Vector3f;
  * </ol>
  * Unreal's angular teleport is not run: Chaos's (default) linear joint solver does not have it either.
  *
- * <p>⚠️ Ours after a tick's steps, Chaos's after each; and nothing under half a millimetre or half a degree, so that a
+ * <p>Ours after a tick's steps, Chaos's after each; and nothing under half a millimetre or half a degree, so that a
  * body at rest still goes to sleep.
  */
 final class JointProjection {
@@ -43,7 +44,7 @@ final class JointProjection {
     static void project(ConstraintJoint joint, ConstraintProfile p) {
         Body parent = joint.bodyA();
         Body child = joint.bodyB();
-        // ⚠️ nor a client's copy of a body the server simulates: the server's place is where it is
+        // nor a client's copy of a body the server simulates: the server's place is where it is
         if (!p.projection
                 || child.type() != BodyType.DYNAMIC
                 || !parent.isEnabled()
@@ -67,7 +68,7 @@ final class JointProjection {
 
     /** The anchors put together whole: a joint locked in place, pulled further than the tolerance. */
     private static boolean teleport(ConstraintJoint joint, ConstraintProfile p) {
-        // right for a joint locked in place, which is what a ragdoll's are — ⚠️ not one out of the simulation (a body
+        // right for a joint locked in place, which is what a ragdoll's are — not one out of the simulation (a body
         // switched off, or parked off loaded ground): it holds nothing, and its body stays
         boolean locked = p.linearXMotion == JointMotion.LOCKED
                 && p.linearYMotion == JointMotion.LOCKED
@@ -206,7 +207,7 @@ final class JointProjection {
 
     /**
      * Swing 1 and swing 2 as their limits allow, radians: locked is nothing, both limited an ellipse (back along its own
-     * direction onto it) or a pyramid (each on its own). ⚠️ With one free, the other is clamped as an angle about its own
+     * direction onto it) or a pyramid (each on its own). With one free, the other is clamped as an angle about its own
      * axis — MineBox3D's solver measures it as a dual cone; near enough for a projection, not the same.
      */
     private static float[] allowedSwing(ConstraintProfile p, float swing1, float swing2) {

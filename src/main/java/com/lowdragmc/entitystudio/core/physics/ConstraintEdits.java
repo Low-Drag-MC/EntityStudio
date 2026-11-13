@@ -9,7 +9,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>What the physics asset editor does to a constraint</b> — UE's physics asset editor's constraint commands, on the asset
+ * What the physics asset editor does to a constraint — UE's physics asset editor's constraint commands, on the asset
  * alone so they can be tested without one: make one between two bodies, snap or reset its frames, turn its axes, lock and
  * free its angles, the presets, its settings onto another.
  *
@@ -53,9 +53,10 @@ public final class ConstraintEdits {
     private ConstraintEdits() {}
 
     /**
-     * UE's {@code MakeNewConstraint} ({@code PhysicsAssetEditorSharedData.cpp:2900-2930} and {@code InitConstraintSetup}): a
-     * new joint between two bodies, named {@code UserConstraint_N} — a name of no bone, so generating bodies leaves it alone —
-     * its frames snapped to the child bone, the two bodies kept from colliding. Null when the two are one body.
+     * UE's {@code MakeNewConstraint} ({@code FPhysicsAssetEditorSharedData::MakeNewConstraints} and
+     * {@code InitConstraintSetup}): a new joint between two bodies, named {@code UserConstraint_N} — a name of no bone,
+     * so generating bodies leaves it alone — its frames snapped to the child bone, the two bodies kept from colliding.
+     * Null when the two are one body.
      */
     @Nullable
     public static PhysicsConstraint make(PhysicsAsset asset, @Nullable Skeleton skeleton, String child, String parent) {

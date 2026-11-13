@@ -35,19 +35,19 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>Collision queries in MineBox3D</b> (doc 56 §19): the volumes go into the level's own physics world, so one cast
- * meets a hurt box and whatever else that world holds.
+ * Collision queries in MineBox3D (doc 56 §19): the volumes go into the level's own physics world, so one cast meets a
+ * hurt box and whatever else that world holds.
  *
- * <p>Each volume is a <b>kinematic sensor</b>. A sensor makes no contacts — a hurt box pushes nothing, and MineBox3D's
- * entity collision passes through sensors — while every query reports it; kinematic, so the terrain streamer and the
- * entity proxies leave it alone. Nothing here steps the world: the level's physics does, and a volume nobody moves
- * stays where it was put.
+ * <p>Each volume is a kinematic sensor. A sensor makes no contacts — a hurt box pushes nothing, and MineBox3D's entity
+ * collision passes through sensors — while every query reports it; kinematic, so the terrain streamer and the entity
+ * proxies leave it alone. Nothing here steps the world: the level's physics does, and a volume nobody moves stays
+ * where it was put.
  *
- * <p>⚠️ <b>ES's channel bits are not MineBox3D's categories.</b> ES numbers its channels by id, so that two machines
- * agree whatever order their mods loaded in, and a new channel renumbers the rest; MineBox3D hands its categories out
- * in registration order for the life of the process, from bit 8 — its terrain and entity proxies are bits 1 and 2.
- * Used as they were, ES's bits made a hurt box terrain to anyone asking MineBox3D for terrain. So each ES channel
- * registers a category of its own, and a mask is translated where it crosses ({@link #nativeBits}).
+ * <p>ES's channel bits are not MineBox3D's categories. ES numbers its channels by id, so two machines agree whatever
+ * order their mods loaded in, and a new channel renumbers the rest; MineBox3D hands its categories out in registration
+ * order for the life of the process, from bit 8 — its terrain and entity proxies are bits 1 and 2. Used as they were,
+ * ES's bits made a hurt box terrain to anyone asking MineBox3D for terrain. So each ES channel registers a category of
+ * its own, and a mask is translated where it crosses ({@link #nativeBits}).
  */
 public final class MineBox3DBackend implements CollisionBackend {
 
@@ -120,7 +120,7 @@ public final class MineBox3DBackend implements CollisionBackend {
     }
 
     private static synchronized Categories rebuild() {
-        // ⚠️ the version before the ids: a channel registered in between leaves this one stale, built again next call
+        // the version before the ids: a channel registered in between leaves this one stale, built again next call
         int version = CollisionChannels.version();
         if (categories.version == version) {
             return categories;
@@ -290,7 +290,7 @@ public final class MineBox3DBackend implements CollisionBackend {
             if (!usable()) {
                 return NoCollisionBackend.DEAD_BODY;
             }
-            // ⚠️ asleep, and moved without waking (doc 56 §19.9): awake, every collider that moved was stepped three
+            // asleep, and moved without waking (doc 56 §19.9): awake, every collider that moved was stepped three
             // times a tick for nothing a query needs — 0.85 µs a tick each
             com.lowdragmc.minebox3d.physics.Body body = world.createBody(
                     new BodyDef().type(BodyType.KINEMATIC).awake(false).name("entitystudio:collider"));
@@ -484,7 +484,7 @@ public final class MineBox3DBackend implements CollisionBackend {
     /**
      * A collider's solid shape: kinematic, driven to its object each tick.
      *
-     * <p>⚠️ Driven by velocity, which Box3D keeps: a tick its collider did not drive it — its entity out of the ticking
+     * <p>Driven by velocity, which Box3D keeps: a tick its collider did not drive it — its entity out of the ticking
      * range, untracked, its component not ticking — it would carry on at the last one's for good, through blocks and
      * whatever it pushes. So before each tick's steps one not driven is stopped where it is.
      */

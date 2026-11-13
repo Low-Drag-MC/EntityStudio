@@ -7,10 +7,10 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The Profiles page's edits</b> — UE's ({@code PhysicsAssetDetailsCustomization.cpp:611-922}): a constraint profile is a
- * name the asset lists and a whole set of settings each joint in it keeps under that name; a physical animation profile is
- * a name and the pull each body in it has. New, duplicate, rename and delete work on the name everywhere at once (UE's
- * {@code SanitizeProfilesHelper}); assigning puts a joint or a body in.
+ * The Profiles page's edits — UE's ({@code FPhysicsAssetDetailsCustomization}'s profile commands): a constraint profile
+ * is a name the asset lists and a whole set of settings each joint in it keeps under that name; a physical animation
+ * profile is a name and the pull each body in it has. New, duplicate, rename and delete work on the name everywhere at
+ * once (UE's {@code SanitizeProfilesHelper}); assigning puts a joint or a body in.
  */
 public final class ProfileEdits {
 

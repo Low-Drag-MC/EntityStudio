@@ -9,10 +9,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * <b>A chain</b> (doc 56 §17.14, beyond UE — VRChat PhysBones, Magica Cloth): a root bone and everything below it but what is
- * left out, a body on each bone joined to the one above, all made from one set of settings. A setting is a value, shaped
- * along the chain by a curve that multiplies it — 0 at the root, 1 at the deepest tip below it. The live source of what it
- * makes ({@link Provenance#chain}): a setting changed makes them again, all but what was edited by hand.
+ * A chain (doc 56 §17.14, beyond UE — VRChat PhysBones, Magica Cloth): a root bone and everything below it but what
+ * is left out, a body on each bone joined to the one above, all made from one set of settings. A setting is a value,
+ * shaped along the chain by a curve that multiplies it — 0 at the root, 1 at the deepest tip below it. The live source
+ * of what it makes ({@link Provenance#chain}): a setting changed makes them again, all but what was edited by hand.
  */
 public final class PhysicsChain {
 
@@ -58,8 +58,8 @@ public final class PhysicsChain {
     @Configurable(name = "es.physics.chain.thickness_along", tips = "es.physics.chain.along.tips")
     public RichCurve thicknessAlong = flat();
     /**
-     * kg a body — each body's Mass Override. ⚠️ Every link alike, not weighed by its shape: so weighed, the example's belt
-     * chain hung a 383 g bead off a 26 g link — its joint stretched by centimetres and the link spun (§17.13.5)
+     * kg a body — each body's Mass Override. Every link alike, not weighed by its shape: so weighed, the example's
+     * belt chain hung a 383 g bead off a 26 g link — its joint stretched by centimetres and the link spun (§17.13.5)
      */
     @Configurable(name = "es.physics.chain.mass", tips = "es.physics.chain.mass.tips")
     @ConfigNumber(

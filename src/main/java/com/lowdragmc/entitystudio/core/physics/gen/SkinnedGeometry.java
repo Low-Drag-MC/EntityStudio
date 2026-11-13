@@ -102,8 +102,7 @@ final class SkinnedGeometry {
             union(parent, this.triangles[t], this.triangles[t + 2]);
         }
         // a cuboid's faces have their own vertices (their own normals and UVs): its corners are one by position — the
-        // same
-        // bone's only, or a limb flush against the torso would become one piece with it
+        // same bone's only, or a limb flush against the torso would become one piece with it
         for (int[] range : meshRanges) {
             Long2IntOpenHashMap at = new Long2IntOpenHashMap();
             at.defaultReturnValue(-1);

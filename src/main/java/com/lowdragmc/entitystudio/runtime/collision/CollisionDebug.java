@@ -12,38 +12,37 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A query drawing itself</b> (doc 41 §13.3), both of Unreal's ways:
+ * A query drawing itself (doc 41 §13.3), both of Unreal's ways:
  * <ul>
- *   <li><b>asked for on the query</b> — {@link CollisionQuery#debug}: the Kismet trace nodes'
- *       {@code DrawDebugType}, {@code TraceColor}, {@code TraceHitColor} and {@code DrawTime}, drawn as
- *       {@code KismetTraceUtils.cpp} draws them — the way in the trace colour up to what blocked it
- *       and in the hit colour after, a point at what was hit;</li>
- *   <li><b>switched on from outside</b> — a query's {@link CollisionQuery#tag} and the switches here:
- *       {@code FCollisionQueryParams::TraceTag} and the {@code TraceTag} / {@code TraceTagAll} console
- *       commands ({@code /es collision tracetag}), drawn as {@code CollisionDebugDrawing.cpp} draws a
- *       scene query — white, steel blue once anything was met, a red arrow at each block and a green
- *       one at each touch, for two seconds.</li>
+ *   <li>asked for on the query — {@link CollisionQuery#debug}: the Kismet trace nodes' {@code DrawDebugType},
+ *       {@code TraceColor}, {@code TraceHitColor} and {@code DrawTime}, drawn as {@code KismetTraceUtils.cpp} draws
+ *       them — the way in the trace colour up to what blocked it and in the hit colour after, a point at what was
+ *       hit;</li>
+ *   <li>switched on from outside — a query's {@link CollisionQuery#tag} and the switches here:
+ *       {@code FCollisionQueryParams::TraceTag} and the {@code TraceTag} / {@code TraceTagAll} console commands
+ *       ({@code /es collision tracetag}), drawn as {@code CollisionDebugDrawing.cpp} draws a scene query — white,
+ *       steel blue once anything was met, a red arrow at each block and a green one at each touch, for two
+ *       seconds.</li>
  * </ul>
  *
- * <p>⚠️ <b>Overlaps draw too, which Unreal's overlap nodes do not</b>: {@code SphereOverlapActors} and
- * the rest have no debug pin ({@code KismetSystemLibrary.h:1092–1254}). Unreal draws an overlap only
- * through its trace tag ({@code DrawGeomOverlaps}); ours take the same {@code debug} as a trace, in the
- * same colours — the shape in the trace colour when it found nothing and the hit colour when it did,
- * and a line to each thing found: trace colour for a block, hit colour for a touch.
+ * <p>Overlaps draw too, which Unreal's overlap nodes do not: {@code SphereOverlapActors} and the rest have no debug
+ * pin, and Unreal draws an overlap only through its trace tag ({@code DrawGeomOverlaps}). Ours take the same
+ * {@code debug} as a trace, in the same colours — the shape in the trace colour when it found nothing and the hit
+ * colour when it did, and a line to each thing found: trace colour for a block, hit colour for a touch.
  *
  * <p>The switches are process-wide: in a game this client hosts they reach both sides; on a dedicated
  * server they reach the server, which has nobody to draw for.
  */
 public final class CollisionDebug {
 
-    /** Unreal's scene-query colours ({@code CollisionDebugDrawing.cpp:15–22}). */
+    /** Unreal's scene-query colours (the constants at the top of {@code CollisionDebugDrawing.cpp}). */
     static final int SCENE_TRACE = 0xFFFFFFFF;
 
     static final int SCENE_HIT = 0xFF9CB3D1;
     static final int SCENE_PENETRATING = 0xFF4040FF;
     static final int SCENE_BLOCK = 0xFFFF4040;
     static final int SCENE_TOUCH = 0xFF40FF40;
-    /** Unreal's {@code DebugLineLifetime} ({@code SceneQuery.cpp:27}). */
+    /** Unreal's {@code DebugLineLifetime}. */
     static final float SCENE_LIFETIME = 2f;
     /** Unreal's {@code NormalLength} — 20 cm, in blocks. */
     static final double NORMAL_LENGTH = 0.2;

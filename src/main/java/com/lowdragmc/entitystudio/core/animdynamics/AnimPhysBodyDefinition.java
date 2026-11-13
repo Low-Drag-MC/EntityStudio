@@ -7,27 +7,25 @@ import com.mojang.serialization.Codec;
 import org.joml.Vector3f;
 
 /**
- * <b>One body of a chain, as an author sets it up</b> — Unreal's {@code FAnimPhysBodyDefinition}
- * with its {@code FAnimPhysConstraintSetup} folded in: the box the inertia comes from, where the
- * joint sits on it, how the joint may move and turn, and how big the body is against a limit.
+ * One body of a chain as an author sets it up — Unreal's {@code FAnimPhysBodyDefinition} with its
+ * {@code FAnimPhysConstraintSetup} folded in: the box the inertia comes from, where the joint sits on it, how the joint
+ * may move and turn, and how big the body is against a limit.
  *
- * <p>One per bone of the chain, root first; the editor keeps the list in step with the chain the
- * way Unreal's {@code UpdateChainPhysicsBodyDefinitions} does — a bone that joins the chain gets a
- * row copied from the first one, a bone that leaves it loses its row. A chain the compiler meets
- * with fewer rows than bones uses the first row for the rest, so a definition authored once
+ * <p>One per bone of the chain, root first. The editor keeps the list in step with the chain as Unreal's
+ * {@code UpdateChainPhysicsBodyDefinitions} does: a bone that joins the chain gets a row copied from the first, a bone
+ * that leaves it loses its row. A bone with no row of its own borrows the first row, so a definition authored once
  * applies to the whole chain.
  *
- * <h2>Two defaults that are not Unreal's, on purpose</h2>
+ * <p>Two defaults differ from Unreal's on purpose:
  *
  * <ul>
- *   <li>{@link #boxExtents} of zero and {@link #localJointOffset} of zero mean <b>fit the body to
- *       the bone</b>: a box as long as the bone, as thick as {@link #sphereCollisionRadius}, hung
- *       half a bone below the joint. Unreal's zero offset puts the body's centre on the joint and
- *       its default box is a ten-centimetre cube, which no bone matches — every Unreal setup starts
- *       by typing extents per body. Type them here and they are used exactly as typed.</li>
- *   <li>{@link #angularConstraintType} starts as {@code Cone} of thirty degrees where Unreal starts
- *       as {@code Angular} with every range at zero, which is a locked joint: a fresh Unreal node
- *       does nothing until it is configured. Switch to {@code Angular} for per-axis ranges.</li>
+ *   <li>{@link #boxExtents} and {@link #localJointOffset} of zero mean fit the body to the bone: a box as long as the
+ *       bone, as thick as {@link #sphereCollisionRadius}, hung half a bone below the joint. Unreal's zero offset puts
+ *       the body's centre on the joint and its default box is a ten-centimetre cube, which no bone matches, so every
+ *       Unreal setup starts by typing extents per body. Typed here, they are used exactly as typed.
+ *   <li>{@link #angularConstraintType} starts as a thirty-degree {@code Cone}, where Unreal starts as {@code Angular}
+ *       with every range at zero, a locked joint: a fresh Unreal node does nothing until configured. Switch to
+ *       {@code Angular} for per-axis ranges.
  * </ul>
  *
  * <p>Every length is in blocks. Persisted as one string per row, like the limits.
@@ -39,10 +37,8 @@ public final class AnimPhysBodyDefinition {
             Codec.STRING.xmap(AnimPhysBodyDefinition::parse, AnimPhysBodyDefinition::write);
 
     /**
-     * The bone this body drives — the row's identity, and so its title rather than a field: the
-     * editor keeps one row per bone of the chain, the way Unreal's
-     * {@code UpdateChainPhysicsBodyDefinitions} does, and a bone typed into a row would be overwritten
-     * by the next sync.
+     * The bone this body drives: the row's identity, so its title rather than an editable field. The editor keeps one
+     * row per bone of the chain, and a bone typed into a row would be overwritten by the next sync.
      */
     public BoneName boundBone = BoneName.EMPTY;
 
@@ -218,7 +214,7 @@ public final class AnimPhysBodyDefinition {
         return v.x + "," + v.y + "," + v.z;
     }
 
-    /** ⚠️ A malformed number leaves the field at its default rather than throwing — a hand-edited row opens with one odd value, not a lost graph. */
+    /** A malformed number leaves the field at its default rather than throwing: a hand-edited row opens with one odd value, not a lost graph. */
     private static void readVector(String text, Vector3f into) {
         String[] xyz = text.split(",");
         if (xyz.length == 3) {

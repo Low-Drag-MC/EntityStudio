@@ -23,13 +23,13 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The level's blocks as a query sees them</b>: what is loaded, and air where nothing is — so asking a
- * question never loads a chunk.
+ * The level's blocks as a query sees them: what is loaded, and air where nothing is — so asking a question never loads
+ * a chunk.
  *
- * <p>⚠️ {@code Level.getBlockState} on a server loads the chunk it names, and generates it if it was never
- * made: a Line Trace aimed a few thousand blocks out would stall the server on generation and leave every
- * chunk it crossed in the save. Vanilla's own collision takes the same way round
- * ({@code Level.getChunkForCollisions}, which answers null for a chunk that is not loaded).
+ * <p>{@code Level.getBlockState} on a server loads the chunk it names, and generates it if it was never made: a Line
+ * Trace aimed a few thousand blocks out would stall the server on generation and leave every chunk it crossed in the
+ * save. Vanilla's own collision takes the same way round ({@code Level.getChunkForCollisions}, which answers null for a
+ * chunk that is not loaded).
  */
 public final class LoadedBlocks implements BlockGetter {
 
@@ -120,12 +120,12 @@ public final class LoadedBlocks implements BlockGetter {
     }
 
     /**
-     * {@code Level.clip}'s walk with the start judged <b>where the trace starts</b>.
+     * {@code Level.clip}'s walk with the start judged where the trace starts.
      *
-     * <p>⚠️ Not vanilla's per-block test: {@code VoxelShape.clip} calls a full block "started inside" when a point a
-     * thousandth of the way along is in it — nothing at a player's reach, and a whole block along a trace a
-     * thousand long: a ground trace setting off a quarter of a block above the floor was told it began inside it,
-     * and answered where it began.
+     * <p>Not vanilla's per-block test: {@code VoxelShape.clip} calls a full block "started inside" when a point a
+     * thousandth of the way along is in it — nothing at a player's reach, but a whole block along a trace a thousand
+     * long: a ground trace setting off a quarter of a block above the floor was told it began inside it, and answered
+     * where it began.
      */
     @Override
     public BlockHitResult clip(ClipContext context) {

@@ -17,18 +17,18 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the server reads off a collider for the debugger</b> — the collecting half of Unreal's
- * {@code showdebug collision} ({@code Actor.cpp:3603-3634}): its profile and object type, whether it is on and
- * why, whether it is in the world and why not, and what it is overlapping and ignoring. See
- * {@link ColliderDebugSnapshot} for what the reading carries; the client's {@code ColliderDebugger} says it.
+ * What the server reads off a collider for the debugger — the collecting half of Unreal's {@code showdebug collision}
+ * (the collision section of {@code AActor::DisplayDebug}): its profile and object type, whether it is on and why,
+ * whether it is in the world and why not, and what it is overlapping and ignoring. See {@link ColliderDebugSnapshot}
+ * for what the reading carries; the client's {@code ColliderDebugger} says it.
  *
- * <p>⚠️ <b>Here, beside {@link ColliderComponent}, rather than in {@code runtime.debug}</b>, for the reason
- * {@code MoverReading} sits beside its mover: whether the volume is noticing anything
- * ({@link ColliderComponent#reportsOverlaps()}) is not public and should not become public for a diagnosis.
+ * <p>Here, beside {@link ColliderComponent}, rather than in {@code runtime.debug}, for the reason {@code MoverReading}
+ * sits beside its mover: whether the volume is noticing anything ({@link ColliderComponent#reportsOverlaps()}) is not
+ * public and should not become public for a diagnosis.
  *
- * <p>⚠️ <b>The client takes this same reading of its own copy</b> ({@link #of}) — a collider is simulated on
- * every machine and nothing of it is replicated, so the two copies are compared rather than one trusted, and
- * a fact said the same way on both sides can only differ where the copies do.
+ * <p>The client takes this same reading of its own copy ({@link #of}): a collider is simulated on every machine and
+ * nothing of it is replicated, so the two copies are compared rather than one trusted, and a fact said the same way on
+ * both sides can only differ where the copies do.
  */
 public final class ColliderReading implements ComponentReading<ColliderComponent, ColliderDebugSnapshot> {
 
@@ -62,10 +62,9 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
     }
 
     /**
-     * <b>A reading of one volume</b> — what {@link #read} takes on the server, and what a client's debugger
-     * takes of its own copy to set beside it.
-     *
-     * <p>⚠️ A copy: every list is built fresh, so it can cross a thread or a wire while the volume ticks on.
+     * A reading of one volume — what {@link #read} takes on the server, and what a client's debugger takes of its own
+     * copy to set beside it. A copy: every list is built fresh, so it can cross a thread or a wire while the volume
+     * ticks on.
      */
     public static ColliderDebugSnapshot of(ColliderComponent volume) {
         List<Overlap> open = volume.openOverlaps();
@@ -106,10 +105,10 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
     }
 
     /**
-     * <b>The few facts a one-line summary needs</b> — profile, on, in the world, how many overlaps — and none of
-     * the lists, names or shape: what {@code F3 + E} reads of every collider on a body every frame, where a boss
-     * carries a dozen. The lists are {@code null}-free and empty; the counts are true. ⚠️ Not what the server
-     * sends: compare with a full {@link #of} only on the facts this fills in.
+     * The few facts a one-line summary needs — profile, on, in the world, how many overlaps — and none of the lists,
+     * names or shape: what {@code F3 + E} reads of every collider on a body every frame, where a boss carries a dozen.
+     * The lists are empty, not null, and the ignored count is 0; the overlap count is true. Not what the server sends:
+     * compare with a full {@link #of} only on the facts this fills in.
      */
     public static ColliderDebugSnapshot brief(ColliderComponent volume) {
         ColliderComponent.OutOfWorld out = volume.outOfWorld();

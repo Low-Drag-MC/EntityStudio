@@ -6,12 +6,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
 /**
- * <b>What an author tunes about an Anim Dynamics node</b> — Unreal's {@code FAnimNode_AnimDynamics}
- * properties, <b>under Unreal's names</b>, so that a tutorial written for Unreal reads straight
- * across. What is per body — the box, the joint offset, the constraint setup, the collision radius —
- * lives on {@link AnimPhysBodyDefinition}, one per bone of the chain, as it does there.
- *
- * <h2>What maps to what</h2>
+ * What an author tunes about an Anim Dynamics node — Unreal's {@code FAnimNode_AnimDynamics} properties under Unreal's
+ * names, so a tutorial written for Unreal reads straight across. What is per body (the box, the joint offset, the
+ * constraint setup, the collision radius) lives on {@link AnimPhysBodyDefinition}, one per bone of the chain, as there.
  *
  * <table>
  *   <tr><th>Unreal</th><th>Here</th></tr>
@@ -42,11 +39,9 @@ import org.joml.Vector3f;
  *   <tr><td>{@code WorldSpaceMinimumScale}, {@code RetargetingSettings}</td><td>not applicable</td></tr>
  * </table>
  *
- * <h2>⚠️ Unreal's numbers do not transfer</h2>
- *
- * <p>Unreal works in centimetres. Its default gravity is 980, its default body is 10 units across,
- * its {@code MaxLinearVelocity} is in the thousands. Every length here is in <b>blocks</b>, so a
- * value copied out of an Unreal tutorial will be a hundred times too big.
+ * <p>Unreal's numbers do not transfer: it works in centimetres (default gravity 980, default body 10 units across,
+ * {@code MaxLinearVelocity} in the thousands), and every length here is in blocks, so a value copied out of an Unreal
+ * tutorial is a hundred times too big.
  */
 public final class AnimDynamicsSettings {
 
@@ -99,31 +94,26 @@ public final class AnimDynamicsSettings {
     public boolean gravityOverrideInSimSpace = false;
 
     /**
-     * <b>How hard each bone is pulled back to where the animation has it</b>, per radian of error.
-     *
-     * <p>Unreal's {@code AngularSpringConstant} with {@code bAngularSpring} on
-     * ({@code FAnimPhysSpring::ApplyAngular}: a torque along the axis from the body's own forward to
-     * the target, proportional to the angle between them). Zero is off, which is Unreal's default and
-     * means <b>gravity always wins</b>: the chain sags until the limit stops it and stays there, which
+     * How hard each bone is pulled back to where the animation has it, per radian of error — Unreal's
+     * {@code AngularSpringConstant} with {@code bAngularSpring} on ({@code FAnimPhysSpring::ApplyAngular}: a torque
+     * along the axis from the body's own forward to the target, proportional to the angle between them). Zero is off,
+     * Unreal's default, and means gravity always wins: the chain sags until the limit stops it and stays there, which
      * reads as a broken tail rather than a swinging one.
      *
-     * <p>⚠️ A momentum per radian per second, so it is not a fraction and has no natural maximum:
-     * turn it up until the chain follows the animation as closely as the look wants, then take it
-     * back until it swings again.
+     * <p>A momentum per radian per second, not a fraction, with no natural maximum: turn it up until the chain follows
+     * the animation as closely as the look wants, then back until it swings again.
      *
-     * <p>⚠️⚠️⚠️ <b>Its usable ceiling depends on how long the bones are, and past that the chain comes
-     * apart rather than merely stiffening.</b> This is an explicit force integrated per substep and a
-     * body's inertia goes with the <b>square</b> of its bone, so the same number that is gentle on a
-     * tail is violent on a hem: the joint constraint cannot take the velocity back within its
-     * iterations and the links separate. Measured on a three-link chain at Minecraft's gravity
-     * ({@code AnimDynamicsChainTest.aSimulatedChainKeepsItsBoneLengthsAtGarmentScale}), as a multiple
-     * of the bone length it should be: a 0.16-block bone at the default 60 Hz is 1.02× at 30, 1.54× at
-     * 45 and <b>8.8×</b> at 60; a 0.10-block bone is 14.5× at 30.
+     * <p>Its usable ceiling depends on bone length, and past it the chain comes apart rather than stiffening. It is an
+     * explicit force integrated per substep and a body's inertia goes with the square of its bone, so a number gentle
+     * on a tail is violent on a hem: the joint cannot take the velocity back within its iterations and the links
+     * separate. Measured on a three-link chain at Minecraft's gravity
+     * ({@code AnimDynamicsChainTest.aSimulatedChainKeepsItsBoneLengthsAtGarmentScale}), as a multiple of the bone
+     * length it should be: a 0.16-block bone at the default 60 Hz is 1.02× at 30, 1.54× at 45 and 8.8× at 60; a
+     * 0.10-block bone is 14.5× at 30.
      *
-     * <p>⭐ <b>The cure is a shorter step, not a softer spring</b>: the same chains at
-     * {@link #substepHz} = 120 are within 1% of their own length all the way to 60. Turning this up
-     * past about 30 buys very little hold either way, so a garment wants 120 Hz and a moderate
-     * constant rather than the other way round.
+     * <p>The cure is a shorter step, not a softer spring: at {@link #substepHz} = 120 the same chains stay within 1% of
+     * their length all the way to 60. Past about 30 this buys little hold either way, so a garment wants 120 Hz and a
+     * moderate constant rather than the other way round.
      */
     @Configurable(
             name = "es.anim_dynamics.angular_spring_constant",
@@ -134,9 +124,9 @@ public final class AnimDynamicsSettings {
     public float angularSpringConstant = 0f;
 
     /**
-     * How hard each body is pulled back to <b>where</b> the animation has it — Unreal's
-     * {@code LinearSpringConstant} with {@code bLinearSpring} on. Zero is off. What a joint that is
-     * allowed to slide ({@code Linear … Limit Type = Free}) needs to come back from sliding.
+     * How hard each body is pulled back to where the animation has it — Unreal's {@code LinearSpringConstant} with
+     * {@code bLinearSpring} on. Zero is off. What a joint allowed to slide ({@code Linear … Limit Type = Free}) needs
+     * to come back from sliding.
      */
     @Configurable(
             name = "es.anim_dynamics.linear_spring_constant",
@@ -147,10 +137,9 @@ public final class AnimDynamicsSettings {
     public float linearSpringConstant = 0f;
 
     /**
-     * Fraction of travel lost per second. Unreal's {@code AnimPhysicsConstants::LinearDamping}, 0.7.
-     *
-     * <p>Higher settles sooner and swings less. At 1 the chain is critically damped and follows the
-     * animation almost exactly, which is the setting to reach for when a braid looks "floaty".
+     * Fraction of travel lost per second — Unreal's {@code AnimPhysicsConstants::LinearDamping}, 0.7. Higher settles
+     * sooner and swings less; at 1 the chain is critically damped and follows the animation almost exactly, the setting
+     * to reach for when a braid looks "floaty".
      */
     @Configurable(name = "es.anim_dynamics.linear_damping", tips = "es.anim_dynamics.linear_damping.tips")
     @ConfigNumber(
@@ -166,19 +155,18 @@ public final class AnimDynamicsSettings {
     public float angularDamping = 0.7f;
 
     /**
-     * A constant push on every link, in <b>world</b> space, blocks per second squared — Unreal's
-     * {@code ExternalForce}: turned into the simulation's space each frame and added to each body's
-     * momentum ({@code LinearMomentum += ExternalForce * DeltaTime}, every body's mass being 1).
+     * A constant push on every link, in world space, blocks per second squared — Unreal's {@code ExternalForce}: turned
+     * into the simulation's space each frame and added to each body's momentum
+     * ({@code LinearMomentum += ExternalForce * DeltaTime}, every body's mass being 1).
      */
     @Configurable(name = "es.anim_dynamics.external_force", tips = "es.anim_dynamics.external_force.tips")
     public Vector3f externalForce = new Vector3f();
 
     /**
-     * How much the body's own acceleration throws the chain — Unreal's
-     * {@code ComponentLinearAccScale} (a scalar here, one number for all three axes).
+     * How much the body's own acceleration throws the chain — Unreal's {@code ComponentLinearAccScale} (a scalar here,
+     * one number for all three axes). Start running and the tail is left behind, stop and it swings forward.
      *
-     * <p>Start running and the tail is left behind, stop and it swings forward. ⚠️ Unreal ships this
-     * at zero; it is on here because on a walk cycle that already animates the tail, this is most
+     * <p>Unreal ships this at zero; it is on here because on a walk cycle that already animates the tail, this is most
      * of what the simulation visibly adds.
      */
     @Configurable(
@@ -190,9 +178,9 @@ public final class AnimDynamicsSettings {
     public float componentLinearAccScale = 1f;
 
     /**
-     * How much the body's own <b>speed</b> pushes the chain back — Unreal's
-     * {@code ComponentLinearVelScale}. At a steady run the acceleration is nothing, so this is the
-     * only thing that makes a cape stream out behind a runner. Zero, as in Unreal.
+     * How much the body's own speed pushes the chain back — Unreal's {@code ComponentLinearVelScale}. At a steady run
+     * the acceleration is nothing, so this is the only thing that makes a cape stream out behind a runner. Zero, as in
+     * Unreal.
      */
     @Configurable(
             name = "es.anim_dynamics.component_linear_vel_scale",
@@ -204,10 +192,8 @@ public final class AnimDynamicsSettings {
 
     /**
      * A ceiling on everything the two scales above inject, in blocks per second squared — Unreal's
-     * {@code ComponentAppliedLinearAccClamp}.
-     *
-     * <p>⚠️ Not optional. A teleport is one frame with an enormous velocity in it, and without a
-     * clamp the chain leaves the model entirely and takes several seconds to come back.
+     * {@code ComponentAppliedLinearAccClamp}. Not optional: a teleport is one frame with an enormous velocity in it,
+     * and without a clamp the chain leaves the model entirely and takes several seconds to come back.
      */
     @Configurable(
             name = "es.anim_dynamics.component_applied_linear_acc_clamp",
@@ -218,15 +204,13 @@ public final class AnimDynamicsSettings {
     public float componentAppliedLinearAccClamp = 200f;
 
     /**
-     * <b>How much turning on the spot throws the chain out</b> — Unreal's
-     * {@code SimSpaceSettings.SimSpaceAngularAlpha}.
+     * How much turning on the spot throws the chain out — Unreal's {@code SimSpaceSettings.SimSpaceAngularAlpha}.
      *
-     * <p><b>Zero, which is Unreal's default too.</b> The simulation runs in its own space, so a body
-     * that spins where it stands has not moved at all as far as the solver can see: the chain turns
-     * with the body as if it were part of it. It shipped here <i>on</i> for a while, "so that turning
-     * round swings the tail" — and what it did instead was fling it. A Minecraft body's yaw is not a
-     * smooth quantity: a mouse flick turns the body tens of degrees in one tick, a turn rate of ten
-     * to fifteen radians a second, and the centrifugal term goes with the SQUARE of that.
+     * <p>Zero, Unreal's default too. The simulation runs in its own space, so at zero a body spinning where it stands
+     * has not moved as far as the solver can see, and the chain turns with it as if part of it. It shipped on here for
+     * a while, so that turning would swing the tail, and flung it instead: a Minecraft body's yaw is not smooth, a
+     * mouse flick turns it tens of degrees in one tick (ten to fifteen radians a second), and the centrifugal term goes
+     * with the square of that.
      */
     @Configurable(
             name = "es.anim_dynamics.sim_space_angular_alpha",
@@ -243,9 +227,9 @@ public final class AnimDynamicsSettings {
     public Vector3f externalAngularVelocity = new Vector3f();
 
     /**
-     * A ceiling on the injected turn rate, radians per second — Unreal's {@code MaxAngularVelocity}.
-     * ⚠️ Unreal's default is ten thousand, which is no ceiling; forty here, because a Minecraft
-     * mouse flick is a real thirty radians a second and the centrifugal term squares it.
+     * A ceiling on the injected turn rate, radians per second — Unreal's {@code MaxAngularVelocity}. Unreal's default
+     * is ten thousand, which is no ceiling; forty here, because a Minecraft mouse flick is a real thirty radians a
+     * second and the centrifugal term squares it.
      */
     @Configurable(name = "es.anim_dynamics.max_angular_velocity", tips = "es.anim_dynamics.max_angular_velocity.tips")
     @ConfigNumber(
@@ -273,12 +257,10 @@ public final class AnimDynamicsSettings {
     public float angularBiasOverride = AnimPhys.JOINT_BIAS;
 
     /**
-     * ⚠️ How far the chain may be from where the animation put it before it is simply snapped back,
-     * in blocks. Ours — Unreal's {@code SpringBone.ErrorResetThresh} plays the same part on its
-     * other node.
-     *
-     * <p>The catch-all for everything that is not a simulation problem: a teleport, a dimension
-     * change, a mount, the first frame after the model was swapped.
+     * How far the chain may be from where the animation put it before it is simply snapped back, in blocks. Ours;
+     * Unreal's {@code SpringBone.ErrorResetThresh} plays the same part on its other node. The catch-all for everything
+     * that is not a simulation problem: a teleport, a dimension change, a mount, the first frame after the model was
+     * swapped.
      */
     @Configurable(name = "es.anim_dynamics.reset_distance", tips = "es.anim_dynamics.reset_distance.tips")
     @ConfigNumber(
@@ -305,16 +287,14 @@ public final class AnimDynamicsSettings {
     public int numSolverIterationsPostUpdate = 1;
 
     /**
-     * The fixed rate the solver steps at, whatever the frame rate.
+     * The fixed rate the solver steps at, whatever the frame rate: a variable step makes a chain behave differently on
+     * a faster machine, the one thing secondary motion, judged entirely by eye, must not do. Unreal's default is the
+     * same 60, with the same debt accounting (see {@code AnimDynamicsChain}).
      *
-     * <p>⚠️ A variable step makes a chain behave differently on a faster machine, which is the one
-     * thing secondary motion must not do — it is judged entirely by eye. Unreal's default is the same
-     * 60, with the same debt accounting (see {@code AnimDynamicsChain}).
-     *
-     * <p>⭐ <b>Short bones want a shorter step.</b> 60 is a rate for limbs; cloth authored as bones is
-     * a sixth of a block a link, and at that size the angular spring goes unstable well inside its own
-     * range — see {@link #angularSpringConstant} for the measurements. Doubling this to 120 costs one
-     * more solver pass and moves that cliff out past anything an author would type.
+     * <p>Short bones want a shorter step. 60 is a rate for limbs; cloth authored as bones is a sixth of a block a link,
+     * and at that size the angular spring goes unstable well inside its own range (measurements on
+     * {@link #angularSpringConstant}). Doubling this to 120 costs one more solver pass and moves that cliff past
+     * anything an author would type.
      */
     @Configurable(name = "es.anim_dynamics.substep_hz", tips = "es.anim_dynamics.substep_hz.tips")
     @ConfigNumber(
@@ -323,25 +303,20 @@ public final class AnimDynamicsSettings {
     public int substepHz = 60;
 
     /**
-     * Fills {@code into} with these settings, with every <b>length</b> multiplied by
-     * {@code modelUnitsPerBlock}.
+     * Fills {@code into} with these settings, every length multiplied by {@code modelUnitsPerBlock}.
      *
-     * <p>These are authored in blocks, because that is what an author can picture. The solver works
-     * in the rig's <b>model space</b>, and glTF carries no unit convention — the import fits a model
-     * to blocks, so the factor is 1 there, but a rig scaled by hand is not, and every length and
-     * acceleration crossing into the simulation goes through the factor. Angles, damping, fractions
-     * and iteration counts are dimensionless and copied as they are.
+     * <p>Authored in blocks, because that is what an author can picture; the solver works in the rig's model space
+     * (blocks again in World space). The import fits a model to blocks, so the factor is 1 there, but a rig scaled by
+     * hand is not, and every length and acceleration crossing into the simulation goes through the factor. Angles,
+     * damping, fractions and iteration counts are dimensionless and copied as they are.
      *
-     * <p>⚠️ {@link #angularSpringConstant} is an angular momentum and carries a length
-     * <i>squared</i> — every body's mass is 1 and its inertia is derived from its box, so a rig at
-     * twice the size needs four times the constant for the same hang. {@link #linearSpringConstant}
-     * is length-free: its impulse already scales with the distance it acts over.
+     * <p>{@link #angularSpringConstant} is an angular momentum and carries a length squared (every body's mass is 1 and
+     * its inertia comes from its box), so a rig twice the size needs four times the constant for the same hang.
+     * {@link #linearSpringConstant} is length-free: its impulse already scales with the distance it acts over.
      *
-     * <p>⚠️ {@link #externalForce} and {@link #gravityOverride} are <b>not</b> converted here, and
-     * the copy keeps them as authored: they are world-space vectors, so they have to be turned into
-     * the simulation's axes as well as its units, which is {@code AnimDynamicsSim.measure}'s job —
-     * it is the only place that knows the space's own transform. Scaling them here as well was dead
-     * code that would have been wrong the day something read it.
+     * <p>{@link #externalForce} and {@link #gravityOverride} are copied as authored: they are world-space vectors that
+     * must be turned into the simulation's axes as well as its units, which only {@code AnimDynamicsSim.measure} can
+     * do, knowing the space's own transform.
      */
     public void copyScaledInto(AnimDynamicsSettings into, float modelUnitsPerBlock) {
         copyInto(into);

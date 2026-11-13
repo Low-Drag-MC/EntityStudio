@@ -15,50 +15,40 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>The query volumes of one level, on one side</b> — doc 28 §6.
+ * The query volumes of one level, on one side — doc 28 §6.
  *
  * <p>Layer two of the three shapes. The body's own box is layer one and belongs to the entity
- * ({@code BodyShapeComponent}); this is every <i>other</i> volume a body carries — a hurt box on a
- * head, the swept arc of a claw, a trigger region — none of which ever blocks movement. Unreal
- * draws the line in the same place: the capsule a character walks with is one shape, and the mesh's
- * bodies are a separate, query-only affair.
+ * ({@code BodyShapeComponent}); this is every other volume a body carries — a hurt box on a head, the swept arc of a
+ * claw, a trigger region — none of which ever blocks movement. Unreal draws the line in the same place: the capsule a
+ * character walks with is one shape, and the mesh's bodies are a separate, query-only affair.
  *
- * <h2>One world per level per side, and it is persistent</h2>
+ * <p>One world per level per side, persistent rather than rebuilt per query: the broad-phase tree makes "what did this
+ * ray hit" a descent rather than a scan over every volume, and is only worth having if it survives between questions.
+ * A body's transform is written when it moves and the tree updates on that write. The volumes live in the level's own
+ * MineBox3D world ({@link MineBox3DBackend}). Both sides have one: the server decides hits, and a client predicts and
+ * the editor draws them.
  *
- * <p>Not rebuilt per query. The broad-phase tree is what makes "what did this ray hit" cost a
- * descent rather than a scan over every volume in the level, and a tree is only worth having if it
- * survives between questions. A body's transform is written when it moves; the tree updates itself
- * on that write. The volumes live in the level's own MineBox3D world ({@link MineBox3DBackend}).
- *
- * <p>Both sides have one. Hits are decided by the server, so a server that had no volumes would be
- * a server that could not answer the only question that matters; a client has one because it
- * predicts, and because the editor draws them.
- *
- * <h2>⚠️ Three rules, all of them here rather than in each caller</h2>
+ * <p>Three rules, all here rather than in each caller:
  *
  * <ol>
- *   <li><b>A volume with nowhere to be is switched off, not left behind.</b> A collider bound to a
- *       bone has no world position until something has posed that bone — on a dedicated server that
- *       is most of the time. The alternative is a hurt box sitting at the bind pose, and an arrow
- *       that hits a sword which is not there. {@link Volume#setEnabled} is that switch, and
- *       {@code ColliderComponent} flips it from whether the locator answered.</li>
- *   <li><b>The lifecycle is central.</b> A level that unloads takes its volumes with it
- *       ({@link #unload}) — the same discipline, in the same event, as {@code ESLevelRuntime}, and
- *       for a sharper reason: these handles own native memory, and a leaked one is not collectable
- *       by anything the JVM knows about.</li>
- *   <li><b>Writes happen on the level's own thread.</b> Poses are evaluated in parallel in this
- *       project, so "write the volume where the bone is" is exactly the line somebody will one day
- *       move onto a worker. A native world is not safe against that, and the failure is not a wrong
- *       answer — it is a process that disappears. So a write from the wrong thread is refused and
- *       said once, rather than being allowed to be intermittently fatal.</li>
+ *   <li>A volume with nowhere to be is switched off, not left behind. A collider bound to a bone has no world position
+ *       until something has posed that bone — on a dedicated server, most of the time — and the alternative is a hurt
+ *       box at the bind pose and an arrow that hits a sword which is not there. {@link Volume#setEnabled} is that
+ *       switch, and {@code ColliderComponent} flips it from whether the locator answered.</li>
+ *   <li>The lifecycle is central. A level that unloads takes its volumes with it ({@link #unload}) — the same
+ *       discipline, in the same event, as {@code ESLevelRuntime}, and for a sharper reason: these handles own native
+ *       memory, which nothing the JVM knows about can collect.</li>
+ *   <li>Writes happen on the level's own thread. Poses are evaluated in parallel, so "write the volume where the bone
+ *       is" is exactly the line somebody will one day move onto a worker; a native world is not safe against that, and
+ *       the failure is a process that disappears, not a wrong answer. So a write from the wrong thread is refused and
+ *       said once, rather than being intermittently fatal.</li>
  * </ol>
  */
 public final class CollisionWorld {
 
     /**
-     * One per level. Identity is the right key and {@code Level} does not override {@code equals},
-     * so the concurrent map is identity-keyed already — the same arrangement as
-     * {@code ESLevelRuntime}, whose note on why a weak key would buy nothing applies here too.
+     * One per level. {@code Level} does not override {@code equals}, so the concurrent map is identity-keyed already —
+     * the same arrangement as {@code ESLevelRuntime}, whose note on why a weak key would buy nothing applies here too.
      */
     private static final Map<Level, CollisionWorld> WORLDS = new ConcurrentHashMap<>();
 
@@ -66,15 +56,12 @@ public final class CollisionWorld {
     private static CollisionBackend backend;
 
     /**
-     * The backend this machine has, decided once.
+     * The backend this machine has, decided once: {@link MineBox3DBackend} when its natives loaded, and
+     * {@link NoCollisionBackend} when they did not — a supported state rather than a failure, since a platform with no
+     * native build is an ordinary machine to run a server on.
      *
-     * <p>{@link MineBox3DBackend} when its natives loaded, and {@link NoCollisionBackend} when they did
-     * not — which is a supported state rather than a failure: a platform with no native build is an
-     * ordinary machine to run a server on.
-     *
-     * <p>⚠️ The same when the library's <b>classes</b> are missing, not just its natives: a jar built
-     * without them shipped once, and the {@code NoClassDefFoundError} took the game down on the first
-     * collider instead of turning collision queries off.
+     * <p>The same when the library's classes are missing, not just its natives: a jar built without them shipped once,
+     * and the {@code NoClassDefFoundError} took the game down on the first collider instead of turning queries off.
      */
     public static synchronized CollisionBackend backend() {
         if (backend == null) {
@@ -93,8 +80,8 @@ public final class CollisionWorld {
     }
 
     /**
-     * <b>Swaps the backend</b> — another physics library, or none (doc 41 §14). Worlds made from now on
-     * use it; a level's world already made keeps its own, since its volumes live in it.
+     * Swaps the backend — another physics library, or none (doc 41 §14). Worlds made from now on use it; a level's
+     * world already made keeps its own, since its volumes live in it.
      */
     public static synchronized void useBackend(CollisionBackend chosen) {
         backend = chosen;
@@ -115,11 +102,9 @@ public final class CollisionWorld {
 
     private final CollisionBackend.World world;
     /**
-     * The thread that made this world — the level's own.
-     *
-     * <p>Taken rather than named, because the two sides name it differently and the rule is the
-     * same on both: a level is ticked by one thread, this is created from that tick, and everything
-     * else has to be on it.
+     * The thread that made this world — the level's own. Taken rather than named, because the two sides name it
+     * differently and the rule is the same on both: a level is ticked by one thread, this is created from that tick,
+     * and everything else has to be on it.
      */
     private final Thread thread;
 
@@ -131,9 +116,8 @@ public final class CollisionWorld {
         this.thread = Thread.currentThread();
         CollisionBackend chosen = backend();
         CollisionBackend.World made = chosen.createWorld(level);
-        // ⚠️ The backend is allowed to answer null for "not me" — MineBox3D's does when the level's
-        // physics cannot be had. A null here would be an NPE at the first query rather than a level with
-        // no volumes, which is the answer this project already has a name for.
+        // The backend may answer null for "not me" — MineBox3D's does when the level's physics cannot be had.
+        // Left null, it would be an NPE at the first query rather than a level with no volumes.
         this.world = made != null ? made : new NoCollisionBackend.EmptyWorld();
         this.holds = made != null && chosen.isAvailable();
     }
@@ -144,10 +128,8 @@ public final class CollisionWorld {
     }
 
     /**
-     * This level's world if anything ever made one; null otherwise.
-     *
-     * <p>What a <i>query</i> asks. A level in which nothing has ever placed a volume has no world
-     * and needs none, and building one to be told it is empty is how a feature nobody uses starts
+     * This level's world if anything ever made one; null otherwise. What a query asks: a level in which nothing has
+     * ever placed a volume needs no world, and building one to be told it is empty is how a feature nobody uses starts
      * costing something.
      */
     @Nullable
@@ -166,11 +148,9 @@ public final class CollisionWorld {
     }
 
     /**
-     * A level that unloaded takes its volumes with it.
-     *
-     * <p>⚠️ <b>The only thing that removes an entry</b>, which makes it the one call standing
-     * between us and leaked native memory — memory no heap dump will attribute to this mod. Fired
-     * from the same handler as {@code ESLevelRuntime.unload}, so the two cannot get out of step.
+     * A level that unloaded takes its volumes with it. The only thing that removes an entry ({@link #unloadAll} goes
+     * through it), so the one call standing between us and leaked native memory — memory no heap dump will attribute
+     * to this mod. Fired from the same handler as {@code ESLevelRuntime.unload}, so the two cannot get out of step.
      */
     public static void unload(Level level) {
         CollisionWorld found = WORLDS.remove(level);
@@ -197,7 +177,7 @@ public final class CollisionWorld {
         return overlaps;
     }
 
-    /** How many volumes this level is holding. Nothing in production reads it; a test and a debug overlay do. */
+    /** How many volumes this level is holding. Only tests read it. */
     public int volumeCount() {
         return volumes;
     }
@@ -274,7 +254,7 @@ public final class CollisionWorld {
     /**
      * Places a volume in this world.
      *
-     * @param categoryBits what this volume <i>is</i> — one {@code CollisionChannels} bit
+     * @param categoryBits what this volume is — one {@code CollisionChannels} bit
      * @param maskBits     what may find it
      * @param owner        handed straight back by a query that hits it; a collider component
      */
@@ -350,7 +330,7 @@ public final class CollisionWorld {
      * caller holding both ends as doubles — an attack window sweeping every tick, which must not
      * make two {@link Vec3}s per source per tick to say where it went.
      *
-     * <p>⚠️ The travel is subtracted as doubles before narrowing: each end narrowed first, two
+     * <p>The travel is subtracted as doubles before narrowing: with each end narrowed first, two
      * eleven-million-block numbers rounded to a one-block grid give a length that can be a block out on
      * a swing of twenty centimetres.
      */
@@ -395,9 +375,8 @@ public final class CollisionWorld {
             return;
         }
         closed = true;
-        // ⚠️ Not conditional on the thread. This runs from the unload event, which is the level's
-        // thread; refusing it if it somehow were not would leak the volumes instead, which is the
-        // worse of the two failures.
+        // Not conditional on the thread. This runs from the unload event, on the level's thread; refusing it if it
+        // somehow were not would leak the volumes instead, the worse of the two failures.
         world.close();
         volumes = 0;
         live.clear();
@@ -452,10 +431,8 @@ public final class CollisionWorld {
         }
 
         /**
-         * Whether this volume takes part in queries at all — rule one.
-         *
-         * <p>Off is the honest answer for a collider whose bone has not been posed: a volume that
-         * cannot say where it is must not be found anywhere.
+         * Whether this volume takes part in queries at all — rule one: a volume that cannot say where it is must not
+         * be found anywhere.
          */
         public void setEnabled(boolean enabled) {
             if (closed || body == null || !owner.onOurThread("enabling a collider")) {
@@ -466,13 +443,10 @@ public final class CollisionWorld {
         }
 
         /**
-         * ⚠️ <b>Guarded like the writes, because it is a native read.</b> It is tempting to let a
-         * read through — nothing is being mutated — and that is not what the rule is about: the
-         * body may be being destroyed by the level's thread while this one is reading it, which is
-         * a use-after-free and takes the process with it. This project has already had that exact
-         * crash once, from the render thread, through {@code ColliderComponent.isInWorld} before it
-         * was made a cached flag. Nothing in production calls this; the tests do, and leaving the
-         * one unguarded door open is how the next caller finds it.
+         * Guarded like the writes, because it is a native read: the body may be being destroyed by the level's
+         * thread while another reads it, a use-after-free that takes the process with it. That crash happened once,
+         * from the render thread, through {@code ColliderComponent.isInWorld} before it was made a cached flag. Only
+         * tests call this; leaving the one unguarded door open is how the next caller finds it.
          */
         public boolean isEnabled() {
             if (closed || body == null || !owner.onOurThread("reading a collider")) {
@@ -490,8 +464,8 @@ public final class CollisionWorld {
             if (body != null) {
                 body.close();
             }
-            // ⚠️ Not while the world is closing: close() zeroes the count and then walks its bodies, so
-            // counting each of them out again would drive it negative
+            // Not once the world is closed: its close() zeroes the count itself, so counting volumes out after it
+            // would drive it negative
             if (owner != null && !owner.closed) {
                 owner.volumes--;
                 owner.live.remove(this);

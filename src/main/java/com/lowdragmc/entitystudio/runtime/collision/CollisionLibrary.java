@@ -19,29 +19,30 @@ import org.joml.Quaternionf;
 import org.joml.Vector3fc;
 
 /**
- * <b>Traces and overlaps from a script</b> — Unreal's Kismet traces and overlaps
- * ({@code KismetSystemLibrary.h:1092-1560}), each shape in Unreal's three families: <b>By Channel</b> (whoever does not
- * ignore a channel), <b>For Objects</b> (whoever is one of some object types, responses unasked) and <b>By Profile</b>
- * (asked as a profile's object type, answered with its table). Thin shells over {@link Collision}, the Java API.
+ * Traces and overlaps from a script — Unreal's Kismet traces and overlaps, each shape in Unreal's three families: By
+ * Channel (whoever does not ignore a channel), For Objects (whoever is one of some object types, responses unasked)
+ * and By Profile (asked as a profile's object type, answered with its table). Thin shells over {@link Collision}, the
+ * Java API.
  *
  * <p>Ours, beside Unreal's:
  * <ul>
  *   <li>a trace answers single and multi at once ({@link TraceResults}): every hit up to the first blocker, that one,
- *       and whether there was one — where Unreal has a Single and a Multi of each;</li>
- *   <li>By Channel and By Profile take <b>Only Object Types</b> too — meet only these types, still asking as the
- *       channel or the profile: an attack that should only ever cut hurt boxes needs both, where Unreal's filters are
- *       one or the other;</li>
- *   <li>the overlaps come in all three families, where Unreal's are For Objects only, centre on an object — this
- *       script's own unwired — when no place is given, and take Ignore Self and the four debug pins, which Unreal's
+ *       and whether there was one, where Unreal has a Single and a Multi of each;</li>
+ *   <li>By Channel and By Profile take Only Object Types too (meet only these types, still asking as the channel or
+ *       the profile): an attack that should only ever cut hurt boxes needs both, where Unreal's filters are one or the
+ *       other;</li>
+ *   <li>the overlaps come in all three families, where Unreal's are For Objects only; centre on an object (this
+ *       script's own when unwired) when no place is given; and take Ignore Self and the four debug pins, which Unreal's
  *       overlaps have none of;</li>
  *   <li>a capsule trace turns its capsule (Orientation), where Unreal's stands upright;</li>
  *   <li>a capsule's Half Height is its straight section, the caps on top of it, where Unreal's includes the caps.</li>
  * </ul>
  *
  * <p>Unreal's, not here: Trace Complex (a block is met by its collision shape only) and the overlaps' Actor Class
- * Filter. For Objects with no object type finds nothing, as Unreal's does ({@code KismetSystemLibrary.cpp:2041-2045}).
+ * Filter. For Objects with no object type finds nothing, as Unreal's does ({@code LineTraceSingleForObjects} returns
+ * on the invalid filter an empty list makes).
  *
- * <p>⚠️ Asking is not deciding: these run wherever the script runs, both sides. Gate the consequence on authority, not
+ * <p>Asking is not deciding: these run wherever the script runs, both sides. Gate the consequence on authority, not
  * the question. A query is tagged with its function's name, so {@code /es collision tracetag lineTraceByChannel} draws
  * every one of them.
  */
@@ -1249,9 +1250,9 @@ public final class CollisionLibrary {
      * The shape's centre: {@code at} when it holds a place, else where {@code around} is — the object itself, a hand
      * or a muzzle as much as a body's root, as Unreal's actor location is the actor wired.
      *
-     * <p>⚠️⚠️ Not "null means unwired": a vector pin left alone hands over its zero. Read as a place, every area attack
-     * whose author left it alone went off at the world's origin — the strike in {@code WitheredGasExample} found nobody.
-     * So zero is "on Around", wired or not, and a place at the world's origin is asked for a hair off it.
+     * <p>Not "null means unwired": a vector pin left alone hands over its zero, and read as a place, every area attack
+     * whose author left it alone went off at the world's origin. So zero is "on Around", wired or not, and a place at
+     * the world's origin is asked for a hair off it.
      */
     @Nullable
     private static Vec3 centre(@Nullable ESObject around, @Nullable Vector3fc at) {

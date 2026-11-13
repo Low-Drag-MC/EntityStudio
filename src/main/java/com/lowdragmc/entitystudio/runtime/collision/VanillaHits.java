@@ -31,27 +31,27 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Minecraft's own aiming, against our volumes</b> — the crosshair, an arrow, a snowball (doc 41 §9).
+ * Minecraft's own aiming, against our volumes — the crosshair, an arrow, a snowball (doc 41 §9).
  *
- * <p>Every vanilla path that asks "what did this line hit" tests one box per entity. Two hooks make
- * it ask us too, asking as {@code es:vanilla_aim}:
+ * <p>Every vanilla path that asks "what did this line hit" tests one box per entity. Two hooks make it ask us too,
+ * asking as {@code es:vanilla_aim}:
  * <ul>
- *   <li>{@link #nearest} — the volume a ray meets, compared with vanilla's own answer
- *       ({@code ProjectileUtilMixin}); a volume sticking out of its body's box is found here too;</li>
- *   <li>{@link #aimsAtVolumes} — <b>precise first</b> (doc 41 §18 #5): an entity with a live volume
- *       answering the aim is not tested as a box at all, so an arrow through the gap between two
- *       legs misses, as against Unreal's per-bone bodies.</li>
+ *   <li>{@link #nearest} — the volume a ray meets, compared with vanilla's own answer ({@code ProjectileUtilMixin}); a
+ *       volume sticking out of its body's box is found here too;</li>
+ *   <li>{@link #aimsAtVolumes} — precise first (doc 41 §18 #5): an entity with a live volume answering the aim is not
+ *       tested as a box at all, so an arrow through the gap between two legs misses, as against Unreal's per-bone
+ *       bodies.</li>
  * </ul>
  *
- * <p>And it tells of vanilla's blows as hits (doc 41 §6.3) and remembers <b>where</b> they landed
- * (§8.5), so the defender hears {@code On Take Hit} with the part and a vanilla damage names it too
- * ({@code EsDamage.hitOf}): what a projectile's flight met ({@link #aimed}, told on impact —
- * {@link #onProjectileImpact}), and what a player's look meets when their swing lands
- * ({@link #onAttack}) — the server only checks a melee's distance, so it is found again there.
+ * <p>It also tells of vanilla's blows as hits (doc 41 §6.3) and remembers where they landed (§8.5), so the defender
+ * hears {@code On Take Hit} with the part and a vanilla damage names it too ({@code EsDamage.hitOf}): what a
+ * projectile's flight met ({@link #aimed}, told on impact — {@link #onProjectileImpact}), and what a player's look
+ * meets when their swing lands ({@link #onAttack}) — the server only checks a melee's distance, so it is found again
+ * there.
  *
- * <p>⚠️ Narrow on purpose: {@code Level.getEntities(box)} is also how vanilla pushes, suffocates and
- * finds targets; answering it with volumes would make a wing push players around. Only the aiming
- * helper is hooked; area effects keep the body's box ({@code Expose To Vanilla AoE} is the opt-in).
+ * <p>Narrow on purpose: {@code Level.getEntities(box)} is also how vanilla pushes, suffocates and finds targets;
+ * answering it with volumes would make a wing push players around. Only the aiming helper is hooked; area effects keep
+ * the body's box ({@code Expose To Vanilla AoE} is the opt-in).
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class VanillaHits {
@@ -71,7 +71,7 @@ public final class VanillaHits {
     /**
      * The nearest volume a vanilla-style ray meets, or null — bodies are left to vanilla's own test.
      *
-     * @param filter vanilla's predicate for this call, applied to the volume's <b>entity</b>, which is
+     * @param filter vanilla's predicate for this call, applied to the volume's entity, which is
      *               what vanilla would have been testing
      * @param thrown the thrown overload's rules rather than the crosshair's: see the two notes below
      */
@@ -88,12 +88,12 @@ public final class VanillaHits {
                 .world(false)
                 .filter(filter);
         if (thrown) {
-            // ⚠️ a thrown thing never meets what it starts inside — vanilla's thrown test only clips
-            // (ProjectileUtil.java:111–125): a mob firing from a socket inside its own hurt box shot itself,
-            // and a snowball the client keeps moving struck again from inside the volume it had just hit
+            // a thrown thing never meets what it starts inside — vanilla's thrown overload of
+            // ProjectileUtil.getEntityHitResult only clips: a mob firing from a socket inside its own hurt box shot
+            // itself, and a snowball the client keeps moving struck again from inside the volume it had just hit
             query.ignoreWhatItStartsIn();
         } else {
-            // the rider's own mount is looked past, as vanilla's crosshair does (ProjectileUtil.java:84)
+            // the rider's own mount is looked past, as vanilla's crosshair overload of getEntityHitResult does
             Entity ridden = shooter.getRootVehicle();
             query.filter(entity -> entity.canRiderInteract() || entity.getRootVehicle() != ridden);
         }
@@ -187,17 +187,16 @@ public final class VanillaHits {
     }
 
     /**
-     * <b>A player's swing lands: which part of the target did it meet?</b> The client picked the target
-     * and sent only its id; the server checks the distance and nothing else (doc 41 §2.2). So the
-     * player's look is cast again here against that one target — precise first, its volumes if it has
-     * live ones, else its box — and the swing is a hit on both sides (doc 41 §6.3): the defender hears
-     * {@code On Take Hit}, a vanilla one, with the part.
+     * A player's swing lands: which part of the target did it meet? The client picked the target and sent only its
+     * id; the server checks the distance and nothing else (doc 41 §2.2). So the player's look is cast again here
+     * against that one target — precise first, its volumes if it has live ones, else its box — and the swing is a hit
+     * on both sides (doc 41 §6.3): the defender hears {@code On Take Hit}, a vanilla one, with the part.
      *
-     * <p>⚠️ Reach plus the padding the server's own reach check allows, so a swing the server accepted
-     * finds its target. A look the server has slightly behind the client's can still miss it; the hit
-     * then lands on the box and the damage names no part, which is the honest answer.
+     * <p>Reach plus the padding the server's own reach check allows, so a swing the server accepted finds its target.
+     * A look the server has slightly behind the client's can still miss it; the hit then lands on the box and the
+     * damage names no part, which is the honest answer.
      *
-     * <p>⚠️ Last, so a mod that cancels the swing has done so before anybody is told it landed.
+     * <p>Last, so a mod that cancels the swing has done so before anybody is told it landed.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onAttack(AttackEntityEvent event) {
@@ -227,10 +226,9 @@ public final class VanillaHits {
     }
 
     /**
-     * <b>A vanilla projectile struck somebody</b> — an arrow, a snowball, a trident: a hit, on both sides
-     * (doc 41 §6.3), where its flight met the target this tick ({@link #aimed}) — a volume, or the box.
-     *
-     * <p>⚠️ Last, so a mod that cancels the impact has done so before anybody is told of it.
+     * A vanilla projectile struck somebody — an arrow, a snowball, a trident: a hit, on both sides (doc 41 §6.3),
+     * where its flight met the target this tick ({@link #aimed}) — a volume, or the box. Last, so a mod that cancels
+     * the impact has done so before anybody is told of it.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onProjectileImpact(ProjectileImpactEvent event) {
@@ -250,9 +248,9 @@ public final class VanillaHits {
     }
 
     /**
-     * ⚠️ Not on a teammate the blow may not hurt (doc 52 §4.19.21): its damage is refused at the door
-     * ({@code TeamDamageGate}), and a hit told first would have its hit reactions play for a blow that did nothing — the
-     * leaving out an attack of ours does in its sweep ({@code AttackExclusion}).
+     * Not on a teammate the blow may not hurt (doc 52 §4.19.21): its damage is refused at the door
+     * ({@code TeamDamageGate}), and a hit told first would play its hit reactions for a blow that did nothing — the
+     * same leaving-out an attack of ours does in its sweep ({@code AttackExclusion}).
      */
     private static void dispatch(HitResult met, Entity attacker, Entity causer) {
         if (!Teams.canCauseDamage(attacker, met.entity())) {

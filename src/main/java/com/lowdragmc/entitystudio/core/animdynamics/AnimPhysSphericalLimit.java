@@ -7,24 +7,18 @@ import com.mojang.serialization.Codec;
 import org.joml.Vector3f;
 
 /**
- * <b>One sphere a chain is not allowed through</b> — Unreal's {@code FAnimPhysSphericalLimit}.
+ * One sphere a chain is not allowed through — Unreal's {@code FAnimPhysSphericalLimit}: a ball bound to a bone of the
+ * same rig, with an offset in that bone's own space. Three on a humanoid (head, chest, one shoulder) and a braid stops
+ * going through the character, which is all a braid needs: it only ever has to miss the body it is attached to.
  *
- * <p>A ball, bound to a bone of the same rig, with an offset in that bone's own space. Put three on a
- * humanoid — head, chest, one shoulder — and a braid stops going through the character. That is the
- * entire collision model of secondary motion in Unreal, and it is enough, because a braid only ever
- * needs to miss the body it is attached to.
+ * <p>Not the {@code collider} components already there, the obvious idea, because it does not work: a collider lives
+ * in the level's collision world — server-authoritative, query-only, and absent from the editor preview, which has no
+ * level — while physics bones are tuned by eye in the preview, so their limits have to exist there. Unreal draws the
+ * same line: {@code AnimDynamics} takes an authored list of spheres, and only the ragdoll node looks for real
+ * collision.
  *
- * <h2>⚠️ Why not the {@code collider} components that are already there</h2>
- *
- * <p>It was the obvious idea and it does not work. A {@code collider} lives in the level's collision
- * world — server-authoritative, query-only, and <b>absent from the editor preview entirely</b>
- * (a preview has no level, so a collider there never enters a world). Physics bones are tuned in the
- * preview by eye, so their limits have to exist there. Unreal draws the same line: {@code
- * AnimDynamics} takes an authored list of spheres, and it is only the ragdoll node that goes looking
- * for real collision.
- *
- * <p>Persisted as one string, the same trick {@code ChannelRule} uses, so a list of them needs one
- * accessor rather than a schema.
+ * <p>Persisted as one string, the trick {@code ChannelRule} uses, so a list of them needs one accessor rather than a
+ * schema.
  */
 public final class AnimPhysSphericalLimit {
 
@@ -33,11 +27,9 @@ public final class AnimPhysSphericalLimit {
             Codec.STRING.xmap(AnimPhysSphericalLimit::parse, AnimPhysSphericalLimit::write);
 
     /**
-     * The bone the ball rides on; empty for the rig's own origin.
-     *
-     * <p>A {@link BoneName} rather than a {@code String} so the inspector draws it as a bone field —
-     * one a bone can be dragged onto from the skeleton tree, and one that says so when the previewed
-     * rig has no such bone.
+     * The bone the ball rides on; empty for the rig's own origin. A {@link BoneName} rather than a {@code String} so
+     * the inspector draws it as a bone field, one a bone can be dragged onto from the skeleton tree and that says so
+     * when the previewed rig has no such bone.
      */
     @Configurable(name = "es.anim_dynamics.limit_bone", tips = "es.anim_dynamics.limit_bone.tips")
     public BoneName bone = BoneName.EMPTY;
@@ -53,10 +45,8 @@ public final class AnimPhysSphericalLimit {
     public float radius = 0.25f;
 
     /**
-     * Keep the chain <b>inside</b> the ball rather than outside — Unreal's
-     * {@code ESphericalLimitType::Inner}.
-     *
-     * <p>The leash: a cape that may billow, but not further than this from the shoulders.
+     * Keep the chain inside the ball rather than outside — Unreal's {@code ESphericalLimitType::Inner}. The leash: a
+     * cape that may billow, but not further than this from the shoulders.
      */
     @Configurable(name = "es.anim_dynamics.limit_inner", tips = "es.anim_dynamics.limit_inner.tips")
     public boolean inner = false;
@@ -95,8 +85,8 @@ public final class AnimPhysSphericalLimit {
     }
 
     /**
-     * ⚠️ A malformed number is the default, never an exception. A file written by a newer build, or
-     * hand-edited, should open with one odd sphere in it rather than take the whole prefab down.
+     * A malformed number is the default, never an exception: a file written by a newer build, or hand-edited, should
+     * open with one odd sphere in it rather than take the whole prefab down.
      */
     private static float parseFloat(String text, float fallback) {
         try {

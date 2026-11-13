@@ -7,8 +7,8 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /**
- * <b>The one way to ask the collision layer anything</b> — Unreal's {@code UWorld} query functions
- * and {@code UKismetSystemLibrary}'s trace / overlap nodes, as one Java entry (doc 41 §5).
+ * The one way to ask the collision layer anything — Unreal's {@code UWorld} query functions and
+ * {@code UKismetSystemLibrary}'s trace / overlap nodes, as one Java entry (doc 41 §5).
  *
  * <p>Three actions, each then filtered one of three ways and asked one of three questions:
  * <pre>{@code
@@ -17,13 +17,11 @@ import org.joml.Quaternionf;
  * List<OverlapResult> near = Collision.overlap(level, EsShape.sphere(6), NO_TURN, at).byObjectTypes(BODY_ID).multi();
  * }</pre>
  *
- * <p>Every query meets three kinds of thing through the same rules (doc 41 §0.2): <b>volumes</b> (in
- * the collision world), <b>bodies</b> (every entity's own box, found through the level's own entity
- * index) and <b>blocks</b>. A body is met only when its entity has no live volume answering the
- * question — precise first ({@link Body}).
+ * <p>Every query meets three kinds of thing through the same rules (doc 41 §0.2): volumes (in the collision world),
+ * bodies (every entity's own box, found through the level's own entity index) and blocks. A body is met only when its
+ * entity has no live volume answering the question — precise first ({@link Body}).
  *
- * <p>⚠️ Both sides may ask; only one side may act. A hit found on a client is for what the client
- * may do alone.
+ * <p>Both sides may ask; only one side may act. A hit found on a client is for what the client may do alone.
  */
 public final class Collision {
 
@@ -51,8 +49,9 @@ public final class Collision {
      * A volume's own shape travelling from {@code from} to {@code to}, asking as the volume — its type
      * and its table. Unreal's {@code ComponentSweepMulti}: the volume and its own entity are left out.
      * A volume out of the world (off, or with nowhere honest to be) finds nothing: in Unreal a
-     * component with no collision has no physics state to ask with ({@code PrimitiveComponent.cpp:2131},
-     * {@code BodyInstance.cpp:4386}).
+     * component with no collision has no physics state to ask with
+     * ({@code UPrimitiveComponent::ShouldCreatePhysicsState}, and {@code FBodyInstance::OverlapMulti} logs
+     * "No physics data" and returns false).
      */
     public static TraceQuery sweepVolume(ColliderComponent volume, Vec3 from, Vec3 to) {
         volume.syncNow();

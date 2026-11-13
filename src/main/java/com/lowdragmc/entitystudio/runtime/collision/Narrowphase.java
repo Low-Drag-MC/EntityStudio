@@ -10,15 +10,14 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A shape against an axis-aligned box</b> — the narrow phase for what is not in the collision
- * world: an entity's own box and a block's collision box (doc 41 §5.3).
+ * A shape against an axis-aligned box — the narrow phase for what is not in the collision world: an entity's own box
+ * and a block's collision box (doc 41 §5.3).
  *
- * <p>Overlaps are <b>exact</b> for all three shapes: a sphere by its closest point, a capsule by the
- * exact distance from its segment to the box, a box by the separating axis test. Sweeps are
- * <b>conservative</b>: the box is grown by the shape's bounding radius and the centre's path is
- * clipped against it — biased towards hitting, by at most the difference between the shape and its
- * bounding sphere plus the box's corners. A path that <i>starts</i> inside the grown box has no entry to
- * clip, and is walked with the exact test instead ({@link #sweep}).
+ * <p>Overlaps are exact for all three shapes: a sphere by its closest point, a capsule by the exact distance from its
+ * segment to the box, a box by the separating axis test. Sweeps are conservative: the box is grown by the shape's
+ * bounding radius and the centre's path is clipped against it — biased towards hitting, by at most the difference
+ * between the shape and its bounding sphere plus the box's corners. A path that starts inside the grown box has no
+ * entry to clip, and is walked with the exact test instead ({@link #sweep}).
  */
 public final class Narrowphase {
 
@@ -58,10 +57,10 @@ public final class Narrowphase {
         if (!grown.contains(from)) {
             return grown.clip(from, to).map(point -> Math.min(1.0, from.distanceTo(point) / length));
         }
-        // ⚠️ Beside the box without touching it — inside the grown box, which is not the shape: the clip above
-        // has no entry to find, and "started inside" is what this used to answer. A capsule setting off half a
-        // block from a pig then dropped the pig as an initial overlap, and one moving away hit it at zero.
-        // So the first moment the shape itself touches, up to where its path leaves the grown box.
+        // Beside the box without touching it — inside the grown box, which is not the shape: the clip above has no
+        // entry to find. This used to answer "started inside", so a capsule setting off half a block from a pig
+        // dropped the pig as an initial overlap, and one moving away hit it at zero. Instead: the first moment the
+        // shape itself touches, up to where its path leaves the grown box.
         double leaves = grown.clip(to, from)
                 .map(point -> 1.0 - to.distanceTo(point) / length)
                 .orElse(1.0);
@@ -145,11 +144,9 @@ public final class Narrowphase {
     }
 
     /**
-     * <b>Exact</b> squared distance from the segment {@code a → b} to a box.
-     *
-     * <p>The squared distance along the segment is convex and piecewise quadratic, and its pieces
-     * change only where the point crosses one of the box's six planes. So: find those crossings,
-     * and on each piece minimise the quadratic in closed form.
+     * Exact squared distance from the segment {@code a → b} to a box. The squared distance along the segment is convex
+     * and piecewise quadratic, its pieces changing only where the point crosses one of the box's six planes: so find
+     * those crossings, and on each piece minimise the quadratic in closed form.
      */
     public static double segmentDistanceSqr(
             double ax, double ay, double az, double bx, double by, double bz, AABB box) {
@@ -265,8 +262,8 @@ public final class Narrowphase {
     }
 
     /**
-     * <b>The face of a box a query ran into</b> — Unreal's {@code FindGeometryOpposingNormal} for a box
-     * ({@code AABB.h:249–285}): of the faces the contact's own normal leans out of, the one whose outward
+     * The face of a box a query ran into — Unreal's {@code FindGeometryOpposingNormal} for a box
+     * (Chaos {@code TAABB}): of the faces the contact's own normal leans out of, the one whose outward
      * normal most opposes the query's direction. On a face, that face; on an edge or a corner, where the
      * contact's normal leans out of two or three, the face the query ran into hardest.
      *

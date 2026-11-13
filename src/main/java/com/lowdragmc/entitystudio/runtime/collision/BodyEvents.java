@@ -8,13 +8,12 @@ import net.neoforged.bus.api.Event;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
- * <b>One entity's delegates</b> — Unreal's actor-level events (doc 41 §6.1), behind
- * {@link Body}'s {@code onXxx} methods. Made on the first subscription, in the body's attachment,
- * and never written to disk: a listener is a live object, and an entity nobody listens to carries
- * none of this.
+ * One entity's delegates — Unreal's actor-level events (doc 41 §6.1), behind {@link Body}'s {@code onXxx} methods.
+ * Made on the first subscription, in the body's attachment, and never written to disk: a listener is a live object,
+ * and an entity nobody listens to carries none of this.
  *
- * <p>Public for the code that <i>sends</i> these — the overlap pipeline, {@code HitEvents},
- * {@code DamageEvents}. Listen through {@link Body}.
+ * <p>Public for the code that sends these — the overlap pipeline, {@code HitEvents}, {@code DamageEvents}. Listen
+ * through {@link Body}.
  */
 public final class BodyEvents {
 
@@ -42,12 +41,10 @@ public final class BodyEvents {
     public final MulticastDelegate<DamageEvents.Info> instigatedAnyDamage = new MulticastDelegate<>();
 
     /**
-     * Posts one of ours to the NeoForge bus, as isolated as the delegates are.
-     *
-     * <p>⚠️ NeoForge's {@code EventBus.post} logs a listener that threw and then <b>rethrows</b> it
-     * ({@code EventBus.java:362}): unguarded, another mod's bug would abort the rest of a delivery
-     * — a window's effect never landing on a body it already counted as hit, a zombie's melee
-     * crashing inside {@code hurt()}.
+     * Posts one of ours to the NeoForge bus, as isolated as the delegates are. NeoForge's {@code EventBus.post} logs a
+     * listener that threw and then rethrows it: unguarded, another mod's bug would abort the rest of a delivery — a
+     * window's effect never landing on a body it already counted as hit, a zombie's melee crashing inside
+     * {@code hurt()}.
      */
     public static void post(Event event) {
         try {

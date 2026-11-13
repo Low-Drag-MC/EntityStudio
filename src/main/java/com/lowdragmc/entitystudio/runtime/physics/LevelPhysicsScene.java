@@ -17,7 +17,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A level's physics as the scene of the pose sources in it</b> (doc 56 §20): the level's own MineBox3D world — its
+ * A level's physics as the scene of the pose sources in it (doc 56 §20): the level's own MineBox3D world — its
  * crates', ES's collision volumes' — where a ragdoll meets the blocks, the level's rigid bodies and the other ragdolls. Its
  * participants are told on either side of the level physics' steps, as Unreal's skeletal mesh ticks before physics and
  * blends after it; what draws reads the bodies between the last two ticks. One a level a side, on the level's thread, gone
@@ -161,12 +161,12 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
     }
 
     /**
-     * Ours — UE has no such limit, a game makes its own: counted before each tick's steps, the ragdolls that move past the
-     * limit held, the slowest first — nearly at rest, its stopping is the least seen, where the oldest may be in mid-air —
-     * and those down under a second only after all the rest, oldest first; with room again, the last held let go — or one
-     * held in mid-air when a crowd fell at once would hang there after the rest had come to rest. Asleep ones are free, so
-     * are not counted, and a live body with an arm simulating is not a ragdoll — held, the arm would hang in the air while
-     * the body walked on.
+     * Ours: UE has no such limit, a game makes its own. Counted before each tick's steps; the ragdolls that move past
+     * the limit are held, the slowest first (nearly at rest, its stopping is the least seen, where the oldest may be in
+     * mid-air), and those down under a second only after all the rest, oldest first. With room again the last held is
+     * let go first, or one held in mid-air when a crowd fell at once would hang there after the rest had come to rest.
+     * Asleep ones are free, so are not counted; a live body with an arm simulating is not a ragdoll — held, the arm
+     * would hang in the air while the body walked on.
      */
     private void limitRagdolls() {
         ticks++;
@@ -184,18 +184,16 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
             }
             if (state == Ragdoll.NONE) {
                 fallen.remove(participant);
-                // ⚠️ let go too: one held that stopped being a ragdoll by a path that did not let go first (Update
-                // Joints
-                // From Animation) would stay static for good, the limit never looking at it again
+                // let go too: one held that stopped being a ragdoll by a path that did not let go first
+                // (Update Joints From Animation) would stay static for good, the limit never looking at it again
                 if (held.remove(participant)) {
                     participant.releaseRagdoll();
                 }
                 continue;
             }
             if (state == Ragdoll.MOVING && held.remove(participant)) {
-                // let go — by something asked of it (a kick, a wake) or by room again: down again, the newest, or a
-                // corpse
-                // kicked while the limit is full would be held again before it moved
+                // let go — by something asked of it (a kick, a wake) or by room again: down again, the newest, or
+                // a corpse kicked while the limit is full would be held again before it moved
                 fallen.put(participant, ticks);
             } else {
                 fallen.putIfAbsent(participant, ticks);
@@ -225,7 +223,7 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
             for (int i = 0; i < overLimit.size() && toHold > 0; i++) {
                 Participant participant = overLimit.get(i);
                 try {
-                    // ⚠️ it may say no — a push asked for this tick would let it go again in its own beforeTick, and
+                    // it may say no — a push asked for this tick would let it go again in its own beforeTick, and
                     // holding and letting go every tick costs more than the moving it saves; the next oldest instead
                     if (participant.holdRagdoll()) {
                         held.add(participant);
@@ -280,7 +278,7 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
     }
 
     /**
-     * ⚠️ One participant that throws is closed out alone, said once: thrown on to the level's physics, it would take this
+     * One participant that throws is closed out alone, said once: thrown on to the level's physics, it would take this
      * scene off its listeners and every ragdoll in the level with it.
      */
     private void tell(boolean before) {

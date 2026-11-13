@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.core.collision;
 import com.mojang.serialization.Codec;
 
 /**
- * <b>The name of a collision profile</b>, as a field type — so a field holding one is drawn as a
- * choice among the registered profiles (doc 41 §3.3), the same move {@link ChannelName} makes for
- * channels. The editor calls them presets, as Unreal's Details panel does.
+ * The name of a collision profile, as a field type, so a field holding one is drawn as a choice among the registered
+ * profiles (doc 41 §3.3), as {@link ChannelName} is for channels. The editor calls them presets, as Unreal's Details
+ * panel does.
  *
  * <p>Persists as the bare string. A name nothing registered is kept and shown rather than rewritten:
  * an asset outliving the mod that defined its profile should go quiet, not be edited by the editor

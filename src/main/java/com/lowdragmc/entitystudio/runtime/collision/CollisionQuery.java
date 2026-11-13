@@ -16,11 +16,9 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What every query shares</b>: how it filters and what it leaves out — Unreal's three filters
- * ({@code ByChannel} / {@code ByObjectType} / {@code ByProfile}) and {@code FCollisionQueryParams}
- * (doc 41 §5.1). See {@link Collision} for the three actions.
- *
- * <p>A query object can be kept and asked again; each answer is computed afresh.
+ * What every query shares: how it filters and what it leaves out — Unreal's three filters ({@code ByChannel} /
+ * {@code ByObjectType} / {@code ByProfile}) and {@code FCollisionQueryParams} (doc 41 §5.1). See {@link Collision} for
+ * the three actions. A query object can be kept and asked again; each answer is computed afresh.
  *
  * @param <Q> the concrete query, so the setters chain
  */
@@ -30,7 +28,7 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     public enum Mode {
         /** Whoever answers this channel (and whom this query answers back). */
         CHANNEL,
-        /** Whoever <i>is</i> one of these object types; responses are not asked. */
+        /** Whoever is one of these object types; responses are not asked. */
         OBJECT_TYPES,
         /** As the channel filter, asking as a profile's object type with the profile's own table. */
         PROFILE
@@ -205,10 +203,9 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     }
 
     /**
-     * Whether an entity's body steps aside for its volumes (doc 41 §3.4, <b>precise first</b>) — on
-     * by default. Off for a volume's own overlap events: Unreal's {@code UpdateOverlaps} meets every
-     * component on its own ({@code PrimitiveComponent.cpp:4529–4540}), and a blade lighting up must
-     * not take the body carrying it out of the trigger it stands in.
+     * Whether an entity's body steps aside for its volumes (precise first, doc 41 §3.4) — on by default. Off for a
+     * volume's own overlap events: Unreal's {@code UpdateOverlaps} meets every component on its own, and a blade
+     * lighting up must not take the body carrying it out of the trigger it stands in.
      */
     public Q preciseFirst(boolean preciseFirst) {
         this.preciseFirst = preciseFirst;
@@ -333,9 +330,9 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     }
 
     /**
-     * The profile an entity's own box answers as, if the box takes part: not excluded, switched on, on
-     * a profile that is on — and, for a channel or profile query, <b>precise first</b>: not if this query
-     * would really meet one of its live volumes (doc 41 §3.4).
+     * The profile an entity's own box answers as, if the box takes part: not excluded, switched on, on a profile that
+     * is on, and, for a channel or profile query, precise first: not if this query would really meet one of its live
+     * volumes (doc 41 §3.4).
      */
     @Nullable
     protected CollisionProfile bodyProfile(Entity entity) {

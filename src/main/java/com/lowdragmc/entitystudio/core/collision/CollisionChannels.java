@@ -9,23 +9,25 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a volume is, and what a query is asking</b> — Unreal's collision channels (doc 41 §3.1).
+ * What a volume is, and what a query is asking — Unreal's collision channels (doc 41 §3.1).
  *
- * <p>Two kinds, as in Unreal: an <b>object</b> channel is what a volume <i>is</i> (a hurt box, an
- * attack volume, a body, a block); a <b>trace</b> channel is only ever what a query <i>asks as</i>
- * (vanilla's aiming, a line of sight). Both appear in every response table; only object channels are
- * offered as a volume's type.
+ * <p>Two kinds, as in Unreal: an object channel is what a volume is (a hurt box, an attack volume, a body, a block); a
+ * trace channel is only ever what a query asks as (vanilla's aiming, a line of sight). Both appear in every response
+ * table; only object channels are offered as a volume's type.
  *
- * <p><b>Registered, not an enum</b>, so a third party adds {@code "mymod:shield"} without an id
- * budget or an edit here. Bits are handed out in <b>id order</b> rather than registration order, so
- * two machines that registered the same set agree whatever order their mods loaded in.
+ * <p>Registered, not an enum, so a third party adds {@code "mymod:shield"} without an id budget or an edit here. Bits
+ * are handed out in id order, not registration order, so two machines that registered the same set agree whatever
+ * order their mods loaded in.
  *
- * <p>⚠️ Reads never lock: the registry is an immutable snapshot swapped on every registration,
- * because {@link #bit} and {@link #defaultResponse} are asked on every query and every mask.
+ * <p>Reads never lock: the registry is an immutable snapshot swapped on every registration, because {@link #bit} and
+ * {@link #defaultResponse} are asked on every query and every mask.
  */
 public final class CollisionChannels {
 
-    /** How many channels there is room for — sixty-four, the same as Unreal 5.8 ({@code EngineTypes.h:1098–1168}). */
+    /**
+     * How many channels there is room for — sixty-four, as Unreal 5.8's {@code ECollisionChannel} (eight engine
+     * channels, six engine trace channels, fifty game trace channels).
+     */
     public static final int MAX = 64;
 
     /** What a channel is for — see the class note. */
@@ -80,10 +82,9 @@ public final class CollisionChannels {
     /**
      * Claims the bit for {@code id} from Java, or hands back the one it already has.
      *
-     * <p>Idempotent, and the first registration decides the kind and the default (only a settings
-     * table re-declaring a table's channel moves them — see the four-argument form). Safe to call from
-     * a static initialiser — which is where a channel should be claimed, so that it exists before
-     * any packet or asset can name it.
+     * <p>Idempotent; the first registration decides the kind and the default (only a settings table re-declaring a
+     * table's channel moves them — see the four-argument form). Safe from a static initialiser, which is where a
+     * channel should be claimed, so it exists before any packet or asset can name it.
      */
     public static long register(String id, Kind kind, ChannelResponse defaultResponse) {
         return register(id, kind, defaultResponse, JAVA);
@@ -175,8 +176,8 @@ public final class CollisionChannels {
     }
 
     /**
-     * Takes back the redirects {@code source} said <b>except</b> those of the names in {@code names}, in
-     * one step — a table read again, whose surviving redirects were said afresh just before this.
+     * Takes back the redirects {@code source} said except those of the names in {@code names}, in one step — a table
+     * read again, whose surviving redirects were said afresh just before this.
      */
     public static synchronized void retainRedirects(String source, Set<String> names) {
         Snapshot now = snapshot;
@@ -221,11 +222,9 @@ public final class CollisionChannels {
     }
 
     /**
-     * The bit a name claimed, or 0 for a name nothing registered.
-     *
-     * <p>Zero rather than an exception, and zero is inert: a shape whose channel is 0 matches
-     * nothing and is matched by nothing, so an asset naming a channel whose mod is not installed
-     * goes quiet instead of taking a body's combat with it.
+     * The bit a name claimed, or 0 for a name nothing registered. Zero rather than an exception, and zero is inert: a
+     * shape whose channel is 0 matches nothing and is matched by nothing, so an asset naming a channel whose mod is
+     * not installed goes quiet instead of taking a body's combat with it.
      */
     public static long bit(String id) {
         Channel channel = channel(id);
@@ -282,39 +281,37 @@ public final class CollisionChannels {
 
     // ---- the ones this mod ships ----
 
-    /** <b>Blocks</b> — the terrain. Not a volume: queries ask the level's own block collision. Unreal's {@code WorldStatic}. */
+    /** Blocks, the terrain. Not a volume: queries ask the level's own block collision. Unreal's {@code WorldStatic}. */
     public static final String WORLD_ID = "es:world";
 
     /**
-     * <b>An entity's own box</b> — every entity has one, vanilla or ours (doc 41 §3.4). Unreal's
-     * {@code Pawn}: the capsule, as opposed to the mesh's per-bone bodies.
+     * An entity's own box — every entity has one, vanilla or ours (doc 41 §3.4). Unreal's {@code Pawn}: the capsule,
+     * as opposed to the mesh's per-bone bodies.
      */
     public static final String BODY_ID = "es:body";
 
-    /** <b>Can be hit, part by part.</b> A shield is one too, with a different response to attacks. */
+    /** Can be hit, part by part. A shield is one too, with a different response to attacks. */
     public static final String HURT_ID = "es:hurt";
 
-    /** <b>Does the hitting.</b> A sword's edge, a claw, the volume a montage window sweeps. */
+    /** Does the hitting: a sword's edge, a claw, the volume a montage window sweeps. */
     public static final String ATTACK_ID = "es:attack";
 
-    /** <b>Notices, does nothing.</b> An aura, a trigger region, a detection cone. */
+    /** Notices, does nothing: an aura, a trigger region, a detection cone. */
     public static final String TRIGGER_ID = "es:trigger";
 
     /**
-     * <b>A rigid body of the level's physics</b> — a crate, a ragdoll — Unreal's {@code PhysicsBody}. Not a volume of
-     * ours: MineBox3D's simulated bodies are met as it, answering with {@code es:physics_actor}'s table (doc 56 §19); a
+     * A rigid body of the level's physics — a crate, a ragdoll — Unreal's {@code PhysicsBody}. Not a volume of ours:
+     * MineBox3D's simulated bodies are met as it, answering with {@code es:physics_actor}'s table (doc 56 §19); a
      * kinematic deck or a static platform is not one.
      */
     public static final String PHYSICS_BODY_ID = "es:physics_body";
 
-    /** <b>Line of sight</b> — what a radial damage asks as to be stopped by a wall. Unreal's {@code Visibility}. */
+    /** Line of sight — what a radial damage asks as to be stopped by a wall. Unreal's {@code Visibility}. */
     public static final String VISIBILITY_ID = "es:visibility";
 
     /**
-     * <b>Minecraft's own aiming</b> — an arrow, a snowball, the crosshair.
-     *
-     * <p>A trace channel: it is what vanilla's aiming asks as, never what a volume is. A row in the
-     * response table decides whether an arrow can find a volume.
+     * Minecraft's own aiming: an arrow, a snowball, the crosshair. A trace channel — what vanilla's aiming asks as,
+     * never what a volume is; a row in the response table decides whether an arrow can find a volume.
      */
     public static final String VANILLA_AIM_ID = "es:vanilla_aim";
 
@@ -322,11 +319,9 @@ public final class CollisionChannels {
     public static final String LEGACY_VANILLA_HIT_ID = "es:vanilla_hit";
 
     /**
-     * Registers the shipped channels, on both dists, before anything can name one.
-     *
-     * <p>⚠️ Bits decided by which ids are present are only portable if both ends registered the same
-     * ids. A channel that registered lazily would shift every other channel's bit on the machine that
-     * had run it.
+     * Registers the shipped channels, on both dists, before anything can name one. Bits decided by which ids are
+     * present are only portable if both ends registered the same ids: a channel registered lazily would shift every
+     * other channel's bit on the machine that had run it.
      */
     public static synchronized void bootstrap() {
         register(WORLD_ID, Kind.OBJECT, ChannelResponse.IGNORE);

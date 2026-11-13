@@ -6,24 +6,19 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>What a simulated chain looks like</b>, as line segments in the rig's own space — one builder, so
- * the editor's gizmo and the in-world debug view cannot draw two different pictures of one chain.
+ * What a simulated chain looks like, as line segments in the rig's own space — one builder, so the editor's gizmo and
+ * the in-world debug view cannot draw two different pictures of one chain. The rule {@code ShapeOutline} is under, for
+ * the same reason: the pair this project already let drift ({@code ColliderGizmo} against {@code ColliderOutlines})
+ * disagreed about how many segments a circle has before anyone noticed.
  *
- * <p>The same rule {@code ShapeOutline} is under, and for the same reason: the two drawings were about
- * to be the same forty lines in two files, and the pair that this project already let drift
- * ({@code ColliderGizmo} against {@code ColliderOutlines}) disagreed about how many segments a circle
- * has before anyone noticed.
+ * <p>Draws the two things Unreal's live preview leads with ({@code FAnimDynamicsEditMode::Render}): each body's own
+ * box as wireframe, and a line from the body to the joint it hangs off ({@code LocalPinOffset}). Unreal also draws a
+ * three-axis basis at every body and the box as its triangle edges, a diagonal on each face; twelve edges are the same
+ * box with a quarter of the lines.
  *
- * <p><b>What is drawn</b> — the two things Unreal's live preview leads with
- * ({@code FAnimDynamicsEditMode::Render}): each body's own box as wireframe, and a line from the body to
- * the joint it hangs off ({@code LocalPinOffset}). ⚠️ Unreal draws two more that this does not: a
- * three-axis basis at every body, and the box as its <i>triangle</i> edges, so each face shows a
- * diagonal. Twelve edges is the same box with a quarter of the lines.
- *
- * <p>⚠️ The box is the body's <b>own</b> — {@code Box Extents}, or what was fitted to the bone when
- * they are left at zero. A fixed little cross would draw the chain's shape while saying nothing about
- * the one property boxes exist for: a link's thickness decides its inertia (how hard it is to twist)
- * and how far it stands off a limit.
+ * <p>The box is the body's own ({@code Box Extents}, or the fit to the bone when they are zero): a fixed little cross
+ * would draw the chain's shape while saying nothing about what boxes exist for, since a link's thickness decides its
+ * inertia (how hard it is to twist) and how far it stands off a limit.
  */
 public final class ChainOutline {
 
@@ -35,9 +30,9 @@ public final class ChainOutline {
     /**
      * Every body of the chain, as {@code [x1,y1,z1,x2,y2,z2]} segments in the rig's space.
      *
-     * @param simToModel the way back from the simulation's space into the model's — identity in
-     *                   Component space, and a full affine (scale included) in the others, which is why
-     *                   the corners go through it as POSITIONS rather than being rotated by hand
+     * @param simToModel the way back from the simulation's space into the model's — identity in Component space, a
+     *                   full affine (scale included) in the others, which is why the corners go through it as positions
+     *                   rather than being rotated by hand
      */
     public static List<float[]> edges(AnimDynamicsChain chain, Matrix4f simToModel) {
         List<float[]> lines = new ArrayList<>(chain.bodyCount() * LINES_PER_BODY);

@@ -30,21 +30,17 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>An entity as the collision layer sees it</b> — its own box, and the volumes it carries
- * (doc 41 §3.4). Every entity has one, vanilla or ours: the box is {@code es:body}, and a query meets
- * it exactly as it meets a volume.
+ * An entity as the collision layer sees it: its own box, and the volumes it carries (doc 41 §3.4). Every entity has
+ * one, vanilla or ours: the box is {@code es:body}, and a query meets it exactly as it meets a volume.
  *
- * <h2>⭐ Precise first</h2>
+ * <p>Precise first. For a channel or profile query, an entity's body takes part only when the entity has no volume in
+ * the world that the query would meet — one that answers the channel and whose type the query does not ignore. With
+ * one, the query meets the volumes and not the box around them. This is Unreal's "the capsule ignores the weapon
+ * channel, the mesh answers it" made dynamic: a server that is not posing a rig has no live hurt boxes, and the rig is
+ * then hit on its body instead of not at all.
  *
- * <p>For a channel or profile query, an entity's body takes part only when the entity has <b>no</b>
- * volume in the world that the query would meet — one that answers the channel and whose type the
- * query does not ignore. With one, the query meets the volumes and not the box around them. This is
- * Unreal's "the capsule ignores the weapon channel, the mesh answers it" made dynamic: a server that
- * is not posing a rig has no live hurt boxes, and the rig is then hit on its body instead of not at
- * all.
- *
- * <p>A lightweight view: the state lives in an attachment ({@link BodyState}) that is only made when
- * something is written, so asking about an entity nobody touched costs no allocation beyond this.
+ * <p>A lightweight view: the state lives in an attachment ({@link BodyState}) made only when something is written, so
+ * asking about an entity nobody touched costs no allocation beyond this.
  *
  * <p>From a script its members are aimed at an entity, as Unreal's actor-level collision functions are
  * aimed at the actor; unwired, the body the script runs on ({@code BuiltInMemberTargets}).
@@ -116,7 +112,8 @@ public final class Body {
      * <p>⚠️ Unreal ends them at each side's next overlap update instead; ours are ended at once for the same
      * reason Set Actor Enable Collision ends them.
      *
-     * @implNote Unreal's: {@code PrimitiveComponent.cpp:4667–4680}.
+     * @implNote Unreal's: {@code UPrimitiveComponent::SetGenerateOverlapEvents}, which only clears the skip flag
+     * ({@code OnGenerateOverlapEventsChanged}).
      */
     @ScriptCallable(name = "getBodyGenerateOverlapEvents", pure = true)
     public boolean isGeneratingOverlapEvents() {
@@ -149,9 +146,9 @@ public final class Body {
     // ---- the entity's events (doc 41 §6.1): Unreal's actor-level delegates ----
 
     /**
-     * <b>This entity started overlapping another</b> — Unreal's {@code OnActorBeginOverlap}: the first
-     * pair between the two began, a volume of one against a volume or the body of the other. Both
-     * entities hear it, each with itself as {@link Overlap#self()}. Never between an entity and itself.
+     * This entity started overlapping another — Unreal's {@code OnActorBeginOverlap}: the first pair between the two
+     * began, a volume of one against a volume or the body of the other. Both entities hear it, each with itself as
+     * {@link Overlap#self()}. Never between an entity and itself.
      */
     public Subscription onBeginOverlap(Consumer<Overlap> listener) {
         return events().beginOverlap.add(listener);
@@ -184,9 +181,9 @@ public final class Body {
     }
 
     /**
-     * <b>One of this entity's volumes started overlapping something</b> — every volume it carries,
-     * on every mount, including ones added later: the volume-level event without having to find the
-     * volume first. Includes a pair between two of its own volumes, as Unreal's component events do.
+     * One of this entity's volumes started overlapping something — every volume it carries, on every mount, including
+     * ones added later: the volume-level event without having to find the volume first. Includes a pair between two of
+     * its own volumes, as Unreal's component events do.
      */
     public Subscription onComponentBeginOverlap(Consumer<Overlap> listener) {
         return events().componentBeginOverlap.add(listener);
@@ -196,15 +193,14 @@ public final class Body {
         return events().componentEndOverlap.add(listener);
     }
 
-    /** <b>This entity's attack found something</b> — the attacker's side of a hit. */
+    /** This entity's attack found something — the attacker's side of a hit. */
     public Subscription onHit(Consumer<Hit> listener) {
         return events().hit.add(listener);
     }
 
     /**
-     * <b>Somebody's attack found this entity</b> — the defender's side, told before the attacking
-     * window's own actions run, so it can still change what they will do. {@link Hit#blocked()} says
-     * whether one of its volumes stopped it.
+     * Somebody's attack found this entity — the defender's side, told before the attacking window's own actions run,
+     * so it can still change what they will do. {@link Hit#blocked()} says whether one of its volumes stopped it.
      */
     public Subscription onTakeHit(Consumer<Hit> listener) {
         return events().takeHit.add(listener);
@@ -247,8 +243,8 @@ public final class Body {
     }
 
     /**
-     * The entity's delegates to <b>send</b> on, or null when nobody ever subscribed — so sending to an
-     * entity nobody listens to makes no attachment and allocates nothing.
+     * The entity's delegates to send on, or null when nobody ever subscribed — so sending to an entity nobody listens
+     * to makes no attachment and allocates nothing.
      */
     @Nullable
     public static BodyEvents events(@Nullable Entity entity) {
@@ -260,9 +256,9 @@ public final class Body {
     /**
      * Whether this entity takes part in collision at all; a tree riding nothing has no switch to be off.
      *
-     * <p>⚠️ A spectator never does — its body nor the volumes it carries: vanilla leaves it out of every pick
-     * and every projectile ({@code EntitySelector.NO_SPECTATORS}, {@code Player.canBeHitByProjectile}), and one
-     * flying through a trigger opened pairs, took attack hits and turned up in Overlap Actors.
+     * <p>A spectator never does, neither its body nor the volumes it carries: vanilla leaves it out of every pick and
+     * every projectile ({@code EntitySelector.NO_SPECTATORS}, {@code Player.canBeHitByProjectile}), and one flying
+     * through a trigger used to open pairs, take attack hits and turn up in Overlap Actors.
      */
     public static boolean enabled(@Nullable Entity entity) {
         if (entity != null && entity.isSpectator()) {
@@ -282,9 +278,9 @@ public final class Body {
 
     /**
      * The profile an entity's body answers queries as: a Java override for this entity; else, for an
-     * entity of ours, the driving prefab's {@code body_shape}; else the data map
+     * entity of ours, its driving mover's {@code body_shape} ({@code Body} without one); else the data map
      * {@code entitystudio:body_profile}; else {@code VanillaBody} for something vanilla lets you aim at
-     * and {@code NoCollision} for the rest.
+     * and {@code NoCollision} for the rest. A volume's stand-in part is always {@code NoCollision}.
      */
     public static CollisionProfile profileOf(Entity entity) {
         if (entity instanceof ColliderPartEntity) {
@@ -329,9 +325,8 @@ public final class Body {
     }
 
     /**
-     * The channels this entity's <b>live</b> volumes answer — in the world, switched on — which is
-     * what the precise-first rule asks. Recomputed when a volume changes (see
-     * {@link #volumesChanged}) or the channel registry renumbers.
+     * The channels this entity's live volumes answer — in the world, switched on — which is what the precise-first
+     * rule asks. Recomputed when a volume changes (see {@link #volumesChanged}) or the channel registry renumbers.
      */
     public static long volumeMask(Entity entity) {
         BodyState state = liveState(entity);
@@ -423,8 +418,8 @@ public final class Body {
     // Each is heard on the entity the script's tree rides, whichever of its mounts raised it.
 
     /**
-     * <b>This entity's attack found something</b> — the attacker's side of a hit. Both sides; the server's
-     * is the one that may deal damage ({@code authority}).
+     * This entity's attack found something — the attacker's side of a hit. Both sides; the server's is the one that
+     * may deal damage ({@code authority}).
      */
     public static final ESEvent<Entity, Hit> ON_HIT = hitEvent(
             "entitystudio:body/hit",
@@ -434,8 +429,8 @@ public final class Body {
             true);
 
     /**
-     * <b>Somebody's attack found this entity</b> — told before the attacking window's own actions run, so a
-     * guard raised here is already up when they check. Both sides.
+     * Somebody's attack found this entity — told before the attacking window's own actions run, so a guard raised here
+     * is already up when they check. Both sides.
      */
     public static final ESEvent<Entity, Hit> ON_TAKE_HIT = hitEvent(
             "entitystudio:body/take_hit",
@@ -480,9 +475,9 @@ public final class Body {
     }
 
     /**
-     * <b>This entity started overlapping another</b> — Unreal's {@code OnActorBeginOverlap}. A script that
-     * starts already overlapping something is told so once it has begun, as Unreal's
-     * {@code UpdateInitialOverlaps} tells a freshly spawned actor.
+     * This entity started overlapping another — Unreal's {@code OnActorBeginOverlap}. A script that starts already
+     * overlapping something is told so once it has begun, as Unreal's {@code UpdateInitialOverlaps} tells a freshly
+     * spawned actor.
      */
     public static final ESEvent<Entity, Overlap> ON_ACTOR_BEGIN_OVERLAP = ESEvent.builder(
                     "entitystudio:body/actor_begin_overlap",
@@ -522,8 +517,8 @@ public final class Body {
             .build();
 
     /**
-     * <b>This entity is about to be damaged</b>, and the graph may refuse it ({@code Cancel Damage}) or
-     * change it ({@code Set Damage}) — in Unreal an override of {@code TakeDamage}. Server only.
+     * This entity is about to be damaged, and the graph may refuse it ({@code Cancel Damage}) or change it
+     * ({@code Set Damage}) — in Unreal an override of {@code TakeDamage}. Server only.
      */
     public static final ESEvent<Entity, DamageEvents.Incoming> ON_DAMAGE_INCOMING = damageParams(
                     ESEvent.builder(
@@ -544,8 +539,8 @@ public final class Body {
             .build();
 
     /**
-     * <b>This entity was damaged</b> — Unreal's {@code OnTakeAnyDamage}, the world's damage too: a fall, a
-     * creeper, another mod's spell, told apart by {@code origin}. Server only.
+     * This entity was damaged — Unreal's {@code OnTakeAnyDamage}, the world's damage too: a fall, a creeper, another
+     * mod's spell, told apart by {@code origin}. Server only.
      */
     public static final ESEvent<Entity, DamageEvents.Info> ON_ANY_DAMAGE = damageEvent(
                     "entitystudio:body/any_damage",
@@ -599,8 +594,8 @@ public final class Body {
             .build();
 
     /**
-     * <b>Damage this entity dealt</b> — Unreal's {@code OnInstigatedAnyDamage}, sent here to the body that
-     * caused it, since a Minecraft mob has no controller to send it to. Server only.
+     * Damage this entity dealt — Unreal's {@code OnInstigatedAnyDamage}, sent here to the body that caused it, since a
+     * Minecraft mob has no controller to send it to. Server only.
      */
     public static final ESEvent<Entity, DamageEvents.Info> ON_INSTIGATED_ANY_DAMAGE = damageParams(
                     ESEvent.builder(

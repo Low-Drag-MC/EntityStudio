@@ -165,9 +165,10 @@ public final class PhysicsAssetEdits {
     }
 
     /**
-     * A copy of the joint with its parent end moved to {@code parent}, the joint staying where it is on the child. ⚠️ It keeps
-     * the old joint's name and where it came from: generating everything again finds the generator's joint by name and puts
-     * its end back where the generator would, rather than skipping a stranger and leaving the chain forked.
+     * A copy of the joint with its parent end moved to {@code parent}, the joint staying where it is on the child. It
+     * keeps the old joint's name and where it came from: generating everything again finds the generator's joint by
+     * name and puts its end back where the generator would, rather than skipping a stranger and leaving the chain
+     * forked.
      */
     private static PhysicsConstraint rejoin(PhysicsConstraint old, String parent, Skeleton skeleton) {
         PhysicsConstraint copy = old.copy();
@@ -232,8 +233,7 @@ public final class PhysicsAssetEdits {
         return out;
     }
 
-    // ---- collision
-    // ---------------------------------------------------------------------------------------------------
+    // ---- collision -------------------------------------------------------------------------------------------------
 
     /**
      * UE's Enable / Disable Collision ({@code [} / {@code ]}, {@code SetCollisionBetween}): the selected bodies pair by

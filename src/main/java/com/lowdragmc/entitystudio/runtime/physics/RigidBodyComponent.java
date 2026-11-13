@@ -51,21 +51,21 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>A rigid body made of the colliders under its object</b> (doc 56 §21.7 #1–#2, #6–#9): Unreal's simulating primitive
- * with what is attached under it welded in, as Unity's {@code Rigidbody} — the colliders with physics on, on its object and
+ * A rigid body made of the colliders under its object (doc 56 §21.7 #1–#2, #6–#9): Unreal's simulating primitive with
+ * what is attached under it welded in, as Unity's {@code Rigidbody} — the colliders with physics on, on its object and
  * those below, up to one with a rigid body of its own. Its settings are Unreal's body instance's.
  *
- * <p><b>Simulating</b>, the physics moves it and its object follows — and on the tree's root object, the entity follows
- * it (Unreal's root component simulating moves the actor). <b>Not simulating</b>, it follows its object — the animation, a
+ * <p>Simulating, the physics moves it and its object follows — and on the tree's root object, the entity follows it
+ * (Unreal's root component simulating moves the actor). Not simulating, it follows its object — the animation, a
  * script, a bone — and pushes what it meets.
  *
- * <p><b>Where it runs</b>: the server's is the one; its root body is a MineBox3D synced body, and a client's entity and
- * root object follow the copy MineBox3D keeps there ({@link SyncedRigidBodies}). A body on any other object is the side's
- * own on each side, not synced (Unreal replicates only the root body): what must be the same everywhere is an entity of
- * its own. Saved with the entity: the root body's place and motion.
+ * <p>Where it runs: the server's is the one; its root body is a MineBox3D synced body, and a client's entity and root
+ * object follow the copy MineBox3D keeps there ({@link SyncedRigidBodies}). A body on any other object is the side's
+ * own on each side, not synced (Unreal replicates only the root body): what must be the same everywhere is an entity
+ * of its own. Saved with the entity: the root body's place and motion.
  *
- * <p>⚠️ On a living host a root body does not move the entity: vanilla moves it, and taking that over is the knocked-down
- * body's (doc 56 §21.8, 6c). It follows the entity there, as a body that does not simulate.
+ * <p>On a living host a root body does not move the entity: vanilla moves it, and taking that over is game code, as in
+ * Unreal (doc 56 §22). It follows the entity there, as a body that does not simulate.
  */
 @ScriptClass(category = "es_physics")
 public class RigidBodyComponent extends ESComponent implements PhysicsScene.Participant {
@@ -325,7 +325,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
 
     /**
      * Its object — and the entity, for the root's — to where {@code from} is: at the tick, or drawn between ticks.
-     * ⚠️ Measured from the tree's place in the level, in doubles: a float of a level position is a block out far away.
+     * Measured from the tree's place in the level, in doubles: a float of a level position is a block out far away.
      */
     private void follow(Body from, float partialTicks, boolean drawn) {
         ESObject owner = owner();
@@ -488,7 +488,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return false;
         }
         builtFrom = from;
-        // ⚠️ Box3D weighs only a moving body's shapes, and weighs them afresh whenever it turns moving: what they weigh
+        // Box3D weighs only a moving body's shapes, and weighs them afresh whenever it turns moving: what they weigh
         // at a density of 1 — their volume — is read once here, and what Unreal makes of it put on after the last turn
         body.setType(BodyType.DYNAMIC);
         body.massData(shapeMass);
@@ -553,7 +553,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             hash = hash * 31 + System.identityHashCode(collider);
             hash = hash * 31 + collider.objectType().hashCode();
             hash = hash * 31 + collider.responses().hashCode();
-            // ⚠️ by value: a shape has no hashCode of its own, and a fresh one's identity remade the body every tick
+            // by value: a shape has no hashCode of its own, and a fresh one's identity remade the body every tick
             EsShape shape = collider.worldShape(new EsShape());
             hash = hash * 31 + shape.kind.ordinal();
             hash = hash * 31 + Math.round(shape.radius * 1.0e5f);
@@ -718,7 +718,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * ⚠️ Its place from the entity's, not the level's: vanilla moves an entity it loads — through a portal into another
+     * Its place from the entity's, not the level's: vanilla moves an entity it loads — through a portal into another
      * dimension, a structure placed somewhere else — and a level place put the body, and the entity after it, back where
      * it was saved.
      */
@@ -750,7 +750,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * ⚠️ Once: a load whose every slot could not be read (a prefab re-authored since) is read again every tick, and the
+     * Once: a load whose every slot could not be read (a prefab re-authored since) is read again every tick, and the
      * body was put back where it was saved each time — held there.
      */
     private void readBody(ESStateIn in) {
@@ -814,7 +814,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return;
         }
         simulatePhysics = simulate;
-        // ⚠️ where it put the entity last is not where the entity is now: carried while it did not simulate, that carry
+        // where it put the entity last is not where the entity is now: carried while it did not simulate, that carry
         // read as a teleport would move the body by it a second time
         placedHost.set(Double.NaN);
         if (body != null && body.isValid()) {

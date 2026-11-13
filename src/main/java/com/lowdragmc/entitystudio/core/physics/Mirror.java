@@ -14,7 +14,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Left and right</b> (doc 56 §17.14, 2e-3): which bone is across the model from which, and a body, a joint or a part of one
+ * Left and right (doc 56 §17.14.3): which bone is across the model from which, and a body, a joint or a part of one
  * made over on the other side — UE's Mirror. The other side is found by name as UE's mirror table names it
  * ({@code UAnimationSettings}' {@code MirrorFindReplaceExpressions}, the first rule that matches decides); a bone whose
  * name says no side, by where it stands mirrored across the model's x = 0 (beyond UE: a block model's bones are often

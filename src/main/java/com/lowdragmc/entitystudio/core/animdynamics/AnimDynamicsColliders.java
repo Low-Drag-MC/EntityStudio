@@ -4,17 +4,15 @@ import java.util.Arrays;
 import org.joml.Vector3f;
 
 /**
- * <b>The shapes a chain is not allowed through</b>, in the simulation's space, rebuilt every frame.
+ * The shapes a chain is not allowed through, in the simulation's space, rebuilt every frame — Unreal's
+ * {@code FAnimPhysSphericalLimit} and {@code FAnimPhysPlanarLimit}.
  *
- * <p>Unreal's {@code FAnimPhysSphericalLimit} and {@code FAnimPhysPlanarLimit} — and the important
- * thing about them is what they are <i>not</i>. An Anim Dynamics chain does not collide against the world,
- * against other entities, or against a physics engine. It collides against a handful of spheres and
- * planes that somebody attached to bones of this same rig, and nothing else. That is the whole of
- * collision for secondary motion in Unreal, and it is enough: a braid needs to miss the head and the
- * shoulders, and a tail needs to miss the hind legs.
+ * <p>An Anim Dynamics chain does not collide against the world, other entities or a physics engine: only against a
+ * handful of spheres and planes attached to bones of the same rig. That is the whole of collision for secondary motion
+ * in Unreal, and it is enough: a braid needs to miss the head and the shoulders, a tail the hind legs.
  *
- * <p>⚠️ <b>Rebuilt, not kept.</b> Every shape here is bound to a bone that moves, so its position is
- * only true for one frame. Filling this is the game-thread half's job; the solver only reads it.
+ * <p>Rebuilt, not kept: every shape is bound to a bone that moves, so its position is only true for one frame.
+ * {@code AnimDynamicsSim} fills it from the pose being evaluated; the solver only reads it.
  */
 public final class AnimDynamicsColliders {
 
@@ -43,9 +41,9 @@ public final class AnimDynamicsColliders {
     }
 
     /**
-     * @param inside {@code true} to keep the chain <b>inside</b> the sphere rather than outside —
-     *               Unreal's {@code ESphericalLimitType::Inner}, which is how a cape is stopped from
-     *               billowing further than a certain distance from the shoulders
+     * @param inside {@code true} to keep the chain inside the sphere rather than outside — Unreal's
+     *               {@code ESphericalLimitType::Inner}, which is how a cape is stopped from billowing further than a
+     *               certain distance from the shoulders
      */
     public void addSphere(Vector3f centre, float radius, boolean inside) {
         if (sphereCount == centres.length) {
@@ -77,15 +75,12 @@ public final class AnimDynamicsColliders {
     }
 
     /**
-     * Adds this frame's shapes to the constraint set, for one body.
-     *
-     * <p>⚠️ <b>A shape the body is already clear of is skipped rather than added.</b> These limits are
-     * one-sided — a body outside an outer sphere produces a positive target speed and a force range
-     * that starts at zero, so the solver computes an impulse of exactly nothing for it, five times
-     * over. Most bodies are clear of most shapes on most frames (a braid meets the head, never the
-     * far shoulder), so this is the difference between a handful of constraints and one per body per
-     * shape. The test is the constraint's own condition, so nothing is skipped that would have done
-     * anything.
+     * Adds this frame's shapes to the constraint set for one body, skipping any the body is already clear of. These
+     * limits are one-sided: a body outside an outer sphere gives a positive target speed and a force range starting at
+     * zero, so the solver computes an impulse of exactly nothing for it on every iteration. Most bodies are clear of
+     * most shapes on most frames (a braid meets the head, never the far shoulder), so this is the difference between a
+     * handful of constraints and one per body per shape. The test is the constraint's own condition, so nothing skipped
+     * would have done anything.
      */
     void constrain(float deltaTime, AnimPhysBody body, AnimPhysLimits limits) {
         for (int i = 0; i < sphereCount; i++) {

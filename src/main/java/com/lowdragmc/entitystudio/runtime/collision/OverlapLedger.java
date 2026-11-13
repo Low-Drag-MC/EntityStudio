@@ -12,32 +12,30 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A level's overlaps, as a whole</b> — what one volume's own list cannot answer (doc 41 §6.2).
+ * A level's overlaps, as a whole — what one volume's own list cannot answer (doc 41 §6.2).
  *
  * <ul>
- *   <li><b>Entity level</b>: how many pairs are open between two entities, so the first one sends
- *       Unreal's {@code OnActorBeginOverlap} and the last one its end. Unreal asks
- *       {@code AreActorsOverlapping} by scanning both actors' components; a count is the same answer
- *       without the scan.</li>
- *   <li><b>Who is holding what</b>: the volumes with a pair open, so an entity that leaves the world —
- *       or switches its collision off — can end every pair it is part of on the spot, whether it
- *       carried the volume or was the body a volume had found.</li>
+ *   <li>Entity level: how many pairs are open between two entities, so the first one sends Unreal's
+ *       {@code OnActorBeginOverlap} and the last one its end. Unreal asks {@code AreActorsOverlapping} by scanning
+ *       both actors' components; a count is the same answer without the scan.</li>
+ *   <li>Who is holding what: the volumes with a pair open, so an entity that leaves the world — or switches its
+ *       collision off — can end every pair it is part of on the spot, whether it carried the volume or was the body a
+ *       volume had found.</li>
  * </ul>
  *
- * <p>⚠️ <b>Counted and announced are two facts.</b> A pair is counted the moment it opens, before
- * anybody hears of it, and the entity-level begin is announced after the volumes' own handlers ran
- * — Unreal's order. A handler in between can end the pair (a pickup that removes what touched it):
- * the end then finds the count it takes back, and nothing was announced, so nothing is ended at
- * entity level either. Counting after the handlers left that pair counted for good.
+ * <p>Counted and announced are two facts. A pair is counted the moment it opens, before anybody hears of it, and the
+ * entity-level begin is announced after the volumes' own handlers ran — Unreal's order. A handler in between can end
+ * the pair (a pickup that removes what touched it): the end then finds the count it takes back, and nothing was
+ * announced, so nothing is ended at entity level either. Counting after the handlers left that pair counted for good.
  *
- * <p>⚠️ <b>And an End waits for its Begin to be told.</b> The same pickup ends the pair while the other
- * volume, the bus and the entities have not yet heard it begin; told there and then, they would hear
- * the End first and the Begin after — a coin they are inside of for good. So an End that arrives
- * while its pair's Begin is being told is kept until the Begin has reached everybody
- * ({@link #beginTelling}). Unreal tells it on the spot and has this ordering bug; stricter, on purpose.
+ * <p>And an End waits for its Begin to be told. The same pickup ends the pair while the other volume, the bus and the
+ * entities have not yet heard it begin; told there and then, they would hear the End first and the Begin after — a
+ * coin they are inside of for good. So an End that arrives while its pair's Begin is being told is kept until the
+ * Begin has reached everybody ({@link #beginTelling}). Unreal tells it on the spot and has this ordering bug; stricter,
+ * on purpose.
  *
- * <p>One per level and side, kept by the level's {@link CollisionWorld}: a volume only ever holds a
- * pair while it is in that world.
+ * <p>One per level and side, kept by the level's {@link CollisionWorld}: a volume only ever holds a pair while it is in
+ * that world.
  */
 public final class OverlapLedger {
 
@@ -140,7 +138,7 @@ public final class OverlapLedger {
     private final Map<Ends, List<Runnable>> telling = new HashMap<>();
 
     /**
-     * <b>A pair's Begin is being told</b>: should one of its listeners end the pair meanwhile — a coin
+     * A pair's Begin is being told: should one of its listeners end the pair meanwhile — a coin
      * that is picked up, a blade switched off — the End waits until every listener has heard the Begin,
      * so nobody hears them the wrong way round.
      *
@@ -190,13 +188,13 @@ public final class OverlapLedger {
     }
 
     /**
-     * <b>Ends every pair {@code entity} is part of, now</b> — it left the world, or its collision was
+     * Ends every pair {@code entity} is part of, now — it left the world, or its collision was
      * switched off. Both the pairs its own volumes hold and the pairs other volumes hold with it.
      */
     public static void endEverythingWith(Entity entity) {
         OverlapLedger ledger = of(entity.level());
-        // ⚠️ Every entity that leaves a level comes through here — items, arrows, experience orbs —
-        // and one that is in no pair costs a lookup, not a walk over every volume holding one
+        // Every entity that leaves a level comes through here — items, arrows, experience orbs —
+        // so one in no pair costs a lookup, not a walk over every volume holding one
         if (ledger == null || !ledger.pairs.containsKey(entity)) {
             return;
         }

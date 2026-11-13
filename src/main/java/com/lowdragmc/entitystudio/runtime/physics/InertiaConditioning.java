@@ -8,7 +8,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>UE's inertia conditioning</b> ({@code FBodyInstance::bInertiaConditioning}, on by default; Chaos
+ * UE's inertia conditioning ({@code FBodyInstance::bInertiaConditioning}, on by default; Chaos
  * {@code CalculateInertiaConditioning} in {@code MassConditioning.cpp} with the {@code p.Chaos.Solver.InertiaConditioning.*}
  * defaults): a small or thin body, or one whose joints are outside its shapes, is made harder to turn, so that a joint's
  * correction turns it at most a few times as much as it moves it — what keeps a chain of earring links or a tassel from
@@ -42,8 +42,8 @@ final class InertiaConditioning {
                 || least(extents) <= EXTENT_TOLERANCE) {
             return scale;
         }
-        // how much of a correction across an arm along one axis comes from turning about another, the worst arm for
-        // each
+        // how much of a correction across an arm along one axis comes from turning about another,
+        // the worst arm for each
         float x2 = extents.x() * extents.x(), y2 = extents.y() * extents.y(), z2 = extents.z() * extents.z();
         float rx = invInertia.x() / invMass, ry = invInertia.y() / invMass, rz = invInertia.z() / invMass;
         Vector3f rotationRatio = new Vector3f(Math.max(y2, z2) * rx, Math.max(x2, z2) * ry, Math.max(x2, y2) * rz);

@@ -147,13 +147,13 @@ public record HitResult(
     }
 
     /**
-     * <b>A hit made up for something that was found without being struck</b> — an overlap, a body picked
-     * by area: Unreal's Targeting AOE task synthesises one the same way ({@code TargetingSelectionTask_AOE.cpp:241–295}):
-     * the location and impact point are where the body stands, the trace starts at {@code from}, and the
-     * distance is between the two. There is no normal.
+     * A hit made up for something that was found without being struck — an overlap, a body picked by area — as
+     * Unreal's Targeting AOE task synthesises one ({@code UTargetingSelectionTask_AOE::ProcessOverlapResults}): the
+     * location and impact point are where the body stands, the trace starts at {@code from}, and the distance is
+     * between the two. There is no normal.
      *
-     * <p>⚠️ The trace <b>ends at the body</b>, where Unreal's is left at the level's zero — so a target
-     * datum made of it faces the body rather than the world's centre.
+     * <p>The trace ends at the body, where Unreal's is left at the level's zero, so a target datum made of it faces the
+     * body rather than the world's centre.
      */
     public static HitResult found(
             Entity entity,

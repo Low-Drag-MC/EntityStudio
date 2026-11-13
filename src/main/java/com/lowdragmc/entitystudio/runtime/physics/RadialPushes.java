@@ -9,9 +9,9 @@ public final class RadialPushes {
     private RadialPushes() {}
 
     /**
-     * The push on a body whose centre is at {@code centre} ({@code ChaosEngineInterface.cpp:885-1016}): away from the origin,
-     * {@code strength}, or faded linearly to nothing at the edge; none at or past the edge; straight along x at the origin
-     * itself. False, and {@code dest} as it was, for none.
+     * The push on a body whose centre is at {@code centre}, as Chaos's {@code FChaosStateOps::AddRadialImpulse} and
+     * {@code AddRadialForce}: away from the origin, {@code strength}, or faded linearly to nothing at the edge; none at
+     * or past the edge; straight along x at the origin itself. False, and {@code dest} as it was, for none.
      */
     public static boolean push(
             Vector3dc centre,

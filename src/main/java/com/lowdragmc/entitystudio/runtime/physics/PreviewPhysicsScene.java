@@ -14,7 +14,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A physics scene of its own</b> — the editor preview's, as UE's preview scene has its own physics scene: a private
+ * A physics scene of its own — the editor preview's, as UE's preview scene has its own physics scene: a private
  * world with a floor that can be switched on and gravity that can be switched off, stepped as MineBox3D steps a level's
  * physics (a tick is {@link #STEPS_PER_TICK} steps of a sixtieth of a second, {@link #SUB_STEPS} sub-steps each, so what is
  * tuned here behaves so in the game) but on its owner's clock: {@link #advance} with the time a drawn frame took. Made, used

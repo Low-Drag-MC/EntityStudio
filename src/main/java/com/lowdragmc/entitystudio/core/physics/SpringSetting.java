@@ -100,9 +100,9 @@ public final class SpringSetting {
 
     /**
      * UE's acceleration mode switched, the simulation's spring and damper constants kept as they are — what UE's
-     * {@code SetAccelerationMode} does to its stiffness and damping. ⚠️ A damper with no spring (UE's velocity motor) has no
-     * frequency to be written as — a frequency of nothing damps nothing — so it is left in physical units, heavier bodies
-     * following it more slowly, rather than lose its damping.
+     * {@code SetAccelerationMode} does to its stiffness and damping. A damper with no spring (UE's velocity motor) has
+     * no frequency to be written as — a frequency of nothing damps nothing — so it is left in physical units, heavier
+     * bodies following it more slowly, rather than lose its damping.
      *
      * @return whether it is now as asked
      */

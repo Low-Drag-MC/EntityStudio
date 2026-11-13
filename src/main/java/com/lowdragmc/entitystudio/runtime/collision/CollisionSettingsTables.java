@@ -21,26 +21,23 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Reads every collision settings table in the asset library</b> and declares what they hold —
- * what Unreal's collision profile does with the {@code [/Script/Engine.CollisionProfile]} sections of
- * every ini it loads (doc 41 §3.6).
+ * Reads every collision settings table in the asset library and declares what they hold — what Unreal's collision
+ * profile does with the {@code [/Script/Engine.CollisionProfile]} sections of every ini it loads (doc 41 §3.6).
  *
- * <p>Both sides, at startup, and again on the server before a level starts — the library on disk is
- * what an integrated client and a dedicated server both read, as for tag tables ({@code TagTables}).
- * Nothing about collision crosses the wire, bits included — a volume is found by the side that asks,
- * with the bits that side handed out — so there is no table to send a joining client, unlike the tag
- * table's indices; the two sides agree because they read the same library, as they must for every
- * prefab in it.
+ * <p>Both sides, at startup, and again on the server before a level starts: the library on disk is what an integrated
+ * client and a dedicated server both read, as for tag tables ({@code TagTables}). Nothing about collision crosses the
+ * wire, bits included — a volume is found by the side that asks, with the bits that side handed out — so unlike the
+ * tag table's indices there is nothing to send a joining client; the two sides agree because they read the same
+ * library, as they must for every prefab in it.
  *
- * <p>A table is any file named {@code *.es_collision_settings.nbt} under a namespace of the library;
- * the derived {@code cache} and the {@code sources} folders are skipped. Each is declared under its
- * path, in path order, so a table read again replaces what it declared before, and two machines
- * reading one library declare the same things in the same order.
+ * <p>A table is any file named {@code *.es_collision_settings.nbt} under a namespace of the library; the derived
+ * {@code cache} and the {@code sources} folders are skipped. Each is declared under its path, in path order, so a
+ * table read again replaces what it declared before, and two machines reading one library declare the same things in
+ * the same order.
  *
- * <p>⭐ <b>A read is the whole library, every time</b> — Unreal reloads every profile from config when
- * the settings page changes ({@code UCollisionProfile::LoadProfileConfig}). A table gone from disk
- * since the last read has what it declared taken back; a profile deleted from a table is gone the
- * moment the table is saved.
+ * <p>A read is the whole library, every time, as Unreal reloads every profile from config when the settings page
+ * changes ({@code UCollisionProfile::LoadProfileConfig}). A table gone from disk since the last read has what it
+ * declared taken back; a profile deleted from a table is gone the moment the table is saved.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class CollisionSettingsTables {
@@ -85,7 +82,7 @@ public final class CollisionSettingsTables {
     }
 
     /**
-     * <b>After the editor wrote a table</b>: the library is read again, and what the editor declared
+     * After the editor wrote a table: the library is read again, and what the editor declared
      * on the way is taken back — so the registries hold exactly what is on disk, as after a start.
      *
      * <p>In that order: the read registers every table's rows over the editor's, so a profile still in

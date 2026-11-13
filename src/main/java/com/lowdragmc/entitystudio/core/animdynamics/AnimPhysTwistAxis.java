@@ -4,7 +4,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Which of a bone's own axes an angular range treats as the <b>twist</b> axis — Unreal's
+ * Which of a bone's own axes an angular range treats as the twist axis — Unreal's
  * {@code AnimPhysTwistAxis}. The other two are the swing axes, and each of the three gets its own
  * pair of limits out of {@code AngularLimitsMin/Max}.
  */

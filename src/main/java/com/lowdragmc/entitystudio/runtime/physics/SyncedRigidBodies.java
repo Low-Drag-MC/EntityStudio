@@ -13,7 +13,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A client's copies of the servers' root rigid bodies, by entity</b> (doc 56 §21.7 #6, #9): a root body is a MineBox3D
+ * A client's copies of the server's root rigid bodies, by entity (doc 56 §21.7 #6, #9): a root body is a MineBox3D
  * synced body, named {@link RigidBodyComponent#BODY_NAME} and made with its entity's id as its user data, and its copy
  * here is what the entity and its root object follow. Only on a client's levels: a server has no copies.
  */
@@ -43,7 +43,7 @@ public final class SyncedRigidBodies {
     }
 
     /**
-     * ⚠️ Let go with its level: a copy's script handle holds the level, so a weak key alone never goes — and a client
+     * Let go with its level: a copy's script handle holds the level, so a weak key alone never goes — and a client
      * leaving a world closes its physics without a Removed for each copy.
      */
     @SubscribeEvent

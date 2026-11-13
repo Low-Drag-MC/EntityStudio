@@ -18,18 +18,15 @@ import org.joml.Vector3fc;
 /**
  * The geometry of one collider, in blocks, in its own local space.
  *
- * <p>Three kinds and no more: a box, a sphere and a capsule are what a body is made of, and they are
- * exactly the three the backend has closed-form tests for. A convex hull is the obvious fourth and
- * is deliberately absent until something needs it — an author who reaches for one is usually
- * describing several capsules.
+ * <p>Three kinds: a box, a sphere and a capsule are what a body is made of, and exactly the three the backend has
+ * closed-form tests for. A convex hull is the obvious fourth, left out until something needs it — an author who
+ * reaches for one is usually describing several capsules.
  *
- * <p><b>Local space, not world.</b> Where the shape ends up is the owning object's transform, which
- * for a collider on a bone is the pose. Baking a world position in here would freeze it at whatever
- * the body was doing when the prefab was saved.
+ * <p>Local space, not world: where the shape ends up is the owning object's transform, which for a collider on a bone
+ * is the pose. A baked world position would freeze it at whatever the body was doing when the prefab was saved.
  *
- * <p>⚠️ <b>The box is an OBB and the capsule has an axis</b>, which is the whole reason the query
- * layer exists: Minecraft can only express an axis-aligned box, so a rotated sword edge or a bent
- * tail is unrepresentable to it. Nothing here is limited that way (doc 28 §2.2).
+ * <p>The box is an OBB and the capsule has an axis, which is the whole reason the query layer exists: Minecraft can
+ * only express an axis-aligned box, so a rotated sword edge or a bent tail is unrepresentable to it (doc 28 §2.2).
  */
 public final class EsShape implements IConfigurable {
 
@@ -46,14 +43,11 @@ public final class EsShape implements IConfigurable {
     public Kind kind = Kind.BOX;
 
     /**
-     * <b>The bounds every one of these numbers is edited within</b> — named rather than repeated,
-     * because the rows are not the only writer.
-     *
-     * <p>⚠️ A scale gizmo drags these values too ({@code AttackNotify}'s placement), and a gizmo does
-     * not go through the row that declares the range. Dragged to the volume's own centre it wrote a
-     * radius of 0: a swept "shape" that is a point, a bounding radius of 0, and an Inspector row
-     * displaying a number outside the range it is drawn from. So the clamp lives here, next to the
-     * declaration, and {@link #clampRadius} / {@link #clampHalfHeight} are what the other writers use.
+     * The bounds these numbers are edited within, named because the rows are not the only writer. A scale gizmo
+     * ({@code AttackNotify}'s placement) drags them too without going through the row that declares the range;
+     * dragged to the volume's centre it wrote a radius of 0 — a swept point, a bounding radius of 0, and a row showing
+     * a number outside its range. So the clamp lives here, and {@link #clampRadius} / {@link #clampHalfHeight} are what
+     * the other writers use.
      */
     public static final double MIN_RADIUS = 0.01;
     /** No dimension goes past this, in blocks — sixteen being a chunk's width. */
@@ -81,17 +75,16 @@ public final class EsShape implements IConfigurable {
     public float halfHeight = 0.5f;
 
     /**
-     * A number that is the <b>only</b> thing giving the volume size along an axis — a radius, or one of
-     * a box's half extents — held inside the range its row declares. Never zero: that is a volume
-     * nothing can overlap.
+     * A number that is the only thing giving the volume size along an axis — a radius, or one of a box's half extents
+     * — held inside the range its row declares. Never zero: that is a volume nothing can overlap.
      */
     public static float clampRadius(float value) {
         return (float) Math.min(MAX_SIZE, Math.max(MIN_RADIUS, value));
     }
 
     /**
-     * A {@link Kind#CAPSULE}'s half height, which <b>may</b> be zero — a capsule with no straight
-     * section is a sphere, and its radius is still keeping it alive. Only the sign is refused.
+     * A {@link Kind#CAPSULE}'s half height, which may be zero — a capsule with no straight section is a sphere, its
+     * radius still giving it size. Only the sign is refused.
      */
     public static float clampHalfHeight(float value) {
         return (float) Math.min(MAX_SIZE, Math.max(0, value));
@@ -102,29 +95,22 @@ public final class EsShape implements IConfigurable {
     // ---- the inspector ----
 
     /**
-     * <b>Only the numbers this kind of shape has.</b>
+     * Only the numbers this kind of shape has. Built by hand, not from the annotations: the annotation walk draws
+     * every {@code @Configurable} field, so a sphere offered Half Extents and Half Height — two rows that do nothing,
+     * indistinguishable from the one that does (an author reported exactly that confusion). A field that cannot affect
+     * the thing being edited must not be on screen.
      *
-     * <p>⚠️⚠️ Built by hand rather than from the annotations, and the report that caused it is the
-     * whole justification: <i>"用 sphere,有 half extents 和 half height,调了感觉不知道会发生什么?只有
-     * 调 radius 才会真的感受到 collider 的形状有变化"</i>. The annotation walk draws every
-     * {@code @Configurable} field of this object, so a sphere offered Half Extents and Half Height —
-     * two rows that do nothing, with no way to tell them from the one that does. A field that cannot
-     * affect the thing being edited must not be on screen.
+     * <p>The fields keep their annotations: they still persist the shape, and a row's name and tooltip are read off
+     * them ({@link #row}). Only which of them appear is decided here, by the kind.
      *
-     * <p>The fields keep their annotations: they are still what persists this shape, and the name and
-     * tooltip a row is drawn with are still read off them ({@link #row}). What changed is who decides
-     * <i>which</i> of them appear — which is the kind, and nothing else.
-     *
-     * <p>⚠️ One place, every editor. LDLib2 hands a {@code subConfigurable} field's own
-     * {@code buildConfigurator} the group instead of walking its fields
-     * ({@code ConfiguratorParser}), so the collider component, an attack window's inline volume and
-     * whatever holds a shape next all get this without a line of their own.
+     * <p>One place, every editor: LDLib2 hands a {@code subConfigurable} field's own {@code buildConfigurator} the
+     * group instead of walking its fields ({@code ConfiguratorParser}), so the collider component, an attack window's
+     * inline volume and whatever holds a shape next all get this without a line of their own.
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        // ⚠️ The label mapping is LDLib2's own (EnumAccessor.getEnumName), which is what every other
-        // enum row in this project reads as. A private prettifier here would make this one dropdown
-        // look unlike the rest of the Inspector.
+        // The labels are LDLib2's own (EnumAccessor.getEnumDisplayKey), as every other enum row in this project; a
+        // private prettifier would make this one dropdown look unlike the rest of the Inspector.
         Configurator kinds = new ConfiguratorSelectorConfigurator<>(
                 "es.collider.kind",
                 () -> kind,
@@ -151,9 +137,9 @@ public final class EsShape implements IConfigurable {
     }
 
     /**
-     * One field's own row, exactly as the annotation walk would have drawn it — same accessor, same
-     * {@code @ConfigNumber} range, same name and tooltip. Reflection because the alternative is
-     * writing the accessor's choice out again per field and having the two drift.
+     * One field's own row, as the annotation walk would have drawn it — same accessor, {@code @ConfigNumber} range,
+     * name and tooltip. Reflection because the alternative is writing the accessor's choice out again per field and
+     * having the two drift.
      */
     @SuppressWarnings({"rawtypes", "unchecked"})
     private void row(ConfiguratorGroup rows, String fieldName) {
@@ -216,10 +202,9 @@ public final class EsShape implements IConfigurable {
     }
 
     /**
-     * The radius of a sphere at the origin that contains the whole shape.
-     *
-     * <p>What a broad phase needs when it has a transform but has not looked at the geometry — and
-     * what makes a body's query bounds computable without asking the backend anything.
+     * The radius of a sphere at the origin that contains the whole shape: what a broad phase needs when it has a
+     * transform but has not looked at the geometry, and what makes a body's query bounds computable without asking the
+     * backend.
      */
     public float boundingRadius() {
         return switch (kind) {
@@ -246,14 +231,13 @@ public final class EsShape implements IConfigurable {
     }
 
     /**
-     * This shape at {@code scale} times its size, written into {@code dest} — the same kind, every
-     * dimension multiplied. What a volume on a scaled object is built at, and what an attack window
-     * hands the query for a source it sampled this tick; into a caller's object so that a window
-     * sampling its sources every tick allocates nothing.
+     * This shape at {@code scale} times its size, written into {@code dest}: what a volume on a scaled object is built
+     * at, and what an attack window hands the query for a source it sampled this tick. Into a caller's object so a
+     * window sampling its sources every tick allocates nothing.
      */
     public EsShape scaled(float scale, EsShape dest) {
         dest.kind = kind;
-        // ⚠️ Sizes, so never negative nor not-a-number: a script or a file can hand either in, and a negative
+        // Sizes, so never negative nor not-a-number: a script or a file can hand either in, and a negative
         // half extent turned the separating-axis test inside out while the backend's corner set still hit
         float by = Math.abs(scale);
         dest.halfExtents.set(size(halfExtents.x * by), size(halfExtents.y * by), size(halfExtents.z * by));
@@ -263,20 +247,19 @@ public final class EsShape implements IConfigurable {
     }
 
     /**
-     * <b>This shape under a scale that differs per axis</b> — its own axes' — written into {@code dest}.
-     * Unreal's shape components, rule for rule, because a primitive cannot be stretched into anything but
-     * another primitive of its kind:
+     * This shape under a scale that differs per axis (its own axes), written into {@code dest}. Unreal's shape
+     * components, rule for rule, because a primitive cannot be stretched into anything but another primitive of its
+     * kind:
      *
      * <ul>
-     *   <li>a box takes each axis's scale on that axis's half extent
-     *       ({@code UBoxComponent::GetScaledBoxExtent}, {@code BoxComponent.h:75});</li>
-     *   <li>a sphere takes the smallest ({@code USphereComponent::GetShapeScale},
-     *       {@code SphereComponent.h:81}) — it stays inside the ellipsoid the scale describes;</li>
-     *   <li>a capsule's radius takes the smaller of the two axes across it and its whole length the one
-     *       along it ({@code UCapsuleComponent}, {@code CapsuleComponent.h:202-210}). Unreal's capsule
-     *       runs along Z and its half height includes the cap; ours runs along Y and {@link #halfHeight}
-     *       is the straight part, so the length scaled is {@code halfHeight + radius} and the straight
-     *       part what is left of it after the new radius.</li>
+     *   <li>a box takes each axis's scale on that axis's half extent ({@code UBoxComponent::GetScaledBoxExtent});</li>
+     *   <li>a sphere takes the smallest ({@code USphereComponent::GetShapeScale}), so it stays inside the ellipsoid the
+     *       scale describes;</li>
+     *   <li>a capsule's radius takes the smaller of the two axes across it and its whole length the one along it
+     *       ({@code UCapsuleComponent::GetScaledCapsuleRadius} / {@code GetScaledCapsuleHalfHeight}). Unreal's capsule
+     *       runs along Z and its half height includes the cap; ours runs along Y and {@link #halfHeight} is the
+     *       straight part, so the length scaled is {@code halfHeight + radius} and the straight part is what is left
+     *       after the new radius.</li>
      * </ul>
      *
      * <p>A uniform scale gives exactly what {@link #scaled(float, EsShape)} does.

@@ -10,7 +10,7 @@ import org.joml.Vector3f;
 /**
  * One primitive of a body — UE's {@code FKShapeElem} family — in its bone's space, blocks.
  *
- * <p>⚠️ Our conventions, not UE's: a box keeps half extents (UE's X/Y/Z are full lengths), a capsule runs along its local
+ * <p>Our conventions, not UE's: a box keeps half extents (UE's X/Y/Z are full lengths), a capsule runs along its local
  * Y and {@link #halfHeight} is half the straight part ({@code EsShape}; UE's runs along Z).
  */
 public final class PhysicsShape {

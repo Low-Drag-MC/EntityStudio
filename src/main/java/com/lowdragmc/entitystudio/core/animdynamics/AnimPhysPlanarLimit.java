@@ -6,16 +6,13 @@ import com.mojang.serialization.Codec;
 import org.joml.Vector3f;
 
 /**
- * <b>One plane a chain is kept on the near side of</b> — Unreal's {@code FAnimPhysPlanarLimit}.
+ * One plane a chain is kept on the near side of — Unreal's {@code FAnimPhysPlanarLimit}: a point and a normal, both in
+ * the own space of a bone of the same rig, the chain held on the side the normal points to. The floor under a skirt,
+ * the back of a torso a cape must not cut through: the cases a sphere is the wrong shape for. Unreal authors it as a
+ * {@code PlaneTransform} whose Z is the normal; a point and a normal are the same plane with fewer numbers to type.
  *
- * <p>A plane bound to a bone of the same rig: a point on it and its normal, both in that bone's own
- * space, the chain held on the side the normal points to. The floor under a skirt, the back of a
- * torso a cape must not cut through — the cases a sphere is the wrong shape for. Unreal authors it
- * as a {@code PlaneTransform} whose Z is the normal; a point and a normal are the same plane with
- * fewer numbers to type.
- *
- * <p>Persisted as one string, as {@link AnimPhysSphericalLimit} is, so a list of them needs one
- * accessor rather than a schema.
+ * <p>Persisted as one string, as {@link AnimPhysSphericalLimit} is, so a list of them needs one accessor rather than a
+ * schema.
  */
 public final class AnimPhysPlanarLimit {
 
@@ -66,7 +63,7 @@ public final class AnimPhysPlanarLimit {
                 + limit.normal.x + "," + limit.normal.y + "," + limit.normal.z;
     }
 
-    /** ⚠️ A malformed number leaves the vector alone rather than throwing — see the spherical limit. */
+    /** A malformed number leaves the vector alone rather than throwing — see the spherical limit. */
     private static void readVector(String text, Vector3f into) {
         String[] xyz = text.split(",");
         if (xyz.length == 3) {

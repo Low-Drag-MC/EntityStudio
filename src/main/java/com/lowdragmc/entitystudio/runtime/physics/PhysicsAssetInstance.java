@@ -63,7 +63,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A physics asset made real in a MineBox3D world</b> (doc 56 §17.4): a rigid body per asset body at its bone, a
+ * A physics asset made real in a MineBox3D world (doc 56 §17.4): a rigid body per asset body at its bone, a
  * constraint joint per constraint, the asset's collision rules in a body pair table. The editor's simulation, the Rigid
  * Body node and world ragdolls all build one; whoever owns the world steps it, on the world's thread.
  *
@@ -153,7 +153,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private final List<PhysicsConstraint> builtJoints = new ArrayList<>();
     /**
      * By joint, the settings it runs on now — UE's {@code ProfileInstance}, a copy of the profile applied that gameplay
-     * changes (motors, limits). ⚠️ Not {@code source.profile(profile)}: a joint the named profile does not have keeps what
+     * changes (motors, limits). Not {@code source.profile(profile)}: a joint the named profile does not have keeps what
      * it had (UE's {@code SetConstraintProfileForAll(…, bDefaultIfNotFound = false)}), which may be another profile's, and a
      * joint is looked up by its source here, not asked of the asset again.
      */
@@ -321,7 +321,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * says of a body that follows the animation too; a simulating one's as it runs (its inertia conditioned).
      */
     public MassData restMass(int index, MassData out) {
-        // ⚠️ not a held one's: static, Box3D weighs it nothing and centres it on its origin
+        // not a held one's: static, Box3D weighs it nothing and centres it on its origin
         if (simulating[index] && !terminated[index] && !held[index]) {
             return bodies.get(index).massData(out);
         }
@@ -387,7 +387,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     /**
      * What of the world a body hits: what the pose source's profile blocks ({@link Settings#mask}), less what its asset
      * says it does not — blocks, MineBox3D's entity proxies, everything else ("rigid bodies"; another ragdoll is always
-     * one). ⚠️ A body made with Box3D's default filter is in every category, so it meets these bodies whatever they
+     * one). A body made with Box3D's default filter is in every category, so it meets these bodies whatever they
      * say; the level's rigid bodies are told apart only once they have a category of their own.
      */
     private long mask(PhysicsBody source) {
@@ -395,7 +395,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         if (!source.collideBlocks) {
             mask &= ~CollisionCategories.TERRAIN;
         }
-        // ⚠️ entities' own moves meet a shape whose mask takes ENTITY in (MineBox3D EntityCollisions.FILTER), and so do
+        // entities' own moves meet a shape whose mask takes ENTITY in (MineBox3D EntityCollisions.FILTER), and so do
         // their proxies' contacts: out of the mask, an entity walks through and pushes nothing
         if (!source.collideEntities) {
             mask &= ~CollisionCategories.ENTITY;
@@ -618,7 +618,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             if (joint == null || !joint.isValid() || chosen == null) {
                 continue;
             }
-            // ⚠️ a copy: what runs is changed by gameplay (motors, limits), and the asset is every body's
+            // a copy: what runs is changed by gameplay (motors, limits), and the asset is every body's
             applied.put(source, chosen.copy());
             toJoint(chosen, settings, linearScale(i));
             joint.setSettings(settings);
@@ -634,8 +634,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         return jointSources.get(index).scaleLinearLimits ? scaleOf[jointParent(index)] : 1;
     }
 
-    // ---- the asset edited while it runs
-    // --------------------------------------------------------------------------------
+    // ---- the asset edited while it runs -----------------------------------------------------------------------------
 
     /**
      * The asset was edited while this runs (doc 56 §17.13, editing while simulating): what changed is changed where the
@@ -684,9 +683,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         for (int i = 0; i < nowBodies.size(); i++) {
             refreshBody(i, nowBodies.get(i));
         }
-        // ⚠️ refreshed every frame a drag lasts: the pair table is all pairs of bodies, filled again only when what it
-        // says
-        // can have changed
+        // refreshed every frame a drag lasts: the pair table is all pairs of bodies, filled again only when what
+        // it says can have changed
         boolean pairsChanged = !pairsBuiltFrom.matches(asset);
         for (int i = 0; i < nowJoints.size(); i++) {
             pairsChanged |= refreshJoint(i, nowJoints.get(i));
@@ -810,7 +808,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         }
         Body body = bodies.get(index);
         PhysicsBody source = bodyInstances.get(index);
-        // ⚠️ from the shapes again: weighing what was weighed adds the nudge and the inertia stretch a second time
+        // from the shapes again: weighing what was weighed adds the nudge and the inertia stretch a second time
         body.applyMassFromShapes();
         weigh(body, source, material(source), scaleOf[index]);
         condition(index);
@@ -928,17 +926,16 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     }
 
     /**
-     * Body {@code index} simulates, or follows its bone from now on — UE's {@code SetInstanceSimulatePhysics}. ⚠️ Box3D works
-     * a body's mass out of its shapes again when its type changes, so one that starts simulating is weighed again; one that
-     * stops is held still until its bone moves it.
+     * Body {@code index} simulates, or follows its bone from now on — UE's {@code SetInstanceSimulatePhysics}. Box3D
+     * works a body's mass out of its shapes again when its type changes, so one that starts simulating is weighed
+     * again; one that stops is held still until its bone moves it.
      */
     public void setSimulating(int index, boolean simulate) {
         if (simulating[index] == simulate || terminated[index]) {
             return;
         }
-        // a change: the ragdoll moves again, the whole of it. ⚠️ Not on a call that changes nothing — a script that
-        // says
-        // "simulate" every tick would keep a ragdoll the limit holds moving for ever
+        // a change: the ragdoll moves again, the whole of it. Not on a call that changes nothing — a script that
+        // says "simulate" every tick would keep a ragdoll the limit holds moving for ever
         release();
         simulating[index] = simulate;
         Body body = bodies.get(index);
@@ -997,9 +994,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     }
 
     /**
-     * After the world stepped: joints whose constraint is breakable and that passed their threshold break (UE); a child
-     * pulled further from its parent than its profile's projection tolerance is put back on its joint (UE's teleport
-     * projection). Returns how many joints broke.
+     * After the world stepped: joints whose constraint is breakable and that passed their threshold break (UE); on the
+     * rest, plasticity moves the drive targets ({@link JointPlasticity}) and the child is put back on its joint as the
+     * profile's projection says ({@link JointProjection}). Returns how many joints broke.
      */
     public int afterStep() {
         return afterStep(null);
@@ -1034,7 +1031,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 continue;
             }
             ConstraintProfile chosen = appliedTo(jointSources.get(i));
-            // ⚠️ the running copy, only once there is plasticity to move it: the profile chosen may be the asset's own
+            // the running copy, only once there is plasticity to move it: the profile chosen may be the asset's own
             if (JointPlasticity.applies(joint, chosen)) {
                 float arm = arms.computeIfAbsent(joint, JointPlasticity::arm);
                 if (JointPlasticity.apply(joint, runningProfile(i), arm) && onDeformed != null) {
@@ -1110,8 +1107,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         kinematicChanged = true;
     }
 
-    // ---- held by a level's limit on moving ragdolls (doc 56 §20.13)
-    // --------------------------------------------------
+    // ---- held by a level's limit on moving ragdolls (doc 56 §20.13) -------------------------------------------------
 
     /**
      * Every simulating body held where it lies, until {@link #release}: static — nothing moves it, a step pays nothing for
@@ -1411,8 +1407,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         return skeleton;
     }
 
-    // ---- helpers
-    // -----------------------------------------------------------------------------------------------------
+    // ---- helpers ----------------------------------------------------------------------------------------------------
 
     private static void boneToWorld(ModelPose pose, int joint, Matrix4dc modelToWorld, Matrix4d dest) {
         modelToWorld.mul(new Matrix4d(pose.matrix(joint)), dest);

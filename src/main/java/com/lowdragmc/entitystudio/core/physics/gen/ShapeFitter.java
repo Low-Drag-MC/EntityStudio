@@ -95,7 +95,7 @@ public final class ShapeFitter {
     }
 
     /**
-     * Along the box's longest side, as wide as its wider other side. ⚠️ UE takes the longest half extent for the capsule's
+     * Along the box's longest side, as wide as its wider other side. UE takes the longest half extent for the capsule's
      * straight part, which it measures whole, so its capsules come out short by a half extent less a diameter; ours ends where
      * the box does (doc 56 §11 item 5).
      */

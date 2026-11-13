@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.core.collision;
 
 /**
- * <b>What a volume takes part in</b> — Unreal's {@code ECollisionEnabled}: queries (traces, sweeps, overlaps, a blade's
+ * What a volume takes part in — Unreal's {@code ECollisionEnabled}: queries (traces, sweeps, overlaps, a blade's
  * window), the physics (what a rigid body or an entity's box bumps into), both, or neither (doc 56 §21.7 #3).
  *
- * <p>Unreal's other two, {@code ProbeOnly} and {@code QueryAndProbe}, are Chaos's contacts reported and not resolved;
- * Box3D has no such contact, and they are not here.
+ * <p>Unreal's other two, {@code ProbeOnly} and {@code QueryAndProbe}, are Chaos contacts reported and not resolved;
+ * Box3D has no such contact, so they are not here.
  */
 public enum CollisionEnabled {
 

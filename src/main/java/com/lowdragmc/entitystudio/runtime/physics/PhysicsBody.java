@@ -17,13 +17,13 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>A rigid body of the level's physics, as a hit names it and a script pushes it</b> (doc 56 §19) — a crate, someday a
+ * A rigid body of the level's physics, as a hit names it and a script pushes it (doc 56 §19) — a crate, someday a
  * ragdoll: the physics half of Unreal's simulating {@code UPrimitiveComponent}, its force, impulse and velocity functions.
  * MineBox3D's own body is {@link #body()}.
  *
  * <p>One per body, kept on it, so a crate is the same object tick after tick — an attack's ledger counts it once.
  *
- * <p>⚠️ <b>Pushed where the level's physics is simulated: the server.</b> A client's crate is a copy MineBox3D keeps where
+ * <p>Pushed where the level's physics is simulated: the server. A client's crate is a copy MineBox3D keeps where
  * the server says, so a push there would be undone by the next update — Unreal's client pushes its own copy and is
  * corrected the same way. The calls that push are authority-only for a script and do nothing on a client from Java;
  * the ones that read answer on a client with the server's numbers. Units are blocks, seconds and MineBox3D's masses.
@@ -113,8 +113,8 @@ public final class PhysicsBody {
     }
 
     /** Where its centre of mass is, in the level — Unreal's {@code GetCenterOfMass}. */
-    // ⚠️ a place in the level is in doubles everywhere a script is handed one: a float is a block apart at eight
-    // million
+    // a place in the level is in doubles everywhere a script is handed one: a float is a block apart at
+    // eight million
     @ScriptCallable(pure = true)
     public Vector3d getCenterOfMass() {
         return body.isValid() ? body.worldCenter(new Vector3d()) : new Vector3d();
@@ -315,8 +315,9 @@ public final class PhysicsBody {
     }
 
     /**
-     * Whether a push here is the body's own: {@link #acts}, and the physics moves it — Unreal's {@code IsBodyDynamic}
-     * ({@code BodyInstance.cpp:3769-3907}): a kinematic body pushed by a velocity change drifted at it for good.
+     * Whether a push here is the body's own: {@link #acts}, and the physics moves it — Unreal's {@code IsBodyDynamic},
+     * which {@code FBodyInstance}'s force and impulse functions check: a kinematic body pushed by a velocity change
+     * drifted at it for good.
      */
     private boolean pushes() {
         return acts() && body.type() == BodyType.DYNAMIC;

@@ -10,9 +10,9 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A joint that stays bent</b> (doc 56 §21.11.3) — Unreal's plasticity, as Chaos runs it after a step
- * ({@code PBDJointConstraints.cpp:1140-1240}, {@code ApplyPlasticityLimits}): pulled further from its position drive's
- * target than the profile's threshold, the target is moved to where the joint is now. Only what a position drive pulls
+ * A joint that stays bent (doc 56 §21.11.3) — Unreal's plasticity, as Chaos runs it after a step
+ * ({@code FPBDJointConstraints::ApplyPlasticityLimits}): pulled further from its position drive's target than the
+ * profile's threshold, the target is moved to where the joint is now. Only what a position drive pulls
  * counts, and nothing locked. The same for a physics asset's joints and a Physics Constraint component's.
  *
  * <p>Ours runs once a tick, after the tick's steps; Chaos's after each step.
@@ -93,8 +93,8 @@ final class JointPlasticity {
         if (at.distanceSquared(p.linearPositionTarget) <= limit * limit * arm) {
             return false;
         }
-        // Shrink and Grow: ours read as the child's anchor nearer to or further from the parent's than the target has
-        // it
+        // Shrink and Grow: ours read as the child's anchor nearer to or further from the parent's than the
+        // target has it
         boolean take =
                 switch (p.linearPlasticityType) {
                     case FREE -> true;

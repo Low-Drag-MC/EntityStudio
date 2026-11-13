@@ -16,14 +16,14 @@ import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every collision profile there is</b> — Unreal's {@code UCollisionProfile} (doc 41 §3.3, §3.6).
- * The editor calls them presets, as Unreal's Details panel does.
+ * Every collision profile there is — Unreal's {@code UCollisionProfile} (doc 41 §3.3, §3.6). The editor calls them
+ * presets, as Unreal's Details panel does.
  *
- * <p>Two ways in, one registry: Java ({@link #register(CollisionProfile)}, the first channel — those
- * appear in the asset library as built-in rows) and collision settings tables an author or a data pack
- * ships ({@link #register(CollisionProfile, String)} with the table as the source). A later
- * registration of the same id wins, as a game's ini overrides an engine profile in Unreal
- * ({@code CollisionProfile.cpp:609–630}); removing a source brings back whatever it had overridden.
+ * <p>Two ways in, one registry: Java ({@link #register(CollisionProfile)}; these appear in the asset library as
+ * built-in rows) and the collision settings tables an author or a data pack ships
+ * ({@link #register(CollisionProfile, String)}, the table as the source). A later registration of the same id wins, as
+ * a game's ini overrides an engine profile in Unreal's {@code UCollisionProfile::FillProfileData}; removing a source
+ * brings back whatever it had overridden.
  *
  * <p>Reads never lock — see {@link CollisionChannels} for why.
  */
@@ -59,8 +59,8 @@ public final class CollisionProfiles {
      */
     public static final String PHYSICS_ACTOR = "es:physics_actor";
     /**
-     * A ragdoll — a pose source's default, Unreal's {@code Ragdoll}: a Physics Actor bodies walk through. ⚠️ A pose
-     * source takes only its physics: a ragdoll is in no query until hits are talked over (doc 56 §20.4).
+     * A ragdoll — a pose source's default, Unreal's {@code Ragdoll}: a Physics Actor bodies walk through. A pose source
+     * takes only its physics, so a ragdoll is in no query until hits are talked over (doc 56 §20.4).
      */
     public static final String RAGDOLL = "es:ragdoll";
 
@@ -111,10 +111,9 @@ public final class CollisionProfiles {
     }
 
     /**
-     * Takes back what {@code source} registered <b>except</b> the profiles in {@code ids} and the
-     * redirects of the names in {@code redirected}, in one step — a table read again after an edit,
-     * whose surviving rows were registered afresh just before this, so a reader on another thread
-     * never finds one of them missing in between.
+     * Takes back what {@code source} registered except the profiles in {@code ids} and the redirects of the names in
+     * {@code redirected}, in one step — a table read again after an edit, whose surviving rows were registered afresh
+     * just before this, so a reader on another thread never finds one of them missing in between.
      */
     public static synchronized void retainSource(String source, Set<String> ids, Set<String> redirected) {
         Snapshot now = snapshot;
@@ -212,9 +211,8 @@ public final class CollisionProfiles {
     }
 
     /**
-     * What Java registered, in registration order — <b>including</b> a profile a table has since
-     * registered the same id over (the table's is the one in effect; this is what Java said). The
-     * library's built-in table.
+     * What Java registered, in registration order, including a profile a table has since registered the same id over
+     * (the table's is in effect; this is what Java said). The library's built-in table.
      */
     public static List<CollisionProfile> javaDefined() {
         List<CollisionProfile> out = new ArrayList<>();

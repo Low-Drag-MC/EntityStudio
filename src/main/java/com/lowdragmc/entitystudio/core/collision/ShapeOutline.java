@@ -5,33 +5,26 @@ import java.util.List;
 import org.joml.Vector3f;
 
 /**
- * <b>The wireframe of an {@link EsShape}</b>, in the volume's own space, as flat
- * {@code [ax, ay, az, bx, by, bz]} rows.
+ * The wireframe of an {@link EsShape}, in the volume's own space, as flat {@code [ax, ay, az, bx, by, bz]} rows.
  *
- * <p>One builder, because there are four places that draw a volume and they have to draw the
- * <b>same</b> volume: the collider gizmo in the editor viewport, the debug outlines in the world
- * (F3+B), the damage volume an attack window is swinging, and an attack notify's shape while its
- * author is placing it. Two of those were the same eighty lines twice, and the copies had already
- * started to drift in how many segments a circle has — which is exactly the kind of difference that
- * makes an author think the two pictures are of two different things.
+ * <p>One builder, because the places that draw a volume — the collider gizmo in the editor viewport, the debug
+ * outlines in the world (F3+B), the damage volume an attack window is swinging, an attack notify's shape while its
+ * author places it — have to draw the same volume. Two of them were once the same eighty lines twice, already drifting
+ * in how many segments a circle has, which makes an author think the two pictures are of different things.
  *
- * <p>In {@code core} and not in a renderer because it is arithmetic about a shape and nothing else:
- * no colour, no matrix, no buffer. Each drawing applies its own rotation and offset — they all have
- * different ones to apply — and turns the rows into whatever its vertex sink wants.
+ * <p>In {@code core}, not a renderer, because it is arithmetic about a shape and nothing else: no colour, matrix or
+ * buffer. Each drawing applies its own rotation and offset and turns the rows into whatever its vertex sink wants.
  *
- * <p>Flat arrays rather than a pair type: this runs per volume per frame behind a debug switch, and
- * the shapes are static, so the allocation that matters is the one that is not made.
+ * <p>Flat arrays rather than a pair type: this runs per volume per frame behind a debug switch, and the shapes are
+ * static, so the allocation that matters is the one that is not made.
  */
 public final class ShapeOutline {
 
     private ShapeOutline() {}
 
     /**
-     * How many segments a drawn circle has.
-     *
-     * <p>⚠️ Twenty-four rather than the twelve this started at: a twelve-sided ring reads as a
-     * polygon against a smooth model, and an author placing a sphere is judging where its <i>edge</i>
-     * is.
+     * How many segments a drawn circle has. Twenty-four, not the twelve this started at: a twelve-sided ring reads as
+     * a polygon against a smooth model, and an author placing a sphere is judging where its edge is.
      */
     public static final int SEGMENTS = 24;
 
@@ -47,9 +40,9 @@ public final class ShapeOutline {
                 circle(lines, shape.radius, 0f, 2, 1);
             }
             case CAPSULE -> {
-                // ⚠️ The rings are at ±halfHeight and the caps sit ON TOP of them, which is what the
-                // field means to the runtime and the thing an author gets wrong. Rings at
-                // ±(halfHeight + radius) would draw a shorter capsule than the one being queried.
+                // The rings are at ±halfHeight and the caps sit on top of them, which is what the field means to
+                // the runtime and what an author gets wrong. Rings at ±(halfHeight + radius) would draw a shorter
+                // capsule than the one being queried.
                 circle(lines, shape.radius, shape.halfHeight, 0, 2);
                 circle(lines, shape.radius, -shape.halfHeight, 0, 2);
                 float r = shape.radius;

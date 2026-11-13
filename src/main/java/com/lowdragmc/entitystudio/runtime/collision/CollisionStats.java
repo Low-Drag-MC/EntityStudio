@@ -10,16 +10,15 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 /**
- * <b>What one collision world did</b> — {@code /es collision stats} (doc 41 §13.3): its volumes by
- * state, and the last whole tick's work.
+ * What one collision world did — {@code /es collision stats} (doc 41 §13.3): its volumes by state, and the last whole
+ * tick's work.
  *
- * <p>Counted where the work happens — a transform written, a query into the world, a scan of the
- * level's entities for bodies, an overlap begun or ended — and rolled over at the start of the
- * level's tick, so a reading is always one complete tick rather than whatever part of the current
- * one has run.
+ * <p>Counted where the work happens — a transform written, a query into the world, a scan of the level's entities for
+ * bodies, an overlap begun or ended — and rolled over at the start of the level's tick, so a reading is always one
+ * complete tick rather than whatever part of the current one has run.
  *
- * <p>⚠️ Written by the level's own thread, read by whoever runs the command: in single player the
- * server thread reads the client's. A number a tick stale is the price, and it is a debug readout.
+ * <p>Written by the level's own thread, read by whoever runs the command: in single player the server thread reads the
+ * client's. A number a tick stale is the price, and it is a debug readout.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class CollisionStats {

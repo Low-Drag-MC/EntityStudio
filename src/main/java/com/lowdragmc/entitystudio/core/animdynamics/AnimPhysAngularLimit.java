@@ -4,16 +4,14 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>One angular constraint</b> — Unreal's {@code FAnimPhysAngularLimit}.
- *
- * <p>The rotational twin of {@link AnimPhysLinearLimit}: it knows how fast the two bodies should be
- * turning relative to each other about one axis, measures how fast they are, and applies the torque
- * that closes the difference. A cone limit is one of these about the axis the two bones' forward
- * directions have opened out around, with a torque range that only ever pushes them back together.
+ * One angular constraint — Unreal's {@code FAnimPhysAngularLimit}. The rotational twin of {@link AnimPhysLinearLimit}:
+ * it knows how fast the two bodies should be turning relative to each other about one axis, measures how fast they
+ * are, and applies the torque that closes the difference. A cone limit is one of these about the axis the two bones'
+ * forward directions have opened out around, with a torque range that only ever pushes them back together.
  */
 public final class AnimPhysAngularLimit {
 
-    /** ⚠️ Unreal's sentinel for "this limit does nothing this iteration", checked by value. */
+    /** Unreal's sentinel for "this limit does nothing this iteration", checked by value. */
     static final float INACTIVE = -Float.MAX_VALUE;
 
     @Nullable
@@ -85,9 +83,9 @@ public final class AnimPhysAngularLimit {
     }
 
     /**
-     * ⚠️ Not simply zero, and Unreal says why in one line: <i>"not zero since its ok to let one-sided
-     * constraints fall to their bound"</i>. A cone limit that has been pushed back inside its bound
-     * should be allowed to keep travelling inwards; only a two-sided limit is asked to hold still.
+     * Not simply zero; Unreal's reason: "not zero since its ok to let one-sided constraints fall to their bound". A
+     * cone limit pushed back inside its bound may keep travelling inwards; only a two-sided limit is asked to hold
+     * still.
      */
     void removeBias() {
         targetSpin = minimumTorque < 0f ? 0f : Math.min(targetSpin, 0f);

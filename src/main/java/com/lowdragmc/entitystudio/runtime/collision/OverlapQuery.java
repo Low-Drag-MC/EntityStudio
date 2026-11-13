@@ -20,11 +20,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>A shape standing still</b> — Unreal's {@code Overlap} family (doc 41 §5.1). Made by
- * {@link Collision#overlap} and {@link Collision#overlapVolume}.
- *
- * <p>Unreal's three questions, and no single: {@link #anyTest()}, {@link #blockingTest()},
- * {@link #multi()}.
+ * A shape standing still — Unreal's {@code Overlap} family (doc 41 §5.1). Made by {@link Collision#overlap} and
+ * {@link Collision#overlapVolume}. Unreal's three questions, and no single: {@link #anyTest()},
+ * {@link #blockingTest()}, {@link #multi()}.
  */
 public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
 

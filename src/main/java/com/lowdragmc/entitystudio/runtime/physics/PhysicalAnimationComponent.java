@@ -25,12 +25,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
 /**
- * <b>Pulls a pose source's bodies toward its animation while they simulate</b> — Unreal's
- * {@code UPhysicalAnimationComponent} (doc 56 §20): a ragdoll that still tries to hold its pose, a hit that flings an arm
- * and lets it come back. Which bodies it pulls and how is its own (UE's {@code DriveData}), as settings a script makes or
- * the physics asset's physical animation profiles; the drives are on the pose source's bodies, and put on again each time
- * they are made — beyond Unreal, whose component makes its constraints once and loses them when the mesh's physics is
- * made again. A pull moves only what simulates.
+ * Pulls a pose source's bodies toward its animation while they simulate — Unreal's
+ * {@code UPhysicalAnimationComponent} (doc 56 §20): a ragdoll that still tries to hold its pose, a hit that flings an
+ * arm and lets it come back. Which bodies it pulls and how is its own (UE's {@code DriveData}), as settings a script
+ * makes or the physics asset's physical animation profiles; the drives are on the pose source's bodies, and put on
+ * again each time they are made — beyond Unreal, whose component makes its constraints once and loses them when the
+ * mesh's physics is made again. A pull moves only what simulates.
  *
  * <p>Its pose source is the one dragged into its Pose Source row, or a script names (Set Skeletal Mesh Component), else
  * the nearest at or above its object — Unreal has none until a script names one. Stopped, its pulls are let go; started
@@ -205,7 +205,7 @@ public class PhysicalAnimationComponent extends ESComponent {
      */
     @ScriptCallable
     public void setSkeletalMeshComponent(@Nullable PoseSourceComponent inSkeletalMeshComponent) {
-        // UE empties its drive data and lets the old mesh go (PhysicalAnimationComponent.cpp:83-95)
+        // UE's SetSkeletalMeshComponent empties its drive data and lets the old mesh go
         letGo();
         driveData.clear();
         named = inSkeletalMeshComponent;

@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Whether an eye sees a point</b>: no block's collision shape between them — vanilla's
+ * Whether an eye sees a point: no block's collision shape between them — vanilla's
  * {@code LivingEntity.hasLineOfSight}, {@code ClipContext.Block.COLLIDER} without fluids, so glass and leaves hide and
  * water does not. Blocks not loaded are air ({@link LoadedBlocks}). Nor a rigid body of the level's physics that blocks
  * {@code es:visibility} on its table — a crate hides what is behind it, as Unreal's sight trace stops at a physics actor

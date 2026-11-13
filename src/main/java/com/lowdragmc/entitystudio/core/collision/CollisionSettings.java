@@ -3,19 +3,18 @@ package com.lowdragmc.entitystudio.core.collision;
 import java.util.*;
 
 /**
- * <b>A project's own collision settings</b> — the asset an author or a data-carrying mod ships to add
- * channels and profiles (doc 41 §3.6). Unreal's Project Settings ▸ Collision
- * ({@code DefaultEngine.ini}'s {@code [/Script/Engine.CollisionProfile]}): channels with their default
- * response, profiles, and the redirects that keep renamed ones working.
+ * A project's own collision settings: the asset an author or a data-carrying mod ships to add channels and profiles
+ * (doc 41 §3.6). Unreal's Project Settings > Collision ({@code DefaultEngine.ini}'s
+ * {@code [/Script/Engine.CollisionProfile]}): channels with their default response, profiles, and the redirects that
+ * keep renamed ones working.
  *
- * <p>The second way in. Java ({@link CollisionChannels#register}, {@link CollisionProfiles#register})
- * is the first, and what Java defined is shown in the library as a built-in table of this same shape
- * ({@link #javaDefined()}). As many tables as you like, each read at startup on every side that has
- * the library.
+ * <p>The second way in; Java ({@link CollisionChannels#register}, {@link CollisionProfiles#register}) is the first, and
+ * what Java defined is shown in the library as a built-in table of this same shape ({@link #javaDefined()}). Any number
+ * of tables, each read at startup on every side that has the library.
  *
- * <p>A profile's table is held as the rows it was written with, not as a {@link ResponseTable}: a table
- * resolves channel names as it is built, and the channels and redirects it may name are declared by
- * this same asset — so it is built only in {@link #applyTo}, after they are.
+ * <p>A profile's table is held as the rows it was written with, not as a {@link ResponseTable}: a table resolves
+ * channel names as it is built, and the channels and redirects it may name are declared by this same asset — so it is
+ * built only in {@link #applyTo}, after they are.
  *
  * <p>Immutable value; the editor's document holds a mutable copy and builds one of these to save.
  */
@@ -128,17 +127,16 @@ public final class CollisionSettings {
     }
 
     /**
-     * Declares everything, in the order the rows need: channels, then channel redirects, then profiles
-     * — whose tables resolve channel names as they are built — then profile redirects; and takes back
-     * what {@code source} declared before and no longer does, so a table read again after an edit does
-     * not keep a profile or a redirect it has dropped.
+     * Declares everything, in the order the rows need: channels, then channel redirects, then profiles — whose tables
+     * resolve channel names as they are built — then profile redirects; and takes back what {@code source} declared
+     * before and no longer does, so a table read again after an edit does not keep a profile or a redirect it dropped.
      *
-     * <p>The rows are declared <b>before</b> the stale ones are taken back, not after: a profile that
-     * survives the edit is replaced in place and is never missing to a reader on another thread.
+     * <p>The rows are declared before the stale ones are taken back: a profile that survives the edit is replaced in
+     * place and is never missing to a reader on another thread.
      *
-     * <p>⚠️ A channel cannot be taken back once claimed: bits are handed out by the set of ids, and a
-     * volume already in the world was filtered with the bits of the set it saw. A channel removed from
-     * a table is gone at the next start, as a channel removed from Unreal's ini is.
+     * <p>A channel cannot be taken back once claimed: bits are handed out by the set of ids, and a volume already in
+     * the world was filtered with the bits of the set it saw. A channel removed from a table is gone at the next start,
+     * as one removed from Unreal's ini is.
      *
      * @param source what the registries record as the declarer — the table's reference
      */
@@ -184,11 +182,10 @@ public final class CollisionSettings {
     }
 
     /**
-     * <b>What Java defined</b>, as a table of this shape — every channel, profile and redirect Java
-     * registered — so the library can show it beside the tables authors wrote. A profile a table has
-     * since registered over is listed as Java wrote it: this is Unreal's
-     * {@code BaseEngine.ini}, which a project's own settings override without changing. Built from
-     * the registries each time, since a mod may register at any point.
+     * What Java defined, as a table of this shape — every channel, profile and redirect Java registered — so the
+     * library can show it beside the tables authors wrote. A profile a table has since registered over is listed as
+     * Java wrote it: this is Unreal's {@code BaseEngine.ini}, which a project's own settings override without
+     * changing. Built from the registries each time, since a mod may register at any point.
      */
     public static CollisionSettings javaDefined() {
         List<ChannelDef> channels = new ArrayList<>();

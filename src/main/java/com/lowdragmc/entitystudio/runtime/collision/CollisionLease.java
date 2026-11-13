@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 
 /**
- * <b>A borrowed switch</b> — what {@link ColliderComponent#lease()} hands back (doc 41 §4.3).
+ * A borrowed switch — what {@link ColliderComponent#lease()} hands back (doc 41 §4.3).
  *
  * <p>While any lease on a volume is open the volume is on, unless somebody wrote its switch during
  * the lease; closing the last one leaves whatever the switch says. Closing twice is harmless, so a

@@ -16,7 +16,7 @@ import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 /**
- * <b>Holding a body by a point</b> — UE's {@code UPhysicsHandleComponent} ({@code PhysicsHandleComponent.cpp}): a kinematic
+ * Holding a body by a point — UE's {@code UPhysicsHandleComponent} ({@code PhysicsHandleComponent.cpp}): a kinematic
  * point the body is tied to where it was grabbed, by springs (soft) or rigidly, its turn held too when asked, moved to where
  * it is wanted and followed there at {@link #interpolationSpeed}. What the physics asset editor grabs and pins with
  * (doc 56 §17.13); gameplay can carry things with it. Numbers per unit of mass, as UE's (Chaos's default acceleration
@@ -189,7 +189,7 @@ public final class PhysicsHandle implements PhysicsScene.Participant {
             currentTurn.set(targetTurn);
         }
         kinematic.setTargetTransform(currentAt.x, currentAt.y, currentAt.z, currentTurn, tickSeconds);
-        // ⚠️ the handle moving does not wake a body asleep where it held it (UE wakes it on every drag)
+        // woken here: the handle moving does not wake a body asleep where it held it (UE wakes it on every drag)
         if (currentAt.distanceSquared(wasAt) > 1e-12 || Math.abs(currentTurn.dot(wasTurn)) < 1 - 1e-7f) {
             grabbed.setAwake(true);
         }

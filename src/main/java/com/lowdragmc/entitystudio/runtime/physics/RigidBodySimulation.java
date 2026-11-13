@@ -57,23 +57,22 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A Rigid Body node's physics</b> (doc 56 §18) — Unreal's {@code ImmediatePhysics::FSimulation} as
- * {@code FAnimNode_RigidBody} drives it ({@code AnimNode_RigidBody.cpp:508-998}), on MineBox3D: a world of its own per node
+ * A Rigid Body node's physics (doc 56 §18) — Unreal's {@code ImmediatePhysics::FSimulation} as
+ * {@code FAnimNode_RigidBody::EvaluateSkeletalControl_AnyThread} drives it, on MineBox3D: a world of its own per node
  * per graph instance, used by whichever thread evaluates the pose ({@link ThreadMode#EXCLUSIVE}), the bodies made by
  * {@link PhysicsAssetInstance} as the editor's simulation makes them.
  *
- * <h2>In the world, not in the simulation space</h2>
- * <p>Unreal simulates in its simulation space — the component's, or a bone's — and gives back as much of the space's own
- * moving as the Sim Space Settings say, as forces ({@code PBDMinEvolution.cpp:240-268}). Every space simulates in world
- * coordinates here: before a frame's steps the bodies are carried with the space, from where it was to where it is, which
- * is the same simulation seen from the world, and the same forces are added in the space's frame. What the world puts in
- * (3b) then stands still, and a long way from spawn stays exact (Box3D is double).
+ * <p>In the world, not in the simulation space. Unreal simulates in its simulation space — the component's, or a
+ * bone's — and gives back as much of the space's own moving as the Sim Space Settings say, as forces
+ * ({@code FPBDMinEvolution::Integrate}). Every space simulates in world coordinates here: before a frame's steps the
+ * bodies are carried with the space, from where it was to where it is, which is the same simulation seen from the
+ * world, and the same forces are added in the space's frame. What the world puts in ({@link #gather}) then stands
+ * still, and a long way from spawn stays exact (Box3D is double).
  *
- * <h2>The space's moving, once a tick</h2>
- * <p>Its speed and change of speed come from the rig's place sampled once a tick ({@link Feed#sample}), not frame to frame
- * as Unreal's: a host moves per tick and is drawn along a straight line between, so per frame its change of speed is all in
- * one frame and clipped by the maximums at a frame-rate's whim. A Base Bone Space's bone adds its own moving, frame to
- * frame, as the animation moves it.
+ * <p>The space's moving, once a tick. Its speed and change of speed come from the rig's place sampled once a tick
+ * ({@link Feed#sample}), not frame to frame as Unreal's: a host moves per tick and is drawn along a straight line
+ * between, so per frame its change of speed is all in one frame and clipped by the maximums at a frame-rate's whim. A
+ * Base Bone Space's bone adds its own moving, frame to frame, as the animation moves it.
  */
 public final class RigidBodySimulation implements RigidBodySolver {
 
@@ -273,8 +272,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
             try {
                 world = PhysicsWorld.create(new WorldDef()
                         .gravity(0, -32, 0)
-                        // Unreal's immediate physics never sleeps (PBDMinEvolution): hair asleep would hang where it
-                        // was
+                        // Unreal's immediate physics never sleeps (PBDMinEvolution): hair asleep would hang
+                        // where it was
                         .enableSleep(false)
                         .workerCount(1)
                         .threadMode(ThreadMode.EXCLUSIVE));
@@ -320,8 +319,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
             build(s, skeleton, input, feed);
             reset = true;
         }
-        // Unreal's time-based reset: not evaluated for a while (off screen, a state not entered), what it holds is
-        // stale
+        // Unreal's time-based reset: not evaluated for a while (off screen, a state not entered), what it holds
+        // is stale
         if (s.evaluationResetTime > 0 && !first && feed.time - (lastEvalTime + dt) > s.evaluationResetTime) {
             reset = true;
         }
@@ -354,10 +353,9 @@ public final class RigidBodySimulation implements RigidBodySolver {
             }
         }
         boolean deferred = s.simulationTiming == RigidBodySimulationTiming.Deferred;
-        // a deferred World Space step is a frame old: it is drawn where it was against the character then (Unreal) —
-        // but
-        // not after a reset or a jump, which put the bodies where the character is now (Unreal sets the previous then,
-        // :698)
+        // a deferred World Space step is a frame old: it is drawn where it was against the character then (Unreal)
+        // — but not after a reset or a jump, which put the bodies where the character is now (Unreal resets
+        // PreviousCompWorldSpaceTM then)
         Matrix4d drawnFrom = worldToModel
                 .set(deferred && worldSpace && hasLastSpace && !reset && !teleport ? lastModelToWorld : modelToWorld)
                 .invertAffine();
@@ -536,8 +534,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         }
     }
 
-    // ---- the world around (Enable World Geometry)
-    // ---------------------------------------------------------------------
+    // ---- the world around (Enable World Geometry) -------------------------------------------------------------------
 
     /**
      * Unreal's {@code UpdateWorldGeometry} / {@code CollectWorldObjects}, on the game thread: what of the level the bodies
@@ -699,9 +696,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
         Entity host = feed.host instanceof Entity entity ? entity : null;
         for (int i = 0; i < found; i++) {
             Shape shape = overlaps.shape(i);
-            // ⚠️ a sensor is a region, nothing to collide with — and the level's world holds every hurt box as one: a
-            // body
-            // was made for each and thrown away again, every frame
+            // a sensor is a region, nothing to collide with — and the level's world holds every hurt box as one: a
+            // body was made for each and thrown away again, every frame
             Body source = shape == null || shape.isSensor() ? null : shape.body();
             // nor the host's own — a solid collider on it, its ragdoll — as its proxy is not: a skirt does not meet the
             // shield its own arm carries. Before `seen`, so a copy made of one is let go
@@ -816,8 +812,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private final float[] cached = new float[6];
     private boolean cachedValid;
 
-    // ---- the space
-    // ----------------------------------------------------------------------------------------------------
+    // ---- the space --------------------------------------------------------------------------------------------------
 
     /** Unreal's {@code SpaceToWorldTransform}. */
     private static void spaceOf(RigidBodySimulationSpace kind, Matrix4d modelToWorld, Matrix4d base, Matrix4d dest) {
@@ -828,7 +823,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         }
     }
 
-    /** What the frame's steps will do (Unreal's evaluate, :706-868), into {@link #plan}. */
+    /** What the frame's steps will do (Unreal's {@code EvaluateSkeletalControl_AnyThread}), into {@link #plan}. */
     private void plan(RigidBodySettings s, Feed feed, PhysicsAssetInstance b, int baseBone, ModelPose input, float dt) {
         Plan plan = this.plan;
         // Unreal's step: the frame's time, outliers cut, in steps near the average frame
@@ -867,7 +862,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 angularAcc = new Vector3d();
         hostMotion(feed, linear, angular, linearAcc, angularAcc);
 
-        // transferred speeds go in on the first step after a reset, and then nothing else does (Unreal :713-777)
+        // transferred speeds go in on the first step after a reset, and the older component acceleration then
+        // does not (Unreal's is the transfer's else)
         boolean transferred = transferPending;
         if (transferPending) {
             transferPending = false;
@@ -896,7 +892,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
             plan.legacy = true;
         }
 
-        // Unreal's CalculateSimulationSpaceMotion (:396-462)
+        // Unreal's CalculateSimulationSpaceMotion
         noteBase(input, baseBone, dt, false);
         plan.spaceForces = s.simSpaceWorldAlpha > 0;
         plan.linearVelocity.zero();
@@ -1094,12 +1090,11 @@ public final class RigidBodySimulation implements RigidBodySolver {
     }
 
     /**
-     * The pose source's radial pushes on the simulated bodies — Unreal's {@code UpdateWorldForces} ({@code AnimNode_RigidBody
-     * .cpp:1422-1450}), before the first step that takes them: an impulse as it is; a force as the impulse of its tick
-     * (Unreal's lasts the tick, and frames here are not ticks: per frame it would push as hard as the frame rate). The
-     * strength is shared out by mass over the simulated bodies, or each one's whole with {@code ignoreMass}. ⚠️ Unreal's
-     * immediate physics divides a force by the mass twice ({@code ImmediatePhysicsActorHandle_Chaos.cpp:563-572}); ours
-     * does not.
+     * The pose source's radial pushes on the simulated bodies — Unreal's {@code UpdateWorldForces}, before the first
+     * step that takes them: an impulse as it is; a force as the impulse of its tick (Unreal's lasts the tick, and
+     * frames here are not ticks: per frame it would push as hard as the frame rate). The strength is shared out by mass
+     * over the simulated bodies, or each one's whole with {@code ignoreMass}. Unreal's immediate physics divides a
+     * force by the mass twice ({@code FActorHandle::AddRadialForce}); ours does not.
      */
     private void applyRadial(PhysicsAssetInstance b) {
         List<RadialForce> radial = plan.radial;
@@ -1139,7 +1134,10 @@ public final class RigidBodySimulation implements RigidBodySolver {
         }
     }
 
-    /** A step's forces on each simulated body: the external force, RBAN's older acceleration, the space's (Unreal :240-268). */
+    /**
+     * A step's forces on each simulated body: the external force, RBAN's older acceleration, the space's (Unreal's
+     * {@code FPBDMinEvolution::Integrate}).
+     */
     private void applyForces(PhysicsAssetInstance b) {
         Plan plan = this.plan;
         Vector3d com = new Vector3d(), r = new Vector3d(), v = new Vector3d(), acc = new Vector3d(), t = new Vector3d();
@@ -1199,10 +1197,12 @@ public final class RigidBodySimulation implements RigidBodySolver {
         dest.add(local.x, local.y, local.z);
     }
 
-    // ---- writing back
-    // ---------------------------------------------------------------------------------------------------
+    // ---- writing back -----------------------------------------------------------------------------------------------
 
-    /** The simulated bodies' bones into {@code out}, model space, at the scale the animation has them (Unreal :893-980). */
+    /**
+     * The simulated bodies' bones into {@code out}, model space, at the scale the animation has them: Unreal's with
+     * pose-scale propagation on, which is off by default there ({@code p.RigidBodyNode.EnablePoseScalePropagation}).
+     */
     private void writeBack(
             RigidBodySettings s, PhysicsAssetInstance b, ModelPose input, Matrix4d worldToModel, BoneTransforms out) {
         Vector3d position = new Vector3d(), parentAt = new Vector3d();
@@ -1238,8 +1238,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         }
     }
 
-    // ---- reading
-    // -----------------------------------------------------------------------------------------------------
+    // ---- reading ----------------------------------------------------------------------------------------------------
 
     @Override
     public Stats stats() {
@@ -1252,7 +1251,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         return world != null && bodies != null && !closed;
     }
 
-    /** The bodies as made, for drawing; null before the first evaluation. ⚠️ Read between evaluations. */
+    /** The bodies as made, for drawing; null before the first evaluation. Read between evaluations. */
     @Nullable
     public PhysicsAssetInstance bodies() {
         return bodies;

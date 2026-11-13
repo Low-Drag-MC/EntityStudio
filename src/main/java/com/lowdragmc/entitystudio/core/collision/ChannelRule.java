@@ -3,30 +3,24 @@ package com.lowdragmc.entitystudio.core.collision;
 import com.mojang.serialization.Codec;
 
 /**
- * <b>One row of a response table as a file stores it</b>: what a volume does about one channel, or
- * — under {@link ResponseTable#ALL_CHANNELS} — about every channel it does not name
- * ({@link ResponseTable#rules()}).
+ * One row of a response table as a file stores it: what a volume does about one channel, or — under
+ * {@link ResponseTable#ALL_CHANNELS} — about every channel it does not name ({@link ResponseTable#rules()}).
  *
- * <p>The editor draws a full grid over the registered channels; the file keeps only the rows the
- * table states. The reason it is a list and not a matrix is that the channels are a registry — a mod
- * can add one — so a stored matrix would either have to be rewritten whenever the registry changes
- * or would silently lose the rows of a mod that was uninstalled and put back.
+ * <p>The editor draws a full grid over the registered channels; the file keeps only the rows the table states. A list,
+ * not a matrix, because channels are a registry a mod can add to: a stored matrix would have to be rewritten whenever
+ * the registry changes, or would silently lose the rows of a mod that was uninstalled and put back.
  *
- * <p>A row naming a channel nothing registered is inert rather than an error, the same as
- * {@link CollisionChannels#bit}: an asset outliving the mod whose channel it names should go quiet,
- * not take a body's combat with it.
+ * <p>A row naming a channel nothing registered is inert rather than an error, as {@link CollisionChannels#bit} is: an
+ * asset outliving the mod whose channel it names should go quiet, not take a body's combat with it.
  */
 public final class ChannelRule {
 
     /**
-     * One string for both NBT and the wire.
+     * One string for both NBT and the wire: {@code "es:hurt=BLOCK"}.
      *
-     * <p>{@code "es:hurt=BLOCK"}. Split on the <b>last</b> {@code =}, and that is not the same
-     * choice as the first: a channel id is an arbitrary string a mod chose, so nothing stops one
-     * containing an equals sign, while a response name is one of three words and never does. So the
-     * last separator is always the real one and the first may not be — splitting there would take
-     * {@code "mymod:a=b=BLOCK"} to the channel {@code "mymod:a"}, which nothing registered, and the
-     * row would go quietly inert.
+     * <p>Split on the last {@code =}: a channel id is whatever a mod chose and may contain one, a response name never
+     * does. Splitting on the first would take {@code "mymod:a=b=BLOCK"} to the channel {@code "mymod:a"}, which nothing
+     * registered, and the row would go quietly inert.
      */
     public static final Codec<ChannelRule> CODEC = Codec.STRING.xmap(ChannelRule::parse, ChannelRule::write);
 
@@ -54,10 +48,9 @@ public final class ChannelRule {
     }
 
     /**
-     * A response name, or {@code OVERLAP} for one this version does not know.
-     *
-     * <p>Not a throw: a file written by a newer build should open, and the safe reading of a row
-     * whose meaning is unavailable is the one that reports rather than the one that blocks.
+     * A response name, or {@code OVERLAP} for one this version does not know. Not a throw: a file written by a newer
+     * build should open, and the safe reading of a row whose meaning is unknown is the one that reports rather than
+     * blocks.
      */
     private static ChannelResponse responseOf(String name) {
         for (ChannelResponse candidate : ChannelResponse.values()) {

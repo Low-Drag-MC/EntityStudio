@@ -9,7 +9,7 @@ import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 
 /**
- * <b>Which profile a vanilla entity's body is</b> — the data map {@code entitystudio:body_profile}
+ * Which profile a vanilla entity's body is — the data map {@code entitystudio:body_profile}
  * (doc 41 §3.5), keyed by entity type or entity type tag, so a data pack decides it:
  * {@code data/<ns>/data_maps/entity_type/body_profile.json} →
  * {@code {"values": {"minecraft:arrow": "es:overlap_all"}}}.

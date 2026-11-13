@@ -146,9 +146,9 @@ public final class ConstraintProfile {
     public float projectionAngularTolerance = 180;
     /**
      * How much of what is left of the joint's linear error after the solve the child is moved by, each tick: 1 all of
-     * it, 0 none (UE's {@code ProjectionLinearAlpha}). ⚠️ Ours 0, UE's 1: Box3D's joints are soft, so a contact's push
-     * on a chain is partly joint stretch, which this takes back every step — at 1 a stone could not lift a braid's tip
-     * (Chaos's are hard, and leave little to take). Doc 56 §21.11.3.
+     * it, 0 none (UE's {@code ProjectionLinearAlpha}). Ours defaults to 0, UE's to 1: Box3D's joints are soft, so a
+     * contact's push on a chain is partly joint stretch, which this takes back every step — at 1 a stone could not lift
+     * a braid's tip (Chaos's are hard, and leave little to take). Doc 56 §21.11.3.
      */
     @Configurable(
             name = "es.physics.constraint.projection_linear_alpha",

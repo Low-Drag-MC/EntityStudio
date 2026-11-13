@@ -12,21 +12,21 @@ import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * <b>The object channels as the physics has them</b> (doc 56 §21.7 #4): what a solid shape is, and what it bumps into.
+ * The object channels as the physics has them (doc 56 §21.7 #4): what a solid shape is, and what it bumps into.
  * Unreal's rule — two bodies touch when each blocks the other's object type; overlap and ignore pass through — is Box3D's
  * filter exactly, each shape's category in the other's mask, so a channel needs a category and a table becomes a mask.
  *
- * <p>⚠️ <b>Not the categories queries ask</b> ({@link MineBox3DBackend#nativeBits}): a solid shape is no query volume — a
- * collider's queries are its sensor's, and a ragdoll is in no query (doc 56 §20.4, the user's ruling, until hits are
+ * <p>Not the categories queries ask ({@link MineBox3DBackend#nativeBits}): a solid shape is no query volume — a
+ * collider's queries are its sensor's, and a ragdoll is in no query (doc 56 §20.4, a ruling that holds until hits are
  * discussed).
  *
  * <p>Blocking {@code es:world} meets the blocks too (MineBox3D's terrain), blocking {@code es:body} the entities' boxes
- * (its entity proxies) — and a ragdoll is {@code es:physics_body}, in the asset bodies' category of batch 5. A solid of
- * the world or body type is a category of its own, not terrain's or a proxy's: MineBox3D reads those as what they are.
- * ⚠️ The blocks and the proxies take every category, so for them only our side's answer counts — an entity's box is met
- * as its physics collision switch says (body shape), not by its profile.
+ * (its entity proxies) — and a ragdoll is {@code es:physics_body}, in the physics-asset bodies' category
+ * ({@link #PHYSICS_BODY}). A solid of the world or body type is a category of its own, not terrain's or a proxy's:
+ * MineBox3D reads those as what they are. The blocks and the proxies take every category, so for them only our side's
+ * answer counts — an entity's box is met as its physics collision switch says (body shape), not by its profile.
  *
- * <p>⚠️ Another mod's MineBox3D body made with a plain filter is in every category, so it meets a solid shape of ours that
+ * <p>Another mod's MineBox3D body made with a plain filter is in every category, so it meets a solid shape of ours that
  * blocks anything at all.
  */
 public final class PhysicsCategories {
@@ -35,7 +35,7 @@ public final class PhysicsCategories {
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics_body");
     private static int ordered = Integer.MIN_VALUE;
 
-    /** A ragdoll's body, and what blocks {@code es:physics_body} meets — the asset bodies' category since batch 5 */
+    /** A ragdoll's body, and what blocking {@code es:physics_body} meets — the physics-asset bodies' category */
     public static final long PHYSICS_BODY;
 
     static {
@@ -45,7 +45,7 @@ public final class PhysicsCategories {
 
     /**
      * Every category of ours registered in one order, whichever is asked for first: the asset bodies', the query
-     * channels', the object channels' — each by sorted id. ⚠️ MineBox3D hands bits out in the order they are first asked
+     * channels', the object channels' — each by sorted id. MineBox3D hands bits out in the order they are first asked
      * for, and a client's own bodies meet its copies of the server's by the server's bits: a dedicated server and its
      * clients would otherwise ask in different orders, and a client's lid fall through the crate it is hinged to.
      */

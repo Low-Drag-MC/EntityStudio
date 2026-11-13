@@ -24,31 +24,30 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A ray or a travelling shape</b> — Unreal's {@code LineTrace} and {@code Sweep} families
- * (doc 41 §5.1, §5.3). Made by {@link Collision#trace} and {@link Collision#sweep}.
+ * A ray or a travelling shape — Unreal's {@code LineTrace} and {@code Sweep} families (doc 41 §5.1, §5.3). Made by
+ * {@link Collision#trace} and {@link Collision#sweep}.
  *
  * <p>Three questions, as in Unreal:
  * <ul>
- *   <li>{@link #test()} — does anything block it;</li>
- *   <li>{@link #single()} — the first thing that blocks it; overlaps are not answers;</li>
- *   <li>{@link #multi()} — everything it met in order, <b>up to and including the first thing that
- *       blocks it</b>; at the same time, an overlap comes before a block.</li>
+ *   <li>{@link #test()}: does anything block it;</li>
+ *   <li>{@link #single()}: the first thing that blocks it; overlaps are not answers;</li>
+ *   <li>{@link #multi()}: everything it met in order, up to and including the first thing that blocks it; at the same
+ *       time, an overlap comes before a block.</li>
  * </ul>
  * An object-type query is Unreal's: every hit counts as blocking, and multi returns them all.
  *
- * <h2>What the query starts inside</h2>
- *
- * <p>Unreal's <b>initial overlaps</b>, at time zero and starting penetrating — and the three questions
- * treat them as Unreal's do, because a ray is asked with its pre-filter only and a sweep's multi and test
- * with its post-filter too ({@code SceneQuery.cpp:390–409}, {@code CollisionQueryFilterCallback.cpp:211–227}):
+ * <p>What the query starts inside is Unreal's initial overlaps, at time zero and starting penetrating, and the three
+ * questions treat them as Unreal's do, because there a ray is asked with its pre-filter only and a sweep's multi and
+ * test with its post-filter too ({@code TSQTraits::GetQueryFlags},
+ * {@code FCollisionQueryFilterCallback::PostFilterImp}):
  * <ul>
- *   <li>a <b>ray</b> meets them like anything else: one that blocks is the answer, and ends a multi;</li>
- *   <li>a sweep's <b>single</b> meets them too, and {@link #findInitialOverlaps} does not change that;</li>
- *   <li>a sweep's <b>multi</b> reports them — blocking ones as blocking — and goes on past them to the
- *       first block it runs into; {@link #findInitialOverlaps findInitialOverlaps(false)} leaves them out;</li>
- *   <li>a sweep's <b>test</b> does not count them: only what it runs into blocks it.</li>
+ *   <li>a ray meets them like anything else: one that blocks is the answer, and ends a multi;</li>
+ *   <li>a sweep's single meets them too, and {@link #findInitialOverlaps} does not change that;</li>
+ *   <li>a sweep's multi reports them (blocking ones as blocking) and goes on past them to the first block it runs
+ *       into; {@link #findInitialOverlaps findInitialOverlaps(false)} leaves them out;</li>
+ *   <li>a sweep's test does not count them: only what it runs into blocks it.</li>
  * </ul>
- * A ray of no length meets nothing, as Unreal traces none ({@code SceneQuery.cpp:512–515}); a sweep of no
+ * A ray of no length meets nothing, as Unreal traces none ({@code TSceneCastCommonImpWithRetryRequest}); a sweep of no
  * length is an overlap.
  */
 public final class TraceQuery extends CollisionQuery<TraceQuery> {
@@ -93,9 +92,9 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     private boolean startsOutside;
 
     /**
-     * Leaves out everything the trace starts inside — volumes, bodies and blocks, a ray's as well as a
-     * sweep's. Ours: Unreal has only {@link #findInitialOverlaps}, which a ray ignores. What vanilla's
-     * thrown things do — their test only ever clips ({@code VanillaHits.nearest}).
+     * Leaves out everything the trace starts inside — volumes, bodies and blocks, a ray's as well as a sweep's. Ours:
+     * Unreal has only {@link #findInitialOverlaps}, which a ray ignores. It is what vanilla's thrown things do, whose
+     * test only ever clips ({@code VanillaHits.nearest}).
      */
     public TraceQuery ignoreWhatItStartsIn() {
         this.startsOutside = true;
@@ -234,9 +233,9 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         if (length < NO_LENGTH) {
             return;
         }
-        // ⚠️ Gathered raw and judged after the cast has returned. Judging runs the filter, which is anybody's
-        // code: a line of sight asked from inside it re-aimed the backend's one cast callback, and every
-        // volume after the first went missing from this cast
+        // Gathered raw and judged after the cast has returned. Judging runs the filter, which is anybody's code: a line
+        // of sight asked from inside it re-aimed the backend's one cast callback, and every volume after the first went
+        // missing from this cast
         List<Met> met = new ArrayList<>(2);
         collisionWorld.castAll(
                 shape,
@@ -273,14 +272,14 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
             Vector3f normal;
             Vector3f impactNormal;
             if (shape == null) {
-                // Unreal's line trace: Location is the ImpactPoint and Normal the ImpactNormal (HitResult.h:40,
-                // :56) — the location from the fraction, so that the two are the same point
+                // Unreal's line trace: Location is the ImpactPoint and Normal the ImpactNormal (FHitResult's own
+                // docs); the location from the fraction, so that the two are the same point
                 impact = location;
                 impactNormal = each.normal();
                 normal = new Vector3f(impactNormal);
             } else if (volume != null) {
-                // a sweep's Normal is the contact's, into the swept shape; its ImpactNormal the face it ran
-                // into — worked out for a sphere or a capsule only, as Unreal does (CollisionConversions.cpp:115–138)
+                // a sweep's Normal is the contact's, into the swept shape; its ImpactNormal the face it ran into,
+                // worked out for a sphere or a capsule only, as Unreal's FindGeomOpposingNormal does
                 impact = each.point();
                 normal = each.normal();
                 impactNormal = shape.kind == EsShape.Kind.BOX ? new Vector3f(normal) : surfaceOf(volume, normal);
@@ -356,9 +355,9 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     }
 
     /**
-     * One volume the query starts inside. A ray's is Unreal's: met where it starts, facing back along it
-     * ({@code CollisionConversions.cpp:378–421}); a sweep's is met at the volume's middle, facing out of it
-     * — where Unreal would use the penetration's own direction, which Box3D's overlap does not report.
+     * One volume the query starts inside. A ray's is Unreal's ({@code ConvertQueryImpactHit}): met where it starts,
+     * facing back along it. A sweep's is met at the volume's middle, facing out of it, where Unreal would use the
+     * penetration's own direction, which Box3D's overlap does not report.
      */
     private HitResult initialOverlap(ColliderComponent volume, boolean blocking) {
         Vec3 impact = shape == null ? from : volume.worldPositionAbsolute();
@@ -484,13 +483,11 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
     }
 
     /**
-     * <b>Blocks against the travelling shape</b> — Unreal's sweep against static geometry: what the shape starts
-     * inside, then the first block its path runs into, by {@link Narrowphase} against each block's collision boxes
-     * — exact where it starts, conservative on the way (a capsule or a box meets a corner up to its bounding
-     * sphere early), as a sweep against a body is.
-     *
-     * <p>⚠️ It used to be the centre's path alone (§16.1 #7): a sphere dropped onto the floor stopped with its
-     * middle on the floor — half of it under the ground — and one setting off beside a wall never met it.
+     * Blocks against the travelling shape — Unreal's sweep against static geometry: what the shape starts inside, then
+     * the first block its path runs into, by {@link Narrowphase} against each block's collision boxes. Exact where it
+     * starts, conservative on the way (a capsule or a box meets a corner up to its bounding sphere early), as a sweep
+     * against a body is. It used to be the centre's path alone (doc 41 §16.1 #7): a sphere dropped onto the floor
+     * stopped half under the ground, and one setting off beside a wall never met it.
      *
      * <p>Walked cell by cell along the centre line, testing the blocks within the shape's reach of each (and a cell
      * more, for a fence or a wall standing half a block into the cell above it), and stopped once the centre has
@@ -508,9 +505,9 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
                 LoadedBlocks.column(startBounds.maxZ))) {
             for (AABB part : blocks.boxes(pos)) {
                 if (Narrowphase.overlaps(shape, rotation, from.x, from.y, from.z, part)) {
-                    // ⚠️ And that is all it meets of the blocks. They are one body to a sweep, as Unreal's level
-                    // geometry is one mesh: a blade skimming the floor from the start would otherwise run into each
-                    // block of the floor in turn, the first cutting the sweep short of everything past it
+                    // and that is all it meets of the blocks. They are one body to a sweep, as Unreal's level geometry
+                    // is one mesh: a blade skimming the floor from the start would otherwise run into each block of
+                    // the floor in turn, the first cutting the sweep short of everything past it
                     out.add(blockInsideAt(pos.immutable(), blocking));
                     return;
                 }
@@ -524,9 +521,9 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
                 : to;
         double reachable = from.distanceTo(end);
         int reach = Mth.ceil(shape.boundingRadius());
-        // ⚠️ Walked only where blocks can be. Above and below the world there are none, and a ground trace's drop of
-        // a thousand blocks, tried once per step back towards its caster, walked every one of those cells: aimed at
-        // the horizon it held the thread for minutes
+        // Walked only where blocks can be. Above and below the world there are none, and a ground trace's drop of a
+        // thousand blocks, tried once per step back towards its caster, walked every one of those cells: aimed at the
+        // horizon it held the thread for minutes
         double low = level.getMinBuildHeight() - reach - 1.0;
         double high = level.getMaxBuildHeight() + reach + 1.0;
         double t0 = 0.0;
@@ -556,9 +553,8 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
                 walkTo,
                 this,
                 (query, centre) -> {
-                    // the blocks within the shape's reach of this cell — and one more below, for a fence or a wall
-                    // standing
-                    // half a block into the cell above it — less those the previous cell already asked about
+                    // the blocks within the shape's reach of this cell, and one more below for a fence or a wall
+                    // standing half a block into the cell above it, less those the previous cell already asked about
                     int[] before = last[0];
                     for (int dx = -reach; dx <= reach; dx++) {
                         for (int dy = -reach - 1; dy <= reach; dy++) {

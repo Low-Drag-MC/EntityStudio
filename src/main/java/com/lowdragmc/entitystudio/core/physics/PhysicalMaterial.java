@@ -6,7 +6,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Objects;
 
 /**
- * <b>A physical material</b> ({@code es_physical_material}) — the rigid-body part of UE's {@code UPhysicalMaterial}: a
+ * A physical material ({@code es_physical_material}) — the rigid-body part of UE's {@code UPhysicalMaterial}: a
  * surface and a density. UE's defaults and UE's ranges.
  */
 public final class PhysicalMaterial implements IConfigurable {

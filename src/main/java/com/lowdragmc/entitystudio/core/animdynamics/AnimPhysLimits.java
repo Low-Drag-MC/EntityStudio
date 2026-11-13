@@ -5,19 +5,14 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>The constraint set of one simulation, rebuilt every substep</b> — Unreal's two
- * {@code TArray<FAnimPhysLimit>} containers plus the {@code FAnimPhys::Constrain*} family that fills
- * them.
+ * The constraint set of one simulation, rebuilt every substep — Unreal's two {@code TArray<FAnimPhysLimit>} containers
+ * plus the {@code FAnimPhys::Constrain*} family that fills them.
  *
- * <h2>Why rebuilt rather than kept</h2>
- *
- * <p>Every constraint here is expressed as a <b>target speed</b>: "these two points should be
- * separating at exactly this rate, because that is the rate that puts them back where they belong by
- * the end of the step". That number depends on where the bodies are <i>now</i>, so it is only valid
- * for one step. Unreal rebuilds the whole set inside the substep loop for the same reason
- * ({@code FAnimNode_AnimDynamics::UpdateLimits}).
- *
- * <p>Rebuilding is free: the objects are pooled and {@link #clear()} only resets two counters.
+ * <p>Rebuilt rather than kept because every constraint is a target speed: "these two points should separate at exactly
+ * the rate that puts them back where they belong by the end of the step". That depends on where the bodies are now, so
+ * it holds for one step; Unreal rebuilds the set inside the substep loop for the same reason
+ * ({@code FAnimNode_AnimDynamics::UpdateLimits}). Rebuilding is free: the objects are pooled and {@link #clear()} only
+ * resets two counters.
  */
 public final class AnimPhysLimits {
 
@@ -80,11 +75,9 @@ public final class AnimPhysLimits {
     // ---- the constraints ----
 
     /**
-     * <b>A ball joint</b>: two points, one on each body, that must coincide. Three axis-locked
-     * linear limits, which is exactly Unreal's {@code ConstrainPositionNailed}.
-     *
-     * <p>{@code bodyA} may be null, in which case {@code pointA} is a fixed point in simulation
-     * space — that is how the top of a chain is pinned to the bone that animates it.
+     * A ball joint: two points, one on each body, that must coincide. Three axis-locked linear limits, which is exactly
+     * Unreal's {@code ConstrainPositionNailed}. A null {@code bodyA} makes {@code pointA} a fixed point in simulation
+     * space, which is how the top of a chain is pinned to the bone that animates it.
      */
     public void positionNailed(
             float deltaTime, @Nullable AnimPhysBody bodyA, Vector3f pointA, AnimPhysBody bodyB, Vector3f pointB) {
@@ -98,25 +91,21 @@ public final class AnimPhysLimits {
         float sx = (scratchB.x - scratch.x) * inverseDt;
         float sy = (scratchB.y - scratch.y) * inverseDt;
         float sz = (scratchB.z - scratch.z) * inverseDt;
-        // ⚠️⚠️ The bias-free speed is ZERO, not the same number again — and that is not a detail.
-        // The target speed above is "close the gap between the two ends within this step"; once the
-        // step has moved them, that velocity has done its job and must not survive into the next
-        // one. Passing the same value twice makes removeBias a no-op, and the chain then never
-        // settles: it hangs correctly and shivers for ever, at a few centimetres a second, which
-        // looks like damping not working rather than like a constraint bug. Unreal reaches the same
-        // place by omission — `ConstrainPositionNailed` passes only the first argument and lets the
-        // second default to 0 — which is easy to read straight past.
+        // The bias-free speed is zero, not the same number again. The target speed closes the gap between
+        // the two ends within this step and must not survive into the next; passing it twice makes
+        // removeBias a no-op, and the chain never settles: it hangs correctly and shivers for ever at a few
+        // centimetres a second, which looks like damping not working rather than a constraint bug. Unreal
+        // gets zero by omission, easy to read past: ConstrainPositionNailed passes only the target speed and
+        // lets the bias-free one default to 0.
         nextLinear().set(bodyA, bodyB, pointA, pointB, axisX, sx, 0f, -Float.MAX_VALUE, Float.MAX_VALUE);
         nextLinear().set(bodyA, bodyB, pointA, pointB, axisY, sy, 0f, -Float.MAX_VALUE, Float.MAX_VALUE);
         nextLinear().set(bodyA, bodyB, pointA, pointB, axisZ, sz, 0f, -Float.MAX_VALUE, Float.MAX_VALUE);
     }
 
     /**
-     * <b>A cone limit</b>: how far {@code bodyB}'s own axis may open away from {@code bodyA}'s.
-     *
-     * <p>Unreal's {@code ConstrainConeAngle}, whose comment is worth keeping: <i>"a hinge is a cone
-     * with 0 limitangle"</i>. At zero the limit is two-sided and holds the bones aligned with a
-     * constant bias; above zero it is one-sided and does nothing until the cone is exceeded.
+     * A cone limit: how far {@code bodyB}'s own axis may open away from {@code bodyA}'s — Unreal's
+     * {@code ConstrainConeAngle} ("a hinge is a cone with 0 limitangle"). At zero the limit is two-sided and holds the
+     * bones aligned with a constant bias; above zero it is one-sided and does nothing until the cone is exceeded.
      *
      * @param normalA        the reference direction in {@code bodyA}'s local space (or in simulation
      *                       space when it is null)
@@ -147,8 +136,8 @@ public final class AnimPhysLimits {
         scratchAxis.normalize();
         boolean zeroLimit = limitDegrees == 0f;
         float cosine = Math.max(-1f, Math.min(1f, scratch.dot(scratchB)));
-        // ⚠️ Clamped to [0, 1] like Unreal's, not [-1, 1]: past ninety degrees the pair has folded
-        // over and the shortest way back is not around this axis at all.
+        // Clamped to [0, 1] like Unreal's, not [-1, 1]: past ninety degrees the pair has folded over and
+        // the shortest way back is not around this axis at all.
         float bodyAngle = (float) Math.acos(Math.max(0f, cosine));
         float delta = bodyAngle - (float) Math.toRadians(limitDegrees);
         float spin = zeroLimit ? jointBias : delta / deltaTime;
@@ -156,11 +145,9 @@ public final class AnimPhysLimits {
     }
 
     /**
-     * <b>Keeps a body outside a sphere</b> — Unreal's {@code ConstrainSphericalOuter}, and the whole
-     * of "the braid does not go through the head".
-     *
-     * <p>One-sided: the force range is {@code [0, ∞)}, so it can push the body out and never pull it
-     * in. A body already outside produces a positive target speed the solver has no reason to act on.
+     * Keeps a body outside a sphere — Unreal's {@code ConstrainSphericalOuter}, and the whole of "the braid does not go
+     * through the head". One-sided: the force range is {@code [0, ∞)}, so it can push the body out and never pull it
+     * in; a body already outside produces a positive target speed the solver has no reason to act on.
      */
     public void sphericalOuter(float deltaTime, AnimPhysBody body, Vector3f centre, float radius) {
         body.position.sub(centre, scratch);
@@ -177,7 +164,7 @@ public final class AnimPhysLimits {
         nextLinear().set(null, body, centre, origin, scratch, speed, speed, 0f, Float.MAX_VALUE);
     }
 
-    /** <b>Keeps a body inside a sphere</b> — Unreal's {@code ConstrainSphericalInner}. */
+    /** Keeps a body inside a sphere — Unreal's {@code ConstrainSphericalInner}. */
     public void sphericalInner(float deltaTime, AnimPhysBody body, Vector3f centre, float radius) {
         body.position.sub(centre, scratch);
         float distance = scratch.length();
@@ -191,7 +178,7 @@ public final class AnimPhysLimits {
     }
 
     /**
-     * <b>Keeps a body on the positive side of a plane</b> — Unreal's {@code ConstrainPlanar}.
+     * Keeps a body on the positive side of a plane — Unreal's {@code ConstrainPlanar}.
      *
      * @param normal the plane's normal, in simulation space; the body is held on the side it points to
      */
@@ -203,15 +190,13 @@ public final class AnimPhysLimits {
     }
 
     /**
-     * <b>Holds a point on {@code bodyB} within a range of a point on {@code bodyA}, along one
-     * axis</b> — Unreal's {@code ConstrainAlongDirection}, the prismatic half of a joint. Three of
-     * these on the joint's three axes are a joint that may slide; a zero range on all three is the
-     * ball joint {@link #positionNailed} builds in one go.
+     * Holds a point on {@code bodyB} within a range of a point on {@code bodyA} along one axis — Unreal's
+     * {@code ConstrainAlongDirection}, the prismatic half of a joint. Three on the joint's three axes are a joint that
+     * may slide; a zero range on all three is the ball joint {@link #positionNailed} builds in one go.
      *
-     * <p>Equal bounds lock the axis with one two-sided limit; otherwise two one-sided limits bracket
-     * the range, each able to push but never to pull. ⚠️ The locked limit's bias-free speed is zero,
-     * as {@link #positionNailed}'s is — Unreal's own locked branch passes the target twice, which is
-     * the settling bug that function's note is about.
+     * <p>Equal bounds lock the axis with one two-sided limit; otherwise two one-sided limits bracket the range, each
+     * able to push but never to pull. The locked limit's bias-free speed is zero, as {@link #positionNailed}'s is,
+     * where Unreal's own locked branch passes the target twice: the settling bug described in that function.
      *
      * @param axis the direction, in simulation space
      */
@@ -243,16 +228,15 @@ public final class AnimPhysLimits {
     }
 
     /**
-     * <b>A range per axis</b> — Unreal's {@code ConstrainAngularRange}: swing on the two axes across
-     * the twist axis and twist about it, each held within its own pair of angles. This is what says
-     * "sideways yes, up and down a little, spin never", which a cone cannot.
+     * A range per axis — Unreal's {@code ConstrainAngularRange}: swing on the two axes across the twist axis and twist
+     * about it, each held within its own pair of angles. This is what says "sideways yes, up and down a little, spin
+     * never", which a cone cannot.
      *
-     * <p>Ported from {@code ConstrainAngularRangeInternal} with the first body kinematic: the joint
-     * frame is where the <b>animation</b> has the bone, for the same reason every link's cone is
-     * measured from the animation rather than from the link above (see the chain). ⚠️ Kept as
-     * Unreal has it, asymmetries included: a locked first swing axis is driven home in one step,
-     * a locked second one only by the bias, and the twist always by the bias. A port that tidied
-     * that up would be a different solver from the one the tutorials were written against.
+     * <p>Ported from {@code ConstrainAngularRangeInternal} with the first body kinematic: the joint frame is where the
+     * animation has the bone, for the reason every link's cone is measured from the animation rather than from the link
+     * above (see {@code AnimDynamicsChain.buildLimits}). Unreal's asymmetries are kept: a locked first swing axis is
+     * driven home in one step, a locked second one only by the bias, and the twist always by the bias. Tidied up, it
+     * would be a different solver from the one the tutorials were written against.
      *
      * @param frame0     the joint's reference frame in simulation space — the animated bone
      * @param minDegrees per-axis lower bounds, in the bone's own axes; equal to max locks an axis

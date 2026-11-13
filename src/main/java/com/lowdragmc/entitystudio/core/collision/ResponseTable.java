@@ -9,17 +9,16 @@ import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a volume does about every channel</b> — Unreal's {@code FCollisionResponseContainer}
- * (doc 41 §3.2), as an immutable value.
+ * What a volume does about every channel — Unreal's {@code FCollisionResponseContainer} (doc 41 §3.2), as an immutable
+ * value.
  *
  * <p>A response is looked up in three steps: this table's own row for the channel, then the table's
- * {@linkplain #fallback() fallback} (what "set every channel to X" leaves behind, so a channel a mod
- * registers later is covered too), then the channel's own default ({@link CollisionChannels#defaultResponse}).
- * Only the first two are stored.
+ * {@linkplain #fallback() fallback} (what "set every channel to X" leaves behind, so a channel a mod registers later is
+ * covered too), then the channel's own default ({@link CollisionChannels#defaultResponse}). Only the first two are
+ * stored.
  *
- * <p>⚠️ The masks are cached against {@link CollisionChannels#version()}: a newly registered channel
- * renumbers the bits of every other, and a mask computed before that would silently filter on the
- * wrong ones.
+ * <p>The masks are cached against {@link CollisionChannels#version()}: a newly registered channel renumbers the bits of
+ * every other, and a mask computed before that would silently filter on the wrong ones.
  */
 public final class ResponseTable {
 
@@ -82,7 +81,7 @@ public final class ResponseTable {
     }
 
     /**
-     * The rows under the names they stand for <b>now</b>. A row is keyed by its name as of when the table
+     * The rows under the names they stand for now. A row is keyed by its name as of when the table
      * was built, and a redirect said after that — a settings table saved in the editor — left it under a
      * name nothing asks for. A row naming the channel itself wins over one redirected to it.
      */

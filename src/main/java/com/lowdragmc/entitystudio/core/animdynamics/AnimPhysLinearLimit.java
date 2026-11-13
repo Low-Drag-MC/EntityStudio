@@ -4,19 +4,14 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>One linear constraint</b> — Unreal's {@code FAnimPhysLinearLimit}.
+ * One linear constraint — Unreal's {@code FAnimPhysLinearLimit}. A sequential-impulse constraint along a single axis:
+ * it knows the speed the two attachment points should be separating at, measures the speed they are, and applies the
+ * impulse that closes the difference, clamped to a force range. The range is what makes a one-sided limit (push
+ * apart, never pull together) the same object as a welded joint: three along x, y and z are a ball joint, one along a
+ * sphere's outward normal with a force range of {@code [0, ∞)} is a collision.
  *
- * <p>A sequential-impulse constraint along a single axis: it knows the speed the two attachment
- * points <i>should</i> be separating at, measures the speed they actually are, and applies the
- * impulse that closes the difference — clamped to a force range, which is what makes a one-sided
- * limit (push apart, never pull together) expressible as the same object as a welded joint.
- *
- * <p>Three of these along x, y and z are a ball joint; one along a sphere's outward normal with a
- * force range of {@code [0, ∞)} is a collision.
- *
- * <p><b>Pooled and re-aimed, never allocated per frame.</b> The whole limit set is rebuilt on every
- * substep — Unreal rebuilds it too ({@code UpdateLimits} inside the substep loop) — so these are
- * held by {@link AnimPhysLimits} and {@link #set} is the constructor.
+ * <p>Pooled and re-aimed, never allocated per frame: the whole set is rebuilt every substep (see
+ * {@link AnimPhysLimits}), so these are held there and {@link #set} is the constructor.
  */
 public final class AnimPhysLinearLimit {
 
@@ -73,11 +68,9 @@ public final class AnimPhysLinearLimit {
     }
 
     /**
-     * The effective mass along {@link #normal}, inverted.
-     *
-     * <p>{@code 1 / Σ (1/m + ((I⁻¹ (r × n)) × r) · n)} — the standard constraint denominator. It is
-     * cached because it depends only on the orientations and the axis, which do not change while the
-     * solver iterates.
+     * The effective mass along {@link #normal}, inverted: {@code 1 / Σ (1/m + ((I⁻¹ (r × n)) × r) · n)}, the standard
+     * constraint denominator. Cached because it depends only on the orientations and the axis, which do not change
+     * while the solver iterates.
      */
     private void updateCachedData() {
         if (bodyA != null) {
@@ -91,10 +84,8 @@ public final class AnimPhysLinearLimit {
             simOrientedB.set(localB);
         }
         float denominator = contribution(bodyA, simOrientedA) + contribution(bodyB, simOrientedB);
-        // ⚠️ Guarded, unlike Unreal. Two bodies whose attachment points are both exactly on their
-        // own axis of least inertia give a zero here, and an infinite impulse leaves the whole chain
-        // as NaN for the rest of the session — there is no recovery, because every later frame reads
-        // the pose this one wrote.
+        // Guarded, unlike Unreal: two bodies whose attachment points are both exactly on their own axis of
+        // least inertia give a zero here, and an infinite impulse turns the whole chain to NaN.
         inverseInertiaImpulse = denominator > 1.0E-9f ? 1f / denominator : 0f;
     }
 
@@ -138,11 +129,9 @@ public final class AnimPhysLinearLimit {
     }
 
     /**
-     * Drops the part of the target speed that only existed to undo an overlap.
-     *
-     * <p>Unreal's own note, kept because it is the reason this pass exists at all: <i>"take away any
-     * velocity that was added strictly for purposes of reaching the constraint or contact… otherwise
-     * we will have lots of jitter from our contacts and oscillations from constraints"</i>.
+     * Drops the part of the target speed that only existed to undo an overlap. Unreal's note, the reason the pass
+     * exists: "take away any velocity that was added strictly for purposes of reaching the constraint or contact…
+     * otherwise we will have lots of jitter from our contacts and oscillations from constraints".
      */
     void removeBias() {
         targetSpeed = targetSpeedWithoutBias;

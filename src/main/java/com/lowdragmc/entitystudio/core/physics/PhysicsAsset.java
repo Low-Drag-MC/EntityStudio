@@ -13,7 +13,7 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A physics asset</b> ({@code es_physics_asset}, doc 56 §17.2) — UE's {@code UPhysicsAsset}: rigid bodies on a
+ * A physics asset ({@code es_physics_asset}, doc 56 §17.2) — UE's {@code UPhysicsAsset}: rigid bodies on a
  * skeleton's bones by name, the constraints between them, which pairs collide, and the names of its profiles. An asset of
  * its own, not part of the skeleton (UE); the model the editor shows it on is the editor's sidecar.
  */

@@ -8,16 +8,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>What a machine with no natives gets</b> — every query answers "nothing", once with a warning.
+ * What a machine with no natives gets: every query of its volumes answers "nothing", with one warning per level.
  *
- * <p>Not a courtesy. A JNI load failure is not an exception you can catch your way out of afterwards,
- * and a platform MineBox3D ships no native for is an ordinary Minecraft server. So the shape of the
- * answer here is deliberate: a body whose colliders cannot be tested is <b>not hittable by its
- * colliders</b> — it keeps its {@code body_shape} box, which is what vanilla was going to use anyway,
- * and the game carries on.
- *
- * <p>The alternative — throwing, or silently pretending everything hits — is how a missing native
- * turns into either a dead server or an invincible boss.
+ * <p>A JNI load failure is not an exception you can catch your way out of afterwards, and a platform MineBox3D ships no
+ * native for is an ordinary Minecraft server. So, deliberately, a body whose colliders cannot be tested is not hittable
+ * by its colliders: it keeps its {@code body_shape} box, which is what vanilla was going to use anyway, and the game
+ * carries on. The alternatives — throwing, or silently pretending everything hits — turn a missing native into a dead
+ * server or an invincible boss.
  */
 public final class NoCollisionBackend implements CollisionBackend {
 
@@ -44,13 +41,10 @@ public final class NoCollisionBackend implements CollisionBackend {
     }
 
     /**
-     * An empty world, and the warning said once.
+     * An empty world, and the warning — once per level, not per query: a warning on every cast would be a log line per
+     * frame per client, noise nobody reads.
      *
-     * <p>⚠️ Once <b>per level</b>, not once per query: a warning on every cast would be a log line
-     * per frame per client, which is how a diagnostic becomes noise nobody reads.
-     *
-     * <p>A world rather than null, so that "no natives" costs the callers nothing: the difference
-     * between a machine with a backend and one without is answers that are empty, not a null every
+     * <p>A world rather than null, so "no natives" costs the callers nothing: the answers are empty, not a null every
      * query site has to remember to check.
      */
     @Override
