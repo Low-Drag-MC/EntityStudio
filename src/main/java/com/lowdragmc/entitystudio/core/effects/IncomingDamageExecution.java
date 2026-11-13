@@ -7,7 +7,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
  * {@code INCOMING_DAMAGE} is taken over. What it changes is which system the hit belongs to: a zombie's punch becomes a
  * gameplay effect like any other, with its tags, conditional effects and cues.
  *
- * <p>⚠️ Deliberately not armour-aware: taking the number over and taking armour over are two switches, and an identity
+ * <p>Deliberately not armour-aware: taking the number over and taking armour over are two switches, and an identity
  * that subtracted {@code es:armor} would reduce twice for everyone who left Minecraft's armour on. With {@code ARMOR}
  * taken over too, use {@link VanillaArmorExecution} (Minecraft's curve) or {@link DamageExecution} (the flat one).
  */

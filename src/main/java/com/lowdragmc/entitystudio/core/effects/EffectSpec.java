@@ -7,9 +7,9 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An application being prepared — Unreal's {@code FGameplayEffectSpec} ({@code GameplayEffect.h:1035}): one use of the
- * immutable, shared {@link EffectDef}, at a level, from a context, with the caller's numbers filled in and the
- * snapshotted attributes already read. The separation is what makes one {@code Damage} asset serve every attack.
+ * An application being prepared — Unreal's {@code FGameplayEffectSpec}: one use of the immutable, shared
+ * {@link EffectDef}, at a level, from a context, with the caller's numbers filled in and the snapshotted attributes
+ * already read. The separation is what makes one {@code Damage} asset serve every attack.
  *
  * <p>Snapshotting happens here, at creation: an arrow's damage is decided at the bow, so buffing the archer while it is
  * in the air changes nothing. A capture that is not snapshotted is read at evaluation.
@@ -34,7 +34,7 @@ public final class EffectSpec {
     private final AttributeContainer liveSource;
     /**
      * The library this effect came out of — the applier's, and the one every effect this one names is looked up in
-     * too. ⚠️ Resolved through the receiver's library instead, "who did I hit" would decide whether a conditional,
+     * too. Resolved through the receiver's library instead, "who did I hit" would decide whether a conditional,
      * additional or overflow effect exists — see {@code ActiveEffects.resolve}.
      */
     @Nullable
@@ -51,24 +51,23 @@ public final class EffectSpec {
      * {@code SetStackCount} and exposed as the {@code Stacks} parameter of {@code ApplyGameplayEffectToOwner} /
      * {@code ToTarget}.
      *
-     * <p>⚠️ Not the same as applying the effect that many times: one application of three stacks asks the stacking
+     * <p>Not the same as applying the effect that many times: one application of three stacks asks the stacking
      * rules once — one duration refresh, one period reset, one overflow decision.
      */
     private int stacks = 1;
 
     /**
-     * Tags this one application carries on top of its effect's own — Unreal's
-     * {@code DynamicAssetTags} ({@code GameplayEffect.h:1248}): what an attack said the blow was
-     * ({@code attack.heavy}), so one {@code Damage} asset can be told a heavy swing from a light one.
+     * Tags this one application carries on top of its effect's own — Unreal's {@code DynamicAssetTags}: what an attack
+     * said the blow was ({@code attack.heavy}), so one {@code Damage} asset can be told a heavy swing from a light one.
      * Part of the source's tags as every tag requirement and every formula reads them.
      */
     private final GameplayTagContainer dynamicAssetTags = new GameplayTagContainer();
 
     /**
-     * Tags this one application grants on top of its effect's own — Unreal's {@code DynamicGrantedTags}
-     * ({@code GameplayEffect.h:1238-1240}): held on the target for as long as the effect is on and awake, exactly as
-     * the effect's {@code Grant Tags To Target} are ({@code GameplayEffect.cpp:4658-4680}, {@code :4971-4986}) — real
-     * owned tags, which every tag requirement sees. What lets one {@code Buff} asset be a buff "from the fire totem".
+     * Tags this one application grants on top of its effect's own — Unreal's {@code DynamicGrantedTags}: held on the
+     * target for as long as the effect is on and awake, exactly as the effect's {@code Grant Tags To Target} are —
+     * real owned tags, which every tag requirement sees. What lets one {@code Buff} asset be a buff "from the fire
+     * totem".
      */
     private final GameplayTagContainer dynamicGrantedTags = new GameplayTagContainer();
 
@@ -83,16 +82,16 @@ public final class EffectSpec {
      * {@code CapturedSourceTags.GetSpecTags()}: the spec tags an effect that applied this one carried, which a
      * linked spec keeps ({@link #linkFrom}).
      *
-     * <p>⚠️ Source tags, not asset tags: what a source tag requirement on this effect's modifiers sees, and what no
-     * immunity or removal query does — Unreal copies the originating spec's {@code CapturedSourceTags} and leaves its
-     * {@code DynamicAssetTags} field behind ({@code GameplayEffect.cpp:1738-1759}).
+     * <p>Source tags, not asset tags: what a source tag requirement on this effect's modifiers and a query by source
+     * tags see, and what a query by asset tags does not — Unreal's {@code InitializeFromLinkedSpec} copies the
+     * originating spec's {@code CapturedSourceTags} and leaves its {@code DynamicAssetTags} field behind.
      */
     private final GameplayTagContainer sourceSpecTags = new GameplayTagContainer();
 
     /**
      * What the receiver held when this was applied, before the effect's own tags went on — Unreal's
-     * {@code CapturedTargetTags} ({@code GameplayEffect.cpp:4382}, before the add at {@code :4557}). Written by each
-     * application: a spec applied to several bodies holds the last one's.
+     * {@code CapturedTargetTags}, captured in {@code ApplyGameplayEffectSpec} before the effect is added. Written by
+     * each application: a spec applied to several bodies holds the last one's.
      */
     private final GameplayTagContainer capturedTargetTags = new GameplayTagContainer();
 
@@ -125,19 +124,19 @@ public final class EffectSpec {
     /**
      * A spec of its own, with everything this one says — Unreal copies one into every effect it puts on a body
      * ({@code FActiveGameplayEffect::Spec}) and again before a task hands one to a script
-     * ({@code AbilityTask_WaitGameplayEffectApplied.cpp:102}): a spec somebody goes on changing is not what an effect
-     * already on a body is made of. The source's attributes are shared, as the snapshot never changes.
+     * ({@code UAbilityTask_WaitGameplayEffectApplied}): a spec somebody goes on changing is not what an effect already
+     * on a body is made of. The source's attributes are shared, as the snapshot never changes.
      */
     public EffectSpec copy() {
         return copyWithContext(context);
     }
 
     /**
-     * The same, saying it came from {@code newContext} — Unreal's {@code FGameplayEffectSpec(Other, InEffectContext)}
-     * ({@code GameplayEffect.cpp:1565-1569}), which target data makes one of for each body it puts a spec on
-     * ({@code GameplayAbilityTargetTypes.cpp:51-52}). Nothing is captured again: the source's tags and attributes are
-     * still the ones this spec took, as Unreal's are unless {@code AbilitySystem.Fix.RecalcuateTargetDataSourceOnApply}
-     * is set (off by default, {@code :15}).
+     * The same, saying it came from {@code newContext} — Unreal's {@code FGameplayEffectSpec(Other, InEffectContext)},
+     * which target data makes one of for each body it puts a spec on
+     * ({@code FGameplayAbilityTargetData::ApplyGameplayEffectSpec}). Nothing is captured again: the source's tags and
+     * attributes are still the ones this spec took, as Unreal's are unless
+     * {@code AbilitySystem.Fix.RecalcuateTargetDataSourceOnApply} is set (off by default).
      */
     public EffectSpec copyWithContext(@Nullable EffectContext newContext) {
         return copyOf(level, newContext == null ? EffectContext.NONE : newContext);
@@ -145,7 +144,7 @@ public final class EffectSpec {
 
     /**
      * The same at another level — what an active effect is made of once its level is set, Unreal's
-     * {@code Spec.SetLevel} on the effect's own copy ({@code GameplayEffect.cpp:3859-3876}). Never below one.
+     * {@code Spec.SetLevel} on the effect's own copy ({@code SetActiveGameplayEffectLevel}). Never below one.
      */
     public EffectSpec copyWithLevel(int newLevel) {
         return copyOf(Math.max(1, newLevel), context);
@@ -263,9 +262,8 @@ public final class EffectSpec {
     /**
      * The applier's tags and what this application says about itself — Unreal's
      * {@code CapturedSourceTags.GetAggregatedTags()}: the actor's, and the spec's own ({@link #specTags}: the effect's
-     * asset tags, this application's, and what it carries from an effect that applied it — {@code GameplayEffect.cpp:1705},
-     * {@code :1966-1976}, {@code :1748}). What a formula is handed as the source's tags, and here a modifier's source tag
-     * requirement too (see {@code ActiveEffects.sourceTags}).
+     * asset tags, this application's, and what it carries from an effect that applied it). What a formula is handed as
+     * the source's tags, and here a modifier's source tag requirement too (see {@code ActiveEffects.sourceTags}).
      */
     public GameplayTagContainer aggregatedSourceTags() {
         var all = new GameplayTagContainer();
@@ -294,8 +292,7 @@ public final class EffectSpec {
 
     /**
      * Carries over what an effect applied on behalf of {@code original} inherits from it — Unreal's
-     * {@code InitializeFromLinkedSpec} ({@code GameplayEffect.cpp:1738-1759}), the way it builds an overflow effect
-     * ({@code :3716}) and an effect a removal brings ({@code AdditionalEffectsGameplayEffectComponent.cpp:111}):
+     * {@code InitializeFromLinkedSpec}, the way it builds an overflow effect and an effect a removal brings:
      * <ul>
      *   <li>the original's spec tags, less its own asset tags — what was said about the blow carries on to what the
      *       blow sets off, and what the original effect was does not;</li>
@@ -418,9 +415,10 @@ public final class EffectSpec {
 
     /**
      * The longest this application may last, seconds — {@link EffectDef#maxDurationMagnitude} worked out as the duration
-     * is; zero or less for no limit. ⚠️ Never cuts a duration {@link #setDuration} locked below itself, as Unreal's clamp
-     * cannot ({@code ActiveEffects.heldToMax}). ⚠️ A Set By Caller one nobody set is 0 here — no limit — where Unreal
-     * works it out as 1, a one-second cap ({@code GameplayEffect.cpp:1881-1884}); a duration nobody set is 0 here too.
+     * is; zero or less for no limit. Never cuts a duration {@link #setDuration} locked below itself, as Unreal's clamp
+     * cannot ({@code ActiveEffects.heldToMax}). A Set By Caller one nobody set is 0 here — no limit — where Unreal
+     * works it out as 1, a one-second cap ({@code AttemptCalculateDurationRelatedMagnitude}); a duration nobody set is
+     * 0 here too.
      */
     public float maxDurationSeconds(@Nullable AttributeContainer target) {
         return def.maxDurationMagnitude().compute(level, sourceSnapshot, target, setByCaller);

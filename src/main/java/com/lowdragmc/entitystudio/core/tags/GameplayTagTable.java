@@ -5,9 +5,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * A table of declared tags — the asset that gives a project its vocabulary. Unreal's
- * {@code DefaultGameplayTags.ini}: one {@code +GameplayTagList=(Tag=…, DevComment=…)} per line, plus the redirects
- * ({@code GameplayTagsSettings.h:42-44, 88-105}).
+ * A table of declared tags — the asset that gives a project its vocabulary. Unreal's {@code DefaultGameplayTags.ini}:
+ * one {@code +GameplayTagList=(Tag=…, DevComment=…)} per line, plus the redirects.
  *
  * <p>Any number of tables may exist; each is read at startup by both sides and folded into {@link GameplayTags}.
  *
@@ -68,8 +67,8 @@ public final class GameplayTagTable {
     }
 
     /**
-     * Declares everything in the table. Redirects first, so that an entry naming an old name is
-     * declared under the new one.
+     * Declares everything in the table. Redirects first, so that an entry naming an old name is declared under the new
+     * one.
      *
      * @param source what the registry records as the declarer — the file's reference
      */

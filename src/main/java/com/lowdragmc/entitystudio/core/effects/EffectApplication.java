@@ -43,10 +43,9 @@ public final class EffectApplication {
     }
 
     /**
-     * One operator applied straight to a base value — Unreal's
-     * {@code FAggregator::StaticExecModOnBaseValue} ({@code GameplayEffectAggregator.cpp:447}).
+     * One operator applied straight to a base value — Unreal's {@code FAggregator::StaticExecModOnBaseValue}.
      *
-     * <p>⚠️ Not the aggregation formula: no bias and no summing, as an instant effect is alone with the base value. So
+     * <p>Not the aggregation formula: no bias and no summing, as an instant effect is alone with the base value. So
      * {@link ModOp#MULTIPLY_ADDITIVE} multiplies outright — {@code 1.5} means "×1.5" here and "+50% of the shared pile"
      * as a lasting modifier. A near-zero divisor makes the line do nothing, where the aggregation path substitutes 1
      * and warns; the asymmetry is Unreal's.

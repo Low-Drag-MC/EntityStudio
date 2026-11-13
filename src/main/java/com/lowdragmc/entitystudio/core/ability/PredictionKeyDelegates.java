@@ -7,14 +7,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What to do when the server decides — Unreal's {@code FPredictionKeyDelegates} ({@code GameplayPrediction.h:435–467},
- * {@code .cpp:257–380}): per key, what to undo if it is rejected and what to drop if it is acknowledged ("caught up").
+ * What to do when the server decides — Unreal's {@code FPredictionKeyDelegates}: per key, what to undo if it is
+ * rejected and what to drop if it is acknowledged ("caught up").
  *
  * <p>One table for the whole process, as Unreal's is: keys come from one counter per process, and the authority
  * predicts nothing. Synchronised because both threads of a single-player world may still ask.
  *
- * <p>⚠️ Firing removes the entry before running it, as Unreal's {@code Reject} and {@code CatchUpTo} do: a callback
- * that settles a dependent key re-enters here, and a dependency chain would otherwise loop.
+ * <p>Firing removes the entry before running it, as Unreal's {@code Reject} and {@code CatchUpTo} do: a callback that
+ * settles a dependent key re-enters here, and a dependency chain would otherwise loop.
  */
 public final class PredictionKeyDelegates {
 
@@ -45,9 +45,9 @@ public final class PredictionKeyDelegates {
     }
 
     /**
-     * Runs {@code key}'s rejection callbacks without settling it — Unreal's
-     * {@code BroadcastRejectedDelegate}, which is what a client does when the server says an
-     * activation failed: the entry stays until the key is acknowledged or dropped.
+     * Runs {@code key}'s rejection callbacks without settling it — Unreal's {@code BroadcastRejectedDelegate}, which is
+     * what a client does when the server says an activation failed: the entry stays until the key is acknowledged or
+     * dropped.
      */
     public static void broadcastRejectedDelegate(int key) {
         List<Runnable> actions;
@@ -70,8 +70,8 @@ public final class PredictionKeyDelegates {
     }
 
     /**
-     * Settles {@code key} as acknowledged: its caught-up callbacks run and it is forgotten. ⚠️ That
-     * key only, as Unreal's — the keys before it are reached through their dependencies.
+     * Settles {@code key} as acknowledged: its caught-up callbacks run and it is forgotten. That key only, as
+     * Unreal's — the keys before it are reached through their dependencies.
      */
     public static void catchUpTo(int key) {
         Delegates delegates;
@@ -84,9 +84,9 @@ public final class PredictionKeyDelegates {
     }
 
     /**
-     * ⚠️ Runs each callback whatever another throws (an exception or a {@code LinkageError}, warned once): the entry is
-     * already forgotten, so one that stopped the rest would lose them for good. Unreal runs each on its own
-     * ({@code GameplayPrediction.cpp:323-355}). Any other {@code Error} propagates.
+     * Runs each callback whatever another throws (an exception or a {@code LinkageError}, warned once): the entry is
+     * already forgotten, so one that stopped the rest would lose them for good. Unreal's {@code Reject} and
+     * {@code CatchUpTo} run each on its own. Any other {@code Error} propagates.
      */
     private static void runEach(List<Runnable> actions) {
         for (Runnable action : actions) {
@@ -104,10 +104,10 @@ public final class PredictionKeyDelegates {
     }
 
     /**
-     * Ties {@code thisKey} to the key it was made from — Unreal's {@code AddDependency} at its
-     * default ({@code AbilitySystem.PredictionKey.DepChainBehavior = 1}): an earlier key rejected
-     * rejects this one; this one acknowledged acknowledges the earlier one; and, the legacy half
-     * still on by default, the earlier one acknowledged acknowledges this one.
+     * Ties {@code thisKey} to the key it was made from — Unreal's {@code AddDependency} at its default
+     * ({@code AbilitySystem.PredictionKey.DepChainBehavior = 1}): an earlier key rejected rejects this one; this one
+     * acknowledged acknowledges the earlier one; and, the legacy half still on by default, the earlier one acknowledged
+     * acknowledges this one.
      */
     public static void addDependency(int thisKey, int dependsOn) {
         newRejectedDelegate(dependsOn, () -> reject(thisKey));
@@ -116,10 +116,9 @@ public final class PredictionKeyDelegates {
     }
 
     /**
-     * Forgets keys the server is evidently never going to acknowledge — Unreal's stale sweep on
-     * every acknowledgement ({@code GameplayPrediction.cpp:616–683}), at its default behaviour
-     * (drop, without running anything): a key further than {@code maxLag} from the one just
-     * acknowledged was created and never sent.
+     * Forgets keys the server is evidently never going to acknowledge — Unreal's stale sweep on every acknowledgement
+     * ({@code FReplicatedPredictionKeyItem::OnRep}), at its default behaviour (drop, without running anything): a key
+     * further than {@code maxLag} from the one just acknowledged was created and never sent.
      */
     public static void dropStale(int acknowledged, int maxLag) {
         synchronized (PredictionKeyDelegates.class) {

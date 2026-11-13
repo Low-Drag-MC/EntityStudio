@@ -7,13 +7,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>What an attack may hit and how that is counted</b> (doc 41 §7.3) — the object types it may cut,
- * the three rules of the ledger, who is left out, and whether a wall stops it. One set for every way
- * an attack starts: an Attack Window, the {@code Attack Sweep} / {@code Attack Overlap} nodes, and
- * {@link Attacks} from Java.
+ * What an attack may hit and how that is counted (doc 41 §7.3) — the object types it may cut, the three rules of the
+ * ledger, who is left out, and whether a wall stops it. One set for every way an attack starts: an Attack Window, the
+ * {@code Attack Sweep} / {@code Attack Overlap} nodes, and {@link Attacks} from Java.
  *
- * <p>Plain fields, edited in place — the window's {@code Targets} fold draws them — with a setter per
- * field for Java, each answering {@code this}.
+ * <p>Plain fields, edited in place — the window's {@code Targets} fold draws them — with a setter per field for Java.
  */
 public final class AttackRules {
 
@@ -29,18 +27,18 @@ public final class AttackRules {
     public boolean sweep = true;
 
     /**
-     * <b>A sweep between two ticks follows the pose</b> rather than the straight line between them: the volume's joint
-     * chain is turned part of the way, as an animation does between two keys, and the sweep cut into pieces along the
-     * arc it makes ({@link PoseFollow}). Off, each tick's sweep is the straight line from the last place to this one.
+     * A sweep between two ticks follows the pose rather than the straight line between them: the volume's joint chain
+     * is turned part of the way, as an animation does between two keys, and the sweep cut into pieces along the arc it
+     * makes ({@link PoseFollow}). Off, each tick's sweep is the straight line from the last place to this one.
      *
      * <p>Ours: Unreal ships no melee window, and the one every project writes traces from last frame's socket to this
      * one's — which chords just the same at server rates (a dedicated server ticks at 30 Hz by default,
      * {@code BaseEngine.ini NetServerMaxTickRate}, and a remote player's notifies advance by each of its moves). A
-     * Minecraft tick is fifty milliseconds, in which the snow sword's war art turns its blade a hundred and fifty
-     * degrees, and the straight line passes inside the body. The in-between is an estimate — each joint turned evenly
-     * between two ticks — not the animation re-evaluated. Exactly the casts a straight sweep of the same turn makes
-     * ({@link AttackWindow#substeps}), only along the arc. Only a volume on an animated bone follows a pose; a volume on
-     * the body itself goes straight either way.
+     * Minecraft tick is fifty milliseconds, in which a war art's swing was measured turning its blade a hundred and
+     * fifty degrees, and the straight line passes inside the body. The in-between is an estimate — each joint turned
+     * evenly between two ticks — not the animation re-evaluated. Exactly the casts a straight sweep of the same turn
+     * makes ({@link AttackWindow#substeps}), only along the arc. Only a volume on an animated bone follows a pose; a
+     * volume on the body itself goes straight either way.
      */
     @Configurable(name = "es.notify.attack.follow_pose", tips = "es.notify.attack.follow_pose.tips")
     public boolean followPose = true;
@@ -66,36 +64,35 @@ public final class AttackRules {
     public boolean hitAllies = false;
 
     /**
-     * <b>A wall between the attacker's eyes and what it struck stops the hit</b> — Minecraft's own melee
-     * rule (a player's swing is its crosshair's pick, a mob's {@code MeleeAttackGoal} asks
-     * {@code hasLineOfSight}). Unreal's sweeps have no such rule; this is ours, on by default.
+     * A wall between the attacker's eyes and what it struck stops the hit — Minecraft's own melee rule (a player's
+     * swing is its crosshair's pick, a mob's {@code MeleeAttackGoal} asks {@code hasLineOfSight}). Unreal's sweeps have
+     * no such rule; this is ours, on by default.
      *
-     * <p>⚠️ It is what makes "a blade cannot cut through a wall" true: blocks are met along the
-     * <b>centre</b> of a sweep only (doc 41 §16.1 #7), so the reach of a blade past its centre line —
-     * a swing along a wall, its tip through it — would otherwise find the body on the other side.
-     * Floors do not trip it: the point struck or the body's centre in view is enough.
+     * <p>It is what makes "a blade cannot cut through a wall" true: an attack meets blocks along the centre of its
+     * sweep only (doc 41 §16.1 #7), so the reach of a blade past its centre line — a swing along a wall, its tip
+     * through it — would otherwise find the body on the other side. Floors do not trip it: the point struck or the
+     * body's centre in view is enough.
      */
     @Configurable(name = "es.notify.attack.line_of_sight", tips = "es.notify.attack.line_of_sight.tips")
     public boolean lineOfSight = true;
 
     /**
-     * <b>The server decides this window's hits even for a body a player steers</b> — Unreal's
-     * {@code AGameplayAbilityTargetActor::ShouldProduceTargetDataOnServer}, off by default as Unreal's is
-     * ({@code GameplayAbilityTargetActor.cpp:21}).
+     * The server decides this window's hits even for a body a player steers — Unreal's
+     * {@code AGameplayAbilityTargetActor::ShouldProduceTargetDataOnServer}, off by default as Unreal's is.
      *
-     * <p>Off, a window on a montage the steering player's client plays too — <b>predicted</b>, or mirrored from a
+     * <p>Off, a window on a montage the steering player's client plays too — predicted, or mirrored from a
      * server-initiated run — also lands what that player sees (doc 32 §10): their client sweeps it and, while it is
-     * drawing the body, reports what it met, and the server lands each report it can bear out ({@link #reportTolerance})
-     * beside what its own copy sweeps — a copy whose blade runs a tick or more ahead of a body the client's moves
-     * carry, and missed what the player watched it cut (doc 32 §9.3, §10.1). On, only the server's own sweep counts. A
-     * body no player steers is decided on the server either way, as is a window on a play only the server runs, on a
-     * clip, or opened by a script or by Java.
+     * drawing the body, reports what it met, and the server lands each report it can bear out
+     * ({@link #reportTolerance}) beside what its own copy sweeps — a copy whose blade runs a tick or more ahead of a
+     * body the client's moves carry, and missed what the player watched it cut (doc 32 §9.3, §10.1). On, only the
+     * server's own sweep counts. A body no player steers is decided on the server either way, as is a window on a play
+     * only the server runs, on a clip, or opened by a script or by Java.
      */
     @Configurable(name = "es.notify.attack.produce_on_server", tips = "es.notify.attack.produce_on_server.tips")
     public boolean produceHitsOnServer = false;
 
     /**
-     * <b>How far the server lets a reported hit be from what it sees</b>, blocks (doc 32 §10.4): the struck body's
+     * How far the server lets a reported hit be from what it sees, blocks (doc 32 §10.4): the struck body's
      * surface from the point the client reported, and — added to the blade's own reach and to five ticks of the
      * attacker's speed, which cover a body the server runs behind — that point from where the server has the
      * attacker. Covers a target the client drew a little behind where it is. A report whose body is not there is

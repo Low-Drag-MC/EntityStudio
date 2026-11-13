@@ -10,8 +10,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * <b>What a montage says about the combo moves that play it</b> — its combo windows, the spans in which a press goes on
- * along a link that names one, and its <b>cancel point</b>, where a press made before it goes on (doc 57 §11.3, §11.14).
+ * What a montage says about the combo moves that play it — its combo windows, the spans in which a press goes on along
+ * a link that names one, and its cancel point, where a press made before it goes on (doc 57 §11.3, §11.14).
  *
  * <p>Found by position, as the interruptible windows are ({@code InterruptWindows}) and Motion Warping finds its own: a
  * question each side answers from its own playhead, with nothing left open when a play is cut short. Read once per montage
@@ -62,7 +62,7 @@ public final class ComboWindows {
      * Reads it off the montage's notify track — {@link #of} without the keeping: its combo windows, and every
      * {@link ComboCancelPointSource} on it.
      *
-     * <p>⚠️ The end as a play reaches it — {@link MontageInstance#KINDA_SMALL} inside it, a marker on the end too: a play
+     * <p>The end as a play reaches it — {@link MontageInstance#KINDA_SMALL} inside it, a marker on the end too: a play
      * that runs off its last section parks half that inside it and never reaches the end itself. With Auto Blend Out
      * off it stays there, and a press waiting for the end would wait for ever.
      */
@@ -99,7 +99,7 @@ public final class ComboWindows {
     }
 
     /**
-     * <b>The cancel point</b> of a move that picks the marker named {@code name}, montage seconds: a press for the next
+     * The cancel point of a move that picks the marker named {@code name}, montage seconds: a press for the next
      * move made before it waits for it, and the next move goes on here; one made after goes on at once.
      * <ul>
      *   <li>No name: the earliest marker, whatever its name.</li>

@@ -5,17 +5,17 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What plays a cue tag</b> — Unreal's GameplayCue notify ({@code UGameplayCueNotify_Static} /
+ * What plays a cue tag — Unreal's GameplayCue notify ({@code UGameplayCueNotify_Static} /
  * {@code AGameplayCueNotify_Actor}). Found by tag ({@link GameplayCueManager}): an asset of the library
  * ({@link GameplayCueNotifyDef}), or one registered from Java ({@link GameplayCueManager#register}).
  *
- * <p>Two shapes, as Unreal's two: a <b>static</b> one plays each event and keeps nothing ({@link #handle}); an
- * <b>instanced</b> one ({@link #instantiate}) keeps one {@link Instance} per body it plays on, for as long as the cue
- * is on that body — what a looping trail needs to stop the right particles.
+ * <p>Two shapes, as Unreal's two: a static one plays each event and keeps nothing ({@link #handle}); an instanced one
+ * ({@link #instantiate}) keeps one {@link Instance} per body it plays on, for as long as the cue is on that body —
+ * what a looping trail needs to stop the right particles.
  *
- * <p>The target is the <b>body</b> — the root object of its tree, Unreal's actor — whether or not it has an ability
- * system: a montage's cue notify plays on any body. Only played where something is drawn: a server's copy of a body
- * sends what its clients cannot see for themselves and plays nothing.
+ * <p>The target is the body (the root object of its tree, Unreal's actor), whether or not it has an ability system: a
+ * montage's cue notify plays on any body. Only played where something is drawn: a server's copy of a body sends what
+ * its clients cannot see for themselves and plays nothing.
  */
 public interface GameplayCueNotify {
 

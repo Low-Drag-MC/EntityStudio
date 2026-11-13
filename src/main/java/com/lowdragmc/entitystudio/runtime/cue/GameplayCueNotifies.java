@@ -20,9 +20,9 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A cue on a montage's timeline</b> — Unreal's {@code UAnimNotify_GameplayCue} and {@code UAnimNotifyState_GameplayCue}
- * ({@code AnimNotify_GameplayCue.cpp}): played on each copy that plays the montage, on that copy alone — the server's
- * plays nothing, every client its own, the editor's preview too. Montage only, as Unreal's {@code CanBePlaced}.
+ * A cue on a montage's timeline — Unreal's {@code UAnimNotify_GameplayCue} and {@code UAnimNotifyState_GameplayCue}:
+ * played on each copy that plays the montage, on that copy alone — the server's plays nothing, every client its own,
+ * the editor's preview too. Montage only, as Unreal's {@code CanBePlaced}.
  */
 public final class GameplayCueNotifies {
 
@@ -35,11 +35,11 @@ public final class GameplayCueNotifies {
     }
 
     /**
-     * What both are told — Unreal's {@code ProcessGameplayCue} ({@code :14-66}): the body's own as the instigator, and
-     * played on the object the montage animates, as Unreal's on its mesh ({@code :55}); the level of the ability whose
-     * montage it is when the montage is the body's current one and an ability is animating ({@code :39-49}) — "this may
-     * not be able to find the ability level in cases where a blend out is happening or two abilities are trying to play
-     * animations", and a copy that only watches the body has no animating ability at all.
+     * What both are told — Unreal's {@code ProcessGameplayCue}: the body's own as the instigator, and played on the
+     * object the montage animates, as Unreal's on its mesh; the level of the ability whose montage it is when the
+     * montage is the body's current one and an ability is animating — "this may not be able to find the ability level
+     * in cases where a blend out is happening or two abilities are trying to play animations", and a copy that only
+     * watches the body has no animating ability at all.
      */
     private static GameplayCueParameters parametersFor(NotifyContext ctx, ESObject body) {
         PrefabInstance tree = body.tree();

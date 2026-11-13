@@ -19,9 +19,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>A script makes one with Make Gameplay Tag Requirements and takes one apart with its Break — Unreal's
  * {@code BlueprintType} struct, what a {@code Wait Gameplay Effect Applied} is given.
  *
- * @implNote {@code GameplayEffectTypes.h:1521-1553}; every part empty passes, {@code GameplayEffectTypes.cpp:1165-1172}.
- * Mutable and {@code @Configurable}, because it is a sub-object of an asset the Inspector edits in place; the three rows
- * draw with the tag types' own widgets.
+ * @implNote Every part empty passes, as in Unreal's {@code RequirementsMet}. Mutable and {@code @Configurable}, because
+ * it is a sub-object of an asset the Inspector edits in place; the three rows draw with the tag types' own widgets.
  */
 @ScriptStruct
 @ScriptClass(threadSafe = true)

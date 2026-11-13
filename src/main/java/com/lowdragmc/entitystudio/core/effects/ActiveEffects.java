@@ -16,7 +16,8 @@ import org.jetbrains.annotations.Nullable;
  * {@code FActiveGameplayEffectsContainer}: applying, refusing, stacking, ticking, inhibiting, expiring and removing.
  * One class, because every one of those has to agree about what "the same effect" means.
  *
- * <h2>The order of an application</h2>
+ * <p>The order of an application:
+ *
  * <ol>
  *   <li>Immunity — anything already on the body may turn this away.</li>
  *   <li>canApply — every component may refuse. Chance-to-apply is rolled here.</li>
@@ -67,9 +68,8 @@ public final class ActiveEffects {
     }
 
     /**
-     * Seconds until {@code effect} runs out — Unreal's {@code GetTimeRemaining} ({@code GameplayEffect.h:1372-1376});
-     * -1 for one that never does. A client's copy counts from the stamp the authority started the clock at
-     * ({@code RecomputeStartWorldTime}, {@code GameplayEffect.cpp:2952-2955}).
+     * Seconds until {@code effect} runs out — Unreal's {@code GetTimeRemaining}; -1 for one that never does. A client's
+     * copy counts from the stamp the authority started the clock at ({@code RecomputeStartWorldTime}).
      */
     public float timeRemaining(ActiveEffect effect) {
         if (effect.def().duration() != EffectDuration.HAS_DURATION) {
@@ -91,7 +91,7 @@ public final class ActiveEffects {
     /**
      * Applies an effect whose damage and healing go to {@code sink} rather than to the body.
      *
-     * <p>⚠️ This is what lets Minecraft's own damage sequence be taken over: vanilla is already inside a
+     * <p>This is what lets Minecraft's own damage sequence be taken over: vanilla is already inside a
      * {@code hurt()} when it asks what the hit is worth, and applying normally would run the answer back through
      * {@code hurt()} and recurse forever. With a sink the effect does everything else — its conditional effects, the
      * tags it grants, its cues — and only the step that moves health is handed to the caller.
@@ -110,20 +110,19 @@ public final class ActiveEffects {
     }
 
     /**
-     * What happens to any effect on this body — the container's half of the ability system's effect delegates
-     * ({@code AbilitySystemComponent.h:517-530}), told by whoever owns it. What happens to one effect is on that
-     * effect ({@link ActiveEffect#events()}).
+     * What happens to any effect on this body — the container's half of the ability system's effect delegates, told by
+     * whoever owns it. What happens to one effect is on that effect ({@link ActiveEffect#events()}).
      *
-     * <p>⚠️ Each is told where Unreal tells it, on the copies Unreal tells it on: an application only where it is
+     * <p>Each is told where Unreal tells it, on the copies Unreal tells it on: an application only where it is
      * made — the authority, or a client predicting it — never for a client's copy of the authority's; the rest on every
      * copy that holds the effect.
      */
     public interface Listener {
 
         /**
-         * An application went through — Unreal's {@code OnGameplayEffectAppliedDelegateToSelf}
-         * ({@code AbilitySystemComponent.cpp:1170}): an instant one, a new effect, or a stack onto one already here;
-         * after what it brought with it. Not a periodic execution, and never a client's copy.
+         * An application went through — Unreal's {@code OnGameplayEffectAppliedDelegateToSelf}: an instant one, a new
+         * effect, or a stack onto one already here; after what it brought with it. Not a periodic execution, and never
+         * a client's copy.
          *
          * @param handle the active effect's handle, or {@code 0} for an instant one — which Unreal's invalid
          *               {@code InstantExecutedHandle} is
@@ -131,35 +130,33 @@ public final class ActiveEffects {
         default void applied(EffectSpec spec, int handle) {}
 
         /**
-         * An effect's tags and modifiers went on — Unreal's {@code OnActiveGameplayEffectAddedDelegateToSelf}
-         * ({@code GameplayEffect.cpp:4740}): a new effect that is awake, and every time one wakes; not a stack,
-         * and not an effect that arrives dormant. On a client's copy too.
+         * An effect's tags and modifiers went on — Unreal's {@code OnActiveGameplayEffectAddedDelegateToSelf}: a new
+         * effect that is awake, and every time one wakes; not a stack, and not an effect that arrives dormant. On a
+         * client's copy too.
          */
         default void added(ActiveEffect effect) {}
 
-        /** One periodic execution — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf} ({@code :4788}). */
+        /** One periodic execution — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}. */
         default void periodicExecuted(ActiveEffect effect) {}
 
-        /** An effect came off — Unreal's {@code OnAnyGameplayEffectRemovedDelegate} ({@code :4946}). */
+        /** An effect came off — Unreal's {@code OnAnyGameplayEffectRemovedDelegate}. */
         default void removed(ActiveEffect effect, EffectRemovalInfo info) {}
 
         /**
          * A tag an effect's requirements read came or went, and the effect went to sleep, woke or came off with nobody
-         * calling in — Unreal's {@code OnTagChanged} ({@code TargetTagRequirementsGameplayEffectComponent.cpp:120-151}):
-         * what {@link #tick}'s return says of a change the clock made, told as it is made.
+         * calling in — Unreal's {@code UTargetTagRequirementsGameplayEffectComponent::OnTagChanged}: what
+         * {@link #tick}'s return says of a change the clock made, told as it is made.
          */
         default void changedByTags() {}
 
         /**
-         * An immunity on this body turned an application away — Unreal's {@code OnImmunityBlockGameplayEffectDelegate}
-         * ({@code ImmunityGameplayEffectComponent.cpp:61-69}).
+         * An immunity on this body turned an application away — Unreal's {@code OnImmunityBlockGameplayEffectDelegate}.
          */
         default void immunityBlocked(EffectSpec blocked, ActiveEffect immunity) {}
 
         /**
-         * One event for the effect's cues — Unreal's {@code InvokeGameplayCueEvent(Spec, Event)}
-         * ({@code AbilitySystemComponent.cpp:1442-1491}), told once per event: the listener plays each of
-         * {@link EffectDef#cues()} once. Only for an effect that has cues.
+         * One event for the effect's cues — Unreal's {@code InvokeGameplayCueEvent(Spec, Event)}, told once per event:
+         * the listener plays each of {@link EffectDef#cues()} once. Only for an effect that has cues.
          *
          * <p>Where Unreal invokes it: going on and waking ({@link GameplayCueEvent#ON_ACTIVE} then
          * {@link GameplayCueEvent#WHILE_ACTIVE}), coming off and going to sleep ({@link GameplayCueEvent#REMOVED}),
@@ -169,9 +166,9 @@ public final class ActiveEffects {
          * going on and coming off — when it arrived new, and after the rest of its list ({@link #flushMirrorCues}).
          *
          * @param modified what this application or execution did to each attribute, by id — a cue's raw magnitude
-         * @param sent     ⚠️ whether this is one the copies cannot see for themselves — an execution, a stack landing
-         *                 again — which Unreal's authority multicasts ({@code AbilitySystemComponent.cpp:1127-1143},
-         *                 {@code GameplayEffect.cpp:3349-3354}); the rest every copy derives from the effect list
+         * @param sent     whether this is one the copies cannot see for themselves — an execution, a stack landing
+         *                 again — which Unreal's authority multicasts (from {@code ApplyGameplayEffectSpecToSelf} and
+         *                 {@code ExecuteActiveEffectsFrom}); the rest every copy derives from the effect list
          */
         default void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {}
     }
@@ -198,10 +195,10 @@ public final class ActiveEffects {
 
     /**
      * Applies {@code spec} as a client's prediction — Unreal's {@code ApplyGameplayEffectSpecToSelf} under a local
-     * key ({@code AbilitySystemComponent.cpp:1016-1116}): a periodic effect is not predicted at all; an instant one is
-     * held as if it lasted for ever — its modifiers in the aggregators, nothing executed — so the number moves now
-     * and the server's answer replaces it; and {@code sink} hears of every entry made and every stack added. What
-     * the application brings along, its additional effects, is predicted with it, as Unreal's is.
+     * key: a periodic effect is not predicted at all; an instant one is held as if it lasted for ever — its modifiers
+     * in the aggregators, nothing executed — so the number moves now and the server's answer replaces it; and
+     * {@code sink} hears of every entry made and every stack added. What the application brings along, its additional
+     * effects, is predicted with it, as Unreal's is.
      */
     public int applyPredicted(EffectSpec spec, int sourceId, PredictionSink sink) {
         PredictionSink previous = predicting;
@@ -214,11 +211,11 @@ public final class ActiveEffects {
     }
 
     /**
-     * Takes back the stacks a prediction put on {@code effect} — Unreal's {@code OnPredictiveGameplayEffectStackCaughtUp}
-     * ({@code GameplayEffect.cpp:3593-3614}): a copy goes back to the count the authority last sent, which already
-     * holds the stack if the server agreed; anything else loses what was added.
+     * Takes back the stacks a prediction put on {@code effect} — Unreal's
+     * {@code OnPredictiveGameplayEffectStackCaughtUp}: a copy goes back to the count the authority last sent, which
+     * already holds the stack if the server agreed; anything else loses what was added.
      *
-     * <p>⚠️ A copy's clock goes back too: the prediction restarted or lengthened it, and a server that did not
+     * <p>A copy's clock goes back too: the prediction restarted or lengthened it, and a server that did not
      * agree sends nothing that would put it right. Unreal leaves it running on the prediction's clock until the
      * server's copy next changes.
      */
@@ -279,7 +276,7 @@ public final class ActiveEffects {
         }
         EffectDef def = spec.def();
         if (predicting != null && def.isPeriodic()) {
-            return -1; // "Don't allow prediction of periodic effects" (AbilitySystemComponent.cpp:1021-1033)
+            return -1; // "Don't allow prediction of periodic effects" (Unreal's ApplyGameplayEffectSpecToSelf)
         }
         ActiveEffect immunity = immunityTo(spec);
         if (immunity != null) {
@@ -291,10 +288,11 @@ public final class ActiveEffects {
                 return -1;
             }
         }
-        // what the receiver held before any of this effect's own tags went on (GameplayEffect.cpp:4382)
+        // what the receiver held before any of this effect's own tags went on, where Unreal's ApplyGameplayEffectSpec
+        // captures it
         spec.captureTargetTags(target.ownedTags());
 
-        // ⚠️ A predicted instant effect is not executed: it is held as an entry that lasts until the key resolves
+        // A predicted instant effect is not executed: it is held as an entry that lasts until the key resolves
         // (Unreal's bTreatAsInfiniteDuration), so the number moves now and the server's answer replaces it
         if (def.duration() == EffectDuration.INSTANT && predicting == null) {
             // the spec's count, not one: both of Unreal's execute paths read GetModifierMagnitude(idx), which
@@ -312,17 +310,19 @@ public final class ActiveEffects {
         if (existing != null) {
             return landOnStack(existing, spec, true);
         }
-        // ⚠️ A first application worth more stacks than the effect may hold overflows too — Unreal 5.8's
-        // HandleOverflowingStacksAlways (GameplayEffect.cpp:79-90, :4356-4364). Not Unreal's call on EVERY first
-        // application, which fires the overflow effects on the first hit and refuses a first Deny + Clear outright.
+        // A first application worth more stacks than the effect may hold overflows too — Unreal 5.8's
+        // HandleOverflowingStacksAlways. Only then, though: Unreal asks the overflow on every first application, which
+        // fires the overflow effects on the first hit and refuses a first Deny + Clear outright.
         if (def.stacking() != Stacking.Type.NONE && def.stackLimit() > 0 && spec.stacks() > def.stackLimit()) {
             applyOverflow(spec);
             if (def.denyOverflowApplication() && def.clearStackOnOverflow()) {
-                return -1; // short of the limit Unreal applies what fits — unless the stack is to burst (:3704-3730)
+                // short of the limit Unreal applies what fits — unless the stack is to burst
+                // (HandleActiveGameplayEffectStackOverflow)
+                return -1;
             }
-            // ⚠️ What the overflow set off may have put this same effect on. Unreal's entry exists before its overflow
-            // is asked (:4310-4364), so an application nested in the overflow stacks onto it; this one lands on what
-            // the nested one made the same way, its overflow asked already — not as a second entry beside it
+            // What the overflow set off may have put this same effect on. Unreal's entry exists before its overflow is
+            // asked, so an application nested in the overflow stacks onto it; this one lands on what the nested one
+            // made the same way, its overflow asked already — not as a second entry beside it
             existing = findStack(def, sourceId);
             if (existing != null) {
                 return landOnStack(existing, spec, false);
@@ -331,23 +331,23 @@ public final class ActiveEffects {
 
         float duration = lastingOf(spec);
         float period = spec.periodSeconds(target.attributes());
-        // ⚠️ A spec of its own, as Unreal's FActiveGameplayEffect holds: what the caller does with theirs afterwards
-        // — Add Granted Tag, a second application — is not what this effect is made of
+        // A spec of its own, as Unreal's FActiveGameplayEffect holds: what the caller does with theirs afterwards —
+        // Add Granted Tag, a second application — is not what this effect is made of
         ActiveEffect effect = new ActiveEffect(nextHandle++, spec.copy(), sourceId, duration, period);
         effect.restartDuration(duration, clock.getAsLong());
-        // ⚠️ Clamped on the first application too, not only when stacking (GameplayEffect.cpp:4369)
+        // clamped on the first application too, not only when stacking, as Unreal's ApplyGameplayEffectSpec does
         effect.setStacks(capStacks(def, spec.stacks()));
         effect.setPredicted(predicting != null);
-        // ⚠️ A predicted instant effect plays its execution and nothing else: Unreal holds it with OnActive and
-        // WhileActive off (GameplayEffect.cpp:4555-4557) — and then plays Removed when the key takes it back, for a
-        // cue that never went on (:4852-4866). That last is not copied.
+        // A predicted instant effect plays its execution and nothing else: Unreal holds it with OnActive and
+        // WhileActive off — and then plays Removed when the key takes it back (InternalRemoveActiveGameplayEffect),
+        // for a cue that never went on. That last is not copied.
         effect.setCueless(predicting != null && def.duration() == EffectDuration.INSTANT);
         active.add(effect);
         if (predicting != null) {
             predicting.added(effect);
         }
 
-        // ⚠️ Every component is asked, not just until one says no — each has its say, and none of them holds anything
+        // Every component is asked, not just until one says no — each has its say, and none of them holds anything
         // yet: what a component holds for the effect's awake life goes on when it is told the effect is awake
         boolean allowed = true;
         for (EffectComponent component : def.components()) {
@@ -355,27 +355,27 @@ public final class ActiveEffects {
         }
         if (allowed) {
             wake(effect, true);
-            // the execution a predicted instant effect stands in for — Unreal's bTreatAsInfiniteDuration branch
-            // (AbilitySystemComponent.cpp:1148-1156), ungated: nothing executed to gate it on
+            // the execution a predicted instant effect stands in for — Unreal's bTreatAsInfiniteDuration branch in
+            // ApplyGameplayEffectSpecToSelf, ungated: nothing executed to gate it on
             if (effect.isCueless() && !effect.isRemoved()) {
                 cue(effect.spec(), GameplayCueEvent.EXECUTED, modifiedBy(effect), true);
             }
-            // ⚠️ Not for one that came off while it went on: Unreal's runs next tick, against a handle that by then
-            // names nothing (GameplayEffect.cpp:4500-4503, :3376-3381) — a poison cured as it lands does not bite.
-            // And a period's own execution, told as every later one is: Unreal's is ExecutePeriodicEffect
+            // Not for one that came off while it went on: Unreal's runs next tick (SetTimerForNextTick), against a
+            // handle that by then names nothing — a poison cured as it lands does not bite. And a period's own
+            // execution, told as every later one is: Unreal's is ExecutePeriodicEffect
             if (!effect.isRemoved() && def.isPeriodic() && def.executeOnApplication()) {
                 executePeriod(effect);
             }
         } else {
-            // ⚠️ Arrived dormant, and nothing is told, not even the components that it sleeps: Unreal's goes from
-            // inhibited to inhibited (AbilitySystemComponent.cpp:362-405)
+            // Arrived dormant, and nothing is told, not even the components that it sleeps: Unreal's
+            // SetActiveGameplayEffectInhibit goes from inhibited to inhibited
             effect.setInhibited(true);
             // nothing is installed, but a client's copy may decide otherwise and needs the numbers
             evaluate(effect);
         }
         // from here, what its tag requirements read is heard as it moves
         watchTags(effect);
-        // the effect's own spec — Unreal's OurCopyOfSpec (AbilitySystemComponent.cpp:1087)
+        // the effect's own spec — Unreal's OurCopyOfSpec
         onApplied(effect.spec());
         listener.applied(effect.spec(), effect.handle());
         return effect.handle();
@@ -383,8 +383,8 @@ public final class ActiveEffects {
 
     /**
      * A stack landing, and what follows it — the rest of Unreal's {@code ApplyGameplayEffectSpecToSelf} once its
-     * container answered with an effect it found ({@code AbilitySystemComponent.cpp:1080-1170}): the cues again, the
-     * components' {@code OnApplied}, and the body told.
+     * container answered with an effect it found: the cues again, the components' {@code OnApplied}, and the body
+     * told.
      *
      * @param askOverflow see {@link #stackOnto}
      */
@@ -396,17 +396,17 @@ public final class ActiveEffects {
             predicting.stacked(existing, existing.stacks() - before);
         }
         // refused, or taken off by what its overflow set off before it could land: nothing of it landed, so nothing is
-        // played or told — Unreal returns before its re-trigger and OnApplied (AbilitySystemComponent.cpp:1080-1084)
+        // played or told — Unreal returns before its re-trigger and OnApplied
         if (handle < 0) {
             return -1;
         }
-        // what the stack is made of now — Unreal's OurCopyOfSpec, the effect's own spec with the count it has now
-        // (:1087). A client's prediction does not swap its own (see land), so it is told the application that landed,
-        // at the count it made — what Unreal's swapped spec would say
+        // what the stack is made of now — Unreal's OurCopyOfSpec, the effect's own spec with the count it has now. A
+        // client's prediction does not swap its own (see land), so it is told the application that landed, at the
+        // count it made — what Unreal's swapped spec would say
         EffectSpec landed = predicting != null ? spec.copy().withStacks(existing.stacks()) : existing.spec();
-        // the cues again, as the stack lands — Unreal's re-trigger (:1123-1143): the copies have no way to see it, so
-        // it is sent. Not for one that came off as it landed: its Removed has played, and a While Active after it would
-        // have nothing to end it
+        // the cues again, as the stack lands — Unreal's re-trigger: the copies have no way to see it, so it is sent.
+        // Not for one that came off as it landed: its Removed has played, and a While Active after it would have
+        // nothing to end it
         if (!existing.isRemoved()
                 && !def.suppressStackingCues()
                 && !existing.isInhibited()
@@ -416,8 +416,8 @@ public final class ActiveEffects {
             cue(landed, GameplayCueEvent.ON_ACTIVE, modified, true);
             cue(landed, GameplayCueEvent.WHILE_ACTIVE, modified, true);
         }
-        // ⚠️ A stack that landed is an application that landed, even one that came off as it did: Unreal runs OnApplied
-        // and tells the body for it as for a first one (:1165-1176)
+        // A stack that landed is an application that landed, even one that came off as it did: Unreal runs OnApplied
+        // and tells the body for it as for a first one
         onApplied(landed);
         listener.applied(landed, handle);
         return handle;
@@ -425,11 +425,11 @@ public final class ActiveEffects {
 
     /**
      * Every component told the application landed, in the order the effect lists them — Unreal's
-     * {@code UGameplayEffect::OnApplied} ({@code AbilitySystemComponent.cpp:1165}): for an instant one, a lasting one
-     * and a stack alike, and never for one that was refused. Additional Effects' on-application list is this moment's too
-     * ({@code AdditionalEffectsGameplayEffectComponent.cpp:24-79}): each whose required source tags the applier holds,
-     * made afresh from the application's context and level, or from the application itself when the component says so
-     * (see {@link #applyByRef}).
+     * {@code UGameplayEffect::OnApplied}: for an instant one, a lasting one and a stack alike, and never for one that
+     * was refused. Additional Effects' on-application list is this moment's too (its
+     * {@code OnGameplayEffectApplied}): each whose required source tags the applier holds, made afresh from the
+     * application's context and level, or from the application itself when the component says so (see
+     * {@link #applyByRef}).
      */
     private void onApplied(EffectSpec spec) {
         for (EffectComponent component : spec.def().components()) {
@@ -465,17 +465,17 @@ public final class ActiveEffects {
     /**
      * Brings the tags this effect holds on top of its effect's own — its application's
      * {@link EffectSpec#dynamicGrantedTags}, which Unreal puts on and takes off beside the effect's own
-     * ({@code GameplayEffect.cpp:4663-4664}, {@code :4971-4972}) — to what it should hold: every one its application
-     * grants while it is on and awake ({@code hold}), none otherwise.
+     * ({@code Add/RemoveActiveGameplayEffectGrantedTagsAndModifiers}) — to what it should hold: every one its
+     * application grants while it is on and awake ({@code hold}), none otherwise.
      *
-     * <p>⚠️ Held one tag at a time, written down before the body hears it, and both sides asked again after: the body
+     * <p>Held one tag at a time, written down before the body hears it, and both sides asked again after: the body
      * hearing a tag can stack this same effect with an application that grants others ({@link #adopt}), and that
      * nested swap has to see what is held now — or it takes off a tag this has not put on yet, which this then puts on,
      * held by nobody, for good.
      *
      * <p>All of them let go of — the effect coming off or going to sleep — they come off together, as Unreal's
-     * {@code UpdateTagMap(DynamicGrantedTags, -1)} ({@code GameplayEffect.cpp:4972}): written down as gone first, and the
-     * body hears once all are off ({@link EffectComponent.EffectTarget#removeTags}).
+     * {@code UpdateTagMap(DynamicGrantedTags, -1)}: written down as gone first, and the body hears once all are off
+     * ({@link EffectComponent.EffectTarget#removeTags}).
      */
     private void holdDynamicTags(ActiveEffect effect, boolean hold) {
         var held = effect.heldDynamicTags();
@@ -527,9 +527,8 @@ public final class ActiveEffects {
 
     /**
      * Holds or lets go of the effect's cue tags while it is awake — Unreal's pseudo-{@code AddGameplayCue}
-     * ({@code UpdateTagMap(Cue.GameplayCueTags, ±1)}, {@code GameplayEffect.cpp:4724}, {@code :5038}): the body holds
-     * {@code GameplayCue.Poison} while the poison is on it, which is what lets a looping notify keep going when one of
-     * two effects that play it comes off.
+     * ({@code UpdateTagMap(Cue.GameplayCueTags, ±1)}): the body holds {@code GameplayCue.Poison} while the poison is on
+     * it, which is what lets a looping notify keep going when one of two effects that play it comes off.
      */
     private void grantCueTags(ActiveEffect effect, boolean grant) {
         if (effect.isCueless()) {
@@ -537,7 +536,7 @@ public final class ActiveEffects {
         }
         for (EffectCue cue : effect.def().cues()) {
             if (!grant) {
-                target.removeCueTags(cue.tags()); // a cue's tags together, as they come off (GameplayEffect.cpp:5040)
+                target.removeCueTags(cue.tags()); // a cue's tags together, as Unreal's come off
                 continue;
             }
             for (GameplayTag tag : cue.tags()) {
@@ -555,7 +554,7 @@ public final class ActiveEffects {
     /**
      * One of an active effect's own: what every copy sees for itself. Nothing for a predicted instant effect, or for a
      * prediction the authority's copy has taken over — the cue goes on under that copy, and comes off with it (Unreal's
-     * {@code HasReceivedEffectWithPredictedKey}, {@code GameplayEffect.cpp:4852-4866}).
+     * {@code HasReceivedEffectWithPredictedKey}).
      */
     private void cue(ActiveEffect effect, GameplayCueEvent event, Map<String, Float> modified) {
         if (!effect.isCueless() && !effect.cuesHandedOver()) {
@@ -568,8 +567,8 @@ public final class ActiveEffects {
     }
 
     /**
-     * What a lasting effect does to each attribute, for one stack — what Unreal builds its {@code ModifiedAttributes}
-     * from for a cue ({@code GameplayEffect.cpp:4390-4421}).
+     * What a lasting effect does to each attribute, for one stack — what Unreal's {@code ApplyGameplayEffectSpec}
+     * builds its {@code ModifiedAttributes} from for a cue.
      */
     private static Map<String, Float> modifiedBy(ActiveEffect effect) {
         List<EffectModifier> rows = effect.def().modifiers();
@@ -587,11 +586,11 @@ public final class ActiveEffects {
     }
 
     /**
-     * One execution, and its cues — Unreal's gate ({@code GameplayEffect.cpp:3331-3357}): played when the effect has
+     * One execution, and its cues — Unreal's gate in {@code ExecuteActiveEffectsFrom}: played when the effect has
      * nothing to execute, or does not ask for success, or something it did landed; never when a calculation played them
      * itself.
      *
-     * <p>⚠️ After the effects its executions brought along, where Unreal plays them just before: those go on inside the
+     * <p>After the effects its executions brought along, where Unreal plays them just before: those go on inside the
      * execution here, ahead of the damage they belong with ({@link #runExecutions}).
      */
     private void executeAndCue(EffectSpec spec, int stacks) {
@@ -642,12 +641,12 @@ public final class ActiveEffects {
     /**
      * The active effect a second application would stack onto, or null.
      *
-     * <p>⚠️ The same definition, not just the same name, as Unreal's search compares the effect class itself
-     * ({@code GameplayEffect.cpp:3690}): an asset edited while its effect is on a body makes the next application an
-     * effect of its own, rather than a stack that swaps the definition under what the old one granted. By value — a
-     * definition read again from an unchanged file, or built again by the same Java, is the same definition.
+     * <p>The same definition, not just the same name, as Unreal's {@code FindStackableActiveGameplayEffect} compares
+     * the effect class itself: an asset edited while its effect is on a body makes the next application an effect of
+     * its own, rather than a stack that swaps the definition under what the old one granted. By value — a definition
+     * read again from an unchanged file, or built again by the same Java, is the same definition.
      *
-     * <p>⚠️ Not one on its way off ({@link ActiveEffect#comingOff}): an application in that moment — a "consume it and
+     * <p>Not one on its way off ({@link ActiveEffect#comingOff}): an application in that moment — a "consume it and
      * start again" — is an effect of its own, as Unreal's is, not a stack that goes off with the one it landed on.
      */
     @Nullable
@@ -668,7 +667,7 @@ public final class ActiveEffects {
 
     /**
      * A second application landing on one that is already here — Unreal's stacking half of
-     * {@code ApplyGameplayEffectSpec} ({@code GameplayEffect.cpp:4225-4290}).
+     * {@code ApplyGameplayEffectSpec}.
      *
      * @param predicted    whether a client is predicting this stack — see the spec swap in {@link #land}
      * @param askOverflow  whether this application's overflow is still to be asked; not for one whose overflow was asked
@@ -680,17 +679,17 @@ public final class ActiveEffects {
         EffectDef def = spec.def();
         int before = effect.stacks();
         int limit = def.stackLimit();
-        // ⚠️ Asked whenever this application would take the stack past its limit, not only when it already stands
-        // there — Unreal 5.8's overflow behaviour (EActiveGameplayEffectOverflowBehavior::Current,
-        // GameplayEffect.cpp:79-90 and :4236-4251): a hit worth two stacks onto a body one short of five overflows
+        // Asked whenever this application would take the stack past its limit, not only when it already stands there —
+        // Unreal 5.8's overflow behaviour (EActiveGameplayEffectOverflowBehavior::Current): a hit worth two stacks onto
+        // a body one short of five overflows
         if (limit > 0 && before + spec.stacks() > limit) {
             if (askOverflow) {
                 applyOverflow(spec);
                 if (effect.comingOff()) {
                     return -1; // what the overflow set off takes the stack off: there is nothing left to land on
                 }
-                // the stack bursts with it — never on a client's prediction, as Unreal does not let a client predict
-                // this removal (:3721-3727)
+                // the stack bursts with it — never on a client's prediction, as Unreal's
+                // HandleActiveGameplayEffectStackOverflow does not let a client predict this removal
                 if (def.denyOverflowApplication() && def.clearStackOnOverflow()) {
                     if (target.hasAuthority()) {
                         remove(effect, true, false);
@@ -698,7 +697,7 @@ public final class ActiveEffects {
                     return -1;
                 }
             }
-            // short of the limit, what fits lands — Unreal's ApplyRemainingStacksWhenOverflow (:3708-3709)
+            // short of the limit, what fits lands — Unreal's ApplyRemainingStacksWhenOverflow
             if (def.denyOverflowApplication() && before >= limit) {
                 return -1;
             }
@@ -711,7 +710,7 @@ public final class ActiveEffects {
     /**
      * Applies {@code spec}'s overflow effects — fired whether or not the application is then denied: "at five stacks it
      * detonates" has to happen on the sixth hit even if the sixth stack is refused. Each one linked to the application
-     * that overflowed, as Unreal's is ({@code GameplayEffect.cpp:3711-3719}): its Set By Caller numbers are what the
+     * that overflowed, as Unreal's is ({@code InitializeFromLinkedSpec}): its Set By Caller numbers are what the
      * detonation reads.
      */
     private void applyOverflow(EffectSpec spec) {
@@ -725,10 +724,10 @@ public final class ActiveEffects {
      * listener to the tags it grants, to the attributes its modifiers move, to its count — is done once {@code change}
      * is done, or by whoever was already doing this when it is nested in them.
      *
-     * <p>⚠️ Done at once, the rest would go on regardless: modifiers installed under a handle nobody holds, or tags
+     * <p>Done at once, the rest would go on regardless: modifiers installed under a handle nobody holds, or tags
      * released that were never taken. A deviation, for the reason {@link #wake} gives: Unreal undoes an effect at once
-     * even inside its container's lock ({@code InternalOnActiveGameplayEffectRemoved}, {@code GameplayEffect.cpp:4868})
-     * and only frees its slot later ({@code :4886-4890}). Meanwhile the effect is
+     * even inside its container's lock ({@code InternalOnActiveGameplayEffectRemoved}) and only frees its slot later.
+     * Meanwhile the effect is
      * {@linkplain ActiveEffect#comingOff on its way off}: nothing stacks onto it and it shields nothing.
      */
     private void whileGoingOn(ActiveEffect effect, Runnable change) {
@@ -749,7 +748,7 @@ public final class ActiveEffects {
 
     /**
      * Takes the effect's modifiers out and puts them back, worth what they are worth now — a count, a level, a live
-     * capture that moved — unless it is asleep, when it holds none. ⚠️ With nothing able to take it off part-way
+     * capture that moved — unless it is asleep, when it holds none. With nothing able to take it off part-way
      * ({@link #whileGoingOn}): an attribute listener that removes the effect on the dip between the two would leave the
      * second half installing under a handle nobody holds.
      */
@@ -765,26 +764,25 @@ public final class ActiveEffects {
     /** What a stack that is let through does to the effect it lands on — see {@link #stackOnto}. */
     private void land(ActiveEffect effect, EffectSpec spec, boolean predicted, int before) {
         EffectDef def = spec.def();
-        // Unreal's GameplayEffect.cpp:4236 — existing + incoming, then clamped to the limit
+        // existing + incoming, then clamped to the limit, as Unreal's ApplyGameplayEffectSpec
         effect.setStacks(capStacks(def, before + spec.stacks()));
-        // ⚠️ The stack that landed is what the effect is made of from now on — its level, its Set By Caller numbers,
-        // its context — as Unreal replaces the spec on every stack (:4280). A copy, as on first application.
+        // The stack that landed is what the effect is made of from now on — its level, its Set By Caller numbers, its
+        // context — as Unreal replaces the spec on every stack. A copy, as on first application.
         //
-        // ⚠️ Not on a client's prediction: its copy is the authority's, which compares what crosses the wire to what it
+        // Not on a client's prediction: its copy is the authority's, which compares what crosses the wire to what it
         // was last sent — a spec swapped here would stick past a rejection. The authority's list brings the new one.
         if (!predicted) {
             adopt(effect, spec.copy());
         }
 
-        // ⚠️ Told whenever the clock is started over or lengthened, as Unreal's OnDurationChange is — not "when its
+        // Told whenever the clock is started over or lengthened, as Unreal's OnDurationChange is — not "when its
         // numbers differ": started over within the same game tick, a refresh leaves the stamp as it was and still
         // gives the effect back its whole time
         boolean clockMoved = def.duration() == EffectDuration.HAS_DURATION;
         switch (def.stackDuration()) {
             case REFRESH_ON_SUCCESSFUL_APPLICATION -> effect.restartDuration(lastingOf(spec), clock.getAsLong());
             // what is left and what the stack brings, on a clock started over — Unreal's CarryOverDuration and its
-            // rebased start (GameplayEffect.cpp:4268-4274, 4298-4301, 4444-4448) — held to the new application's Max
-            // Duration, which may take time off as well
+            // rebased start — held to the new application's Max Duration, which may take time off as well
             case EXTEND_DURATION ->
                 effect.restartDuration(
                         heldToMax(spec, timeRemaining(effect) + spec.durationSeconds(target.attributes())),
@@ -795,17 +793,15 @@ public final class ActiveEffects {
             float period = spec.periodSeconds(target.attributes());
             effect.setUntilNextTick(period);
             effect.setPeriodSeconds(period);
-            // ⚠️ A period started over starts as one does on application: for an effect that executes on application,
-            // Unreal sets its first tick for the next frame (:4494-4507) — owed, not run here
-            // (ActiveEffect#periodicExecutionOwed)
+            // A period started over starts as one does on application: for an effect that executes on application,
+            // Unreal sets its first tick for the next frame — owed, not run here (ActiveEffect#periodicExecutionOwed)
             if (def.isPeriodic() && def.executeOnApplication()) {
                 effect.setPeriodicExecutionOwed(true);
             }
         }
         // the stack count and the spec changed, so every modifier this effect owns is worth a different amount
         reinstallModifiers(effect);
-        // the clock first, then the count — Unreal's OnDurationChange (GameplayEffect.cpp:4478) before its
-        // OnStackCountChange (:4549-4552)
+        // the clock first, then the count — Unreal's OnDurationChange before its OnStackCountChange
         if (clockMoved) {
             tellTime(effect);
         }
@@ -817,10 +813,10 @@ public final class ActiveEffects {
      * holds on top of its effect's: the tags the new application grants go on first, then the ones only the old one
      * granted come off. A tag both grant is never touched.
      *
-     * <p>⚠️ Diffed, not taken off and put back: every change to a body's tags is heard at once, so a tag that left
-     * and came back would cancel an ability that runs while it is held, and start it again, on every stack. Unreal's
-     * intent, which it leaves as a {@code @todo} ({@code GameplayEffect.cpp:4262-4266}: "we'll actually have to diff
-     * them and cause a removal and add of only the ones that have changed") — see {@link #holdDynamicTags}.
+     * <p>Diffed, not taken off and put back: every change to a body's tags is heard at once, so a tag that left and
+     * came back would cancel an ability that runs while it is held, and start it again, on every stack. Unreal's
+     * intent, which it leaves as a {@code @todo} in {@code ApplyGameplayEffectSpec} ("we'll actually have to diff them
+     * and cause a removal and add of only the ones that have changed") — see {@link #holdDynamicTags}.
      *
      * <p>Nothing takes the effect off part-way ({@link #whileGoingOn}) — a half-swapped effect taken off would release
      * the wrong tags.
@@ -836,17 +832,17 @@ public final class ActiveEffects {
 
     /**
      * How long {@code spec} lasts on this body: its duration, held to its effect's Max Duration — Unreal's clamp as an
-     * application lands ({@code GameplayEffect.cpp:4450-4472}).
+     * application lands ({@code ApplyGameplayEffectSpec}).
      */
     private float lastingOf(EffectSpec spec) {
         return heldToMax(spec, spec.durationSeconds(target.attributes()));
     }
 
     /**
-     * {@code seconds}, no longer than {@code spec}'s Max Duration when that says one. ⚠️ Never below a duration
+     * {@code seconds}, no longer than {@code spec}'s Max Duration when that says one. Never below a duration
      * {@link EffectSpec#setDuration} locked: Unreal's clamp writes the spec's duration, which a lock keeps
-     * ({@code GameplayEffect.cpp:1928-1931}), and its expiry asks that duration again and waits the rest out
-     * ({@code :5391, 5429-5432, 5476-5480}) — a locked duration outlasts a shorter Max Duration.
+     * ({@code FGameplayEffectSpec::SetDuration}), and its expiry ({@code CheckDuration}) asks that duration again and
+     * waits the rest out — a locked duration outlasts a shorter Max Duration.
      */
     private float heldToMax(EffectSpec spec, float seconds) {
         float max = spec.maxDurationSeconds(target.attributes());
@@ -861,15 +857,13 @@ public final class ActiveEffects {
     }
 
     /**
-     * What a removal brings along — Unreal's {@code OnActiveGameplayEffectRemoved}
-     * ({@code AdditionalEffectsGameplayEffectComponent.cpp:81-128}): first what comes on, by how it ended
-     * ({@link EffectComponents.AdditionalEffects#onComplete}), each linked to the effect that came off (Unreal's
-     * {@code InitializeFromLinkedSpec}, {@code :110-111}) so what a poison leaves behind reads its Set By Caller numbers;
+     * What a removal brings along — Unreal's Additional Effects {@code OnActiveGameplayEffectRemoved}: first what comes
+     * on, by how it ended ({@link EffectComponents.AdditionalEffects#onComplete}), each linked to the effect that came
+     * off (Unreal's {@code InitializeFromLinkedSpec}) so what a poison leaves behind reads its Set By Caller numbers;
      * then what its applications brought that goes with it.
      *
-     * <p>⚠️ As Unreal's, "what goes with it" is every effect of that definition on this body, whoever applied it — a
-     * query by definition ({@code :117-127}), not a list of what this one put on. What an application brings is
-     * {@link #onApplied}'s.
+     * <p>As Unreal's, "what goes with it" is every effect of that definition on this body, whoever applied it — a query
+     * by definition, not a list of what this one put on. What an application brings is {@link #onApplied}'s.
      */
     private void applyOnRemoval(EffectSpec spec, boolean premature) {
         for (var additional : EffectComponents.of(spec.def(), EffectComponents.AdditionalEffects.class)) {
@@ -886,11 +880,11 @@ public final class ActiveEffects {
 
     /**
      * Takes {@code stacks} off every awake-or-asleep effect on this body that {@code ref} names — Unreal's
-     * {@code RemoveActiveEffects} with a query by definition ({@code GameplayEffect.cpp:5695-5712}), newest first.
+     * {@code RemoveActiveEffects} with a query by definition, newest first.
      *
-     * <p>⚠️ Off the list as it was, not the live one by index: a removal can set off another that takes an effect lower
+     * <p>Off the list as it was, not the live one by index: a removal can set off another that takes an effect lower
      * down, and every index above it moves — one already taken a stack off would be come to again. Unreal holds the
-     * list still with a scope lock for the same reason ({@code :5697-5698}).
+     * list still with a scope lock for the same reason.
      */
     private void removeDefinition(String ref, EffectSpec from, int stacks) {
         EffectDef def = definitionOf(ref, from);
@@ -907,7 +901,6 @@ public final class ActiveEffects {
      * @param linked whether the new spec inherits from {@code from} as Unreal's linked spec does — see
      *               {@link EffectSpec#linkFrom}; otherwise it is made afresh from the context and the level, as
      *               Unreal's {@code FConditionalGameplayEffect::CreateSpec} is
-     *               ({@code AdditionalEffectsGameplayEffectComponent.cpp:54}, {@code GameplayEffect.cpp:3317})
      */
     private void applyByRef(String ref, EffectSpec from, boolean linked) {
         EffectSpec derived = resolve(ref, from);
@@ -922,7 +915,7 @@ public final class ActiveEffects {
     /**
      * A reference one effect made, as a spec.
      *
-     * <p>⚠️ The applier's library first, this body's only as a fallback: the reference was typed into an asset that
+     * <p>The applier's library first, this body's only as a fallback: the reference was typed into an asset that
      * belongs to whoever is applying it. Looking it up here would make "who did I hit" decide whether the follow-up
      * exists — a fire strike that ignites another player and silently does nothing to a vanilla zombie. The fallback
      * serves an effect the receiver applied to itself, and a spec made by a test.
@@ -933,18 +926,14 @@ public final class ActiveEffects {
         if (def == null) {
             return null;
         }
-        // ⚠️ The live source, not the origin's snapshot: Unreal makes a conditional effect's spec fresh from the
-        // context and the level (FConditionalGameplayEffect::CreateSpec), so a live capture inside the follow-up is
-        // live
+        // The live source, not the origin's snapshot: Unreal makes a conditional effect's spec fresh from the context
+        // and the level (FConditionalGameplayEffect::CreateSpec), so a live capture inside the follow-up is live
         EffectSpec derived = new EffectSpec(def, from.level(), from.context(), from.liveSource())
                 .fromLibrary(from.library(), from.calculationLibrary());
-        // ⚠️ The applier's tags as it holds them now: Unreal captures them again, from the context's instigator, for
-        // every
-        // spec it makes (Initialize → CaptureDataFromSource → RecaptureSourceActorTags, GameplayEffect.cpp:1686-1707,
-        // 1838-1863) — the same thing in the frame the original lands in; not for an effect a removal brings long
-        // after,
-        // whose applier may have come to hold what it did not. What the original captured only when this body cannot
-        // look the applier up
+        // The applier's tags as it holds them now: Unreal captures them again, from the context's instigator, for every
+        // spec it makes (Initialize → CaptureDataFromSource → RecaptureSourceActorTags) — the same thing in the frame
+        // the original lands in; not for an effect a removal brings long after, whose applier may have come to hold
+        // what it did not. What the original captured only when this body cannot look the applier up
         GameplayTagContainer now = target.instigatorTags(from.context());
         if (now != null) {
             derived.captureSourceTags(now);
@@ -983,10 +972,10 @@ public final class ActiveEffects {
 
     /**
      * From now on {@code effect}'s tag requirements are asked again each time a tag they read comes or goes — Unreal's
-     * binding as the effect goes on ({@code TargetTagRequirementsGameplayEffectComponent.cpp:40-111}): the tags of its
-     * ongoing requirement, and of its removal one where taking it off is this copy's to do. Bound once the effect is
-     * wholly on, and asked once there and then: what its own going on moved is heard as Unreal's binding, made first,
-     * hears it.
+     * binding as the effect goes on (the tag requirements component's {@code OnActiveGameplayEffectAdded}): the tags of
+     * its ongoing requirement, and of its removal one where taking it off is this copy's to do. Bound once the effect
+     * is wholly on, and asked once there and then: what its own going on moved is heard as Unreal's binding, made
+     * first, hears it.
      */
     private void watchTags(ActiveEffect effect) {
         if (effect.isRemoved()) {
@@ -1008,7 +997,7 @@ public final class ActiveEffects {
         reconsider(effect);
     }
 
-    /** No longer heard — Unreal's unbinding as the effect comes off ({@code :113-118}). */
+    /** No longer heard — Unreal's unbinding as the effect comes off ({@code OnGameplayEffectRemoved}). */
     private void unwatchTags(ActiveEffect effect) {
         owedTagCheck.remove(effect);
         List<Runnable> stops = tagWatches.remove(effect);
@@ -1027,18 +1016,21 @@ public final class ActiveEffects {
         }
     }
 
-    /** Whether its tags may take {@code effect} off here: the authority's to do, a client's prediction's never (:31, 137). */
+    /**
+     * Whether its tags may take {@code effect} off here: the authority's to do, a client's prediction's never — as
+     * Unreal's {@code CanGameplayEffectApply} and {@code OnTagChanged} ask the removal requirement.
+     */
     private boolean mayRemoveByTags(ActiveEffect effect) {
         return !effect.isMirror() && target.hasAuthority();
     }
 
     /**
-     * A tag {@code effect}'s requirements read came or went — Unreal's {@code OnTagChanged} ({@code :120-151}): its
-     * removal requirement met takes it off for good; else its ongoing one puts it to sleep or wakes it, there and then.
-     * One that is going on — a stack landing, its modifiers put back — is asked as soon as it is whole
-     * ({@link #settleTags}), as a removal asked of it then is.
+     * A tag {@code effect}'s requirements read came or went — Unreal's {@code OnTagChanged}: its removal requirement
+     * met takes it off for good; else its ongoing one puts it to sleep or wakes it, there and then. One that is going
+     * on — a stack landing, its modifiers put back — is asked as soon as it is whole ({@link #settleTags}), as a
+     * removal asked of it then is.
      *
-     * <p>⚠️ Not asked again from inside its own asking: an effect whose waking moves a tag its own requirement reads
+     * <p>Not asked again from inside its own asking: an effect whose waking moves a tag its own requirement reads
      * would wake and sleep without end — where Unreal recurses until the stack gives out, the first answer stands here.
      */
     private void reconsider(ActiveEffect effect) {
@@ -1061,10 +1053,9 @@ public final class ActiveEffects {
                 }
                 return;
             }
-            // ⚠️ Asleep while any of them is unmet, as it went on (OnAddedToActiveContainer asks every one); Unreal's
-            // own asking afterwards lets the component whose tag moved decide alone (:144-148), waking an effect
-            // another
-            // one still holds asleep
+            // Asleep while any of them is unmet, as it went on (OnAddedToActiveContainer asks every one); Unreal's own
+            // asking afterwards (OnTagChanged) lets the component whose tag moved decide alone, waking an effect
+            // another one still holds asleep
             boolean inhibited = !all.stream().allMatch(requirements -> requirements.ongoingMet(target));
             if (inhibited == effect.isInhibited()) {
                 return;
@@ -1078,13 +1069,14 @@ public final class ActiveEffects {
     }
 
     /**
-     * A periodic effect awake — Unreal's period as an effect is woken ({@code GameplayEffect.cpp:4641-4655}), the
-     * authority's: unless it never resets, its period starts over from now, and Execute And Reset Period executes it on
-     * the next tick too (Unreal's {@code SetTimerForNextTick}).
+     * A periodic effect awake — Unreal's period as an effect is woken
+     * ({@code AddActiveGameplayEffectGrantedTagsAndModifiers}), the authority's: unless it never resets, its period
+     * starts over from now, and Execute And Reset Period executes it on the next tick too (Unreal's
+     * {@code SetTimerForNextTick}).
      *
-     * <p>⚠️ Its first waking too — the effect arriving awake — as Unreal's: every effect starts inhibited and is woken
-     * ({@code InternalOnActiveGameplayEffectAdded}, {@code GameplayEffect.cpp:4583-4590}), so Execute And Reset Period
-     * executes a new one on its next tick as well. Only later wakings did that here.
+     * <p>Its first waking too — the effect arriving awake — as Unreal's: every effect starts inhibited and is woken
+     * ({@code InternalOnActiveGameplayEffectAdded}), so Execute And Reset Period executes a new one on its next tick as
+     * well.
      */
     private void periodAwake(ActiveEffect effect) {
         EffectDef def = effect.def();
@@ -1108,7 +1100,7 @@ public final class ActiveEffects {
      * <p>Whether an effect sleeps, wakes or is cured by its tags is not the clock's: that is decided as the tags move
      * ({@link #reconsider}), as Unreal's is — so an effect suspended or cured mid-tick has no tick after it.
      *
-     * <p>⚠️ The return value matters: replication is announced rather than diffed, and a periodic effect moves a
+     * <p>The return value matters: replication is announced rather than diffed, and a periodic effect moves a
      * replicated number without anybody calling a method on the component — a tick that says nothing happened when it
      * executed something leaves every client's health frozen.
      *
@@ -1127,15 +1119,14 @@ public final class ActiveEffects {
             }
             EffectDef def = effect.def();
             if (effect.isMirror()) {
-                // ⚠️ A client's copy of the authority's effect: its clocks and its ticks are the authority's — a client
+                // A client's copy of the authority's effect: its clocks and its ticks are the authority's — a client
                 // that ran them would end a buff a moment before or after the server did. Whether it sleeps is the one
-                // thing a copy decides, as its tags move (TargetTagRequirementsGameplayEffectComponent.cpp:74-95,
-                // 146-149)
+                // thing a copy decides, as its tags move (Unreal's tag requirements component binds on every copy)
                 continue;
             }
-            // ⚠️ An inhibited effect's clocks run on, as Unreal's timers do — inhibition touches neither
-            // (GameplayEffect.cpp:4584-4590, 4765). It keeps its place, not its time: a ten-second buff
-            // stunned for four has six left.
+            // An inhibited effect's clocks run on, as Unreal's timers do — inhibition touches neither
+            // (InternalExecutePeriodicGameplayEffect only skips the execution). It keeps its place, not its time: a
+            // ten-second buff stunned for four has six left.
 
             // before the periodic clock: a live capture feeds a lasting modifier, and a periodic effect has none
             if (!effect.isInhibited() && def.readsLiveAttributes()) {
@@ -1164,8 +1155,8 @@ public final class ActiveEffects {
 
     /**
      * The periodic clock. It runs while the effect is inhibited and skips the ticks that fall due, as Unreal's
-     * period timer does ({@code InternalExecutePeriodicGameplayEffect}, {@code GameplayEffect.cpp:4765}); on waking,
-     * the effect's {@link PeriodInhibitionPolicy} says whether it starts over ({@link #periodAwake}).
+     * period timer does ({@code InternalExecutePeriodicGameplayEffect}); on waking, the effect's
+     * {@link PeriodInhibitionPolicy} says whether it starts over ({@link #periodAwake}).
      *
      * @return whether it executed, or the period it is replicated with moved
      */
@@ -1174,7 +1165,7 @@ public final class ActiveEffects {
         float period = effect.spec().periodSeconds(target.attributes());
         boolean moved = Float.compare(period, effect.periodSeconds()) != 0;
         effect.setPeriodSeconds(period);
-        // ⚠️ Said and skipped, never clamped: a period that evaluated to nothing (a forgotten set-by-caller, an
+        // Said and skipped, never clamped: a period that evaluated to nothing (a forgotten set-by-caller, an
         // attribute) clamped to a millisecond would execute a thousand times a second
         if (period <= 0f) {
             WarnOnce.warn(
@@ -1187,7 +1178,7 @@ public final class ActiveEffects {
             return moved;
         }
         // the first tick a stack's restarted period owes — see land. Skipped for an inhibited effect, as every
-        // periodic execution is (Unreal's :4765)
+        // periodic execution is (Unreal's InternalExecutePeriodicGameplayEffect)
         boolean owed = false;
         if (effect.periodicExecutionOwed()) {
             effect.setPeriodicExecutionOwed(false);
@@ -1213,8 +1204,8 @@ public final class ActiveEffects {
     }
 
     private void executePeriod(ActiveEffect effect) {
-        // what the receiver holds now, for this execution's requirements — Unreal captures them for each
-        // (GameplayEffect.cpp:3226-3227)
+        // what the receiver holds now, for this execution's requirements — Unreal's ExecuteActiveEffectsFrom captures
+        // them for each
         effect.spec().captureTargetTags(target.ownedTags());
         executeAndCue(effect.spec(), effect.stacks());
         for (EffectComponent component : effect.def().components()) {
@@ -1228,7 +1219,7 @@ public final class ActiveEffects {
      * a body that did not tick for a while (out of simulation distance) kept its time — a stamp left behind would
      * have every client count past it to zero, and stay there.
      *
-     * <p>⚠️ Unreal's clock is a world timer and does not stop with the actor; ours does, and this keeps the copies
+     * <p>Unreal's clock is a world timer and does not stop with the actor; ours does, and this keeps the copies
      * agreeing with it rather than with the world.
      *
      * @return whether the stamp moved, which the owner announces
@@ -1247,11 +1238,10 @@ public final class ActiveEffects {
     /** What happens when a lasting effect's clock runs out. */
     private void expire(ActiveEffect effect) {
         EffectDef def = effect.def();
-        // ⚠️ By its expiration policy whatever its stack count, as Unreal's (:5410-5427): Refresh Duration starts the
-        // clock over even at one stack, and nothing is removed. Not premature when it does come off: it ran its course
-        // (:5462, 5487). Started over on the duration it was given when its clock last started, as Unreal restarts on
-        // the
-        // duration it stored then (:5476-5480) — an extended one's extended length, held to its Max Duration
+        // By its expiration policy whatever its stack count, as Unreal's CheckDuration: Refresh Duration starts the
+        // clock over even at one stack, and nothing is removed. Not premature when it does come off: it ran its
+        // course. Started over on the duration it was given when its clock last started, as Unreal restarts on the
+        // duration it stored then — an extended one's extended length, held to its Max Duration
         switch (def.stackExpiration()) {
             case CLEAR_ENTIRE_STACK -> remove(effect, false, false);
             case REMOVE_SINGLE_STACK_AND_REFRESH_DURATION -> {
@@ -1277,8 +1267,7 @@ public final class ActiveEffects {
     // ---- removing ---------------------------------------------------------------------------
 
     /**
-     * Takes an effect off before it ran out — Unreal's {@code RemoveActiveGameplayEffect}, a premature removal
-     * ({@code GameplayEffect.cpp:4753}).
+     * Takes an effect off before it ran out — Unreal's {@code RemoveActiveGameplayEffect}, a premature removal.
      *
      * @return true if there was one to take off
      */
@@ -1289,12 +1278,11 @@ public final class ActiveEffects {
 
     /**
      * Takes {@code stacks} stacks off the effect with this handle — the whole effect when that is all it has or more, or
-     * when {@code stacks} is 0 or less: Unreal's {@code RemoveActiveGameplayEffect(Handle, StacksToRemove)}
-     * ({@code GameplayEffect.cpp:4834-4840}).
+     * when {@code stacks} is 0 or less: Unreal's {@code RemoveActiveGameplayEffect(Handle, StacksToRemove)}.
      *
      * @return true when the whole effect came off; a count only taken down is no removal, as Unreal's
-     *         {@code InternalRemoveActiveGameplayEffect} says. ⚠️ Not what the ability system's says, which is whether
-     *         there was one to take anything off ({@code :4751-4754})
+     *         {@code InternalRemoveActiveGameplayEffect} says. Not what the ability system's
+     *         {@code RemoveActiveGameplayEffect} says, which is whether there was one to take anything off
      */
     public boolean remove(int handle, int stacks) {
         ActiveEffect effect = byHandle(handle);
@@ -1305,7 +1293,7 @@ public final class ActiveEffects {
 
     /**
      * Every effect on the body that answers {@code query} — awake or asleep, not one on its way off — in the order they
-     * went on: Unreal's {@code GetActiveEffects} ({@code AbilitySystemComponent.cpp}). The empty query answers them all.
+     * went on: Unreal's {@code GetActiveEffects}. The empty query answers them all.
      */
     public List<ActiveEffect> matching(EffectQuery query) {
         List<ActiveEffect> found = new ArrayList<>();
@@ -1319,7 +1307,7 @@ public final class ActiveEffects {
 
     /**
      * Takes {@code stacks} off every effect that answers {@code query}, or the whole of each with 0 or less — Unreal's
-     * {@code RemoveActiveEffects(Query, StacksToRemove)} ({@code GameplayEffect.cpp:5695-5712}), newest first.
+     * {@code RemoveActiveEffects(Query, StacksToRemove)}, newest first.
      *
      * @return how many matched, a count taken down included, as Unreal's
      */
@@ -1337,12 +1325,12 @@ public final class ActiveEffects {
     // ---- changing one that is on ----
 
     /**
-     * Sets an effect's level — Unreal's {@code SetActiveGameplayEffectLevel} ({@code GameplayEffect.cpp:3859-3876}):
-     * what it is made of from now on is at that level, and its modifiers are worth what they are worth there.
+     * Sets an effect's level — Unreal's {@code SetActiveGameplayEffectLevel}: what it is made of from now on is at that
+     * level, and its modifiers are worth what they are worth there.
      *
-     * <p>⚠️ Its clock is left as it was. Unreal's {@code SetLevel} works the duration and period out again into the spec
-     * ({@code :1902-1916}) while the timers set at application keep running on the old ones, so what it reports and when
-     * it ends disagree; ours keeps both as they were (doc 33 §38.2).
+     * <p>Its clock is left as it was. Unreal's {@code SetLevel} works the duration and period out again into the spec
+     * while the timers set at application keep running on the old ones, so what it reports and when it ends disagree;
+     * ours keeps both as they were (doc 33 §38.2).
      *
      * @return whether there was such an effect to change — a copy of the server's is never changed here: the server's
      *         next word on it would put it back
@@ -1361,8 +1349,8 @@ public final class ActiveEffects {
 
     /**
      * Its modifiers worked out again — installed again while it is awake; asleep, only their numbers, as Unreal works them
-     * out whatever the inhibition ({@code GameplayEffect.cpp:3870, 3883, 3898}) and a client's copy, deciding its own
-     * sleep, installs what it is sent.
+     * out whatever the inhibition ({@code CalculateModifierMagnitudes}) and a client's copy, deciding its own sleep,
+     * installs what it is sent.
      */
     private void reworkModifiers(ActiveEffect effect) {
         if (effect.isInhibited()) {
@@ -1374,9 +1362,9 @@ public final class ActiveEffects {
 
     /**
      * What one stack of the first modifier on {@code attributeId} of the effect under {@code handle} is worth — Unreal's
-     * {@code GetGameplayEffectMagnitude} ({@code GameplayEffect.cpp:3833-3857}), which works out every row whatever its
-     * tag requirements ({@code :2033-2046}). A copy of the server's has only the numbers it was sent, and a row that did
-     * not qualify there was sent none. -1 when there is no such effect or modifier, or no number to give.
+     * {@code GetGameplayEffectMagnitude}, which works out every row whatever its tag requirements
+     * ({@code CalculateModifierMagnitudes}). A copy of the server's has only the numbers it was sent, and a row that
+     * did not qualify there was sent none. -1 when there is no such effect or modifier, or no number to give.
      */
     public float magnitudeOf(int handle, String attributeId) {
         ActiveEffect effect = byHandle(handle);
@@ -1399,7 +1387,7 @@ public final class ActiveEffects {
 
     /**
      * Sets Set By Caller numbers on an effect that is on — Unreal's {@code UpdateActiveGameplayEffectSetByCallerMagnitude}
-     * and its plural ({@code GameplayEffect.cpp:3878-3903}): its modifiers are worked out again with them.
+     * and its plural: its modifiers are worked out again with them.
      *
      * @return whether there was such an effect to change — never a copy of the server's, as {@link #setLevel}
      */
@@ -1420,9 +1408,9 @@ public final class ActiveEffects {
     }
 
     /**
-     * ⚠️ A count taken down is not a removal: nothing a removal sets off — what comes on as it comes off, "removed" — is
-     * set off, only what a changed count does (Unreal's {@code OnStackCountChange}, {@code GameplayEffect.cpp:3572-3591}):
-     * its modifiers worth the new count, and the count's listeners told.
+     * A count taken down is not a removal: nothing a removal sets off — what comes on as it comes off, "removed" — is
+     * set off, only what a changed count does (Unreal's {@code OnStackCountChange}): its modifiers worth the new count,
+     * and the count's listeners told.
      */
     private boolean removeStacks(ActiveEffect effect, int stacks) {
         if (effect.isRemoved()) {
@@ -1440,9 +1428,8 @@ public final class ActiveEffects {
 
     /**
      * Takes {@code effect} off: its modifiers, what its components hold, and then tells whoever listens — Unreal's
-     * {@code InternalOnActiveGameplayEffectRemoved} ({@code GameplayEffect.cpp:4920-4947}): the tags and the
-     * modifiers are gone by the time {@code OnEffectRemoved} and then {@code OnAnyGameplayEffectRemovedDelegate} are
-     * told.
+     * {@code InternalOnActiveGameplayEffectRemoved}: the tags and the modifiers are gone by the time
+     * {@code OnEffectRemoved} and then {@code OnAnyGameplayEffectRemovedDelegate} are told.
      */
     private boolean remove(ActiveEffect effect, boolean premature, boolean predictionRejected) {
         if (effect.isRemoved()) {
@@ -1472,7 +1459,8 @@ public final class ActiveEffects {
             cueCameOff(effect);
         }
         tellRemoved(effect, EffectRemovalInfo.of(effect, premature, predictionRejected));
-        // what a removal brings is the authority's to apply (AdditionalEffectsGameplayEffectComponent.cpp:15)
+        // what a removal brings is the authority's to apply: Unreal's Additional Effects component listens for the
+        // removal only there
         if (target.hasAuthority()) {
             applyOnRemoval(effect.spec(), premature);
         }
@@ -1518,10 +1506,10 @@ public final class ActiveEffects {
     // ---- a client's copies of the authority's effects ------------------------------------------
 
     /**
-     * Holds a copy of an effect the authority holds — Unreal's {@code FActiveGameplayEffect::PostReplicatedAdd}
-     * ({@code GameplayEffect.cpp:2804-2889}): a handle of this copy's own, inhibition decided here by the same
-     * components, and the authority's numbers. Nothing is rolled, executed, stacked or brought along with it —
-     * the authority did all of that, and its results arrive on their own.
+     * Holds a copy of an effect the authority holds — Unreal's {@code FActiveGameplayEffect::PostReplicatedAdd}: a
+     * handle of this copy's own, inhibition decided here by the same components, and the authority's numbers. Nothing
+     * is rolled, executed, stacked or brought along with it — the authority did all of that, and its results arrive on
+     * their own.
      *
      * @param evaluated each modifier row for one stack; NaN for a row that does not qualify
      */
@@ -1541,7 +1529,7 @@ public final class ActiveEffects {
         effect.restartDuration(durationSeconds, startTick);
         effect.setEvaluatedMagnitudes(evaluated);
         // its cues wait for the rest of the list (flushMirrorCues): OnActive only for one that is new, and neither for
-        // one this copy already plays as a prediction — Unreal's PostReplicatedAdd (GameplayEffect.cpp:2825-2862)
+        // one this copy already plays as a prediction — Unreal's PostReplicatedAdd
         boolean predictedHere = handOverPrediction(spec.def());
         boolean fresh = Math.abs(clock.getAsLong() - startTick) < FRESH_CUE_TICKS;
         effect.setPendingCues(!predictedHere && fresh, !predictedHere);
@@ -1550,7 +1538,7 @@ public final class ActiveEffects {
         for (EffectComponent component : spec.def().components()) {
             allowed &= component.onAdded(target, effect);
         }
-        // Unreal's PostReplicatedAdd goes through the same add (GameplayEffect.cpp:2885)
+        // Unreal's PostReplicatedAdd goes through the same add (InternalOnActiveGameplayEffectAdded)
         if (allowed) {
             wake(effect, false);
         } else {
@@ -1562,7 +1550,7 @@ public final class ActiveEffects {
 
     /**
      * How new a copy has to be for this copy to have seen it go on — Unreal's {@code MAX_DELTA_TIME} of three seconds
-     * ({@code GameplayEffect.cpp:2842}); older is a body that came into view with it on, and only hears it is on.
+     * (in {@code PostReplicatedAdd}); older is a body that came into view with it on, and only hears it is on.
      */
     private static final long FRESH_CUE_TICKS = 60L;
 
@@ -1570,8 +1558,8 @@ public final class ActiveEffects {
      * Whether this copy holds a prediction of {@code def} whose cues the authority's copy now takes over — and if so,
      * marks it, so that its going takes nothing off.
      *
-     * <p>⚠️ Matched by the effect, where Unreal matches the prediction key ({@code HasPredictedEffectWithPredictedKey},
-     * {@code GameplayEffect.cpp:2826-2835}): a copy here does not carry the key it was predicted under.
+     * <p>Matched by the effect, where Unreal matches the prediction key ({@code HasPredictedEffectWithPredictedKey}): a
+     * copy here does not carry the key it was predicted under.
      */
     private boolean handOverPrediction(EffectDef def) {
         for (ActiveEffect held : active) {
@@ -1590,8 +1578,8 @@ public final class ActiveEffects {
 
     /**
      * Plays the cues of the copies the last list brought, now that all of it is in and each knows whether it is
-     * inhibited — Unreal's {@code HandleDeferredGameplayCues} after {@code PostReplicatedReceive}
-     * ({@code GameplayEffect.cpp:5271-5309}). Whoever reads the list calls it after.
+     * inhibited — Unreal's {@code HandleDeferredGameplayCues} after {@code PostReplicatedReceive}. Whoever reads the
+     * list calls it after.
      */
     public void flushMirrorCues() {
         for (ActiveEffect effect : List.copyOf(active)) {
@@ -1617,9 +1605,8 @@ public final class ActiveEffects {
     }
 
     /**
-     * Takes in what changed on the authority's copy — Unreal's {@code PostReplicatedChange}
-     * ({@code GameplayEffect.cpp:2891-2940}): the clock, the stack count, the numbers. Whether it is inhibited
-     * is not re-decided here.
+     * Takes in what changed on the authority's copy — Unreal's {@code PostReplicatedChange}: the clock, the stack
+     * count, the numbers. Whether it is inhibited is not re-decided here.
      *
      * @return whether anything moved
      */
@@ -1643,7 +1630,7 @@ public final class ActiveEffects {
             effect.setEvaluatedMagnitudes(evaluated);
             reinstallModifiers(effect);
         }
-        // what the copy saw move, as Unreal's PostReplicatedChange tells it (GameplayEffect.cpp:2891-2940)
+        // what the copy saw move, as Unreal's PostReplicatedChange tells it
         if (started) {
             tellTime(effect);
         }
@@ -1665,9 +1652,8 @@ public final class ActiveEffects {
     }
 
     /**
-     * Lets go of a copy the authority no longer holds — Unreal's {@code PreReplicatedRemove}
-     * ({@code GameplayEffect.cpp:2767-2802}): its modifiers and what its components hold come off, and nothing
-     * it would do on the authority happens — no effects on removal.
+     * Lets go of a copy the authority no longer holds — Unreal's {@code PreReplicatedRemove}: its modifiers and what
+     * its components hold come off, and nothing it would do on the authority happens — no effects on removal.
      */
     public boolean removeMirror(ActiveEffect effect) {
         if (!effect.isMirror() || effect.isRemoved()) {
@@ -1690,15 +1676,15 @@ public final class ActiveEffects {
         for (EffectComponent component : effect.def().components()) {
             component.onRemoved(target, effect);
         }
-        // Unreal's PreReplicatedRemove plays it for a copy that is awake (GameplayEffect.cpp:2799) — but not for one
-        // whose cues were still waiting: it never played them
+        // Unreal's PreReplicatedRemove plays it for a copy that is awake — but not for one whose cues were still
+        // waiting: it never played them
         boolean played = !(effect.pendingOnActiveCue() || effect.pendingWhileActiveCue());
         effect.setPendingCues(false, false);
         if (awake && played) {
             cueCameOff(effect);
         }
-        // ⚠️ Never premature: the copy comes off when the authority's does and never learns why — Unreal's client
-        // copy only calls it premature with a duration timer, which a client never sets (GameplayEffect.cpp:2767-2802)
+        // Never premature: the copy comes off when the authority's does and never learns why — Unreal's client copy
+        // (PreReplicatedRemove) only calls it premature with a duration timer, which a client never sets
         tellRemoved(effect, EffectRemovalInfo.of(effect, false, false));
         return true;
     }
@@ -1706,9 +1692,9 @@ public final class ActiveEffects {
     // ---- the two ways a modifier reaches an attribute ----------------------------------------
 
     /**
-     * Puts it to sleep or wakes it — Unreal's {@code SetActiveGameplayEffectInhibit}
-     * ({@code AbilitySystemComponent.cpp:362-405}), for an effect that is changing: its tags and modifiers come off or
-     * go back, its components are told, and whoever listens to the effect hears the change.
+     * Puts it to sleep or wakes it — Unreal's {@code SetActiveGameplayEffectInhibit}, for an effect that is changing:
+     * its tags and modifiers come off or go back, its components are told, and whoever listens to the effect hears the
+     * change.
      */
     private void setInhibited(ActiveEffect effect, boolean inhibited) {
         if (inhibited) {
@@ -1719,8 +1705,7 @@ public final class ActiveEffects {
             for (EffectComponent component : effect.def().components()) {
                 component.onInhibitionChanged(target, effect, true);
             }
-            // asleep, its cues come off as if it had (AbilitySystemComponent.cpp:381-384) — unless a copy's had not
-            // been played yet
+            // asleep, its cues come off as if it had, as Unreal's do — unless a copy's had not been played yet
             boolean played = !(effect.pendingOnActiveCue() || effect.pendingWhileActiveCue());
             effect.setPendingCues(false, false);
             if (played) {
@@ -1730,7 +1715,6 @@ public final class ActiveEffects {
             wake(effect, true);
         }
         // not for one its waking took off — Unreal tells only an effect that is not pending removal
-        // (AbilitySystemComponent.cpp:392)
         ActiveEffectEvents events = effect.eventsIfAny();
         if (events != null && !effect.isRemoved()) {
             events.onInhibitionChanged.broadcast(new ActiveEffectEvents.InhibitionChange(effect.handle(), inhibited));
@@ -1739,18 +1723,18 @@ public final class ActiveEffects {
 
     /**
      * Its tags and modifiers go on — a new effect that arrives awake, a copy of one, one that wakes: Unreal's
-     * {@code AddActiveGameplayEffectGrantedTagsAndModifiers} and then its {@code OnInhibitionChanged(false)}
-     * ({@code GameplayEffect.cpp:4593-4741}, {@code AbilitySystemComponent.cpp:388-394}). The components are told it is
-     * awake before the body's listener hears it was added, so what they grant — the effect's own tags among it — is on
-     * by then; Unreal's ability grant comes a moment after that listener, ours a moment before.
+     * {@code AddActiveGameplayEffectGrantedTagsAndModifiers} and then its {@code OnInhibitionChanged(false)}. The
+     * components are told it is awake before the body's listener hears it was added, so what they grant — the effect's
+     * own tags among it — is on by then; Unreal's ability grant comes a moment after that listener, ours a moment
+     * before.
      *
-     * <p>⚠️ Taken off while it goes on, it comes off once it is on — a tag it grants starts a cure, the cure takes it
-     * off. Unreal grants an effect's tags in one batch whose delegates run after every count moved
-     * ({@code FGameplayTagCountContainer::UpdateTagCount}, {@code GameplayEffectTypes.h:1177-1198}), so its removal
-     * undoes a whole effect; ours go on one component at a time, and undone part-way the effect would release what it
-     * had not taken yet and then take it for good. So the removal is held ({@link ActiveEffect#askRemoval}) and done
-     * here, still inside the application. Inside, the cure's own graph reads it as still on until the application gets
-     * back here, where Unreal's reads it gone at once.
+     * <p>Taken off while it goes on, it comes off once it is on — a tag it grants starts a cure, the cure takes it off.
+     * Unreal grants an effect's tags in one batch whose delegates run after every count moved
+     * ({@code FGameplayTagCountContainer::UpdateTagCount}), so its removal undoes a whole effect; ours go on one
+     * component at a time, and undone part-way the effect would release what it had not taken yet and then take it for
+     * good. So the removal is held ({@link ActiveEffect#askRemoval}) and done here, still inside the application.
+     * Inside, the cure's own graph reads it as still on until the application gets back here, where Unreal's reads it
+     * gone at once.
      */
     private void wake(ActiveEffect effect, boolean cues) {
         effect.setGoingOn(true);
@@ -1767,7 +1751,8 @@ public final class ActiveEffects {
         } finally {
             effect.setGoingOn(false);
         }
-        // its cues, before the body hears it was added — Unreal's order (GameplayEffect.cpp:4709-4740)
+        // its cues, before the body hears it was added — Unreal's order in
+        // AddActiveGameplayEffectGrantedTagsAndModifiers
         if (cues) {
             Map<String, Float> modified = modifiedBy(effect);
             cue(effect, GameplayCueEvent.ON_ACTIVE, modified);
@@ -1781,9 +1766,9 @@ public final class ActiveEffects {
     }
 
     /**
-     * ⚠️ A periodic effect's modifiers never enter the aggregators: they are what each tick executes
-     * ({@code GameplayEffectComponent.h:58}, {@code GameplayEffect.cpp:3625}, doc 33 §4.3). Doing both double-counts —
-     * a poison whose tick takes two health would also hold a standing −2.
+     * A periodic effect's modifiers never enter the aggregators: they are what each tick executes, as Unreal's
+     * ("their mods are not persistent on attribute aggregators", {@code UpdateAllAggregatorModMagnitudes}; doc 33
+     * §4.3). Doing both double-counts — a poison whose tick takes two health would also hold a standing −2.
      */
     private void addModifiers(ActiveEffect effect) {
         evaluate(effect);
@@ -1797,8 +1782,10 @@ public final class ActiveEffects {
         for (int i = 0; i < modifiers.size(); i++) {
             EffectModifier modifier = modifiers.get(i);
             if (single == null || i >= single.length || Float.isNaN(single[i])) {
-                installed[i] = Float.NaN; // ⚠️ NaN = "not installed", and NaN != NaN, so a row
-                continue; // that starts qualifying is always seen as a change
+                // NaN = "not installed": a row that starts qualifying never compares equal to it, so it is always seen
+                // as a change (refreshLiveModifiers)
+                installed[i] = Float.NaN;
+                continue;
             }
             float magnitude = scaledByStacks(effect.def(), single[i], modifier.op(), effect.stacks());
             installed[i] = magnitude;
@@ -1872,15 +1859,15 @@ public final class ActiveEffects {
         // reference, because an active effect outlives the frame it was applied in and another body's live tags may
         // be gone by then. A spec an ability system made has them (EffectSpec.captureSourceTags).
         //
-        // ⚠️ One that nobody captured for — a test's, a spec made by hand — counts the receiver's tags when it has an
+        // One that nobody captured for — a test's, a spec made by hand — counts the receiver's tags when it has an
         // applier at all, which is the case a self-applied buff is.
         //
-        // What the spec says about ITSELF does count, always: Unreal aggregates the spec's tags into
-        // the source's (CapturedSourceTags.GetSpecTags), which is how an attack's own tags —
-        // attack.heavy — reach a formula (FGameplayEffectCustomExecutionParameters, GameplayEffect.cpp:1665).
-        // ⚠️ And a modifier's tag requirement here, which is not Unreal's for an instant or periodic one: it asks the
-        // applier's actor tags alone (GameplayEffect.cpp:3116, :3247). Doc 33 §32.2 — the user's to rule on, with the
-        // lasting modifier's, before it is changed either way.
+        // What the spec says about ITSELF does count, always: Unreal aggregates the spec's tags into the source's
+        // (CapturedSourceTags.GetSpecTags), which is how an attack's own tags — attack.heavy — reach a formula
+        // (FGameplayEffectCustomExecutionParameters). And a modifier's tag requirement here, which is not Unreal's for
+        // an instant or periodic one: it asks the applier's actor tags alone (ExecuteActiveEffectsFrom,
+        // PredictivelyExecuteEffectSpec). Doc 33 §32.2 — the user's to rule on, with the lasting modifier's, before it
+        // is changed either way.
         if (spec.hasCapturedSourceTags()) {
             return spec.aggregatedSourceTags();
         }
@@ -1898,7 +1885,7 @@ public final class ActiveEffects {
     /**
      * One execution — an instant effect, or one tick of a periodic one.
      *
-     * <p>⚠️ Against the base values and with the instant arithmetic, not the aggregation formula: see
+     * <p>Against the base values and with the instant arithmetic, not the aggregation formula: see
      * {@link EffectApplication#applyToBase}. A periodic tick is an instant application that repeats, so a
      * damage-over-time takes health permanently.
      */
@@ -1914,7 +1901,7 @@ public final class ActiveEffects {
                 continue;
             }
             float magnitude = scaledByStacks(spec.def(), spec.magnitudeOf(modifier, attributes), modifier.op(), stacks);
-            // ⚠️ Through the target, not straight into the container — see EffectComponent.EffectTarget#writeBase:
+            // Through the target, not straight into the container — see EffectComponent.EffectTarget#writeBase:
             // for es:health on a LivingEntity the container is a view of Minecraft's health bar. Still not
             // target.damage(): a plain "−1 health" modifier is not a damage event (no attacker, no red flash, no
             // aggro). Damage is the meta-attribute path (doc 33 §17.4).
@@ -1925,7 +1912,7 @@ public final class ActiveEffects {
         // After both, and once: the modifiers and the executions may each have written a meta attribute, and their
         // sum is the change to health — handed to the target (EffectComponent.EffectTarget#damage), as Minecraft owns
         // a LivingEntity's health.
-        // ⚠️ The knockback before the damage: the damage goes through hurt(), which applies Minecraft's own
+        // The knockback before the damage: the damage goes through hurt(), which applies Minecraft's own
         // knockback, so the body has to already know the author's opinion or it can only add a second shove
         if (saidShove) {
             target.knockback(AttributeSets.takeKnockback(attributes), spec);
@@ -1956,7 +1943,7 @@ public final class ActiveEffects {
 
     /**
      * One execution's write to a base value, with the spec it came from the current mod callback while it happens —
-     * Unreal's {@code ApplyModToAttribute} setting {@code CurrentModcallbackData} ({@code GameplayEffect.cpp:4155-4168}).
+     * Unreal's {@code ApplyModToAttribute} setting {@code CurrentModcallbackData}.
      * A modifier's goes through the target ({@code throughTarget}), an execution's straight into the container.
      */
     private void writeBase(EffectSpec spec, String id, float value, boolean throughTarget) {
@@ -1975,13 +1962,13 @@ public final class ActiveEffects {
 
     /**
      * The execution writing an attribute right now — Unreal's {@code FGameplayEffectModCallbackData}, handed to an
-     * attribute's change delegate as {@code GEModData} ({@code GameplayEffect.cpp:3962}, {@code :3979}): the spec, and
-     * the attribute it is writing. Null while no execution writes — a duration effect's modifier coming or going, a
-     * clamp, a write from code — as Unreal's is.
+     * attribute's change delegate as {@code GEModData} (in {@code InternalUpdateNumericalAttribute}): the spec, and the
+     * attribute it is writing. Null while no execution writes — a duration effect's modifier coming or going, a clamp,
+     * a write from code — as Unreal's is.
      *
-     * <p>⚠️ Only for the attribute it names. Unreal's is consumed by the attribute update that follows the write —
-     * the written attribute's — but cleared only after that update's broadcast ({@code :3983}), so a listener's own
-     * write to another attribute inside the broadcast still sees it there; here it does not.
+     * <p>Only for the attribute it names. Unreal's is consumed by the attribute update that follows the write — the
+     * written attribute's — but cleared only after that update's broadcast, so a listener's own write to another
+     * attribute inside the broadcast still sees it there; here it does not.
      */
     @Nullable
     public ModCallback currentModCallback(String attribute) {
@@ -2010,9 +1997,9 @@ public final class ActiveEffects {
     }
 
     /**
-     * The executions, after the modifiers — Unreal's order ({@code GameplayEffect.cpp:3233-3260} modifiers,
-     * {@code :3266} executions): an execution reads the attributes the modifiers have already moved, which is what
-     * makes "set armour to 0, then compute damage" one effect.
+     * The executions, after the modifiers — Unreal's order in {@code ExecuteActiveEffectsFrom}: an execution reads the
+     * attributes the modifiers have already moved, which is what makes "set armour to 0, then compute damage" one
+     * effect.
      */
     private boolean runExecutions(EffectSpec spec, int stacks, Executed done) {
         AttributeContainer attributes = target.attributes();
@@ -2023,8 +2010,8 @@ public final class ActiveEffects {
             if (def.isEmpty()) {
                 continue;
             }
-            // true when there is no calculation at all — Unreal's default (:3272): a calculation-less row is an
-            // unconditional "and also apply these"
+            // true when there is no calculation at all — Unreal's default: a calculation-less row is an unconditional
+            // "and also apply these"
             boolean triggerConditional = true;
             if (def.hasCalculation()) {
                 ExecutionContext context = ExecutionContext.build(
@@ -2067,7 +2054,7 @@ public final class ActiveEffects {
 
     /**
      * The applier's own tags — what a conditional effect's Required Source Tags are asked of: Unreal's
-     * {@code CanApply(SpecToUse.CapturedSourceTags.GetActorTags(), ...)} ({@code GameplayEffect.cpp:3315}), not what
+     * {@code CanApply(SpecToUse.CapturedSourceTags.GetActorTags(), ...)} in {@code ExecuteActiveEffectsFrom}, not what
      * the spec says about itself. "Ignite if the caster is enraged" is about the caster.
      */
     @Nullable
@@ -2092,8 +2079,8 @@ public final class ActiveEffects {
     }
 
     /**
-     * A magnitude scaled by stack count — Unreal's {@code ComputeStackedModifierMagnitude}
-     * ({@code GameplayEffectTypes.cpp:129-154}): {@code bias + (magnitude − bias) × stacks}, except
+     * A magnitude scaled by stack count — Unreal's {@code ComputeStackedModifierMagnitude}:
+     * {@code bias + (magnitude − bias) × stacks}, except
      * {@link ModOp#MULTIPLY_COMPOUND}, which is raised to the count, and {@link ModOp#OVERRIDE}, which ignores it.
      */
     static float stacked(float magnitude, ModOp op, int stacks) {

@@ -15,37 +15,36 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where the hits of a reported attack window go up, and where they come in</b> (doc 32 §10) — one per montage
- * player, offered to the notifies it delivers ({@code AnimationBlueprintComponent.putNotifyService}).
+ * Where the hits of a reported attack window go up, and where they come in (doc 32 §10) — one per montage player,
+ * offered to the notifies it delivers ({@code AnimationBlueprintComponent.putNotifyService}).
  *
  * <ul>
- *   <li>On the <b>steering client</b>, {@link #outbox}: a window on a play this client predicted hands every hit it
- *       lands to one, and its tick sends them up.</li>
- *   <li>On the <b>server</b>, {@link #opened} / {@link #closed}: the windows that take reports, by the play and the
- *       notify — and {@link #receive}, which hands each report to its window's {@link AttackWindow#admit}.</li>
+ *   <li>On the steering client, {@link #outbox}: a window on a play this client predicted hands every hit it lands to
+ *       one, and its tick sends them up.</li>
+ *   <li>On the server, {@link #opened} / {@link #closed}: the windows that take reports, by the play and the notify —
+ *       and {@link #receive}, which hands each report to its window's {@link AttackWindow#admit}.</li>
  * </ul>
  *
- * <p><b>Which play</b> is the montage and the key both copies play it under: the prediction key its steering client
- * made the play under, which the server plays it under too (doc 24 §4.5), or — for a server-initiated run the
- * client mirrors — the server's key, negated on both ({@code AbilityActivation.montagePredictionKey}). A play only the
- * server runs has no key and is not reported. Unreal's server cache is keyed the same way — the ability and the
- * activation's prediction key ({@code GameplayAbilityTypes.h:462-468}): a ServerInitiated activation gets a server
- * key ({@code AbilitySystemComponent_Abilities.cpp:1874-1881}) which the owner is sent ({@code :1895-1904}) and adopts
- * ({@code :2443-2447}), and runs predicting ({@code GameplayAbility.cpp:1951-1955}) — so its client's target data
- * matches; a ServerOnly one has no client run to send any.
- * <b>Which notify</b> is its source and its event id, as the dispatcher tells one window from another.
+ * <p>Which play is the montage and the key both copies play it under: the prediction key its steering client made the
+ * play under, which the server plays it under too (doc 24 §4.5), or — for a server-initiated run the client mirrors —
+ * the server's key, negated on both ({@code AbilityActivation.montagePredictionKey}). A play only the server runs has
+ * no key and is not reported. Unreal's server cache is keyed the same way, by the ability and the activation's
+ * prediction key ({@code FGameplayAbilitySpecHandleAndPredictionKey}): a ServerInitiated activation gets a server key
+ * ({@code InternalTryActivateAbility}) which the owner is sent ({@code ClientActivateAbilitySucceed}) and adopts, and
+ * its client counts as predicting ({@code IsPredictingClient}) — so its target data matches; a ServerOnly one has no
+ * client run to send any. Which notify is its source and its event id, as the dispatcher tells one window from
+ * another.
  *
- * <p>⚠️ <b>Neither side waits for the other in order.</b> The server's copy of the animation runs ahead of the body
- * it is on (doc 32 §9.3), so a report usually arrives after its window has closed here — a closed window takes
- * reports for {@link #GRACE_TICKS}; and a report can beat its window open by a tick — it is held as long, as
- * Unreal holds target data that comes before the task waiting for it
- * ({@code CallReplicatedTargetDataDelegatesIfSet}, {@code AbilitySystemComponent_Abilities.cpp:4090-4112}). Past
- * that both go: Unreal keeps late data for ever ({@code :4007-4031} recreates the entry, and only an ability's end
+ * <p>Neither side waits for the other in order. The server's copy of the animation runs ahead of the body it is on
+ * (doc 32 §9.3), so a report usually arrives after its window has closed here — a closed window takes reports for
+ * {@link #GRACE_TICKS}; and a report can beat its window open by a tick — it is held as long, as Unreal holds target
+ * data that comes before the task waiting for it ({@code CallReplicatedTargetDataDelegatesIfSet}). Past that both go:
+ * Unreal keeps late data for ever ({@code ServerSetReplicatedTargetData} recreates the entry, and only an ability's end
  * removes one), which a window, having no end to wait for, cannot.
  *
- * <p>A report further out than the window's volumes have reached here is held too ({@link AttackWindow.Verdict#OUT_OF_REACH})
- * and asked again every tick of the grace: the server's copy of the body is still catching up to where the client
- * swung from, and its volumes may still swing further.
+ * <p>A report further out than the window's volumes have reached here is held too
+ * ({@link AttackWindow.Verdict#OUT_OF_REACH}) and asked again every tick of the grace: the server's copy of the body is
+ * still catching up to where the client swung from, and its volumes may still swing further.
  */
 public final class AttackReports {
 
@@ -107,9 +106,9 @@ public final class AttackReports {
     // ---- the steering client ----
 
     /**
-     * <b>Where a window's hits go up</b>, for a window on {@code montageInstanceId} — or null when that play is not
-     * one this client predicted, or there is no way up. Handed to the window ({@link AttackWindow#forwardTo}); its
-     * tick then {@link Outbox#flush}es it.
+     * Where a window's hits go up, for a window on {@code montageInstanceId} — or null when that play is not one this
+     * client predicted, or there is no way up. Handed to the window ({@link AttackWindow#forwardTo}); its tick then
+     * {@link Outbox#flush}es it.
      */
     @Nullable
     public Outbox outbox(int montageInstanceId, String source, int notify) {
@@ -132,12 +131,12 @@ public final class AttackReports {
         }
 
         /**
-         * ⚠️⚠️ <b>Only while the body is posed.</b> Nothing draws the steering player's own body in first person, so
-         * nothing evaluates its pose: its montages go on by the tick, the windows still open and sweep, and the blade
-         * is wherever the last drawn frame left it, carried along by the body — sweeping things no swing went near.
-         * Those hits stay the client's own (a spark, a sound); the server's own sweep decides that window, as it
-         * decided every window before reports (doc 32 §10.5). Asked per hit, not when the window opens: a window
-         * outlives a press of F5.
+         * Only while the body is posed. Nothing draws the steering player's own body in first person, so nothing
+         * evaluates its pose: its montages go on by the tick, the windows still open and sweep, and the blade is
+         * wherever the last drawn frame left it, carried along by the body — sweeping things no swing went near. Those
+         * hits stay the client's own (a spark, a sound); the server's own sweep decides that window, as it decided
+         * every window before reports (doc 32 §10.5). Asked per hit, not when the window opens: a window outlives a
+         * press of F5.
          */
         @Override
         public void hit(Hit hit, int sourceIndex) {
@@ -206,8 +205,8 @@ public final class AttackReports {
     }
 
     /**
-     * <b>Reports from the steering client</b>, as its call carried them: each to the newest window on that play and
-     * notify still taking them — or held, if that window has not opened here yet.
+     * Reports from the steering client, as its call carried them: each to the newest window on that play and notify
+     * still taking them — or held, if that window has not opened here yet.
      */
     public void receive(Play play, String source, int notify, CompoundTag message, Level level) {
         receive(play, source, notify, decode(message, level));
@@ -341,7 +340,7 @@ public final class AttackReports {
         for (int i = 0; i < count; i++) {
             CompoundTag tag = list.getCompound(i);
             HitResult result = TargetDataTypes.readHit(tag.getCompound("h"), level);
-            // ⚠️ a client wrote it: a point that is not a number would be asked of the collision world as one
+            // a client wrote it: a point that is not a number would be asked of the collision world as one
             if (result.entity() == null || !finite(result.impactPoint())) {
                 continue;
             }

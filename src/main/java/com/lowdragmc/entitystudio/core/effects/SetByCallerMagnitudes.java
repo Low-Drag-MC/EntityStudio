@@ -8,8 +8,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The numbers a spec's caller filled in — Unreal's {@code SetByCallerTagMagnitudes} and
- * {@code SetByCallerNameMagnitudes} ({@code GameplayEffect.h:1279-1280}): two tables, by tag and by name, and a tag and a
- * name spelled alike are two different numbers.
+ * {@code SetByCallerNameMagnitudes}: two tables, by tag and by name, and a tag and a name spelled alike are two
+ * different numbers.
  *
  * <p>The tag is the one to use. An effect authored in the editor reads its numbers by tag, and only a magnitude built in
  * Java can ask by name — Unreal's {@code DataName}, which its editor shows but does not let anyone set.
@@ -62,8 +62,7 @@ public final class SetByCallerMagnitudes {
     }
 
     /**
-     * The tag numbers this does not hold yet — Unreal's {@code MergeSetByCallerMagnitudes}
-     * ({@code GameplayEffect.cpp:1766-1775}): one already here is kept.
+     * The tag numbers this does not hold yet — Unreal's {@code MergeSetByCallerMagnitudes}: one already here is kept.
      */
     public void mergeTags(Map<GameplayTag, Float> more) {
         for (Map.Entry<GameplayTag, Float> entry : more.entrySet()) {
@@ -75,7 +74,7 @@ public final class SetByCallerMagnitudes {
 
     /**
      * The tag numbers in place of this one's, the named ones kept — Unreal's {@code SetByCallerTagMagnitudes = …}, as an
-     * ability's spec takes its grant's ({@code GameplayAbility.cpp:1372-1375}).
+     * ability's spec takes its grant's ({@code MakeOutgoingGameplayEffectSpec}).
      */
     public void replaceTags(Map<GameplayTag, Float> replacement) {
         tags.clear();

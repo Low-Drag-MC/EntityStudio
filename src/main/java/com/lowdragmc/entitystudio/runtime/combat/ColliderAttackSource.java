@@ -11,17 +11,15 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * An attack volume that is a {@link ColliderComponent} on the attacker's prefab — the default
- * source (doc 32 §3.8): placed once, visible as a gizmo, swapped with the prefab branch that
- * carries the weapon.
+ * An attack volume that is a {@link ColliderComponent} on the attacker's prefab — the default source (doc 32 §3.8):
+ * placed once, visible as a gizmo, swapped with the prefab branch that carries the weapon.
  *
- * <p>⚠️ {@link ColliderComponent#syncNow()} before every read, for the reason written on it: a
- * collider ticks after the animation, and this is asked from inside the animation's own update.
- * Without it every sweep would be against last tick's volume.
+ * <p>{@link ColliderComponent#syncNow()} before every read: a collider ticks after the animation, and this is asked
+ * from inside the animation's own update. Without it every sweep would be against last tick's volume.
  *
- * <p>A volume a pose carries — on a joint's object, or a window's Shape on a bone — is also captured
- * every sample against that pose ({@link PoseFollow}), so the sweep can ask where it was between two
- * samples ({@link #sampleBetween}).
+ * <p>A volume a pose carries — on a joint's object, or a window's Shape on a bone — is also captured every sample
+ * against that pose ({@link PoseFollow}), so the sweep can ask where it was between two samples
+ * ({@link #sampleBetween}).
  */
 public final class ColliderAttackSource implements AttackWindow.Source {
 
@@ -90,7 +88,7 @@ public final class ColliderAttackSource implements AttackWindow.Source {
      * This sample against the pose that carries the volume, if one does: the rig and the volume measured from the
      * origin the volume itself was placed from ({@link ColliderComponent#placedOrigin()}).
      *
-     * <p>⚠️ Asking the rig where it is in the level allocates a little ({@code PrefabInstance.hostToWorld} reads the
+     * <p>Asking the rig where it is in the level allocates a little ({@code PrefabInstance.hostToWorld} reads the
      * host's position and turn into new objects), exactly as the volume's own placement does each tick.
      */
     private void capture() {
@@ -132,9 +130,9 @@ public final class ColliderAttackSource implements AttackWindow.Source {
     }
 
     /**
-     * The one absence an author can fix and would never guess: a volume on a joint that nothing is
-     * posing here. On a server that is {@code ServerPoseEvaluation.NEVER}, the default — and the
-     * symptom is a window that never hits anything, with nothing else to say why.
+     * The one absence an author can fix and would never guess: a volume on a joint that nothing is posing here. On a
+     * server that is {@code ServerPoseEvaluation.NEVER}, the default — and the symptom is a window that never hits
+     * anything, with nothing else to say why.
      */
     private void explainAbsence() {
         ESObject owner = collider.owner();

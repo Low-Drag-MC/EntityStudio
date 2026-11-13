@@ -15,19 +15,18 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>One thing an attack found</b> — what was met, as the query layer answers it ({@link HitResult}),
- * and who attacked, as the attack fixed it when it started ({@link AttackInfo}) — doc 41 §7.4.
- * Unreal's {@code FGameplayAbilityTargetData_SingleTargetHit} is the same pair: a hit result and the
- * ability that made it.
+ * One thing an attack found — what was met, as the query layer answers it ({@link HitResult}), and who attacked, as
+ * the attack fixed it when it started ({@link AttackInfo}) — doc 41 §7.4. Unreal's
+ * {@code FGameplayAbilityTargetData_SingleTargetHit} is the same pair: a hit result and the ability that made it.
  *
- * <p><b>The part is a volume, not a bone name.</b> Unreal reports {@code FHitResult::BoneName}, which
- * cannot tell two volumes on one bone apart; {@link #targetPart()} is the volume itself, and the object
- * it is mounted on says what the author called it ({@link #targetPartName()}).
+ * <p>The part is a volume, not a bone name. Unreal reports {@code FHitResult::BoneName}, which cannot tell two volumes
+ * on one bone apart; {@link #targetPart()} is the volume itself, and the object it is mounted on says what the author
+ * called it ({@link #targetPartName()}).
  *
- * <p>⚠️ <b>And it is null for a plain Minecraft entity</b> — a cow, a zombie, a boat. Those carry no
- * volume of ours and are met as the box Minecraft gives them (their body, doc 41 §3.4), so there is no
- * part to name and {@link #targetPartName()} is empty. A graph that multiplies damage by the part has
- * to cope with a body that has none, which is most bodies in the game.
+ * <p>And it is null for a plain Minecraft entity — a cow, a zombie, a boat. Those carry no volume of ours and are met
+ * as the box Minecraft gives them (their body, doc 41 §3.4), so there is no part to name and {@link #targetPartName()}
+ * is empty. A graph that multiplies damage by the part has to cope with a body that has none, which is most bodies in
+ * the game.
  *
  * @param result           what was met, where and how — the target is its entity, the part its volume
  * @param attack           who attacked, and as what
@@ -138,14 +137,14 @@ public record Hit(
     }
 
     /**
-     * Whether the part answers the attack with {@code BLOCK} — the shield case: the sweep stopped here
-     * and nothing behind it was met.
+     * Whether the part answers the attack with {@code BLOCK} — the shield case: the sweep stopped here and nothing
+     * behind it was met.
      *
-     * <p>⚠️ A vanilla hit asks the other way: its query is {@code es:vanilla_aim}, which every part
-     * blocks so that an arrow stops at the first one it meets — so what it says about a shield is the
-     * part's answer to a blade ({@code es:attack}), and a body is never a shield.
+     * <p>A vanilla hit asks the other way: its query is {@code es:vanilla_aim}, which every part blocks so that an
+     * arrow stops at the first one it meets — so what it says about a shield is the part's answer to a blade
+     * ({@code es:attack}), and a body is never a shield.
      *
-     * <p>⚠️ Nor is a crate: it stops the blade as a wall does, and the attack's actions still run for it — read as a
+     * <p>Nor is a crate: it stops the blade as a wall does, and the attack's actions still run for it — read as a
      * shield, an Event To Instigator never came for a blow on a crate.
      */
     public boolean blocked() {

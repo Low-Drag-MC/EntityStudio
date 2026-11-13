@@ -3,13 +3,13 @@ package com.lowdragmc.entitystudio.core.ability;
 import java.util.List;
 
 /**
- * Abilities to give a body, each bound to an input — Unreal's {@code UGameplayAbilitySet}
- * ({@code GameplayAbilitySet.h}), as an authored asset. This is where a grant's {@link AbilitySpec#inputId() input id}
- * is chosen; a grant from an Ability System's plain list has none, so no key starts it.
+ * Abilities to give a body, each bound to an input — Unreal's {@code UGameplayAbilitySet}, as an authored asset. This
+ * is where a grant's {@link AbilitySpec#inputId() input id} is chosen; a grant from an Ability System's plain list has
+ * none, so no key starts it.
  *
- * <p>Unreal gives every row level 1 ({@code GameplayAbilitySet.cpp:22-31}), and so does this.
+ * <p>Every row is given at level 1, as Unreal's {@code GiveAbilities} does.
  *
- * <p>⚠️ Differs: a row may bind no input ({@link AbilitySpec#NO_INPUT}), which Unreal's
+ * <p>Differs: a row may bind no input ({@link AbilitySpec#NO_INPUT}), which Unreal's
  * {@code EGameplayAbilityInputBinds} cannot say — though it is what Unreal's {@code FGameplayAbilitySpec} defaults to
  * ({@code INDEX_NONE}).
  *

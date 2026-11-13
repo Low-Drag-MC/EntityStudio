@@ -12,10 +12,9 @@ import org.jetbrains.annotations.Nullable;
  * A named group of attributes an owner can be given — Unreal's {@code UAttributeSet} subclass, as data. A set is the
  * unit of granting.
  *
- * <p>⚠️ Differs: ids are unique across the whole game, not per set. Two sets that both declare {@code es:health} are
- * the same attribute, and an owner granted both gets one; in Unreal {@code AttackSet.Health} and
- * {@code DefenceSet.Health} are unrelated (cf. its "partial match on the set's name" initialiser bug,
- * {@code AttributeSet.h:316}).
+ * <p>Differs: ids are unique across the whole game, not per set. Two sets that both declare {@code es:health} are the
+ * same attribute, and an owner granted both gets one; in Unreal {@code AttackSet.Health} and {@code DefenceSet.Health}
+ * are unrelated (cf. its attribute initter's bug of a "simple partial match on the UClass name" for the set).
  *
  * @param id   the set's own name, for the picker and for error messages
  * @param defs the attributes, in the order an inspector should list them

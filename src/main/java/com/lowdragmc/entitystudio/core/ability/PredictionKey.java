@@ -3,14 +3,13 @@ package com.lowdragmc.entitystudio.core.ability;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * A prediction key — Unreal's {@code FPredictionKey} ({@code GameplayPrediction.h:296–414}): the number a client
- * stamps on what it did ahead of the server. What it predicted is registered against the key
- * ({@link PredictionKeyDelegates}); the server runs the same thing under the same key and rejects or acknowledges it on
- * the owner-only wire.
+ * A prediction key — Unreal's {@code FPredictionKey}: the number a client stamps on what it did ahead of the server.
+ * What it predicted is registered against the key ({@link PredictionKeyDelegates}); the server runs the same thing
+ * under the same key and rejects or acknowledges it on the owner-only wire.
  *
  * <p>Two counters, as in Unreal: client keys, and server keys for what nobody predicted ({@code ServerInitiated}) —
  * kept apart "so the server and client aren't synchronised in terms of key generation, or it can hide bugs"
- * ({@code GameplayPrediction.cpp:241}). A server key is never acknowledged and cannot be predicted under.
+ * ({@code CreateNewServerInitiatedKey}). A server key is never acknowledged and cannot be predicted under.
  *
  * <p>An {@code int} where Unreal has an {@code int16}; either wraps back to 1.
  */
@@ -38,8 +37,8 @@ public final class PredictionKey {
     }
 
     /**
-     * The first key of the chain this one depends on, or 0 — Unreal's {@code Base}. Local only: it
-     * never travels and it takes no part in equality.
+     * The first key of the chain this one depends on, or 0 — Unreal's {@code Base}. Local only: it never travels and it
+     * takes no part in equality.
      */
     public int base() {
         return base;
@@ -65,9 +64,8 @@ public final class PredictionKey {
     }
 
     /**
-     * A new key on a client, none on the authority — Unreal's {@code CreateNewPredictionKey}
-     * ({@code GameplayPrediction.cpp:223–233}): "we should never generate prediction keys on the
-     * authority".
+     * A new key on a client, none on the authority — Unreal's {@code CreateNewPredictionKey}: "we should never generate
+     * prediction keys on the authority".
      */
     public static PredictionKey createNewPredictionKey(boolean authority) {
         return authority ? NONE : new PredictionKey(nextClientKey(), 0, false);
@@ -79,12 +77,12 @@ public final class PredictionKey {
     }
 
     /**
-     * The next key in this one's chain — Unreal's {@code GenerateDependentPredictionKey}
-     * ({@code GameplayPrediction.cpp:199–221}), which mutates in place where this returns the key.
+     * The next key in this one's chain — Unreal's {@code GenerateDependentPredictionKey}, which mutates in place where
+     * this returns the key.
      *
-     * <p>A server key has no chain and comes back as itself. Otherwise the new key remembers the
-     * chain's first key as its base and is tied to this one: if this is rejected, so is the new
-     * one; if the new one is acknowledged, so is this ({@link PredictionKeyDelegates#addDependency}).
+     * <p>A server key has no chain and comes back as itself. Otherwise the new key remembers the chain's first key as
+     * its base and is tied to this one: if this is rejected, so is the new one; if the new one is acknowledged, so is
+     * this ({@link PredictionKeyDelegates#addDependency}).
      */
     public PredictionKey generateDependentPredictionKey() {
         if (serverInitiated) {

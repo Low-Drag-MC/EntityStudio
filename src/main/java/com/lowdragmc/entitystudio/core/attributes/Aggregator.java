@@ -6,10 +6,10 @@ import java.util.List;
 
 /**
  * Every modifier currently on one attribute, and the single number they come to — Unreal's {@code FAggregator} /
- * {@code FAggregatorModChannel} ({@code GameplayEffectAggregator.cpp:76-98}). The "seen through" part of an
- * attribute's current value (see {@link AttributeContainer}).
+ * {@code FAggregatorModChannel}. The "seen through" part of an attribute's current value (see
+ * {@link AttributeContainer}).
  *
- * <p>The formula, verbatim:
+ * <p>The formula, verbatim from {@code FAggregatorModChannel::EvaluateWithBase}:
  *
  * <pre>
  *   the first OVERRIDE short-circuits and wins outright
@@ -20,7 +20,7 @@ import java.util.List;
  * </pre>
  *
  * <p>A {@link ModOp#DIVIDE_ADDITIVE} pile that sums to zero is replaced by 1 and warned about rather than producing
- * an infinity, as Unreal does ({@code :92-96}).
+ * an infinity, as Unreal does.
  *
  * <p>Not here: evaluation channels ({@code EGameplayModEvaluationChannel}) — Unreal ships them switched off
  * ({@code bAllowGameplayModEvaluationChannels = false}) and doc 33 §4.2 keeps one channel. Tag filters (Unreal's
@@ -36,8 +36,7 @@ public final class Aggregator {
      * One modifier on this attribute.
      *
      * @param source    what put it here — an effect's handle, so removing the effect removes exactly its own
-     * @param magnitude ⚠️ the multiplier for the multiply ops ({@code 1.5}, not {@code 0.5}) — see
-     *                  {@link ModOp#bias()}
+     * @param magnitude the multiplier for the multiply ops ({@code 1.5}, not {@code 0.5}) — see {@link ModOp#bias()}
      */
     public record Mod(int source, ModOp op, float magnitude) {}
 
@@ -86,7 +85,7 @@ public final class Aggregator {
         for (int i = 0; i < mods.size(); i++) {
             Mod mod = mods.get(i);
             switch (mod.op) {
-                // ⚠️ First override wins outright — not the largest, not the last.
+                // First override wins outright — not the largest, not the last.
                 case OVERRIDE -> {
                     return mod.magnitude;
                 }

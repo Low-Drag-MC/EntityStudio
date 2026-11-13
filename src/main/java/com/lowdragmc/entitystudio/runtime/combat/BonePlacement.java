@@ -7,13 +7,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.joml.Matrix4f;
 
 /**
- * <b>Where a window's own Shape hangs</b> — a bone of the pose playing it (doc 41 §7.2). The volume's
- * offset and turn go on top, as they would for a collider an object on that bone carried.
+ * Where a window's own Shape hangs — a bone of the pose playing it (doc 41 §7.2). The volume's offset and turn go on
+ * top, as they would for a collider an object on that bone carried.
  *
- * <p>An empty bone is the body itself — the same fallback an effect notify uses. A bone the pose does
- * not know is <b>not</b> that: a sword that hits from the pelvis because "Hand_R" was misspelled is
- * worse than one that never hits and says why, so it is said once and the volume stays out of the
- * world.
+ * <p>An empty bone is the body itself — the same fallback an effect notify uses. A bone the pose does not know is not
+ * that: a sword that hits from the pelvis because "Hand_R" was misspelled is worse than one that never hits and says
+ * why, so it is said once and the volume stays out of the world.
  */
 public final class BonePlacement implements ColliderComponent.Placement {
 

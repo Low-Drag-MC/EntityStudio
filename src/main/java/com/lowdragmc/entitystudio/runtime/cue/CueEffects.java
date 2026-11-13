@@ -8,8 +8,8 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What one moment of a cue plays</b> — Unreal's {@code FGameplayCueNotify_BurstEffects} /
- * {@code FGameplayCueNotify_LoopingEffects} ({@code GameplayCueNotifyTypes.h}): its FX and its sounds.
+ * What one moment of a cue plays, its FX and its sounds — Unreal's {@code FGameplayCueNotify_BurstEffects} /
+ * {@code FGameplayCueNotify_LoopingEffects}.
  *
  * @param particles the FX
  * @param sounds    the sounds

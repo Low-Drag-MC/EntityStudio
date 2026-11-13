@@ -7,8 +7,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * <b>Drops the dead and the gone</b> — ours; Unreal leaves it to a Blueprint filter. A body that has left the
- * world, a living one dying, and a spectator are dropped: none of them can be hit.
+ * Drops the dead and the gone — ours; Unreal leaves it to a Blueprint filter. A body that has left the world, a living
+ * one dying, and a spectator are dropped: none of them can be hit.
  */
 public class AliveFilter extends FilterTask {
 

@@ -18,26 +18,22 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * <b>Finding targets</b> — Unreal's {@code UTargetingSubsystem} ({@code TargetingSubsystem.cpp}), the
- * Targeting System plugin's runner (doc 41 §10.6): a {@link TargetingPreset}'s tasks run in order over one
- * {@link TargetingRequest}, either <b>now</b> or <b>spread over ticks</b> — the server's, or a predicting
- * client's own for a request that searches the client's level.
- *
- * <h2>Immediate and async</h2>
+ * Finding targets — Unreal's {@code UTargetingSubsystem}, the Targeting System plugin's runner (doc 41 §10.6): a
+ * {@link TargetingPreset}'s tasks run in order over one {@link TargetingRequest}, either now or spread over ticks —
+ * the server's, or a predicting client's own for a request that searches the client's level.
  *
  * <p>{@link #execute} runs every task now and answers the finished request — Unreal's
- * {@code ExecuteTargetingRequestWithHandle}. {@link #startAsync} queues it; each server tick works through
- * the queue in order within a budget ({@link #maxAsyncTickNanos}, Unreal's {@code ts.MaxAsyncTickTime},
- * 10 ms), a task at a time, and a request whose tasks are all done calls back and leaves the queue —
- * Unreal's {@code StartAsyncTargetingRequestWithHandle} and its tick.
+ * {@code ExecuteTargetingRequestWithHandle}. {@link #startAsync} queues it; each tick of its side works through the
+ * queue in order within a budget ({@link #maxAsyncTickNanos}, Unreal's {@code ts.MaxAsyncTickTime}), a task at a
+ * time, and a request whose tasks are all done calls back and leaves the queue — Unreal's
+ * {@code StartAsyncTargetingRequestWithHandle} and its tick.
  *
- * <p>⚠️ Our queries are synchronous, so a task never sits in Unreal's {@code Executing} state across a
- * frame waiting for the physics thread: "async" here is Unreal's time-slicing — a long preset, or many
- * requests, spread over several ticks — and not a query in flight.
+ * <p>Our queries are synchronous, so a task never sits in Unreal's {@code Executing} state across a frame waiting for
+ * the physics thread: "async" here is Unreal's time-slicing — a long preset, or many requests, spread over several
+ * ticks — and not a query in flight.
  *
- * <h2>What of Unreal's is not copied</h2>
- *
- * <p>Seven things the plugin does that are bugs rather than rules (checked against the 5.8 source):
+ * <p>Not copied from Unreal: seven things the plugin does that are bugs rather than rules (checked against the 5.8
+ * source):
  * an async request with no tasks never completes (it completes at once here); a released handle still in
  * the queue ticks for ever (there is no handle to release); a removed request later in the same tick is
  * still run (removed means not run); the time budget is spent twice, per task and again per request
@@ -66,10 +62,10 @@ public final class Targeting {
     private static final AtomicInteger NEXT_HANDLE = new AtomicInteger();
 
     /**
-     * One side's queue. ⚠️ Unreal's subsystem is one per world, and a single-player game here is two
-     * worlds in one process: an ability's predicted run on the client queues its requests beside the
-     * server's, and with one shared list they were ticked by the server — never, on a remote client, and
-     * on the server's thread against the client's level in single player. Each side ticks its own.
+     * One side's queue. Unreal's subsystem is one per world, and a single-player game here is two worlds in one
+     * process: an ability's predicted run on the client queues its requests beside the server's, and with one shared
+     * list they were ticked by the server — never, on a remote client, and on the server's thread against the
+     * client's level in single player. Each side ticks its own.
      */
     private static final class Side {
         final List<TargetingRequest> queue = new ArrayList<>();
@@ -83,7 +79,7 @@ public final class Targeting {
     private Targeting() {}
 
     /**
-     * <b>Runs a preset now</b> — Unreal's {@code ExecuteTargetingRequestWithHandle}. The answer is the finished
+     * Runs a preset now — Unreal's {@code ExecuteTargetingRequestWithHandle}. The answer is the finished
      * request: {@link TargetingRequest#actors()}, {@link TargetingRequest#hitResults()},
      * {@link TargetingRequest#toTargetData()}.
      */
@@ -108,8 +104,9 @@ public final class Targeting {
     }
 
     /**
-     * <b>Queues a preset</b> — Unreal's {@code StartAsyncTargetingRequestWithHandle}; {@code onComplete} is
-     * called from the server tick that finishes it, with the finished request.
+     * Queues a preset — Unreal's {@code StartAsyncTargetingRequestWithHandle}; {@code onComplete} is called from the
+     * tick that finishes it, with the finished request: the server's, or the client's for a request that searches a
+     * client's level.
      */
     public static TargetingRequest startAsync(
             @Nullable TargetingPreset preset,
@@ -118,8 +115,8 @@ public final class Targeting {
             @Nullable Consumer<TargetingRequest> onComplete) {
         TargetingRequest request = make(preset, context, initialTargets, onComplete);
         request.async = true;
-        // ⚠️ Unreal defers a start made during its own tick to after it, so the queue is not edited while
-        // it is being walked; the same here.
+        // A start made during the tick waits until after it, so the queue is not edited while it is being walked;
+        // Unreal defers it the same way.
         Side side = sideOf(request);
         (side.ticking ? side.pending : side.queue).add(request);
         return request;
@@ -132,8 +129,8 @@ public final class Targeting {
     }
 
     /**
-     * <b>Takes a queued request out</b> — Unreal's {@code RemoveAsyncTargetingRequestWithHandle}: its callback
-     * never fires. ⚠️ Unlike Unreal's, a request removed during the tick is not run afterwards in that tick.
+     * Takes a queued request out — Unreal's {@code RemoveAsyncTargetingRequestWithHandle}: its callback never fires.
+     * Unlike Unreal's, a request removed during the tick is not run afterwards in that tick.
      *
      * @return whether it was waiting
      */

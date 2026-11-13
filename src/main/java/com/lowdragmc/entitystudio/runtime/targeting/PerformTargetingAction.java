@@ -16,14 +16,14 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Runs a targeting preset from a body</b> — Unreal's {@code Perform Targeting Async Action}
- * ({@code UAsyncAction_PerformTargeting}, {@code AsyncAction_PerformTargeting.cpp}): any script's, where
+ * Runs a targeting preset from a body — Unreal's {@code Perform Targeting Async Action}
+ * ({@code UAsyncAction_PerformTargeting}): any script's, where
  * {@link com.lowdragmc.entitystudio.runtime.ability.tasks.PerformTargetingTask} is an ability's.
  *
  * <p>Now, {@code Targeted} is told before the node goes on and the action is over; with {@code useAsyncTargeting} it is
  * told from the tick that finishes the search, and the script stopping first takes the search out of the queue.
  *
- * <p>⚠️ Different from Unreal's: what is handed over is the search's results, where Unreal's hands a request handle to
+ * <p>Different from Unreal's: what is handed over is the search's results, where Unreal's hands a request handle to
  * read them from. Added: an {@code instigator}, which Unreal's leaves unset; and a prefab placed in the level by itself,
  * which has no body, searches from where it stands for whoever it was spawned for.
  *

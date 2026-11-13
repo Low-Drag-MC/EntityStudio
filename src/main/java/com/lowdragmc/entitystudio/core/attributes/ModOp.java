@@ -3,26 +3,32 @@ package com.lowdragmc.entitystudio.core.attributes;
 import java.util.Locale;
 
 /**
- * How a modifier combines with the others on the same attribute — Unreal's {@code EGameplayModOp}
- * ({@code GameplayEffectTypes.h:112-149}), all six (the engine's comments still use the old names {@code Additive},
- * {@code Multiplicitive}, {@code Division}).
+ * How a modifier combines with the others on the same attribute — Unreal's {@code EGameplayModOp}, all six (the engine
+ * still carries the old names {@code Additive}, {@code Multiplicitive}, {@code Division}, and uses them in its
+ * aggregator).
  *
- * <p>⚠️ Same-op modifiers add, they do not compose — except {@link #MULTIPLY_COMPOUND}. Two +50% buffs give ×2.0, not
+ * <p>Same-op modifiers add, they do not compose — except {@link #MULTIPLY_COMPOUND}. Two +50% buffs give ×2.0, not
  * ×2.25 (Unreal's README: "10% + 30% is 40%, not 43%").
  *
  * <p>Persisted by name, not ordinal (Unreal's header warns {@code "!!! Override is 3 !!!"} after a reorder).
+ *
+ * <p>Below, {@code m} is a modifier's magnitude, which for the multiply and divide ops is the factor itself
+ * ({@code 1.5}), not the fraction ({@link #bias()}).
  */
 public enum ModOp {
 
-    /** {@code base + Σ} — the plain one. Unreal's {@code AddBase}, formerly {@code Additive}. */
+    /** {@code base + Σ m} — the plain one. Unreal's {@code AddBase}, formerly {@code Additive}. */
     ADD_BASE,
-    /** {@code × Σ(1 + m)} — several of these add their fractions before multiplying. Unreal's {@code MultiplyAdditive}. */
+    /**
+     * {@code × (1 + Σ(m − 1))} — several of these add their fractions before multiplying. Unreal's
+     * {@code MultiplyAdditive}.
+     */
     MULTIPLY_ADDITIVE,
-    /** {@code ÷ Σ(1 + m)}. ⚠️ A divisor that lands on zero is replaced by 1 and warned about, as Unreal does. */
+    /** {@code ÷ (1 + Σ(m − 1))}. A divisor that lands on zero is replaced by 1 and warned about, as Unreal does. */
     DIVIDE_ADDITIVE,
     /** Wins outright: the first qualifying override short-circuits the whole evaluation. */
     OVERRIDE,
-    /** {@code × Π(1 + m)} — these compose with each other, which the additive multiply does not. */
+    /** {@code × Π m} — these compose with each other, which the additive multiply does not. */
     MULTIPLY_COMPOUND,
     /** {@code + Σ}, but after every multiply — a flat bonus no percentage can scale. Unreal's {@code AddFinal}. */
     ADD_FINAL;
@@ -50,16 +56,15 @@ public enum ModOp {
     }
 
     /**
-     * What an empty pile of this op evaluates to, and the amount each modifier has subtracted from
-     * it before being summed — Unreal's {@code GetModifierBiasByModifierOp}
-     * ({@code GameplayEffectTypes.cpp:123}), whose table is {@code {0, 1, 1, 0, 0, 0}}.
+     * What an empty pile of this op evaluates to, and the amount each modifier has subtracted from it before being
+     * summed — Unreal's {@code GetModifierBiasByModifierOp}, whose table is {@code {0, 1, 1, 0, 0, 0}}.
      *
      * <p>The sum is {@code bias + Σ(magnitude − bias)}, so a multiply's magnitude is the multiplier ({@code 1.5}), not
      * the fraction: two give {@code 1 + 0.5 + 0.5 = 2.0}.
      *
-     * <p>⚠️ {@link #MULTIPLY_COMPOUND}'s bias is 0, not 1: it is a plain {@code Π magnitude}, but stacking applies
+     * <p>{@link #MULTIPLY_COMPOUND}'s bias is 0, not 1: it is a plain {@code Π magnitude}, but stacking applies
      * {@code bias + (magnitude − bias) ^ n} to it and {@code bias + (magnitude − bias) × n} to every other op but
-     * {@link #OVERRIDE} ({@code ComputeStackedModifierMagnitude}, {@code :129-154}), so a 1 here would be wrong.
+     * {@link #OVERRIDE} ({@code ComputeStackedModifierMagnitude}), so a 1 here would be wrong.
      */
     public float bias() {
         return switch (this) {

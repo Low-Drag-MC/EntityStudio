@@ -30,9 +30,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Selects everything in an area</b> — Unreal's {@code UTargetingSelectionTask_AOE}
- * ({@code TargetingSelectionTask_AOE.cpp}): a box, cylinder, sphere or capsule at the source, or one of the
- * source's own volumes where it stands.
+ * Selects everything in an area — Unreal's {@code UTargetingSelectionTask_AOE}: a box, cylinder, sphere or capsule at
+ * the source, or one of the source's own volumes where it stands.
  *
  * <p>Unreal's rules: the area sits at the source actor (else the context's location) plus an offset, in the
  * world or — with {@code useRelativeOffset} — in the source's own frame; it is turned as the source is,
@@ -40,8 +39,8 @@ import org.joml.Vector3f;
  * once, first find winning; a cylinder is a box whose corners are cut by the body's distance from the axis;
  * every find is a hit made up where the body stands ({@link HitResult#found}).
  *
- * <p>⚠️ Differences, each said: the default channel is ours ({@code es:attack} — whatever an attack can
- * hit; Unreal's {@code PhysicsBody} has no counterpart); an <b>empty</b> profile means "not a profile", where
+ * <p>Differences, each said: the default channel is ours ({@code es:attack} — whatever an attack can
+ * hit; Unreal's {@code PhysicsBody} has no counterpart); an empty profile means "not a profile", where
  * Unreal's default {@code None} takes the profile branch, fails and falls back to WorldStatic; sizes are
  * plain numbers, not Unreal's level-scaled {@code FScalableFloat}; there is no {@code bTraceComplex}, having no
  * complex collision; and the offset's frame is ours — +Z forward, +Y up, as a model faces.
@@ -193,7 +192,7 @@ public class AoeSelection extends TargetingTask {
 
     private EsShape shape() {
         return switch (shapeType) {
-            // ⚠️ A cylinder is the box around it, cut afterwards — Unreal's own trick
+            // A cylinder is the box around it, cut afterwards — Unreal's own trick
             case BOX, CYLINDER, SOURCE_COMPONENT -> EsShape.box(halfExtent.x, halfExtent.y, halfExtent.z);
             case SPHERE -> EsShape.sphere(radius);
             // Unreal's half height includes the caps; ours is the straight part's

@@ -21,71 +21,64 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>One open attack window</b>: the volumes it swings, swept from where they were last tick to
- * where they are now, and the hits that came of it — design doc 32 §3.1's first layer, and the
- * loop every melee system on Unreal writes by hand in a {@code UAnimNotifyState}'s
- * {@code NotifyTick} ({@code GetSocketTransform} last frame and this, {@code SweepMultiByChannel}
- * between them, a set of actors already hit; doc 32 §1.1).
+ * One open attack window: the volumes it swings, swept from where they were last tick to where they are now, and the
+ * hits that came of it — doc 32 §3.1's first layer, and the loop every melee system on Unreal writes by hand in a
+ * {@code UAnimNotifyState}'s {@code NotifyTick} ({@code GetSocketTransform} last frame and this,
+ * {@code SweepMultiByChannel} between them, a set of actors already hit; doc 32 §1.1).
  *
- * <h2>What it is made of</h2>
+ * <p>Made of:
  *
  * <ul>
- *   <li>{@link Source}s — where each volume is <i>now</i>, asked every tick. A collider on the
- *       prefab or an inline shape on a bone; the window does not care which.</li>
- *   <li>a {@link Query} — the two questions, a sweep and an overlap, against whatever answers
- *       them: the level's collision world in the game, a script in a unit test.</li>
+ *   <li>{@link Source}s — where each volume is now, asked every tick. A collider on the prefab or an inline shape on a
+ *       bone; the window does not care which.</li>
+ *   <li>a {@link Query} — the two questions, a sweep and an overlap, against whatever answers them: the level's
+ *       collision world in the game, a script in a unit test.</li>
  *   <li>a {@link HitLedger} — who has been hit and when, so that a body is hit once.</li>
  *   <li>a {@link Sink} — where the {@link Hit}s go.</li>
  * </ul>
  *
- * <h2>The tick</h2>
+ * <p>A source is first primed: sampled, and whatever its volume already overlaps is reported at fraction zero — a
+ * target standing inside the blade when the window opens is hit at once, as it would be by an overlap test, rather than
+ * only if the blade happens to travel. After that, each tick sweeps the volume from the previous sample to the current
+ * one and reports what the sweep met, nearest first; with {@code sweep} off it overlaps where it stands instead.
  *
- * <p>A source is first <b>primed</b>: sampled, and whatever its volume already overlaps is
- * reported at fraction zero — a target standing inside the blade when the window opens is hit at
- * once, as it would be by an overlap test, rather than only if the blade happens to travel. After
- * that, each tick sweeps the volume from the previous sample to the current one and reports what
- * the sweep met, nearest first; with {@code sweep} off it overlaps where it stands instead.
+ * <p>A fast turn is sub-stepped. A shape cast travels but does not rotate — Unreal's {@code SweepMultiByChannel} has
+ * the same shape — and a Minecraft tick is fifty milliseconds, in which a sword swing turns sixty degrees or more.
+ * Swept at one rotation the blade's tip cuts a chord across the arc and a target on the arc is missed. So a turn of
+ * more than {@link #SUBSTEP_DEGREES} between the two samples is cut into as many casts, positions interpolated and
+ * rotations slerped; the ledger makes sure a body met by two of them is one hit.
  *
- * <p>⚠️ <b>A fast turn is sub-stepped.</b> A shape cast travels but does not rotate — Unreal's
- * {@code SweepMultiByChannel} has the same shape — and a Minecraft tick is fifty milliseconds, in
- * which a sword swing turns sixty degrees or more. Swept at one rotation the blade's tip cuts a
- * chord across the arc and a target on the arc is missed. So a turn of more than
- * {@link #SUBSTEP_DEGREES} between the two samples is cut into as many casts, positions
- * interpolated and rotations slerped; the ledger makes sure a body met by two of them is one hit.
+ * <p>And the pieces follow the pose ({@link AttackRules#followPose}, on by default): positions interpolated in a
+ * straight line put every piece on the chord, and a blade swung about the shoulder is not on the chord — measured on a
+ * war art, in one tick the blade turned 150° and the chord passed a quarter of a block from the body's middle while
+ * the blade itself went round a block out, through the man the sweep missed. So a source that is carried by a pose
+ * says where it was between its two samples ({@link Source#sampleBetween}, {@link PoseFollow}), and the same pieces
+ * are cast between those places instead.
  *
- * <p>⚠️⚠️ <b>And the pieces follow the pose</b> ({@link AttackRules#followPose}, on by default): positions
- * interpolated in a straight line put every piece on the chord, and a blade swung about the shoulder is not on the
- * chord — in one tick of the snow sword's war art the blade turned 150° and the chord passed a quarter of a block
- * from the body's middle while the blade itself went round a block out, through the man the sweep missed. So a
- * source that is carried by a pose says where it was between its two samples ({@link Source#sampleBetween},
- * {@link PoseFollow}), and the same pieces are cast between those places instead.
+ * <p>The window's own state is reused from tick to tick — the samples, the interpolated rotation and the query's
+ * collector. The casts themselves are the query layer's and allocate a little each (the query, its two ends, what it
+ * met); a hit is worth an object.
  *
- * <p>The window's own state is reused from tick to tick — the samples, the interpolated rotation and the
- * query's collector. The casts themselves are the query layer's and allocate a little each (the query,
- * its two ends, what it met); a hit is worth an object.
+ * <p>Reported hits: for a body a player steers, a window on a montage that player's client predicted also lands what
+ * that player sees (doc 32 §10): the client's copy sweeps as above and {@link #forwardTo forwards} what it lands to be
+ * sent up; the server's copy {@link #takeReports takes them} and {@link #admit admits} each one it can bear out —
+ * Unreal's target data the same way round, the client producing it by default
+ * ({@code ShouldProduceTargetDataOnServer} off) and the server waiting for it ({@code UAbilityTask_WaitTargetData}).
  *
- * <h2>Reported hits</h2>
- *
- * <p>For a body a player steers, a window on a montage that player's client predicted also lands what that player
- * sees (doc 32 §10): the client's copy sweeps as above and {@link #forwardTo forwards} what it lands to be sent up;
- * the server's copy {@link #takeReports takes them} and {@link #admit admits} each one it can bear out — Unreal's
- * target data the same way round, the client producing and the server receiving
- * ({@code GameplayAbilityTargetActor.cpp:21}, {@code AbilityTask_WaitTargetData.cpp:198-216, 283-289}).
- *
- * <p>⚠️ <b>The server's copy still sweeps</b>, where Unreal's server takes the client's data alone, and a report and
- * its own sweep go through one ledger. The steering client cannot always sweep: in first person nothing draws its
- * body, so nothing poses it, and its blade stays where the last frame left it — a window that only took reports
- * would cut nothing there that the server's own copy cut before.
+ * <p>The server's copy still sweeps, where Unreal's server takes the client's data alone, and a report and its own
+ * sweep go through one ledger. The steering client cannot always sweep: in first person nothing draws its body, so
+ * nothing poses it, and its blade stays where the last frame left it — a window that only took reports would cut
+ * nothing there that the server's own copy cut before.
  */
 public final class AttackWindow {
 
     /** A turn between two samples larger than this is swept in pieces of at most this. */
     public static final float SUBSTEP_DEGREES = 30f;
     /**
-     * However fast the turn, no more casts than this per source per tick. Six is a half turn in
-     * pieces of thirty degrees, and a half turn is as far apart as two orientations can be: the
-     * sweep interpolates the short way round, as the shape's own turn would, so a "359°" swing is
-     * a one-degree one. The cap is what keeps a not-a-number out of the loop.
+     * However fast the turn, no more casts than this per source per tick. Six is a half turn in pieces of thirty
+     * degrees, and a half turn is as far apart as two orientations can be: the sweep interpolates the short way round,
+     * as the shape's own turn would, so a "359°" swing is a one-degree one. The cap is what keeps a not-a-number out of
+     * the loop.
      */
     public static final int MAX_SUBSTEPS = 6;
 
@@ -102,9 +95,9 @@ public final class AttackWindow {
         boolean sample(Sample dest);
 
         /**
-         * <b>Where the volume was {@code alpha} of the way from its last sample but one to its last</b>, following
-         * what carries it — a posed joint's chain turning part of the way — rather than the straight line between the
-         * two ({@link AttackRules#followPose}). Only the place and the turn are written; the shape is the caller's.
+         * Where the volume was {@code alpha} of the way from its last sample but one to its last, following what
+         * carries it — a posed joint's chain turning part of the way — rather than the straight line between the two
+         * ({@link AttackRules#followPose}). Only the place and the turn are written; the shape is the caller's.
          *
          * @return false when it cannot say — nothing posing it, or the two samples not of one chain — and the sweep
          *         goes straight
@@ -184,8 +177,8 @@ public final class AttackWindow {
     }
 
     /**
-     * <b>Told every hit this window lands, with which of its sources met it</b> — what the steering client sends up
-     * as a {@link Report} (doc 32 §10). After the {@link Sink}.
+     * Told every hit this window lands, with which of its sources met it — what the steering client sends up as a
+     * {@link Report} (doc 32 §10). After the {@link Sink}.
      */
     @FunctionalInterface
     public interface Forward {
@@ -193,10 +186,9 @@ public final class AttackWindow {
     }
 
     /**
-     * <b>A hit the attacker's own client met and reported</b> (doc 32 §10) — Unreal's
+     * A hit the attacker's own client met and reported (doc 32 §10) — Unreal's
      * {@code FGameplayAbilityTargetData_SingleTargetHit} as a client sends it: what was met, its entity and volume
-     * already looked up on this side, plus which of the window's sources met it and how far through that tick's
-     * sweep.
+     * already looked up on this side, plus which of the window's sources met it and how far through that tick's sweep.
      */
     public record Report(int source, HitResult result, float fraction) {}
 
@@ -288,10 +280,10 @@ public final class AttackWindow {
     }
 
     /**
-     * <b>This side lands the steering client's reports too</b> (doc 32 §10) — the server's half of Unreal's
-     * client-produced target data, {@code SetWaitingOnRemotePlayerData} ({@code AbilityTask_WaitTargetData.cpp:198-216}):
-     * {@link #admit} lets through what it can bear out, and it measures how far its volumes reach ({@link #reach}) to
-     * hold reports against. It goes on sweeping its own copy — see the class note. Before {@link #begin()}.
+     * This side lands the steering client's reports too (doc 32 §10) — the server's half of Unreal's client-produced
+     * target data, {@code SetWaitingOnRemotePlayerData}: {@link #admit} lets through what it can bear out, and it
+     * measures how far its volumes reach ({@link #reach}) to hold reports against. It goes on sweeping its own copy —
+     * see the class note. Before {@link #begin()}.
      */
     public void takeReports() {
         takesReports = true;
@@ -323,35 +315,34 @@ public final class AttackWindow {
     }
 
     /**
-     * <b>A hit the steering client reported, checked against this side</b> (doc 32 §10.4). Unreal takes a client's
-     * target data as it comes — its {@code _Validate} only rejects an empty entry
-     * ({@code AbilitySystemComponent_Abilities.cpp:4033-4045}) — and a client's word is all a hit then needs. This
-     * asks of it, in this order, so a client cannot land a blow its window could not have dealt:
+     * A hit the steering client reported, checked against this side (doc 32 §10.4). Unreal takes a client's target
+     * data as it comes — its {@code ServerSetReplicatedTargetData_Validate} only rejects an empty entry — and a
+     * client's word is all a hit then needs. This asks of it, in this order, so a client cannot land a blow its window
+     * could not have dealt:
      * <ol>
-     *   <li><b>in reach</b>: the point is no further from the attacker than its volumes have reached here, plus
+     *   <li>in reach: the point is no further from the attacker than its volumes have reached here, plus
      *       {@code tolerance}, plus five ticks of the attacker's speed — the ticks the server's copy of a body a client
      *       steers runs behind it (doc 32 §10.1 measured up to four). Not refused for it but
      *       {@link Verdict#OUT_OF_REACH}: the volumes may swing further yet, and the body catch up;</li>
-     *   <li><b>the target is there</b>: within {@code tolerance} of the reported point, plus five ticks of the
-     *       target's own speed — the client draws a body it watches a few frames behind this side
-     *       ({@code ProxyTimeline}) — this side's own query — the
-     *       window's object type, who it leaves out, the only types it may cut — finds the same body. The part and
-     *       whether it blocks are what this side finds: the volume reported if it is among them, else one that blocks
-     *       as the report says;</li>
-     *   <li><b>in sight</b>, under {@link AttackRules#lineOfSight}, from where this side has the attacker;</li>
+     *   <li>the target is there: this side's own query — the window's object type, who it leaves out, the only types
+     *       it may cut — finds the same body within {@code tolerance} of the reported point, plus five ticks of the
+     *       target's own speed, since the client draws a body it watches a few frames behind this side
+     *       ({@code ProxyTimeline}). The part and whether it blocks are what this side finds: the volume reported if it
+     *       is among them, else one that blocks as the report says;</li>
+     *   <li>in sight, under {@link AttackRules#lineOfSight}, from where this side has the attacker;</li>
      *   <li>{@link AttackReportEvent}: nobody on the bus refuses it;</li>
-     *   <li><b>the ledger</b> admits it — the one this side's own sweep goes through: once per body, the re-hit
-     *       interval, the cap (a window already at its cap refuses before anything else is asked). A body this side's
-     *       sweep already struck is not struck again by its report.</li>
+     *   <li>the ledger admits it — the one this side's own sweep goes through: once per body, the re-hit interval, the
+     *       cap (a window already at its cap refuses before anything else is asked). A body this side's sweep already
+     *       struck is not struck again by its report.</li>
      * </ol>
-     * The point, the normals and the fraction are the client's — where the blow was seen to land — but only as far
-     * as they are numbers that can be: a normal that is not a unit vector is this side's own, the fraction is held
-     * to {@code [0, 1]}, and the trace is drawn again here, from the attacker's eyes to the point. Nothing else the
-     * client wrote reaches the hit.
+     * The point, the normals and the fraction are the client's — where the blow was seen to land — but only as far as
+     * they are numbers that can be: a normal that is not a unit vector is this side's own, the fraction is held to
+     * {@code [0, 1]}, and the trace is drawn again here, from the attacker's eyes to the point. Nothing else the client
+     * wrote reaches the hit.
      *
-     * <p>⚠️ Not refused for the window being closed: a report about a window this side has already closed is the
-     * ordinary case, since this side's copy of the animation runs ahead of the body it is on. Whoever holds the
-     * reports decides how late is too late.
+     * <p>Not refused for the window being closed: a report about a window this side has already closed is the ordinary
+     * case, since this side's copy of the animation runs ahead of the body it is on. Whoever holds the reports decides
+     * how late is too late.
      */
     public Verdict admit(Report report, float tolerance) {
         if (!takesReports || capped() || report.source() < 0 || report.source() >= sources.size()) {
@@ -385,9 +376,9 @@ public final class AttackWindow {
         if (found == null) {
             return Verdict.REFUSED;
         }
-        // ⚠️ a client wrote every number here: only the point was checked, so the rest is either a number that can
-        // be or this side's own — a normal that is not a direction would turn a cue, a trace that is not a line
-        // would be a knock back's way
+        // a client wrote every number here: only the point was checked, so the rest is either a number that can be or
+        // this side's own — a normal that is not a direction would turn a cue, a trace that is not a line would be a
+        // knock back's way
         Vec3 from = attacker != null ? attacker.getEyePosition() : point;
         HitResult result = new HitResult(
                 found.entity(),
@@ -409,7 +400,7 @@ public final class AttackWindow {
         if (lineOfSight && !seen(result)) {
             return Verdict.REFUSED;
         }
-        // ⚠️ nor a crate between where this side last had the blade and the point: a crate the client does not have —
+        // nor a crate between where this side last had the blade and the point: a crate the client does not have —
         // one nobody synced is the server's alone — let its report cut through what this side's own sweep stops at
         if (tracked.primed
                 && query.rigidBodyBetween(
@@ -516,9 +507,8 @@ public final class AttackWindow {
     }
 
     /**
-     * Unreal's {@code NotifyBegin}: an empty ledger, every volume it swings <b>borrowed on</b>
-     * (doc 41 §7.1 — a blade is lit exactly while a window swings it), and every source primed where
-     * it stands.
+     * Unreal's {@code NotifyBegin}: an empty ledger, every volume it swings borrowed on (doc 41 §7.1 — a blade is lit
+     * exactly while a window swings it), and every source primed where it stands.
      */
     public void begin() {
         ledger.reset();
@@ -531,8 +521,8 @@ public final class AttackWindow {
     }
 
     /**
-     * Borrows the switch of every volume this window swings (doc 41 §4.3) — what {@link #begin()}
-     * does first; a caller that sweeps with {@link #sweepBetween} and never begins calls it itself.
+     * Borrows the switch of every volume this window swings (doc 41 §4.3) — what {@link #begin()} does first; a caller
+     * that sweeps with {@link #sweepBetween} and never begins calls it itself.
      */
     public void hold() {
         releaseLeases();
@@ -545,9 +535,9 @@ public final class AttackWindow {
     }
 
     /**
-     * Unreal's {@code NotifyEnd}: gives back every switch this window borrowed, and takes the volumes it
-     * made for itself out of the world. Harmless to call twice, and the owner must call it on every way a
-     * window ends — an interrupted montage included.
+     * Unreal's {@code NotifyEnd}: gives back every switch this window borrowed, and takes the volumes it made for
+     * itself out of the world. Harmless to call twice, and the owner must call it on every way a window ends — an
+     * interrupted montage included.
      */
     public void close() {
         closed = true;
@@ -559,10 +549,10 @@ public final class AttackWindow {
     }
 
     /**
-     * Set by {@link #close()}, and checked wherever a window does something: a listener told of one of
-     * its hits — or of its own volume's overlap — can close it from inside its own tick (a recoil that
-     * plays another montage, a body that leaves the world), and the rest of that tick must neither
-     * report more hits nor bring back a volume it has just discarded.
+     * Set by {@link #close()}, and checked wherever a window does something: a listener told of one of its hits — or
+     * of its own volume's overlap — can close it from inside its own tick (a recoil that plays another montage, a body
+     * that leaves the world), and the rest of that tick must neither report more hits nor bring back a volume it has
+     * just discarded.
      */
     private boolean closed;
 
@@ -572,8 +562,8 @@ public final class AttackWindow {
     }
 
     /**
-     * Takes the volumes this window made for itself out of the world until its next tick places them again —
-     * for an attacker its level stopped tracking without removing it, which does not tick
+     * Takes the volumes this window made for itself out of the world until its next tick places them again — for an
+     * attacker its level stopped tracking without removing it, which does not tick
      * ({@link ColliderComponent#leaveWorld}).
      */
     public void leaveWorld() {
@@ -596,8 +586,8 @@ public final class AttackWindow {
         if (closed) {
             return;
         }
-        // the window's own volumes first: placed where their bone is now, and reporting overlaps like
-        // any volume of the prefab — nothing else ticks them
+        // the window's own volumes first: placed where their bone is now, and reporting overlaps like any volume of
+        // the prefab — nothing else ticks them
         for (int i = 0; i < owned.size() && !closed; i++) {
             owned.get(i).updateTick(seconds);
         }
@@ -612,9 +602,8 @@ public final class AttackWindow {
                 continue;
             }
             if (!tracked.source.sample(current)) {
-                // gone this tick: whatever it does next starts from where it reappears, not from
-                // where it was before it vanished — a joint that lost its pose for a tick would
-                // otherwise sweep from a stale place
+                // gone this tick: whatever it does next starts from where it reappears, not from where it was before
+                // it vanished — a joint that lost its pose for a tick would otherwise sweep from a stale place
                 tracked.primed = false;
                 continue;
             }
@@ -636,17 +625,17 @@ public final class AttackWindow {
     }
 
     /**
-     * <b>One sweep between two points the caller chose</b>, through this window's own ledger and
-     * sink — what a script that drives the pipeline itself uses ({@code Attack Sweep}), where the
-     * two ends are pins rather than two consecutive ticks.
+     * One sweep between two points the caller chose, through this window's own ledger and sink — what a script that
+     * drives the pipeline itself uses ({@code Attack Sweep}), where the two ends are pins rather than two consecutive
+     * ticks.
      *
-     * <p>Each source is still asked where it is, for its <b>shape and its turn</b>; only the two
-     * positions come from the caller. Needs no {@link #begin()} — and a caller that wants "what the
-     * volume is touching right now" wants exactly {@link #begin()} instead, which is an overlap.
+     * <p>Each source is still asked where it is, for its shape and its turn; only the two positions come from the
+     * caller. Needs no {@link #begin()} — and a caller that wants "what the volume is touching right now" wants exactly
+     * {@link #begin()} instead, which is an overlap.
      */
     public void sweepBetween(double fromX, double fromY, double fromZ, double toX, double toY, double toZ) {
-        // seen from where the sweep starts rather than from the attacker's eyes: a thrust or a
-        // projectile's step is aimed from its own start, which may be nowhere near the attacker's head
+        // seen from where the sweep starts rather than from the attacker's eyes: a thrust or a projectile's step is
+        // aimed from its own start, which may be nowhere near the attacker's head
         sightFrom = new Vec3(fromX, fromY, fromZ);
         for (int i = 0; i < sources.size(); i++) {
             Tracked tracked = sources.get(i);
@@ -679,15 +668,14 @@ public final class AttackWindow {
     }
 
     /**
-     * <b>Every volume this window is swinging, where it last was</b> — what F3+B and the editor draw.
+     * Every volume this window is swinging, where it last was — what F3+B and the editor draw.
      *
-     * <p>⚠️ <b>The last sample, deliberately, and never a fresh one.</b> This is called from the render
-     * thread; sampling a source means asking a collider where it is in the collision world and a bone
-     * where the pose put it, and doing that off the game thread is how a debug view comes to be the
-     * reason a body's transform is torn. A frame-old outline is the honest cost.
+     * <p>The last sample, deliberately, never a fresh one. This is called from the render thread; sampling a source
+     * means asking a collider where it is in the collision world and a bone where the pose put it, and doing that off
+     * the game thread is how a debug view comes to tear a body's transform. A frame-old outline is the honest cost.
      *
-     * <p>Unprimed sources are skipped: a source that has never been sampled has nowhere to be drawn,
-     * which is the same reason the sweep skips it.
+     * <p>Unprimed sources are skipped: a source never sampled has nowhere to be drawn, the same reason the sweep skips
+     * it.
      */
     public void eachVolume(VolumeView out) {
         for (int i = 0; i < sources.size(); i++) {
@@ -732,13 +720,11 @@ public final class AttackWindow {
 
     private void sweep(Tracked tracked) {
         Sample from = tracked.previous;
-        // ⚠️ A volume that has not moved is overlapped where it stands, never swept. Two reasons,
-        // and the first one alone would be enough: a cast of zero length has no direction, and the
-        // backend divides by it. It happens on every window's first tick — the dispatcher delivers
-        // BEGIN and TICK in one call, so the tick sweeps from the sample the begin just took — and
-        // on every tick of a blade held still. The second is that it is also the right answer: what
-        // a standing volume touches is an overlap, which is what a re-hit interval wants to keep
-        // finding.
+        // A volume that has not moved is overlapped where it stands, never swept, for two reasons, the first enough on
+        // its own. A cast of zero length has no direction, and the backend divides by it; that happens on every
+        // window's first tick — the dispatcher delivers BEGIN and TICK in one call, so the tick sweeps from the sample
+        // the begin just took — and on every tick of a blade held still. And it is the right answer: what a standing
+        // volume touches is an overlap, which is what a re-hit interval wants to keep finding.
         if (!moved(from, current)) {
             report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation), tracked, 0f, 1f);
             return;
@@ -769,19 +755,19 @@ public final class AttackWindow {
     }
 
     /**
-     * <b>The sweep in pieces that follow the pose</b> ({@link AttackRules#followPose}): the volume asked where it was
-     * part of the way between its two samples ({@link Source#sampleBetween}), and each piece cast from one of those
-     * places to the next — short chords on the arc the swing drew, where the straight sweep's pieces all lie on the one
-     * long chord through the body. <b>Exactly as many pieces as the straight sweep</b> ({@link #substeps}): the casts
-     * are the cost, and this spends the same ones — it only puts them where the blade was. A turn that takes one piece
-     * is swept straight either way.
+     * The sweep in pieces that follow the pose ({@link AttackRules#followPose}): the volume asked where it was part of
+     * the way between its two samples ({@link Source#sampleBetween}), and each piece cast from one of those places to
+     * the next — short chords on the arc the swing drew, where the straight sweep's pieces all lie on the one long
+     * chord through the body. Exactly as many pieces as the straight sweep ({@link #substeps}): the casts are the cost,
+     * and this spends the same ones — it only puts them where the blade was. A turn that takes one piece is swept
+     * straight either way.
      *
-     * <p>⚠️ Checked against both samples it runs between, place and turn: a source whose in-between does not start
-     * where the sweep's last sample was and end where this one is — two captures that are not those two, a matrix
-     * whose turn cannot be read back off it — is not followed, and the sweep goes straight.
+     * <p>Checked against both samples it runs between, place and turn: a source whose in-between does not start where
+     * the sweep's last sample was and end where this one is — two captures that are not those two, a matrix whose turn
+     * cannot be read back off it — is not followed, and the sweep goes straight.
      *
-     * <p>⚠️ Each joint turns the short way round between two ticks, as a slerp does: one that turned more than half a
-     * turn in a tick is followed round the wrong side. A swing does not; a spin might.
+     * <p>Each joint turns the short way round between two ticks, as a slerp does: one that turned more than half a turn
+     * in a tick is followed round the wrong side. A swing does not; a spin might.
      *
      * @return false when the source cannot say, and nothing was cast
      */
@@ -845,8 +831,8 @@ public final class AttackWindow {
     private final Sample pieceEnd = new Sample();
 
     /**
-     * Whether there is a segment to sweep at all: a tenth of a millimetre, which is far below
-     * anything a hit can turn on and far above the wobble of a matrix recomposed every tick.
+     * Whether there is a segment to sweep at all: a tenth of a millimetre, far below anything a hit can turn on and far
+     * above the wobble of a matrix recomposed every tick.
      */
     private static boolean moved(Sample from, Sample to) {
         double dx = to.x - from.x;
@@ -884,8 +870,8 @@ public final class AttackWindow {
                 continue;
             }
             result = shieldIfAsSoon(results, i, target);
-            // before the ledger: a body behind a wall this tick is not hit, and may be hit next tick
-            // when the blade comes round the corner
+            // before the ledger: a body behind a wall this tick is not hit, and may be hit next tick when the blade
+            // comes round the corner
             if (lineOfSight && !seen(result)) {
                 continue;
             }
@@ -908,13 +894,13 @@ public final class AttackWindow {
     }
 
     /**
-     * <b>The part of one target this query's hit on it counts as</b> — the first met, unless one of the
-     * target's parts that blocks (a shield) was met no later: then the blow landed on the shield.
+     * The part of one target this query's hit on it counts as — the first met, unless one of the target's parts that
+     * blocks (a shield) was met no later: then the blow landed on the shield.
      *
-     * <p>⚠️ Only the first result per target is admitted to the ledger, and at one instant the query
-     * puts an overlap before a block — so a blade meeting a guard's chest and shield together, or
-     * starting inside both, was "not blocked" or "blocked" by nothing but the order the parts came back
-     * in. A shield at the same instant as the chest is in front of it.
+     * <p>Only the first result per target is admitted to the ledger, and at one instant the query puts an overlap
+     * before a block — so without this a blade meeting a guard's chest and shield together, or starting inside both,
+     * was "not blocked" or "blocked" by nothing but the order the parts came back in. A shield at the same instant as
+     * the chest is in front of it.
      */
     private static HitResult shieldIfAsSoon(List<HitResult> results, int first, Object target) {
         HitResult earliest = results.get(first);
@@ -934,9 +920,9 @@ public final class AttackWindow {
     }
 
     /**
-     * Who a result counts against in the ledger: the entity — the one a vanilla part belongs to, so a
-     * blade through a dragon's head and neck is one hit on the dragon and not one per part — or, for a
-     * volume on a tree riding nothing, the volume itself.
+     * Who a result counts against in the ledger: the entity — the one a vanilla part belongs to, so a blade through a
+     * dragon's head and neck is one hit on the dragon and not one per part — or, for a volume on a tree riding nothing,
+     * the volume itself; a crate, itself.
      */
     @Nullable
     private static Object targetOf(HitResult result) {
@@ -949,14 +935,13 @@ public final class AttackWindow {
     }
 
     /**
-     * <b>Whether the attacker could see what it struck</b> ({@link AttackRules#lineOfSight}): a block
-     * between the eyes — or a sweep's own start — and the point struck makes it no hit, unless the
-     * body struck is in plain view anyway. Minecraft's melee has the same rule, and without it a blade
-     * reaching past its centre line cuts through walls.
+     * Whether the attacker could see what it struck ({@link AttackRules#lineOfSight}): a block between the eyes — or a
+     * sweep's own start — and the point struck makes it no hit, unless the body struck is in plain view anyway.
+     * Minecraft's melee has the same rule, and without it a blade reaching past its centre line cuts through walls.
      *
-     * <p>⚠️ The body's centre as well as the point, because the point is not always somewhere an eye
-     * could be: a blade already overlapping a body is reported at its own centre, and a swing into the
-     * ground puts that under the floor — the pig standing in front of the attacker is still seen.
+     * <p>The body's centre as well as the point, because the point is not always somewhere an eye could be: a blade
+     * already overlapping a body is reported at its own centre, and a swing into the ground puts that under the floor —
+     * the pig standing in front of the attacker is still seen.
      */
     private boolean seen(HitResult result) {
         Entity attacker = info.attacker();

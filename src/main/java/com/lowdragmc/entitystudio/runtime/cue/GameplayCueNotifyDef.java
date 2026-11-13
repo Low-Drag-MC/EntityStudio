@@ -7,11 +7,10 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A cue notify asset</b> — {@code .es_gameplay_cue.nbt}: the tag it answers and what it plays, as Unreal's two
- * data-only notifies ({@link Style}). An effect names the tag ({@code EffectCue}); this is what the tag looks and sounds
- * like.
+ * A cue notify asset, {@code .es_gameplay_cue.nbt}: the tag it answers and what it plays, as Unreal's two data-only
+ * notifies ({@link Style}). An effect names the tag ({@code EffectCue}); this is what the tag looks and sounds like.
  *
- * <p>⚠️ Immutable and shared, as an effect is: what one body is playing lives in that body's {@link Looping}.
+ * <p>Immutable and shared, as an effect is: what one body is playing lives in that body's {@link Looping}.
  *
  * @param cueTag      the tag it answers — and every child of it no notify of its own answers
  * @param style       which events it plays
@@ -82,9 +81,9 @@ public record GameplayCueNotifyDef(
     }
 
     /**
-     * One body's loop — Unreal's {@code AGameplayCueNotify_Looping} ({@code GameplayCueNotify_Looping.cpp:52-143}).
+     * One body's loop — Unreal's {@code AGameplayCueNotify_Looping}.
      *
-     * <p>⚠️ A second {@link GameplayCueEvent#WHILE_ACTIVE} while the loop runs starts nothing. Unreal's starts the loop
+     * <p>A second {@link GameplayCueEvent#WHILE_ACTIVE} while the loop runs starts nothing. Unreal's starts the loop
      * again on top of the first ({@code StartEffects} appends), so every stack of a stacking effect, and every second
      * effect that plays the same cue, adds another trail that only the last removal stops.
      */
@@ -116,7 +115,7 @@ public record GameplayCueNotifyDef(
                     return !active; // an execution of a cue that is not on leaves nothing to keep
                 }
                 case REMOVED -> {
-                    // FX let drain, as Unreal's Deactivate does (GameplayCueNotifyTypes.cpp:1095-1104), sounds faded
+                    // FX let drain, as Unreal's StopEffects deactivates them; sounds faded
                     running.stop(false);
                     running = CueEffects.Running.NONE;
                     removal.burst(target, parameters);

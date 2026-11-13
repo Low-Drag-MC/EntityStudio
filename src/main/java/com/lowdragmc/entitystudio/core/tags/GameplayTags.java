@@ -17,14 +17,14 @@ import org.jetbrains.annotations.Nullable;
  * the picker lists and the network table is built from.
  *
  * <p>Declaring {@code ability.attack.heavy} declares {@code ability.attack} and {@code ability} with it, as Unreal's
- * {@code AddTagTableRow} walks every segment ({@code GameplayTagsManager.cpp}).
+ * {@code AddTagTableRow} walks every segment.
  *
  * <p>Registration is by name, not order: unlike {@code CollisionChannels} or {@code MoveFlags}, both ends need not
  * register the same set in the same order. What travels for a tag is decided by {@link #netTable()}.
  *
  * <p>{@link #redirect} makes an old name resolve to a new one at {@link GameplayTag#of} time — Unreal's
- * {@code GameplayTagRedirects}, applied before the node lookup ({@code GameplayTagsManager.cpp:2372-2427}
- * "Redirects take priority, even if the tag itself may exist").
+ * {@code GameplayTagRedirects}, applied before the node lookup in {@code RequestGameplayTag} ("Redirects take priority,
+ * even if the tag itself may exist").
  *
  * <p>Tags cross the wire as an index into a table both ends hold, as Unreal's {@code FGameplayTagNetIndex} does: the
  * sorted registered names, built by the server ({@link #buildNetTable}) and sent to a client when it joins
@@ -49,8 +49,8 @@ public final class GameplayTags {
     // ---- interning ----
 
     /**
-     * The one object for a canonical name, made with its parents if new. Package-private: the
-     * public door is {@link GameplayTag#of}, which folds and validates first.
+     * The one object for a canonical name, made with its parents if new. Package-private: the public door is
+     * {@link GameplayTag#of}, which folds and validates first.
      */
     static GameplayTag intern(String canonical) {
         String redirected = REDIRECTS.get(canonical);
@@ -61,16 +61,16 @@ public final class GameplayTags {
         if (existing != null) {
             return existing;
         }
-        // The parent first, outside computeIfAbsent: ConcurrentHashMap forbids a mapping function
-        // that touches the map, and a tag's constructor needs its parent to already exist.
+        // The parent first, outside computeIfAbsent: ConcurrentHashMap forbids a mapping function that touches the
+        // map, and a tag's constructor needs its parent to already exist.
         int dot = canonical.lastIndexOf('.');
         GameplayTag parent = dot < 0 ? null : intern(canonical.substring(0, dot));
         return INTERNED.computeIfAbsent(canonical, name -> new GameplayTag(name, parent));
     }
 
     /**
-     * The tag spelled exactly {@code name} if it has been made — {@link #intern}'s own lookup, without
-     * the folding: a name that is not already a tag's spelling is simply not found here.
+     * The tag spelled exactly {@code name} if it has been made — {@link #intern}'s own lookup, without the folding: a
+     * name that is not already a tag's spelling is simply not found here.
      */
     @Nullable
     static GameplayTag interned(String name) {
@@ -94,8 +94,8 @@ public final class GameplayTags {
     /**
      * Declares a tag, and every parent it implies.
      *
-     * <p>Idempotent: declaring twice keeps the first comment unless the second is non-empty. Safe
-     * from a static initialiser, which is where a mod should declare the tags its code names.
+     * <p>Idempotent: declaring twice keeps the first comment unless the second is non-empty. Safe from a static
+     * initialiser, which is where a mod should declare the tags its code names.
      *
      * @param comment what the tag is for, shown in the picker; may be empty
      * @param source  who declared it — a table's path, a mod id — shown beside it
@@ -204,8 +204,8 @@ public final class GameplayTags {
     // ---- the network table ----
 
     /**
-     * Builds the table from the registered tags — what the authority does before it has anyone to
-     * talk to, and again whenever a declaration arrives after that (a late-loaded data pack).
+     * Builds the table from the registered tags — what the authority does before it has anyone to talk to. A tag
+     * declared after that is not in the table, and travels by name ({@link TagWire}).
      *
      * @return the digest a client can compare its copy against
      */
@@ -216,9 +216,9 @@ public final class GameplayTags {
     }
 
     /**
-     * Takes the authority's table as this side's — what a client does with the message it is sent
-     * on joining. Every name in it is registered here too, so a client that has never seen a tag
-     * the server declared can still pick and display it.
+     * Takes the authority's table as this side's — what a client does with the message it is sent on joining. Every
+     * name in it is registered here too, so a client that has never seen a tag the server declared can still pick and
+     * display it.
      */
     public static synchronized void applyNetTable(List<String> names) {
         List<GameplayTag> table = new ArrayList<>(names.size());

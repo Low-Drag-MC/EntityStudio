@@ -19,10 +19,9 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * {@link AttackWindow.Query} against a level — the collision layer ({@link Collision}) asked as the
- * attack's channel (doc 41 §7.3): whoever answers {@code es:attack} is a candidate, a shield that
- * blocks it cuts the sweep, a wall that blocks it cuts the sweep, and an entity with live hurt boxes
- * is met by them rather than by its box.
+ * {@link AttackWindow.Query} against a level — the collision layer ({@link Collision}) asked as the attack's channel
+ * (doc 41 §7.3): whoever answers {@code es:attack} is a candidate, a shield that blocks it cuts the sweep, a wall that
+ * blocks it cuts the sweep, and an entity with live hurt boxes is met by them rather than by its box.
  */
 public final class LevelSweepQuery implements AttackWindow.Query {
 
@@ -69,11 +68,10 @@ public final class LevelSweepQuery implements AttackWindow.Query {
                 .world(false)
                 .physicsBodiesBlock(false)
                 .multi(hits);
-        // ⚠️ The blocks — and crates — along the blade's middle only (doc 41 §16.1 #7, doc 56 §19.8), not against its
+        // The blocks — and crates — along the blade's middle only (doc 41 §16.1 #7, doc 56 §19.8), not against its
         // shape as a sweep meets them: a blade skimming the floor, or a crate at the feet, is not stopped by it, only
-        // one
-        // whose middle goes into it — what keeps a blade reaching past its middle from cutting through a wall is the
-        // sight rule
+        // one whose middle goes into it — what keeps a blade reaching past its middle from cutting through a wall is
+        // the sight rule
         for (HitResult wall : filtered(Collision.trace(level, from, to))
                 .bodies(false)
                 .volumes(false)
@@ -84,9 +82,9 @@ public final class LevelSweepQuery implements AttackWindow.Query {
             }
             met.add(at, wall);
         }
-        // ⚠️ Cut at the first blocker, one the blade starts inside included. Unreal's multi sweep goes on past
-        // what it starts inside (TraceQuery's class note) — and a blade that begins a tick inside a raised
-        // shield or a wall is stopped by it: nothing behind either is hit
+        // Cut at the first blocker, one the blade starts inside included. Unreal's multi sweep goes on past what it
+        // starts inside (TraceQuery's class note) — and a blade that begins a tick inside a raised shield or a wall is
+        // stopped by it: nothing behind either is hit
         for (int i = 0; i < met.size(); i++) {
             if (met.get(i).blocking()) {
                 met.subList(i + 1, met.size()).clear();
@@ -162,7 +160,7 @@ public final class LevelSweepQuery implements AttackWindow.Query {
     }
 
     private <Q extends CollisionQuery<Q>> Q filtered(Q query) {
-        // ⚠️ The attacker is not simply ignored: whether it is hit is the exclusion's to say (Hit Self)
+        // the attacker is not simply ignored: whether it is hit is the exclusion's to say (Hit Self)
         query.byChannel(channel.isEmpty() ? CollisionChannels.ATTACK_ID : channel);
         if (exclude != null) {
             query.filter(entity -> !exclude.excludes(entity));

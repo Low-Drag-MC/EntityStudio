@@ -6,11 +6,11 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One way on from a move</b> — an arrow of a combo graph (doc 57 §11.3): pressed {@link #input} while its move's
+ * One way on from a move — an arrow of a combo graph (doc 57 §11.3): pressed {@link #input} while its move's
  * {@link #window} is open, and with what the body holds meeting {@link #requirements}, the combo goes on to {@link #to}.
  * From no move — the graph's entry — it says what a press starts while nothing is playing.
  *
- * <p>The input is the gameplay event the press sends — the input context's, as before ({@code event.snow.light}). A
+ * <p>The input is the gameplay event the press sends — the input context's ({@code event.snow.light}). A
  * move's links for one input are tried in the graph's order; the first whose requirements are met and whose move is
  * off cooldown is the one taken.
  */
@@ -102,7 +102,7 @@ public final class ComboLink {
     }
 
     /**
-     * <b>Immediate</b>: taken, it goes on at once — cutting its move wherever it is, not waiting for its cancel point. A
+     * Immediate: taken, it goes on at once — cutting its move wherever it is, not waiting for its cancel point. For a
      * move that is itself a way out of another (the frost night slash out of the charge's wind-up).
      */
     public boolean immediate() {

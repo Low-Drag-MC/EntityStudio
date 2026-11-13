@@ -9,10 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>What a calculation hands back</b> — Unreal's {@code FGameplayEffectCustomExecutionOutput}
- * ({@code GameplayEffectExecutionCalculation.h:201}).
+ * What a calculation hands back — Unreal's {@code FGameplayEffectCustomExecutionOutput}.
  *
- * <p>An execution does not change anything itself; it <b>asks</b> for changes, and the engine makes
+ * <p>An execution does not change anything itself; it asks for changes, and the engine makes
  * them by the same path an ordinary modifier takes. That is what keeps clamps, listeners and
  * replication in one place.
  */
@@ -63,7 +62,7 @@ public final class ExecutionOutput {
 
     /**
      * Says the calculation has already accounted for the stack count, so the engine must not scale
-     * the output again — {@code IsStackCountHandledManually} ({@code GameplayEffect.cpp:3291}). For a non-linear
+     * the output again — Unreal's {@code IsStackCountHandledManually}. For a non-linear
      * formula: three stacks of "the higher of two numbers" is not three times anything.
      */
     public ExecutionOutput markStackCountHandledManually() {
@@ -77,7 +76,7 @@ public final class ExecutionOutput {
 
     /**
      * Says the calculation played the effect's cues itself, so the engine must not play them for this execution —
-     * Unreal's {@code MarkGameplayCuesHandledManually} ({@code GameplayEffect.cpp:3166-3170}).
+     * Unreal's {@code MarkGameplayCuesHandledManually}.
      */
     public ExecutionOutput markGameplayCuesHandledManually() {
         this.gameplayCuesHandledManually = true;

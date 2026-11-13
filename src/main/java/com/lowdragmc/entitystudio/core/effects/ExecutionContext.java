@@ -14,15 +14,14 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a calculation is handed — Unreal's {@code FGameplayEffectCustomExecutionParameters}
- * ({@code GameplayEffectExecutionCalculation.h:21}).
+ * What a calculation is handed — Unreal's {@code FGameplayEffectCustomExecutionParameters}.
  *
  * <p>Everything an execution is allowed to know: the spec (its level, its context, what the caller
  * set under its tags), both sides' attributes and tags, the tags this row passed in, and the stack count.
  * Reading is done through {@link #capture} rather than off the containers directly, because that is
  * the only path the {@linkplain ScopedModifier scoped modifiers} are folded into.
  *
- * <p>⚠️ An execution must not write anything: its whole output is the {@link ExecutionOutput} it is
+ * <p>An execution must not write anything: its whole output is the {@link ExecutionOutput} it is
  * handed beside this. The containers are exposed so a calculation can ask "does this body even have
  * armour"; a Java execution writing to one moves a number outside the one path that clamps, notifies
  * and replicates, and a calculation graph is offered no setters.
@@ -111,7 +110,7 @@ public final class ExecutionContext {
         return spec.level();
     }
 
-    /** How many stacks are executing. ⚠️ Already applied to the output unless you say otherwise. */
+    /** How many stacks are executing. Already applied to the output unless you say otherwise. */
     public int stacks() {
         return stacks;
     }
@@ -135,10 +134,10 @@ public final class ExecutionContext {
     }
 
     /**
-     * The tags this execution row carries — {@code GameplayEffect.h:548}.
+     * The tags this execution row carries — Unreal's {@code FGameplayEffectExecutionDefinition::PassedInTags}.
      *
      * <p>For a graph, empty unless the formula declared that it reads them ({@code bRequiresPassedInTags},
-     * {@link CalculationSettings#requiresPassedInTags}), as Unreal's default is off. ⚠️ Strict, unlike
+     * {@link CalculationSettings#requiresPassedInTags}), as Unreal's default is off. Strict, unlike
      * {@link CalculationSettings#allows}: an empty capture list is ambiguous and means unrestricted, but {@code false}
      * is as much a declaration as {@code true}.
      */
@@ -174,7 +173,7 @@ public final class ExecutionContext {
         if (capture == null || capture.isEmpty()) {
             return 0f;
         }
-        // ⚠️ Unreal's RelevantAttributesToCapture: an attribute the formula did not declare reads as nothing — said
+        // Unreal's RelevantAttributesToCapture: an attribute the formula did not declare reads as nothing — said
         // out loud, as "the formula decided zero" is the same number
         if (declaredByGraph && !declared.allows(capture)) {
             WarnOnce.warn(
@@ -194,7 +193,7 @@ public final class ExecutionContext {
     }
 
     /**
-     * ⚠️ Source captures go through {@link EffectSpec#sourceFor} so that a snapshotting one reads
+     * Source captures go through {@link EffectSpec#sourceFor} so that a snapshotting one reads
      * the frozen copy — reading {@link #source()} directly would quietly make every capture live.
      */
     @Nullable
@@ -360,7 +359,7 @@ public final class ExecutionContext {
             float magnitude = scoped.magnitude().compute(spec.level(), source, target, spec.callerMagnitudes());
             if (scoped.isTransient()) {
                 String key = scoped.transientName().toLowerCase(Locale.ROOT);
-                // ⚠️ A transient starts at the operator's own identity, not at zero: "×2" on a
+                // A transient starts at the operator's own identity, not at zero: "×2" on a
                 // variable nothing has set means 2, and starting from 0 would make it 0 for ever.
                 float base = transients.getOrDefault(key, scoped.op().bias());
                 transients.put(key, EffectApplication.applyToBase(base, scoped.op(), magnitude));

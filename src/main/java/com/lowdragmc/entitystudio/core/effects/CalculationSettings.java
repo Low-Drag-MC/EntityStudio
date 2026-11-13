@@ -59,7 +59,7 @@ public record CalculationSettings(
     /**
      * Whether the formula is allowed to read this attribute.
      *
-     * <p>⚠️ A deviation: an empty declaration allows everything. In Unreal an undeclared capture fails
+     * <p>A deviation: an empty declaration allows everything. In Unreal an undeclared capture fails
      * ({@code AttemptCalculateCapturedAttributeMagnitude} returns false), so an empty list means "reads nothing";
      * here that would silently zero every formula that declares nothing. Declare one attribute and the list is
      * enforced exactly as Unreal's is.

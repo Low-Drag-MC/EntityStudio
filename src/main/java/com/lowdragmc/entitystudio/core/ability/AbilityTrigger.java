@@ -14,11 +14,11 @@ public record AbilityTrigger(GameplayTag tag, Source source) {
     /** Unreal's {@code EGameplayAbilityTriggerSource}, the same three. */
     public enum Source {
         /**
-         * An event was sent to this body with the tag — Unreal's {@code GameplayEvent}. The
-         * activation receives the event's payload.
+         * An event was sent to this body with the tag — Unreal's {@code GameplayEvent}. The activation receives the
+         * event's payload.
          */
         GAMEPLAY_EVENT,
-        /** The body gained the tag. ⚠️ Not cancelled when the tag goes away — unlike {@link #OWNED_TAG_PRESENT}. */
+        /** The body gained the tag. Not cancelled when the tag goes away — unlike {@link #OWNED_TAG_PRESENT}. */
         OWNED_TAG_ADDED,
         /** The body has the tag, and the ability is cancelled when it stops having it. */
         OWNED_TAG_PRESENT

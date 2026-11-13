@@ -10,10 +10,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>Keeps bodies of some kinds, drops others</b> — Unreal's {@code UTargetingFilterTask_ActorClass}
- * ({@code TargetingFilterTask_ActorClass.cpp:14–41}), with Minecraft's entity types in place of classes:
- * a result with no body goes; an ignored kind goes (ignoring wins); a required kind stays; anything else goes
- * only when something is required. Both lists empty keeps every body.
+ * Keeps bodies of some kinds, drops others — Unreal's {@code UTargetingFilterTask_ActorClass::ShouldFilterTarget},
+ * with Minecraft's entity types in place of classes: a result with no body goes; an ignored kind goes (ignoring wins);
+ * a required kind stays; anything else goes only when something is required. Both lists empty keeps every body.
  *
  * <p>Java can add classes as well ({@link #requiredClasses}, {@link #ignoredClasses}) — a class covers every
  * type that extends it, {@code Enemy} every monster, which is what Unreal's class filter reads like.

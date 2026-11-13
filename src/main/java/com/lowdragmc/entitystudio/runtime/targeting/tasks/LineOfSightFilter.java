@@ -11,10 +11,10 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>Drops what a wall hides</b> — ours; Unreal leaves it to a Blueprint filter. A line of blocks from the
- * source's eyes (or the context's location) to the middle of the body; a block in the way drops it. Blocks
- * only, from loaded chunks — the same test an attack's {@code Line Of Sight} makes, so a lock-on and the
- * swing it aims agree about what a wall is.
+ * Drops what a wall hides — ours; Unreal leaves it to a Blueprint filter. A line of blocks from the source's eyes (or
+ * the context's location) to the middle of the body; a block in the way drops it. Blocks only, from loaded chunks —
+ * the same test an attack's {@code Line Of Sight} makes, so a lock-on and the swing it aims agree about what a wall
+ * is.
  */
 public class LineOfSightFilter extends FilterTask {
 

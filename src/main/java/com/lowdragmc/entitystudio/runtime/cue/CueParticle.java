@@ -9,18 +9,17 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>One FX a cue plays</b> — Unreal's {@code FGameplayCueNotify_ParticleInfo} with its placement
+ * One FX a cue plays — Unreal's {@code FGameplayCueNotify_ParticleInfo} with its placement
  * ({@code FGameplayCueNotify_PlacementInfo}) and spawn condition ({@code FGameplayCueNotify_SpawnCondition}).
  *
  * <p>Where: at the hit, when the effect landed somewhere (its normal turned up out of the surface); otherwise at the
- * place the cue was given; otherwise on the body, at {@link #bone} — Unreal's {@code FindSpawnTransform}
- * ({@code GameplayCueNotifyTypes.cpp:225-271}).
+ * place the cue was given; otherwise on the body, at {@link #bone} — Unreal's {@code FindSpawnTransform}.
  *
  * @param fx       the Photon FX, {@code namespace:path}
  * @param bone     where on the body, by bone name; empty for the body itself
- * @param attached whether it follows the body — Unreal's {@code AttachPolicy}; off, it stays where it spawned.
- *                 ⚠️ Only on the body: one played at a hit or a given place stays there, where Unreal's would attach to
- *                 the target at that point
+ * @param attached whether it follows the body — Unreal's {@code AttachPolicy}; off, it stays where it spawned. Only on
+ *                 the body: one played at a hit or a given place stays there, where Unreal's would attach to the
+ *                 target at that point
  * @param offset   from where it spawns, in that place's own frame
  * @param rotation Euler degrees, XYZ, on top of the place's
  * @param scale    how large

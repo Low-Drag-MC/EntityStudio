@@ -23,13 +23,13 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The kinds of targeting task there are</b> — Unreal's {@code UTargetingTask} subclasses, as a registry,
- * so Java can add one and see it in the preset editor's add menu. The same shape
- * {@code AttackActionTypes} has.
+ * The kinds of targeting task there are — Unreal's {@code UTargetingTask} subclasses, as a registry, so Java can add
+ * one and see it in the preset editor's add menu. The same shape {@code AttackActionTypes} has.
  *
- * <p>Unreal's own six are registered here, then ours: {@code AOE}, {@code Trace}, {@code Source Actor},
- * {@code Actor Class}, {@code Sort By Distance} — and {@code Tag}, {@code Allegiance}, {@code Alive},
- * {@code Line Of Sight}, {@code Sort By Angle}, which Unreal leaves to a Blueprint {@code Simple} task.
+ * <p>Unreal's own five are registered here: {@code AOE}, {@code Trace}, {@code Source Actor}, {@code Actor Class},
+ * {@code Sort By Distance}; and ours: {@code Tag}, {@code Allegiance}, {@code Alive}, {@code Line Of Sight},
+ * {@code Sort By Angle}, which Unreal leaves to a Blueprint {@code Simple} task. They are registered selections, then
+ * filters, then sorts, which is the order the add menu lists them in.
  */
 public final class TargetingTaskTypes {
 

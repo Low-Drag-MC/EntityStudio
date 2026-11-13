@@ -9,14 +9,14 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One move of a combo graph</b> — a box on it (doc 57 §11.3): the montage it plays, and what its play does besides —
- * its cooldown, what it puts on the body as it starts, what it holds while it plays.
+ * One move of a combo graph — a box on it (doc 57 §11.3): the montage it plays, and what its play does besides — its
+ * cooldown, what it puts on the body as it starts, what it holds while it plays.
  *
  * <p>Everything about the swing itself — its blows, effects, warp, input lock, turn and interrupt windows, its combo
  * windows and its cancel point (a Combo Cancel Point notify, {@code ComboWindows.cancelPoint}) — is on its montage; the
  * move only says what is not about one montage.
  *
- * <p>⚠️ Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34).
+ * <p>Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34).
  */
 public final class ComboMove {
 
@@ -54,7 +54,10 @@ public final class ComboMove {
         this.id = id;
     }
 
-    /** What the author, the ability's graph ({@code On Combo Move Started}) and the AI ({@code startAt}) call it. */
+    /**
+     * What the author, the ability's graph ({@code On Combo Move Started}) and the AI
+     * ({@code AbilitySystemComponent.tryActivateComboAt}) call it.
+     */
     public String name() {
         return name;
     }
@@ -150,12 +153,12 @@ public final class ComboMove {
     }
 
     /**
-     * <b>What the body holds through the move's committed part</b> — from the instant it starts to its cancel point: what
+     * What the body holds through the move's committed part — from the instant it starts to its cancel point: what
      * waits for the swing to be spent (a dodge that waits out a skill, an aimed move that waits out anything) waits on
-     * these. Held from the start itself, with no frame between one move's and the next's — a window on the montage only
-     * opens on its first update, and in between a waiter took the gap and cut the new move on its first frame. Let go of
-     * at the cancel point before the move waiting there goes on, so what waited goes first; a move cut short before it
-     * lets go of them too. Ours (doc 57 §11.13).
+     * these. Held from the start itself, with no frame between one move's and the next's: a window on the montage only
+     * opens on its first update, and a waiter took that gap and cut the new move on its first frame. Let go of at the
+     * cancel point before the move waiting there goes on, so what waited goes first; a move cut short before it lets go
+     * of them too. Ours (doc 57 §11.13).
      */
     public GameplayTagContainer committedTags() {
         return committedTags;
@@ -167,7 +170,7 @@ public final class ComboMove {
     }
 
     /**
-     * <b>A finisher</b>: a press its own links do not take starts nothing new until it has ended — the next string waits
+     * A finisher: a press its own links do not take starts nothing new until it has ended — the next string waits
      * for the finisher to play out, or to be walked out of.
      */
     public boolean finisher() {
@@ -194,8 +197,8 @@ public final class ComboMove {
 
     /**
      * Whether the body may turn while its montage carries it — Play Montage And Wait's {@code Turn During Root Motion},
-     * for one move; the ability's code may lock it for one play as the move starts ({@code AbilityActivation
-     * .setComboMoveTurn}).
+     * for one move; the ability's code may lock it for one play as the move starts
+     * ({@code AbilityActivation.setComboMoveTurn}).
      */
     public RootMotionTurn turn() {
         return turn;

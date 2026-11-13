@@ -20,42 +20,24 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A gameplay effect landing on a body that has no ability system</b> — a zombie, a cow, another
- * mod's boss.
+ * A gameplay effect landing on a body that has no ability system — a zombie, a cow, another mod's boss.
  *
- * <h2>⚠️⚠️⚠️ Why this has to exist</h2>
+ * <p>Without it an effect-on-hit means nothing the first time anybody swings at something. In Unreal every actor that
+ * fights has an ASC, so a damage GameplayEffect always has somewhere to land; in Minecraft almost nothing does — a
+ * character authored here is surrounded by mobs that know nothing about any of this. An attack window that named an
+ * effect and silently did nothing to a zombie would be a feature that only works against other authored characters,
+ * the mistake the collision layer's bodies (doc 41 §3.4) exist to avoid one layer down.
  *
- * <p>Because otherwise the whole point of an effect-on-hit evaporates the first time anybody swings
- * at something. In Unreal every actor that fights has an ASC, so a damage GameplayEffect always has
- * somewhere to land; in Minecraft <b>almost nothing does</b> — a character authored here is
- * surrounded by mobs that know nothing about any of this. An attack window that named an effect and
- * silently did nothing to a zombie would be a feature that only works against other authored
- * characters, which is the same mistake the collision layer's bodies (doc 41 §3.4) exist to have already not made one
- * layer down ("a window that could only hit our own bodies would look broken the first time anybody
- * tried it").
+ * <p>A throwaway {@link EffectComponent.EffectTarget} over a vanilla {@code LivingEntity}: its attributes are read out
+ * of Minecraft's — armour, toughness, health, attack damage — so a damage formula that captures {@code es:armor} off
+ * the target gets the zombie's real armour, and the answer goes back out through {@code hurt()}.
  *
- * <h2>What it is</h2>
- *
- * <p>A throwaway {@link EffectComponent.EffectTarget} over a vanilla {@code LivingEntity}: its
- * attributes are <b>read out of Minecraft's</b> — armour, toughness, health, attack damage — so a
- * damage formula that captures {@code es:armor} off the target gets the zombie's real armour, and
- * the answer goes back out through {@code hurt()}.
- *
- * <h2>⚠️⚠️ Two lifetimes</h2>
- *
- * <p>{@link #of} builds the throwaway one, for an instant hit. {@link #parked} builds the one
- * {@link PlainBodyEffects} keeps and ticks, because a duration needs an active list, a clock and
- * somewhere to live — and a damage-over-time that worked on authored characters and silently did
- * nothing to a zombie would be a feature with a hole in it the shape of every mob in the game.
+ * <p>Two lifetimes. {@link #of} builds the throwaway one, for an instant hit. {@link #parked} builds the one
+ * {@link PlainBodyEffects} keeps and ticks, because a duration needs an active list, a clock and somewhere to live.
  * Routing is {@link #apply}'s, not the caller's: a lasting spec handed to a throwaway parks itself.
  *
- * <h2>⚠️⚠️ What it still cannot do</h2>
- *
- * <ul>
- *   <li><b>Cancel abilities.</b> It has none.</li>
- *   <li><b>Survive a restart.</b> Nothing here is saved, and nothing here is replicated — see
- *       {@link PlainBodyEffects}.</li>
- * </ul>
+ * <p>What it still cannot do: cancel abilities (it has none), or survive a restart — nothing here is saved, and nothing
+ * here is replicated (see {@link PlainBodyEffects}).
  */
 public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
@@ -69,13 +51,12 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     /**
      * Who landed the hit this was built for.
      *
-     * <p>⚠️ Only a fallback once parked: a parked body is shared by everything that has poisoned it,
-     * so {@link #damage} reads the instigator off the spec that is executing and comes here only when
-     * that spec names nobody.
+     * <p>Only a fallback once parked: a parked body is shared by everything that has poisoned it, so {@link #damage}
+     * reads the instigator off the spec that is executing and comes here only when that spec names nobody.
      */
     @Nullable
     private final Entity attacker;
-    /** Whether the effect being applied has said what its shove is, for the rest of its pass — see {@link #knockback}. */
+    /** Whether the effect being applied has said what its shove is, for the rest of its pass — {@link #knockback}. */
     private boolean shoveSaid;
 
     private PlainBodyTarget(LivingEntity body, @Nullable Entity attacker, boolean parked) {
@@ -89,9 +70,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     /**
-     * ⚠️ Read from Minecraft, not from our own defaults, because these are the numbers a formula is
-     * about to capture — seeding them from ours would give every zombie in the game a player's
-     * armour.
+     * Read from Minecraft, not from our own defaults, because these are the numbers a formula is about to capture —
+     * seeding them from ours would give every zombie in the game a player's armour.
      */
     private void reseed() {
         seed(AttributeSets.MAX_HEALTH, body.getMaxHealth());
@@ -103,23 +83,20 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     /**
-     * <b>Whether this hit is one we worked out ourselves</b>, on a body with no ability system.
+     * Whether this hit is one we worked out ourselves, on a body with no ability system.
      *
-     * <h2>⚠️⚠️⚠️ Why Minecraft's mitigations stand down for it</h2>
+     * <p>Minecraft's mitigations stand down for it because this class seeded the formula with Minecraft's own numbers.
+     * A zombie's {@code es:armor} is its real armour value, read out of its attribute map a moment ago — so a formula
+     * that captured it has already taken the armour off, and letting {@code actuallyHurt} take it off again reduces
+     * the same hit twice. Measured: nine damage against three armour came out as 5.856 instead of 6.
      *
-     * <p>Because this class <b>seeded the formula with Minecraft's own numbers</b>. A zombie's
-     * {@code es:armor} is its real armour value, read out of its attribute map a moment ago — so a
-     * formula that captured it has already taken the armour off, and letting {@code actuallyHurt}
-     * take it off again reduces the same hit twice. Measured, not reasoned: nine damage against
-     * three armour came out as 5.856 instead of 6.
-     *
-     * <p>⚠️ On a body that <i>has</i> an ability system this is a choice rather than a bug — both
-     * armour systems are on by default and {@code es:vanilla_armor} is the dial that turns
-     * Minecraft's off. A plain body has no dials, so the framework has to pick, and the only
-     * defensible pick is "the formula that just ran with your numbers is the answer".
+     * <p>On a body that has an ability system this is a choice rather than a bug — both armour systems are on by
+     * default and {@code es:vanilla_armor} is the dial that turns Minecraft's off. A plain body has no dials, so the
+     * framework has to pick, and the only defensible pick is "the formula that just ran with your numbers is the
+     * answer".
      */
     public static boolean isOurComputedHit(@Nullable DamageSource source) {
-        // ⚠️ One marker for the whole project, on the source itself — see EsDamageSource#computed.
+        // one marker for the whole project, on the source itself — see EsDamageSource#computed
         return EsDamage.isComputed(source);
     }
 
@@ -139,10 +116,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     /**
      * Applies {@code spec} to this body.
      *
-     * <p>⚠️⚠️ <b>A lasting spec parks itself</b> rather than being refused, and the routing is here
-     * rather than at the call sites because there is more than one of them and a future one would
-     * have to remember. A throwaway hands the spec to {@link PlainBodyEffects}; the parked body it
-     * gets back is the one that keeps it.
+     * <p>A lasting spec parks itself rather than being refused, and the routing is here rather than at the call sites
+     * because there is more than one of them and a future one would have to remember. A throwaway hands the spec to
+     * {@link PlainBodyEffects}; the parked body it gets back is the one that keeps it.
      *
      * @return whether anything landed
      */
@@ -153,8 +129,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         if (!parked && spec.def().duration().lasts()) {
             PlainBodyTarget holder = PlainBodyEffects.park(body, attacker);
             if (holder == null) {
-                // the only way back here is a client level or a body that died between the sweep
-                // and the apply — neither is an authoring mistake worth warning about
+                // the only way back here is a client level or a body that died between the sweep and the apply —
+                // neither is an authoring mistake worth warning about
                 return false;
             }
             return holder.apply(spec, sourceId);
@@ -165,11 +141,10 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     /**
      * One tick of the effects parked on this body — {@link PlainBodyEffects} drives it.
      *
-     * <p>⚠️⚠️ <b>Minecraft's numbers are re-read first</b>, every tick. They were read once at
-     * construction because a throwaway lives for one hit; a parked body outlives the hit that made
-     * it, and a periodic formula that captures {@code es:health} would otherwise go on reading the
-     * health the mob had when the plague landed — so a poison would compute its bite against a full
-     * health bar for its whole duration.
+     * <p>Minecraft's numbers are re-read first, every tick. They were read once at construction because a throwaway
+     * lives for one hit; a parked body outlives the hit that made it, and a periodic formula that captures
+     * {@code es:health} would otherwise go on reading the health the mob had when the plague landed — so a poison would
+     * compute its bite against a full health bar for its whole duration.
      */
     void tick(float seconds) {
         reseed();
@@ -203,9 +178,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     /**
-     * ⚠️ Real on both lifetimes, and the throwaway one is not pointless: a conditional component
-     * reading a tag its own effect just granted has to see it. What the throwaway does not do is
-     * outlive the hit, so the tag goes when the object does.
+     * Real on both lifetimes, and the throwaway one is not pointless: a conditional component reading a tag its own
+     * effect just granted has to see it. What the throwaway does not do is outlive the hit, so the tag goes when the
+     * object does.
      */
     @Override
     public GameplayTagContainer ownedTags() {
@@ -231,8 +206,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     /**
      * As one change, as the ability system's: an effect's granted tags coming off are told once all of them are off
-     * (Unreal takes a container off as one, {@code AbilitySystemComponent.cpp:830-872}). Told one at a time, an effect
-     * requiring one of them and ignoring another woke for a moment between the two.
+     * (Unreal's {@code UpdateTagMap_Internal} takes a container off as one). Told one at a time, an effect requiring
+     * one of them and ignoring another woke for a moment between the two.
      */
     @Override
     public void removeTags(GameplayTagContainer tags) {
@@ -288,7 +263,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return body.getRandom().nextFloat();
     }
 
-    /** A zombie slowed by a frost hit is Slowness to vanilla too — held here as a body with an ability system holds it. */
+    /** A zombie slowed by a frost hit is Slowness to vanilla too — held as a body with an ability system holds it. */
     @Override
     public void addVanillaMobEffect(String effectId, int amplifier, @Nullable ActiveEffect source) {
         vanillaMobEffects.add(effectId, amplifier, source);
@@ -321,9 +296,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     /**
-     * ⚠️ The same bridge {@code AbilitySystemComponent} has, and for the same reason: for a
-     * {@code LivingEntity} Minecraft owns the health, so damage goes out through {@code hurt()} with
-     * the attacker on it — the death message, the kill credit and the aggro all come from there.
+     * The same bridge {@code AbilitySystemComponent} has, and for the same reason: for a {@code LivingEntity}
+     * Minecraft owns the health, so damage goes out through {@code hurt()} with the attacker on it — the death message,
+     * the kill credit and the aggro all come from there.
      */
     @Override
     public void damage(float amount, EffectSpec spec) {
@@ -331,9 +306,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
             return;
         }
         body.invulnerableTime = 0;
-        // ⚠️ The spec's instigator first: a parked body is shared by everything that has poisoned it,
-        // so the attacker field names whoever landed the FIRST bite and the kill credit would go to
-        // them for ever.
+        // the spec's instigator first: a parked body is shared by everything that has poisoned it, so the attacker
+        // field names whoever landed the FIRST bite and the kill credit would go to them for ever
         EsDamage.deal(body, amount, EsDamage.effectSource(body, spec, attacker, shoveSaid));
         seed(AttributeSets.HEALTH, body.getHealth());
     }
@@ -345,13 +319,13 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     /**
-     * A plain body gets the author's shove, and <b>only</b> the author's: the damage that follows in the
-     * same pass is dealt with a source that says so ({@link EsDamageSource#shoveSaid()}), which Minecraft
-     * reads as {@code no_knockback} and leaves unshoved.
+     * A plain body gets the author's shove, and only the author's: the damage that follows in the same pass is dealt
+     * with a source that says so ({@link EsDamageSource#shoveSaid()}), which Minecraft reads as {@code no_knockback}
+     * and leaves unshoved.
      *
-     * <p>⚠️ It used to land on top of Minecraft's 0.4 — the replace rule was kept by an ability system's
-     * knockback handler, and this body has none — so zero was not zero on any mob in the game: a beam that
-     * strikes five times a second pushed what it struck out of its own far end.
+     * <p>It used to land on top of Minecraft's 0.4 — the replace rule was kept by an ability system's knockback
+     * handler, and this body has none — so zero was not zero on any mob in the game: a beam that strikes five times a
+     * second pushed what it struck out of its own far end.
      */
     @Override
     public void knockback(float amount, EffectSpec spec) {

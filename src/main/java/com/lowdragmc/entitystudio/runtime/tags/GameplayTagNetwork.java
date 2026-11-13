@@ -19,19 +19,18 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * <b>Hands a joining client the server's tag table</b>, so a tag can cross the wire as an index
- * ({@code TagWire}) with both ends agreeing what the index means.
+ * Hands a joining client the server's tag table, so a tag can cross the wire as an index ({@code TagWire}) with both
+ * ends agreeing what the index means.
  *
- * <p>Unreal's equivalent is {@code FastReplication}, which simply <i>requires</i> both ends to
- * have loaded identical tables and detects the mismatch by checksum
- * ({@code GameplayTagsSettings.h:127-133}). That holds for a packaged game and does not hold for
- * a modded one, where a client may carry packs the server does not and the other way round. So
- * the table is sent, the way Minecraft sends its own registries and tags on login: the server
- * builds it before the level starts ({@link GameplayTags#buildNetTable}) and every player is
- * handed it on logging in, before any entity state that could name a tag.
+ * <p>Unreal's equivalent is {@code FastReplication}, which simply requires both ends to have loaded identical tables;
+ * a mismatch shows only as a different checksum of the table ({@code GetNetworkGameplayTagNodeIndexHash}, which it
+ * logs). That holds for a packaged game and does not hold for a modded one, where a client may carry packs the server
+ * does not and the other way round. So the table is sent, the way Minecraft sends its own registries and tags on
+ * login: the server builds it before the level starts ({@link GameplayTags#buildNetTable}) and every player is handed
+ * it on logging in, before any entity state that could name a tag.
  *
- * <p>A single-player world sends it to itself — one process, one registry — and applying a table
- * that is already the table is a no-op.
+ * <p>A single-player world sends it to itself — one process, one registry — and applying a table that is already the
+ * table is a no-op.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class GameplayTagNetwork {

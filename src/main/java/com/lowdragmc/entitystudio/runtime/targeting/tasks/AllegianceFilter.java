@@ -8,7 +8,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>Keeps foes, or friends</b> — ours; Unreal has no notion of sides in the engine and leaves this to a
+ * Keeps foes, or friends — ours; Unreal has no notion of sides in the engine and leaves this to a
  * Blueprint filter. "Allied" is Minecraft's own answer, asked both ways round, as an attack's
  * {@code Hit Allies} asks it ({@link AttackExclusion#allied}): two bodies on teams of ours that are friends — where both
  * are on one, that is the whole answer — else a scoreboard team, a tamed animal and its owner.

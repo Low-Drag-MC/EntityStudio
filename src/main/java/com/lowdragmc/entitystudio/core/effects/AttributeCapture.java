@@ -33,8 +33,7 @@ public record AttributeCapture(AttributeRef attribute, Side side, Calculation ca
     }
 
     /**
-     * Which of an attribute's numbers — Unreal's {@code EAttributeBasedFloatCalculationType}
-     * ({@code GameplayEffect.h:81}).
+     * Which of an attribute's numbers — Unreal's {@code EAttributeBasedFloatCalculationType}.
      *
      * <p>Unreal's fourth value, {@code AttributeMagnitudeEvaluatedUpToChannel}, is not here: evaluation channels ship
      * switched off and doc 33 §4.2 keeps them out.

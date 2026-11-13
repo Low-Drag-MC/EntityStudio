@@ -16,10 +16,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Starting an attack from Java</b> — the pipeline an Attack Window runs, for whoever wants it without
- * a notify (doc 41 §7.6): an explosion's area, a thrust between two points, a projectile's step, a
- * window a charging body keeps open itself. The window and the {@code Attack Sweep} /
- * {@code Attack Overlap} nodes are all made here, so there is one way an attack is put together.
+ * Starting an attack from Java — the pipeline an Attack Window runs, for whoever wants it without a notify (doc 41
+ * §7.6): an explosion's area, a thrust between two points, a projectile's step, a window a charging body keeps open
+ * itself. The window and the {@code Attack Sweep} / {@code Attack Overlap} nodes are all made here, so there is one way
+ * an attack is put together.
  *
  * <pre>
  * List&lt;Hit&gt; hits = Attacks.by(tree)
@@ -81,9 +81,8 @@ public final class Attacks {
         // ---- what swings ----
 
         /**
-         * <b>Volumes</b> (doc 41 §7.2): the volumes of type {@code objectType} on the attacking prefab,
-         * at or below the object named {@code under} — the hand that holds the blade — or anywhere when
-         * {@code under} is empty.
+         * Volumes (doc 41 §7.2): the volumes of type {@code objectType} on the attacking prefab, at or below the
+         * object named {@code under} — the hand that holds the blade — or anywhere when {@code under} is empty.
          */
         public Attack volumes(String objectType, String under) {
             String type = CollisionChannels.canonical(
@@ -96,8 +95,8 @@ public final class Attacks {
                 }
             }
             if (sources.size() == before) {
-                // said once per attacker and attack, not per swing: an attack with nothing to swing looks
-                // exactly like one that does not work, and this is the only thing that can say why
+                // said once per attacker and attack, not per swing: an attack with nothing to swing looks exactly like
+                // one that does not work, and this is the only thing that can say why
                 WarnOnce.warn(
                         "attack-no-collider-" + describe() + "-" + name + "-" + under,
                         "attack '{}' on {} found no active volume of type '{}'{} to swing; give the "
@@ -120,9 +119,9 @@ public final class Attacks {
         }
 
         /**
-         * <b>A source of Java's own</b> (doc 41 §14) — anything that can say each tick what shape it is and
-         * where: a projectile's head, a beam's tip, the links of a chain. Swept and overlapped as a volume
-         * is, and asking as {@code es:attack} unless a volume above said otherwise.
+         * A source of Java's own (doc 41 §14) — anything that can say each tick what shape it is and where: a
+         * projectile's head, a beam's tip, the links of a chain. Swept and overlapped as a volume is, and asking as
+         * {@code es:attack} unless a volume above said otherwise.
          */
         public Attack source(AttackWindow.Source source) {
             if (source != null) {
@@ -132,9 +131,9 @@ public final class Attacks {
         }
 
         /**
-         * <b>Shape</b> (doc 41 §7.2): a volume of the attack's own, hung on {@code bone} of the pose
-         * {@code bones} reads, with {@code profile}'s collision — made for this attack and taken out of
-         * the world when it ends. In the world meanwhile exactly as a volume of the prefab would be.
+         * Shape (doc 41 §7.2): a volume of the attack's own, hung on {@code bone} of the pose {@code bones} reads, with
+         * {@code profile}'s collision — made for this attack and taken out of the world when it ends. In the world
+         * meanwhile exactly as a volume of the prefab would be.
          */
         public Attack shape(
                 BoneLocator bones, String bone, EsShape shape, Vector3f offset, Vector3f rotation, String profile) {
@@ -193,8 +192,8 @@ public final class Attacks {
         }
 
         /**
-         * <b>The window {@link #open}s lands the steering client's reports</b> as well as what it sweeps — the
-         * server's half of a reported window ({@link AttackWindow#takeReports}, doc 32 §10).
+         * The window {@link #open}s lands the steering client's reports as well as what it sweeps — the server's half
+         * of a reported window ({@link AttackWindow#takeReports}, doc 32 §10).
          */
         public Attack takeReports() {
             this.takeReports = true;
@@ -218,9 +217,9 @@ public final class Attacks {
         // ---- running it ----
 
         /**
-         * <b>A window</b>, begun: every volume borrowed on and primed where it stands. The caller ticks it
-         * ({@link AttackWindow#tick}) and must close it on every way it ends. Null when there is nothing
-         * to swing, or nowhere to swing it.
+         * A window, begun: every volume borrowed on and primed where it stands. The caller ticks it
+         * ({@link AttackWindow#tick}) and must close it on every way it ends. Null when there is nothing to swing, or
+         * nowhere to swing it.
          */
         @Nullable
         public AttackWindow open() {
@@ -241,7 +240,7 @@ public final class Attacks {
             return window;
         }
 
-        /** <b>One overlap, now</b> — everything the volumes are touching where they stand becomes a hit. */
+        /** One overlap, now — everything the volumes are touching where they stand becomes a hit. */
         public List<Hit> overlap() {
             List<Hit> hits = new ArrayList<>(2);
             AttackWindow window = build(collecting(hits));
@@ -256,16 +255,16 @@ public final class Attacks {
         }
 
         /**
-         * <b>One sweep between two points</b> — a thrust, a dash, a projectile's step: each volume, at
-         * its own shape and turn, carried from {@code from} to {@code to}.
+         * One sweep between two points — a thrust, a dash, a projectile's step: each volume, at its own shape and turn,
+         * carried from {@code from} to {@code to}.
          */
         public List<Hit> sweep(Vec3 from, Vec3 to) {
             List<Hit> hits = new ArrayList<>(2);
             AttackWindow window = build(collecting(hits));
             if (window != null) {
                 try {
-                    // ⚠️ Not begin(): that overlaps where the volume happens to be, which for a sweep
-                    // between two points the caller chose is somewhere else entirely
+                    // not begin(): that overlaps where the volume happens to be, which for a sweep between two points
+                    // the caller chose is somewhere else entirely
                     window.hold();
                     window.sweepBetween(from.x, from.y, from.z, to.x, to.y, to.z);
                 } finally {

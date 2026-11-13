@@ -11,13 +11,12 @@ import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which active effects</b> — Unreal's {@code FGameplayEffectQuery} ({@code GameplayEffect.h}, matched by
- * {@code GameplayEffect.cpp} {@code FGameplayEffectQuery::Matches}): every part that is set must hold, and one that is
- * not set asks nothing. What finds, removes and re-levels effects by more than a handle, and what an immunity or a
- * "removes other effects" component asks.
+ * Which active effects — Unreal's {@code FGameplayEffectQuery} (matched by {@code FGameplayEffectQuery::Matches}):
+ * every part that is set must hold, and one that is not set asks nothing. What finds, removes and re-levels effects by
+ * more than a handle, and what an immunity or a "removes other effects" component asks.
  *
  * @param owningTagQuery          asked of the effect's asset tags and the tags it grants, its own and its application's
- *                                — Unreal's {@code OwningTagQuery}, which compares against both ({@code :6112-6131})
+ *                                — Unreal's {@code OwningTagQuery}, which compares against both
  * @param effectTagQuery          asked of its asset tags, its own and its application's — {@code EffectTagQuery}
  * @param sourceSpecTagQuery      asked of what its application said about itself ({@link EffectSpec#specTags}) —
  *                                {@code SourceTagQuery}, shown as Source Spec Tag Query
@@ -90,7 +89,7 @@ public record EffectQuery(
                 null);
     }
 
-    // ---- Unreal's MakeQuery_* (GameplayEffect.cpp:6227-6305) ----
+    // ---- Unreal's MakeQuery_* ----
 
     public static EffectQuery matchAnyOwningTags(GameplayTagContainer tags) {
         return owning(GameplayTagQuery.matchingAny(tags));
@@ -171,7 +170,7 @@ public record EffectQuery(
 
     // ---- matching ----
 
-    /** Whether it asks nothing at all — Unreal's {@code IsEmpty} ({@code :6211-6225}). */
+    /** Whether it asks nothing at all — Unreal's {@code IsEmpty}. */
     public boolean isEmpty() {
         return customMatch == null
                 && owningTagQuery.isEmpty()

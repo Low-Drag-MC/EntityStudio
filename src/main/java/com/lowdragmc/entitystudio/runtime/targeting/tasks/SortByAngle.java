@@ -8,7 +8,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>Closest to where the source is looking first</b> — ours, for a lock-on: the raw score is the angle, in
+ * Closest to where the source is looking first — ours, for a lock-on: the raw score is the angle, in
  * degrees, between the source's look (a living body's head, else its facing) and the line from its eyes to
  * the middle of the body. Stacked after {@link SortByDistance} it ranks by both, as Unreal's sorts add up.
  */

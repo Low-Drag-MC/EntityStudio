@@ -6,14 +6,14 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A blast, as one victim met it</b> — Unreal's {@code FRadialDamageEvent} ({@code DamageEvents.h}):
- * where it went off, how it falls off, and every part of this victim it reached.
+ * A blast, as one victim met it — Unreal's {@code FRadialDamageEvent}: where it went off, how it falls off, and every
+ * part of this victim it reached.
  *
  * @param origin        the epicentre
  * @param params        how much, and how it falls off with distance
- * @param componentHits the parts of this victim the blast reached, <b>nearest first</b> — Unreal's order
- *                      is whatever the overlap returned and its {@code GetBestHitInfo} takes the first,
- *                      so putting the nearest there makes "the first" the one the damage was measured by
+ * @param componentHits the parts of this victim the blast reached, nearest first — Unreal's order is whatever the
+ *                      overlap returned and its {@code GetBestHitInfo} takes the first, so putting the nearest there
+ *                      makes "the first" the one the damage was measured by
  */
 public record RadialDamage(Vec3 origin, Params params, List<HitResult> componentHits) {
 
@@ -30,7 +30,7 @@ public record RadialDamage(Vec3 origin, Params params, List<HitResult> component
      */
     public record Params(float baseDamage, float minimumDamage, float innerRadius, float outerRadius, float falloff) {
 
-        /** Unreal's {@code GetDamageScale} ({@code DamageEvents.cpp:49–72}), word for word. */
+        /** Unreal's {@code FRadialDamageParams::GetDamageScale}, term for term. */
         public float damageScale(double distanceFromEpicentre) {
             float inner = Math.max(0f, innerRadius);
             float outer = Math.max(outerRadius, inner);
@@ -46,8 +46,7 @@ public record RadialDamage(Vec3 origin, Params params, List<HitResult> component
 
         /**
          * What a victim whose nearest part is {@code distance} away takes — Unreal's
-         * {@code InternalTakeRadialDamage}: {@code Lerp(MinimumDamage, BaseDamage, max(0, scale))}
-         * ({@code Actor.cpp:3483–3509}).
+         * {@code AActor::InternalTakeRadialDamage}: {@code Lerp(MinimumDamage, BaseDamage, max(0, scale))}.
          */
         public float damageAt(double distance) {
             float scale = Math.max(0f, damageScale(distance));

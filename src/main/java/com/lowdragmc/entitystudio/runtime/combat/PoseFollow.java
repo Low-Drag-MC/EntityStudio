@@ -8,18 +8,16 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Where a volume hung on a posed joint was between two ticks</b> — what an attack window's sweep asks so that its
- * pieces follow the swing rather than the straight line between two samples (doc 32 §9.2,
- * {@link com.lowdragmc.entitystudio.runtime.combat.AttackRules#followPose}).
+ * Where a volume hung on a posed joint was between two ticks — what an attack window's sweep asks so that its pieces
+ * follow the swing rather than the straight line between two samples (doc 32 §9.2, {@link AttackRules#followPose}).
  *
  * <p>A blade is carried by a chain of joints, each turning about its parent: in the fifty milliseconds of one tick a
  * fast swing turns it a hundred and fifty degrees about the shoulder, and the straight line between where it was and
- * where it is cuts through the body, half a block or more inside the arc the blade drew — the snow sword's war art
- * was drawn through a man and the sweep passed him by (2026-10-03). Unreal has no answer of its own to borrow: it
- * ships no melee window, and the per-frame socket trace every project writes chords the same way at a server's frame
- * rate. Here the frames in between are made the way an animation makes them between two keys: each joint of the chain
- * turned part of the way (its own rotation slerped, translation and scale lerped), the rig carried part of the way,
- * and the volume composed off the result — an estimate, not the animation evaluated again.
+ * where it is cuts through the body, half a block or more inside the arc the blade drew — a war art was seen drawn
+ * through a man while the sweep passed him by. Unreal has no answer to borrow ({@link AttackRules#followPose} says
+ * why). Here the frames in between are made the way an animation makes them between two keys: each joint of the chain
+ * turned part of the way (its own rotation slerped, translation and scale lerped), the rig carried part of the way, and
+ * the volume composed off the result — an estimate, not the animation evaluated again.
  *
  * <p>Two captures — the previous tick's and this one — of: the rig in the level, the chain's joints in their parents'
  * space (read back off the model pose, so whatever a skeletal control did to a joint is in it), and the volume in its

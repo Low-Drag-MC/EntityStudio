@@ -13,15 +13,15 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Where an effect came from — Unreal's {@code FGameplayEffectContext} ({@code GameplayEffectTypes.h:247–474}): who
- * caused it, for aggro, "slain by", thorns, a cue at the point of impact.
+ * Where an effect came from — Unreal's {@code FGameplayEffectContext}: who caused it, for aggro, "slain by", thorns, a
+ * cue at the point of impact.
  *
  * <p>{@code instigator} and {@code causer} differ on purpose: the instigator is who is responsible — the player who
  * fired; the causer is what did it — the arrow. Aggro belongs to the first, the impact effect to the second.
  *
- * <p>⚠️ Nothing here holds a body. A context is stored on an active effect and outlives the frame it was made in;
+ * <p>Nothing here holds a body. A context is stored on an active effect and outlives the frame it was made in;
  * Unreal's holds its actors through weak pointers for that reason. Bodies are ids, looked up when asked; the hit is a
- * {@link com.lowdragmc.entitystudio.runtime.combat.KeptHit}; the source object is held weakly.
+ * {@link KeptHit}; the source object is held weakly.
  *
  * <p>Immutable, so Unreal's {@code Duplicate} is the record itself: {@code ApplyGameplayEffectSpec} copies the context
  * per target so one target's hit does not accumulate onto the next, and here every {@code with…} answers a new one.
@@ -91,9 +91,9 @@ public record EffectContext(
     }
 
     /**
-     * Unreal's {@code AddHitResult(hit, bReset)} ({@code GameplayEffectTypes.cpp:244–258}): with
-     * {@code reset} the old hit and origin go; without it a context that already has a hit keeps it —
-     * where Unreal asserts — and the origin becomes the trace start only if there was none.
+     * Unreal's {@code AddHitResult(hit, bReset)}: with {@code reset} the old hit and origin go; without it a context
+     * that already has a hit keeps it — where Unreal asserts — and the origin becomes the trace start only if there was
+     * none.
      */
     public EffectContext withKeptHit(@Nullable KeptHit newHit, boolean reset) {
         if (!reset && hit != null) {
@@ -128,7 +128,7 @@ public record EffectContext(
     }
 
     /**
-     * Unreal's {@code AddSourceObject} — held weakly, as Unreal's is. ⚠️ So hand it something somebody else keeps alive
+     * Unreal's {@code AddSourceObject} — held weakly, as Unreal's is. So hand it something somebody else keeps alive
      * — a body, an item, an object of a tree. A value made on the spot for the call is gone whenever the collector
      * runs, and an item stack is no better: a slot hands out a new one on many of its changes.
      */
@@ -180,8 +180,8 @@ public record EffectContext(
      * What a source object held weakly reads as — nothing once it is gone; and a body is gone as it is removed, an
      * object or a component of a tree as it is destroyed ({@link Destroyable}), rather than when it is collected:
      * Unreal's weak pointer reads null for an actor and its components as soon as they are destroyed
-     * ({@code DestroyActor} marks them garbage, {@code LevelActor.cpp:1055-1057}, which {@code FWeakObjectPtr::Get} does
-     * not answer with, {@code WeakObjectPtr.h:215-218}). Anything else lasts until it is collected.
+     * ({@code DestroyActor} marks them garbage, which {@code FWeakObjectPtr::Get} does not answer with). Anything else
+     * lasts until it is collected.
      */
     @Nullable
     public static Object liveSource(@Nullable WeakReference<Object> reference) {

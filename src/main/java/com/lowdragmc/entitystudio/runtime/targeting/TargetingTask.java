@@ -8,11 +8,11 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One step of a targeting preset</b> — Unreal's {@code UTargetingTask} ({@code TargetingTask.h}):
- * select targets, filter them, or sort them, reading and writing the request's results.
+ * One step of a targeting preset — Unreal's {@code UTargetingTask}: select targets, filter them, or sort them, reading
+ * and writing the request's results.
  *
- * <p>⚠️ <b>Stateless.</b> One task object serves every request made with its preset, in Unreal as here —
- * whatever a request needs to remember lives on the {@link TargetingRequest}, never on the task.
+ * <p>Stateless. One task object serves every request made with its preset, in Unreal as here — whatever a request
+ * needs to remember lives on the {@link TargetingRequest}, never on the task.
  *
  * <p>Java adds a task of its own by subclassing this and registering the kind
  * ({@link TargetingTaskTypes#register}); it then appears in the preset editor's add menu. That is what

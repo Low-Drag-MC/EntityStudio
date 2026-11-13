@@ -12,25 +12,20 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A {@link DamageSource} that knows where it came from</b> — which hit, which effect, which blast
- * (doc 41 §8.1). Unreal's {@code FDamageEvent} family carried on the one object Minecraft passes
- * through its whole damage sequence: a point damage's {@code HitInfo} and {@code ShotDirection}
- * ({@code FPointDamageEvent}), a radial one's origin, parameters and component hits
- * ({@code FRadialDamageEvent}, {@code DamageEvents.h:13–156}).
+ * A {@link DamageSource} that knows where it came from — which hit, which effect, which blast (doc 41 §8.1). Unreal's
+ * {@code FDamageEvent} family carried on the one object Minecraft passes through its whole damage sequence: a point
+ * damage's {@code HitInfo} and {@code ShotDirection} ({@code FPointDamageEvent}), a radial one's origin, parameters and
+ * component hits ({@code FRadialDamageEvent}).
  *
- * <h2>Why a subclass</h2>
+ * <p>A subclass because Minecraft hands the same reference to every step of {@code hurt()} — the damage container,
+ * every NeoForge event, the combat tracker, {@code getLastDamageSource()} — and never compares two sources by identity
+ * or equality. So a listener anywhere reads this with an {@code instanceof}, nesting is right by construction, and
+ * nothing global is opened and closed around a call. The {@code HitContext} this replaces was that global: a
+ * per-thread "the damage happening now", which every path had to remember to open, and which took any
+ * {@code generic()} damage in the level for ours — that source is one shared instance per level.
  *
- * <p>Minecraft hands the <b>same reference</b> to every step of {@code hurt()} — the damage container,
- * every NeoForge event, the combat tracker, {@code getLastDamageSource()} — and never compares two
- * sources by identity or equality. So a listener anywhere reads this with an {@code instanceof},
- * nesting is right by construction, and nothing global is opened and closed around a call. The
- * {@code HitContext} this replaces was that global: a per-thread "the damage happening now", which
- * every path had to remember to open, and which took any {@code generic()} damage in the level for
- * ours — that source is one shared instance per level.
- *
- * <p>⚠️ <b>Server only.</b> A client rebuilds a plain {@code DamageSource} from
- * {@code ClientboundDamageEventPacket}; what a client may know about a blow it hears through the hit
- * events.
+ * <p>Server only. A client rebuilds a plain {@code DamageSource} from {@code ClientboundDamageEventPacket}; what a
+ * client may know about a blow it hears through the hit events.
  *
  * <p>Made by {@link EsDamage} and by the ability system's damage; read with {@link EsDamage#hitOf},
  * {@link EsDamage#origin} and friends, which also answer for a vanilla source.
@@ -84,8 +79,8 @@ public class EsDamageSource extends DamageSource {
     }
 
     /**
-     * ⚠️ Reads as {@code minecraft:no_knockback} once an effect has said what this hit's shove is
-     * ({@link #shoveSaid()}) — Minecraft's own way of leaving a hurt unshoved ({@code LivingEntity.hurt}).
+     * Reads as {@code minecraft:no_knockback} once an effect has said what this hit's shove is ({@link #shoveSaid()}) —
+     * Minecraft's own way of leaving a hurt unshoved ({@code LivingEntity.hurt}).
      */
     @Override
     public boolean is(TagKey<DamageType> tag) {
@@ -131,26 +126,26 @@ public class EsDamageSource extends DamageSource {
     }
 
     /**
-     * <b>Whether the number is already the answer</b>, worked out by an effect formula that has read
-     * the victim's own armour — so Minecraft's mitigations must stand aside for it or they come off
-     * twice (nine against three armour arrived as 5.856 instead of 6).
+     * Whether the number is already the answer, worked out by an effect formula that has read the victim's own armour
+     * — so Minecraft's mitigations must stand aside for it or they come off twice (nine against three armour arrived as
+     * 5.856 instead of 6).
      */
     public boolean computed() {
         return computed;
     }
 
     /**
-     * <b>Whether an effect already said what this hit's shove is</b> ({@code AttributeSets.KNOCKBACK}) and
-     * pushed the body itself — so Minecraft's own {@code 0.4} does not also happen, and zero is zero. On the
-     * source, as {@link #computed()} is, because a body with no ability system has nowhere else to keep it.
+     * Whether an effect already said what this hit's shove is ({@code AttributeSets.KNOCKBACK}) and pushed the body
+     * itself — so Minecraft's own {@code 0.4} does not also happen, and zero is zero. On the source, as
+     * {@link #computed()} is, because a body with no ability system has nowhere else to keep it.
      */
     public boolean shoveSaid() {
         return shoveSaid;
     }
 
     /**
-     * <b>Whether this blow was meant to hurt allies too</b> — a damage node's Hit Allies: it gets through to somebody on
-     * the instigator's own team even while the team keeps friendly fire off ({@code TeamDamageGate}).
+     * Whether this blow was meant to hurt allies too — a damage node's Hit Allies: it gets through to somebody on the
+     * instigator's own team even while the team keeps friendly fire off ({@code TeamDamageGate}).
      */
     public boolean hitsAllies() {
         return hitsAllies;

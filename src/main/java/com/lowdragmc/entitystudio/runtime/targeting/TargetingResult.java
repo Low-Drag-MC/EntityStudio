@@ -5,11 +5,11 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One target found</b> — Unreal's {@code FTargetingDefaultResultData} ({@code TargetingSystemTypes.h:106–118}):
- * the hit that found it and the score the sort tasks add to.
+ * One target found — Unreal's {@code FTargetingDefaultResultData}: the hit that found it and the score the sort tasks
+ * add to.
  *
- * <p>⚠️ The score <b>accumulates</b> across sort tasks — each adds its own criterion, normalised by its
- * largest raw value — so two sorts in a row rank by the sum of both, not by the second.
+ * <p>The score accumulates across sort tasks — each adds its own criterion, normalised by its largest raw value — so
+ * two sorts in a row rank by the sum of both, not by the second.
  */
 public final class TargetingResult {
 

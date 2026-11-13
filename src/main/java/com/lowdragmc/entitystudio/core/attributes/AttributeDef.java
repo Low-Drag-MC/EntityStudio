@@ -8,27 +8,27 @@ import org.jetbrains.annotations.Nullable;
  * One attribute, declared — what Unreal spells as a {@code FGameplayAttributeData} member of a {@code UAttributeSet}
  * subclass, plus the clamping its {@code PreAttributeChange} would hand-write.
  *
- * <p>⚠️ Differs: declared by data, not by a reflected C++ member, so a set can be authored in an asset as readily as
+ * <p>Differs: declared by data, not by a reflected C++ member, so a set can be authored in an asset as readily as
  * registered from Java, and the bounds belong to the attribute (doc 33 §4.2).
  *
  * @param id           how everything addresses it, {@code es:health} style. Lower-cased on the way in
  * @param base         what a freshly spawned owner starts at — times its level curve there, when it has one
  * @param min          the floor, applied to both base and current. {@link Float#NEGATIVE_INFINITY} for none
  * @param max          the constant ceiling. {@link Float#POSITIVE_INFINITY} for none
- * @param meta         ⚠️ a working value that only exists inside an execution — Damage and Healing. Never
- *                     replicated, never saved, and a duration effect may not modify it
- *                     ({@code GameplayPrediction.h:228-234}: meta attributes only make sense for instant application)
+ * @param meta         a working value that only exists inside an execution — Damage and Healing. Never replicated,
+ *                     never saved, and a duration effect may not modify it (Unreal's prediction notes: meta
+ *                     attributes only work on instant effects)
  * @param replicate    whether other clients need to see it
  * @param maxAttribute the ceiling that is another attribute — health under max health — or empty. What an Unreal
- *                     project hand-writes in {@code PreAttributeChange} / {@code PreAttributeBaseChange}
- *                     ({@code AttributeSet.h:213-231}) and {@code PostAttributeChange}; see
- *                     {@link AttributeSets#installCeilings}
+ *                     project hand-writes in {@code PreAttributeChange} / {@code PreAttributeBaseChange} and
+ *                     {@code PostAttributeChange}; see {@link AttributeSets#installCeilings}
  * @param baseCurve    the base by level, as a multiplier of {@link #base} — the form of Unreal's scalable float. Unreal's
  *                     attribute initter reads the value per level off a curve table instead
- *                     ({@code AttributeSet.cpp:650-664}): the same thing said another way. Null for none
+ *                     ({@code FAttributeSetInitterDiscreteLevels::PreloadAttributeSetData}): the same thing said
+ *                     another way. Null for none
  * @param initialOnly  whether only the first initialisation sets it, and a later one (a level gained) leaves it — health
- *                     not refilled by a level up. Unreal's {@code ShouldInitProperty} ({@code AttributeSet.cpp},
- *                     {@code InitAttributeSetDefaults})
+ *                     not refilled by a level up. Unreal's {@code ShouldInitProperty}, asked by
+ *                     {@code InitAttributeSetDefaults}
  */
 public record AttributeDef(
         String id,
@@ -107,8 +107,8 @@ public record AttributeDef(
 
     /**
      * Whether its level curve says anything at {@code level} — from its first key to its last. Unreal's initter has a
-     * value only for the levels its curve table runs over ({@code AttributeSet.cpp:650-664}) and sets nothing for a
-     * level past them ({@code :691-696}). True with no curve: there is nothing to run past.
+     * value only for the levels its curve table runs over ({@code PreloadAttributeSetData}) and sets nothing for a
+     * level past them ({@code InitAttributeSetDefaults}). True with no curve: there is nothing to run past.
      */
     public boolean hasBaseAt(int level) {
         return baseCurve == null || (level >= baseCurve.startTime() && level <= baseCurve.endTime());

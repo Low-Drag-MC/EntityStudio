@@ -4,27 +4,26 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An effect another one brings with it — Unreal's {@code FConditionalGameplayEffect}
- * ({@code GameplayEffect.h:494-522}): an execution's (when its calculation says the hit landed) and an Additional Effects
- * component's on application. "When this damage lands and the attacker is on fire, also set them alight."
+ * An effect another one brings with it — Unreal's {@code FConditionalGameplayEffect}: an execution's (when its
+ * calculation says the hit landed) and an Additional Effects component's on application. "When this damage lands and
+ * the attacker is on fire, also set them alight."
  *
  * <p>Conditional on the execution, not on the damage: an execution that decided nothing happened
  * ({@link ExecutionOutput#setTriggerConditionalEffects}) takes these with it, and an execution row with no calculation
- * applies them unconditionally — Unreal's default ({@code GameplayEffect.cpp:3275}, "Default to true if there is no
- * CalculationClass specified").
+ * applies them unconditionally — Unreal's default in {@code ExecuteActiveEffectsFrom}, "Default to true if there is no
+ * CalculationClass specified".
  *
  * @param effect             the effect asset to apply to the same target
- * @param requiredSourceTags ⚠️ the applier's tags, not the target's. Empty means no condition
+ * @param requiredSourceTags the applier's tags, not the target's. Empty means no condition
  * @param removalPolicy      what becomes of the effect it applied when the one that applied it comes off — read only
  *                           by an Additional Effects component's on-application list, as Unreal's is
- *                           ({@code GameplayEffect.h:510-513})
  * @param stackCountToRemove with {@link RemovalPolicy#REMOVE_GRANTED_EFFECT_ON_END}, how many stacks of it come off;
- *                           -1, Unreal's default, for all of them ({@code :515-518})
+ *                           -1, Unreal's default, for all of them
  */
 public record ConditionalEffect(
         String effect, GameplayTagContainer requiredSourceTags, RemovalPolicy removalPolicy, int stackCountToRemove) {
 
-    /** Unreal's {@code EGameplayEffectGrantedEffectRemovalPolicy} ({@code GameplayEffect.h:480-488}). */
+    /** Unreal's {@code EGameplayEffectGrantedEffectRemovalPolicy}. */
     public enum RemovalPolicy {
         /** The effect it applied lasts as it lasts — Unreal's default. */
         GRANTED_EFFECT_CONTROLS_OWN_LIFETIME,
@@ -57,8 +56,7 @@ public record ConditionalEffect(
     }
 
     /**
-     * Whether the applier's tags let this one through — Unreal's {@code CanApply}, which looks at nothing else
-     * ({@code GameplayEffect.cpp:1507-1511}).
+     * Whether the applier's tags let this one through — Unreal's {@code CanApply}, which looks at nothing else.
      */
     public boolean canApply(@Nullable GameplayTagContainer sourceTags) {
         if (isEmpty()) {

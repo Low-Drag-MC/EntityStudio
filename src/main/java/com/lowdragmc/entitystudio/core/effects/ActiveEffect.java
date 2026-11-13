@@ -6,12 +6,12 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An effect that is currently on somebody — Unreal's {@code FActiveGameplayEffect} ({@code GameplayEffect.h:1489}):
- * an {@link EffectSpec} living on a body, with a handle, a clock, a stack count, and the modifiers it put into the
- * target's aggregators so that they can be taken out again.
+ * An effect that is currently on somebody — Unreal's {@code FActiveGameplayEffect}: an {@link EffectSpec} living on a
+ * body, with a handle, a clock, a stack count, and the modifiers it put into the target's aggregators so that they can
+ * be taken out again.
  *
- * <p>⚠️ Three states, not two: applied, inhibited, removed. An inhibited effect is not removed
- * ({@code GameplayEffectComponent.h:45-52}) — it stays on the body, dormant, with its modifiers out of the aggregators,
+ * <p>Three states, not two: applied, inhibited, removed. An inhibited effect is not removed (as Unreal's
+ * {@code UGameplayEffectComponent} notes) — it stays on the body, dormant, with its modifiers out of the aggregators,
  * and may wake later without being reapplied, keeping its remaining duration, its stacks and its identity: a stun must
  * not reset every buff's timer.
  */
@@ -19,10 +19,10 @@ public final class ActiveEffect {
 
     private final int handle;
     /**
-     * The application it is made of — the latest one for a stacked effect: Unreal replaces it with every
-     * stack that lands ({@code ExistingStackableGE->Spec = Spec}, {@code GameplayEffect.cpp:4280}), so a second
-     * application at a higher level or with a new Set By Caller number is what the effect is worth from then on.
-     * Always the same effect: a stack only ever lands on one of its own.
+     * The application it is made of — the latest one for a stacked effect: Unreal replaces it with every stack that
+     * lands ({@code ExistingStackableGE->Spec = Spec}), so a second application at a higher level or with a new Set By
+     * Caller number is what the effect is worth from then on. Always the same effect: a stack only ever lands on one of
+     * its own.
      */
     private EffectSpec spec;
     /** Who applied it, for {@link Stacking.Type#AGGREGATE_BY_SOURCE}; {@code 0} for nobody. */
@@ -110,11 +110,11 @@ public final class ActiveEffect {
      * Takes {@code latest} as what this effect is made of — see {@link #spec}. Package-private: only the container
      * swaps it, because what the old spec granted has to come off and the new one's go on.
      *
-     * <p>⚠️ The same definition, as Unreal's stack search compares the definition itself
-     * ({@code GameplayEffect.cpp:3690}): an asset edited while its effect is on a body is a new definition, and the tags
-     * and components the old one put on came off under the old one. By value, as the search does. And the stack count
-     * stays this effect's — the application that landed says how many it adds, not how many there are
-     * ({@code OurCopyOfSpec}'s count).
+     * <p>The same definition, as Unreal's stack search ({@code FindStackableActiveGameplayEffect}) compares the
+     * definition itself: an asset edited while its effect is on a body is a new definition, and the tags and components
+     * the old one put on came off under the old one. By value, as the search does. And the stack count stays this
+     * effect's — the application that landed says how many it adds, not how many there are ({@code OurCopyOfSpec}'s
+     * count).
      */
     void adoptSpec(EffectSpec latest) {
         if (latest.def() != spec.def() && !latest.def().equals(spec.def())) {
@@ -126,11 +126,11 @@ public final class ActiveEffect {
     }
 
     /**
-     * Whether the period's first tick is owed on the next tick — Unreal's {@code SetTimerForNextTick}: for an effect that
-     * executes on application whose period a stack started over ({@code GameplayEffect.cpp:4494-4507}), and for one
-     * woken with {@link PeriodInhibitionPolicy#EXECUTE_AND_RESET_PERIOD} ({@code :4649-4652}). Not run where the stack
-     * lands or it wakes: the stack's cues and the body's {@code applied} come first, and an execution that applies the
-     * same effect again would otherwise recurse.
+     * Whether the period's first tick is owed on the next tick — Unreal's {@code SetTimerForNextTick}: for an effect
+     * that executes on application whose period a stack started over, and for one woken with
+     * {@link PeriodInhibitionPolicy#EXECUTE_AND_RESET_PERIOD}. Not run where the stack lands or it wakes: the stack's
+     * cues and the body's {@code applied} come first, and an execution that applies the same effect again would
+     * otherwise recurse.
      */
     private boolean periodicExecutionOwed;
 
@@ -143,9 +143,9 @@ public final class ActiveEffect {
     }
 
     /**
-     * The context as it last crossed the wire, on a copy — what a new list is compared with to see whether a stack brought
-     * a context of its own. ⚠️ Bytes, not the decoded context: a context holding a hit decodes to a new hit each time,
-     * which compares unequal, and every list would re-make every copy.
+     * The context as it last crossed the wire, on a copy — what a new list is compared with to see whether a stack
+     * brought a context of its own. Bytes, not the decoded context: a context holding a hit decodes to a new hit each
+     * time, which compares unequal, and every list would re-make every copy.
      */
     @Nullable
     private byte[] replicatedContext;
@@ -160,9 +160,9 @@ public final class ActiveEffect {
     }
 
     /**
-     * The grants this effect made — Unreal's {@code FActiveGameplayEffect::GrantedAbilityHandles}
-     * ({@code GameplayEffect.h:1425-1427}): replicated with it, so a client's copy says which effect granted an ability
-     * as the authority's does ({@code FindActiveGameplayEffectHandle}, {@code AbilitySystemComponent.cpp:1401-1423}).
+     * The grants this effect made — Unreal's {@code FActiveGameplayEffect::GrantedAbilityHandles}: replicated with it,
+     * so a client's copy says which effect granted an ability as the authority's does
+     * ({@code FindActiveGameplayEffectHandle}).
      */
     private List<Integer> grantedAbilityHandles = List.of();
 
@@ -170,10 +170,7 @@ public final class ActiveEffect {
         return grantedAbilityHandles;
     }
 
-    /**
-     * One more grant this effect made — Unreal's {@code AddUnique} as the grant is given
-     * ({@code AbilitySystemComponent_Abilities.cpp:560-572}).
-     */
+    /** One more grant this effect made — Unreal's {@code AddUnique} as the grant is given ({@code OnGiveAbility}). */
     public void addGrantedAbilityHandle(int handle) {
         if (!grantedAbilityHandles.contains(handle)) {
             List<Integer> more = new ArrayList<>(grantedAbilityHandles);
@@ -182,7 +179,7 @@ public final class ActiveEffect {
         }
     }
 
-    /** A grant this effect made is gone — Unreal's {@code Remove} in {@code OnRemoveAbility} ({@code :721-735}). */
+    /** A grant this effect made is gone — Unreal's {@code Remove} in {@code OnRemoveAbility}. */
     public void removeGrantedAbilityHandle(int handle) {
         if (grantedAbilityHandles.contains(handle)) {
             List<Integer> fewer = new ArrayList<>(grantedAbilityHandles);
@@ -347,7 +344,7 @@ public final class ActiveEffect {
     }
 
     /**
-     * ⚠️ Asks for it to come off once it has finished going on. Its modifiers, its tags and what its components hold go
+     * Asks for it to come off once it has finished going on. Its modifiers, its tags and what its components hold go
      * on one after another, and each can start something — a tag-triggered cure — that takes it off again: undone then,
      * it would release what it had not taken yet, and then take it for good.
      *
@@ -369,9 +366,8 @@ public final class ActiveEffect {
 
     /**
      * Whether it is off, or asked to come off as soon as it is whole — what a search for an effect to stack onto, or
-     * for an immunity, passes over, as Unreal's iterator passes over one pending removal
-     * ({@code ActiveGameplayEffectIterator.h:125-129}): an application in that moment is a new effect, not a stack on
-     * one about to go.
+     * for an immunity, passes over, as Unreal's {@code ActiveGameplayEffectIterator} passes over one pending removal:
+     * an application in that moment is a new effect, not a stack on one about to go.
      */
     boolean comingOff() {
         return removed || removalAsked;
@@ -444,7 +440,7 @@ public final class ActiveEffect {
     private ActiveEffectEvents events;
 
     /**
-     * ⚠️ Dormant, not gone. Its modifiers are out of the aggregators and its ticks do nothing, but its
+     * Dormant, not gone. Its modifiers are out of the aggregators and its ticks do nothing, but its
      * clocks run on, and its stacks and its handle are all still here.
      */
     public boolean isInhibited() {

@@ -2,20 +2,20 @@ package com.lowdragmc.entitystudio.core.ability;
 
 /**
  * How an ability behaves across the network, and what it runs on — the part of Unreal's {@code UGameplayAbility}
- * class defaults filed under Advanced ({@code GameplayAbility.h:691–715}), with its defaults
- * ({@code GameplayAbility.cpp:64–107}; the two net policies are never assigned there, so they are the zero values).
+ * class defaults filed under Advanced, with the defaults its constructor gives them (it never assigns the execution
+ * policy, so that is the zero value, Local Predicted).
  *
  * @param executionPolicy                        where it runs
  * @param securityPolicy                         what a client may ask of it on the server
  * @param serverRespectsRemoteAbilityCancellation whether the server's run ends when the client's does
  * @param retriggerInstancedAbility              whether starting it while it runs ends that run and starts again
- *                                               rather than being refused — Per Actor only, as in Unreal
- *                                               ({@code AbilitySystemComponent_Abilities.cpp:1832-1852})
+ *                                               rather than being refused — Per Actor only, as in Unreal's
+ *                                               {@code InternalTryActivateAbility}
  * @param replicateInputDirectly                 whether the client tells the server of every press and release of
- *                                               its input while it runs — Unreal's {@code bReplicateInputDirectly}
- *                                               ({@code GameplayAbility.h:478-480}), off by default. It only reaches
- *                                               the ability's own input hooks; {@code Wait Input Press} /
- *                                               {@code Wait Input Release} send what they wait for themselves
+ *                                               its input while it runs — Unreal's {@code bReplicateInputDirectly},
+ *                                               off by default. It only reaches the ability's own input hooks;
+ *                                               {@code Wait Input Press} / {@code Wait Input Release} send what they
+ *                                               wait for themselves
  * @param instancingPolicy                       what it runs on — see {@link InstancingPolicy}
  */
 public record AbilityNetSettings(
@@ -28,7 +28,7 @@ public record AbilityNetSettings(
 
     /**
      * Unreal's: predicted locally, nothing refused, the server's run ends with the client's, no retrigger, and a new
-     * instance for every activation ({@code GameplayAbility.cpp:102}).
+     * instance for every activation.
      */
     public static final AbilityNetSettings DEFAULT = new AbilityNetSettings(
             NetExecutionPolicy.LOCAL_PREDICTED,

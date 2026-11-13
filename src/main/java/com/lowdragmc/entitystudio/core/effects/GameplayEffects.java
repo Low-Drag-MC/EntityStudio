@@ -9,10 +9,10 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Effects registered from Java, by name — so that whatever refers to an effect by name resolves one written in Java:
  * an ability's cost and cooldown ({@code AbilitySettings}), a formula's conditional effects, an effect's additional
- * and overflow effects, what an attack window applies ({@code AttackNotify.effect}), what an incoming hit is run
+ * and overflow effects, what an attack window applies ({@code AttackActions.effects}), what an incoming hit is run
  * through ({@code AbilitySystemComponent.incomingDamageEffect}).
  *
- * <p>⚠️ Registry first, library second, like every other kind
+ * <p>Registry first, library second, like every other kind
  * ({@link com.lowdragmc.entitystudio.core.attributes.AttributeSets#define}, {@code GameplayAbilities.define},
  * {@link Executions#define}, {@code VanillaRule.define}): a file dropped into a pack must not silently take over
  * behaviour a mod registered under that name.

@@ -11,9 +11,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Cues on any body, from a script</b> — Unreal's {@code UGameplayCueFunctionLibrary}
- * ({@code GameplayCueFunctionLibrary.cpp}): a body with an ability system plays them through it — from the authority,
- * sent to everybody; one without plays them on this copy alone.
+ * Cues on any body, from a script — Unreal's {@code UGameplayCueFunctionLibrary}: a body with an ability system plays
+ * them through it — from the authority, sent to everybody; one without plays them on this copy alone.
  */
 @ScriptClass(category = "es_gameplay_cue")
 public final class GameplayCueLibrary {

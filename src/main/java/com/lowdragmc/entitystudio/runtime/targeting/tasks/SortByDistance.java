@@ -15,9 +15,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>Nearest first</b> — Unreal's {@code UTargetingFilterTask_SortByDistance}
- * ({@code TargetingFilterTask_SortByDistance.cpp:9–31}): the raw score is the <b>squared</b> distance from the
- * source (the source actor, else the context's location — no offset) to where the body stands.
+ * Nearest first — Unreal's {@code UTargetingFilterTask_SortByDistance::GetScoreForTarget}: the raw score is the
+ * squared distance from the source (the source actor, else the context's location — no offset) to where the body
+ * stands.
  *
  * <p>With {@code useDistanceToNearestBlockingCollider}, the distance is to the nearest point of the body's
  * volumes that block {@code collisionChannel} — Unreal's {@code ActorGetDistanceToCollision}: zero inside one,

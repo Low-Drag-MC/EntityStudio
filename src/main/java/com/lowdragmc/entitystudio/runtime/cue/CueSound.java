@@ -7,14 +7,14 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One sound a cue plays</b> — Unreal's {@code FGameplayCueNotify_SoundInfo}: where and whether as an FX entry is
+ * One sound a cue plays — Unreal's {@code FGameplayCueNotify_SoundInfo}: where and whether as an FX entry is
  * ({@link CueParticle}), and for a looping one how it fades as it stops.
  *
  * @param sound            the sound event, {@code namespace:path}
  * @param bone             where on the body, by bone name; empty for the body itself
- * @param attached         whether it moves with the body — Unreal's {@code AttachPolicy}. ⚠️ Only on the body: one
+ * @param attached         whether it moves with the body — Unreal's {@code AttachPolicy}. Only on the body: one
  *                         played at a hit or a given place stays there
- * @param volume           how loud. ⚠️ Not Unreal's: its volume is the sound asset's, and a Minecraft sound event has
+ * @param volume           how loud. Not Unreal's: its volume is the sound asset's, and a Minecraft sound event has
  *                         none an author can set
  * @param pitch            how high — the same
  * @param loopingFadeOutDuration a looping sound's fade as it stops, in seconds — Unreal's
@@ -36,7 +36,7 @@ public record CueSound(
         CueParticle.LocallyControlledSource locallyControlledSource,
         CueParticle.LocallyControlledPolicy locallyControlledPolicy) {
 
-    /** Unreal's {@code LoopingFadeOutDuration} default ({@code GameplayCueNotifyTypes.cpp:494}). */
+    /** Unreal's {@code LoopingFadeOutDuration} default ({@code FGameplayCueNotify_SoundInfo}'s constructor). */
     public static final float DEFAULT_FADE_OUT = 0.5f;
 
     public CueSound {
@@ -52,7 +52,10 @@ public record CueSound(
                 locallyControlledPolicy == null ? CueParticle.LocallyControlledPolicy.ALWAYS : locallyControlledPolicy;
     }
 
-    /** A sound at the body, played every time — Unreal's defaults ({@code GameplayCueNotifyTypes.cpp:213-223,490-499}). */
+    /**
+     * A sound at the body, played every time — Unreal's defaults (the {@code FGameplayCueNotify_PlacementInfo} and
+     * {@code FGameplayCueNotify_SoundInfo} constructors).
+     */
     public static CueSound of(String sound) {
         return new CueSound(sound, "", false, 1f, 1f, DEFAULT_FADE_OUT, 0f, 1f, null, null);
     }

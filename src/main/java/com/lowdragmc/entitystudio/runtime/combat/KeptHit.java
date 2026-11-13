@@ -14,20 +14,18 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A hit as something that outlives it keeps it</b> — what an effect's context holds
- * ({@code EffectContext.hit}), as Unreal's {@code FGameplayEffectContext} holds its own copy of an
- * {@code FHitResult} ({@code GameplayEffectTypes.h:454}).
+ * A hit as something that outlives it keeps it — what an effect's context holds ({@code EffectContext.hit}), as
+ * Unreal's {@code FGameplayEffectContext} holds its own copy of an {@code FHitResult}.
  *
- * <p>⚠️⚠️ <b>The numbers are kept; the bodies are not.</b> Unreal's hit result points at its actor and
- * component through weak pointers, so a poison that lives a minute does not keep its attacker alive.
- * A {@link Hit} holds the attacker, its tree and both volumes outright, and a context that held one
- * held all of them for as long as the effect lived — an attacker who logged out stayed in memory,
- * tree and all, under every effect he had landed (the review of 2026-09-25 found it). Entities are kept
- * by id, as the context's instigator already was, and volumes and trees by weak reference.
+ * <p>The numbers are kept; the bodies are not. Unreal's hit result points at its actor and component through weak
+ * pointers, so a poison that lives a minute does not keep its attacker alive. A {@link Hit} holds the attacker, its
+ * tree and both volumes outright, and a context that held one held all of them for as long as the effect lived — an
+ * attacker who logged out stayed in memory, tree and all, under every effect he had landed. Entities are kept by id, as
+ * the context's instigator already was, and volumes and trees by weak reference.
  *
- * <p>So {@link #result} and {@link #hit} are <b>rebuilt</b> when asked, with whatever is still there:
- * an attacker that is gone reads as null, as Unreal's {@code GetActor()} does. The part's name, bone and
- * surface are kept as they were, so "it hit the head" survives the head's volume being rebuilt.
+ * <p>So {@link #result} and {@link #hit} are rebuilt when asked, with whatever is still there: an attacker that is gone
+ * reads as null, as Unreal's {@code GetActor()} does. The part's name, bone and surface are kept as they were, so "it
+ * hit the head" survives the head's volume being rebuilt.
  */
 public final class KeptHit {
 

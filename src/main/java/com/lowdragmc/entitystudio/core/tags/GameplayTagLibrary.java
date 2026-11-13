@@ -6,10 +6,10 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import java.util.List;
 
 /**
- * <b>Gameplay tags as values, for scripts</b> — Unreal's {@code UBlueprintGameplayTagLibrary}
- * ({@code BlueprintGameplayTagLibrary.h:15-306}), function for function: matching one tag against another or a container,
- * what a container holds, queries, and making each from the others. None of it touches a body: Unreal's functions
- * over what one holds go through its {@code IGameplayTagAssetInterface}, and here through its ability system.
+ * Gameplay tags as values, for scripts — Unreal's {@code UBlueprintGameplayTagLibrary}, function for function: matching
+ * one tag against another or a container, what a container holds, queries, and making each from the others. None of it
+ * touches a body: Unreal's functions over what one holds go through its {@code IGameplayTagAssetInterface}, and here
+ * through its ability system.
  *
  * <p>Where Unreal changes the container wired in — {@code AddGameplayTag}, {@code RemoveGameplayTag},
  * {@code AppendGameplayTagContainers}, which take it {@code UPARAM(ref)} — these hand back the changed container
@@ -287,8 +287,8 @@ public final class GameplayTagLibrary {
      * A container holding the tags of the list — each once, and the empty tag not at all.
      *
      * @param gameplayTags the tags
-     * @implNote ⚠️ Stricter than Unreal's: a container here is a set, where {@code CreateFromArray} appends the list
-     * as it is, repeats and None included ({@code GameplayTagContainer.h:276-283}).
+     * @implNote Stricter than Unreal's: a container here is a set, where {@code CreateFromArray} appends the list as it
+     * is, repeats and None included.
      */
     @ScriptCallable(pure = true)
     public static GameplayTagContainer makeGameplayTagContainerFromArray(List<GameplayTag> gameplayTags) {

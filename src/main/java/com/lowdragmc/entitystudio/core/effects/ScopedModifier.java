@@ -4,8 +4,8 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 
 /**
  * A number folded in for the length of one calculation and then thrown away — Unreal's
- * {@code FGameplayEffectExecutionScopedModifierInfo} ({@code GameplayEffect.h:420}): "folded into a calculation only
- * for the extent of the calculation and never permanently added to an aggregator" ({@code :416-417}).
+ * {@code FGameplayEffectExecutionScopedModifierInfo}: "folded into a calculation only for the extent of the
+ * calculation and never permanently added to an aggregator".
  *
  * <ul>
  *   <li>Over a capture — "for this execution, treat the target's armour as 5 lower"; the target's actual armour is
@@ -15,7 +15,7 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
  *       parameters.</li>
  * </ul>
  *
- * <p>⚠️ Never reaching the aggregator is the point: applying and then undoing it would be seen by a listener, a clamp,
+ * <p>Never reaching the aggregator is the point: applying and then undoing it would be seen by a listener, a clamp,
  * or a second effect reading the attribute mid-execution.
  *
  * @param capture       which attribute it adjusts, for the capture-backed shape

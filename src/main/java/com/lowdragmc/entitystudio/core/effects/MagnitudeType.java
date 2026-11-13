@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.core.effects;
 
-/** Where a modifier's number comes from — Unreal's {@code EGameplayEffectMagnitudeCalculation} ({@code GameplayEffect.h:67}). */
+/** Where a modifier's number comes from — Unreal's {@code EGameplayEffectMagnitudeCalculation}. */
 public enum MagnitudeType {
 
     /**

@@ -5,20 +5,18 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 
 /**
- * <b>The tags the framework itself names</b>, declared at mod construction on both sides —
- * Unreal's {@code UE_DEFINE_GAMEPLAY_TAG} for the engine's own.
+ * The tags the framework itself names, declared at common setup on both sides — Unreal's
+ * {@code UE_DEFINE_GAMEPLAY_TAG} for the engine's own.
  *
- * <p>Few, on purpose. What is here is the roots a picker opens on, so the convention is visible
- * before an author has written a table — {@code ability.*} for what a thing can do, {@code state.*}
- * for what it is, {@code cooldown.*}, {@code event.*}, {@code cue.*}, {@code data.*} for the tags
- * Set By Caller numbers are passed under, {@code input.*} for the bindings, {@code team.*} for the sides — and the
- * handful of tags framework code reads
- * or writes itself. Everything a game names is a table's business ({@code es_tags} assets), not
- * this class's; an add-on declares its own the same way from its own constructor.
+ * <p>Few, on purpose. What is here is the roots a picker opens on, so the convention is visible before an author has
+ * written a table — {@code ability.*} for what a thing can do, {@code state.*} for what it is, {@code cooldown.*},
+ * {@code event.*}, {@code cue.*}, {@code data.*} for the tags Set By Caller numbers are passed under, {@code input.*}
+ * for the bindings, {@code team.*} for the sides — and the handful of tags framework code reads or writes itself.
+ * Everything a game names is a table's business ({@code es_tags} assets), not this class's; an add-on declares its own
+ * the same way from its own constructor.
  *
- * <p>⚠️ The convention is Unreal's community one (Lyra, the Action RPG sample), not an engine
- * rule; it is the shape every tutorial assumes, which is why it is the default here. Nothing in
- * the framework matches on a root.
+ * <p>The convention is Unreal's community one (Lyra, the Action RPG sample), not an engine rule; it is the shape every
+ * tutorial assumes, which is why it is the default here. Nothing in the framework matches on a root.
  */
 public final class EsGameplayTags {
 

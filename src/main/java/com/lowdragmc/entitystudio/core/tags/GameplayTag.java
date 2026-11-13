@@ -7,8 +7,8 @@ import java.util.regex.Pattern;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A hierarchical name — Unreal's {@code FGameplayTag} ({@code GameplayTagContainer.h:222}: a single {@code FName},
- * hierarchical by {@code .}). {@code state.stunned} is a child of {@code state}.
+ * A hierarchical name — Unreal's {@code FGameplayTag} (a single {@code FName}, hierarchical by {@code .}).
+ * {@code state.stunned} is a child of {@code state}.
  *
  * <p>Interned: one object per name, so {@code ==} is equality. Names are folded to lower case on the way in (Unreal's
  * {@code FName} compares case-insensitively). Segments are {@code [a-z0-9_-]}, separated by {@code .}; anything else
@@ -16,12 +16,12 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>A tag exists the moment something names it and is registered once a tag table or {@link GameplayTags#define}
  * declares it. Registration is what the picker lists and the network table carries; an unregistered tag still
- * matches, counts and persists, so an asset naming a tag whose mod is missing keeps its data. ⚠️ Differs: Unreal makes
- * an unregistered request an invalid tag ({@code RequestGameplayTag(…, ErrorIfNotFound)}).
+ * matches, counts and persists, so an asset naming a tag whose mod is missing keeps its data. Differs: Unreal makes an
+ * unregistered request an invalid tag ({@code RequestGameplayTag(…, ErrorIfNotFound)}).
  *
- * <p>{@link #matches} reads "is this tag {@code other}, or under it": {@code state.stunned.hard} matches
- * {@code state.stunned} and {@code state}; {@code state} does not match {@code state.stunned}
- * ({@code GameplayTagContainer.h:84-91}). {@link #matchesExact} is identity.
+ * <p>{@link #matches} reads "is this tag {@code other}, or under it", as Unreal's {@code MatchesTag}:
+ * {@code state.stunned.hard} matches {@code state.stunned} and {@code state}; {@code state} does not match
+ * {@code state.stunned}. {@link #matchesExact} is identity.
  */
 public final class GameplayTag implements Comparable<GameplayTag> {
 
@@ -78,8 +78,8 @@ public final class GameplayTag implements Comparable<GameplayTag> {
         if (name == null) {
             return NONE;
         }
-        // Fast path for a tag's own spelling (what a graph pin hands over every frame): one lookup,
-        // no split and pattern match
+        // Fast path for a tag's own spelling (what a graph pin hands over every frame): one lookup, no split and
+        // pattern match
         GameplayTag known = GameplayTags.interned(name);
         if (known != null) {
             return known;
@@ -101,9 +101,7 @@ public final class GameplayTag implements Comparable<GameplayTag> {
         }
     }
 
-    /**
-     * Whether a name would be accepted by {@link #of} — the same rule, without making the tag.
-     */
+    /** Whether a name would be accepted by {@link #of} — the same rule, without making the tag. */
     public static boolean isWellFormed(@Nullable String name) {
         if (name == null) {
             return false;
@@ -123,8 +121,8 @@ public final class GameplayTag implements Comparable<GameplayTag> {
     /**
      * Lower-cased and trimmed, validated — the one spelling a name has.
      *
-     * <p>⚠️ The spelling, not the destination: {@link #of} resolves redirects, which is wrong for a tag table's rows
-     * and redirect keys — re-reading {@code a → b} through {@code of} would give {@code b → b}.
+     * <p>The spelling, not the destination: {@link #of} resolves redirects, which is wrong for a tag table's rows and
+     * redirect keys — re-reading {@code a → b} through {@code of} would give {@code b → b}.
      *
      * @throws IllegalArgumentException when the name is not well-formed
      */
@@ -232,9 +230,7 @@ public final class GameplayTag implements Comparable<GameplayTag> {
         return other != null && other != this && matches(other);
     }
 
-    /**
-     * The nearest tag both are under, or {@link #NONE} when they share no root.
-     */
+    /** The nearest tag both are under, or {@link #NONE} when they share no root. */
     public GameplayTag commonAncestor(GameplayTag other) {
         GameplayTag a = this;
         GameplayTag b = other;

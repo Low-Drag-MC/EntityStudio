@@ -13,15 +13,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A character's combo graph</b> (doc 57 §11) — every move it has ({@link ComboMove}) and every way from one to the next
+ * A character's combo graph (doc 57 §11) — every move it has ({@link ComboMove}) and every way from one to the next
  * ({@link ComboLink}), the entry's included: one graph for the whole move set, run by one ability, so a string that goes
  * on into another (the queen's double slash into the third light attack) is one arrow, not a jump between graphs.
  *
  * <p>What used to be a combo table of tags — each stage an ability, the next requiring a tag the last one's montage held —
  * is this, read off the arrows.
  *
- * <p>⚠️ Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34); third-party ones (Combo Graph) put a graph
- * in an ability the same way.
+ * <p>Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34); third-party ones (Combo Graph) put a
+ * graph in an ability the same way.
  */
 public final class ComboGraph {
 
@@ -119,7 +119,7 @@ public final class ComboGraph {
     }
 
     /**
-     * <b>The way a move starts itself over</b> — its own key pressed after its windows, on a move set to
+     * The way a move starts itself over — its own key pressed after its windows, on a move set to
      * {@link ComboLatePress#SELF}. Not one of {@link #links}: not drawn, not saved; its id is made from the move's, so
      * every side names the same one, and a press along it is sent and checked as along any other.
      */

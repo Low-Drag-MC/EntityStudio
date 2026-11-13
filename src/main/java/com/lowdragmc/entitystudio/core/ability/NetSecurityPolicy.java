@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 /**
- * <b>What a client may ask of an ability on the server</b> — Unreal's
- * {@code EGameplayAbilityNetSecurityPolicy} ({@code GameplayAbilityTypes.h:79–96}).
+ * What a client may ask of an ability on the server — Unreal's {@code EGameplayAbilityNetSecurityPolicy}.
  */
 public enum NetSecurityPolicy {
-    /** Nothing refused. <b>The default</b>, as Unreal's. */
+    /** Nothing refused. The default, as Unreal's. */
     CLIENT_OR_SERVER,
     /** A client's request to start it is refused; a client may still end it. */
     SERVER_ONLY_EXECUTION,

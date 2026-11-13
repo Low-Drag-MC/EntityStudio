@@ -5,8 +5,8 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Who attacked, and as what</b> — the half of a {@link Hit} that is the attack's rather than the
- * meeting's (doc 41 §7.4), fixed when the attack starts and the same for every hit it produces.
+ * Who attacked, and as what — the half of a {@link Hit} that is the attack's rather than the meeting's (doc 41 §7.4),
+ * fixed when the attack starts and the same for every hit it produces.
  *
  * @param attacker          whose attack; null for a tree riding nothing, which produces no hits in practice
  * @param attackerTree      its tree, for a handler that wants a component or a variable

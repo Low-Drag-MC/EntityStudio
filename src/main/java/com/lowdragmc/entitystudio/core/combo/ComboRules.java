@@ -6,7 +6,7 @@ import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a press does to a combo</b> (doc 57 §11.3) — worked out from the graph, the move playing and where its montage
+ * What a press does to a combo (doc 57 §11.3) — worked out from the graph, the move playing and where its montage
  * is, and nothing else, so every side that runs the combo asks the same question of its own playhead.
  *
  * <ul>
@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  *   <li>A move playing, a link of its own for the input that may be taken with its window open: the first goes on — at
  *       once past the move's cancel point, at the cancel point before it; at once anywhere for an
  *       {@linkplain ComboLink#immediate immediate} one.</li>
- *   <li>A move playing, the press one of its <b>own keys</b> — one its own links take, or the one the entry starts it
+ *   <li>A move playing, the press one of its own keys — one its own links take, or the one the entry starts it
  *       with — and none of its own links taking it now: nothing until every window of its own links has closed and its
  *       cancel point has passed (too soon for the next stage, and not the chain over either — a chain mashed before its
  *       windows opened broke after the second stage); after, what the move says ({@link ComboMove#latePress}): nothing,
@@ -76,8 +76,7 @@ public final class ComboRules {
         }
         float cancel = windows.cancelPoint(current.cancelPointName());
         // its own links for the press: one that may be taken, its window open, goes on; it is past them once the last
-        // of
-        // their windows has closed, and never before its cancel point
+        // of their windows has closed, and never before its cancel point
         boolean own = false;
         float pastFrom = cancel;
         for (ComboLink link : graph.linksFrom(current.id())) {
@@ -93,8 +92,7 @@ public final class ComboRules {
             }
             List<ComboWindows.Window> named = windows.named(link.window());
             if (named.isEmpty()) {
-                // ⚠️ a window the montage has not got (yet, or any more): one that never closes — a way drawn before
-                // its
+                // a window the montage has not got (yet, or any more): one that never closes — a way drawn before its
                 // window was would otherwise act on every press
                 pastFrom = Float.MAX_VALUE;
             }

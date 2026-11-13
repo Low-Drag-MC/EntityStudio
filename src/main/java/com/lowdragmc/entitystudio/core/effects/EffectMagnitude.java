@@ -8,8 +8,8 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * How much — Unreal's {@code FGameplayEffectModifierMagnitude} ({@code GameplayEffect.h:124}), in its four forms: one
- * record with a {@link MagnitudeType}, so an inspector draws the type as a dropdown and the rows below it change.
+ * How much — Unreal's {@code FGameplayEffectModifierMagnitude}, in its four forms: one record with a
+ * {@link MagnitudeType}, so an inspector draws the type as a dropdown and the rows below it change.
  *
  * <p>The curve is a {@link ClipCurve} over level, not a data table: Unreal's {@code FScalableFloat} points at a row of
  * a {@code UCurveTable}; here a scalable float is a number and a curve, and "no curve" means "does not scale with
@@ -19,24 +19,22 @@ import org.jetbrains.annotations.Nullable;
  * @param value       the constant, for {@link MagnitudeType#SCALABLE_FLOAT}; the coefficient for
  *                    {@link MagnitudeType#ATTRIBUTE_BASED}
  * @param curve       optional: {@code value × curve(level)} — the constant's level curve, or the coefficient's, which
- *                    is a scalable float in Unreal too ({@code FAttributeBasedFloat::Coefficient},
- *                    {@code GameplayEffect.h:152-154})
+ *                    is a scalable float in Unreal too ({@code FAttributeBasedFloat::Coefficient})
  * @param capture     {@link MagnitudeType#ATTRIBUTE_BASED} only: whose attribute, read how and when
  * @param preAdd      {@link MagnitudeType#ATTRIBUTE_BASED} only: added before the coefficient
  * @param preAddCurve optional, with it: {@code preAdd × preAddCurve(level)} — Unreal's
- *                    {@code PreMultiplyAdditiveValue}, a scalable float ({@code GameplayEffect.h:156-158})
+ *                    {@code PreMultiplyAdditiveValue}, a scalable float
  * @param postAdd     {@link MagnitudeType#ATTRIBUTE_BASED} only: added after it
  * @param postAddCurve optional, with it: {@code postAdd × postAddCurve(level)} — {@code PostMultiplyAdditiveValue}
- *                    ({@code GameplayEffect.h:160-162})
  * @param dataTag     {@link MagnitudeType#SET_BY_CALLER}: the tag the caller passes the number under — Unreal's
  *                    {@code FSetByCallerFloat.DataTag}, and the one an author picks
  * @param dataName    {@link MagnitudeType#SET_BY_CALLER}, read only when there is no tag: a plain name — Unreal's
  *                    {@code DataName}, which its editor shows and does not let anyone set; here only Java sets it
  * @param calculation {@link MagnitudeType#CUSTOM}: which registered calculation
  * @param attributeCurve optional, {@link MagnitudeType#ATTRIBUTE_BASED} only: the captured value is looked up in this
- *                    curve and what it gives is used instead — Unreal's {@code FAttributeBasedFloat::AttributeCurve}
- *                    ({@code GameplayEffect.h:168-170}, {@code GameplayEffect.cpp:1083-1088}): armour that turns into a
- *                    damage reduction with diminishing returns. Read before the pre-add and the coefficient
+ *                    curve and what it gives is used instead — Unreal's {@code FAttributeBasedFloat::AttributeCurve}:
+ *                    armour that turns into a damage reduction with diminishing returns. Read before the pre-add and
+ *                    the coefficient
  */
 public record EffectMagnitude(
         MagnitudeType type,
@@ -213,8 +211,8 @@ public record EffectMagnitude(
             case ATTRIBUTE_BASED -> {
                 var from = capture.side() == AttributeCapture.Side.SOURCE ? source : target;
                 float read = capture.read(from);
-                // looked up in the curve when there is one, before anything else (GameplayEffect.cpp:1083-1088); then
-                // three scalable floats at the spec's level (:1090-1092)
+                // looked up in the curve when there is one, before anything else; then three scalable floats at the
+                // spec's level — Unreal's FAttributeBasedFloat::CalculateMagnitude
                 if (attributeCurve != null) {
                     read = attributeCurve.valueAt(read);
                 }
@@ -222,7 +220,7 @@ public record EffectMagnitude(
                         + atLevel(postAdd, postAddCurve, level);
             }
             case SET_BY_CALLER -> {
-                // the tag when there is one, the name otherwise — Unreal's order (GameplayEffect.cpp:1242-1250)
+                // the tag when there is one, the name otherwise — Unreal's order (AttemptCalculateMagnitude)
                 String key = dataTag.isValid() ? dataTag.name() : dataName;
                 Float set =
                         caller == null ? null : dataTag.isValid() ? caller.get(dataTag) : caller.getByName(dataName);

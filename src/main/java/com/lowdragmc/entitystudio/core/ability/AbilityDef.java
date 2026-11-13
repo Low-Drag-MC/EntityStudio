@@ -46,9 +46,7 @@ public record AbilityDef(String id, @Nullable CompoundTag graph, AbilitySettings
     }
 
     /**
-     * Whether this asset carries a graph.
-     *
-     * <p>⚠️ Not "whether there is anything to run" — a Java ability has no graph; ask
+     * Whether this asset carries a graph. Not "whether there is anything to run" — a Java ability has no graph; ask
      * {@code AbilityActivation.hasEntry()} for that.
      */
     public boolean hasGraph() {

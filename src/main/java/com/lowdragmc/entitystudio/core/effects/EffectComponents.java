@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The rules an effect can be given — Unreal's eleven shipped {@code UGameplayEffectComponent}s, plus the one
- * Minecraft needs. None of them holds runtime state — see {@link EffectComponent}.
+ * The rules an effect can be given — eleven of Unreal's twelve shipped {@code UGameplayEffectComponent}s (all but
+ * Custom Can Apply), plus the one Minecraft needs. None of them holds runtime state — see {@link EffectComponent}.
  */
 public final class EffectComponents {
 
@@ -41,7 +41,7 @@ public final class EffectComponents {
      * Tags held on the target while this is on them — Unreal's {@code UTargetTagsGameplayEffectComponent}: a stun
      * grants {@code state.stunned}, and every ability blocked by that tag is blocked without knowing the stun exists.
      *
-     * <p>⚠️ Held while the effect is awake — taken off when it goes to sleep or comes off: a dormant stun must not keep
+     * <p>Held while the effect is awake — taken off when it goes to sleep or comes off: a dormant stun must not keep
      * stunning.
      */
     public record GrantTagsToTarget(GameplayTagContainer tags) implements EffectComponent {
@@ -59,11 +59,11 @@ public final class EffectComponents {
         @Override
         public void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
             if (inhibited) {
-                target.removeTags(tags); // together, as they come off (GameplayEffect.cpp:4971)
+                target.removeTags(tags); // together, as Unreal's come off
                 return;
             }
             for (GameplayTag tag : tags) {
-                target.addTag(tag, 1); // a tag at a time, as they go on (:4663)
+                target.addTag(tag, 1); // a tag at a time, as Unreal's go on
             }
         }
 
@@ -81,9 +81,10 @@ public final class EffectComponents {
      *
      * <ul>
      *   <li>application — checked once. Failing means the effect never applies.</li>
-     *   <li>ongoing — checked continuously. Failing means the effect is inhibited, not removed: it waits, dormant,
-     *       and comes back when the requirement is met again ("suspended while stunned").</li>
-     *   <li>removal — checked continuously. Meeting it removes the effect for good ("cured by a potion").</li>
+     *   <li>ongoing — checked again as its tags come and go. Failing means the effect is inhibited, not removed: it
+     *       waits, dormant, and comes back when the requirement is met again ("suspended while stunned").</li>
+     *   <li>removal — checked again as its tags come and go. Meeting it removes the effect for good ("cured by a
+     *       potion").</li>
      * </ul>
      */
     public record TargetTagRequirements(
@@ -98,8 +99,7 @@ public final class EffectComponents {
 
         /**
          * The application requirement met — and, where taking it off is this copy's to do, the removal one not yet met:
-         * an effect that would come off as it went on is refused ({@code CanGameplayEffectApply},
-         * {@code TargetTagRequirementsGameplayEffectComponent.cpp:21-36}).
+         * an effect that would come off as it went on is refused, as by Unreal's {@code CanGameplayEffectApply}.
          */
         @Override
         public boolean canApply(EffectTarget target, EffectSpec spec) {
@@ -122,8 +122,8 @@ public final class EffectComponents {
 
         /**
          * The tags whose coming and going it is asked again on — Unreal's binding as the effect goes on
-         * ({@code TargetTagRequirementsGameplayEffectComponent.cpp:72-97}): every tag of the ongoing requirement, and of
-         * the removal one where removing it is this copy's to do ({@code withRemoval}: the authority's).
+         * ({@code OnActiveGameplayEffectAdded}): every tag of the ongoing requirement, and of the removal one where
+         * removing it is this copy's to do ({@code withRemoval}: the authority's).
          */
         public Set<GameplayTag> listenedTags(boolean withRemoval) {
             Set<GameplayTag> tags = new LinkedHashSet<>();
@@ -148,8 +148,8 @@ public final class EffectComponents {
      * Abilities this effect stops from starting — Unreal's
      * {@code UBlockAbilityTagsGameplayEffectComponent}: while the effect is awake, an ability whose asset tags match
      * one of these is refused, as by another ability's Block Abilities With Tag — the same count, the same gate
-     * ({@code BlockAbilitiesWithTags} on wake, {@code GameplayEffect.cpp:4683}; {@code UnBlock…} on sleep or removal,
-     * {@code :4991}). What is already running is not stopped; that is Cancel Ability Tags.
+     * ({@code BlockAbilitiesWithTags} on wake, {@code UnBlock…} on sleep or removal). What is already running is not
+     * stopped; that is Cancel Ability Tags.
      *
      * <p>On every copy that holds the effect, as Unreal's: a client refuses the ability too, rather than predicting
      * one the server will not start.
@@ -195,10 +195,10 @@ public final class EffectComponents {
             return KIND;
         }
 
-        /** ⚠️ On every application, not only a lasting one: an instant stun still interrupts. */
+        /** On every application, not only a lasting one: an instant stun still interrupts. */
         @Override
         public void onApplied(EffectTarget target, EffectSpec spec) {
-            // the authority's alone, as Unreal's is (CancelAbilityTagsGameplayEffectComponent.cpp:78)
+            // the authority's alone, as Unreal's CancelOwnerAbilities is
             if (!tags.isEmpty() && target.hasAuthority()) {
                 target.cancelAbilities(tags);
             }
@@ -227,11 +227,10 @@ public final class EffectComponents {
         }
 
         /**
-         * Whether this active effect turns away {@code incoming} — Unreal 5.8's {@code ImmunityQueries}
-         * ({@code ImmunityGameplayEffectComponent.cpp:63-70}): any query that asks something and answers it. Asset tags
-         * are asked of all of them, the effect's own and the ones its application added (Unreal's
-         * {@code GetAllAssetTags}, {@code GameplayEffect.cpp:6133-6146}): a poison an attack tagged {@code poison} is
-         * still a poison.
+         * Whether this active effect turns away {@code incoming} — Unreal 5.8's {@code ImmunityQueries}: any query that
+         * asks something and answers it. Asset tags are asked of all of them, the effect's own and the ones its
+         * application added (Unreal's {@code GetAllAssetTags}): a poison an attack tagged {@code poison} is still a
+         * poison.
          */
         public boolean blocks(EffectSpec incoming) {
             for (EffectQuery query : queries) {
@@ -265,17 +264,17 @@ public final class EffectComponents {
         }
 
         /**
-         * Unreal 5.8's {@code RemoveGameplayEffectQueries} ({@code RemoveOtherGameplayEffectComponent.cpp:25-48}): every
-         * effect any query that asks something answers comes off, every stack of it.
+         * Unreal 5.8's {@code RemoveGameplayEffectQueries}: every effect any query that asks something answers comes
+         * off, every stack of it.
          *
-         * <p>⚠️ On every application: an antidote is usually instant, and would never fire otherwise. And never its own
+         * <p>On every application: an antidote is usually instant, and would never fire otherwise. And never its own
          * effect: a stance that replaces other stances leaves the stack it just landed on alone — for every query, where
-         * Unreal's moves its list of handles to spare into the first query and leaves the rest without it
-         * ({@code :45-48}, {@code MoveTemp} in the loop at {@code :46}).
+         * Unreal's moves its list of handles to spare into the first query and leaves the rest without it (a
+         * {@code MoveTemp} inside its loop over the queries).
          */
         @Override
         public void onApplied(EffectTarget target, EffectSpec spec) {
-            // removal is never predicted (RemoveOtherGameplayEffectComponent.cpp:20)
+            // removal is never predicted: Unreal's returns off the authority
             if (!target.hasAuthority()) {
                 return;
             }
@@ -291,12 +290,11 @@ public final class EffectComponents {
      * A chance of not applying at all — Unreal's {@code UChanceToApplyGameplayEffectComponent}.
      *
      * <p>Rolled wherever {@code canApply} runs: on the authority, and on a client predicting the
-     * application — which rolls its own, as Unreal's does ({@code ChanceToApplyGameplayEffectComponent.cpp:23-35}),
-     * and whose prediction the server's answer replaces either way.
+     * application — which rolls its own, as Unreal's does, and whose prediction the server's answer replaces either
+     * way.
      *
      * @param chance 0 for never, 1 for always, at the application's level — Unreal's {@code ChanceToApplyToTarget}, a
-     *               scalable float ({@code ChanceToApplyGameplayEffectComponent.h:34}): a stun likelier the stronger
-     *               the hit
+     *               scalable float: a stun likelier the stronger the hit
      */
     public record ChanceToApply(EffectMagnitude chance) implements EffectComponent {
         public static final String KIND = "chance";
@@ -315,7 +313,10 @@ public final class EffectComponents {
             return KIND;
         }
 
-        /** Unreal's test, to the letter: a chance short of one turns away a roll above it ({@code .cpp:26-32}). */
+        /**
+         * Unreal's test, to the letter: a chance short of one turns away a roll above it
+         * ({@code CanGameplayEffectApply}).
+         */
         @Override
         public boolean canApply(EffectTarget target, EffectSpec spec) {
             float at = spec.magnitudeOf(chance, target.attributes());
@@ -325,14 +326,13 @@ public final class EffectComponents {
 
     /**
      * More effects, applied with this one and as it comes off — Unreal 5.8's
-     * {@code UAdditionalEffectsGameplayEffectComponent} ({@code AdditionalEffectsGameplayEffectComponent.h:47-64}): a
-     * fire attack that also applies a burn; "when the freeze wears off they are slowed, but a freeze broken early
-     * shatters".
+     * {@code UAdditionalEffectsGameplayEffectComponent}: a fire attack that also applies a burn; "when the freeze wears
+     * off they are slowed, but a freeze broken early shatters".
      *
      * @param onApplicationCopyDataFromOriginalSpec whether what it applies on landing is made from this application —
      *                                              its level, context, Set By Caller numbers and the rest, Unreal's
      *                                              {@code InitializeFromLinkedSpec} — rather than afresh from its
-     *                                              context and level ({@code .cpp:47-55})
+     *                                              context and level
      * @param onApplication         applied with each application of this one, each when the applier holds its required
      *                              source tags — and, by its removal policy, taken off as this one comes off
      * @param onCompleteAlways      applied as this one comes off, however it ends
@@ -369,7 +369,7 @@ public final class EffectComponents {
 
         /**
          * What comes on as it comes off — Unreal's {@code OnCompleteNormal} or {@code OnCompletePrematurely} by how it
-         * ended, then {@code OnCompleteAlways} ({@code .cpp:99-104}).
+         * ended, then {@code OnCompleteAlways}.
          */
         public List<String> onComplete(boolean premature) {
             List<String> byHow = premature ? onCompletePrematurely : onCompleteNormal;
@@ -388,20 +388,22 @@ public final class EffectComponents {
     }
 
     /**
-     * Abilities granted while this is on and awake — Unreal's {@code UAbilitiesGameplayEffectComponent}
-     * ({@code AbilitiesGameplayEffectComponent.cpp}): a weapon buff that lets you do something new, taken away with the
-     * buff as each grant's {@link AbilityGrant#removalPolicy} says.
+     * Abilities granted while this is on and awake — Unreal's {@code UAbilitiesGameplayEffectComponent}: a weapon buff
+     * that lets you do something new, taken away with the buff as each grant's {@link AbilityGrant#removalPolicy} says.
      *
-     * <p>⚠️ The authority's alone, and never for a prediction: a grant is the server's, told to the owner's client
-     * with every other grant ({@code :146-155} binds only {@code IsNetAuthority()}). Granted when the effect wakes —
-     * arriving awake is waking — and taken back as the policy says when it sleeps or comes off ({@code :33-57},
-     * {@code :157-171}); a grant this effect already made is not made twice ({@code :84-88}).
+     * <p>The authority's alone, and never for a prediction: a grant is the server's, told to the owner's client with
+     * every other grant (Unreal's {@code OnActiveGameplayEffectAdded} binds only {@code IsNetAuthority()}). Granted
+     * when the effect wakes — arriving awake is waking — and taken back as the policy says when it sleeps or comes off
+     * ({@code OnInhibitionChanged}, {@code OnActiveGameplayEffectRemoved}); a grant this effect already made is not
+     * made twice ({@code GrantAbilities}).
      */
     public record GrantAbilities(List<AbilityGrant> abilities) implements EffectComponent {
         public static final String KIND = "grant_abilities";
 
-        /** What happens to an ability the effect granted, when the effect sleeps or comes off — Unreal's
-         * {@code EGameplayEffectGrantedAbilityRemovePolicy} ({@code GameplayAbilitySpec.h:49-57}). */
+        /**
+         * What happens to an ability the effect granted, when the effect sleeps or comes off — Unreal's
+         * {@code EGameplayEffectGrantedAbilityRemovePolicy}.
+         */
         public enum RemovalPolicy {
             /** Taken away at once — running, it is ended (Unreal's {@code ClearAbility}). */
             CANCEL_ABILITY_IMMEDIATELY,
@@ -412,7 +414,7 @@ public final class EffectComponents {
         }
 
         /**
-         * One ability it grants — Unreal's {@code FGameplayAbilitySpecConfig} ({@code AbilitiesGameplayEffectComponent.h:12-32}).
+         * One ability it grants — Unreal's {@code FGameplayAbilitySpecConfig}.
          *
          * @param ability       the ability
          * @param level         what it is granted at, worked out at the effect's level and taken whole — Unreal's
@@ -457,7 +459,7 @@ public final class EffectComponents {
                         || !target.abilitiesGrantedBy(grant.ability(), active).isEmpty()) {
                     continue; // this effect granted it already — Unreal's check on the ability and the handle
                 }
-                // ⚠️ Taken whole, as Unreal's (int32) cast is (AbilitiesGameplayEffectComponent.cpp:91)
+                // taken whole, as Unreal's (int32) cast in GrantAbilities is
                 int level = (int) grant.level()
                         .compute(
                                 active.spec().level(),
@@ -480,7 +482,7 @@ public final class EffectComponents {
             return target.hasAuthority() && !active.isMirror() && !active.isPredicted();
         }
 
-        /** Each grant this effect made, as its ability's policy says — Unreal's {@code RemoveAbilities} ({@code :104-144}). */
+        /** Each grant this effect made, as its ability's policy says — Unreal's {@code RemoveAbilities}. */
         private void takeBack(EffectTarget target, ActiveEffect active) {
             for (AbilityGrant grant : abilities) {
                 for (int handle : target.abilitiesGrantedBy(grant.ability(), active)) {

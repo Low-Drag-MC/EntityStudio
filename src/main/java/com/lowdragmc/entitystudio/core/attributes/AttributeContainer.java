@@ -8,15 +8,13 @@ import org.jetbrains.annotations.Nullable;
  * {@code AbilitySystemComponent} keeps.
  *
  * <p>The base is what a permanent change moves (damage, a level-up, a spent resource); the current is the base seen
- * through every modifier on it now. Unreal's {@code FGameplayAttributeData} is these two floats
- * ({@code AttributeSet.h:21}). ⚠️ A temporary change never writes the base: it is a modifier in an
- * {@link Aggregator}, and the current is recomputed.
+ * through every modifier on it now. Unreal's {@code FGameplayAttributeData} is these two floats. A temporary change
+ * never writes the base: it is a modifier in an {@link Aggregator}, and the current is recomputed.
  *
  * <p>Clamping has two levels: the constant bounds on {@link AttributeDef}, always applied, and an optional
  * {@link Clamp} hook for bounds that are themselves attributes. Unreal has only the hooks ({@code PreAttributeChange}
- * for the current, {@code PreAttributeBaseChange} for the base, {@code AttributeSet.h:213-231}). Both base and current
- * are clamped, and the current again on every recompute; a base the authority sent is the exception
- * ({@link #setBaseFromReplication}).
+ * for the current, {@code PreAttributeBaseChange} for the base). Both base and current are clamped, and the current
+ * again on every recompute; a base the authority sent is the exception ({@link #setBaseFromReplication}).
  *
  * <p>Game thread only; nothing here is synchronised.
  */
@@ -56,7 +54,7 @@ public final class AttributeContainer {
     /**
      * Adds every attribute {@code set} declares that this owner does not already have.
      *
-     * <p>⚠️ Already-present attributes are left alone, not reset: two sets sharing an id is normal
+     * <p>Already-present attributes are left alone, not reset: two sets sharing an id is normal
      * ({@link AttributeSetDef}), and granting the second must not heal the body.
      *
      * @return how many attributes this actually added
@@ -78,8 +76,8 @@ public final class AttributeContainer {
      * These numbers, frozen — what an effect spec keeps so that an arrow's damage is decided at the bow.
      *
      * <p>Base and current are both copied, so a capture's {@code BASE_VALUE} or {@code BONUS_MAGNITUDE}
-     * ({@link AttributeCapture#calculation()}) reads as at the moment it was taken. Nothing else is copied — no
-     * clamps, listeners or modifiers: a snapshot is a reading, not a body.
+     * ({@code AttributeCapture.calculation}) reads as at the moment it was taken. Nothing else is copied — no clamps,
+     * listeners or modifiers: a snapshot is a reading, not a body.
      */
     public AttributeContainer snapshot() {
         AttributeContainer copy = new AttributeContainer();
@@ -147,7 +145,7 @@ public final class AttributeContainer {
     /**
      * Moves the base — damage, healing, a level-up, a resource spent.
      *
-     * <p>Clamped, then the current is recomputed. ⚠️ Listeners are told about the current, not the base.
+     * <p>Clamped, then the current is recomputed. Listeners are told about the current, not the base.
      */
     public void setBase(String id, float value) {
         Entry entry = entries.get(key(id));
@@ -160,10 +158,9 @@ public final class AttributeContainer {
 
     /**
      * Takes the base the authority sent unbounded, then recomputes the current, which is bounded as ever. Unreal's
-     * {@code SetBaseAttributeValueFromReplication} sets the aggregator's base with no {@code PreAttributeBaseChange}
-     * ({@code GameplayEffect.cpp:3743-3770}).
+     * {@code SetBaseAttributeValueFromReplication} sets the aggregator's base with no {@code PreAttributeBaseChange}.
      *
-     * <p>⚠️ The authority already bounded it. Bounding again by a copy's own ceilings, read one by one, could hold mana
+     * <p>The authority already bounded it. Bounding again by a copy's own ceilings, read one by one, could hold mana
      * under a max mana that has not arrived yet — for good, since a rising ceiling does not raise what is under it.
      */
     public void setBaseFromReplication(String id, float value) {
@@ -224,8 +221,8 @@ public final class AttributeContainer {
      *
      * <p>Public because a {@link Clamp} that reads another attribute makes that attribute's change a reason to
      * recompute this one. Unreal propagates this with a two-level dirty notification ({@code OnDirty} /
-     * {@code OnDirtyRecursive}, {@code GameplayEffectAggregator.h:329-330}); ours has no dependency graph, and a copy's
-     * ceilings call this by hand ({@link AttributeSets#installCeilings}).
+     * {@code OnDirtyRecursive}); ours has no dependency graph, and a copy's ceilings call this by hand
+     * ({@link AttributeSets#installCeilings}).
      */
     public void recompute(String id) {
         Entry entry = entries.get(key(id));
@@ -241,9 +238,9 @@ public final class AttributeContainer {
         }
         float previous = entry.current;
         entry.current = updated;
-        // ⚠️ Copied before dispatch, as GameplayTagCountContainer and AbilitySystemComponent.onLayerChanged
-        // do: a listener may remove itself while called (Wait Attribute Change), and indexing the live
-        // list would then skip the one after it.
+        // Copied before dispatch, as GameplayTagCountContainer and AbilitySystemComponent.onLayerChanged do: a
+        // listener may remove itself while called (Wait Attribute Change), and indexing the live list would then
+        // skip the one after it.
         for (Listener listener : listeners.toArray(new Listener[0])) {
             listener.onAttributeChanged(this, entry.def, previous, updated);
         }

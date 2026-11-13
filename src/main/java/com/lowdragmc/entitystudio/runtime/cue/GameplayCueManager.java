@@ -19,8 +19,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which notify plays a cue tag, and the ones still playing</b> — Unreal's {@code UGameplayCueManager}
- * ({@code GameplayCueManager.cpp:120-251}) with its {@code UGameplayCueSet} ({@code GameplayCueSet.cpp:397-455}).
+ * Which notify plays a cue tag, and the ones still playing — Unreal's {@code UGameplayCueManager}
+ * ({@code HandleGameplayCues} through {@code RouteGameplayCue}) with its {@code UGameplayCueSet}
+ * ({@code BuildAccelerationMap_Internal}).
  *
  * <p>A tag is answered by the notify for it, or else by the notify for its nearest parent that has one: a cue tagged
  * {@code gameplaycue.hit.fire} with only a {@code gameplaycue.hit} notify plays that. A notify that is not an
@@ -30,9 +31,9 @@ import org.jetbrains.annotations.Nullable;
  * registered from Java ({@link #register}), which win a tag both have — Java first, as everywhere an asset can also be
  * code.
  *
- * <p>The target is the body: any object of a tree stands for its root, Unreal's actor. ⚠️ Played only on a copy that
- * is drawn — a client's, or a tree with no body in a world (an editor's preview). A server's copy never plays: its
- * clients play their own, from what they are sent.
+ * <p>The target is the body: any object of a tree stands for its root, Unreal's actor. Played only on a copy that is
+ * drawn — a client's, or a tree with no body in a world (an editor's preview). A server's copy never plays: its clients
+ * play their own, from what they are sent.
  */
 public final class GameplayCueManager {
 
@@ -40,7 +41,7 @@ public final class GameplayCueManager {
     /**
      * One body's instanced notifies, by the notify's key — Unreal's per-target notify actors.
      *
-     * <p>⚠️ Released by {@link #endCuesFor} — which the body's tree calls as it is destroyed ({@link #HOOKED}), and its
+     * <p>Released by {@link #endCuesFor} — which the body's tree calls as it is destroyed ({@link #HOOKED}), and its
      * ability system as it stops — and by each instance's own {@link GameplayCueEvent#REMOVED}; not by weak keys,
      * which an instance holding its body and FX holding the tree would defeat.
      */
@@ -100,8 +101,8 @@ public final class GameplayCueManager {
     // ---- played here alone (Unreal's *_NonReplicated) ----
 
     /**
-     * Plays a cue's execution on this copy alone — Unreal's {@code ExecuteGameplayCue_NonReplicated}
-     * ({@code GameplayCueManager.cpp:289-295}): what a montage's cue notify does on each copy that plays the montage.
+     * Plays a cue's execution on this copy alone — Unreal's {@code ExecuteGameplayCue_NonReplicated}: what a montage's
+     * cue notify does on each copy that plays the montage.
      */
     public static void executeNonReplicated(
             @Nullable ESObject target, @Nullable GameplayTag tag, GameplayCueParameters parameters) {
@@ -109,8 +110,8 @@ public final class GameplayCueManager {
     }
 
     /**
-     * Puts a cue on, on this copy alone — Unreal's {@code AddGameplayCue_NonReplicated} ({@code :262-274}): the body's
-     * ability system, if it has one, holds the tag (so a looping notify keeps going while another holder has it), then
+     * Puts a cue on, on this copy alone — Unreal's {@code AddGameplayCue_NonReplicated}: the body's ability system, if
+     * it has one, holds the tag (so a looping notify keeps going while another holder has it), then
      * {@link GameplayCueEvent#ON_ACTIVE} and {@link GameplayCueEvent#WHILE_ACTIVE}.
      */
     public static void addNonReplicated(
@@ -126,7 +127,7 @@ public final class GameplayCueManager {
         handle(target, tag, GameplayCueEvent.WHILE_ACTIVE, parameters);
     }
 
-    /** Takes a cue off, on this copy alone — Unreal's {@code RemoveGameplayCue_NonReplicated} ({@code :276-287}). */
+    /** Takes a cue off, on this copy alone — Unreal's {@code RemoveGameplayCue_NonReplicated}. */
     public static void removeNonReplicated(
             @Nullable ESObject target, @Nullable GameplayTag tag, GameplayCueParameters parameters) {
         if (tag == null || !tag.isValid()) {
@@ -243,8 +244,8 @@ public final class GameplayCueManager {
             }
             endWithTree(body);
         }
-        // ⚠️ Not while the body still holds the tag: two effects playing one cue keep it on until the last of them
-        // comes off — Unreal's GameplayCueNotifyTagCheckOnRemove (GameplayCueNotify_Actor.cpp:249-258)
+        // Not while the body still holds the tag: two effects playing one cue keep it on until the last of them comes
+        // off — Unreal's GameplayCueNotifyTagCheckOnRemove, in AGameplayCueNotify_Actor::HandleGameplayCue
         if (event == GameplayCueEvent.REMOVED && holds(body, parameters.matchedTagName())) {
             return;
         }

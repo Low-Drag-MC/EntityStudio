@@ -14,8 +14,8 @@ import org.jetbrains.annotations.Nullable;
  * calculations, the same shape as {@link CustomMagnitudes}: an add-on can register one, and an asset naming a
  * calculation nobody installed keeps its data and goes quiet rather than failing to load.
  *
- * <p>⚠️ Executions only run on the authority, as in Unreal ({@code GameplayPrediction.h:39}) — enforced by the effect
- * engine above this, not here.
+ * <p>Executions only run on the authority, as in Unreal ({@code GameplayPrediction.h}: "Executions do not currently
+ * predict") — enforced by the effect engine above this, not here.
  */
 public final class Executions {
 
@@ -59,13 +59,13 @@ public final class Executions {
      * Runs one — registered under the name, or else in {@code authored}.
      *
      * <p>A name nobody registered does nothing and says so once, rather than throwing — the {@link CustomMagnitudes}
-     * rule. ⚠️ Registry first, asset second: a built-in formula the engine itself names ({@code es:damage_execution})
+     * rule. Registry first, asset second: a built-in formula the engine itself names ({@code es:damage_execution})
      * must not be replaceable by dropping a file with the same reference into a pack.
      *
      * @param authored where an {@code es_calculation} asset is looked up — the applier's library, see
      *                 {@code EffectSpec#calculations}
      * @return whether a calculation actually ran, to tell "the execution said no conditional effects" from "there was
-     *         no execution", as Unreal does ({@code GameplayEffect.cpp:3275})
+     *         no execution", as Unreal's {@code ExecuteActiveEffectsFrom} does
      */
     public static boolean run(
             String id,

@@ -10,14 +10,12 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One search</b> — what Unreal keeps in its data stores under an {@code FTargetingRequestHandle}
- * ({@code TargetingSystemDataStores.h}): the preset, the source, the results, and for an async search where
- * it has got to.
+ * One search — what Unreal keeps in its data stores under an {@code FTargetingRequestHandle}: the preset, the source,
+ * the results, and for an async search where it has got to.
  *
- * <p>⚠️ An object rather than a handle into global stores, so there is nothing to release: Unreal's
- * {@code ReleaseTargetingRequestHandle} exists to free those stores, and forgetting it leaks. A request
- * here is garbage once nobody holds it. What stays Unreal's is the order results come in and every rule
- * about them.
+ * <p>An object rather than a handle into global stores, so there is nothing to release: Unreal's
+ * {@code ReleaseTargetingRequestHandle} exists to free those stores, and forgetting it leaks. A request here is
+ * garbage once nobody holds it. What stays Unreal's is the order results come in and every rule about them.
  */
 public final class TargetingRequest {
 
@@ -118,8 +116,8 @@ public final class TargetingRequest {
     }
 
     /**
-     * Bodies no query of this search may find — Unreal's {@code FCollisionQueryTaskData.IgnoredActors},
-     * set by {@code OverrideCollisionQueryTaskData}, which only the AOE task reads (as in Unreal).
+     * Bodies this search's AOE queries leave out — Unreal's {@code FCollisionQueryTaskData.IgnoredActors}, set by
+     * {@code OverrideCollisionQueryTaskData}, which only the AOE task reads (as in Unreal; a trace still finds them).
      */
     public List<Entity> ignoredActors() {
         return ignoredActors;
@@ -160,11 +158,11 @@ public final class TargetingRequest {
     }
 
     /**
-     * <b>The results as target data</b> — one {@code SingleTargetHit} per result, in order, ready for
+     * The results as target data — one {@code SingleTargetHit} per result, in order, ready for
      * {@code Apply Gameplay Effect To Target}.
      *
-     * <p>⚠️ Ours: Unreal's plugin has no conversion at all (nothing in it names a target data handle), so an
-     * ability has to build one by hand from the actors.
+     * <p>Ours: Unreal's plugin has no conversion at all (nothing in it names a target data handle), so an ability has to
+     * build one by hand from the actors.
      */
     public TargetDataHandle toTargetData() {
         List<TargetData> entries = new ArrayList<>(results.size());

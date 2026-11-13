@@ -25,18 +25,18 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Selects what a trace from the source meets</b> — Unreal's {@code UTargetingSelectionTask_Trace}
- * ({@code TargetingSelectionTask_Trace.cpp}): a line, sphere, capsule or box sent from the source along its
- * aim, every body on the way (or only the one that blocked), nearest first, once each.
+ * Selects what a trace from the source meets — Unreal's {@code UTargetingSelectionTask_Trace}: a line, sphere, capsule
+ * or box sent from the source along its aim, every body on the way (or only the one that blocked), nearest first, once
+ * each.
  *
  * <p>The direction is Unreal's order: {@code explicitTraceDirection} if set; else a living body's look —
  * Minecraft's head yaw and pitch, which is Unreal's control rotation; else the body's facing. The start is
- * the source plus {@code sourceOffset} in the world, as Unreal's.
+ * the source plus {@code defaultSourceOffset} in the world, as Unreal's.
  *
  * <p>Override {@link #traceDirection}, {@link #traceLength} or {@link #additionalActorsToIgnore} in Java —
  * Unreal's {@code BlueprintNativeEvent} hooks.
  *
- * <p>⚠️ The sizes are Unreal's defaults turned from centimetres into blocks: a 10 cm trace is 0.1 of a block,
+ * <p>The sizes are Unreal's defaults turned from centimetres into blocks: a 10 cm trace is 0.1 of a block,
  * which is exactly as useless as Unreal's default and needs the same setting. There is no
  * {@code bComplexTrace}, having no complex collision. And an async request here traces as the task says —
  * Unreal's async path always traces multi, whatever {@code bMultiTrace} is.

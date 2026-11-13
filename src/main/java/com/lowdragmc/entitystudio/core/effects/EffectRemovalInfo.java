@@ -9,8 +9,6 @@ import org.jetbrains.annotations.Nullable;
  * <b>How an active effect came off</b> — Unreal's {@code FGameplayEffectRemovalInfo}, what every removal tells whoever
  * was listening for it.
  *
- * @implNote {@code GameplayEffectTypes.h:809-837}.
- *
  * @param prematureRemoval   whether something took it off before it ran out — a cure, a dispel, a removal by handle;
  *                           false when its clock ran out. ⚠️ On a client's copy it is always false, as Unreal's
  *                           effectively is: the copy is taken off when the authority's is, and never learns why

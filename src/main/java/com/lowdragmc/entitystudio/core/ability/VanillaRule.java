@@ -9,15 +9,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * Minecraft does it, 0 not at all, anything else scaled. Being an attribute, an effect can move it for a while (a
  * brittle debuff halving armour), and executions, scripts and the debugger read it like any other.
  *
- * <p>⚠️ The unit is not always a fraction: {@link #HURT_COOLDOWN} is in ticks and defaults to 20, so
- * {@link #defaultValue} is part of the rule.
+ * <p>The unit is not always a fraction: {@link #HURT_COOLDOWN} is in ticks and defaults to 20, so {@link #defaultValue}
+ * is part of the rule.
  *
  * <p>{@link #define} takes a rule from anywhere: an add-on declares one, grants the attribute, and reads
  * {@code AbilitySystemComponent.vanillaFactor(rule)} in its own event handler.
  *
  * @param attribute    the attribute that carries the number
- * @param defaultValue what the number means "as Minecraft does it" — 1 for a fraction, 20 for the
- *                     cooldown's ticks
+ * @param defaultValue what the number means "as Minecraft does it" — 1 for a fraction, 20 for the cooldown's ticks
  */
 public record VanillaRule(String id, String attribute, float defaultValue, float min, float max) {
 
@@ -48,20 +47,22 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
     public static final VanillaRule ABSORPTION = fraction("es:vanilla.absorption", "es:vanilla_absorption");
     /** How much a raised shield blocks. */
     public static final VanillaRule SHIELD = fraction("es:vanilla.shield", "es:vanilla_shield");
-    /** How hard a shove moves this body. ⚠️ 0 is immovable, which is the opposite way round from
-     * Minecraft's own {@code KNOCKBACK_RESISTANCE} — the family reads "how much applies to me". */
+    /**
+     * How hard a shove moves this body. 0 is immovable, which is the opposite way round from Minecraft's own
+     * {@code KNOCKBACK_RESISTANCE} — the family reads "how much applies to me".
+     */
     public static final VanillaRule KNOCKBACK = fraction("es:vanilla.knockback", "es:vanilla_knockback");
     /** How much falling hurts. */
     public static final VanillaRule FALL_DAMAGE = fraction("es:vanilla.fall_damage", "es:vanilla_fall_damage");
     /**
-     * How much of a heal Minecraft gives this body lands. ⚠️ Every heal, not only natural regeneration —
+     * How much of a heal Minecraft gives this body lands. Every heal, not only natural regeneration —
      * {@code LivingHealEvent} does not say where it came from.
      */
     public static final VanillaRule HEALING = fraction("es:vanilla.healing", "es:vanilla_healing");
     /** A flat multiplier on every hit this body takes, after Minecraft's mitigations. */
     public static final VanillaRule DAMAGE_TAKEN = fraction("es:vanilla.damage_taken", "es:damage_taken");
     /**
-     * ⚠️ Ticks, not a fraction: Minecraft's hurt cooldown (20), its rate limit for its own melee. A body paced by
+     * Ticks, not a fraction: Minecraft's hurt cooldown (20), its rate limit for its own melee. A body paced by
      * ability cooldowns and effect periods has its own rate limit, and stacking the two silently drops hits.
      */
     public static final VanillaRule HURT_COOLDOWN =

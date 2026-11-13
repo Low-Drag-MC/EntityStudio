@@ -7,11 +7,11 @@ import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One ability, as granted to one body — Unreal's {@code FGameplayAbilitySpec} ({@code GameplayAbilitySpec.h:168}).
- * {@link AbilityDef} is the shared asset; this is one body's mutable grant of it: level, input, whether it is running.
+ * One ability, as granted to one body — Unreal's {@code FGameplayAbilitySpec}. {@link AbilityDef} is the shared asset;
+ * this is one body's mutable grant of it: level, input, whether it is running.
  *
- * <p>⚠️ The handle, not the def's id, is the identity everything else uses: a body can be granted the same ability
- * twice (a weapon and a trinket), and revoking one must not take the other away.
+ * <p>The handle, not the def's id, is the identity everything else uses: a body can be granted the same ability twice
+ * (a weapon and a trinket), and revoking one must not take the other away.
  *
  * <p>Its instances live on the ability system, keyed by this handle: the one a Per Actor grant keeps, and the runs
  * going now.
@@ -55,17 +55,16 @@ public final class AbilitySpec {
     }
 
     /**
-     * Which input it answers to — Unreal's {@code InputID} ({@code GameplayAbilitySpec.h:205-207}): a press of it
-     * starts the ability, or tells the running one. {@link #NO_INPUT} for none. Chosen when it is granted, and told
-     * to the owner's client with the grant.
+     * Which input it answers to — Unreal's {@code InputID}: a press of it starts the ability, or tells the running one.
+     * {@link #NO_INPUT} for none. Chosen when it is granted, and told to the owner's client with the grant.
      */
     public int inputId() {
         return inputId;
     }
 
     /**
-     * Whether its input is held right now — Unreal's {@code InputPressed}, which each side keeps for itself and
-     * never sends ({@code GameplayAbilitySpec.h:217-219}).
+     * Whether its input is held right now — Unreal's {@code InputPressed}, which each side keeps for itself and never
+     * sends.
      */
     public boolean isInputPressed() {
         return inputPressed;
@@ -75,10 +74,7 @@ public final class AbilitySpec {
         this.inputPressed = pressed;
     }
 
-    /**
-     * Whether any activation of it is running right now — Unreal's {@code IsActive}, {@code ActiveCount > 0}
-     * ({@code GameplayAbilitySpec.h}).
-     */
+    /** Whether any activation of it is running right now — Unreal's {@code IsActive}, {@code ActiveCount > 0}. */
     public boolean isActive() {
         return activeCount > 0;
     }
@@ -107,9 +103,8 @@ public final class AbilitySpec {
     private List<AbilityTrigger> dynamicAbilityTriggers = List.of();
 
     /**
-     * The triggers this grant has beyond its ability's own — Unreal's {@code DynamicAbilityTriggers}
-     * ({@code GameplayAbilitySpec.h}), registered with the asset's as it is given
-     * ({@code AbilitySystemComponent_Abilities.cpp:577-578}) and told to the owner's client with the grant.
+     * The triggers this grant has beyond its ability's own — Unreal's {@code DynamicAbilityTriggers}, registered with
+     * the asset's as it is given ({@code OnGiveAbility}) and told to the owner's client with the grant.
      */
     public List<AbilityTrigger> dynamicAbilityTriggers() {
         return dynamicAbilityTriggers;
@@ -136,9 +131,8 @@ public final class AbilitySpec {
     }
 
     /**
-     * Every trigger of this grant — its ability's, then its own ({@link #dynamicAbilityTriggers}): what Unreal registers
-     * both of ({@code RegisterAbilityTriggers}, {@code AbilitySystemComponent_Abilities.cpp:577-578}) — then its combo
-     * graph's ({@link #comboTriggers}).
+     * Every trigger of this grant — its ability's, then its own ({@link #dynamicAbilityTriggers}), both of which Unreal
+     * registers ({@code RegisterAbilityTriggers}) — then its combo graph's ({@link #comboTriggers}).
      */
     public List<AbilityTrigger> triggers() {
         List<AbilityTrigger> own = def.settings().triggers();
@@ -153,8 +147,8 @@ public final class AbilitySpec {
     }
 
     /**
-     * Whether anything triggers this grant — Unreal's {@code IsTriggered} ({@code GameplayAbility.cpp:1930-1941}): its
-     * ability's triggers or its own, whether or not a trigger is what started a given run.
+     * Whether anything triggers this grant — Unreal's {@code IsTriggered}: its ability's triggers, its own or its combo
+     * graph's (the combo graph's are ours), whether or not a trigger is what started a given run.
      */
     public boolean isTriggered() {
         return def.settings().hasTriggers() || !dynamicAbilityTriggers.isEmpty() || !comboTriggers.isEmpty();
@@ -167,9 +161,9 @@ public final class AbilitySpec {
     private java.lang.ref.WeakReference<Object> sourceObject;
 
     /**
-     * What this grant came from — Unreal's {@code SourceObject} ({@code GameplayAbilitySpec.h:209-211}): a weapon, a
-     * pickup, the granting effect's source. Held weakly, as Unreal's is; it goes into the context of every effect the
-     * ability makes ({@code MakeEffectContext}) and gives them its tags when it has any
+     * What this grant came from — Unreal's {@code SourceObject}: a weapon, a pickup, the granting effect's source. Held
+     * weakly, as Unreal's is; it goes into the context of every effect the ability makes ({@code MakeEffectContext})
+     * and gives them its tags when it has any
      * ({@link com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface}). Told to the owner's client with the grant
      * when it can cross the wire. Null for none, and once it is gone
      * ({@link com.lowdragmc.entitystudio.core.effects.EffectContext#liveSource}).
@@ -181,7 +175,7 @@ public final class AbilitySpec {
 
     /**
      * Set as it is granted, or told. A later change reaches the owner's client once the grant is marked changed
-     * ({@code AbilitySystemComponent.markAbilitySpecDirty}). ⚠️ Held weakly: something somebody else keeps alive.
+     * ({@code AbilitySystemComponent.markAbilitySpecDirty}). Held weakly: something somebody else keeps alive.
      */
     public void setSourceObject(@Nullable Object source) {
         this.sourceObject = source == null ? null : new java.lang.ref.WeakReference<>(source);
@@ -199,10 +193,10 @@ public final class AbilitySpec {
     private final GameplayTagContainer dynamicSpecSourceTags = new GameplayTagContainer();
 
     /**
-     * Tags every effect this grant's ability makes carries as its source's — Unreal's {@code GetDynamicSpecSourceTags}
-     * ({@code GameplayAbilitySpec.h:241-249}), told to the owner's client with the grant. Changed in place, then mark
-     * the grant changed ({@code AbilitySystemComponent.markAbilitySpecDirty}). Only the effects' source tags — no query
-     * or block reads them as the ability's own, in Unreal either.
+     * Tags every effect this grant's ability makes carries as its source's — Unreal's {@code GetDynamicSpecSourceTags},
+     * told to the owner's client with the grant. Changed in place, then mark the grant changed
+     * ({@code AbilitySystemComponent.markAbilitySpecDirty}). Only the effects' source tags — no query or block reads
+     * them as the ability's own, in Unreal either.
      */
     public GameplayTagContainer dynamicSpecSourceTags() {
         return dynamicSpecSourceTags;
@@ -212,20 +206,20 @@ public final class AbilitySpec {
 
     /**
      * The set-by-caller numbers every effect this grant's ability makes starts with — Unreal's
-     * {@code SetByCallerTagMagnitudes} ({@code GameplayAbilitySpec.h:271-272}). Changed in place. ⚠️ Not told to the
-     * owner's client, as Unreal's is not replicated: a client's prediction makes its effects without them.
+     * {@code SetByCallerTagMagnitudes}. Changed in place. Not told to the owner's client, as Unreal's is not
+     * replicated: a client's prediction makes its effects without them.
      */
     public Map<GameplayTag, Float> setByCallerTagMagnitudes() {
         return setByCallerTagMagnitudes;
     }
 
     /**
-     * A grant to be given — what Unreal's caller builds as an {@code FGameplayAbilitySpec} before {@code GiveAbility}
-     * ({@code GameplayAbilityTypes.cpp:316-342}), so its ability is told it was given with all of it in place.
+     * A grant to be given — what Unreal's caller builds as an {@code FGameplayAbilitySpec} before {@code GiveAbility},
+     * so its ability is told it was given with all of it in place.
      *
      * @param level        at least 1
      * @param inputId      the input it answers to, or {@link #NO_INPUT}
-     * @param sourceObject what it came from, or null — ⚠️ held weakly once granted
+     * @param sourceObject what it came from, or null — held weakly once granted
      */
     public record Grant(
             AbilityDef ability,
@@ -305,8 +299,8 @@ public final class AbilitySpec {
     private boolean removeAfterActivation;
 
     /**
-     * The active effect that granted it, or {@code 0} — Unreal's {@code GameplayEffectHandle}
-     * ({@code GameplayAbilitySpec.h}): what a Grant Abilities component finds its own grants by, and takes back.
+     * The active effect that granted it, or {@code 0} — Unreal's {@code GameplayEffectHandle}: what a Grant Abilities
+     * component finds its own grants by, and takes back.
      */
     public int gameplayEffectHandle() {
         return gameplayEffectHandle;
@@ -351,10 +345,10 @@ public final class AbilitySpec {
      * sets going on, before it is counted in {@link #isActive}) until its {@code On Activate} has returned. A revoke
      * made meanwhile waits for that ({@link #isRemovedOnceActivated}), as Unreal's waits for its ability list lock.
      *
-     * <p>⚠️ Differs: Unreal's lock starts earlier — at the top of {@code InternalTryActivateAbility}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1723-1724}), around the event question, the gates and a retrigger's
-     * end — and covers every grant of the body. A revoke made there (a retriggered run's On End taking its own grant
-     * away) goes at once here and the run is refused; Unreal begins it and ends it as the lock is let go.
+     * <p>Differs: Unreal's lock starts earlier — at the top of {@code InternalTryActivateAbility}, around the event
+     * question, the gates and a retrigger's end — and covers every grant of the body. A revoke made there (a
+     * retriggered run's On End taking its own grant away) goes at once here and the run is refused; Unreal begins it
+     * and ends it as the lock is let go.
      */
     public boolean isActivating() {
         return activating > 0;

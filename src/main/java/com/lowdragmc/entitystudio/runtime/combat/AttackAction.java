@@ -8,16 +8,14 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One more thing a hit does</b> — an action of a kind Java registered ({@link AttackActionTypes}),
- * on an attack's {@link AttackActions#more} list (doc 41 §14): a grab, a knock into the air, a
- * game's own bookkeeping. Run after the attack's effects and events, on the side with authority, for
- * every hit those run for ({@link AttackActions#runFor}).
+ * One more thing a hit does — an action of a kind Java registered ({@link AttackActionTypes}), on an attack's
+ * {@link AttackActions#more} list (doc 41 §14): a grab, a knock into the air, a game's own bookkeeping. Run after the
+ * attack's effects and events, on the side with authority, for every hit those run for ({@link AttackActions#runFor}).
  *
- * <p>Its settings are its {@code @Configurable} fields: the inspector draws them under the kind's name
- * and the file carries them, from one declaration — as a notify's are.
+ * <p>Its settings are its {@code @Configurable} fields: the inspector draws them under the kind's name and the file
+ * carries them, from one declaration — as a notify's are.
  *
- * <p>⚠️ Unreal has nothing to copy here: it has no attack actions at all (see {@link AttackActions}).
- * The list being open is the point of it being a list.
+ * <p>Unreal has no attack actions at all (see {@link AttackActions}), so nothing to copy; the list is open on purpose.
  */
 public abstract class AttackAction implements IConfigurable, IPersistedSerializable {
 

@@ -10,7 +10,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
 /**
- * <b>Damage between teammates refused, wherever it came from</b> — Lyra's damage execution asking
+ * Damage between teammates refused, wherever it came from — Lyra's damage execution asking
  * {@code ULyraTeamSubsystem::CanCauseDamage} ({@link Teams#canCauseDamage}), at the moment every blow that goes through
  * Minecraft's {@code hurt} passes: a sword of ours, a radial blast, a gameplay effect's bite, a vanilla mob's swing, its
  * arrow (doc 52 §4.19.20). A health written straight, or a body that is no living entity, does not come here.
@@ -27,10 +27,10 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
  *       {@link Teams#setFriendlyFire}).</li>
  * </ul>
  *
- * <p>⚠️ Asked of whoever the damage is <b>blamed on</b> ({@code DamageSource.getEntity()}), not of who swung: an attack's
- * sweep leaves out the swinger's teammates ({@link AttackExclusion}), and a blade wave on no team, its hits blamed on
- * the boss that cast it, would otherwise hurt her summons. The sweep's leaving out is what saves the hit reactions; this
- * is what decides.
+ * <p>Asked of whoever the damage is blamed on ({@code DamageSource.getEntity()}), not of who swung: an attack's sweep
+ * leaves out the swinger's teammates ({@link AttackExclusion}), and a blade wave on no team, its hits blamed on the
+ * boss that cast it, would otherwise hurt her summons. The sweep's leaving out is what saves the hit reactions; this is
+ * what decides.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class TeamDamageGate {

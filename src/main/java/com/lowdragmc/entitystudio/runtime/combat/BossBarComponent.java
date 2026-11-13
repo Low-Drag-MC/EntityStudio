@@ -32,22 +32,23 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A boss bar on the screens of those who see this body</b> — Minecraft's own, the wither's and the ender dragon's
+ * A boss bar on the screens of those who see this body — Minecraft's own, the wither's and the ender dragon's
  * ({@link ServerBossEvent}), as a component any body can carry (doc 52 §4.18.7). Unreal has none; a game draws its own.
  *
  * <ul>
- *   <li><b>What it says</b>: its title — the body's name when it has none — its colour and its look, and Minecraft's three
+ *   <li>What it says: its title — the body's name when it has none — its colour and its look, and Minecraft's three
  *       switches (darken the sky, play the boss music, make fog).</li>
- *   <li><b>How full it is</b>: one attribute over another, read off the body's ability system — its health over its ceiling
- *       unless set otherwise; the body's own health over its own ceiling, for a living body with no ability system.</li>
- *   <li><b>Who sees it</b> ({@link Audience}): the players the body is sent to, as the wither's; those within a radius; or
+ *   <li>How full it is: one attribute over another, read off the body's ability system — its health over its ceiling
+ *       unless set otherwise; the body's own health over its own ceiling, for a living body with no ability
+ *       system.</li>
+ *   <li>Who sees it ({@link Audience}): the players the body is sent to, as the wither's; those within a radius; or
  *       none of its own accord — and, whichever, every player a script added.</li>
  * </ul>
  *
- * <p>The server's: the bar is Minecraft's server-side boss event, which tells each player's client what to draw. A client's
- * copy of the component does nothing.
+ * <p>The server's: the bar is Minecraft's server-side boss event, which tells each player's client what to draw. A
+ * client's copy of the component does nothing.
  *
- * <p>⚠️ Brought up to date once a server tick, after it ({@link #refreshAll}), rather than on its body's tick: a body
+ * <p>Brought up to date once a server tick, after it ({@link #refreshAll}), rather than on its body's tick: a body
  * nothing ticks — beyond simulation distance, frozen — is still seen, and the wither's bar still leaves the screen of a
  * player who walks away from one, as its tracking says ({@code WitherBoss.stopSeenByPlayer}).
  */
@@ -129,14 +130,14 @@ public class BossBarComponent extends ESComponent {
 
     private transient boolean visible = true;
     /**
-     * Who a script added, seen besides the audience until taken off — by who they are rather than by the player object, as
-     * Minecraft's {@code /bossbar} keeps its players: a respawn makes a player a new object, and one who leaves and comes
-     * back sees it again.
+     * Who a script added, seen besides the audience until taken off — by who they are rather than by the player object,
+     * as Minecraft's {@code /bossbar} keeps its players: a respawn makes a player a new object, and one who leaves and
+     * comes back sees it again.
      */
     private final transient Set<UUID> added = new LinkedHashSet<>();
     /**
-     * The player objects it should show to, by identity: Minecraft's entities are equal by id and a respawn hands the new
-     * player the old one's, so by equality the bar would keep the old, removed object and never take the new one.
+     * The player objects it should show to, by identity: Minecraft's entities are equal by id and a respawn hands the
+     * new player the old one's, so by equality the bar would keep the old, removed object and never take the new one.
      */
     private final transient Set<ServerPlayer> wanted = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -241,8 +242,9 @@ public class BossBarComponent extends ESComponent {
     }
 
     /**
-     * {@link #progressAttribute} over {@link #maxAttribute}, from 0 to 1 — the body's own health over its own ceiling when
-     * those are the health pair and it has no ability system to read; NaN, left as it is, when there is nothing to read.
+     * {@link #progressAttribute} over {@link #maxAttribute}, from 0 to 1 — the body's own health over its own ceiling
+     * when those are the health pair and it has no ability system to read; NaN, left as it is, when there is nothing to
+     * read.
      */
     private float progressOf(Entity host) {
         AbilitySystemComponent system = AbilitySystems.of(host);

@@ -13,10 +13,10 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The attribute sets defined in Java — the built-ins, and an add-on's own.
  *
- * <p>One of two routes in (doc 33 §8 Q2): Java for the sets the framework itself reasons about (an execution
- * that does damage has to know which attribute health is) and for compile-time names; an
- * {@code es_attribute_set} asset, resolved through a tree's library behind this registry
- * ({@code GameplayAssets}), for a game's own numbers without a code change.
+ * <p>One of two routes in (doc 33 §8 Q2): Java for the sets the framework itself reasons about (an execution that does
+ * damage has to know which attribute health is) and for compile-time names; an {@code es_attribute_set} asset,
+ * resolved through a tree's library behind this registry ({@code GameplayAssets}), for a game's own numbers without a
+ * code change.
  *
  * <p>Ids are global; redefining one replaces it.
  */
@@ -48,7 +48,7 @@ public final class AttributeSets {
     public static final String ATTACK_SPEED = "es:attack_speed";
 
     /**
-     * ⚠️ Meta: how much damage is being dealt inside one execution — never stored, never sent, never modifiable by a
+     * Meta: how much damage is being dealt inside one execution — never stored, never sent, never modifiable by a
      * lasting effect. An execution writes it and {@link #consumeMeta} turns it into a change to {@link #HEALTH}, so
      * "how much damage" goes through the same modifier machinery as everything else.
      */
@@ -56,7 +56,7 @@ public final class AttributeSets {
     /** The same, healing. */
     public static final String HEALING = "es:healing";
     /**
-     * ⚠️ Meta: how far this hit shoves, in Minecraft's own knockback units (its melee is {@code 0.4}).
+     * Meta: how far this hit shoves, in Minecraft's own knockback units (its melee is {@code 0.4}).
      *
      * <p>Writing it replaces Minecraft's knockback rather than adding to it ({@code LivingEntity.hurt} applies its own
      * {@code 0.4} to every hit that is not {@code NO_KNOCKBACK}): say nothing and vanilla's stands, say {@code 0} and
@@ -84,8 +84,8 @@ public final class AttributeSets {
         define(AttributeSetDef.of(
                 VITALS,
                 AttributeDef.of(MAX_HEALTH, 20f, 1f, Float.POSITIVE_INFINITY),
-                // The ceiling is max health (see installCeilings); the constant floor stays so that
-                // "health is never negative" does not depend on max health being there.
+                // The ceiling is max health (see installCeilings); the constant floor stays so that "health is never
+                // negative" does not depend on max health being there.
                 AttributeDef.atLeast(HEALTH, 20f, 0f).withMaxAttribute(MAX_HEALTH),
                 AttributeDef.of(MAX_STAMINA, 20f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(STAMINA, 20f, 0f).withMaxAttribute(MAX_STAMINA)));
@@ -156,15 +156,14 @@ public final class AttributeSets {
     /**
      * Installs every ceiling that is another attribute ({@link AttributeDef#maxAttribute}) — health never above max
      * health, stamina never above max stamina, and whatever a set an author made says. Unreal leaves all of it to a
-     * project's own set: the value bounded in {@code PreAttributeChange} and {@code PreAttributeBaseChange}
-     * ({@code AttributeSet.h:213-231}), and pulled down as its ceiling moves in {@code PostAttributeChange}
-     * ({@code AttributeSet.h:223}). Call after every set is granted, not per set: the two can arrive from different
-     * sets. A ceiling the body has not got is warned once and bounds nothing.
+     * project's own set: the value bounded in {@code PreAttributeChange} and {@code PreAttributeBaseChange}, and pulled
+     * down as its ceiling moves in {@code PostAttributeChange}. Call after every set is granted, not per set: the two
+     * can arrive from different sets. A ceiling the body has not got is warned once and bounds nothing.
      *
      * <p>Besides the clamp, the value is pulled down whenever its ceiling moves (a clamp alone only runs when the value
      * itself changes), and brought under the ceiling at once on install.
      *
-     * <p>⚠️ The authority pulls the base down; a copy only its current. A copy's base is sent to it
+     * <p>The authority pulls the base down; a copy only its current. A copy's base is sent to it
      * ({@link AttributeContainer#setBaseFromReplication}); lowering it under a predicted ceiling would stick when the
      * server never agreed, as nothing new would be sent.
      *
@@ -196,7 +195,7 @@ public final class AttributeSets {
      * {@code UAttributeSet::PostGameplayEffectExecute}, where Lyra's {@code HealthSet} turns its {@code Damage} into a
      * change to {@code Health}.
      *
-     * <p>⚠️ Once per execution, not once per write (so not from an attribute listener): {@code damage += 10} then
+     * <p>Once per execution, not once per write (so not from an attribute listener): {@code damage += 10} then
      * {@code damage ×= 0.5} means 5, not 10 + 5.
      *
      * @param onDamage  what to do with the damage, or null to move {@link #HEALTH} directly
@@ -247,8 +246,8 @@ public final class AttributeSets {
         }
         container.setBase(meta, 0f);
         if (handler != null) {
-            // ⚠️ Emptied before handing over: the handler may re-enter this layer through Minecraft's
-            // damage pipeline, and a scratchpad still holding the number would be consumed twice.
+            // Emptied before handing over: the handler may re-enter this layer through Minecraft's damage pipeline,
+            // and a scratchpad still holding the number would be consumed twice.
             handler.accept(amount);
         } else if (container.has(HEALTH)) {
             container.setBase(HEALTH, container.base(HEALTH) + sign * amount);

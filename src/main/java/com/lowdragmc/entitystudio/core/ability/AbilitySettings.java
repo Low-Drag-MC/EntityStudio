@@ -7,8 +7,8 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Everything about an ability that is not its graph — Unreal's class defaults on {@code UGameplayAbility}
- * ({@code GameplayAbility.h:474-770}). These are the gates, enforced in one place before the graph is entered.
+ * Everything about an ability that is not its graph — Unreal's class defaults on {@code UGameplayAbility}. These are
+ * the gates, enforced in one place before the graph is entered.
  *
  * <p>The tag sets are Unreal's, with its names after 5.5:
  *
@@ -16,16 +16,16 @@ import org.jetbrains.annotations.Nullable;
  *   <li>{@code assetTags} — what this ability is. Nothing reads them to decide whether it may run; other abilities'
  *       {@code cancel} and {@code block} sets match against them.</li>
  *   <li>{@code activationRequirements} — what the owner must and must not hold for it to start. Unreal checks
- *       blocked before required and reports the blocked one first ({@code GameplayAbility.cpp:406}).</li>
+ *       blocked before required and reports the blocked one first ({@code DoesAbilitySatisfyTagRequirements}).</li>
  *   <li>{@code activationOwnedTags} — held by the owner for as long as it runs, and taken back however it ends.</li>
- *   <li>{@code cancelAbilitiesWithTag} — abilities already running that this one interrupts when it starts.
- *       ⚠️ Applied before this ability counts as running, or a set matching its own asset tags would cancel itself
- *       ({@code GameplayAbility.cpp:1001}).</li>
+ *   <li>{@code cancelAbilitiesWithTag} — abilities already running that this one interrupts when it starts. Applied
+ *       before this ability counts as running, or a set matching its own asset tags would cancel itself (as in
+ *       Unreal's {@code PreActivate}).</li>
  *   <li>{@code blockAbilitiesWithTag} — abilities that may not start while this one runs.</li>
  *   <li>{@code sourceRequirements} / {@code targetRequirements} — what the event that starts it says its instigator
- *       and target held: Unreal's {@code SourceRequired/BlockedTags} and {@code TargetRequired/BlockedTags}.
- *       ⚠️ Asked only of an activation an event started — a trigger, or an activation handed an event
- *       ({@code GameplayAbility.cpp:409-427}); an ability activated by name skips them.</li>
+ *       and target held: Unreal's {@code SourceRequired/BlockedTags} and {@code TargetRequired/BlockedTags}. Asked
+ *       only of an activation an event started — a trigger, or an activation handed an event, as in
+ *       {@code DoesAbilitySatisfyTagRequirements}; an ability activated by name skips them.</li>
  * </ul>
  *
  * <p>{@code costEffect} is applied to the caster on commit. {@code cooldownEffect}'s duration is the cooldown: the
@@ -52,7 +52,8 @@ import org.jetbrains.annotations.Nullable;
  *                               newer press that waits too replaces it
  * @param comboGraph             ours (doc 57 §11): the combo graph the ability runs — its moves, the ways from one to
  *                               the next — or empty for none. It answers to every input the graph's links take, as if
- *                               each were a trigger: a press starts it from the graph's entry, or tells the run going
+ *                               each were a trigger: a press starts it from the graph's entry, or tells the run that is
+ *                               going
  */
 public record AbilitySettings(
         GameplayTagContainer assetTags,
@@ -355,8 +356,7 @@ public record AbilitySettings(
         // a NaN or a negative waits for nothing
         bufferSeconds = bufferSeconds > 0f ? Math.min(bufferSeconds, MAX_BUFFER_SECONDS) : 0f;
         comboGraph = comboGraph == null ? "" : comboGraph;
-        // Unset rows (an editor list's new, unfilled row) are dropped here rather than defended against
-        // downstream.
+        // Unset rows (an editor list's new, unfilled row) are dropped here rather than defended against downstream.
         if (triggers == null || triggers.isEmpty()) {
             triggers = List.of();
         } else {

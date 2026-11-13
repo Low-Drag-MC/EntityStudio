@@ -10,9 +10,9 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /**
- * <b>Selects the source itself</b> — Unreal's {@code UTargetingSelectionTask_SourceActor}
- * ({@code TargetingSelectionTask_SourceActor.cpp:19–64}): the self-cast, the heal that lands on its caster.
- * Its hit is where the body stands, at distance and time zero — the only result with a time of zero.
+ * Selects the source itself — Unreal's {@code UTargetingSelectionTask_SourceActor::Execute}: the self-cast, the heal
+ * that lands on its caster. Its hit is where the body stands, at distance and time zero — the only result with a time
+ * of zero.
  */
 public class SourceActorSelection extends TargetingTask {
 

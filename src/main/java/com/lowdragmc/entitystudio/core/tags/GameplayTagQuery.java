@@ -9,9 +9,9 @@ import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A boolean expression over a tag container — Unreal's {@code FGameplayTagQuery}
- * ({@code GameplayTagContainer.h:716}), with the same expression kinds ({@code EGameplayTagQueryExprType},
- * {@code :688-701}, less {@code Undefined}). Most gates are a {@link GameplayTagRequirements}; a query says anything.
+ * A boolean expression over a tag container — Unreal's {@code FGameplayTagQuery}, with the same expression kinds
+ * ({@code EGameplayTagQueryExprType}, less {@code Undefined}). Most gates are a {@link GameplayTagRequirements}; a
+ * query says anything.
  *
  * <p>Unreal edits the tree in a dedicated widget; here the tree is its text, one function per expression kind:
  *
@@ -29,8 +29,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>{@link #write} then {@link #parse} is the identity, so a query lives in a node option or an asset field as one
  * string. Whitespace is free; a name is a {@link GameplayTag}.
  *
- * <p>⚠️ The empty query matches nothing ({@code GameplayTagContainer.cpp:1769-1778}). Places that treat an absent
- * query as "no condition" ({@link GameplayTagRequirements}) check {@link #isEmpty} first, as Unreal's
+ * <p>The empty query matches nothing, as Unreal's {@code FGameplayTagQuery::Matches}. Places that treat an absent query
+ * as "no condition" ({@link GameplayTagRequirements}) check {@link #isEmpty} first, as Unreal's
  * {@code FGameplayTagRequirements::RequirementsMet} does.
  */
 public final class GameplayTagQuery {
@@ -148,9 +148,8 @@ public final class GameplayTagQuery {
         }
 
         /**
-         * Unreal's {@code FQueryEvaluator::EvalExpr}, kind by kind. An {@code any} over no tags is
-         * false and an {@code all} over no tags is true, the container rules; the same for the
-         * expression forms.
+         * Unreal's {@code FQueryEvaluator::EvalExpr}, kind by kind. An {@code any} over no tags is false and an
+         * {@code all} over no tags is true, the container rules; the same for the expression forms.
          */
         public boolean matches(GameplayTagContainer container) {
             switch (type) {
@@ -296,10 +295,10 @@ public final class GameplayTagQuery {
         return new GameplayTagQuery(root, root.toString());
     }
 
-    // ---- Unreal's shortcuts ({@code GameplayTagContainer.h:854-860}) ----
+    // ---- Unreal's MakeQuery_ shortcuts ----
     //
-    // ⚠️ Over no tags each is still a query, as Unreal's are ({@code GameplayTagContainer.cpp:1844-1905}): not
-    // empty, and matching as its kind does over none — all() and none() everything, any() nothing
+    // Over no tags each is still a query, as Unreal's are: not empty, and matching as its kind does over none —
+    // all() and none() everything, any() nothing
 
     /** Unreal's {@code MakeQuery_MatchAnyTags}: the container has a tag under any of these. */
     public static GameplayTagQuery matchingAny(GameplayTagContainer tags) {

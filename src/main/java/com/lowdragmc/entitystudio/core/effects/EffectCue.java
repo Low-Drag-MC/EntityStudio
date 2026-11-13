@@ -4,8 +4,8 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 
 /**
- * One cue an effect plays — Unreal's {@code FGameplayEffectCue} ({@code GameplayEffect.h:600-649}): the cue tags,
- * and how the effect's level maps onto the {@code 0..1} a cue is handed as its magnitude.
+ * One cue an effect plays — Unreal's {@code FGameplayEffectCue}: the cue tags, and how the effect's level maps onto
+ * the {@code 0..1} a cue is handed as its magnitude.
  *
  * <p>An effect names what it looks like by tag, never by asset: a poison says {@code GameplayCue.Poison} and whatever
  * notify answers that tag — or its nearest parent — plays it. The effect does not care whether that is a burst of
@@ -34,7 +34,7 @@ public record EffectCue(GameplayTagContainer tags, AttributeRef magnitudeAttribu
         return tags.isEmpty();
     }
 
-    /** Unreal's {@code NormalizeLevel} ({@code GameplayEffect.h:639-648}). */
+    /** Unreal's {@code NormalizeLevel}. */
     public float normalizeLevel(float level) {
         float range = maxLevel - minLevel;
         if (range <= 1.e-4f) {

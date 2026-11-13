@@ -6,11 +6,10 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Who is looking for targets, and from where</b> — Unreal's {@code FTargetingSourceContext}
- * ({@code TargetingSystemTypes.h:161–179}), every field of it.
+ * Who is looking for targets, and from where — Unreal's {@code FTargetingSourceContext}, every field of it.
  *
- * <p>⚠️ Unreal's {@code SourceSocketName} is here and, as in Unreal, <b>no built-in task reads it</b>
- * — it is for a task somebody writes. {@code SourceObject} likewise.
+ * <p>Unreal's {@code SourceSocketName} is here and, as in Unreal, no built-in task reads it — it is for a task somebody
+ * writes. {@code SourceObject} likewise.
  *
  * @param sourceActor     the body the search is centred on and aimed from; the AOE and Trace tasks read
  *                        its position and turn, Source Actor adds it
@@ -40,8 +39,8 @@ public record TargetingSourceContext(
     }
 
     /**
-     * Where the search starts: the source actor, else the written location, else the level's zero —
-     * Unreal's {@code GetSourceLocation} ({@code TargetingSelectionTask_AOE.cpp:297–310}).
+     * Where the search starts: the source actor, else the written location, else the level's zero — Unreal's
+     * {@code UTargetingSelectionTask_AOE::GetSourceLocation}.
      */
     public Vec3 location() {
         if (sourceActor != null) {
@@ -53,10 +52,9 @@ public record TargetingSourceContext(
     /**
      * The level to search — the source actor's, else the instigator's.
      *
-     * <p>⚠️ Unreal falls back to the task's own world, which is null for a task inside a preset, so a
-     * context with only a location <b>silently finds nothing</b> there
-     * ({@code TargetingTask.cpp:83–99}). A location needs a level here too, and one without either body is
-     * said out loud by {@link Targeting}.
+     * <p>Unreal's {@code UTargetingTask::GetSourceContextWorld} falls back to the task's own world, which is null for a
+     * task inside a preset, so a context with only a location silently finds nothing there. A location needs a level
+     * here too, and one without either body is said out loud by {@link Targeting}.
      */
     @Nullable
     public Level level() {

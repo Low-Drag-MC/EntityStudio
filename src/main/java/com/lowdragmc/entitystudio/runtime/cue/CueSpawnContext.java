@@ -13,8 +13,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Where and whether one cue effect plays</b> — Unreal's {@code FGameplayCueNotify_SpawnContext} with its placement
- * and spawn condition ({@code GameplayCueNotifyTypes.cpp:150-271}): what an FX entry and a sound entry both ask.
+ * Where and whether one cue effect plays — Unreal's {@code FGameplayCueNotify_SpawnContext} with its placement and
+ * spawn condition: what an FX entry and a sound entry both ask.
  *
  * @param body       the body it plays on — its tree's root
  * @param tree       the body's tree
@@ -31,9 +31,10 @@ record CueSpawnContext(ESObject body, PrefabInstance tree, GameplayCueParameters
     }
 
     /**
-     * What it plays on when it plays on the body — Unreal's {@code TargetComponent} ({@code :330-336}): the attach
-     * component it was told, when that is of this body's tree, else the body itself. ⚠️ Unreal's falls back to a
-     * character's mesh, which is smoothed where its capsule is not; a body here is not smoothed apart from its tree.
+     * What it plays on when it plays on the body — Unreal's {@code TargetComponent}, as {@code InitializeContext} picks
+     * it: the attach component it was told, when that is of this body's tree, else the body itself. Unreal's
+     * falls back to a character's mesh, which is smoothed where its capsule is not; a body here is not smoothed apart
+     * from its tree.
      */
     ESObject anchor() {
         ESObject attach = parameters.targetAttachComponent();
@@ -42,7 +43,7 @@ record CueSpawnContext(ESObject body, PrefabInstance tree, GameplayCueParameters
 
     /**
      * Where it plays when not on the body: at the hit, when the effect landed against something; otherwise at the
-     * place the cue was given; otherwise null — on the body. Unreal's {@code FindSpawnTransform} ({@code :225-271}).
+     * place the cue was given; otherwise null — on the body. Unreal's {@code FindSpawnTransform}.
      */
     @Nullable
     Vec3 place() {
@@ -67,7 +68,7 @@ record CueSpawnContext(ESObject body, PrefabInstance tree, GameplayCueParameters
         return new Vector3f((float) normal.x(), (float) normal.y(), (float) normal.z());
     }
 
-    /** Unreal's {@code FGameplayCueNotify_SpawnCondition::ShouldSpawn} ({@code :150-205}). */
+    /** Unreal's {@code FGameplayCueNotify_SpawnCondition::ShouldSpawn}. */
     boolean shouldSpawn(
             float chanceToPlay,
             CueParticle.LocallyControlledSource source,

@@ -12,17 +12,16 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The kinds of {@link AttackAction}</b> — what the add button under an attack's More Actions lists
- * (doc 41 §14). Open: an addon registers a kind the same way a built-in would, and it appears in the
- * same menu.
+ * The kinds of {@link AttackAction} — what the add button under an attack's More Actions lists (doc 41 §14). Open: an
+ * addon registers a kind the same way a built-in would, and it appears in the same menu.
  *
- * <p>By id: a saved action is its kind's id and its fields, and this is what turns the id back into an
- * object. A kind this build has not got still loads — as an {@link UnknownAttackAction} that keeps its
- * bytes and does nothing — so a window made with an addon is not damaged by opening it without one.
+ * <p>By id: a saved action is its kind's id and its fields. A kind this build has not got still loads — as an
+ * {@link UnknownAttackAction} that keeps its bytes and does nothing — so a window made with an addon is not damaged by
+ * opening it without one.
  *
- * <p>⚠️ <b>Register on both sides, at mod construction.</b> The actions run on the server but the asset
- * is read on both, and a kind registered from its own class's static initialiser is known only once
- * something has loaded that class — which the first window to name it will not have done.
+ * <p>Register on both sides, at mod construction. The actions run on the server but the asset is read on both, and a
+ * kind registered from its own class's static initialiser is known only once something has loaded that class — which
+ * the first window to name it will not have done.
  */
 public final class AttackActionTypes {
 

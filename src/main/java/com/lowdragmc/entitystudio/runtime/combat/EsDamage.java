@@ -34,21 +34,19 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Dealing damage and reading where it came from</b> — Unreal's {@code UGameplayStatics} damage
- * functions ({@code GameplayStatics.h:450–505}) and {@code FDamageEvent::GetBestHitInfo}, over
- * Minecraft's {@code hurt()} (doc 41 §8.2).
+ * Dealing damage and reading where it came from — Unreal's {@code UGameplayStatics} damage functions and
+ * {@code FDamageEvent::GetBestHitInfo}, over Minecraft's {@code hurt()} (doc 41 §8.2).
  *
- * <p>Every apply builds an {@link EsDamageSource} and hands it to {@code hurt()}, so the whole of
- * Minecraft's sequence runs — armour, shields, invulnerability frames, the death message, the kill
- * credit — and every NeoForge damage event can read the hit back with {@link #hitOf}.
+ * <p>Every apply builds an {@link EsDamageSource} and hands it to {@code hurt()}, so the whole of Minecraft's sequence
+ * runs — armour, shields, invulnerability frames, the death message, the kill credit — and every NeoForge damage event
+ * can read the hit back with {@link #hitOf}.
  *
- * <p>The damage type is Minecraft's own registry ({@code minecraft:magic}, a mod's), not a class as
- * in Unreal: data-driven, and every vanilla rule already reads its tags ({@code bypasses_armor} …).
- * Empty picks the attacker's own kind — a player's {@code player_attack}, a mob's
- * {@code mob_attack}, otherwise {@code generic}.
+ * <p>The damage type is Minecraft's own registry ({@code minecraft:magic}, a mod's), not a class as in Unreal:
+ * data-driven, and every vanilla rule already reads its tags ({@code bypasses_armor} …). Empty picks the attacker's own
+ * kind — a player's {@code player_attack}, a mob's {@code mob_attack}, otherwise {@code generic}.
  *
- * <p>⚠️ Server only, as Unreal's are {@code BlueprintAuthorityOnly}: health is the server's, and a
- * call on a client is said once and does nothing.
+ * <p>Server only, as Unreal's are {@code BlueprintAuthorityOnly}: health is the server's, and a call on a client is
+ * said once and does nothing.
  */
 public final class EsDamage {
 
@@ -261,7 +259,8 @@ public final class EsDamage {
             boolean fullDamage,
             @Nullable String preventionChannel,
             boolean hitsAllies) {
-        // GameplayStatics.cpp:721–725, word for word
+        // Unreal's ApplyRadialDamage, term for term: no minimum, no inner radius, a falloff of 0 for full damage and 1
+        // (linear) otherwise
         return applyRadialWithFalloff(
                 level,
                 baseDamage,
@@ -279,18 +278,18 @@ public final class EsDamage {
     }
 
     /**
-     * Unreal's {@code ApplyRadialDamageWithFalloff} ({@code GameplayStatics.cpp:727–783}):
+     * Unreal's {@code ApplyRadialDamageWithFalloff}:
      * <ol>
-     *   <li>everything of every object type but the world's in a sphere of {@code outerRadius} —
-     *       bodies and volumes alike; the causer and {@code ignore} left out;</li>
-     *   <li>each part is struck only if a line from the epicentre to its centre on
-     *       {@code preventionChannel} ({@code es:visibility} normally) meets nothing else first — a
-     *       wall shelters what stands behind it; empty skips the test;</li>
-     *   <li>per entity, the nearest part it reached decides: {@code Lerp(minimum, base, scale)} with
-     *       Unreal's falloff ({@link RadialDamage.Params#damageAt}).</li>
+     *   <li>everything of every object type but the world's in a sphere of {@code outerRadius} — bodies and volumes
+     *       alike; the causer and {@code ignore} left out;</li>
+     *   <li>each part is struck only if a line from the epicentre to its centre on {@code preventionChannel}
+     *       ({@code es:visibility} normally) meets nothing else first — a wall shelters what stands behind it; empty
+     *       skips the test;</li>
+     *   <li>per entity, the nearest part it reached decides: {@code Lerp(minimum, base, scale)} with Unreal's falloff
+     *       ({@link RadialDamage.Params#damageAt}).</li>
      * </ol>
      *
-     * <p>⭐ The instigator's teammates are left out as an entity that cannot be damaged is, unless {@code hitsAllies} or
+     * <p>The instigator's teammates are left out as an entity that cannot be damaged is, unless {@code hitsAllies} or
      * the team lets its members hurt each other ({@code Teams.canCauseDamage}, doc 52 §4.19.20).
      *
      * @return every entity the blast reached and could damage — Unreal answers only whether there was one
@@ -380,9 +379,9 @@ public final class EsDamage {
                     .radial(radial)
                     .hitsAllies(hitsAllies)
                     .build();
-            // Unreal leaves out an actor that cannot be damaged (CanBeDamaged, GameplayStatics.cpp:746);
-            // Minecraft's word for it is per source — a creative player, an invulnerable mob, fire on the fireproof —
-            // and a teammate is one this blast may not damage
+            // Unreal leaves out an actor that cannot be damaged (CanBeDamaged); Minecraft's word for it is per source —
+            // a creative player, an invulnerable mob, fire on the fireproof — and a teammate is one this blast may not
+            // damage
             if (victim.isInvulnerableTo(source) || TeamDamageGate.refuses(source, victim)) {
                 continue;
             }
@@ -393,9 +392,9 @@ public final class EsDamage {
     }
 
     /**
-     * Unreal's {@code ComponentIsDamageableFrom} ({@code GameplayStatics.cpp:668–719}): a line from the
-     * epicentre to the part's centre. Blocked by the part itself — it is struck there; by anything else
-     * — sheltered; by nothing — struck at its own place, facing the epicentre.
+     * Unreal's {@code ComponentIsDamageableFrom}: a line from the epicentre to the part's centre. Blocked by the part
+     * itself — it is struck there; by anything else — sheltered; by nothing — struck at its own place, facing the
+     * epicentre.
      */
     @Nullable
     private static HitResult struckFrom(
@@ -452,14 +451,14 @@ public final class EsDamage {
     }
 
     /**
-     * <b>The source an effect's damage is dealt with</b>: the effect's instigator and causer, already
-     * worked out ({@link EsDamageSource#computed()}), and — when the effect was applied by a hit on this
-     * very body — that hit, so the victim's events say which part and which attack.
+     * The source an effect's damage is dealt with: the effect's instigator and causer, already worked out
+     * ({@link EsDamageSource#computed()}), and — when the effect was applied by a hit on this very body — that hit, so
+     * the victim's events say which part and which attack.
      *
-     * <p>⚠️ The hit rides the effect's context for as long as the effect lives, as Unreal's
-     * {@code FGameplayEffectContext::HitResult} does: every bite of a poison a blade applied to the head
-     * names the head. A hit on somebody else — a riposte the defender deals from inside the swing it
-     * answers — is not this damage's.
+     * <p>The hit rides the effect's context for as long as the effect lives, as Unreal's
+     * {@code FGameplayEffectContext::HitResult} does: every bite of a poison a blade applied to the head names the
+     * head. A hit on somebody else — a riposte the defender deals from inside the swing it answers — is not this
+     * damage's.
      *
      * @param fallback who is responsible when the spec names nobody
      */
@@ -479,12 +478,10 @@ public final class EsDamage {
             instigator = fallback;
         }
         Entity causer = spec == null ? null : spec.context().causer(level);
-        // ⚠️ An effect a body put on itself — an ability's cost, which names its ability's body as Unreal's does — is
-        // not
+        // An effect a body put on itself — an ability's cost, which names its ability's body as Unreal's does — is not
         // an attack by it: dealt as one, Minecraft refuses a player's own cost when PvP is off or its team keeps
-        // friendly
-        // fire off (ServerPlayer.hurt, canHarmPlayer), and credits the death to the body itself. Nobody's, as such an
-        // effect was while it named nobody.
+        // friendly fire off (ServerPlayer.hurt, canHarmPlayer), and credits the death to the body itself. So it is
+        // dealt as nobody's.
         if (instigator == victim) {
             instigator = null;
         }
@@ -551,18 +548,18 @@ public final class EsDamage {
     }
 
     /**
-     * <b>Where the damage landed on {@code victim}</b> — Unreal's {@code GetBestHitInfo}:
+     * Where the damage landed on {@code victim} — Unreal's {@code GetBestHitInfo}:
      * <ul>
      *   <li>ours: the point damage's hit, or the nearest part a blast reached;</li>
-     *   <li>a vanilla arrow, snowball or trident: where its flight met the victim — a volume, or the
-     *       body's box ({@code ProjectileUtilMixin});</li>
-     *   <li>a vanilla player's melee: where the player's look meets the victim, found again on the
-     *       server when the swing lands ({@link VanillaHits#onAttack});</li>
+     *   <li>a vanilla arrow, snowball or trident: where its flight met the victim — a volume, or the body's box
+     *       ({@code ProjectileUtilMixin});</li>
+     *   <li>a vanilla player's melee: where the player's look meets the victim, found again on the server when the
+     *       swing lands ({@link VanillaHits#onAttack});</li>
      * </ul>
      * null for the rest — a mob's melee, a fall, an explosion.
      *
-     * <p>⚠️ Unreal makes one up for plain damage (the victim's centre, from the instigator); this
-     * answers null instead, because a made-up hit names a part nobody struck.
+     * <p>Unreal makes one up for plain damage (the victim's centre, from the instigator); this answers null instead,
+     * because a made-up hit names a part nobody struck.
      */
     @Nullable
     public static HitResult hitOf(@Nullable DamageSource source, @Nullable Entity victim) {
@@ -573,8 +570,8 @@ public final class EsDamage {
             return null;
         }
         Entity direct = source.getDirectEntity();
-        // ⚠️ A player's aim is their swing's, and only their swing lands there: thorns they dealt back in the
-        // same tick named the part their blade had struck, and a head's doubling doubled the thorns
+        // a player's aim is their swing's, and only their swing lands there: without this, thorns they dealt back in
+        // the same tick named the part their blade had struck, and a head's doubling doubled the thorns
         if (direct instanceof Player && !source.is(DamageTypes.PLAYER_ATTACK)) {
             return null;
         }
@@ -609,9 +606,9 @@ public final class EsDamage {
     // ---- where it came from, seen from the body it is arriving at ----
 
     /**
-     * <b>Where the damage came from</b> — Minecraft's own {@code DamageSource.getSourcePosition}: the
-     * position it was given (an explosion's centre), else where the thing that did it is (the zombie,
-     * the arrow). Null for what comes from nowhere — a fall, starving, the void.
+     * Where the damage came from — Minecraft's own {@code DamageSource.getSourcePosition}: the position it was given
+     * (an explosion's centre), else where the thing that did it is (the zombie, the arrow). Null for what comes from
+     * nowhere — a fall, starving, the void.
      */
     @Nullable
     public static Vec3 sourcePosition(@Nullable DamageSource source) {
@@ -619,14 +616,13 @@ public final class EsDamage {
     }
 
     /**
-     * <b>Where the damage came from, as an angle off the way {@code victim}'s body faces</b>, in
-     * degrees: 0 straight ahead, ±180 straight behind, positive to its right — the sign
-     * {@code Calculate Direction} gives a walk. Measured flat, as Minecraft's shield measures it.
+     * Where the damage came from, as an angle off the way {@code victim}'s body faces, in degrees: 0 straight ahead,
+     * ±180 straight behind, positive to its right — the sign {@code Calculate Direction} gives a walk. Measured flat,
+     * as Minecraft's shield measures it.
      *
-     * <p>⚠️ The <b>body</b>'s facing ({@code yBodyRot}, which a mover writes every tick), not the head's.
-     * Minecraft's shield asks where the head looks ({@code LivingEntity.isDamageSourceBlocked} reads
-     * {@code getYHeadRot}); a character whose camera looks one way while its body holds its guard
-     * another is guarded where the body is.
+     * <p>The body's facing ({@code yBodyRot}, which a mover writes every tick), not the head's. Minecraft's shield asks
+     * where the head looks ({@code LivingEntity.isDamageSourceBlocked} reads {@code getYHeadRot}); a character whose
+     * camera looks one way while its body holds its guard another is guarded where the body is.
      *
      * @return NaN when the damage says nowhere it came from, or came from exactly where the victim stands
      */
@@ -647,9 +643,8 @@ public final class EsDamage {
     }
 
     /**
-     * <b>Whether nothing held up in front could stop it</b> — the two exceptions Minecraft's shield makes:
-     * a damage type tagged {@code minecraft:bypasses_shield} (magic, starving, the void, a falling anvil…)
-     * and an arrow that pierces.
+     * Whether nothing held up in front could stop it — the two exceptions Minecraft's shield makes: a damage type
+     * tagged {@code minecraft:bypasses_shield} (magic, starving, the void, a falling anvil…) and an arrow that pierces.
      */
     public static boolean bypassesGuard(@Nullable DamageSource source) {
         if (source == null) {
@@ -662,10 +657,10 @@ public final class EsDamage {
     }
 
     /**
-     * <b>Whether a guard held up in front of {@code victim} takes this</b> — Minecraft's shield rule
+     * Whether a guard held up in front of {@code victim} takes this — Minecraft's shield rule
      * ({@code LivingEntity.isDamageSourceBlocked}) without the shield: it came from somewhere, less than
-     * {@code halfAngle} off the way the body faces, and nothing about it gets past a guard. A raised
-     * shield is {@code 90}.
+     * {@code halfAngle} off the way the body faces, and nothing about it gets past a guard. A raised shield is
+     * {@code 90}.
      */
     public static boolean isGuardable(@Nullable DamageSource source, @Nullable Entity victim, float halfAngle) {
         float angle = angleFrom(source, victim);
@@ -673,13 +668,13 @@ public final class EsDamage {
     }
 
     /**
-     * <b>Minecraft's own knockback</b> — the push taking a hit gives ({@code LivingEntity.knockback}), away
-     * from {@code from} along the ground, with the body's knockback resistance and its ability system's
-     * dial on it as for any other. What a raised shield does to whoever struck it
-     * ({@code LivingEntity.blockedByShield}: {@code 0.5}); a hit's own is {@code 0.4}.
+     * Minecraft's own knockback — the push taking a hit gives ({@code LivingEntity.knockback}), away from {@code from}
+     * along the ground, with the body's knockback resistance and its ability system's dial on it as for any other.
+     * What a raised shield does to whoever struck it ({@code LivingEntity.blockedByShield}: {@code 0.5}); a hit's own
+     * is {@code 0.4}.
      *
-     * <p>⚠️ And the client is told at once, as a hit's push is ({@code markHurt}): a push nobody sends
-     * reaches a player's own client only when something else moves them.
+     * <p>And the client is told at once, as a hit's push is ({@code markHurt}): a push nobody sends reaches a player's
+     * own client only when something else moves them.
      *
      * @return whether anything was pushed: false for a body that is not living, a server that is not
      *         this one, or a strength of nothing

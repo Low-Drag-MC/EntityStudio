@@ -11,8 +11,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A cue notify on disk</b> — {@code <name>.es_gameplay_cue.nbt}: each moment's FX and sounds. Enums by name, defaults
- * left out, as an effect's file does ({@code EffectCodec}).
+ * A cue notify on disk — {@code <name>.es_gameplay_cue.nbt}: each moment's FX and sounds. Enums by name, defaults left
+ * out, as an effect's file does ({@code EffectCodec}).
  */
 public final class GameplayCueNotifyCodec {
 

@@ -6,12 +6,11 @@ import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 
 /**
- * What happens to one active effect — Unreal's {@code FActiveGameplayEffectEvents}
- * ({@code GameplayEffectTypes.h:996-1002}), one set per effect: it came off, its stacks moved, its clock moved, it
- * went dormant or woke. Reached through {@link ActiveEffect#events()}; what happens to any effect on a body is
- * the ability system's to tell ({@link ActiveEffects.Listener}).
+ * What happens to one active effect — Unreal's {@code FActiveGameplayEffectEvents}, one set per effect: it came off,
+ * its stacks moved, its clock moved, it went dormant or woke. Reached through {@link ActiveEffect#events()}; what
+ * happens to any effect on a body is the ability system's to tell ({@link ActiveEffects.Listener}).
  *
- * <p>⚠️ Told on every copy that holds the effect — the authority's, a predicting client's and a client's copy of the
+ * <p>Told on every copy that holds the effect — the authority's, a predicting client's and a client's copy of the
  * authority's — each from what that copy saw happen: a client's copy hears its stacks and its clock move when the
  * authority's numbers arrive.
  */

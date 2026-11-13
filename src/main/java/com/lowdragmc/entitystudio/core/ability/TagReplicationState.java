@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 /**
- * <b>Who is told about a tag the authority holds, and how much</b> — Unreal 5.8's
- * {@code EGameplayTagReplicationState} ({@code GameplayEffectTypes.h:1045-1057}), declared per use of a tag; a tag
- * held under several takes the highest.
+ * Who is told about a tag the authority holds, and how much — Unreal 5.8's {@code EGameplayTagReplicationState},
+ * declared per use of a tag; a tag held under several takes the highest.
  *
  * <p>A client's own adds carry no state: what it holds of its own is local whatever it asked for, as in Unreal,
  * where the state only matters to the server's serializer.

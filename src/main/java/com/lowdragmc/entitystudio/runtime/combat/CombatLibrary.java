@@ -26,13 +26,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Combat's script library</b> — Unreal's damage functions ({@code UGameplayStatics}' "Game|Damage"), and what a
- * script does around them: what the hit it answers carries, an attack run with no notify, where a damage came from, a
- * push (doc 32 §3.4, doc 47). What it does to damage being offered is {@link DamageEvents.Incoming}'s.
+ * Combat's script library — Unreal's damage functions ({@code UGameplayStatics}' "Game|Damage"), and what a script
+ * does around them: what the hit it answers carries, an attack run with no notify, where a damage came from, a push
+ * (doc 32 §3.4, doc 47). What it does to damage being offered is {@link DamageEvents.Incoming}'s.
  *
- * <p>⚠️ <b>Damage is the server's.</b> Health is a replicated field the server owns; a client that changed it would be
- * a client deciding everyone else's health, and all it would achieve locally is a health bar that snaps back. So damage
- * and pushes do nothing on a client — and say so once, except in an ability's client run, whose server run deals them.
+ * <p>Damage is the server's. Health is a replicated field the server owns; a client that changed it would be a client
+ * deciding everyone else's health, and all it would achieve locally is a health bar that snaps back. So damage and
+ * pushes do nothing on a client — and say so once, except in an ability's client run, whose server run deals them.
  */
 @ScriptClass(category = "es_combat")
 public final class CombatLibrary {
@@ -147,8 +147,8 @@ public final class CombatLibrary {
         }
         if (victim.level().isClientSide()) {
             if (!AbilityActivation.isClientRun(context)) {
-                // ⚠️ said once, not swallowed: a graph that looks like it deals damage and does not is the hardest kind
-                // of nothing to debug
+                // said once, not swallowed: a graph that looks like it deals damage and does not is the hardest kind of
+                // nothing to debug
                 WarnOnce.warn(
                         "apply-damage-client",
                         "[es] Apply Damage ran on a client and did nothing: health is "

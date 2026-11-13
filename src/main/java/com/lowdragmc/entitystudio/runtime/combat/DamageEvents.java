@@ -13,47 +13,39 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Damage arriving</b> — to the body that took it, and to the one that dealt it.
+ * Damage arriving — to the body that took it, and to the one that dealt it.
  *
- * <h2>⚠️⚠️⚠️ Why this exists beside {@link HitEvents}</h2>
+ * <p>Beside {@link HitEvents} because a hit is "a swing found somebody", and only our own attacks produce one. Damage
+ * is every way health goes down: a vanilla zombie hitting an authored character, fall damage, a creeper, another mod's
+ * spell, our own sword. Without this a zombie's hit reached no graph anywhere — the ability system moved a number and
+ * nobody was told. Unreal has {@code OnTakeAnyDamage} on every actor, and {@code InstigatedAnyDamage} on whoever dealt
+ * it, for exactly this.
  *
- * <p>A hit is <i>"a swing found somebody"</i> and only our own attacks produce one. Damage is every
- * way health goes down: a vanilla zombie hitting an authored character, fall damage, a creeper,
- * another mod's spell, our own sword. For one round a zombie's hit reached no graph anywhere — the
- * ability system moved a number and nobody was told. Unreal has {@code OnTakeAnyDamage} on every
- * actor, and {@code InstigatedAnyDamage} on whoever dealt it, for exactly this.
- *
- * <h2>Two moments, on purpose</h2>
+ * <p>Two moments, on purpose:
  *
  * <ul>
- *   <li>{@link Incoming} — <b>before</b>, and it can be refused or changed. Minecraft's own
- *       {@code LivingIncomingDamageEvent} is this moment; in Unreal it is an override of
- *       {@code TakeDamage} ({@code APawn::ShouldTakeDamage}, {@code Pawn.cpp:567–597}), which is C++
- *       there and a graph here.</li>
- *   <li>{@link Info} — <b>after</b>, when the health bar already says it. This is the only moment
- *       {@code getHealth()} is the number a player can see.</li>
+ *   <li>{@link Incoming} — before, and it can be refused or changed. Minecraft's own
+ *       {@code LivingIncomingDamageEvent} is this moment; in Unreal it is an override of {@code TakeDamage}
+ *       ({@code APawn::ShouldTakeDamage}), which is C++ there and a graph here.</li>
+ *   <li>{@link Info} — after, when the health bar already says it. This is the only moment {@code getHealth()} is the
+ *       number a player can see.</li>
  * </ul>
  *
- * <p>⚠️ They are not one event with a flag. "I want to refuse this" and "I want to react to this"
- * need different moments, and a single one would make a reaction that plays a sound either fire for
- * damage that was then cancelled, or arrive too late to stop anything.
+ * <p>Not one event with a flag: "I want to refuse this" and "I want to react to this" need different moments, and a
+ * single one would make a reaction that plays a sound either fire for damage that was then cancelled, or arrive too
+ * late to stop anything.
  *
- * <p>⚠️ <b>Changing the amount is not a second armour.</b> A body's own formula
- * ({@code incomingDamage}) and Minecraft's mitigations still work on whatever arrives, later in the
- * same sequence; what an incoming listener changes is what arrives — a headshot doubles the blow,
- * the armour then takes its share of the doubled one.
+ * <p>Changing the amount is not a second armour. A body's own formula ({@code incomingDamage}) and Minecraft's
+ * mitigations still work on whatever arrives, later in the same sequence; what an incoming listener changes is what
+ * arrives — a headshot doubles the blow, the armour then takes its share of the doubled one.
  *
- * <h2>Where the hit is</h2>
+ * <p>Where the hit is: on the {@link DamageSource} ({@link EsDamageSource}) for ours, and remembered from vanilla's
+ * own aiming for an arrow or a player's swing — {@link EsDamage#hitOf} reads both. The rest of the world listens on
+ * NeoForge's own {@code LivingIncomingDamageEvent} / {@code LivingDamageEvent.Post} and asks {@link EsDamage} the same
+ * questions.
  *
- * <p>On the {@link DamageSource} ({@link EsDamageSource}) for ours, and remembered from vanilla's own
- * aiming for an arrow or a player's swing — {@link EsDamage#hitOf} reads both. The rest of the world
- * listens on NeoForge's own {@code LivingIncomingDamageEvent} / {@code LivingDamageEvent.Post} and
- * asks {@link EsDamage} the same questions.
- *
- * <h2>Server only</h2>
- *
- * <p>Damage is the authority's. Both Minecraft events these ride on are server-side, so unlike hits
- * and overlaps there is no side to check — if one of these arrives, it is real.
+ * <p>Server only. Both Minecraft events these ride on are server-side, so unlike hits and overlaps there is no side to
+ * check — if one of these arrives, it is real.
  */
 public final class DamageEvents {
 
@@ -162,8 +154,8 @@ public final class DamageEvents {
         }
 
         /**
-         * Changes what arrives — Minecraft's own event is given the new number. Not-a-number is refused:
-         * a health of NaN is a body that can never die.
+         * Changes what arrives — Minecraft's own event is given the new number. Not-a-number is refused: a health of
+         * NaN is a body that can never die.
          */
         public void setAmount(float amount) {
             if (Float.isNaN(amount)) {
@@ -213,9 +205,9 @@ public final class DamageEvents {
     /**
      * Damage about to arrive: the victim's {@code Body#onDamageIncoming} listeners.
      *
-     * <p>⚠️ Subscribed on the victim's <b>entity</b>, not on a tree: every tree it wears hears it, and
-     * so does a plain Minecraft mob anybody subscribed to — a character can want a hit reaction
-     * without a single attribute on it, which is why this is not a feature of the ability system.
+     * <p>Subscribed on the victim's entity, not on a tree: every tree it wears hears it, and so does a plain Minecraft
+     * mob anybody subscribed to — a character can want a hit reaction without a single attribute on it, which is why
+     * this is not a feature of the ability system.
      *
      * @return whether anything refused it
      */
@@ -228,13 +220,13 @@ public final class DamageEvents {
     }
 
     /**
-     * Damage that arrived, in Unreal's order ({@code AActor::TakeDamage}, {@code Actor.cpp:3417–3481}):
-     * the victim's {@code Body#onPointDamage} or {@code Body#onRadialDamage} when it was one, then its
-     * {@code Body#onAnyDamage}, then the attacker's {@code Body#onInstigatedAnyDamage}.
+     * Damage that arrived, in Unreal's order ({@code AActor::TakeDamage}): the victim's {@code Body#onPointDamage} or
+     * {@code Body#onRadialDamage} when it was one, then its {@code Body#onAnyDamage}, then the attacker's
+     * {@code Body#onInstigatedAnyDamage}.
      *
-     * <p>⚠️ <b>Nothing got through, nobody is told</b> — Unreal's {@code if (ActualDamage != 0.f)}
-     * ({@code Actor.cpp:3470}). Minecraft posts its own event for a hit a raised shield or absorption
-     * hearts took all of, and a hit reaction that plays on that is a flinch at nothing.
+     * <p>Nothing got through, nobody is told — Unreal's {@code if (ActualDamage != 0.f)} in the same function.
+     * Minecraft posts its own event for a hit a raised shield or absorption hearts took all of, and a hit reaction that
+     * plays on that is a flinch at nothing.
      */
     public static void publishDamaged(Info info) {
         if (info.amount() == 0f) {

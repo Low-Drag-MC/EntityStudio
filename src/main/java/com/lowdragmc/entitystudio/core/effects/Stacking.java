@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 /**
- * What happens when an effect lands on somebody who already has it — Unreal's four stacking enums
- * ({@code GameplayEffectTypes.h:177}, {@code GameplayEffect.h:698-733}).
+ * What happens when an effect lands on somebody who already has it — Unreal's four stacking enums.
  *
  * <p>The default, {@link Type#NONE}, is Unreal's too: every application is its own instance, with its own duration.
  */
@@ -42,9 +41,8 @@ public final class Stacking {
     public enum PeriodPolicy {
         /**
          * The period starts over: progress towards the next tick is discarded, and an effect that executes on
-         * application executes again on the next tick, as the period's first (Unreal's {@code SetTimerForNextTick},
-         * {@code GameplayEffect.cpp:4494-4507}) — without that, reapplied fast enough it never ticks. Unreal's default
-         * ({@code :193}).
+         * application executes again on the next tick, as the period's first (Unreal's {@code SetTimerForNextTick}) —
+         * without that, reapplied fast enough it never ticks. Unreal's default.
          */
         RESET_ON_SUCCESSFUL_APPLICATION,
         /** The tick keeps its own rhythm whatever arrives. */

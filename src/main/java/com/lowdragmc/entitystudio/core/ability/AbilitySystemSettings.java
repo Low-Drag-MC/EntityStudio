@@ -11,21 +11,20 @@ public final class AbilitySystemSettings {
 
     /**
      * Whether an ability's activation-owned tags reach other clients — Unreal's {@code ReplicateActivationOwnedTags},
-     * default true ({@code GameplayAbilitiesDeveloperSettings.h:71-76}): held as {@link TagReplicationState#COUNT_TO_OWNER}.
+     * default true: held as {@link TagReplicationState#COUNT_TO_OWNER}.
      */
     public static boolean replicateActivationOwnedTags = true;
 
     /**
      * Whether a client predicts the effects its abilities put on other bodies as well as on its own — Unreal's
-     * {@code PredictTargetGameplayEffects}, default true ({@code GameplayAbilitiesDeveloperSettings.h:69}).
+     * {@code PredictTargetGameplayEffects}, default true.
      */
     public static boolean predictTargetGameplayEffects = true;
 
-    // ---- why an activation failed: the tags its relevant tags are given (GameplayAbilitiesDeveloperSettings.h:78-100)
-    // ----
+    // ---- why an activation failed: the tags its relevant tags are given ----
     //
-    // ⚠️ None by default, as in Unreal: the engine sets none of them, a project names them in its ini, and a tag left
-    // unset is simply not added ({@code FGameplayTagContainer::AddTag} ignores an invalid one).
+    // None by default, as in Unreal: the engine sets none of them, a project names them in its ini, and a tag left
+    // unset is simply not added (FGameplayTagContainer::AddTag ignores an invalid one).
 
     /**
      * Added when the ability's own Can Activate Ability said no — a graph's entry or a Java override — and, by the
@@ -44,7 +43,7 @@ public final class AbilitySystemSettings {
 
     /**
      * Added when the copy asked is not where it runs — a locally run one off its player's client, a server-run one off
-     * the server — {@code ActivateFailNetworkingTag}. ⚠️ Those two refusals are told only when this is set, as in Unreal.
+     * the server — {@code ActivateFailNetworkingTag}. Those two refusals are told only when this is set, as in Unreal.
      */
     @Nullable
     public static GameplayTag activateFailNetworkingTag;

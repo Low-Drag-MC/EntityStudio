@@ -9,17 +9,16 @@ import java.util.function.ObjIntConsumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Tags with reference counts — Unreal's {@code FGameplayTagCountContainer} ({@code GameplayEffectTypes.h:1096}), the
- * thing an ability system component holds. Counts per explicit tag, and derives a second count per tag including
- * everything under it ({@code state} is held twice when {@code state.slowed} and {@code state.stunned} are held once
- * each), which the hierarchical {@link #hasTag} reads.
+ * Tags with reference counts — Unreal's {@code FGameplayTagCountContainer}, the thing an ability system component
+ * holds. Counts per explicit tag, and derives a second count per tag including everything under it ({@code state} is
+ * held twice when {@code state.slowed} and {@code state.stunned} are held once each), which the hierarchical
+ * {@link #hasTag} reads.
  *
- * <p>Listeners come in Unreal's two flavours ({@code EGameplayTagEventType}, {@code GameplayEffectTypes.h:1031-1043}).
- * A change to {@code state.stunned} notifies listeners on {@code state.stunned} and on {@code state}, as Unreal's
- * {@code GatherTagChangeDelegates} does ({@code GameplayEffectTypes.cpp:847-902}).
+ * <p>Listeners come in Unreal's two flavours ({@code EGameplayTagEventType}). A change to {@code state.stunned}
+ * notifies listeners on {@code state.stunned} and on {@code state}, as Unreal's {@code GatherTagChangeDelegates} does.
  *
- * <p>⚠️ Listeners run after every count of one change is updated, so they see a consistent state. A listener may
- * remove itself while called — the list is copied before dispatch.
+ * <p>Listeners run after every count of one change is updated, so they see a consistent state. A listener may remove
+ * itself while called — the list is copied before dispatch.
  *
  * <p>Not thread-safe: written on its owning component's clock.
  */
@@ -70,8 +69,8 @@ public final class GameplayTagCountContainer {
     // ---- writing ----
 
     /**
-     * Adds {@code delta} to a tag's count (negative to remove). A count is never driven below zero;
-     * removing what was never added is a no-op rather than a debt.
+     * Adds {@code delta} to a tag's count (negative to remove). A count is never driven below zero; removing what was
+     * never added is a no-op rather than a debt.
      *
      * @return whether the tag's own count crossed zero — Unreal's {@code UpdateTagCount} return
      */
@@ -131,8 +130,8 @@ public final class GameplayTagCountContainer {
                 explicitView.add(tag);
             }
         }
-        // The tag and every ancestor move by the same delta. Gather first, dispatch after, so a
-        // listener sees the whole change.
+        // The tag and every ancestor move by the same delta. Gather first, dispatch after, so a listener sees the
+        // whole change.
         List<Pending> pending = null;
         for (GameplayTag each = tag; each != null; each = each.parent()) {
             int was = hierarchical.getInt(each);
@@ -247,8 +246,8 @@ public final class GameplayTagCountContainer {
     }
 
     /**
-     * The held tags as a container — a live view, not a copy: it changes as counts do. What a
-     * {@link GameplayTagQuery} is matched against.
+     * The held tags as a container — a live view, not a copy: it changes as counts do. What a {@link GameplayTagQuery}
+     * is matched against.
      */
     public GameplayTagContainer explicitTags() {
         return explicitView.immutable();

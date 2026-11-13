@@ -6,10 +6,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One line of an effect: which attribute, how, by how much — Unreal's {@code FGameplayModifierInfo}
- * ({@code GameplayEffect.h:565}).
+ * One line of an effect: which attribute, how, by how much — Unreal's {@code FGameplayModifierInfo}.
  *
- * <p>⚠️ {@code magnitude} is the multiplier for the multiply operators, not the fraction: a +50% buff is {@code 1.5}.
+ * <p>{@code magnitude} is the multiplier for the multiply operators, not the fraction: a +50% buff is {@code 1.5}.
  * See {@link ModOp#bias()} for why, and for the {@code 50% + 50% = ×2.0} rule that follows from it.
  *
  * @param attribute   which attribute it moves; empty means the line does nothing

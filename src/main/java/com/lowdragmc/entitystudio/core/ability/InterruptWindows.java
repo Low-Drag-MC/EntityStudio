@@ -10,27 +10,23 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * <b>A montage's interruptible windows</b> — the spans in which a move may be cut short, and by which abilities.
+ * A montage's interruptible windows — the spans in which a move may be cut short, and by which abilities.
  *
- * <h2>The rule (doc 57 §4.3)</h2>
+ * <p>The rule (doc 57 §4.3): interrupting is configured on both sides, as GAS has it. The ability that interrupts says
+ * so in its own {@code Cancel Abilities With Tag}, once, for every move; the move being interrupted says when, with
+ * windows on its montage. A montage with no window is cut short whenever something cancels it — Unreal's default that
+ * a running ability may always be cancelled ({@code PreActivate} makes every run cancellable). A montage with any
+ * window may be cut short only inside one that lists the ability doing it: outside, every ability that would cancel it
+ * is refused — or waits ({@link AbilitySettings#bufferSeconds}). So a move that lists the dodge in its recovery and
+ * nothing else takes every blow without flinching: no window lists the reaction.
  *
- * <p>Interrupting is configured on both sides, as GAS has it: the ability that interrupts says so in its own
- * {@code Cancel Abilities With Tag}, once, for every move; the move being interrupted says <i>when</i>, with windows on
- * its montage. A montage with <b>no</b> window is cut short whenever something cancels it, as before — Unreal's
- * default that a running ability may always be cancelled ({@code AbilitySystemComponent_Abilities.cpp:2218}). A montage
- * with <b>any</b> window may be cut short only inside one that lists the ability doing it: outside, every ability that
- * would cancel it is refused — or waits ({@link AbilitySettings#bufferSeconds}). So a move that lists the dodge in its
- * recovery and nothing else takes every blow without flinching: no window lists the reaction.
- *
- * <h2>Found by position</h2>
- *
- * <p>Asked of the playhead when an ability asks to start, not opened and closed by notify callbacks — the way
- * Motion Warping finds its windows ({@code MotionWarping}), and for the same reason: a question about a play that each
+ * <p>Found by position: asked of the playhead when an ability asks to start, not opened and closed by notify
+ * callbacks — the way Motion Warping finds its windows, and for the same reason: a question about a play that each
  * side answers from its own playhead, with no state left behind when a window is cut short. Read once per montage
  * asset and kept: an asset's windows do not change while bodies play it.
  *
- * <p>⚠️ The montage's own notify track only, not the notifies of the clips inside it: a window is about this move,
- * and a clip played by several moves would carry one move's rule into the others.
+ * <p>The montage's own notify track only, not the notifies of the clips inside it: a window is about this move, and a
+ * clip played by several moves would carry one move's rule into the others.
  */
 public final class InterruptWindows {
 
@@ -89,8 +85,8 @@ public final class InterruptWindows {
     }
 
     /**
-     * <b>Whether an ability with {@code abilityTags} may cut the move short with the playhead at {@code position}</b>
-     * — always, on a montage with no window.
+     * Whether an ability with {@code abilityTags} may cut the move short with the playhead at {@code position} —
+     * always, on a montage with no window.
      *
      * @param slack how far outside a window still counts as in it, seconds: the server's allowance for a client whose
      *              playhead runs ahead of its own (it started the play first), so a press the client made inside a window

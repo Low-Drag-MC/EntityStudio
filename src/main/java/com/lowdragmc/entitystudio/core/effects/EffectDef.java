@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
  * A change to somebody's attributes, as an authored thing — Unreal's {@code UGameplayEffect}. Damage, a poison, a
  * cooldown (one that grants a tag and nothing else) and an ability's cost are all effects.
  *
- * <h2>The shape</h2>
+ * <p>The shape:
  *
  * <pre>
  *   duration   — instant (moves the base and is over) / has duration / infinite
@@ -23,16 +23,15 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Immutable and shared: one {@code EffectDef} is the asset, used by every body it is ever applied to. One use of it
  * is an {@link EffectSpec} (a level, a context, the caller's numbers); one use living on a body is an
- * {@link ActiveEffect}. Component-based, as Unreal's is since 5.3 ({@code GameplayEffect.h:40-44}).
+ * {@link ActiveEffect}. Component-based, as Unreal's is since 5.3.
  *
  * @param id                the asset's name — the reference that named it
  * @param duration          instant, for a while, or until something removes it
  * @param durationMagnitude how long, when it is {@link EffectDuration#HAS_DURATION} — a magnitude, so a buff can last
  *                          longer at a higher level or by the caller's say-so
  * @param maxDurationMagnitude the longest it may last, when it is {@link EffectDuration#HAS_DURATION} — Unreal's
- *                          {@code MaxDurationMagnitude} ({@code GameplayEffect.h:2262-2264}): an application whose duration
- *                          comes out longer, a stack extending it included, lasts this long. Nothing — zero or less —
- *                          for no limit
+ *                          {@code MaxDurationMagnitude}: an application whose duration comes out longer, a stack
+ *                          extending it included, lasts this long. Nothing — zero or less — for no limit
  * @param period            seconds between executions; {@code 0} for an effect that does not tick
  * @param executeOnApplication whether a periodic effect fires once immediately — and, when a new stack starts its
  *                          period over, once on the next tick. Unreal's {@code bExecutePeriodicEffectOnApplication}
@@ -45,7 +44,7 @@ import org.jetbrains.annotations.Nullable;
  * @param stackLimit        how many stacks; {@code 0} for no limit
  * @param stackDuration     what a new stack does to the clock
  * @param stackPeriod       what a new stack does to the tick — reset by default, as Unreal's
- *                          {@code StackPeriodResetPolicy} is ({@code GameplayEffect.cpp:193})
+ *                          {@code StackPeriodResetPolicy} is
  * @param stackExpiration   what happens when the clock runs out
  * @param overflowEffects   applied when an application would take the stack past its limit — the "and the
  *                          hit after five stacks detonates" shape — linked to that application
@@ -53,8 +52,8 @@ import org.jetbrains.annotations.Nullable;
  *                          short of it only the stacks that fit — Unreal 5.8's {@code ApplyRemainingStacksWhenOverflow}
  * @param clearStackOnOverflow whether an overflowing application also takes the whole stack off — Unreal's
  *                          {@code bClearStackOnOverflow}, read only with {@code denyOverflowApplication}
- *                          ({@code GameplayEffect.cpp:3721-3727}): "five stacks and it bursts", the burst being an
- *                          overflow effect
+ *                          ({@code HandleActiveGameplayEffectStackOverflow}): "five stacks and it bursts", the burst
+ *                          being an overflow effect
  * @param factorInStackCount whether the stack count scales this effect's modifiers — Unreal's
  *                          {@code bFactorInStackCount}, on by default there and here. Off for stacks that mean
  *                          something other than "more of it" (a mark a finisher consumes). Executions are
@@ -93,7 +92,7 @@ public record EffectDef(
 
     /**
      * A reference, as an id — case-folded, and the only correct way to compare a reference an author typed against
-     * {@link #id()}. ⚠️ The id is the reference that named it except for case (a library that treats {@code Poison}
+     * {@link #id()}. The id is the reference that named it except for case (a library that treats {@code Poison}
      * and {@code poison} as one file must not hand out two effects), so {@code def.id().equals(ref)} is wrong for a
      * reference with a capital letter. Every comparison goes through here.
      */
@@ -191,7 +190,7 @@ public record EffectDef(
         private EffectMagnitude durationMagnitude = EffectMagnitude.ZERO;
         private EffectMagnitude maxDurationMagnitude = EffectMagnitude.ZERO;
         private EffectMagnitude period = EffectMagnitude.ZERO;
-        /** True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is ({@code GameplayEffect.cpp:187}). */
+        /** True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is. */
         private boolean executeOnApplication = true;
 
         private PeriodInhibitionPolicy periodInhibitionPolicy = PeriodInhibitionPolicy.NEVER_RESET;
@@ -212,7 +211,7 @@ public record EffectDef(
         private boolean factorInStackCount = true;
 
         private final List<EffectCue> cues = new ArrayList<>();
-        /** True, as Unreal's is ({@code GameplayEffect.cpp:194}). */
+        /** True, as Unreal's is. */
         private boolean requireModifierSuccessToTriggerCues = true;
 
         private boolean suppressStackingCues;

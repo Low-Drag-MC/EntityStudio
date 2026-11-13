@@ -28,32 +28,31 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>What a hit does, once it has landed</b> — the actions on an attack (doc 41 §7.5), run on the
- * side that has authority, after both sides of the hit have been told ({@link HitEvents}).
+ * What a hit does, once it has landed — the actions on an attack (doc 41 §7.5), run on the side that has authority,
+ * after both sides of the hit have been told ({@link HitEvents}).
  *
  * <ul>
- *   <li><b>Effects</b> — applied to what was hit, each spec carrying this hit in its context (Unreal:
- *       an ability's {@code ApplyGameplayEffectToTarget(TargetData)});</li>
- *   <li><b>Set By Caller</b> — tag → number, written into every one of those specs (Unreal's
- *       {@code AssignTagSetByCallerMagnitude}, the tag version being the usual one,
- *       {@code AbilitySystemBlueprintLibrary.h:421–427});</li>
- *   <li><b>Attack Tags</b> — what this blow is ({@code attack.heavy}, {@code attack.knockdown}): the
- *       specs' dynamic asset tags, and the events' instigator tags;</li>
- *   <li><b>Event To Instigator</b> / <b>Event To Target</b> — a gameplay event to the attacker's
- *       ability system and to the one hit (Unreal: {@code SendGameplayEventToActor}; an ability waits
- *       for it with {@code Wait Gameplay Event}, a hit reaction is triggered by it);</li>
- *   <li><b>More Actions</b> — actions of the kinds Java registered ({@link AttackActionTypes}), run
- *       after all of the above (doc 41 §14);</li>
- *   <li><b>Also When Blocked</b> — whether any of that happens for a hit a shield stopped.</li>
+ *   <li>Effects — applied to what was hit, each spec carrying this hit in its context (Unreal: an ability's
+ *       {@code ApplyGameplayEffectToTarget(TargetData)});</li>
+ *   <li>Set By Caller — tag → number, written into every one of those specs (Unreal's
+ *       {@code AssignTagSetByCallerMagnitude}, the tag version being the usual one);</li>
+ *   <li>Attack Tags — what this blow is ({@code attack.heavy}, {@code attack.knockdown}): the specs' dynamic asset
+ *       tags, and the events' instigator tags;</li>
+ *   <li>Event To Instigator / Event To Target — a gameplay event to the attacker's ability system and to the one hit
+ *       (Unreal: {@code SendGameplayEventToActor}; an ability waits for it with {@code Wait Gameplay Event}, a hit
+ *       reaction is triggered by it);</li>
+ *   <li>More Actions — actions of the kinds Java registered ({@link AttackActionTypes}), run after all of the above
+ *       (doc 41 §14);</li>
+ *   <li>Also When Blocked — whether any of that happens for a hit a shield stopped.</li>
  * </ul>
  *
- * <p>⚠️ In place of the window's old payload — string keys to string values that only a graph could
- * read. Unreal has no "parameters handed down from a notify": numbers go by Set By Caller and
- * categories by tag, and every consumer — an execution, a calculation graph, an ability — already
- * reads those two.
+ * <p>These replace the window's old payload, string keys to string values that only a graph could read. Unreal has no
+ * "parameters handed down from a notify": numbers go by Set By Caller and categories by tag, and every consumer — an
+ * execution, a calculation graph, an ability — already reads those two.
  *
- * <p>⚠️ No cue yet: gameplay cues arrive with GAS M5, and an action that did nothing until then would
- * be a row that reads like a feature.
+ * <p>No Cue row yet (doc 41 §7.5 lists one). Meanwhile an effect's cue plays at the hit its spec's context carries only
+ * when that hit blocked (a shield, a crate), as Unreal's {@code FindSpawnTransform} does; an ordinary blow's plays on
+ * the body.
  */
 public final class AttackActions implements IConfigurable {
 
@@ -92,13 +91,12 @@ public final class AttackActions implements IConfigurable {
     public List<AttackAction> more = new ArrayList<>();
 
     /**
-     * <b>Whether a hit a shield stopped runs these too</b> — off, so a blocked blow does nothing but
-     * tell both sides: the defender's parry and the attacker's recoil are the whole of it. On for a guard
-     * break, a blow that goes through a shield.
+     * Whether a hit a shield stopped runs these too — off, so a blocked blow does nothing but tell both sides: the
+     * defender's parry and the attacker's recoil are the whole of it. On for a guard break, a blow that goes through a
+     * shield.
      *
-     * <p>⚠️ Unreal has nothing to copy here — it has no attack actions at all, and a project's ability
-     * decides what a blocked hit does in code. Without the switch a guard would take the full damage of
-     * every blow it blocked.
+     * <p>Unreal has nothing to copy here — it has no attack actions, and a project's ability decides in code what a
+     * blocked hit does. Without the switch a guard would take the full damage of every blow it blocked.
      */
     @Configurable(name = "es.notify.attack.when_blocked", tips = "es.notify.attack.when_blocked.tips")
     public boolean whenBlocked = false;

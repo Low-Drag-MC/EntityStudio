@@ -20,14 +20,14 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>How to find targets</b> — Unreal's {@code UTargetingPreset} ({@code TargetingPreset.h}): an ordered list
- * of tasks, run in that order over one request by {@link Targeting}.
+ * How to find targets — Unreal's {@code UTargetingPreset}: an ordered list of tasks, run in that order over one
+ * request by {@link Targeting}.
  *
- * <p>⚠️ <b>No phases are enforced</b>, as in Unreal: "select, then filter, then sort" is the order that makes
- * sense and the one the add menu suggests, but a filter before a selection simply has nothing to filter.
+ * <p>No phases are enforced, as in Unreal: "select, then filter, then sort" is the order that makes sense and the one
+ * the add menu suggests, but a filter before a selection simply has nothing to filter.
  *
- * <p>⚠️ The list is read live by every request made with it, as Unreal's is — editing the preset while a
- * search is queued changes the steps that search has left.
+ * <p>The list is read live by every request made with it, as Unreal's is — editing the preset while a search is
+ * queued changes the steps that search has left.
  */
 public final class TargetingPreset implements IConfigurable {
 

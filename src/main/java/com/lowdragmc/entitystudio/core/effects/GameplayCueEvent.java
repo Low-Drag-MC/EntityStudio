@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 /**
- * What happened to a cue — Unreal's {@code EGameplayCueEvent} ({@code GameplayEffectTypes.h:964-982}). A cue is
- * the cosmetic half of an effect: the sound, the particles, the trail. Several can arrive at once — an effect going on
- * is {@link #ON_ACTIVE} and then {@link #WHILE_ACTIVE}.
+ * What happened to a cue — Unreal's {@code EGameplayCueEvent}. A cue is the cosmetic half of an effect: the sound,
+ * the particles, the trail. Several can arrive at once — an effect going on is {@link #ON_ACTIVE} and then
+ * {@link #WHILE_ACTIVE}.
  */
 public enum GameplayCueEvent {
 

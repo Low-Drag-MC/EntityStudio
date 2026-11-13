@@ -70,9 +70,8 @@ public record GameplayCueParameters(
     }
 
     /**
-     * For one cue of an effect — Unreal's {@code InvokeGameplayCueEvent(Spec, Event)}
-     * ({@code AbilitySystemComponent.cpp:1462-1488}): the raw magnitude off what the effect did to the cue's
-     * attribute, the normalized one off its level.
+     * For one cue of an effect — Unreal's {@code InvokeGameplayCueEvent(Spec, Event)}: the raw magnitude off what the
+     * effect did to the cue's attribute, the normalized one off its level.
      */
     public static GameplayCueParameters of(
             EffectCue cue, int level, @Nullable EffectContext context, Map<String, Float> modified) {

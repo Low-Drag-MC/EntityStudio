@@ -8,17 +8,16 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * <b>A task that ranks results</b> — Unreal's {@code UTargetingSortTask_Base}
- * ({@code TargetingSortTask_Base.cpp:21–90}).
+ * A task that ranks results — Unreal's {@code UTargetingSortTask_Base}.
  *
- * <p>Unreal's arithmetic: every result's raw score is divided by the largest raw score (with nothing added
- * when that is zero or less) and <b>added</b> to what the earlier sorts gave it — negated when descending —
- * then the results are ordered by their totals, smallest first. So two sorts rank by the sum of both
- * criteria, each counted from 0 to 1.
+ * <p>Unreal's arithmetic ({@code Execute}): every result's raw score is divided by the largest raw score (with nothing
+ * added when that is zero or less) and added to what the earlier sorts gave it — negated when descending — then the
+ * results are ordered by their totals, smallest first. So two sorts rank by the sum of both criteria, each counted
+ * from 0 to 1.
  *
- * <p>⚠️ Always a stable sort: Unreal's is stable only with {@code bStableSort}, and its unstable one may
- * shuffle ties. There is no such switch here, because a switch that could only make the answer worse would
- * be one nobody should turn.
+ * <p>Always a stable sort: Unreal's is stable only with {@code bStableSort}, and its unstable one may shuffle ties.
+ * There is no such switch here, because a switch that could only make the answer worse would be one nobody should
+ * turn.
  */
 public abstract class SortTask extends TargetingTask {
 

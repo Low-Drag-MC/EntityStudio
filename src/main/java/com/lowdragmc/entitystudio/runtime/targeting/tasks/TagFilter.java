@@ -9,9 +9,9 @@ import com.lowdragmc.entitystudio.runtime.targeting.TargetingTaskTypes;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>Keeps bodies by the tags they hold</b> — ours; Unreal leaves this to a Blueprint {@code Simple} filter.
- * A body must hold every required tag and none of the ignored ones. A body with no ability system holds no
- * tags: it passes an empty requirement and fails any other.
+ * Keeps bodies by the tags they hold — ours; Unreal leaves this to a Blueprint {@code Simple} filter. A body must hold
+ * every required tag and none of the ignored ones. A body with no ability system holds no tags: it passes an empty
+ * requirement and fails any other.
  */
 public class TagFilter extends FilterTask {
 

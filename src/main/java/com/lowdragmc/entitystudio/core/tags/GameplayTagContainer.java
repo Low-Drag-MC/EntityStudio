@@ -11,13 +11,13 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A set of tags — Unreal's {@code FGameplayTagContainer}. Keeps, as Unreal does
- * ({@code GameplayTagContainer.h:618-624}), the tags that were added, in order, and their closure with every ancestor,
- * maintained on write so a hierarchical query is one set lookup.
+ * A set of tags — Unreal's {@code FGameplayTagContainer}. Keeps, as Unreal does ({@code GameplayTags} and
+ * {@code ParentTags}), the tags that were added, in order, and their closure with every ancestor, maintained on write
+ * so a hierarchical query is one set lookup.
  *
- * <p>⚠️ {@link #hasAny} of an empty argument is false; {@link #hasAll} of an empty argument is true. These are Unreal's
- * ({@code GameplayTagContainer.h:326-416}): an empty required set means "no requirement", an empty blocked set
- * "nothing blocks".
+ * <p>{@link #hasAny} of an empty argument is false; {@link #hasAll} of an empty argument is true. These are Unreal's
+ * ({@code HasAny}, {@code HasAll}): an empty required set means "no requirement", an empty blocked set "nothing
+ * blocks".
  *
  * <p>Mutable (an asset's container is edited in place by the Inspector); {@link #EMPTY} and {@link #immutable()} are
  * for shared constants. Equality is set equality, regardless of order.
@@ -104,8 +104,8 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
     }
 
     /**
-     * Removes an explicit tag. Removing a parent does not remove its children: {@code state} is
-     * not in a container that holds only {@code state.stunned}, so there is nothing to remove.
+     * Removes an explicit tag. Removing a parent does not remove its children: {@code state} is not in a container that
+     * holds only {@code state.stunned}, so there is nothing to remove.
      *
      * @return whether the container changed
      */
@@ -290,8 +290,8 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
     // ---- text ----
 
     /**
-     * Comma-separated names — the form an option or a text row holds. {@link #parse} reads it
-     * back; a name that is not well-formed is skipped there rather than failing the whole row.
+     * Comma-separated names — the form an option or a text row holds. {@link #parse} reads it back; a name that is not
+     * well-formed is skipped there rather than failing the whole row.
      */
     public String write() {
         StringBuilder text = new StringBuilder();

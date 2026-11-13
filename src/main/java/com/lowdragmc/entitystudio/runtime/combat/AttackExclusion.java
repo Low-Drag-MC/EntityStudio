@@ -46,7 +46,7 @@ public final class AttackExclusion {
         if (hitAllies) {
             return false;
         }
-        // ⭐ our teams first, and they are the whole answer where they make the two friends: a team that lets its
+        // our teams first, and they are the whole answer where they make the two friends: a team that lets its
         // members hurt each other is struck (Teams.canCauseDamage, doc 52 §4.19.20) — which vanilla's allies question,
         // saying yes to teammates as well, would hide
         if (Teams.friendsByTeam(attacker, entity)) {
@@ -56,16 +56,15 @@ public final class AttackExclusion {
     }
 
     /**
-     * Minecraft's own answer to "are these two on the same side": a scoreboard team, or a tamed
-     * animal and its owner ({@code Entity.isAlliedTo}, overridden only by {@code TamableAnimal},
-     * {@code AbstractIllager} and {@code Evoker}) — and, where both are on a team of ours, our teams' answer alone, which
-     * that question gives too ({@code EntityMixin}, {@link Teams#alliedByTeams}). Two entities on no team are not allied,
-     * so nothing is excluded by this unless somebody said so.
+     * Minecraft's own answer to "are these two on the same side": a scoreboard team, or a tamed animal and its owner
+     * ({@code Entity.isAlliedTo}, overridden only by {@code TamableAnimal}, {@code AbstractIllager} and {@code Evoker})
+     * — and, where both are on a team of ours, our teams' answer alone, which that question gives too
+     * ({@code EntityMixin}, {@link Teams#alliedByTeams}). Two entities on no team are not allied, so nothing is
+     * excluded by this unless somebody said so.
      *
-     * <p>⚠️ Asked <b>both ways round</b>, because vanilla's is not symmetric: a wolf answers that it
-     * is allied to its owner, while the owner — a player with no team — answers that it is not
-     * allied to the wolf. One direction would mean the wolf cannot bite its owner while the owner
-     * can cut the wolf down, which is not what "do not hit my own side" means.
+     * <p>Asked both ways round, because vanilla's is not symmetric: a wolf answers that it is allied to its owner,
+     * while the owner — a player with no team — answers that it is not allied to the wolf. One direction would let the
+     * owner cut the wolf down while the wolf cannot bite its owner, which is not what "do not hit my own side" means.
      */
     public static boolean allied(Entity one, Entity other) {
         return one.isAlliedTo(other) || other.isAlliedTo(one);
