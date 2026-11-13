@@ -27,17 +27,18 @@ import org.slf4j.LoggerFactory;
  * the snapshot the worker's Slot nodes read, and the event queue that keeps listeners out of the
  * middle of a step. Lives on the animation blueprint component on both sides; needs no graph.
  *
- * <p><b>Notifies leave here two ways.</b> Queued ones (the montage's own track, and the notifies
- * inside the segments' clips) go into {@link #notifyQueue()} and are dispatched by whoever owns
- * the frame's join — the graph instance's dispatcher on a client, the player's own on a server
- * without a graph. Branching points fire <i>synchronously</i> from inside {@link #advance},
- * through {@link #setNotifySink}, because a handler is allowed to change the montage that is
- * mid-step ({@code AnimInstance.cpp:561}: "branch points need to execute arbitrary code").
+ * <p>Notifies leave here two ways. Queued ones (the montage's own track, and the notifies inside the
+ * segments' clips) go into {@link #notifyQueue()} and are dispatched by whoever advanced the
+ * montages: the graph instance's dispatcher when they advance on the frame, the component's tick
+ * dispatcher when they advance without one (a server, a body nothing draws, a copy with no rig).
+ * Branching points fire synchronously from inside {@link #advance}, through {@link #setNotifySink},
+ * because a handler is allowed to change the montage that is mid-step
+ * ({@code UAnimInstance::UpdateMontage}: "branch points need to execute arbitrary code").
  *
- * <p><b>Segment-clip notifies are gated on slot relevance</b>: a Slot node reports whether it
- * was relevant this frame ({@link #noteSlotRelevance}), and the next frame's advance queues that
- * slot's clip notifies only if it was ({@code IsSlotNodeRelevantForNotifies}). A player nobody
- * has reported to (a server with no graph) treats every slot as relevant.
+ * <p>Segment-clip notifies are gated on slot relevance: a Slot node reports whether it was relevant
+ * this frame ({@link #noteSlotRelevance}), and the next frame's advance queues that slot's clip
+ * notifies only if it was ({@code IsSlotNodeRelevantForNotifies}). A player nobody has reported to
+ * (a server with no graph) treats every slot as relevant.
  */
 public final class MontagePlayer {
 
@@ -64,22 +65,21 @@ public final class MontagePlayer {
     private final Set<String> loggedMissingClips = new HashSet<>();
 
     /**
-     * <b>Which named montage windows are open right now, and how many plays have each open.</b>
+     * Which named montage windows are open right now, and how many plays have each open — what
+     * {@link #isWindowOpen} answers.
      *
-     * <p>What {@link #isWindowOpen} answers. Kept here rather than in the graph that cares because
-     * <b>this</b> is where the single funnel is: every named window a montage has opens and closes
-     * through {@link #broadcastMontageNotify}, including when a montage is stopped <i>inside</i> one —
-     * the dispatcher ends its open windows on the way out. So "every way a montage can stop closes it"
-     * is true by construction, which is exactly the invariant a graph keeping the same bookkeeping in
-     * a variable has to remember by hand and gets wrong once ({@code SwordInputExample}'s combo
-     * variable carries the warning).
+     * <p>Kept here rather than in the graph that cares because this is the single funnel: every named
+     * window opens and closes through {@link #broadcastMontageNotify}, including when a montage is
+     * stopped inside one (the dispatcher ends its open windows on the way out). So "every way a montage
+     * can stop closes it" holds by construction — the invariant a graph keeping the same bookkeeping in
+     * a variable has to remember by hand, and has got wrong before.
      *
-     * <p>A <b>window</b>, which is to say a state notify with a duration: the instant {@code Montage
-     * Notify} broadcasts through the same funnel and is deliberately not counted, because it has no end
-     * — see the warning on {@link #broadcastMontageNotify}.
+     * <p>Windows only, i.e. state notifies: the instant {@code Montage Notify} broadcasts through the
+     * same funnel and is deliberately not counted, because it has no end — see
+     * {@link #broadcastMontageNotify}.
      *
-     * <p>Counted, not a set: two plays may have a window of the same name open at once — the light
-     * chain's stages do — and the first one to close must not answer for the other.
+     * <p>Counted, not a set: two plays may have a window of the same name open at once (the stages of a
+     * chain do), and the first one to close must not answer for the other.
      */
     private final Map<String, Integer> openWindows = new HashMap<>();
 
@@ -189,9 +189,9 @@ public final class MontagePlayer {
     }
 
     /**
-     * <b>For tests only.</b> {@link #play(Montage, float, float, boolean)} at rate 1 from 0,
-     * stopping the group — the shorthand every suite's "just play it" line wants. Production
-     * callers name a reference, so that another copy of the entity can be told what is playing.
+     * For tests only: {@link #play(Montage, float, float, boolean)} at rate 1 from 0, stopping the
+     * group. Production callers name a reference, so that another copy of the entity can be told what
+     * is playing.
      */
     public int play(Montage montage) {
         return play(montage, 1f, 0f, true);
@@ -223,9 +223,9 @@ public final class MontagePlayer {
 
     /**
      * {@link #play(Montage, String, float, float, boolean, int)} saying how this play's root motion
-     * moves the body — Unreal's {@code PlayMoverMontage(…, MixMode)}
-     * ({@code PlayMoverMontageCallbackProxy.h:53}), and whether the mode may still turn it. Set before
-     * {@link MontageListener#onMontageStarted}, which is where the body's move is made.
+     * moves the body — Unreal's {@code UPlayMoverMontageCallbackProxy::PlayMoverMontage(…, MixMode)} —
+     * and whether the mode may still turn it. Set before {@link MontageListener#onMontageStarted},
+     * which is where the body's move is made.
      */
     public int play(
             Montage montage,
@@ -286,28 +286,19 @@ public final class MontagePlayer {
     /**
      * Sets an instance's position, through the notifies in between when {@code withEvents}.
      *
-     * <p>⭐⭐⭐ <b>A move that lands in another section is a section change, and is announced as
-     * one.</b> Every other way a playhead reaches a new section tells the listeners — a link
-     * followed at a boundary ({@code MontageInstance.advance}) and {@code jumpToSection} both queue
-     * the event — and this one is the same fact arriving by a different road.
+     * <p>A move that lands in another section is a section change, and is announced as one: every
+     * other way a playhead reaches a new section tells the listeners — a link followed at a boundary
+     * ({@code MontageInstance.advance}) and {@code jumpToSection} both queue the event.
      *
-     * <p>⚠️⚠️⚠️ It used to be silent, and that was a shipped bug with a very confusing face.
-     * {@code MontageReplication} snaps this copy to the section the authority names when the two
-     * disagree, which near a boundary is "the client is a frame short of section 3 and the record
-     * already says 3". The animation then played section 3 perfectly while
+     * <p>It used to be silent. {@code MontageReplication} snaps this copy to the section the authority
+     * names when the two disagree, which near a boundary is "a frame short of section 3, and the record
+     * already says 3". The animation then played section 3 while
      * {@code AnimationBlueprintComponent.onMontageSectionChanged} — the listener that re-anchors
-     * {@code MontageRootMotionMove} — never heard about it, so the travel move stayed pinned to the
-     * section it was made in, {@code clampToSection} held its read range to that section's end, and
-     * it contributed <b>exactly zero</b> for the whole of the next section while still overriding
-     * the walking mode's velocity. A body frozen for 2.3 s under an animation that was lunging:
-     * <i>"withered 第三段 light 很低的概率只有动画但原地不动，没有 root motion"</i>. Measured in
-     * {@code WitheredScenario}: stage 3 carried the body 0.009 blocks where the asset offers 3.43,
-     * and the recorded anchors for that stage were {@code [1.30, 0.0]} — the 1.88 that a working
-     * run has was simply never asked for.
-     *
-     * <p>⚠️ A race, and so only sometimes: it needs the record to arrive in the window between the
-     * authority crossing the boundary and this copy crossing it. That is why it reproduced roughly
-     * one run in three and never in a single-stepped one.
+     * {@code MontageRootMotionMove} — never heard of it, so the travel move stayed pinned to the section
+     * it was made in ({@code clampToSection} held its read range to that section's end) and contributed
+     * nothing for the whole next section while still overriding the walking mode's velocity: a body
+     * frozen under a lunging animation. A race — the record has to arrive between the authority
+     * crossing the boundary and this copy crossing it — so it happened only sometimes.
      */
     public boolean setPositionOf(int instanceId, float position, boolean withEvents) {
         MontageInstance instance = instance(instanceId);
@@ -322,7 +313,7 @@ public final class MontagePlayer {
         }
         int after = instance.currentSectionIndex();
         if (after != before && after >= 0) {
-            // ⚠️ Never `looped`: that names a link pointing at its own section, and a move between
+            // Never `looped`: that names a link pointing at its own section, and a move between
             // two different sections is by definition not one.
             queueSectionChanged(instance, instance.montage().sectionName(after), false);
         }
@@ -403,10 +394,10 @@ public final class MontagePlayer {
             } else {
                 instance.resume();
             }
-            // ⚠️ Steering, like every other call here, so the authority publishes it. The record
-            // carries no paused bit yet (doc 24 §9), so a copy learns of a pause only through the
-            // position the next keyframe snaps it to; the editor's preview, the one caller today,
-            // has no copies.
+            // Steering, like every other call here, so the authority publishes it. The record carries
+            // no paused bit yet (doc 24 §13.2), so a copy learns of a pause only through the position
+            // the next keyframe snaps it to; the editor's preview, the only caller outside tests, has
+            // no copies.
             version++;
         }
     }
@@ -454,15 +445,13 @@ public final class MontagePlayer {
     }
 
     /**
-     * {@code Montage_SetPlayRate}: the named montage's active instance, or — for null — <b>every</b>
-     * active one, which is what Unreal does ({@code AnimInstance.cpp:3090-3112}: "If no Montage
-     * reference, do it on all active ones").
+     * {@code Montage_SetPlayRate}: the named montage's active instance, or for null every active one,
+     * as Unreal's does ("If no Montage reference, do it on all active ones").
      *
-     * <p>⚠️ Null is the only case where this differs from its neighbours: {@link #setPosition} and
-     * {@link #position} answer for one instance, because a position is a place in one montage and
-     * there is no sense in giving two montages the same one. A rate is a multiplier and applies to
-     * as many as are running — a character playing an upper-body and a full-body montage in
-     * slow motion means both.
+     * <p>Null is the only case where this differs from its neighbours: {@link #setPosition} and
+     * {@link #position} answer for one instance, because a position is a place in one montage. A rate
+     * is a multiplier and applies to as many as are running — a character playing an upper-body and a
+     * full-body montage in slow motion means both.
      *
      * @return whether anything was set at all
      */
@@ -487,7 +476,7 @@ public final class MontagePlayer {
             return true;
         }
         boolean any = false;
-        // ⚠️ Collected and told afterwards rather than per instance: a listener may play, stop or
+        // Collected and told afterwards rather than per instance: a listener may play, stop or
         // re-anchor a montage from this, and doing that while walking `instances` is a modification
         // under the iterator.
         List<MontageInstance> changed = null;
@@ -513,13 +502,12 @@ public final class MontagePlayer {
     }
 
     /**
-     * Sets one instance's rate and tells the listeners when it is <b>a different one</b>.
+     * Sets one instance's rate and tells the listeners when it is a different one.
      *
-     * <p>⚠️ Only on a change, and that is what makes it safe to listen to: a script that writes the
-     * same rate every tick would otherwise re-anchor the travel every tick — which is not wrong, but
-     * marks the mover's state dirty on every one of them. The comparison is against an epsilon
-     * rather than {@code !=} for the reason the Anim Dynamics rebuild gate learnt the hard way: a
-     * rate arrived at by arithmetic can differ in its last bit and mean the same thing.
+     * <p>Only on a change, which is what makes it safe to listen to: a script that writes the same rate
+     * every tick would otherwise re-anchor the travel every tick — not wrong, but it marks the mover's
+     * state dirty each time. Compared against an epsilon rather than {@code !=}: a rate arrived at by
+     * arithmetic can differ in its last bit and mean the same thing.
      */
     private void applyPlayRate(MontageInstance instance, float playRate) {
         boolean changed = differentRate(instance, playRate);
@@ -544,7 +532,7 @@ public final class MontagePlayer {
 
     /**
      * {@code Montage_GetPlayRate}: the rate of the named montage's instance, or of the current one;
-     * <b>0 when it is not playing</b>, as Unreal answers ({@code AnimInstance.h:715-719}).
+     * 0 when it is not playing, as Unreal answers.
      *
      * <p>Unreal also has {@code Montage_GetEffectivePlayRate}, which multiplies in the asset's own
      * {@code RateScale}. A montage here has no such constant — the rate a play was made with is the
@@ -600,19 +588,18 @@ public final class MontagePlayer {
     }
 
     /**
-     * <b>Whether an instance of {@code montage} is still around at all</b> — a blending-out one
-     * included, which is the whole of what separates this from {@link #isActive}.
+     * Whether an instance of {@code montage} is still around at all, a blending-out one included —
+     * the whole of what separates this from {@link #isActive}.
      *
-     * <p>Unreal has no such question, because it has nothing that needs one: {@code Montage_IsActive}
-     * and {@code Montage_IsPlaying} both go through {@code GetActiveInstanceForMontage}, which passes
-     * over an instance that has been told to stop. This exists for {@code MontageRootMotionMove},
-     * which ends itself when its montage has gone, and for which "told to stop" is <b>too early a
-     * moment to agree on</b>: the two ends of a connection advance their montages on different clocks
-     * (a client's on the frame, a server's on the tick, doc 24 §4.3), so they reach a blend-out a
-     * fraction of a tick apart — and a travel that ended on different ticks on the two ends is a
-     * disagreement about where the body is, which is a correction. An instance's <i>existence</i> is
-     * what {@link MontageReplication} actually lists, and by the time one is gone the montage's own
-     * exit has long since been delivered.
+     * <p>Unreal has no such question, because nothing there needs one: {@code Montage_IsActive} and
+     * {@code Montage_IsPlaying} both go through {@code GetActiveInstanceForMontage}, which passes over
+     * an instance told to stop. This exists for {@code MontageRootMotionMove}, which ends itself when
+     * its montage has gone, and for which "told to stop" is too early a moment to agree on: the two
+     * ends of a connection advance their montages on different clocks (a client's on the frame, a
+     * server's on the tick, doc 24 §4.3), so they reach a blend-out a fraction of a tick apart, and a
+     * travel that ended on different ticks on the two ends disagrees about where the body is — a
+     * correction. An instance's existence is what {@link MontageReplication} lists, and by the time
+     * one is gone the montage's own exit has long since been delivered.
      */
     public boolean hasInstanceOf(@Nullable Montage montage) {
         if (montage == null) {
@@ -645,10 +632,10 @@ public final class MontagePlayer {
     }
 
     /**
-     * ⚠️ Identity first, then the asset's name. An instance holds the {@code Montage} it was
-     * played from, and the library hands out a <b>new</b> object for the same asset whenever it is
-     * saved over — so after an author saves a montage an entity is playing, identity alone stops
-     * finding it and Is Playing / Stop / Get Position all quietly answer about nothing.
+     * Identity first, then the asset's name. An instance holds the {@code Montage} it was played
+     * from, and the library hands out a new object for the same asset whenever it is saved over — so
+     * after an author saves a montage an entity is playing, identity alone stops finding it and Is
+     * Playing / Stop / Get Position all quietly answer about nothing.
      */
     private static boolean sameMontage(Montage playing, Montage wanted) {
         return playing == wanted || (!wanted.name().isEmpty() && wanted.name().equals(playing.name()));
@@ -706,7 +693,7 @@ public final class MontagePlayer {
         if (rootMotionInstance != null && !rootMotionInstance.isValid()) {
             rootMotionInstance = null;
         }
-        // ⚠️ Cleared AFTER the advance that read it, so what the graph writes during this frame's
+        // Cleared after the advance that read it, so what the graph writes during this frame's
         // update is what the next advance sees. A stale entry is worse than none: a slot whose
         // node stopped being updated — a state machine branch went inactive, a rebuilt graph no
         // longer has it — would keep queueing its segments' notifies for ever.
@@ -717,11 +704,11 @@ public final class MontagePlayer {
      * Ends everything now — the component is going away or the preview was reset. Active
      * branching-point windows end as not reached; every listener hears ended.
      *
-     * <p>⚠️ A round at a time, not one pass. {@link #flushEvents} delivers {@code onMontageEnded}
-     * <b>synchronously</b>, and a listener is allowed to {@link #play} from it — a script's
-     * On Blend Out starting the next montage is exactly that. Clearing the list unconditionally
-     * dropped that instance without terminating it: no ended event of its own, and its
-     * branching-point windows left open for ever on a player nothing will advance again.
+     * <p>A round at a time, not one pass: {@link #flushEvents} delivers {@code onMontageEnded}
+     * synchronously, and a listener is allowed to {@link #play} from it (a script's On Blend Out
+     * starting the next montage). Clearing the list unconditionally dropped that instance without
+     * terminating it: no ended event of its own, and its branching-point windows left open for ever
+     * on a player nothing will advance again.
      */
     public void terminateAll() {
         if (!instances.isEmpty()) {
@@ -744,13 +731,11 @@ public final class MontagePlayer {
         }
         rootMotionInstance = null;
         notifyQueue.reset();
-        // ⚠️⚠️ And the named windows. The terminations above close them one by one — a terminate ends
-        // the instance's open branching windows, which broadcasts each END and decrements the count —
-        // so on every ordinary path this is already empty. The exception is the give-up branch just
-        // above: it DROPS instances without terminating them, and a count left standing there would
-        // make isWindowOpen answer yes for ever, so a character would read as permanently
-        // interruptible with nothing playing. That method promises "every way a montage can stop
-        // closes its windows"; this is the line that makes the promise true on that path too.
+        // And the named windows. The terminations above close them one by one (each END decrements the
+        // count), so on every ordinary path this is already empty. The give-up branch above drops
+        // instances without terminating them, and a count left standing would make isWindowOpen answer
+        // yes for ever — a character permanently interruptible with nothing playing. This keeps
+        // "every way a montage can stop closes its windows" true on that path too.
         openWindows.clear();
     }
 
@@ -800,9 +785,9 @@ public final class MontagePlayer {
     // ---- what instances call back into ----
 
     /**
-     * Said once per montage-and-clip, when it happens: a segment whose clip the resolver has
-     * nothing for poses the bind pose and offers no root motion, and had nothing said, that was
-     * "the montage plays but the body stands still and does not move" with no line in the log.
+     * Said once per montage-and-clip, when it happens: a segment whose clip the resolver has nothing
+     * for poses the bind pose and offers no root motion, and without a log line that is "the montage
+     * plays but the body does not move" with nothing to go on.
      */
     void clipMissing(Montage montage, String clipName) {
         String key = montage.name() + " -> " + clipName;
@@ -870,23 +855,23 @@ public final class MontagePlayer {
 
     /**
      * What a Montage Notify calls to reach the listeners — Unreal's
-     * {@code OnPlayMontageNotifyBegin / End} broadcast ({@code AnimNotify_PlayMontageNotify.cpp:30}).
+     * {@code OnPlayMontageNotifyBegin / End} broadcast ({@code UAnimNotify_PlayMontageNotify} and its
+     * {@code Window}).
      *
      * @param name the notify's own name field, which is what a Play Montage node's pins report
      */
     public void broadcastMontageNotify(NotifyFire fire, String name, boolean begin) {
         int instanceId = fire.ref().montageInstanceId();
-        // ⚠️ Before the listeners, not after: a handler may ask whether it is inside the window it was
-        // just told about — which is the obvious thing for one to do — and the answer has to be yes.
+        // Before the listeners, not after: a handler may ask whether it is inside the window it was
+        // just told about, and the answer has to be yes.
         //
-        // ⚠️⚠️ Counted off the PHASE, not off `begin`. Two notify types broadcast through here, and only
-        // one of them is a window: `Montage Notify` is an instant, which fires once — Unreal's
-        // OnPlayMontageNotifyBegin, with no End to answer it — and `begin` is true for that one crossing.
-        // Counting it as an open would leave the name open for the rest of the entity's life, so a graph
-        // asking `Montage In Window` about a name an author happened to reuse would be told yes for ever.
-        // A state notify's begin and end carry BEGIN and END; a point notify carries POINT and opens
-        // nothing. Deriving it from the delivery is what keeps the invariant above true by construction
-        // rather than by every caller remembering.
+        // Counted off the phase, not off `begin`. Two notify types broadcast through here and only one
+        // is a window: `Montage Notify` is an instant — Unreal's OnPlayMontageNotifyBegin, with no End
+        // to answer it — and `begin` is true for that one crossing. Counted as an open, its name would
+        // stay open for the rest of the entity's life, and `Montage In Window` would answer yes for ever
+        // about a name an author happened to reuse. A state notify's begin and end carry BEGIN and END;
+        // a point notify carries POINT and opens nothing. Reading the delivery keeps the invariant
+        // above true by construction rather than by every caller remembering.
         if (!name.isEmpty()) {
             if (fire.phase() == NotifyPhase.BEGIN) {
                 openWindows.merge(name, 1, Integer::sum);
@@ -904,18 +889,18 @@ public final class MontagePlayer {
     }
 
     /**
-     * <b>Whether a named window of any montage playing here is open.</b>
+     * Whether a named window of any montage playing here is open.
      *
-     * <p>The question "may this be interrupted now" is asked with: a montage marks the part of itself
-     * that can be cut short with a named window, and whatever reads it decides what may cut in. That
-     * split is deliberate and is the one Unreal makes too — the engine has {@code Montage_Stop} and a
-     * {@code bInterrupted} flag on the way out, and <b>no</b> notion of when a montage is willing to be
-     * stopped (grep the whole engine: there is no interrupt or cancel window anywhere in it). In GAS
-     * the ability decides, by holding a blocking tag for as long as it will not be cancelled. Here the
-     * graph decides, and this is what it reads.
+     * <p>What "may this be interrupted now" is asked with: a montage marks the part of itself that can
+     * be cut short with a named window, and whatever reads it decides what may cut in. That split is
+     * deliberate and is the one Unreal makes too: the engine has {@code Montage_Stop} and a
+     * {@code bInterrupted} flag on the way out, and no notion of when a montage is willing to be
+     * stopped (no interrupt or cancel window anywhere in it); in GAS the ability decides, by holding a
+     * blocking tag for as long as it will not be cancelled. Here the graph decides, and this is what it
+     * reads.
      *
-     * <p>Empty name answers false: "is a window with no name open" has no useful answer, and a graph
-     * that lost its window's name should do nothing rather than everything.
+     * <p>An empty name answers false: a graph that lost its window's name should do nothing rather than
+     * everything.
      */
     public boolean isWindowOpen(String name) {
         return !name.isEmpty() && openWindows.containsKey(name);
@@ -978,7 +963,7 @@ public final class MontagePlayer {
 
     /**
      * {@code FAnimSegment::GetAnimNotifiesFromTrackPositions}' walk, shared with root motion: the
-     * part of a track step that lies on {@code segment}, as one or more pieces of <b>clip</b> time,
+     * part of a track step that lies on {@code segment}, as one or more pieces of clip time,
      * one per lap, each in the direction the clip is being played. A step that did not move yields
      * one empty piece at the playhead — what keeps notify states alive while paused.
      */

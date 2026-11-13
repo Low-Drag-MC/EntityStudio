@@ -3,23 +3,23 @@ package com.lowdragmc.entitystudio.core.notify;
 import net.minecraft.nbt.CompoundTag;
 
 /**
- * One placed notify's <b>instance data and behaviour</b> — the object Unreal instantiates from a
+ * One placed notify's instance data and behaviour — the object Unreal instantiates from a
  * {@code UAnimNotify} / {@code UAnimNotifyState} class and stores on the event
- * ({@code FAnimNotifyEvent::Notify} / {@code NotifyStateClass}, {@code AnimTypes.h:301-304}).
+ * ({@code FAnimNotifyEvent::Notify} / {@code NotifyStateClass}).
  *
  * <p>Two things live here and nothing else: the author's settings for this placement — a sound,
  * a bone name, an offset, a script — and what to do when the playhead reaches it, through
  * {@link InstantNotify#notify} or {@link StateNotify}'s three moments. Where it sits (time,
  * duration, track) and how it is filtered (weight, chance, server) are the {@link NotifyEvent}'s.
  *
- * <p><b>Shared by every entity playing the asset</b>, as Unreal's is a const object per class: a
- * notify keeps no per-entity state in its fields. What differs per entity arrives in the
+ * <p>Shared by every entity playing the asset, as Unreal's is a const object per class: a notify
+ * keeps no per-entity state in its fields. What differs per entity arrives in the
  * {@link NotifyContext}; what a state needs to remember between its begin and its end it returns
  * from {@link StateNotify#begin} and gets back in {@link StateNotify#end}.
  *
  * <p>{@code core} cannot name LDLib2's configurator classes, so persistence is two abstract
- * methods here; {@code runtime}'s {@code ConfiguredNotify} implements them from
- * {@code @Configurable} fields, which is also what draws the Details rows.
+ * methods here; {@code runtime}'s {@code ConfiguredInstantNotify} / {@code ConfiguredStateNotify}
+ * implement them from {@code @Configurable} fields, which is also what draws the Details rows.
  */
 public abstract class Notify {
 
@@ -30,9 +30,9 @@ public abstract class Notify {
     }
 
     /**
-     * What the timeline writes on this notify's bar — {@code UAnimNotify::GetNotifyName}
-     * ({@code AnimNotify.cpp:50}): a named notify says its name, a sound its sound, a script its
-     * script. Empty means "use the type's display name".
+     * What the timeline writes on this notify's bar — {@code UAnimNotify::GetNotifyName}: a named
+     * notify says its name, a sound its sound, a script its script. Empty means "use the type's
+     * display name".
      */
     public String label() {
         return "";

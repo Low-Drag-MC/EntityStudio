@@ -20,13 +20,12 @@ public final class SubMesh {
     private final float[] weights; // nullable (static mesh)
     private final int[] indices;
     /**
-     * The shapes this submesh can be deformed towards — doc 31 §3.1. Empty for every mesh an
-     * importer produced before morph targets existed, and for every mesh that simply has none,
-     * which is what keeps the whole feature free for them.
+     * The shapes this submesh can be deformed towards — doc 31 §3.1. Empty for a mesh that has none, which keeps the
+     * feature free for it.
      */
     private final MorphTarget[] morphTargets;
 
-    /** Without morph targets — the shape every caller had before doc 31, and most still want. */
+    /** Without morph targets, which most callers want. */
     public SubMesh(
             int materialSlot,
             float[] positions,

@@ -7,11 +7,10 @@ import org.joml.Matrix4f;
  * Turns a set of posed bones into the matrices a skinned mesh consumes:
  * {@code palette[i] = boneWorld(i) × inverseBind(i)}.
  *
- * <p>Indexed by the mesh's <b>own</b> skin joint list, in its own order — not by skeleton joint. A
- * mesh may skin to a subset of a rig, and the same mesh may be reused on a different rig, so which
- * bone drives entry {@code i} is the renderer's business: it holds an object reference per entry
- * and hands over their world matrices here
- * ({@code SkinnedMeshRendererComponent}).
+ * <p>Indexed by the mesh's own skin joint list, in its own order — not by skeleton joint. A mesh may
+ * skin to a subset of a rig, and the same mesh may be reused on a different rig, so which bone drives
+ * entry {@code i} is the renderer's business: it holds an object reference per entry and hands over
+ * their world matrices here ({@code SkinnedMeshRendererComponent}).
  *
  * <p>Separate from {@link EntityAnimator} on purpose: one animation feeds several meshes (body,
  * weapon, cape), each with its own joint subset and its own palette.
@@ -63,16 +62,15 @@ public final class SkinPalette {
     /**
      * A number that changes only when a bone actually moved.
      *
-     * <p>⚠️ <b>Not a frame counter and not an evaluation counter.</b> A character standing still is
+     * <p>Not a frame counter and not an evaluation counter: a character standing still is
      * re-evaluated every frame and produces the same matrices, so anything counting evaluations
      * would say it moved. This says what a consumer needs to know: whether work done against the
      * last value is still valid.
      *
-     * <p>It exists for the deformation pool, and it is the largest single saving the compute path
-     * has — a subject whose bones have not moved already has its deformed vertices in the pool and
-     * needs no dispatch at all. Unreal's GPU skin cache gets its win the same way, from a revision
-     * number on the bone buffer ({@code GPUSkinCache.cpp} looks the current revision up and skips
-     * when it finds a match).
+     * <p>For the deformation pool, and the largest single saving the compute path has — a subject
+     * whose bones have not moved already has its deformed vertices in the pool and needs no dispatch
+     * at all. Unreal's GPU skin cache gets its win the same way, from a revision number on the bone
+     * buffer ({@code GPUSkinCache.cpp} looks the current revision up and skips when it finds a match).
      *
      * <p>The comparison costs sixteen floats a bone, against a dispatch over every vertex the bone
      * touches; for the mesh sizes this renderer is for, that is two orders of magnitude.

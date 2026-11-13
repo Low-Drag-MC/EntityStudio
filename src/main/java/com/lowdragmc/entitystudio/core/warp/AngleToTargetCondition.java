@@ -4,8 +4,7 @@ import org.joml.Vector3f;
 
 /**
  * "The location is more than / less than this many degrees off where the body faces" — Unreal's
- * {@code UMotionWarpingSwitchOffAngleToTargetCondition}
- * ({@code MotionWarpingSwitchOffCondition.h:185-236}).
+ * {@code UMotionWarpingSwitchOffAngleToTargetCondition}.
  */
 public final class AngleToTargetCondition extends SwitchOffCondition {
 

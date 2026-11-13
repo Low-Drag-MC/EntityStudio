@@ -9,15 +9,12 @@ import java.util.Objects;
 import org.joml.Vector3f;
 
 /**
- * <b>A point of alignment in the world</b> — Unreal's {@code FMotionWarpingTarget}
- * ({@code RootMotionModifier.h:210-297}), field for field.
+ * A point of alignment in the world — Unreal's {@code FMotionWarpingTarget}, field for field.
  *
  * <p>Named, so a window on an animation can say which one it lands on ({@code "target"},
  * {@code "ledge"}) without knowing where it is. Immutable: a change is a new record put back in
  * the {@link WarpTargetSet} under the same name, which is what lets a set be compared and copied
  * without walking into it.
- *
- * <h2>Fixed or following</h2>
  *
  * <p>A target made {@link #at} is a place. One made {@link #following} is an entity (and optionally
  * a bone of it), re-read every tick while the warp is active — Unreal's {@code bFollowComponent},
@@ -25,24 +22,21 @@ import org.joml.Vector3f;
  * {@link #offsetDirection} and a {@link #rotationOffset}, so "a block short of the enemy, facing
  * it" is one target rather than arithmetic in a script.
  *
- * <p>The transform held here ({@link #x}/{@link #y}/{@link #z}/{@link #yaw}) is the <b>resolved</b>
+ * <p>The transform held here ({@link #x}/{@link #y}/{@link #z}/{@link #yaw}) is the resolved
  * one: where the target is after the offsets, in world blocks and body yaw. For a fixed target it
  * is what was given; for a following one it is what {@link #resolvedFrom} last computed, which is
  * what a watcher sees and what {@code /es warp} prints.
  *
- * <p><b>World positions are doubles.</b> A float holds a level position to about a block eleven
- * million blocks out, and a warp is a subtraction of two such positions; every absolute position
- * in this package is a double for that reason, and only the <i>differences</i> — a few blocks —
- * are floats. Unreal went to doubles for its world coordinates in 5.0 for the same reason.
+ * <p>World positions are doubles. A float holds a level position to about a block eleven million blocks out, and a
+ * warp is a subtraction of two such positions; every absolute position in this package is a double for that reason,
+ * and only the differences — a few blocks — are floats. Unreal went to doubles for its world coordinates in 5.0 for
+ * the same reason.
  *
- * <h2>The lateral offsets are cached, as Unreal's are</h2>
- *
- * <p>For {@link OffsetDirection#TARGET_TO_OWNER} the "forward" axis is the line from the target to
- * the body, and that line swings as the body closes in. An offset to the <i>side</i> of it would
- * swing too, and a target the body is meant to circle to the left of would slide around it. Unreal
- * computes the right and up offsets once, when the target is made, and keeps them
- * ({@code CacheOffset}, {@code RootMotionModifier.cpp:146-174}); the forward one is cached too only
- * when a side offset exists ({@code bCacheForwardOffset}). This record keeps the same cache.
+ * <p>The lateral offsets are cached, as Unreal's are. For {@link OffsetDirection#TARGET_TO_OWNER} the "forward" axis is
+ * the line from the target to the body, and that line swings as the body closes in. An offset to the side of it would
+ * swing too, and a target the body is meant to circle to the left of would slide around it. Unreal computes the right
+ * and up offsets once, when the target is made, and keeps them ({@code CacheOffset}); the forward one is cached too
+ * only when a side offset exists ({@code bCacheForwardOffset}). This record keeps the same cache.
  *
  * @param name             the name a window's {@code warpTargetName} looks up; never empty
  * @param x                resolved location, world blocks
@@ -216,7 +210,7 @@ public record WarpTarget(
 
     /**
      * The same target with the entity's transform applied — Unreal's {@code GetTargetTrasform} plus
-     * {@code CacheOffset}/{@code RecalculateOffset} ({@code RootMotionModifier.cpp:124-216}).
+     * {@code CacheOffset}/{@code RecalculateOffset}.
      *
      * @param rawX     the entity's (or its bone's) position, world
      * @param rawYaw   the entity's facing, body yaw degrees
@@ -392,7 +386,7 @@ public record WarpTarget(
     public String toString() {
         StringBuilder text = new StringBuilder(name)
                 .append('@')
-                // ⚠️ ROOT: this text is compared between a server and a client (the debugger), which need not
+                // ROOT: this text is compared between a server and a client (the debugger), which need not
                 // share a locale — one with a decimal comma would disagree with every target
                 .append(String.format(Locale.ROOT, "(%.2f, %.2f, %.2f) yaw %.1f", x, y, z, yaw));
         if (entityId > 0) {

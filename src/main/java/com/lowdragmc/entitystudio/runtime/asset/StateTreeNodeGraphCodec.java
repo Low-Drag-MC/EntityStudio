@@ -10,7 +10,7 @@ import java.util.WeakHashMap;
 import net.minecraft.nbt.CompoundTag;
 
 /**
- * <b>An {@code es_state_tree_node} on disk</b> — a state tree task, condition, evaluator or consideration written as a graph
+ * An {@code es_state_tree_node} on disk — a state tree task, condition, evaluator or consideration written as a graph
  * (doc 52 §4.1, Unreal's Blueprint StateTree nodes):
  *
  * <pre>
@@ -49,7 +49,7 @@ public final class StateTreeNodeGraphCodec {
         return payload.getCompound(GRAPH);
     }
 
-    /** ⚠️ Shared by every reader of the payload: nothing may change it — an editor reads its own ({@link #readSettings}). */
+    /** Shared by every reader of the payload: nothing may change it. An editor reads its own, {@link #readSettings}. */
     public static StateTreeNodeGraphSettings settingsOf(CompoundTag payload) {
         return SETTINGS_OF.computeIfAbsent(payload, StateTreeNodeGraphCodec::readSettings);
     }

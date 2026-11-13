@@ -6,20 +6,17 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Keeping a bone within a range of its bind pose</b> — Unreal's
- * {@code AnimationCore::ConstrainAngularRangeUsingEuler} ({@code AnimationCore/Private/AngularLimit.cpp}),
- * the whole of what an {@code Apply Limits} node does.
+ * Keeping a bone within a range of its bind pose — Unreal's {@code AnimationCore::ConstrainAngularRangeUsingEuler}, the
+ * whole of what an {@code Apply Limits} node does.
  *
- * <p>The rotation is measured <b>against the bind pose</b>, decomposed into Euler angles, each one
- * clamped, and put back. Unreal's own comment calls it "simple clamping of euler angles" and says
- * it might be better as a swing/twist decomposition with an ellipsoid clamp — it is not, in 5.8,
- * and neither is this.
+ * <p>The rotation is measured against the bind pose, decomposed into Euler angles, each one clamped, and put back.
+ * Unreal's own comment calls it "simple clamping of euler angles" and says it might be better as a swing/twist
+ * decomposition with an ellipsoid clamp — it is not, in 5.8, and neither is this.
  *
- * <p>⚠️ <b>The axes are ours, not Unreal's.</b> Unreal maps the limit vector's X to <i>Yaw</i>, Y to
- * <i>Pitch</i> and Z to <i>Roll</i> — so its "X" is a turn about Z. Here X, Y and Z are turns about
- * X, Y and Z, which is what {@code Modify Bone}'s rotation pin already means in this editor, and
- * two nodes whose X means two different things is worse than a departure from Unreal's spelling.
- * Doc 36 §4 records it.
+ * <p>The axes are ours, not Unreal's. Unreal maps the limit vector's X to Yaw, Y to Pitch and Z to Roll — so its "X" is
+ * a turn about Z. Here X, Y and Z are turns about X, Y and Z, which is what {@code Modify Bone}'s rotation pin already
+ * means in this editor, and two nodes whose X means two different things is worse than a departure from Unreal's
+ * spelling. Doc 36 §4 records it.
  */
 public final class AngularLimit {
 
@@ -31,9 +28,9 @@ public final class AngularLimit {
     /**
      * Clamps {@code inOut} so it stays within {@code min}..{@code max} degrees of {@code ref}.
      *
-     * <p>⚠️ The delta is {@code ref * bone⁻¹} and the result is {@code clampedDelta⁻¹ * ref} —
-     * Unreal's order, and it matters: the identity case has to come back as the bone itself, which
-     * it does only with those two inverses on those two sides.
+     * <p>The delta is {@code ref * bone⁻¹} and the result is {@code clampedDelta⁻¹ * ref} — Unreal's order, and it
+     * matters: the identity case has to come back as the bone itself, which it does only with those two inverses on
+     * those two sides.
      *
      * @param scratch two quaternions and a vector this borrows, so a frame allocates nothing
      * @return whether anything was actually clamped

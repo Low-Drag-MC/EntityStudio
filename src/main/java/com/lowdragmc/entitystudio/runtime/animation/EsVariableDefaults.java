@@ -9,7 +9,7 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * <b>A declaration's default value, as the float components the parameter block is laid out with.</b>
+ * A declaration's default value, as the float components the parameter block is laid out with.
  *
  * <p>The two sides of one variable keep their own idea of a default and neither is wrong: the
  * blackboard holds a {@link Constant} — a {@code Vector3f}, a {@code Boolean}, whatever the type is,
@@ -17,27 +17,21 @@ import org.joml.Vector4f;
  * because that is what {@code ExprProgram} reads. This is the only place that converts, so there is
  * one answer to "what does this variable start at" rather than one per caller.
  *
- * <p>⚠️ <b>A reference variable has no numbers and no default</b>, and that is not an omission: what
- * it points at is decided at run time, by whoever owns the object. {@link #read} returns an empty
- * array for one, which is exactly the width the IR expects.
+ * <p>A reference variable has no numbers and no numeric default, and that is not an omission: a
+ * runtime-only one (an entity, a level) points at whatever its owner sets, and an asset one's
+ * declared default is a path, read by {@link #readReference}. {@link #read} returns an empty array
+ * for one, which is exactly the width the IR expects.
  */
 public final class EsVariableDefaults {
 
     private EsVariableDefaults() {}
 
     /**
-     * The declaration's initial value spread over the type's components.
-     *
-     * <p>A declaration with no initialization model — which is every variable LDLib2 does not
-     * consider to {@code requiresInitialization} — reads as the type's own defaults rather than as
-     * zeros, so a type whose X starts at 1 keeps that promise.
-     */
-    /**
      * The asset a reference variable was declared pointing at, or {@code null}.
      *
-     * <p>⚠️ The same initialization constant {@link #read} reads a number out of — the blackboard's
-     * type handle gives an asset variable a library picker, and the picker writes the path there.
-     * A runtime-only reference ({@code Entity}, {@code Level}) has nothing in it, which is the
+     * <p>The same initialization constant {@link #read} reads a number out of — the blackboard's type
+     * handle gives an asset variable a library picker, and the picker writes the path there. A
+     * runtime-only reference ({@code Entity}, {@code Level}) has nothing in it, which is the
      * {@code null} case rather than a failure.
      */
     @Nullable
@@ -47,6 +41,13 @@ public final class EsVariableDefaults {
         return value instanceof String ref && !ref.isEmpty() ? ref : null;
     }
 
+    /**
+     * The declaration's initial value spread over the type's components.
+     *
+     * <p>A declaration with no initialization model — which is every variable LDLib2 does not
+     * consider to {@code requiresInitialization} — reads as the type's own defaults rather than as
+     * zeros, so a type whose X starts at 1 keeps that promise.
+     */
     public static float[] read(VariableDeclarationModelBase declaration, VarType type) {
         if (type.isReference()) {
             return new float[0];
@@ -99,10 +100,9 @@ public final class EsVariableDefaults {
     /**
      * Scalar shorthand — "this variable starts at 1".
      *
-     * <p>⚠️ Silently does nothing for a width-zero or multi-component type, exactly as
-     * {@link #write} does: one number cannot say what a vector's default is, and spreading it over
-     * every component would produce {@code (1, 1, 1)} for a facing that was meant to be {@code
-     * (0, 0, 1)}.
+     * <p>Silently does nothing for a width-zero or multi-component type: one number cannot say what a
+     * vector's default is, and spreading it over every component would produce {@code (1, 1, 1)} for
+     * a facing that was meant to be {@code (0, 0, 1)}.
      */
     public static void set(@Nullable VariableDeclarationModelBase declaration, float value) {
         if (declaration == null) {
@@ -117,10 +117,10 @@ public final class EsVariableDefaults {
     /**
      * The float components as the declared Java type.
      *
-     * <p>⚠️ Asked of the <b>declaration</b>, not of the {@link VarType}: an {@code int} and a
-     * {@code long} are both width 1 and {@code VarType.INT}, and handing a {@code Float} to a
-     * {@code long} constant is how a value saves without its value (the same trap
-     * {@code ScriptVariableKinds.coerced} exists for).
+     * <p>Asked of the declaration, not of the {@link VarType}: an {@code int} and a {@code long} are
+     * both width 1 and {@code VarType.INT}, and handing a {@code Float} to a {@code long} constant is
+     * how a value saves without its value (the same trap {@code ScriptVariableKinds.coerced} exists
+     * for).
      */
     private static Object pack(VariableDeclarationModelBase declaration, VarType type, float[] values) {
         if (type.width() > 1) {

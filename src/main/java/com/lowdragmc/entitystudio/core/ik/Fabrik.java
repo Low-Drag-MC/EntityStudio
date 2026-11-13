@@ -5,19 +5,17 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>FABRIK</b> — Unreal's {@code AnimationCore::SolveFabrik} ({@code AnimationCore/Private/FABRIK.cpp}),
- * the solver under {@code FAnimNode_Fabrik}. Forward And Backward Reaching Inverse Kinematics
- * (Aristidou &amp; Lasenby): a chain of any length pulled onto a goal by alternately dragging it
- * from the tip and pinning it back at the root, position only.
+ * FABRIK — Unreal's {@code AnimationCore::SolveFabrik}, the solver under {@code FAnimNode_Fabrik}. Forward And
+ * Backward Reaching Inverse Kinematics (Aristidou &amp; Lasenby): a chain of any length pulled onto a goal by
+ * alternately dragging it from the tip and pinning it back at the root, position only.
  *
- * <p>⚠️ <b>This is not the FABRIK inside {@link IKChain}.</b> Unreal carries two, and so do we:
- * {@code FIKChain::SolveFABRIK} (Leg IK's) averages a forward and a backward pull and applies
- * minimum-angle constraints, because a leg must not fold through itself; this one is the plain
- * algorithm the FABRIK <i>node</i> exposes. Reaching for one from the other's caller is a change of
- * behaviour, not a refactor.
+ * <p>This is not the FABRIK inside {@link IKChain}. Unreal carries two, and so do we: {@code FIKChain::SolveFABRIK}
+ * (Leg IK's) averages a forward and a backward pull and applies minimum-angle constraints, because a leg must not fold
+ * through itself; this one is the plain algorithm the FABRIK node exposes. Reaching for one from the other's caller is
+ * a change of behaviour, not a refactor.
  *
- * <p><b>Link order is root → tip</b>, the opposite of {@link IKChain}'s. {@code length[i]} is the
- * distance from link {@code i} to its parent {@code i-1}; the root's is 0.
+ * <p>Link order is root → tip, the opposite of {@link IKChain}'s. {@code length[i]} is the distance from link {@code i}
+ * to its parent {@code i-1}; the root's is 0.
  *
  * <p>Position only: the node rebuilds each bone's rotation afterwards from how the direction to its
  * child changed. Zero-length bones never enter the chain at all — they would contribute a direction
@@ -28,9 +26,8 @@ public final class Fabrik {
     /**
      * A chain being solved, reused across frames.
      *
-     * <p>Sized on first use and kept: a frame allocates nothing, which is the rule every solver on
-     * this line follows ({@link IKChain} says why — these run on the worker threads, per character,
-     * every frame).
+     * <p>Sized on first use and kept: a frame allocates nothing, which is the rule every solver here follows
+     * ({@link IKChain} says why — these run on the worker threads, per character, every frame).
      */
     public static final class Chain {
         private Vector3f[] position = new Vector3f[0];
@@ -88,18 +85,17 @@ public final class Fabrik {
      *
      * <p>Two cases, as Unreal has them:
      * <ul>
-     *   <li><b>Out of reach</b> — the goal is further from the root than the chain is long: every
-     *       link is laid along the straight line from the root to the goal, and <b>no iteration
-     *       runs at all</b>. The chain ends up pointing at the goal, short of it.</li>
-     *   <li><b>Within reach</b> — the tip is put on the goal, then forward (from the tip) and
+     *   <li>Out of reach — the goal is further from the root than the chain is long: every
+     *       link is laid along the straight line from the root to the goal, and no iteration
+     *       runs at all. The chain ends up pointing at the goal, short of it.</li>
+     *   <li>Within reach — the tip is put on the goal, then forward (from the tip) and
      *       backward (from the root) passes alternate until the chain is consistent again.</li>
      * </ul>
      *
-     * <p>⚠️ <b>The convergence test is not the tip's distance to the goal.</b> The tip is pinned on
-     * the goal for the whole loop, so that distance is zero by construction; what is measured is
-     * how far the <i>parent</i> of the tip is from where the tip's bone length would put it —
-     * {@code |tipLength − dist(tip-1, target)|}. Testing the tip instead exits on the first
-     * iteration and leaves the chain stretched.
+     * <p>The convergence test is not the tip's distance to the goal. The tip is pinned on the goal for the whole loop,
+     * so that distance is zero by construction; what is measured is how far the parent of the tip is from where the
+     * tip's bone length would put it — {@code |tipLength − dist(tip-1, target)|}. Testing the tip instead exits on the
+     * first iteration and leaves the chain stretched.
      *
      * @return whether anything moved
      */
@@ -153,12 +149,11 @@ public final class Fabrik {
     /**
      * Normalises {@code dir}, falling back to an axis when the two points it spans coincide.
      *
-     * <p>⚠️ Unreal uses {@code GetUnsafeNormal} in all four places, which divides by zero and
-     * produces NaN. It gets away with it because zero-length bones are filtered out of the chain
-     * before the solve — but two links can still land on each other mid-iteration, and a single NaN
-     * position poisons the whole pose for as long as the chain lives (this line has paid for that
-     * once already). An arbitrary direction puts the link a bone-length away in some direction,
-     * which the next pass then corrects; a NaN never recovers.
+     * <p>Unreal uses {@code GetUnsafeNormal} in all four places, which divides by zero and produces NaN. It gets away
+     * with it because zero-length bones are filtered out of the chain before the solve — but two links can still land
+     * on each other mid-iteration, and a single NaN position poisons the whole pose for as long as the chain lives (it
+     * has happened here before). An arbitrary direction puts the link a bone-length away in some direction, which the
+     * next pass then corrects; a NaN never recovers.
      */
     private static void normalizeOrFallback(Vector3f dir) {
         if (!IkMath.safeNormalize(dir)) {

@@ -4,7 +4,7 @@ import org.joml.Matrix4f;
 
 /**
  * Where a bone is in the world right now — what a notify that attaches something to a socket asks
- * ({@code MeshComp->GetSocketTransform(SocketName)} in {@code AnimNotify_PlayParticleEffect.cpp:112}).
+ * ({@code MeshComp->GetSocketTransform(SocketName)} in {@code UAnimNotify_PlayParticleEffect::SpawnParticleSystem}).
  *
  * <p>Answered by whoever owns the evaluated pose: the client's animator, a server that evaluates
  * its pose, an editor preview's document tree. A player that has no pose (a dedicated server
@@ -22,7 +22,7 @@ public interface BoneLocator {
     boolean boneWorld(String bone, Matrix4f dest);
 
     /**
-     * The same, <b>as the frame being drawn sees it</b>: an entity is drawn at a position and a
+     * The same, as the frame being drawn sees it: an entity is drawn at a position and a
      * body angle interpolated between the last tick and this one, and an effect that reads the
      * tick's own position sits still for the frames of a tick and jumps on the next. {@code 1}
      * is the tick itself — what the two-argument form answers, and all a tick-clock caller needs.
@@ -32,7 +32,7 @@ public interface BoneLocator {
     }
 
     /**
-     * The same, <b>measured from {@code origin} instead of from the level's zero</b>.
+     * The same, measured from {@code origin} instead of from the level's zero.
      *
      * <p>For a caller that is going to compare the answer against another world position at the
      * size of a hurt box: a float holds a level position to a whole block eleven million blocks

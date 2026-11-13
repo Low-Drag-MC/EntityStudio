@@ -6,15 +6,15 @@ import java.util.function.Supplier;
 
 /**
  * A kind of notify — what Unreal expresses as a {@code UAnimNotify} / {@code UAnimNotifyState}
- * <b>subclass</b>, and what the editor's "Add Notify..." / "Add Notify State..." menus list.
+ * subclass, and what the editor's "Add Notify..." / "Add Notify State..." menus list.
  *
  * <p>The type is the identity: which {@link NotifyKind} it is, whether it may sit on a clip or only
  * on a montage ({@link #canBePlaced}), whether it is a native branching point on a montage
- * ({@code UAnimNotify::bIsNativeBranchingPoint}, {@code AnimNotify.h:123}), the colour its bar is
- * drawn in ({@code NotifyColor}), and how to make a fresh instance whose fields the author then
- * fills in. An instance is a {@link Notify}; one of those sits on every {@link NotifyEvent}.
+ * ({@code UAnimNotify::bIsNativeBranchingPoint}), the colour its bar is drawn in
+ * ({@code NotifyColor}), and how to make a fresh instance whose fields the author then fills in. An
+ * instance is a {@link Notify}; one of those sits on every {@link NotifyEvent}.
  *
- * <p><b>Registered, not enumerated.</b> {@link NotifyTypes} is the registry, and it is open: a
+ * <p>Registered, not enumerated. {@link NotifyTypes} is the registry, and it is open: a
  * built-in kind, a client-only kind that plays an effect, and an addon's kind all register the
  * same way and appear in the same menu. A kind this build has not registered still loads — as an
  * {@link UnknownNotify} that keeps its bytes and never fires — so an asset made with an addon is

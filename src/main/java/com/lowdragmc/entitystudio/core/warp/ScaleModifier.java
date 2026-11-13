@@ -3,9 +3,8 @@ package com.lowdragmc.entitystudio.core.warp;
 import org.joml.Vector3f;
 
 /**
- * Scales the translation — Unreal's {@code URootMotionModifier_Scale}
- * ({@code RootMotionModifier.h:492-519}). No target: a window that simply makes a lunge go twice
- * as far, or a dodge half as far, per axis in the animation's space.
+ * Scales the translation — Unreal's {@code URootMotionModifier_Scale}. No target: a window that simply makes a lunge
+ * go twice as far, or a dodge half as far, per axis in the animation's space.
  */
 public final class ScaleModifier extends RootMotionModifier {
 

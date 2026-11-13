@@ -24,7 +24,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>What the server reads off a motion warping component</b> — {@link MotionWarpingDebugSnapshot}: the
+ * What the server reads off a motion warping component — {@link MotionWarpingDebugSnapshot}: the
  * targets, the switch-off conditions with what each last said, and the windows of every montage the body's
  * mover is running. The server's, because its targets are the ones every client is told
  * ({@link MotionWarpingComponent}'s class note) and its conditions are the ones that act on them.
@@ -60,7 +60,7 @@ public final class MotionWarpingReading
         Entity host = tree == null ? null : tree.host();
         ESEntityRuntime runtime = host == null ? null : ESEntityRuntime.of(host);
         MovementComponent mover = runtime == null ? null : runtime.drivingMover();
-        // ⚠️ The mover's answer, not the question asked again: it remembers the component it paired with
+        // The mover's answer, not the question asked again: it remembers the component it paired with
         // (MovementComponent.warpSource) and a fresh ranked find can name another — one switched back on after
         // the memo moved past it — which is exactly the "the lunge did not warp" this panel is opened for
         MotionWarpingComponent sampled = mover == null ? null : mover.warpSource();

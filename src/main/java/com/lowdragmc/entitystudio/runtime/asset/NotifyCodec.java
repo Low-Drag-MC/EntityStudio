@@ -24,18 +24,16 @@ import net.minecraft.nbt.Tag;
  * <pre>
  *   notifies:     [{id:I, time:F, type:S, [duration:F], [track:I], [data:{…}],
  *                   [weightThreshold:F], [chance:F], [dedicatedServer:0b], [follower:1b],
- *                   [tickType:S], [fireInEditor:0b]}]
+ *                   [tickType:S], [fireInEditor:0b], [color:I]}]
  *   notifyTracks: [{name:S}]
  * </pre>
  *
- * <p><b>A type this build does not have loads as an {@link UnknownNotify}</b> that carries the id
- * and the data untouched, so the file writes back byte-identical and the author sees a red bar
- * rather than losing the notify. A dedicated server reads every sound and effect notify this way,
- * which is the point: it never has the class, so it never runs it.
+ * <p>A type this build does not have loads as an {@link UnknownNotify} carrying the id and the data untouched, so the
+ * file writes back byte-identical and the author sees a red bar rather than losing the notify. A dedicated server
+ * reads every sound and effect notify this way, which is the point: it never has the class, so it never runs it.
  *
- * <p>Ids are made unique on the way in ({@link #readAll}): a hand-edited file that repeats one,
- * or an older one without any, gets fresh ids rather than two windows the dispatcher cannot tell
- * apart.
+ * <p>Ids are made unique on the way in ({@link #readAll}): a hand-edited file that repeats one, or an older one without
+ * any, gets fresh ids rather than two windows the dispatcher cannot tell apart.
  */
 public final class NotifyCodec {
 

@@ -1,15 +1,14 @@
 package com.lowdragmc.entitystudio.core.clip;
 
 /**
- * A clip's additive settings — Unreal's four fields on {@code UAnimSequence}
- * ({@code AnimSequence.h:284-298}: {@code AdditiveAnimType}, {@code RefPoseType},
- * {@code RefFrameIndex}, {@code RefPoseSeq}). Design doc 30 §3.2.
+ * A clip's additive settings — Unreal's four fields on {@code UAnimSequence}: {@code AdditiveAnimType},
+ * {@code RefPoseType}, {@code RefFrameIndex}, {@code RefPoseSeq}. Design doc 30 §3.2.
  *
- * <p>⚠️ The delta is <b>not baked into the asset</b>: like Unreal, an additive clip stores ordinary
- * absolute poses and the delta is produced when the clip is sampled ({@link AdditiveSampler}). The
- * imported clip is a cache an author may overwrite by re-exporting the model, and additive-ness is a
- * fact about the clip asset, not about the import — the same reason a per-bone table lives on a copy
- * of the rig rather than on the imported one (doc 24 §4.15).
+ * <p>The delta is not baked into the asset: like Unreal, an additive clip stores ordinary absolute
+ * poses and the delta is produced when the clip is sampled ({@link AdditiveSampler}). The imported
+ * clip is a cache an author may overwrite by re-exporting the model, and additive-ness is a fact
+ * about the clip asset, not about the import — the same reason a per-bone table lives on a copy of
+ * the rig rather than on the imported one (doc 24 §4.15).
  *
  * @param type        what the poses mean; {@link AdditiveType#NONE} for an ordinary clip
  * @param basePose    what the deltas are measured from

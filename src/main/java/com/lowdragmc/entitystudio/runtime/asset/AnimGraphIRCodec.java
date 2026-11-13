@@ -20,13 +20,12 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * NBT codec for {@link IRGraph} — the {@code ir} segment of an .es_abp asset
- * (design doc 07 §2/§7). The runtime loads graphs through this segment alone, never
- * through the edit-time graph model. Node/wire order is preserved (it breaks
- * equal-priority transition ties).
+ * NBT codec for {@link IRGraph} — the {@code ir} segment of an {@code es_abp} asset (design doc 07 §2/§7). The runtime
+ * loads graphs through this segment alone, never through the edit-time graph model. Node/wire order is preserved (it
+ * breaks equal-priority transition ties).
  *
- * <p>Option/attr values are wrapped as {@code {t: typeCode, v: value}} compounds so that
- * int[] and float[] (both IntArrayTag on disk) stay distinguishable.
+ * <p>Option/attr values are wrapped as {@code {t: typeCode, v: value}} compounds so that int[] and float[] (both
+ * IntArrayTag on disk) stay distinguishable.
  */
 public final class AnimGraphIRCodec {
     private static final byte VAL_STRING = 0;
@@ -78,21 +77,21 @@ public final class AnimGraphIRCodec {
         for (IRVariable variable : graph.variables()) {
             CompoundTag varTag = new CompoundTag();
             varTag.putString("name", variable.name());
-            // id, not ordinal: with a registry the ordinal is whatever order mods loaded in
+            // id, not ordinal: the set of types is open (derived from type handles, EsVarTypes), so no ordinal is
+            // stable
             varTag.putString("typeId", variable.type().id());
             // every component: writing only the first silently dropped a vector's Y and Z on bake
             varTag.putFloat("default", variable.defaultValue());
             for (int c = 1; c < variable.type().width(); c++) {
                 varTag.putFloat("default" + c, variable.defaultValue(c));
             }
-            // A zero-width type has no defaults, and its width is otherwise unrecoverable: the
-            // number of "defaultN" keys says 1 for a scalar AND for a reference. Written only for
-            // width 0, so every existing blueprint keeps a byte-identical ir segment.
+            // a zero-width type has no defaults, and its width is otherwise unrecoverable: the number of
+            // "defaultN" keys says 1 for a scalar and for a reference. Written only for width 0, so every other
+            // blueprint keeps a byte-identical ir segment
             if (variable.type().width() == 0) {
                 varTag.putInt("width", 0);
             }
-            // The asset an author picked for a reference variable. Written only when there is one,
-            // so a blueprint with no asset variables still bakes to a byte-identical ir segment.
+            // the asset an author picked for a reference variable; only when there is one, for the same reason
             if (variable.referenceDefault() != null) {
                 varTag.putString("ref", variable.referenceDefault());
             }
@@ -100,9 +99,8 @@ public final class AnimGraphIRCodec {
         }
         tag.put("variables", variables);
 
-        // Animation layer signatures. Written only when there are any, so every blueprint that
-        // declares none keeps a byte-identical ir segment — which is what the runtime's "has this
-        // asset been re-saved?" identity check compares.
+        // Animation layer signatures, only when there are any, so a blueprint that declares none keeps a
+        // byte-identical ir segment: what the runtime's "has this asset been re-saved?" identity check compares.
         if (!graph.layers().isEmpty()) {
             ListTag layers = new ListTag();
             for (IRLayer layer : graph.layers()) {
@@ -265,19 +263,12 @@ public final class AnimGraphIRCodec {
     }
 
     /**
-     * Resolves a baked variable's type.
+     * The width a variable tag records: what a type this side cannot resolve is laid out with.
      *
-     * <p>Assets baked before types were a registry stored an ordinal into the old enum. That
-     * ordering is now whatever sequence mods happened to register in, so the ordinal is read only
-     * as a legacy fallback and only for the four built-ins it could ever have named.
-     */
-    /**
-     * The width a variable tag records, for a type nothing registered.
-     *
-     * <p>Explicit when it is zero, counted from the {@code defaultN} keys otherwise. Counting alone
-     * cannot tell a scalar from a reference — both have exactly one {@code default} key — and
-     * standing a reference in at width 1 pushes every variable declared after it onto the wrong
-     * slot, so the document would not lose one value, it would read all the others as each other's.
+     * <p>Explicit when it is zero, counted from the {@code defaultN} keys otherwise. Counting alone cannot tell a
+     * scalar from a reference (both have one {@code default} key), and standing a reference in at width 1 pushes every
+     * later variable onto the wrong slot: the document would not lose one value, it would read all the others as each
+     * other's.
      */
     private static int recordedWidth(CompoundTag varTag) {
         if (varTag.contains("width")) {
@@ -290,19 +281,21 @@ public final class AnimGraphIRCodec {
         return width;
     }
 
+    /**
+     * Resolves a baked variable's type. A {@code type} byte is an ordinal into the enum the types once were, read only
+     * as a fallback and only for the four built-ins it could have named.
+     */
     private static VarType readType(CompoundTag varTag) {
         if (varTag.contains("typeId")) {
             String id = varTag.getString("typeId");
             if (id.equals("movement")) {
-                // the mover type used to be registered under a name of ours; it is derived from
-                // MovementView now, and an asset baked before that still says the old spelling
+                // the mover type's old name of ours; it is derived from MovementView now, and an asset baked
+                // before that still says the old spelling
                 return EsVarTypes.MOVEMENT;
             }
-            // ⚠️ Resolved, not looked up in a registry. Nothing registers a type any more — the
-            // width and the lane are derived from the TypeHandle the id names, and a type this side
-            // cannot resolve keeps the recorded width so the parameter block stays laid out the way
-            // the graph was compiled against. Degrading to Float would shift every variable after
-            // it onto the wrong slot.
+            // resolved, not looked up in a registry: the width and the lane are derived from the TypeHandle the id
+            // names, and a type this side cannot resolve keeps the recorded width, so the parameter block stays laid
+            // out as the graph was compiled against. Degrading to Float would shift every later variable's slot.
             return EsVarTypes.recorded(id, recordedWidth(varTag));
         }
         return switch (varTag.getByte("type")) {

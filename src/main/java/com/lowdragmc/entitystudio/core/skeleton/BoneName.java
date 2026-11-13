@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.core.skeleton;
 import com.mojang.serialization.Codec;
 
 /**
- * <b>The name of a bone on a skeleton</b>, as a field type — so that a field declared as one is
- * drawn as a bone field: a text box that takes a bone dragged off a skeleton tree and says when the
- * previewed rig has no such bone. LDLib2 picks inspector widgets by field <i>type</i>, and a plain
- * {@code String} can only ever be a plain text box; this is the same move {@code AssetRef} and
- * {@code ESObjectRef} make.
+ * The name of a bone on a skeleton, as a field type, so that a field declared as one is drawn as a bone field: a text
+ * box that takes a bone dragged off a skeleton tree and says when the previewed rig has no such bone. LDLib2 picks
+ * inspector widgets by field type, and a plain {@code String} can only be a plain text box; {@code AssetRef} and
+ * {@code ESObjectRef} make the same move.
  *
  * <p>Persists as the bare string, so a file written when the field was a {@code String} reads
  * unchanged. Empty means the body itself — Unreal's {@code NAME_None} socket, which

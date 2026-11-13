@@ -19,25 +19,21 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * <b>Which lane of a graph instance a variable of a given type lives in</b> — the bridge between
- * the Event Graph's type system and the pose graph's storage (design doc 39 §5).
+ * Which lane of a graph instance a variable of a given type lives in — the bridge between the Event
+ * Graph's type system and the pose graph's storage (design doc 39 §5).
  *
- * <h2>⚠️ This used to point the other way, and that was the whole problem</h2>
- * {@link VarType} was a registry: a type existed for the animation system only once somebody called
- * {@code VarType.register}, and {@code EsTypeHandles.forVarType} then minted a pin for it. So "which
- * types can an ABP variable have" was answered by <i>our</i> list, and a blueprint could not declare
- * a variable of a type the Event Graph was perfectly happy to carry. That is exactly the gap Unreal
- * does not have — an Anim Blueprint variable is a blueprint variable, full stop.
- *
- * <p>It is derived now. A {@link TypeHandle} is the type; this says which lane it lands in, and the
- * answer comes from arithmetic on the Java class rather than from a table anybody has to edit:
+ * <p>Derived, not registered. {@link VarType} used to be a registry, so "which types can an ABP
+ * variable have" was answered by our list, and a blueprint could not declare a variable of a type
+ * the Event Graph was happy to carry — a gap Unreal does not have, where an Anim Blueprint variable
+ * is a blueprint variable. Now a {@link TypeHandle} is the type; this says which lane it lands in,
+ * by arithmetic on the Java class rather than from a table anybody has to edit:
  *
  * <table border="1">
  *   <caption>The whole rule</caption>
  *   <tr><th>resolves to</th><th>lane</th></tr>
  *   <tr><td>{@code float double int long boolean}</td><td>float block, width 1</td></tr>
  *   <tr><td>{@code Vector2f Vector3f Vector4f}</td><td>float block, width 2 / 3 / 4</td></tr>
- *   <tr><td><b>anything else</b></td><td>reference lane, width 0</td></tr>
+ *   <tr><td>anything else</td><td>reference lane, width 0</td></tr>
  * </table>
  *
  * <p>So a mod registering an {@code hsv3} handle bound to {@code Vector3f} gets three float slots
@@ -45,12 +41,11 @@ import org.joml.Vector4f;
  * reference variable the Event Graph can set and a pose node can read. Neither registers anything
  * here.
  *
- * <p>⚠️ <b>{@code double} and {@code long} narrow to a float slot, deliberately.</b> The float block
- * is what {@code ExprProgram} reads, and it is a float machine by design. Putting them in the
- * reference lane instead would keep every digit and make the variable unusable in a transition rule
- * or a blend weight — a worse surprise than the narrowing, and one nothing could work around. The
- * narrowing happens on the way in, so the Event Graph reads back exactly what the pose graph sees:
- * one store, one value.
+ * <p>{@code double} and {@code long} narrow to a float slot, deliberately. The float block is what
+ * {@code ExprProgram} reads, and it is a float machine by design. The reference lane would keep
+ * every digit and make the variable unusable in a transition rule or a blend weight — a worse
+ * surprise than the narrowing, and one nothing could work around. The narrowing happens on the way
+ * in, so the Event Graph reads back exactly what the pose graph sees: one store, one value.
  */
 public final class EsVarTypes {
 
@@ -58,14 +53,13 @@ public final class EsVarTypes {
     private static final Map<TypeHandle, VarType> BY_HANDLE = new ConcurrentHashMap<>();
     /** The reverse, filled as types are derived, so a recorded id can find its handle again. */
     private static final Map<String, TypeHandle> BY_ID = new ConcurrentHashMap<>();
-    /** ⚠️ Before {@link #MOVEMENT}: static initialisers run in source order and that one offers. */
+    /** Before {@link #MOVEMENT}: static initialisers run in source order and that one offers. */
     private static final Set<TypeHandle> OFFERED = Collections.synchronizedSet(new LinkedHashSet<>());
 
     static {
-        // ⚠️ Before anything is derived, and this is load-bearing. KilaGraph registers its type
-        // overrides in its own class initialiser, and {@link #handleFor} consults them — so until
-        // that class has loaded there are no overrides to consult and a Vector3f resolves to a bare
-        // handle instead of to VEC3.
+        // Before anything is derived, and load-bearing: KilaGraph registers its type overrides in its
+        // own class initialiser, and handleFor consults them — until that class has loaded a
+        // Vector3f resolves to a bare handle instead of to VEC3.
         EsTypeHandles.init();
     }
 
@@ -75,11 +69,11 @@ public final class EsVarTypes {
      * <p>Typed as {@link MovementView} and not as a concrete component so that a graph declaring one
      * reads any mover: the character one, a flying one a mod wrote, the estimate made by observing
      * an entity that has none. The narrower questions (grounded, swimming) live on
-     * {@code CharacterMovementView} and the nodes that ask them cast, exactly as Unreal's
+     * {@code CharacterMovementView} and the nodes that ask them cast, as Unreal's
      * {@code INavMovementInterface} sits below {@code UMovementComponent}.
      *
-     * <p>⚠️ Not registered — <b>derived</b>, like everything else. It is a constant only because the
-     * movement nodes name it often enough to be worth one.
+     * <p>Derived like everything else; a constant only because the movement nodes name it often
+     * enough to be worth one.
      */
     public static final VarType MOVEMENT = of(offer(handleFor(MovementView.class)));
 
@@ -90,12 +84,11 @@ public final class EsVarTypes {
 
     /**
      * Types offered in the Event Graph's palette beyond the ones the blueprint toolkit already
-     * carries — <b>the one extension point left</b>, and it is one level up from where it was.
+     * carries — the one extension point left.
      *
-     * <p>⚠️ This does not decide which types a variable may have. That question has no list any
-     * more: {@link #of} answers it by arithmetic, so an add-on's type works whether or not anybody
-     * offered it. What offering does is put the type in the <i>picker</i>, and make a pin carrying
-     * it a type the graph admits to supporting.
+     * <p>This does not decide which types a variable may have: {@link #of} answers that by
+     * arithmetic, so an add-on's type works whether or not anybody offered it. Offering puts the
+     * type in the picker, and makes a pin carrying it a type the graph admits to supporting.
      *
      * @return the handle, so a caller can offer and keep it in one expression
      */
@@ -117,14 +110,14 @@ public final class EsVarTypes {
     }
 
     /**
-     * <b>The handle for a Java type — KilaGraph-canonical.</b>
+     * The handle for a Java type — KilaGraph-canonical.
      *
-     * <p>⚠️ <b>Not {@code TypeHandleHelpers.fromType}.</b> That mints a handle from the class name
-     * and knows nothing of KilaGraph's override map, so it answers a {@code Vector4f} with a bare
-     * handle that has no colour and <b>no default-value supplier</b> — while the canonical
-     * {@code KGTypeHandles.VEC4} has both. The two are different handles for the same class, they
-     * do not wire together, and the bare one takes the screen down the first time anything builds a
-     * constant editor for it: the accessor reads {@code .x} off a null default.
+     * <p>Not {@code TypeHandleHelpers.fromType}, which mints a handle from the class name and knows
+     * nothing of KilaGraph's override map: it answers a {@code Vector4f} with a bare handle that has
+     * no colour and no default-value supplier, while the canonical {@code KGTypeHandles.VEC4} has
+     * both. The two are different handles for the same class, they do not wire together, and the
+     * bare one takes the screen down the first time anything builds a constant editor for it (the
+     * accessor reads {@code .x} off a null default).
      *
      * <p>{@code handleFor} falls through to {@code fromType} for a class nothing overrode, so this
      * is the right call for every type, not only the overridden ones.
@@ -134,28 +127,28 @@ public final class EsVarTypes {
     }
 
     /**
-     * <b>Whether a variable of this type can be replicated at all</b> — design doc 39 §7.
+     * Whether a variable of this type can be replicated at all — design doc 39 §7.
      *
-     * <p>Replication is per variable, ticked by an author, and this is what decides whether the tick
-     * is offered. ⚠️ <b>Offered, not silently ignored</b>: a checkbox that does nothing reads like a
-     * feature, and the failure it hides — "I ticked replicate and the other player still sees the
-     * wrong pose" — has no symptom until somebody joins a server.
+     * <p>Replication is per variable, ticked by an author, and this decides whether the tick is
+     * offered — offered, not silently ignored: a checkbox that does nothing reads like a feature, and
+     * the failure it hides ("I ticked replicate and the other player still sees the wrong pose") has
+     * no symptom until somebody joins a server.
      *
-     * <p>Two ways to qualify, and the split is not arbitrary:
+     * <p>Two ways to qualify:
      * <ul>
-     *   <li><b>Numbers</b> ({@code width() > 0}) always qualify. They travel as {@code AnimContext}'s
-     *       own tags — a name and four bytes — and never touch a codec.</li>
-     *   <li><b>Everything else</b> has to be something LDLib2 can encode, which is the same question
+     *   <li>Numbers ({@code width() > 0}) always qualify. They travel as {@code AnimContext}'s own
+     *       tags and never touch a codec.</li>
+     *   <li>Everything else has to be something LDLib2 can encode, the same question
      *       {@code TypeConstant} asks before it writes one ({@code AccessorRegistries}).</li>
      * </ul>
      *
      * <p>So an asset reference qualifies — its value is a library path, a {@code String} — while a
-     * variable holding a live mover does not, which is the honest answer: an object of this process
-     * has no form the other side could read.
+     * variable holding a live mover does not: an object of this process has no form the other side
+     * could read.
      *
-     * <p>⚠️ <b>Ask this in a launched game.</b> {@code AccessorRegistries.init()} scans {@code
-     * ModList} and cannot run outside one ({@code ESAccessors}), so in a bare JVM the second arm
-     * answers "no" for every type — including ones that would qualify perfectly well in the editor.
+     * <p>Ask this in a launched game. {@code AccessorRegistries.init()} scans {@code ModList} and
+     * cannot run outside one ({@code ESAccessors}), so in a bare JVM the second arm answers "no" for
+     * every type — including ones that would qualify in the editor.
      */
     public static boolean canReplicate(TypeHandle handle) {
         if (of(handle).width() > 0) {
@@ -189,17 +182,14 @@ public final class EsVarTypes {
     /**
      * The type a document recorded, rebuilt from its id and the width it wrote down.
      *
-     * <p><b>This is what replaces the placeholder registry.</b> A type whose mod is gone used to be
-     * stood in for by a registered placeholder, because a {@code VarType} could only be obtained by
-     * looking one up — and registering it meant a later load of the real mod was <i>refused</i>. The
-     * width is in the file, so there is nothing to look up and nothing to remember: the parameter
-     * block lays out identically either way, and the variable simply reads its default until the
-     * mod comes back.
+     * <p>A type whose mod is gone needs no placeholder registered for it (a registered placeholder
+     * would refuse a later load of the real mod): the width is in the file, so the parameter block
+     * lays out identically either way, and the variable reads its default until the mod comes back.
      */
     public static VarType recorded(String id, int width) {
-        // ⚠️ The four built-ins first and by id, not through a handle. Their ids are ours
-        // ("bool", "vector3"), not a Java type name, so asking TypeHandle to resolve one would
-        // either miss or — worse — resolve to something with the same spelling.
+        // The four built-ins first and by id, not through a handle. Their ids are ours ("bool",
+        // "vector3"), not a Java type name, so asking TypeHandle to resolve one would either miss
+        // or — worse — resolve to something with the same spelling.
         VarType builtIn =
                 switch (id) {
                     case "float" -> VarType.FLOAT;
@@ -232,10 +222,9 @@ public final class EsVarTypes {
     /**
      * Whether a handle names a type this side actually has.
      *
-     * <p>⚠️ <b>Not {@code resolve() != null}.</b> {@code TypeHandle} answers <i>every</i> name — an
-     * id it has never heard of resolves to {@code TypeHandles$Unknown}, which is a real
-     * {@code Class}, so the obvious null check says yes to anything. {@link #derive} would then mint
-     * a reference type for it and remember the handle, and {@link #handleOf} would afterwards hand
+     * <p>Not {@code resolve() != null}: {@code TypeHandle} answers every name — an id it has never
+     * heard of resolves to {@code TypeHandles$Unknown}, a real {@code Class}. {@link #derive} would
+     * then mint a reference type for it and remember the handle, and {@link #handleOf} would hand
      * that junk handle back for the id — which is how {@code "BOOL"} in a pre-id document became a
      * reference variable of type Unknown instead of a bool.
      */
@@ -284,11 +273,8 @@ public final class EsVarTypes {
     }
 
     /**
-     * A width-N numeric type with component labels.
-     *
-     * <p>⚠️ Spelled out rather than {@code (char) ('X' + c)}, which reads as if it works and hands
-     * a four-wide type the labels {@code X Y Z [} — W comes <i>before</i> X in the alphabet, and
-     * the row for the fourth component is the one an author would be typing a value into.
+     * A width-N numeric type with component labels — spelled out rather than {@code (char) ('X' + c)},
+     * which hands a four-wide type the labels {@code X Y Z [}: W comes before X in the alphabet.
      */
     private static VarType numeric(String id, String displayName, int width, int color) {
         String[] names = new String[width];

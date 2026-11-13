@@ -11,12 +11,12 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The registry of {@link NotifyType}s — the set of classes Unreal's notify class picker would list
- * ({@code PersonaUtils::MakeNewNotifyPicker}, {@code PersonaUtils.cpp:198-260}).
+ * ({@code PersonaUtils::MakeNewNotifyPicker}).
  *
- * <p><b>Two bootstraps, on purpose.</b> The kinds that need nothing but {@code core} and
- * {@code runtime} — named, montage, script — are registered on both sides at mod construction
- * ({@code RuntimeNotifyTypes}). The kinds that play a sound or an effect are <b>client classes</b>
- * and are registered by the client only: a dedicated server never learns their ids, loads a montage
+ * <p>Two bootstraps, on purpose. The kinds that need nothing but {@code core} and {@code runtime} —
+ * named, montage, script — are registered on both sides at mod construction
+ * ({@code RuntimeNotifyTypes}). The kinds that play a sound or an effect are client classes and are
+ * registered by the client only: a dedicated server never learns their ids, loads a montage
  * that carries them as {@link UnknownNotify}s, and never touches a particle engine it does not
  * have. That is the client/server split the user asked for, and it is why nothing here is an enum.
  *
@@ -27,11 +27,12 @@ import org.jetbrains.annotations.Nullable;
 public final class NotifyTypes {
 
     /**
-     * The type whose identity is <b>a name and nothing else</b> — Unreal's skeleton notify.
+     * The type whose identity is a name and nothing else — Unreal's skeleton notify.
      *
      * <p>Named here because {@code core} decides that things fire one: a state machine transition's
      * Start and End notify are exactly Unreal's, which likewise carry only a name
-     * ({@code AnimStateTransitionNode.h:81-92}, delivered by {@code AnimNotify_<Name>}). It cannot
+     * ({@code UAnimStateTransitionNode::TransitionStart / TransitionEnd}, delivered by
+     * {@code AnimNotify_<Name>}). It cannot
      * see the class that implements it — {@code runtime}'s {@code NamedNotify}, which reads this
      * constant back so there is one spelling of the id.
      */

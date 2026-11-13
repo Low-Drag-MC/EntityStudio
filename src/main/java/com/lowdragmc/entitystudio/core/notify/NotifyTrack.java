@@ -3,13 +3,12 @@ package com.lowdragmc.entitystudio.core.notify;
 import java.util.function.IntFunction;
 
 /**
- * One notify track of an asset — Unreal's {@code FAnimNotifyTrack} ({@code AnimTypes.h:541}),
- * minus the colour nobody sets.
+ * One notify track of an asset — Unreal's {@code FAnimNotifyTrack}, minus the colour nobody sets.
  *
  * <p>A {@link NotifyEvent#track()} is an index into the asset's array of these; the index is also
  * the order two notifies at one instant fire in. The name is the author's — Persona starts them
- * off as {@code "1"}, {@code "2"}, … ({@code AnimTimelineTrack_Notifies.cpp:104}) and lets the
- * header be double-clicked into a text box; so do we.
+ * off as {@code "1"}, {@code "2"}, … ({@code FAnimTimelineTrack_Notifies::GetNewTrackName}) and lets
+ * the header be double-clicked into a text box; so do we.
  *
  * @param name what the header shows; never null, may be anything
  */

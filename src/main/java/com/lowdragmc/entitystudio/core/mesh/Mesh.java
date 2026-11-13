@@ -4,13 +4,13 @@ import java.util.Set;
 import org.joml.Matrix4f;
 
 /**
- * A renderable mesh asset: submeshes (one per material slot) plus, when skinned, the local
- * joint table and its inverse bind matrices. Inverse binds live on the mesh — not on the
- * skeleton — mirroring Unity's {@code Mesh.bindposes} (design doc 04). Joints are referenced
- * by name and resolved against a concrete skeleton at load time (MeshSkinBinding, client layer).
+ * A renderable mesh asset: submeshes (one per material slot) plus, when skinned, its own joint table and inverse bind
+ * matrices. Inverse binds live on the mesh, not on the skeleton, as Unity's {@code Mesh.bindposes} (design doc 04).
+ * Joints are referenced by name; which bone drives each is the renderer's ({@code SkinnedMeshRendererComponent} holds
+ * one bone object per joint, matched by name when the prefab is built or rebound).
  *
- * <p>Static meshes have an empty joint table and no inverse binds; their node transform is
- * baked into the vertices at import time.
+ * <p>Static meshes have an empty joint table and no inverse binds; their node transform is baked into the vertices at
+ * import time.
  */
 public final class Mesh {
     private final String name;
@@ -51,9 +51,9 @@ public final class Mesh {
         return inverseBind[index];
     }
     /**
-     * Number of material slots = 1 + highest slot index used by any submesh. A mesh is pure
-     * geometry — slots only PARTITION triangles; which material fills a slot is decided by
-     * whoever renders it (renderer component / import manifest), never stored here.
+     * Number of material slots = 1 + highest slot index used by any submesh. A mesh is pure geometry: slots only
+     * partition triangles, and which material fills a slot is decided by whoever renders it (renderer component /
+     * import manifest), never stored here.
      */
     public int materialSlotCount() {
         int max = -1;
@@ -107,15 +107,14 @@ public final class Mesh {
 
     /**
      * The joints any vertex actually gives a non-zero weight to — Unreal's
-     * {@code FSkeletonTreeBoneItem::IsBoneWeighted}, which is what its skeleton tree greys a bone on
-     * ({@code SkeletonTreeBoneItem.cpp:290-337, 550-565}).
+     * {@code FSkeletonTreeBoneItem::IsBoneWeighted}, which its skeleton tree greys a bone on.
      *
-     * <p>⚠️ <b>Not the same as the skin table.</b> {@link #skinJointName} lists what the exporter put
-     * in the skin, and glTF exporters routinely include joints no vertex is bound to — a helper, an
-     * IK target, a whole unused limb. A tree that greys on the table would call those bones useful.
+     * <p>Not the same as the skin table: {@link #skinJointName} lists what the exporter put in the skin, and glTF
+     * exporters routinely include joints no vertex is bound to (a helper, an IK target, a whole unused limb). A tree
+     * that greys on the table would call those bones useful.
      *
-     * <p>Names rather than indices because the indices are the mesh's own: {@code JOINTS_0} bytes
-     * index this table, not a skeleton, and the two are matched by name.
+     * <p>Names rather than indices because the indices are the mesh's own: {@code JOINTS_0} bytes index this table,
+     * not a skeleton, and the two are matched by name.
      *
      * @param into added to and returned, so a caller can union several meshes
      */

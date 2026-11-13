@@ -15,14 +15,13 @@ import org.slf4j.LoggerFactory;
 /**
  * Turns crossings into calls on the notifies, and keeps the one table of open windows.
  *
- * <p><b>The queued path</b> ({@link #dispatch}) delivers one update's {@link NotifyQueue} in the
- * order Unreal's {@code UAnimInstance::TriggerAnimNotifies} makes its calls
- * ({@code AnimInstance.cpp:1820-2038}):
+ * <p>The queued path ({@link #dispatch}) delivers one update's {@link NotifyQueue} in the order
+ * Unreal's {@code UAnimInstance::TriggerAnimNotifies} makes its calls:
  *
  * <ol>
- *   <li>every <b>instant</b> in the queue fires, in queue order;</li>
- *   <li>every open <b>window the queue no longer mentions</b> ends;</li>
- *   <li>every window the queue mentions <b>for the first time</b> begins;</li>
+ *   <li>every instant in the queue fires, in queue order;</li>
+ *   <li>every open window the queue no longer mentions ends;</li>
+ *   <li>every window the queue mentions for the first time begins;</li>
  *   <li>every open window ticks.</li>
  * </ol>
  *
@@ -30,18 +29,18 @@ import org.slf4j.LoggerFactory;
  * frame — a transition from one attack to the next — has to see the old one close before the new
  * one opens, or a notify counting "how many of me are open" reads two.
  *
- * <p><b>The synchronous path</b> is {@link BranchingPointSink}: a montage's branching points arrive
- * from inside its sub-stepper, the instant the playhead lands on them, and open and close their
- * windows in the <i>same</i> table. They are told apart only so that step 2 above does not end
- * them for not being in a queue they were never in.
+ * <p>The synchronous path is {@link BranchingPointSink}: a montage's branching points arrive from
+ * inside its sub-stepper, the instant the playhead lands on them, and open and close their windows
+ * in the same table. They are told apart only so that step 2 above does not end them for not being
+ * in a queue they were never in.
  *
- * <p><b>The table holds references, not indices.</b> The queue is cleared every update; what was
- * open last update has to survive that, and it has to survive the clip being edited under it in
- * the editor — Unreal stores a copy for exactly that reason ({@code AnimInstance.h:1518-1525}). A
- * window is matched by {@link NotifyRef#sameWindow}: the same event id of the same asset from the
- * same montage play.
+ * <p>The table holds references, not indices. The queue is cleared every update; what was open last
+ * update has to survive that, and it has to survive the clip being edited under it in the editor —
+ * Unreal stores a copy for that reason ({@code UAnimInstance::ActiveAnimNotifyState}). A window is
+ * matched by {@link NotifyRef#sameWindow}: the same event id of the same asset from the same montage
+ * play.
  *
- * <p><b>Runs on the game thread</b>, after the update it consumes has been joined. It calls the
+ * <p>Runs on the game thread, after the update it consumes has been joined. It calls the
  * notify itself — {@link InstantNotify#notify}, {@link StateNotify}'s three — and then tells every
  * {@link #addListener listener}; the editor's highlight and the tests are listeners. A notify that
  * throws is logged once per type per dispatcher and the exception swallowed, then and every time
@@ -89,10 +88,10 @@ public final class NotifyDispatcher implements BranchingPointSink {
 
     private final List<Active> begun = new ArrayList<>();
     /**
-     * Scratch for the windows a dispatch ends and ticks. ⚠️ A notify runs author code, and that
+     * Scratch for the windows a dispatch ends and ticks. A notify runs author code, and that
      * code may stop the animation — which calls {@link #endAll} on this very dispatcher, from inside
      * the loop that was walking {@link #active}. So every loop below walks a copy and never the live
-     * list, and what is being ended is taken off the live list <i>before</i> its notify runs, so an
+     * list, and what is being ended is taken off the live list before its notify runs, so an
      * {@code endAll} from inside ends only what is still open and nothing ends twice.
      */
     private final List<Active> scratch = new ArrayList<>();
@@ -230,7 +229,7 @@ public final class NotifyDispatcher implements BranchingPointSink {
         if (isActive(instance, event)) {
             return;
         }
-        // ⚠️ No `touched` here: a branching window is closed by the montage that opened it and never
+        // No `touched` here: a branching window is closed by the montage that opened it and never
         // by a queue that omits it, so dispatch() checks `branching` before it looks at `touched`
         // and never reads this one's.
         Active made = new Active(refOf(instance, event, false), nextInstanceId++, true);
@@ -303,7 +302,7 @@ public final class NotifyDispatcher implements BranchingPointSink {
     }
 
     /**
-     * <b>Gives the open windows {@code which} accepts to {@code to}, as they are</b> — no END here, no
+     * Gives the open windows {@code which} accepts to {@code to}, as they are — no END here, no
      * BEGIN there: the window, what its begin returned and its instance id move across, so {@code to}
      * finds it already open when it next hears of it and ends it once, when it really ends.
      *
@@ -332,11 +331,11 @@ public final class NotifyDispatcher implements BranchingPointSink {
     }
 
     /**
-     * <b>Makes this the dispatcher a montage player's windows live in</b>: the ones {@code from} holds
-     * for its plays come across as they are ({@link #handOver}), and the player's branching points are
-     * sent here from now on.
+     * Makes this the dispatcher a montage player's windows live in: the ones {@code from} holds for its
+     * plays come across as they are ({@link #handOver}), and the player's branching points are sent
+     * here from now on.
      *
-     * <p>⚠️⚠️ The two move together or not at all. A branching window is opened and closed by the
+     * <p>The two move together or not at all. A branching window is opened and closed by the
      * player calling its sink; moved without re-pointing the sink, the player asks the old dispatcher
      * whether the window is open, is told no, and begins it a second time there — while the copy that
      * moved is never ended, and a {@code Montage In Window} counting it answers yes for good.
@@ -348,7 +347,7 @@ public final class NotifyDispatcher implements BranchingPointSink {
 
     /**
      * Ends every open window now, as cut short — the animation stopped, the instance is going
-     * away, the preview was reset. Unreal's {@code EndNotifyStates} ({@code AnimInstance.cpp:2130}).
+     * away, the preview was reset. Unreal's {@code EndNotifyStates}.
      */
     public void endAll() {
         if (active.isEmpty()) {

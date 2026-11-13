@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.notify;
 
 /**
  * A notify the playhead crossed this update, with what was true of the animation when it did —
- * Unreal's {@code FAnimNotifyEventReference} ({@code AnimNotifyQueue.h:20-145}).
+ * Unreal's {@code FAnimNotifyEventReference}.
  *
  * <p>The event alone is not enough to fire on. A notify wants to know which clip it came from,
  * how much of the pose that clip had, and where its playhead was ({@code CurrentAnimTime}); the
@@ -32,7 +32,7 @@ public record NotifyRef(
 
     /**
      * Whether two refs name one state window: the same event ({@link NotifyEvent#id()}) of the
-     * same asset <b>from the same montage play</b>. Two plays of one montage (two slots, or a
+     * same asset from the same montage play. Two plays of one montage (two slots, or a
      * group that does not stop its previous) each open their own window — that is what the
      * instance id is carried for — and two clip players on one clip (id 0 both) share one, as
      * {@code AddUnique} has it.

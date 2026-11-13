@@ -6,34 +6,26 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Turning a name out of a model file into one a filesystem will accept — <b>and no more than that.</b>
+ * Turns a name from a model file into one a filesystem accepts, and no more than that: a blocklist. What a filesystem
+ * refuses goes; everything else stays.
  *
- * <p>Asset names become file names in the cache, so something has to be removed. What was removed
- * before was everything outside {@code [A-Za-z0-9_.- ]}, under a comment about Windows. That is not
- * what Windows forbids: it forbids nine characters and the control range, and a name in Chinese,
- * Japanese, Cyrillic or Greek is perfectly legal in NTFS, ext4 and APFS alike.
- *
- * <p><b>The consequence was not "names look worse".</b> A model whose fourteen animations are named
- * in Chinese produced fourteen files called {@code _}, {@code ___2}, {@code ___3}… — every name
- * destroyed, and then <i>collided</i>, so which clip got which number depended on import order. A
- * blueprint referring to one of them by name would silently follow a different animation after a
- * re-import. Measured on a real model: {@code 走路} and {@code 站立} came out as {@code ___2} and
- * {@code ___3}.
- *
- * <p>So this is a blocklist. Everything a filesystem genuinely refuses goes; everything else stays.
+ * <p>Asset names become file names in the cache. This used to keep only {@code [A-Za-z0-9_.- ]} "for Windows", which
+ * is not what Windows forbids (nine characters and the control range); Chinese, Japanese, Cyrillic or Greek names are
+ * legal on NTFS, ext4 and APFS alike. The allowlist did more than make names ugly: a model's fourteen Chinese-named
+ * animations became {@code _}, {@code ___2}, {@code ___3}…, numbered by import order, so a blueprint naming one
+ * silently followed a different animation after a re-import.
  */
 public final class AssetNames {
 
     /**
-     * The characters Windows reserves — the strictest of the three platforms, so this is the
-     * portable set. {@code /} and NUL are all POSIX forbids and both are in here.
+     * The characters Windows reserves, the strictest of the three platforms. POSIX forbids only {@code /} (here) and
+     * NUL (with the control range, in {@link #fileSafe}).
      */
     private static final String ILLEGAL = "<>:\"/\\|?*";
 
     /**
-     * Device names MS-DOS claimed, which Windows still refuses <b>with any extension</b>:
-     * {@code CON.es_animation.nbt} cannot be created. Vanishingly unlikely from an exporter and
-     * cheap to rule out, and the failure mode is an import that throws on one file out of forty.
+     * MS-DOS device names, which Windows refuses with any extension ({@code CON.es_animation.nbt} cannot be created).
+     * Unlikely from an exporter, but the failure is an import that throws on one file out of forty.
      */
     private static final Set<String> RESERVED = Set.of(
             "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "lpt1",
@@ -42,25 +34,13 @@ public final class AssetNames {
     private AssetNames() {}
 
     /**
-     * {@code name} with the characters no filesystem will take replaced by {@code _}.
+     * The file-name stems an asset of this name may be on disk under, best first. {@link #fileSafe} writes the file
+     * and this asks for it back, so the two cannot drift apart. The later entries find caches written before that
+     * rule: the raw name, and the lowercasing ASCII allowlist this class used to be.
      *
-     * <p>Letters of any script, digits, spaces and ordinary punctuation survive. Mixamo's
-     * {@code Armature|mixamo.com|Layer0} still becomes {@code Armature_mixamo.com_Layer0}, because
-     * {@code |} really is illegal.
-     */
-    /**
-     * The file-name stems an asset of this name may be on disk under, best first.
-     *
-     * <p>One rule writes the file ({@link #fileSafe}) and this is how the other side asks for it
-     * back, so the two cannot drift apart. The later entries are for caches written before that
-     * rule: the raw name, and the lowercasing ASCII allowlist this used to be. A cache on
-     * somebody's disk from before is still a valid cache.
-     *
-     * <p>⚠️ Asking through the CURRENT rule has to come first, and the fault this was written for
-     * is what happens when the caller applies the old rule before asking: a texture called
-     * {@code 大黑蜘蛛} became {@code ____} before the lookup ever started, the file on disk was
-     * {@code 大黑蜘蛛.png}, and the model rendered untextured — which reads as a broken material
-     * or a broken shader, not as a name.
+     * <p>The current rule must be asked first, and the caller must not apply the old one before asking: a texture
+     * called {@code 大黑蜘蛛} once became {@code ____} before the lookup started while the file on disk was
+     * {@code 大黑蜘蛛.png}, and the model rendered untextured, which reads as a broken material or shader, not a name.
      */
     public static List<String> fileCandidates(String name) {
         List<String> stems = new ArrayList<>(3);
@@ -72,25 +52,28 @@ public final class AssetNames {
         return stems;
     }
 
-    /** What this class was before it was a blocklist — kept only to find caches written by it. */
+    /** The allowlist this class used to be: finds caches written by it, and reduces a name for {@link #asciiPath}. */
     private static String legacyAscii(String name) {
         return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
     }
 
     /**
-     * An ASCII path segment for a file name, kept distinct from its neighbours by {@code qualifier}.
+     * An ASCII path segment for a file name, kept apart from its neighbours by {@code qualifier}.
      *
-     * <p>Minecraft's {@code ResourceLocation} takes {@code [a-z0-9_.-/]} and nothing else, so a
-     * texture file called {@code 大黑蜘蛛.png} cannot be registered under its own name and has to be
-     * reduced. ⚠️ <b>That reduction both loses the name and collides:</b> every all-Chinese name
-     * reduces to the same run of underscores, and registering a texture under a location that
-     * already exists REPLACES it — two models would quietly share one skin. Hashing something that
-     * IS unique (the file's path) into the segment is what keeps them apart.
+     * <p>A {@code ResourceLocation} takes only {@code [a-z0-9_.-/]}, so a texture called {@code 大黑蜘蛛.png} has to be
+     * reduced, and the reduction collides: every all-Chinese name becomes the same run of underscores, and registering
+     * a texture at a location that already exists replaces it, so two models would quietly share one skin. Hashing
+     * something unique (the file's path) into the segment keeps them apart.
      */
     public static String asciiPath(String fileName, String qualifier) {
         return Integer.toHexString(qualifier.hashCode()) + "_" + legacyAscii(fileName);
     }
 
+    /**
+     * {@code name} with the characters no filesystem takes replaced by {@code _}. Letters of any script, digits, spaces
+     * and ordinary punctuation survive; Mixamo's {@code Armature|mixamo.com|Layer0} still becomes
+     * {@code Armature_mixamo.com_Layer0}, because {@code |} really is illegal.
+     */
     public static String fileSafe(String name) {
         StringBuilder out = new StringBuilder(name.length());
         for (int i = 0; i < name.length(); i++) {

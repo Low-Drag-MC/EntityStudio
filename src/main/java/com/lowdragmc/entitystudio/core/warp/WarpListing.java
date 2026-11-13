@@ -4,17 +4,15 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * <b>How a body's warping is written</b> — one way, for the two places that write it: {@code /es warp},
- * which prints it as a line, and the debugger's Motion Warping section, which reads it off the server in
- * pieces ({@code MotionWarpingReading}) and lays them out. Unreal's three switches are one listing here:
- * {@code a.MotionWarping.Debug} (the windows), {@code .Debug.Target} (the targets: "Warp target name: %s,
- * is dynamic: %s") and {@code .Debug.SwitchOffCondition} (each condition, {@code TRUE}/{@code FALSE}) —
- * {@code MotionWarpingComponent.cpp:27-31, 565-662}.
+ * How a body's warping is written — one way, for the two places that write it: {@code /es warp}, which prints it as a
+ * line, and the debugger's Motion Warping section, which reads it off the server in pieces
+ * ({@code MotionWarpingReading}) and lays them out. Unreal's three debug switches are one listing here:
+ * {@code a.MotionWarping.Debug} (the windows), {@code .Debug.Target} (the targets: "Warp target name: %s, is dynamic:
+ * %s") and {@code .Debug.SwitchOffCondition} (each condition, {@code TRUE}/{@code FALSE}).
  *
- * <p>⚠️ Every piece of text about a warp goes through here, so the command and the panel cannot come to
- * write the same target, condition or window two ways. A piece that already has a {@code toString} of its
- * own (a target, a condition, a window's state) keeps it — this is where that is decided, not a second
- * format beside it.
+ * <p>Every piece of text about a warp goes through here, so the command and the panel cannot come to write the same
+ * target, condition or window two ways. A piece that already has a {@code toString} of its own (a target, a condition,
+ * a window's state) keeps it — this is where that is decided, not a second format beside it.
  */
 public final class WarpListing {
 
@@ -26,7 +24,7 @@ public final class WarpListing {
     }
 
     /**
-     * <b>What two copies of a target have to agree on</b> — the server's and a client's prediction of it.
+     * What two copies of a target have to agree on — the server's and a client's prediction of it.
      *
      * <p>Everything, for a fixed target. For a {@linkplain WarpTarget#isFollowing following} one, everything
      * but where it is: each side re-reads the entity from its own world every tick, and the server's copy is a
@@ -69,8 +67,8 @@ public final class WarpListing {
     }
 
     /**
-     * <b>{@code /es warp}'s line</b>, after the body's name: the targets, the conditions when there are any,
-     * then each montage move's warping — its window count and each window open on it with its state.
+     * {@code /es warp}'s line, after the body's name: the targets, the conditions when there are any, then each montage
+     * move's warping — its window count and each window open on it with its state.
      *
      * @param plays the warping of every montage move the body's mover is running, in its order
      */

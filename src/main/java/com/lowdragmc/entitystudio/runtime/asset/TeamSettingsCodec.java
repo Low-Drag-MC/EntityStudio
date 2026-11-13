@@ -14,12 +14,12 @@ import net.minecraft.nbt.Tag;
  * NBT form of a {@link TeamSettings} — the {@code data} of an {@code es_team_settings} asset.
  *
  * <pre>
- *   teams:     [ {team: "team.ares", friendlyFire: 1b, description: "…"}, … ]
- *   attitudes: [ {from: "team.mercenary", towards: "team.ares", attitude: "FRIENDLY", bothWays: 1b}, … ]
+ *   teams:     [ {team: "team.guards", friendlyFire: 1b, description: "…"}, … ]
+ *   attitudes: [ {from: "team.villagers", towards: "team.guards", attitude: "FRIENDLY", bothWays: 1b}, … ]
  * </pre>
  *
- * <p>Empty lists, a false flag and an empty description are omitted, as every codec here does; an unknown attitude
- * reads as neutral rather than failing the table.
+ * <p>Empty lists, a false flag and an empty description are omitted; an unknown attitude reads as neutral rather than
+ * failing the table.
  */
 public final class TeamSettingsCodec {
 

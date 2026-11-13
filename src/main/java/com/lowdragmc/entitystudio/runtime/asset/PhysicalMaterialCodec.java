@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
-/** <b>A physical material on disk</b> — {@code <name>.es_physical_material.nbt}. */
+/** A physical material on disk — {@code <name>.es_physical_material.nbt}. */
 public final class PhysicalMaterialCodec {
 
     public static final String TYPE = "es_physical_material";

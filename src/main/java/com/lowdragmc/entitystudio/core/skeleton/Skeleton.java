@@ -14,25 +14,19 @@ import org.joml.Matrix4f;
  * <ul>
  *   <li>Joints are in topological order: {@code joints[i].parent() < i}. Model-space
  *       computation is therefore a single forward pass, no recursion.</li>
- *   <li>Joint names are unique. Cross-asset references (clip tracks, masks, mesh skin
- *       tables) are by name and resolved to indices once at load time.</li>
- *   <li>Inverse bind matrices are NOT stored here — they live on the mesh asset
- *       (same split as Unity's {@code Mesh.bindposes}), so one skeleton can be shared
- *       by many meshes and a whole animation library.</li>
+ *   <li>Joint names are unique. Cross-asset references (clip tracks, blend profiles, mesh skin tables) are by name,
+ *       resolved to indices when bound to a rig.</li>
+ *   <li>Inverse bind matrices are not stored here: they live on the mesh asset (Unity's {@code Mesh.bindposes}
+ *       split), so one skeleton can be shared by many meshes and a whole animation library.</li>
  * </ul>
  *
- * <h2>{@link BlendProfile}s live here, as they do in Unreal</h2>
+ * <p>{@link BlendProfile}s live here, as Unreal's {@code USkeleton::BlendProfiles} do: a per-bone table is a fact
+ * about a rig and nothing else. A graph names one and {@code AnimGraphBinding} looks it up on the skeleton it is
+ * binding against, so the same blueprint on a different rig picks up that rig's {@code UpperBody}, as in Unreal; a
+ * separate asset type would have been the wrong shape as well as another thing to maintain.
  *
- * <p>{@code USkeleton::BlendProfiles} ({@code Skeleton.h:526}). A per-bone table is a fact about a
- * rig and about nothing else, so a graph names one by <b>name</b> and
- * {@code AnimGraphBinding} looks it up on the skeleton it is binding against — which it is holding
- * anyway. The same blueprint bound to a different rig therefore picks up <i>that</i> rig's
- * {@code UpperBody}, which is the behaviour Unreal has and the reason a separate asset type would
- * have been the wrong shape as well as another thing to maintain.
- *
- * <p>⚠️ An imported skeleton lives in {@code cache/}, which the importer regenerates — so it opens
- * <b>read-only</b> and an author copies it out to add tables, exactly as a clip does. The copy is
- * what a prefab then points its {@code skeletonRef} at.
+ * <p>An imported skeleton lives in {@code cache/}, which the importer regenerates, so it opens read-only and an author
+ * copies it out to add tables, as with a clip. The copy is what a prefab then points its {@code skeletonRef} at.
  */
 public final class Skeleton {
     private final Joint[] joints;
@@ -40,10 +34,9 @@ public final class Skeleton {
     private final Map<String, Integer> byName;
     /** Name → per-bone table. Insertion-ordered, because the editor lists them. */
     private final Map<String, BlendProfile> profiles;
-    // The model the editor shows this rig on is NOT here. It used to be — a Source Model reference
-    // the runtime never read, kept because a rig copied out of cache/ has no source folder left to
-    // infer it from — and it now lives in the library's editor sidecar (EditorMeta), where a prefab
-    // can be the subject too. The asset carries nothing it does not read.
+    // The model the editor shows this rig on has to be recorded (a rig copied out of cache/ has no source folder to
+    // infer it from), but not here: it lives in the library's editor sidecar (EditorMeta), where a prefab can be the
+    // subject too. The asset carries only what the runtime reads.
 
     public Skeleton(Joint[] joints, LocalPose bindPose) {
         this(joints, bindPose, Map.of());
@@ -128,8 +121,8 @@ public final class Skeleton {
     }
 
     /**
-     * Writes the chain of {@code depth} joints ending at {@code tip} into {@code into[0..depth)},
-     * <b>root first</b> — the order every solver wants, and the opposite of the walk that finds it.
+     * Writes the chain of {@code depth} joints ending at {@code tip} into {@code into[0..depth)}, root first: the
+     * order every solver wants, and the opposite of the walk that finds it.
      *
      * <p>{@code depth} is what {@link #chainLength} returned for the same tip; passing a larger one
      * walks off the top of the rig.
@@ -166,7 +159,7 @@ public final class Skeleton {
     }
 
     /**
-     * One joint's bind transform in <b>model space</b> — the ancestors' composed onto its own — for
+     * One joint's bind transform in model space — the ancestors' composed onto its own — for
      * a control that measures the rig once at bind time (where a marker bone sits relative to the
      * bone it marks the tail of). Recursion down the parent chain with two scratch matrices, so no
      * whole-rig pose is built for one number; not for per-frame use.

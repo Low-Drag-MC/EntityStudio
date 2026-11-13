@@ -34,7 +34,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A physics asset on disk</b> — {@code <name>.es_physics_asset.nbt} (doc 56 §17.2). Enums by name, so reordering one
+ * A physics asset on disk — {@code <name>.es_physics_asset.nbt} (doc 56 §17.2). Enums by name, so reordering one
  * never reinterprets a file; a missing value reads as its default.
  */
 public final class PhysicsAssetCodec {

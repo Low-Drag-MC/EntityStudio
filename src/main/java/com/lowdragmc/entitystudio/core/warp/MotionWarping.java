@@ -17,31 +17,26 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>One montage play's warping</b>: the windows found on the asset, and the state of each one
- * the playhead is inside — the modifier half of Unreal's {@code UMotionWarpingComponent}
- * ({@code MotionWarpingComponent.cpp:426-562}), owned by the move that carries the montage's root
- * motion rather than by a component, so that it rolls back with the move.
+ * One montage play's warping: the windows found on the asset, and the state of each one the playhead is inside — the
+ * modifier half of Unreal's {@code UMotionWarpingComponent} ({@code UpdateWithContext},
+ * {@code ProcessRootMotionPreConvertToWorld}), owned by the move that carries the montage's root motion rather than by
+ * a component, so that it rolls back with the move.
  *
- * <h2>Windows are found by position, not by notify callbacks</h2>
+ * <p>Windows are found by position, not by notify callbacks: the notify that marks a window is never told it opened.
+ * Unreal does the same, scanning the animation's notifies every update for the ones the playhead is inside (a TODO on
+ * {@code UAnimNotifyState_MotionWarping} says the callbacks are deliberately unused). The reason is the replay: a
+ * corrected client re-simulates ticks it already ran, and no notify fires again during a re-simulation — but the warp
+ * must, or the replayed path lands somewhere else. A pure function of the playhead's position has no such problem,
+ * which is also why this object's state is written with the move.
  *
- * <p>The notify that marks a window is never told it opened. Unreal scans the animation's
- * notifies every update for the ones the playhead is inside ({@code :438-461}, with the TODO on
- * {@code AnimNotifyState_MotionWarping.h:22} saying the callbacks are deliberately unused). The
- * reason is the replay: a corrected client re-simulates ticks it already ran, and no notify fires
- * again during a re-simulation — but the warp must, or the replayed path lands somewhere else
- * than the original did. A pure function of the playhead's position has no such problem, which is
- * also why this object's state is written with the move.
+ * <p>The scan happens once, at {@link #bind}, and is cached: an asset's windows do not change while a body plays it.
+ * Unreal scans every frame and hides clip-level windows behind {@code bSearchForWindowsInAnimsWithinMontages} to keep
+ * that cheap; scanning once, both the montage's own track and the segments' clips are read.
  *
- * <p>The scan happens once, at {@link #bind}, and is cached: an asset's windows do not change
- * while a body plays it. Unreal scans every frame and hides clip-level windows behind
- * {@code bSearchForWindowsInAnimsWithinMontages} to keep that cheap; scanning once, both the
- * montage's own track and the segments' clips are read.
- *
- * <h2>Phases</h2>
- *
- * <p>A window the playhead enters gets a {@link State} and becomes active; one it leaves is
- * removed. In between, its modifier is updated and then applied, in window order — two windows
- * that overlap both run and the later one wins, as Unreal's do ({@code AnimRootMotionLayeredMove.cpp:305-310}).
+ * <p>A window the playhead enters gets a {@link State} and becomes active; one it leaves is removed. In between, its
+ * modifier is updated and then applied, in window order — two windows that overlap both run and the later one wins, as
+ * Unreal's do ({@code UMotionWarpingComponent::ProcessRootMotionPreConvertToWorld} runs every active modifier in order;
+ * the Mover's {@code FLayeredMove_AnimRootMotion_SimDriven::GenerateMove_Async} says "last-modifier-wins").
  */
 public final class MotionWarping {
 
@@ -74,9 +69,9 @@ public final class MotionWarping {
     private final List<Active> active = new ArrayList<>(2);
     private Listener listener = Listener.NONE;
     /**
-     * Where the last tick ended, to notice a playhead that jumped — Unreal's "CurrentPosition
-     * manually changed" removal ({@code RootMotionModifier.cpp:312-325}). NaN until the first tick.
-     * Part of the state, so a restored move does not mistake its first replayed tick for a jump.
+     * Where the last tick ended, to notice a playhead that jumped — Unreal's "CurrentPosition manually changed" removal
+     * in {@code URootMotionModifier::Update}. NaN until the first tick. Part of the state, so a restored move does not
+     * mistake its first replayed tick for a jump.
      */
     private float lastTo = Float.NaN;
 
@@ -115,15 +110,13 @@ public final class MotionWarping {
     }
 
     /**
-     * <b>The travel between two track positions with the scale windows over it applied</b> —
-     * {@link MontageRootMotion#accumulate} broken at every window edge in between, so no piece of
-     * the range is half inside a window, and each piece multiplied by the windows that hold it.
+     * The travel between two track positions with the scale windows over it applied —
+     * {@link MontageRootMotion#accumulate} broken at every window edge in between, so no piece of the range is half
+     * inside a window, and each piece multiplied by the windows that hold it.
      *
-     * <p>⚠️ <b>Scale windows only.</b> A {@link SkewWarp} bends the travel onto a warp target, so it
-     * cannot be answered from the montage alone — its answer depends on where the target is, which
-     * is a property of the world the body is in and not of the asset. A scale needs nothing but the
-     * window, which is why this can be told without a component, a mover or a target: it is what the
-     * montage editor's preview travels by, and what its warp paths are drawn along.
+     * <p>Scale windows only. A {@link SkewWarpModifier} bends the travel onto a warp target, which depends on the world
+     * the body is in, not on the asset. A scale needs nothing but the window, so this needs no component, mover or
+     * target: it is what the montage editor's preview travels by, and what its warp paths are drawn along.
      *
      * @param from must not be after {@code to}; a caller scrubbing backwards negates the result
      * @param out  {@code [dx, dy, dz, dyaw]}, overwritten
@@ -173,17 +166,16 @@ public final class MotionWarping {
     }
 
     /**
-     * Every warp window on a montage, in scan order: the montage's own notify track, then the
-     * <b>first</b> slot track's segments' clip notifies with their times converted to track time.
+     * Every warp window on a montage, in scan order: the montage's own notify track, then the first slot track's
+     * segments' clip notifies with their times converted to track time.
      *
-     * <p>Unreal's conversion ({@code MotionWarpingComponent.cpp:491-492}) ignores the segment's play
-     * rate; this one does not, and a segment that loops contributes its window once per lap.
+     * <p>Unreal's conversion (in {@code UMotionWarpingComponent::UpdateWithContext}) ignores the segment's play rate;
+     * this one does not, and a segment that loops contributes its window once per lap.
      *
-     * <p>⚠️ <b>The first slot track and no other</b>, because that is the only one whose root motion
-     * is extracted ({@link MontageRootMotion}): a warp window on a clip playing in an upper-body slot
-     * has no travel of its own to bend. There was a loop over every slot track here, which read as
-     * though the others were handled and could not have been — {@link MontageRootMotion.SegmentClips}
-     * resolves segments of the first track, so every later iteration resolved null and did nothing.
+     * <p>The first slot track and no other, because that is the only one whose root motion is extracted
+     * ({@link MontageRootMotion}): a warp window on a clip playing in an upper-body slot has no travel of its own to
+     * bend. A loop over every slot track would only look as if it handled the others:
+     * {@link MontageRootMotion.SegmentClips} resolves segments of the first track, so every later iteration gets null.
      */
     public static List<WarpWindow> scan(Montage montage, MontageRootMotion.SegmentClips clips) {
         List<WarpWindow> found = new ArrayList<>();
@@ -264,9 +256,8 @@ public final class MotionWarping {
     // ---- the tick ----
 
     /**
-     * {@code UpdateWithContext} then the modifier loop of {@code ProcessRootMotionPreConvertToWorld}
-     * ({@code MotionWarpingComponent.cpp:426-562}): activate the windows the playhead is inside,
-     * drop the ones it left, then let each active one rewrite {@code delta}.
+     * {@code UpdateWithContext} then the modifier loop of {@code ProcessRootMotionPreConvertToWorld}: activate the
+     * windows the playhead is inside, drop the ones it left, then let each active one rewrite {@code delta}.
      *
      * @param ctx   the tick, filled by the move; {@link WarpContext#beginTick} already called
      * @param delta {@code [dx, dy, dz]}, model space, rewritten in place
@@ -377,19 +368,16 @@ public final class MotionWarping {
     }
 
     /**
-     * <b>The move is over: every window still open ends, and the activations are forgotten.</b> The
-     * binding stays.
+     * The move is over: every window still open ends, and the activations are forgotten. The binding stays.
      *
-     * <p>⚠️⚠️ The {@code onWarpEnd} half is the point. A window ends by itself when the playhead
-     * leaves it, but a montage that is <b>interrupted</b> never reaches that: the animation layer
-     * cancels the whole root-motion move ({@code cancelLayeredMoves}) on a montage ending, on a
-     * section jump, and on anything that stops it early. Without this, a script that took something
-     * on {@code On Warp Begin} and gives it back on {@code On Warp End} — invulnerability during a
-     * lunge is the obvious one — keeps it for ever the first time the player is staggered mid-lunge.
+     * <p>The {@code onWarpEnd} half is the point. A window ends by itself when the playhead leaves it, but an
+     * interrupted montage never reaches that: the animation layer cancels the whole root-motion move
+     * ({@code cancelLayeredMoves}) on a montage ending, on a section jump, and on anything that stops it early. Without
+     * this, a script that took something on {@code On Warp Begin} and gives it back on {@code On Warp End} (say,
+     * invulnerability during a lunge) keeps it for ever the first time the player is staggered mid-lunge.
      *
-     * <p>Unreal has the same pairing and the same obligation: {@code URootMotionModifier::OnStateChanged}
-     * fires {@code OnWarpEnd} when a modifier leaves {@code Active}, and removing the component's
-     * modifiers takes them through it.
+     * <p>Unreal has the same obligation: {@code URootMotionModifier::OnStateChanged} fires {@code OnWarpEnd} when a
+     * modifier leaves {@code Active}, and removing the component's modifiers takes them through it.
      */
     public void reset() {
         for (int i = 0; i < active.size(); i++) {

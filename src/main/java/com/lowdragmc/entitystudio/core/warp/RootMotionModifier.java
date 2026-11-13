@@ -7,24 +7,21 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>What a warp window does to the root motion while the playhead is inside it</b> — Unreal's
- * {@code URootMotionModifier} ({@code RootMotionModifier.h:70-175}), split in two along the line
- * Unreal blurs: the <b>definition</b> (this object: the notify's settings, immutable, shared by every
- * body playing the asset) and the <b>state</b> of one activation ({@link State}: when it became
- * active, where the body was, what target it last saw), which lives on the move so that it is
- * snapshotted, rolled back and replayed with the rest of the mover.
+ * What a warp window does to the root motion while the playhead is inside it — Unreal's {@code URootMotionModifier},
+ * split in two along the line Unreal blurs: the definition (this object: the notify's settings, immutable, shared by
+ * every body playing the asset) and the state of one activation ({@link State}: when it became active, where the body
+ * was, what target it last saw), which lives on the move so that it is snapshotted, rolled back and replayed with the
+ * rest of the mover.
  *
- * <h2>The phases</h2>
- *
- * <p>Unreal's {@code ERootMotionModifierState} minus {@code MarkedForRemoval}, which is a removal
- * here rather than a phase ({@code RootMotionModifier.cpp:282-344}):
+ * <p>The phases are Unreal's {@code ERootMotionModifierState} minus {@code MarkedForRemoval}, which is a removal here
+ * rather than a phase (see {@code URootMotionModifier::Update}):
  * <ul>
  *   <li>{@link Phase#WAITING} — made but not yet inside the window; only ever seen between
  *       {@link MotionWarping}'s relevance pass and activation, in the same tick.</li>
  *   <li>{@link Phase#ACTIVE} — inside the window and affecting the root motion.</li>
- *   <li>{@link Phase#DISABLED} — inside the window but with nothing to warp to: the target the
- *       window names is not on the body. <b>Stays disabled</b> until the window passes, as
- *       Unreal's does: a target added mid-window does not revive it.</li>
+ *   <li>{@link Phase#DISABLED} — inside the window but with nothing to warp to: the target the window names is not on
+ *       the body. Stays disabled until the window passes, as Unreal's does: a target added mid-window does not revive
+ *       it.</li>
  * </ul>
  */
 public abstract class RootMotionModifier {
@@ -43,7 +40,7 @@ public abstract class RootMotionModifier {
 
     /**
      * One activation's memory — the {@code Transient} half of {@code URootMotionModifier} and
-     * {@code URootMotionModifier_Warp} ({@code RootMotionModifier.h:105-115, 447-460}).
+     * {@code URootMotionModifier_Warp}.
      *
      * <p>What is written to the wire is what cannot be recomputed from the asset and the tick:
      * the phase, when the window actually started ({@code ActualStartTime}), where the body was
@@ -179,8 +176,7 @@ public abstract class RootMotionModifier {
     public abstract String kind();
 
     /**
-     * The window became active — Unreal's {@code OnStateChanged(Waiting → Active)}
-     * ({@code RootMotionModifier.cpp:358-378}): remember when and where.
+     * The window became active — Unreal's {@code OnStateChanged(Waiting → Active)}: remember when and where.
      */
     public void onActivate(WarpContext ctx, State state) {
         state.phase = Phase.ACTIVE;
@@ -204,10 +200,9 @@ public abstract class RootMotionModifier {
     public void update(WarpContext ctx, State state) {}
 
     /**
-     * Rewrites this tick's root motion in place — Unreal's {@code ProcessRootMotion}. Called only
-     * while {@link Phase#ACTIVE} — {@link MotionWarping#process} is the one caller and the one
-     * gate; a modifier does not check the phase again (a second gate is a check no test can
-     * reach, and it hid the first one from the mutation sweep).
+     * Rewrites this tick's root motion in place — Unreal's {@code ProcessRootMotion}. Called only while
+     * {@link Phase#ACTIVE}: {@link MotionWarping#process} is the one caller and the one gate, and a modifier does not
+     * check the phase again (a second gate is a check no test can reach).
      *
      * @param delta {@code [dx, dy, dz]} in model space, the whole tick's travel (inside the window
      *              and past its end); the rotation is {@link WarpContext#yawDeltaDeg}

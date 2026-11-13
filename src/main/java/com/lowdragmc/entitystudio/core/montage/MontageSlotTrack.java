@@ -4,8 +4,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One slot's row of segments — Unreal's {@code FSlotAnimationTrack} wrapping an {@code FAnimTrack}
- * ({@code AnimMontage.h:83-94}, {@code AnimCompositeBase.h:229}).
+ * One slot's row of segments — Unreal's {@code FSlotAnimationTrack} wrapping an {@code FAnimTrack}.
  *
  * <p>The editor keeps segments packed end to end from 0 (Unreal's {@code CollapseAnimSegments}, done
  * by {@code MontageDocument.collapse}); the runtime does not assume it — a gap plays the bind pose.
@@ -43,7 +42,7 @@ public record MontageSlotTrack(String slot, List<MontageSegment> segments) {
     }
 
     /**
-     * {@code GetSegmentIndexAtTime}: scanned <b>backwards</b>, so on the shared instant where one
+     * {@code GetSegmentIndexAtTime}: scanned backwards, so on the shared instant where one
      * segment ends and the next begins the later one wins — the one the playhead is entering.
      */
     public int segmentIndexAt(float trackPos) {

@@ -57,13 +57,13 @@ public final class ClipBinding {
     }
 
     /**
-     * Model-space transform of the root motion joint's PARENT in the bind pose — the frame the
+     * Model-space transform of the root motion joint's parent in the bind pose — the frame the
      * lifted curve is expressed in.
      *
-     * <p>The importer lifts root motion in MODEL space (a Mixamo Armature is Z-up and scaled 0.01,
-     * so the joint's own axes say nothing about horizontal vs vertical), which means putting the
-     * motion back on the joint needs the same conversion. Safe to fold into a constant because the
-     * importer only ever picks a joint whose ancestors the clip does not animate.
+     * <p>The importer lifts root motion in model space (a Mixamo Armature is Z-up and scaled 0.01,
+     * so the joint's own axes say nothing about horizontal vs vertical), so putting the motion back
+     * on the joint needs the same conversion. Safe to fold into a constant because the importer only
+     * ever picks a joint whose ancestors the clip does not animate.
      */
     private static Matrix4f rootBasis(Skeleton skeleton, int rootJoint) {
         int parent = rootJoint < 0 ? -1 : skeleton.joint(rootJoint).parent();
@@ -104,7 +104,7 @@ public final class ClipBinding {
     }
 
     /**
-     * <b>Holds the root joint of {@code pose} where {@code motion}'s first key has it</b> — a
+     * Holds the root joint of {@code pose} where {@code motion}'s first key has it — a
      * {@link Clip#forceRootLock() locked} clip's root, as sampled: its position, height included, put at
      * the first key's in model space. The horizontal is the first key's already (the importer leaves it
      * there), and so is the heading when the importer lifted it; the height is what a source that keeps

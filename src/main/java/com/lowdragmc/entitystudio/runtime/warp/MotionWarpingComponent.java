@@ -23,36 +23,28 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>The warp targets a body carries</b> — Unreal's {@code UMotionWarpingComponent}
- * ({@code MotionWarpingComponent.h:99-298}), the half of it that is a store: the targets by name,
- * the switch-off conditions attached to them, and the API a script sets them through. The other
- * half — finding the windows and running the modifiers — lives on the montage's root motion move
+ * The warp targets a body carries — Unreal's {@code UMotionWarpingComponent}, the half of it that is a store: the
+ * targets by name, the switch-off conditions attached to them, and the API a script sets them through. The other half —
+ * finding the windows and running the modifiers — lives on the montage's root motion move
  * ({@code MontageRootMotionMove}, {@code core.warp.MotionWarping}), which is where it rolls back.
  *
- * <h2>Who sets targets, and who is believed</h2>
+ * <p>Each side's gameplay code sets its own targets from its own world: the server's script in the handler of the
+ * attack's RPC, the owning client's script where it predicted the attack. The server's set is replicated to every
+ * client ({@code custom("warp_targets")}); a client's own is its prediction, replaced whole when the server's arrives.
  *
- * <p>Each side's gameplay code sets its own targets from its own world: the server's script in the
- * handler of the attack's RPC, the owning client's script where it predicted the attack. The
- * server's set is replicated to every client ({@code custom("warp_targets")}); a client's own is its
- * prediction, replaced whole when the server's arrives.
+ * <p>What a steered body warps toward is the steering client's resolution of its targets (doc 54, overturning doc 34's
+ * Q1 by the user's ruling of 2026-10-25): it rides each request ({@code MotionWarpingIntentBlock}, Unreal Mover's
+ * {@code FMoverMotionWarpingInputs}), because the client draws the bodies its targets follow a few frames behind the
+ * server, and two ends resolving their own warped toward two places. The server holds each one to its own of the same
+ * name — no further off than the body it follows can have gone since — to the body it follows when it has none, and to
+ * where this body would let go of it (its switch-off conditions; a place nothing here can let go of is not taken), so a
+ * target is still not a way to ask the server to move you anywhere you like ({@code MotionWarpingIntentBlock.hold}). A
+ * move that aims on the steering client alone (doc 54 §10) leaves the server's copy of these with nothing of its own.
  *
- * <p>⚠️ <b>What a steered body warps toward is the steering client's resolution of its targets</b>
- * (doc 54, overturning doc 34's Q1 by the user's ruling of 2026-10-25): it rides each request
- * ({@code MotionWarpingIntentBlock}, Unreal Mover's {@code FMoverMotionWarpingInputs}), because the
- * client draws the bodies its targets follow a few frames behind the server, and two ends resolving
- * their own warped toward two places. The server holds each one to its own of the same name — no
- * further off than the body it follows can have gone since — to the body it follows when it has
- * none, and to where this body would let go of it (its switch-off conditions; a place nothing here
- * can let go of is not taken), so a target is still not a way to ask the server to move you anywhere
- * you like ({@code MotionWarpingIntentBlock.hold}). A move that aims on the steering client alone —
- * the snow sword's (doc 54 §10) — leaves the server's copy of these with nothing of its own.
- *
- * <h2>Following targets are read every tick</h2>
- *
- * <p>A target made from an entity ({@link #addOrUpdateWarpTargetFromEntity}) with {@code follow}
- * re-reads that entity before every solve ({@link #resolveInto}), on the side doing the solving;
- * the switch-off conditions are judged in the same pass, and their effects land on the targets
- * here, so a {@code CancelWarping} on the server removes the target for every watcher.
+ * <p>Following targets are read every tick: a target made from an entity ({@link #addOrUpdateWarpTargetFromEntity})
+ * with {@code follow} re-reads that entity before every solve ({@link #resolveInto}), on the side doing the solving;
+ * the switch-off conditions are judged in the same pass, and their effects land on the targets here, so a
+ * {@code CancelWarping} on the server removes the target for every watcher.
  *
  * <p>From a script (doc 47) the body's own is the target, found from wherever on the body the script is
  * ({@link MotionWarpings#of}); a body without one says so, once.
@@ -280,20 +272,18 @@ public class MotionWarpingComponent extends ESComponent {
     // ---- the tick ----
 
     /**
-     * <b>What the mover calls before it solves</b>: every following target re-read from the world,
-     * the conditions judged and applied, and the result copied into {@code out} — Unreal's
-     * {@code GetTargetTrasform} per target plus {@code UpdateSwitchOffConditions}
-     * ({@code MotionWarpingComponent.cpp:359-424}), done once per tick rather than per modifier.
+     * What the mover calls before it solves: every following target re-read from the world, the conditions judged and
+     * applied, and the result copied into {@code out} — Unreal's {@code GetTargetTrasform} per target plus
+     * {@code UpdateSwitchOffConditions}, done once per tick rather than per modifier.
      *
-     * <p>⚠️⚠️ <b>{@code judgeConditions} is false while a client replays.</b> A switch-off condition
-     * does not report, it <b>acts</b>: {@code CANCEL_WARPING} deletes the target and its conditions,
-     * {@code CANCEL_FOLLOW} latches follow off, and neither is undone by anything. That state lives
-     * on this component, which is deliberately <i>outside</i> the rollback envelope the warp's own
-     * state is inside of — so a replay, which re-enters this method once per replayed tick with that
-     * tick's intermediate position, could destroy a target the live world never gave a reason to
-     * destroy, and the lunge would finish unwarped until the server's next replication. Unreal never
-     * meets this: its conditions are judged in {@code UMotionWarpingComponent::Update}, once per
-     * frame, and its saved-move replay does not re-enter it.
+     * <p>{@code judgeConditions} is false while a client replays. A switch-off condition does not report, it
+     * acts: {@code CANCEL_WARPING} deletes the target and its conditions, {@code CANCEL_FOLLOW} latches follow off, and
+     * neither is undone by anything. That state lives on this component, which is deliberately outside the rollback
+     * envelope the warp's own state is inside of — so a replay, which re-enters this method once per replayed tick with
+     * that tick's intermediate position, could destroy a target the live world never gave a reason to destroy, and the
+     * lunge would finish unwarped until the server's next replication. Unreal never meets this: its conditions are
+     * judged in {@code UMotionWarpingComponent::UpdateWithContext}, once per frame, and its saved-move replay does not
+     * re-enter it.
      *
      * @param owner    the body's feet, world — where the target-to-owner direction starts
      * @param locator  the world; {@link EntityLocator#NONE} leaves following targets where they were

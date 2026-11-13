@@ -41,8 +41,8 @@ public final class IkMath {
     /**
      * {@code FRotator::NormalizeAxis}: an angle in degrees brought into {@code (−180, 180]}.
      *
-     * <p>⚠️ Not {@code % 360}: that leaves 350° as 350° rather than as the −10° it is, and an angle
-     * a control then clamps or compares against a threshold answers for the long way round.
+     * <p>Not {@code % 360} alone: that leaves 350° as 350° rather than as the −10° it is, and an angle a control then
+     * clamps or compares against a threshold answers for the long way round.
      */
     public static float normalizeAngleDegrees(float degrees) {
         float wrapped = degrees % 360f;
@@ -58,9 +58,8 @@ public final class IkMath {
 
     /**
      * The shortest rotation taking unit vector {@code a} onto unit vector {@code b} —
-     * {@code FQuat::FindBetweenNormals} ({@code UnrealMath.cpp:1402-1444}), including its choice of
-     * axis when the two are opposite: {@code +Y} when {@code a} is mostly along X, {@code -X}
-     * otherwise.
+     * {@code FQuat::FindBetweenNormals}, including its choice of axis when the two are opposite: {@code +Y} when
+     * {@code a} is mostly along X, {@code -X} otherwise.
      */
     public static Quaternionf findBetweenNormals(Vector3fc a, Vector3fc b, Quaternionf dest) {
         float w = 1f + a.dot(b);
@@ -83,8 +82,7 @@ public final class IkMath {
     }
 
     /**
-     * Two unit vectors perpendicular to {@code v} and to each other —
-     * {@code FVector::FindBestAxisVectors} ({@code Vector.h:2278-2291}).
+     * Two unit vectors perpendicular to {@code v} and to each other — {@code FVector::FindBestAxisVectors}.
      */
     public static void findBestAxisVectors(Vector3fc v, Vector3f axis1, Vector3f axis2) {
         float nx = Math.abs(v.x());
@@ -103,8 +101,8 @@ public final class IkMath {
 
     /**
      * Splits a rotation into the part about {@code twistAxis} and the rest —
-     * {@code FQuat::ToSwingTwist} ({@code UnrealMath.cpp:793-813}): the twist is the vector part
-     * projected onto the axis, normalised; the swing is what is left when it is divided out.
+     * {@code FQuat::ToSwingTwist}: the twist is the vector part projected onto the axis, normalised; the swing is what
+     * is left when it is divided out.
      */
     public static void toSwingTwist(Quaternionfc q, Vector3fc twistAxis, Quaternionf swing, Quaternionf twist) {
         float along = twistAxis.x() * q.x() + twistAxis.y() * q.y() + twistAxis.z() * q.z();
@@ -120,7 +118,7 @@ public final class IkMath {
 
     /**
      * Pulls an effector that is near or past full extension back along a curve so the joint does
-     * not snap straight — {@code AnimationCore::SoftenIKEffectorPosition} ({@code SoftIK.cpp}).
+     * not snap straight — {@code AnimationCore::SoftenIKEffectorPosition}.
      *
      * @param softPercent the fraction of the chain's length at which softening starts; 1 is off
      * @param alpha       how much of the softening to apply, 0..1
@@ -158,7 +156,7 @@ public final class IkMath {
     }
 
     /**
-     * {@code AnimationCore::SolveAim} ({@code AnimationCoreLibrary.cpp:98-136}): the rotation that
+     * {@code AnimationCore::SolveAim}: the rotation that
      * turns {@code aim} — a unit direction the bone currently points along — at {@code target}
      * from {@code location}, turning no further than {@code clampDegrees} (0 is unlimited) and,
      * with {@code up} given, only within the plane perpendicular to it.

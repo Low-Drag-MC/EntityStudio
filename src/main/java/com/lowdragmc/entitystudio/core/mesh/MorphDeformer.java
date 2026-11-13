@@ -3,15 +3,14 @@ package com.lowdragmc.entitystudio.core.mesh;
 /**
  * Applies morph target weights to a submesh's vertices — design doc 31 §3.3.
  *
- * <p>On the CPU, and deliberately: the deltas are <b>sparse</b>
- * ({@link MorphTarget}), so the cost is the number of vertices the active shapes actually move
- * rather than the number the mesh has, and weights change on the tick rather than on the frame.
- * Unreal's own CPU path has exactly this shape. The GPU form — a delta buffer and a weights uniform
- * — is the upgrade path, and this class's signature is the seam it would be swapped in at.
+ * <p>On the CPU, deliberately: the deltas are sparse ({@link MorphTarget}), so the cost is the number of vertices the
+ * active shapes move, not the number the mesh has, and weights change on the tick rather than on the frame. Unreal's
+ * own CPU path has this shape. The GPU form (a delta buffer and a weights uniform) is the upgrade path, and this
+ * class's signature is the seam it would be swapped in at.
  *
- * <p>⚠️ Normals are accumulated and then <b>renormalised only where something moved</b>. Leaving
- * them unnormalised makes the lighting drift as a weight comes up; renormalising the whole array
- * would cost the mesh's whole length for a shape that moved forty vertices.
+ * <p>Normals are accumulated, then renormalised only where something moved. Left unnormalised, the lighting drifts as
+ * a weight comes up; renormalising the whole array would cost the mesh's whole length for a shape that moved forty
+ * vertices.
  */
 public final class MorphDeformer {
 

@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.notify;
 
 /**
- * A notify that fires once as the playhead crosses it — Unreal's {@code UAnimNotify}
- * ({@code AnimNotify.h:85}). Its type is {@link NotifyKind#INSTANT}.
+ * A notify that fires once as the playhead crosses it — Unreal's {@code UAnimNotify}. Its type is
+ * {@link NotifyKind#INSTANT}.
  */
 public abstract class InstantNotify extends Notify {
 

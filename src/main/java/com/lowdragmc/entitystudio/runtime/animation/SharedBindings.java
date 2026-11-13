@@ -10,10 +10,10 @@ import org.jetbrains.annotations.Nullable;
  * The process-wide {@link AnimBindingCache} — one binding per (blueprint, skeleton) pair, shared by
  * every entity using it (design doc 16 §3.1).
  *
- * <p>It lives here rather than beside the entity renderer because after design doc 17 the thing
- * that needs a binding is a <i>component</i>, not an entity: the same
- * {@code AnimationBlueprintComponent} drives the editor's preview and a thousand mobs, and it is
- * that sharing — not the entity — that keeps a crowd from paying for a thousand compiles.
+ * <p>Here rather than beside the entity renderer because the thing that needs a binding is a
+ * component, not an entity (design doc 17): the same {@code AnimationBlueprintComponent} drives the
+ * editor's preview and a thousand mobs, and that sharing is what keeps a crowd from paying for a
+ * thousand compiles.
  */
 public final class SharedBindings {
 

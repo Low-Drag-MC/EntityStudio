@@ -5,10 +5,8 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * Everything a modifier is handed for one tick — Unreal's {@code FMotionWarpingUpdateContext}
- * ({@code RootMotionModifier.h:24-46}) plus what its adapter answers
- * ({@code UMotionWarpingBaseAdapter}: the body's transform, {@code MotionWarpingAdapter.h:16-54}),
- * in one mutable object the move owns and refills.
+ * Everything a modifier is handed for one tick — Unreal's {@code FMotionWarpingUpdateContext} plus what its adapter
+ * answers ({@code UMotionWarpingBaseAdapter}: the body's transform), in one mutable object the move owns and refills.
  *
  * <p>Mutable and reused for the reason {@code MoveEnv} is: one per move per tick would be garbage
  * on every moving body. The move sets the tick half ({@link #from} to {@link #targets}) before

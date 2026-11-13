@@ -26,30 +26,27 @@ import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 /**
- * <b>What a mover's motion warping asks of user code, as events</b>: a window's begin, update and end
- * ({@link MotionWarping.Listener}, Unreal's {@code OnWarpBegin/Update/End} on the notify,
- * {@code AnimNotifyState_MotionWarping.h:45-52}), a script root motion window's rewrite
- * ({@link RootMotionProcessor}, {@code BP_ProcessRootMotion}) and a script switch-off condition's answer
- * ({@link ConditionEvaluator}, {@code BP_Check}). One per mover; a script on any mount of the entity hears every
- * mover's.
+ * What a mover's motion warping asks of user code, as events: a window's begin, update and end
+ * ({@link MotionWarping.Listener}, Unreal's {@code OnWarpBegin/Update/End} on {@code UAnimNotifyState_MotionWarping}),
+ * a script root motion window's rewrite ({@link RootMotionProcessor}, {@code BP_ProcessRootMotion}) and a script
+ * switch-off condition's answer ({@link ConditionEvaluator}, {@code BP_Check}). One per mover; a script on any mount of
+ * the entity hears every mover's.
  *
  * <p>{@link #muted}: a replay re-runs ticks the scripts already heard about, and hearing "warp began" a second
  * time for the same window would be a lie. The mover mutes this for the length of a replay, as no notify fires
  * during one.
  *
- * <h2>⚠️⚠️⚠️ The three window events are queued, not raised where the warping raises them</h2>
+ * <p>The three window events are queued, not raised where the warping raises them. They come from inside
+ * {@code MontageRootMotionMove.generateMove}, which the solver calls from an indexed loop over the mover's layered
+ * moves. A handler is ordinary user code: {@code Play Montage} in it reaches {@code MontagePlayer.play}, which
+ * dispatches {@code onMontageStarted} synchronously, which cancels and queues layered moves — removing and adding
+ * entries in the very list being walked by index. So a raised event lands in a queue and the mover {@link #drain}s it
+ * after the whole tick has been solved. The two questions are not queued and must not be: the solve needs their
+ * answers in the same breath, and they are part of the simulation, so a replay asks them too.
  *
- * <p>They come from inside {@code MontageRootMotionMove.generateMove}, which the solver calls from an <b>indexed
- * loop over the mover's layered moves</b>. A handler is ordinary user code: {@code Play Montage} in it reaches
- * {@code MontagePlayer.play}, which dispatches {@code onMontageStarted} synchronously, which cancels and queues
- * layered moves — removing and adding entries in the very list being walked by index. So a raised event lands
- * in a queue and the mover {@link #drain}s it after the whole tick has been solved. The two questions are
- * <b>not</b> queued and must not be: the solve needs their answers in the same breath, and they are part of the
- * simulation, so a replay asks them too.
- *
- * <p>⚠️ Where two scripts both answer a question, the last answer stands. Unreal's is one object's function
- * override, so it has only ever one answer; this used to stop at the first script that had an entry at all,
- * whether or not it answered.
+ * <p>Where two scripts both answer a question, the last answer stands. Unreal's is one object's function override, so
+ * it has only ever one answer; this used to stop at the first script that had an entry at all, whether or not it
+ * answered.
  *
  * <p>The two questions are entries with a sink: {@code On Root Motion} runs the graph with the tick's travel on its
  * pins and {@code Set Root Motion} — {@link RootMotionCall}'s script function — writes the answer back; {@code On Warp
@@ -170,8 +167,8 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
      * Tells the window events this tick's solve raised, in the order it raised them — once the backend has
      * finished, after a replay once, not once per replayed tick.
      *
-     * <p>⚠️ The queue is taken and cleared <b>before</b> anything runs: a handler that plays a montage can raise
-     * the next window's begin, and appending to a list being walked is the shape of bug this exists to avoid.
+     * <p>The queue is taken and cleared before anything runs: a handler that plays a montage can raise the next
+     * window's begin, and appending to a list being walked is the shape of bug this exists to avoid.
      */
     public void drain() {
         if (pending.isEmpty()) {
@@ -305,7 +302,7 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
     /**
      * {@code BP_ProcessRootMotion}: each tick of a {@code Script Root Motion} window of this event, with the tick's
      * travel — model space, the animation's own units — and the turn in body degrees. {@code Set Root Motion} is
-     * the answer. ⚠️ An event rather than Unreal's function override: our graphs have no function to override.
+     * the answer. An event rather than Unreal's function override: our graphs have no function to override.
      */
     public static final ESEvent<WarpEvents, RootMotionCall> ON_ROOT_MOTION = ESEvent.builder(
                     "entitystudio:warp/root_motion",

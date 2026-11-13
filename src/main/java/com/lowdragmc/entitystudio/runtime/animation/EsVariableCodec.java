@@ -12,18 +12,17 @@ import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A non-numeric variable value, as bytes</b> — what lets an author tick "replicate" on something
- * that is not a bundle of floats (design doc 39 §7).
+ * A non-numeric variable value, as bytes — what lets an author tick "replicate" on something that is
+ * not a bundle of floats (design doc 39 §7).
  *
- * <p>Numbers never come here: they travel as {@code AnimContext}'s own scalar tags, a name and four
- * bytes, because that is what movement and gameplay write every tick. This is for the other kind —
- * an asset reference above all, whose value is a library path and whose whole point is that
- * swapping it swaps the animation.
+ * <p>Numbers never come here: they travel as {@code AnimContext}'s own number tags, because that is
+ * what movement and gameplay write every tick. This is for the other kind — an asset reference above
+ * all, whose value is a library path and whose point is that swapping it swaps the animation.
  *
- * <p><b>LDLib2's encoder, not one of ours.</b> {@link TypeConstant} already knows how to write a
- * value of any type LDLib2 has an accessor for, and it is the same call the blueprint's own
- * defaults and the component's overrides go through ({@code ScriptVariableKinds}). A second
- * encoder here would be a second set of types that happen to work.
+ * <p>LDLib2's encoder, not one of ours: {@link TypeConstant} already writes a value of any type
+ * LDLib2 has an accessor for, and it is the same call the blueprint's own defaults and the
+ * component's overrides go through ({@code ScriptVariableKinds}). A second encoder here would be a
+ * second set of types that happen to work.
  */
 public final class EsVariableCodec {
 
@@ -44,9 +43,9 @@ public final class EsVariableCodec {
     }
 
     /**
-     * ⚠️ Empty for a value nothing can encode, rather than a throw: the caller has already written
-     * the tag and the type id, so the block has to stay parseable. {@link #decode} answers null for
-     * it and the value is dropped, which is the honest outcome of "this side cannot say it".
+     * Empty for a value nothing can encode, rather than a throw: the caller has already written the
+     * tag and the type id, so the block has to stay parseable. {@link #decode} answers null for it and
+     * the value is dropped.
      */
     public static byte[] encode(VarType type, @Nullable Object value) {
         TypeHandle handle = EsVarTypes.handleOf(type);

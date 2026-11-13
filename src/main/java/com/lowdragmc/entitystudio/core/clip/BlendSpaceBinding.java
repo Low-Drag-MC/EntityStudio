@@ -91,10 +91,9 @@ public final class BlendSpaceBinding {
     /**
      * The blended duration at the given weights — {@code Σ(sample duration × weight)}.
      *
-     * <p>This is what stops a walk↔run blend from sliding: every sample plays at the SAME
-     * normalized phase, and the phase advances at a rate set by the blended duration, so the two
-     * cycles stay foot-locked to each other instead of each running at its own speed
-     * (design doc 06 §5.7).
+     * <p>What stops a walk↔run blend from sliding: every sample plays at the same normalized phase,
+     * and the phase advances at a rate set by the blended duration, so the two cycles stay
+     * foot-locked to each other instead of each running at its own speed (design doc 06 §5.7).
      *
      * @return the duration, or 0 when nothing resolved (caller freezes rather than dividing by it)
      */

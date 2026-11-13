@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.core.warp;
 
 /**
- * How a {@link WarpTarget}'s location offset is read — Unreal's
- * {@code EWarpTargetLocationOffsetDirection} ({@code RootMotionModifier.h:195-203}), which 5.8 added
- * beside the offset so that "stop one block short of the enemy" can be said without knowing which
- * way the enemy faces.
+ * How a {@link WarpTarget}'s location offset is read — Unreal's {@code EWarpTargetLocationOffsetDirection}, which 5.8
+ * added beside the offset so that "stop one block short of the enemy" can be said without knowing which way the enemy
+ * faces.
  *
- * <p>The offset itself is one vector whose axes mean different things per mode, as Unreal's
- * {@code LocationOffset} does: {@code x} is <b>forward</b>, {@code y} is <b>up</b>, {@code z} is
- * <b>right</b> for the two body-relative modes, and plain world axes for {@link #WORLD}.
+ * <p>The offset itself is one vector whose axes mean different things per mode, as Unreal's {@code LocationOffset}
+ * does: {@code x} is forward, {@code y} is up, {@code z} is right for the two body-relative modes, and plain world
+ * axes for {@link #WORLD}.
  */
 public enum OffsetDirection {
 

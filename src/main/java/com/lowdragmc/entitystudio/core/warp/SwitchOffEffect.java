@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.core.warp;
 
 /**
  * What a {@link SwitchOffCondition} does to its warp target when it holds — Unreal's
- * {@code ESwitchOffConditionEffect} ({@code MotionWarpingSwitchOffCondition.h:41-57}), applied
- * by {@link SwitchOffConditions#evaluate} the way {@code UpdateSwitchOffConditions} applies it
- * ({@code MotionWarpingComponent.cpp:359-424}).
+ * {@code ESwitchOffConditionEffect}, applied by {@link SwitchOffConditions#evaluate} the way
+ * {@code UpdateSwitchOffConditions} applies it.
  */
 public enum SwitchOffEffect {
 

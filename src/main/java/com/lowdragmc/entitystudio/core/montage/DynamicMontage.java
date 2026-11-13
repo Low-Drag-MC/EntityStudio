@@ -9,21 +9,21 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A clip played as a montage</b> — Unreal's dynamic montage ({@code UAnimMontage::CreateSlotAnimationAsDynamicMontage},
- * {@code AnimMontage.cpp:3167-3280}): one slot track, the clip laid on it as many times as it is to play, one section,
- * the blends it was asked for. What it is made of is the recipe here; its reference ({@link #ref}) spells the recipe out,
- * and a library asked for that reference composes the montage from its own copy of the clip
- * ({@code ESAssetKinds.MONTAGE}). So it is played, sent and replayed as any montage is — by reference — and the other
- * side builds the same montage from what Unreal sends of one ({@code GameplayAbilityRepAnimMontage.h:27-53}: the clip,
- * the slot, the blends and the play count).
+ * A clip played as a montage — Unreal's dynamic montage ({@code UAnimMontage::CreateSlotAnimationAsDynamicMontage} and
+ * its variants): one slot track, the clip laid on it as many times as it is to play, one section, the blends it was
+ * asked for. What it is made of is the recipe here; its reference ({@link #ref}) spells the recipe out, and a library
+ * asked for that reference composes the montage from its own copy of the clip ({@code ESAssetKinds.MONTAGE}). So it is
+ * played, sent and replayed as any montage is — by reference — and the other side builds the same montage from what
+ * Unreal sends of one ({@code FGameplayAbilityRepAnimMontage}: the clip, the slot, the blends and the play count).
  *
- * <p>⚠️ Its group is always {@link Montage#DEFAULT_GROUP}: Unreal takes a montage's group from its skeleton's slot groups
- * ({@code AnimMontage.cpp:978-986}), and a slot no group lists is in the default one ({@code Skeleton.cpp:1676-1686});
- * ours lists none — a montage's group is written on the montage, and a dynamic montage has nobody to write it.
+ * <p>Its group is always {@link Montage#DEFAULT_GROUP}: Unreal takes a montage's group from its skeleton's slot groups
+ * ({@code UAnimMontage::GetGroupName}), and a slot no group lists is in the default one
+ * ({@code USkeleton::GetSlotGroupName}); ours lists none — a montage's group is written on the montage, and a dynamic
+ * montage has nobody to write it.
  *
- * <p>⚠️ One montage per recipe, where Unreal makes a new one for every play ({@code AnimMontage.cpp:3245}): what names a
- * montage by its reference — Stop Montage If Current, the blueprint's montage calls — reaches the latest play of the same
- * recipe, as it reaches the latest play of a montage asset; Unreal's reach only the play they were handed.
+ * <p>One montage per recipe, where Unreal makes a new one for every play: what names a montage by its reference — Stop
+ * Montage If Current, the blueprint's montage calls — reaches the latest play of the same recipe, as it reaches the
+ * latest play of a montage asset; Unreal's reach only the play they were handed.
  *
  * @param clip      the clip, as the library names it
  * @param slot      the slot it plays on; Unreal's {@code SlotNodeName}, which must be given
@@ -46,8 +46,8 @@ public record DynamicMontage(String clip, String slot, float blendIn, float blen
     }
 
     /**
-     * Whether it can be made — Unreal's checks before it makes one ({@code AnimMontage.cpp:3169-3172, 3222-3235}): a clip,
-     * a slot named ("SlotNode Name is required"), a play count above 0; and, ours, blends that are numbers — a montage's
+     * Whether it can be made — the checks Unreal's {@code CreateSlotAnimationAsDynamicMontage_*} make first: a clip, a
+     * slot named ("SlotNode Name is required"), a play count above 0; and, ours, blends that are numbers — a montage's
      * blend cannot be made of one that is not.
      */
     public boolean isValid() {
@@ -127,18 +127,18 @@ public record DynamicMontage(String clip, String slot, float blendIn, float blen
     }
 
     /**
-     * The montage — Unreal's {@code CreateSlotAnimationAsDynamicMontage_WithFractionalLoops}
-     * ({@code AnimMontage.cpp:3167-3217} over {@code :3219-3280}): the clip once per whole play on one track; less of it
-     * below one play; past the last whole play, the part of it that is left as a second segment. One section,
-     * {@value Montage#DEFAULT_SECTION}, at 0; blends of the shape Unreal's default is; blending out on its own as it nears
-     * its end, at no time of its own. Named its {@link #ref}. Null when it cannot be made ({@link #isValid}), and — ours —
-     * of a clip that has no length, which Unreal makes and then does not play ({@code AnimInstance.cpp:2762}).
+     * The montage — Unreal's {@code CreateSlotAnimationAsDynamicMontage_WithFractionalLoops} over
+     * {@code _WithBlendSettings}: the clip once per whole play on one track; less of it below one play; past the last
+     * whole play, the part of it that is left as a second segment. One section, {@value Montage#DEFAULT_SECTION}, at
+     * 0; blends of the shape Unreal's default is; blending out on its own as it nears its end, at no time of its own.
+     * Named its {@link #ref}. Null when it cannot be made ({@link #isValid}), and — ours — of a clip that has no
+     * length, which Unreal makes and then does not play ({@code Montage_PlayInternal}).
      *
-     * <p>⚠️ Not copied as Unreal makes it: a whole number of plays past one adds a second segment of no length there
-     * ({@code :3204-3209}), which plays nothing; and ⚠️ <b>no longer than an hour</b> ({@link Montage#MAX_LENGTH}) — more
-     * plays than fit are cut there, endless ones too, which Unreal loops {@code Integer.MAX_VALUE} times ({@code :3198}).
-     * The longest montage the travel a client asks for is read over, and what lays out a warp window lap by lap — a play
-     * count is a number anybody can type, and a client can send.
+     * <p>Not copied as Unreal makes it: a whole number of plays past one adds a second segment of no length there,
+     * which plays nothing; and no longer than an hour ({@link Montage#MAX_LENGTH}) — more plays than fit are cut
+     * there, endless ones too, which Unreal loops {@code Integer.MAX_VALUE} times. An hour is the longest montage the
+     * travel a client asks for is read over, and the longest that what lays out a warp window lap by lap walks: a
+     * play count is a number anybody can type, and a client can send.
      *
      * @param clipLength the clip's length in seconds — its own copy's, on each side
      */

@@ -11,16 +11,15 @@ import java.util.List;
  *
  * <p>Built once per binding (samples are fixed), then queried every frame with zero allocation.
  *
- * <p>Two things the design doc does not say, both learned the hard way in any blend space
- * implementation:
+ * <p>Two things the design doc does not say:
  * <ul>
- *   <li><b>Everything happens in normalized axis space.</b> A locomotion space might run 0..600 on
- *       Speed and -180..180 on Direction; triangulating those raw numbers produces slivers and
- *       blends that lean the wrong way. Samples and queries are both mapped through the axis range
- *       first, so the space is always a unit square (Unreal normalizes for the same reason).</li>
- *   <li><b>Degenerate layouts fall back to 1D.</b> Fewer than three samples, all samples on a line
- *       (a 2D space whose points all share a Y, say), or duplicates — Delaunay has nothing to chew
- *       on. Rather than fail, the solver blends along the line the samples do form.</li>
+ *   <li>Everything happens in normalized axis space. A locomotion space might run 0..600 on Speed
+ *       and -180..180 on Direction; triangulating those raw numbers produces slivers and blends
+ *       that lean the wrong way. Samples and queries are both mapped through the axis range first,
+ *       so the space is always a unit square (Unreal normalizes for the same reason).</li>
+ *   <li>Degenerate layouts fall back to 1D. Fewer than three samples, all samples on a line (a 2D
+ *       space whose points all share a Y, say), or duplicates — Delaunay has nothing to chew on.
+ *       Rather than fail, the solver blends along the line the samples do form.</li>
  * </ul>
  */
 public final class BlendSpaceTriangulation {
@@ -138,7 +137,7 @@ public final class BlendSpaceTriangulation {
     }
 
     /**
-     * Weights for the sample set at {@code (x, y)} in AXIS units, written into {@code out}
+     * Weights for the sample set at {@code (x, y)} in axis units, written into {@code out}
      * (length = sample count). Always sums to 1 when there is at least one sample.
      */
     public void solve(float x, float y, float[] out) {
@@ -257,9 +256,9 @@ public final class BlendSpaceTriangulation {
 
     /**
      * Into the unit square — after clamping to the axis, or folding round it when it wraps, which is
-     * Unreal's {@code GetClampedAndWrappedBlendInput} ahead of {@code ConvertBlendInputToGridSpace}
-     * ({@code BlendSpace.cpp:2127-2130}). A wrapped query that its smoothing has carried past +180 is
-     * at −179 on the other edge, not pinned to +180.
+     * Unreal's {@code GetClampedAndWrappedBlendInput} ahead of {@code ConvertBlendInputToGridSpace}.
+     * A wrapped query that its smoothing has carried past +180 is at −179 on the other edge, not
+     * pinned to +180.
      */
     private static float normalize(BlendSpace.Axis axis, float value) {
         return (axis.clampOrWrap(value) - axis.min()) / (axis.max() - axis.min());

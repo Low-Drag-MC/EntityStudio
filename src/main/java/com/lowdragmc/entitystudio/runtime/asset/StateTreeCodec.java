@@ -51,7 +51,7 @@ import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An {@code es_state_tree} on disk</b> — a tree as edited (Unreal's {@code UStateTreeEditorData}, doc 52 §3.4), which the
+ * An {@code es_state_tree} on disk — a tree as edited (Unreal's {@code UStateTreeEditorData}, doc 52 §3.4), which the
  * runtime compiles once per asset ({@code ESAssetKinds.COMPILED_STATE_TREE}). Defaults are left out:
  *
  * <pre>
@@ -175,8 +175,8 @@ public final class StateTreeCodec {
 
     /**
      * States, each with its subtree, and the bindings that go with them — Unreal's state clipboard (the states' text and a
-     * hidden {@code UStateTreeClipboardBindings}, {@code StateTreeViewModel.cpp:76-124}). Read back with
-     * {@link #readStates}: the same ids, for the editor to give new ones.
+     * hidden {@code UStateTreeClipboardBindings}, {@code ExportStatesToText} in {@code StateTreeViewModel.cpp}). Read
+     * back with {@link #readStates}: the same ids, for the editor to give new ones.
      */
     public static CompoundTag writeStates(
             List<StateTreeEditorState> states, List<StateTreeEditorPropertyBinding> bindings) {
@@ -192,9 +192,8 @@ public final class StateTreeCodec {
     }
 
     /**
-     * What a copy of nodes or transitions carries — Unreal's {@code FClipboardEditorData}
-     * ({@code StateTreeEditorDataClipboardHelpers.h:28-90}): the nodes, the transitions with their conditions, and the
-     * bindings into them.
+     * What a copy of nodes or transitions carries — Unreal's {@code FClipboardEditorData}: the nodes, the transitions
+     * with their conditions, and the bindings into them.
      */
     public record EditorDataFragment(
             List<StateTreeEditorNode<?>> nodes,
@@ -733,8 +732,8 @@ public final class StateTreeCodec {
 
     /**
      * The kind of tree a payload holds — its schema's type id — read without reading the tree: what Unreal's asset registry
-     * tag {@code Schema} is for, by which its Linked Asset row offers only the trees of the asset's own kind
-     * ({@code StateTreeStateDetails.cpp:268-271}); empty for a tree with no schema.
+     * tag {@code Schema} is for, by which its Linked Asset row offers only the trees of the asset's own kind (the asset
+     * filter in {@code FStateTreeStateDetails::CustomizeDetails}); empty for a tree with no schema.
      */
     public static String schemaTypeOf(CompoundTag payload) {
         return payload.getCompound("schema").getString("type");
@@ -796,9 +795,8 @@ public final class StateTreeCodec {
         StateTreeEditorNode<?> editorNode = new StateTreeEditorNode<>(id, node);
         Object instance = editorNode.instanceData();
         if (instance instanceof StateTreePropertyBag) {
-            // the values as saved, then its node's layout as it is now, whose defaults those left out take — kept as
-            // saved
-            // when that cannot be told
+            // the values as saved, then its node's layout as it is now, whose defaults those left out take; kept as
+            // saved when that cannot be told
             StateTreePropertyBag saved = new StateTreePropertyBag();
             readBagEntries(tag.getCompound("data"), saved);
             StateTreePropertyBag layout = node.getInstanceDataBag();
@@ -943,8 +941,7 @@ public final class StateTreeCodec {
                     "the state tree parameter '{}' is of a class this build does not have: {}",
                     name,
                     entry.getString("type"));
-            // kept as the file has it — its class and value — and written back so: a save in a build without the mod
-            // that
+            // kept as the file has it, class and value, and written back so: a save in a build without the mod that
             // has the class does not lose it
             into.addUnread(id, name, entry.copy());
             return;

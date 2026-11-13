@@ -81,12 +81,11 @@ public final class BlendSpaceCodec {
     }
 
     /**
-     * ⚠️ <b>A file without {@code smoothingType} is from before smoothing had a type, and its number
-     * meant something else.</b> It was the time constant of an exponential approach; Unreal's
-     * Smoothing Time is that constant times e ({@code AnimInterpFilter.cpp:218} divides by e). So an
-     * old 0.15 reads as an Exponential of 0.15·e ≈ 0.41 — the same response, now in Unreal's units —
-     * rather than as 0.15 s of Unreal's default spring, which would quietly make every existing blend
-     * space nearly three times snappier. An old 0 was no smoothing and stays none.
+     * A file without {@code smoothingType} is from before smoothing had a type, and its number meant something else:
+     * the time constant of an exponential approach, where Unreal's Smoothing Time is that constant times e
+     * ({@code FFIRFilterTimeBased::UpdateAndGetFilteredData} divides by e). So an old 0.15 reads as an Exponential of
+     * 0.15·e ≈ 0.41, the same response in Unreal's units, rather than 0.15 s of Unreal's default spring, which would
+     * make every existing blend space nearly three times snappier. An old 0 was no smoothing and stays none.
      */
     private static BlendSpace.Smoothing readSmoothing(CompoundTag tag) {
         float time = tag.getFloat("smoothing");

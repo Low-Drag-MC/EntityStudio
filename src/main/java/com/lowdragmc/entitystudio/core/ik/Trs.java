@@ -7,7 +7,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>A translation, a rotation and a scale</b> — Unreal's {@code FTransform}, for the controls
+ * A translation, a rotation and a scale — Unreal's {@code FTransform}, for the controls
  * that compose, invert and blend transforms rather than multiply matrices (Foot Placement keeps a
  * dozen of these per leg between frames).
  *
@@ -108,10 +108,9 @@ public final class Trs {
 
     /**
      * {@code this = source⁻¹} — Unreal's {@code FTransform::Inverse}:
-     * {@code InvTranslation = InvRotation * (InvScale3D * -Translation)}
-     * ({@code TransformNonVectorized.h:309}), which is <b>scale first, then rotation</b>.
+     * {@code InvTranslation = InvRotation * (InvScale3D * -Translation)}, which is scale first, then rotation.
      *
-     * <p>⚠️ Under a non-uniform scale that is not the exact inverse of this transform — applying it
+     * <p>Under a non-uniform scale that is not the exact inverse of this transform — applying it
      * gives {@code R⁻¹(S⁻¹(q - T))} where the true inverse is {@code S⁻¹(R⁻¹(q - T))} — and Unreal
      * has the same gap, for the same reason: its transform composition is not closed over a rotated
      * non-uniform scale either. Copied as it stands rather than corrected, so a rig behaves here the

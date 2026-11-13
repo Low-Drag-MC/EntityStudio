@@ -17,16 +17,14 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * {@link WarpPointResolver} over a montage's first slot track and the skeleton it plays on —
- * Unreal's {@code ExtractRootTransformFromAnimation} and
- * {@code CalculateRootTransformRelativeToWarpPointAtTime} ({@code MotionWarpingComponent.cpp:102-121, 204-233}).
+ * {@link WarpPointResolver} over a montage's first slot track and the skeleton it plays on — Unreal's
+ * {@code ExtractRootTransformFromAnimation} and {@code CalculateRootTransformRelativeToWarpPointAtTime}.
  *
- * <p>The root's absolute transform is the clip's root motion track, which is where the importer
- * put the travel. A bone's transform is the clip's pose at that time, composed to model space
- * over the skeleton, with the travel <b>left out</b> — the pose is sampled without it, as
- * Unreal samples with {@code bExtractRootMotion = false}. The root relative to the bone is the
- * same either way, since both would carry the same travel; what matters is that they are read
- * from the same pose.
+ * <p>The root's absolute transform is the clip's root motion track, which is where the importer put the travel. A
+ * bone's transform is the clip's pose at that time, composed to model space over the skeleton, with the travel left
+ * out — the pose is sampled without it, as Unreal samples with {@code bExtractRootMotion = false}. The root relative to
+ * the bone is the same either way, since both would carry the same travel; what matters is that they are read from the
+ * same pose.
  *
  * <p>A pose and a binding per segment, made on first use and kept: a warp point is asked for once
  * per window activation, and the objects are the size of a pose.

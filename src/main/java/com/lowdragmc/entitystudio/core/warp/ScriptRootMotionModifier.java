@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.core.warp;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 
 /**
- * Hands the tick's root motion to user code — Unreal's {@code URootMotionModifier_Blueprintable}
- * ({@code RootMotionModifier.h:521-537}), whose {@code BP_ProcessRootMotion} a Blueprint subclass
- * implements. Here the subclass is a script event by name, reached through the
- * {@link RootMotionProcessor} the runtime binds on the context; nothing bound means the root
- * motion passes through, said once.
+ * Hands the tick's root motion to user code — Unreal's {@code URootMotionModifier_Blueprintable}, whose
+ * {@code BP_ProcessRootMotion} a Blueprint subclass implements. Here the subclass is a script event by name, reached
+ * through the {@link RootMotionProcessor} the runtime binds on the context; nothing bound means the root motion passes
+ * through, said once.
  */
 public final class ScriptRootMotionModifier extends RootMotionModifier {
 

@@ -16,10 +16,10 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A combo graph on disk</b> — {@code <name>.es_combo_graph.nbt} (doc 57 §11): its moves and its links, each by its id,
- * in the graph's order; tags by name, as every asset keeps them ({@link TagNbt}).
+ * A combo graph on disk — {@code <name>.es_combo_graph.nbt} (doc 57 §11): its moves and its links, each by its id, in
+ * the graph's order; tags by name, as every asset keeps them ({@link TagNbt}).
  *
- * <p>⚠️ A link to or from a move the file does not have is dropped as it is read: a graph never holds an arrow to nowhere.
+ * <p>A link to or from a move the file does not have is dropped as it is read: a graph never holds an arrow to nowhere.
  */
 public final class ComboGraphCodec {
 

@@ -5,16 +5,16 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>A leg as a chain of joints that reaches for a goal</b> — Unreal's {@code FIKChain}
- * ({@code AnimNode_LegIK.cpp:218-804}), the solver under Leg IK.
+ * A leg as a chain of joints that reaches for a goal — Unreal's {@code FIKChain} (in {@code AnimNode_LegIK.cpp}), the
+ * solver under Leg IK.
  *
- * <p>Links run <b>from the foot to the hip</b>: link 0 is the end effector, the last link is the
+ * <p>Links run from the foot to the hip: link 0 is the end effector, the last link is the
  * root, and each link's {@code length} is the bone from it to its parent (the root's is 0). Three
  * ways to reach, chosen by the chain and the goal ({@code ReachTarget}):
  * <ul>
  *   <li>two links or fewer, or a goal out of reach without soft IK: every link laid along the
  *       straight line to the goal;</li>
- *   <li>exactly three links: the two-bone solve, with the <b>remembered bend direction</b> —
+ *   <li>exactly three links: the two-bone solve, with the remembered bend direction —
  *       when the leg is nearly straight the pose cannot say which way the knee goes, so the last
  *       direction that could is reused, re-oriented by the hinge axis. Unreal does this instead of
  *       asking for a pole vector "so we carry over the pole vector that animators use", and it is
@@ -220,8 +220,8 @@ public final class IKChain {
                 // too straight to tell: the remembered direction, re-oriented as the hinge turned
                 Vector3f currentBase = c; // hipToKnee is not needed past this point
                 hingeRotationAxis.cross(hipToFootDir, currentBase);
-                // ⚠️ Handed on as they come, the way Unreal hands on its own
-                // HingeRotationAxis ^ HipToFootDir (AnimNode_LegIK.cpp:389-391): FindBetweenNormals
+                // Handed on as they come, the way Unreal's FIKChain::SolveTwoBoneIK hands on its own
+                // HingeRotationAxis ^ HipToFootDir: FindBetweenNormals
                 // wants unit vectors and turns by less than the full angle when given shorter ones,
                 // and that under-turn is part of how the remembered bend direction behaves there.
                 IkMath.findBetweenNormals(cachedBase, currentBase, q);
@@ -381,7 +381,7 @@ public final class IKChain {
         float size = toTarget.length();
         Vector3f dir = size > 0f ? toTarget.div(size) : toTarget.set(0f, 0f, 0f);
         float displacement = size;
-        // ⚠️ Unreal's loop reads the same link every iteration (Links[NumLinks - 2]); ported as is
+        // Unreal's loop reads the same link every iteration (Links[NumLinks - 2]); ported as is
         for (int i = numLinks - 2; i >= 0; i--) {
             Vector3f rootToChild = b.set(location[numLinks - 2]).sub(rootLink);
             float childDisplacement = rootToChild.dot(dir);

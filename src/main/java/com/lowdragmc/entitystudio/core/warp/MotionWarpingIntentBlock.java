@@ -11,35 +11,29 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The warp targets the steering client resolved for this tick</b>, carried in its request — Unreal's
- * {@code FMoverMotionWarpingInputs} ({@code AnimRootMotionWarpingTypes.h:42-59}): "populated from
- * UMotionWarpingComponent on the locally-controlled machine and forwarded to all participants via the input
- * command collection so every endpoint uses consistent targets during root motion warping"
- * ({@code ChaosMoverBackend.cpp:565-583} fills it, {@code ChaosMoverStateMachine.cpp:653-656} hands it to the
- * warp).
+ * The warp targets the steering client resolved for this tick, carried in its request — Unreal's
+ * {@code FMoverMotionWarpingInputs}: "populated from UMotionWarpingComponent on the locally-controlled machine and
+ * forwarded to all participants via the input command collection so every endpoint uses consistent targets during
+ * root motion warping" ({@code UChaosMoverBackendComponent::ProduceInputData} fills it,
+ * {@code FMoverStateMachine::OnSimulationTick} hands it to the warp).
  *
- * <h2>Why the targets ride the request</h2>
+ * <p>Why the targets ride the request: a target that follows a body — the enemy a lunge closes on, the one it turns to
+ * face — is read off the world every tick, and the two ends of the connection do not have the same world: the client
+ * draws everybody else as the server had them a few frames ago ({@code ProxyTimeline}), the server has them now. Each
+ * resolving its own, the client warped toward where the enemy was and the server toward where it is, and the server
+ * corrected the client every tick the lunge ran (measured 2026-10-25: in a ninety-second boss fight, 136 corrections
+ * blamed on the facing, most of the rest on the warp's travel). With the targets in the request, the client's own run
+ * of the tick, its replays of it and the server's run of it all warp toward the same points.
  *
- * <p>A target that follows a body — the enemy a lunge closes on, the one it turns to face — is read off the world
- * every tick, and the two ends of the connection do not have the same world: the client draws everybody else as
- * the server had them a few frames ago ({@code ProxyTimeline}), the server has them now. Each resolving its own,
- * the client warped toward where the enemy was and the server toward where it is, and the server corrected the
- * client for the difference every tick the lunge ran (measured 2026-10-25, a ninety-second fight against the
- * wither queen: 136 corrections blamed on the facing, most of the rest on the warp's travel). With the targets in
- * the request, the client's own run of the tick, its replays of it and the server's run of it all warp toward the
- * same points.
+ * <p>This overturns doc 34's Q1 ("the server does not take a client's targets", 2026-09-15), by the user's ruling of
+ * 2026-10-25 ("照 UE 用客户端的目标"). The server still holds them to its own ({@link #hold}), which is stricter than
+ * Unreal, which takes them as they come.
  *
- * <p>⚠️ <b>This overturns doc 34's Q1</b> ("the server does not take a client's targets", 2026-09-15), by the user's
- * ruling of 2026-10-25 ("照 UE 用客户端的目标"). The server still holds them to its own — {@link #hold}, which is
- * stricter than Unreal, which takes them as they come.
- *
- * <h2>What it carries</h2>
- *
- * <p>What the warp reads and nothing it resolves from: each target's name, where it was resolved to and which way
- * it faces, its two pause bits — Unreal's {@code FMoverResolvedWarpTarget} has the name and the transform — and the
- * entity it follows; and the frame of the timeline the client drew that entity at ({@link #viewFrame}), which is
- * how far behind the server the client saw it. A block that is present and empty is a statement — "I have none" —
- * and one that is absent is the absence of one: the tick resolves its own.
+ * <p>It carries what the warp reads and nothing it resolves from: each target's name, where it was resolved to and
+ * which way it faces, its two pause bits — Unreal's {@code FMoverResolvedWarpTarget} has the name and the transform —
+ * and the entity it follows; and the frame of the timeline the client drew that entity at ({@link #viewFrame}), which
+ * is how far behind the server the client saw it. A block that is present and empty says "I have none"; an absent one
+ * means the tick resolves its own.
  */
 public final class MotionWarpingIntentBlock implements MoveIntentBlock {
 
@@ -169,26 +163,26 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
     public static final double OFFSET_SLACK = 2.0;
 
     /**
-     * <b>The client's targets as a server takes them</b> (doc 54 §4, §10):
+     * The client's targets as a server takes them (doc 54 §4, §10):
      * <ul>
      *   <li>one this side has its own of the same name is taken when it is no further from ours than
      *       {@link Judge#margin} — else ours stands;</li>
-     *   <li>one this side has none of — what the steering client aimed at, which only it looks for (doc 54 §10) — is
-     *       taken when it follows a body this side has and lies within the margin plus {@link #OFFSET_SLACK} of it, or
-     *       when it is a place under a name this side's body can let go of ({@link Judge#bounds}); a body this side has
-     *       not got, one the client put somewhere else, and a place nothing bounds are dropped, and their windows play
-     *       as authored;</li>
+     *   <li>one this side has none of — what the steering client aimed at, which only it looks for — is taken when it
+     *       follows a body this side has and lies within the margin plus {@link #OFFSET_SLACK} of it, or when it is a
+     *       place under a name this side's body can let go of ({@link Judge#bounds}); a body this side has not got, one
+     *       the client put somewhere else, and a place nothing bounds are dropped, and their windows play as
+     *       authored;</li>
      *   <li>and either is dropped where this side's body would let go of it ({@link Judge#letsGo}): no further than
-     *       the move goes for a target, as its author put it — the snow sword's give-up distance;</li>
+     *       the move goes for a target, as its author put it (a lunge's give-up distance);</li>
      *   <li>one only this side has is dropped: the client's set is what it simulated, and a target the server puts on
      *       the body by itself reaches the client and comes back in its request a round trip later.</li>
      * </ul>
      *
-     * <p>⚠️ <b>A place used to be dropped</b> whenever the server had none of its name: nothing to hold it to. That was
-     * right while each end aimed for itself, and it is what put two ends of one lunge on two headings whenever the
-     * client found nothing to go for and the server found something (doc 54 §10, 2026-10-25: all eight of a fight's aim
-     * corrections). Now the client aims, and the move's own bound is what a place is held to — where a move has none, a
-     * place is still dropped: a target that follows nothing, held to nothing, would carry the body anywhere it said.
+     * <p>A place used to be dropped whenever the server had none of its name: nothing to hold it to. That was right
+     * while each end aimed for itself, and it put the two ends of one lunge on two headings whenever the client found
+     * nothing to go for and the server found something (all eight of a fight's aim corrections, 2026-10-25). Now the
+     * client aims, and the move's own bound is what a place is held to — where a move has none, a place is still
+     * dropped: a target that follows nothing, held to nothing, would carry the body anywhere it said.
      */
     public static void hold(WarpTargetSet theirs, WarpTargetSet ours, Judge judge, WarpTargetSet out) {
         out.removeAll();
@@ -241,9 +235,8 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
     }
 
     /**
-     * ⚠️ Every entry is decoded and the surplus dropped afterwards, as {@link WarpTargetSet#read} does and for its
-     * reason: nothing frames this field, so stopping early would leave the rest of the request read from the wrong
-     * place.
+     * Every entry is decoded and the surplus dropped afterwards, as {@link WarpTargetSet#read} does and for its reason:
+     * nothing frames this field, so stopping early would leave the rest of the request read from the wrong place.
      */
     private static void readTargets(MotionWarpingIntentBlock block, ESStateIn in) {
         WarpTargetSet targets = block.targets;

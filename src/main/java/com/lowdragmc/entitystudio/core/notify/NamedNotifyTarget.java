@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.notify;
 
 /**
- * Where a <b>named</b> notify goes: Unreal's {@code AnimNotify_<Name>} function on the
- * {@code UAnimInstance} ({@code UAnimInstance::TriggerSingleAnimNotify}, {@code AnimInstance.cpp:2047-2124}).
+ * Where a named notify goes: Unreal's {@code AnimNotify_<Name>} function on the
+ * {@code UAnimInstance} ({@code UAnimInstance::TriggerSingleAnimNotify}).
  *
  * <p>Implemented by the animation graph instance, which forwards to its Event Graph's
  * {@code On Anim Notify} / {@code On Anim Notify State Begin, Tick, End} entries. The named notify

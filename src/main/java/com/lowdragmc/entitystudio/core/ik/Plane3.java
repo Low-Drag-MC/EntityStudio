@@ -6,12 +6,12 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>A plane as Unreal's {@code FPlane} keeps it</b>: a unit normal {@code n} and a distance
+ * A plane as Unreal's {@code FPlane} keeps it: a unit normal {@code n} and a distance
  * {@code w}, the points {@code X} on it satisfying {@code n·X = w}. Foot Placement's plant planes,
  * the ground plane under a foot and the separating plane between the feet are all these, and its
  * three geometric questions — where a ray meets one, how far a point is above one along a direction,
- * where a point lands projected onto one — are here under Unreal's names
- * ({@code AnimNode_FootPlacement.cpp:133-249}).
+ * where a point lands projected onto one — are here under Unreal's names (the helpers in
+ * {@code UE::Anim::FootPlacement}).
  */
 public final class Plane3 {
 
@@ -77,7 +77,7 @@ public final class Plane3 {
 
     /**
      * {@code GetDistanceToPlaneAlongDirection}: how far {@code location} is from the plane measured
-     * along {@code approachDir}, positive on the side the direction comes <i>from</i> (a foot above
+     * along {@code approachDir}, positive on the side the direction comes from (a foot above
      * the ground with the approach pointing down reads positive). Unreal answers "undefined" for a
      * direction lying in the plane and every caller then takes 0, which is what is answered here.
      */

@@ -22,11 +22,10 @@ import net.minecraft.nbt.Tag;
 /**
  * NBT codec for {@link Montage} — the payload of an {@code .es_montage} asset (doc 24 §4.9.1).
  *
- * <p>Defaults are not written, the way {@link ClipCodec} leaves out empty curves: a montage with
- * Unreal's default blends, no sync group and the default group is {@code name + slots + sections
- * + notifies} and nothing else, and a key added later reads back as its default from every file
- * saved before it existed. The editor's own segment ({@code esEditor}) is written beside this by
- * the document, not here.
+ * <p>Defaults are not written, as {@link ClipCodec} leaves out empty curves: a montage with Unreal's default blends, no
+ * sync group and the default group is {@code name + slots + sections + notifies}, and a key added later reads back as
+ * its default from every file saved before it existed. The editor's own segment ({@code esEditor}) is written beside
+ * this by the document, not here.
  */
 public final class MontageCodec {
     private MontageCodec() {}
@@ -93,8 +92,7 @@ public final class MontageCodec {
                 montage.notifyTracks(), NotifyTrack.tracksInUse(montage.notifyCount(), montage::notify))) {
             tag.put("notifyTracks", NotifyCodec.writeTracks(montage.notifyTracks()));
         }
-        // Written only when there are any, so every montage saved before montages had curves reads
-        // back unchanged and needs no converter — ClipCodec's shape, for the same reason.
+        // only when there are any, as in ClipCodec
         if (montage.curveCount() > 0) {
             ListTag curves = new ListTag();
             for (int i = 0; i < montage.curveCount(); i++) {
@@ -123,10 +121,9 @@ public final class MontageCodec {
                     sectionTag.getString("name"), sectionTag.getFloat("time"), sectionTag.getString("next")));
         }
         if (sections.isEmpty()) {
-            // For a HAND-WRITTEN file, not for history: the editor has always written at least one
-            // section, so this is not a migration. Without a section at 0 a montage would play and
-            // stop on its first sub-step (INVALID_SECTION); Unreal's EnsureStartingSection gives
-            // such an asset the default one, and so does this
+            // for a hand-written file, not a migration (the editor always writes at least one section): without
+            // a section at 0 a montage would stop on its first sub-step (INVALID_SECTION). Unreal's
+            // EnsureStartingSection gives such an asset the default one too
             sections = Montage.defaultSections();
         }
 

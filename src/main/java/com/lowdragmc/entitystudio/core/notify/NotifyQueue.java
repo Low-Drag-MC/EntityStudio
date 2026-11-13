@@ -7,28 +7,28 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * What one update's players crossed, filtered at the moment of crossing — Unreal's
- * {@code FAnimNotifyQueue} ({@code AnimNotifyQueue.h}, filtering at {@code AnimNotifyQueue.cpp:53-78}).
+ * {@code FAnimNotifyQueue} (filtering in {@code AddAnimNotifiesToDest}).
  *
- * <p><b>Filled on whatever thread the update runs on, drained on the game thread.</b> That is the
- * whole design: the tree walk that finds a crossing may be on a worker, and a notify may spawn a
- * particle or deal damage, so the crossing is recorded here and the notify is called later, once
- * the frame has joined — see {@link NotifyDispatcher}. Nothing here is synchronised because the
- * two halves are never concurrent: the queue belongs to one instance, the update fills it, the
- * dispatch that reads it runs after the update's join and before the next update's clear.
+ * <p>Filled on whatever thread the update runs on, drained on the game thread. That is the whole
+ * design: the tree walk that finds a crossing may be on a worker, and a notify may spawn a particle
+ * or deal damage, so the crossing is recorded here and the notify is called later, once the frame
+ * has joined — see {@link NotifyDispatcher}. Nothing here is synchronised because the two halves are
+ * never concurrent: the queue belongs to one instance, the update fills it, the dispatch that reads
+ * it runs after the update's join and before the next update's clear.
  *
- * <p><b>Filtering happens here, not at dispatch</b>, exactly where Unreal puts it: a notify that
- * fails a check never reaches the game thread at all. The checks, in Unreal's order —
+ * <p>Filtering happens here, not at dispatch, where Unreal puts it: a notify that fails a check
+ * never reaches the game thread at all. The checks, in Unreal's order —
  *
  * <ol>
- *   <li>a sync-group <b>follower</b> is skipped unless the event says {@code triggerOnFollower};</li>
- *   <li>a <b>dedicated server</b> skips events that opted out of it;</li>
- *   <li>the source's <b>weight</b> has to reach the event's threshold;</li>
- *   <li>an instant rolls its <b>chance</b>; a state never does.</li>
+ *   <li>a sync-group follower is skipped unless the event says {@code triggerOnFollower};</li>
+ *   <li>a dedicated server skips events that opted out of it;</li>
+ *   <li>the source's weight has to reach the event's threshold;</li>
+ *   <li>an instant rolls its chance; a state never does.</li>
  * </ol>
  *
- * <p><b>A state is queued once per update</b> however many players crossed it ({@code AddUnique},
- * {@code AnimNotifyQueue.cpp:73}) — two players on the same clip are one active state, not two.
- * "The same" is {@link NotifyRef#sameWindow}.
+ * <p>A state is queued once per update however many players crossed it (Unreal's
+ * {@code AddUnique}) — two players on the same clip are one active state, not two. "The same" is
+ * {@link NotifyRef#sameWindow}.
  */
 public final class NotifyQueue implements NotifyCollector {
 
@@ -77,7 +77,7 @@ public final class NotifyQueue implements NotifyCollector {
      * when a footstep fires.
      *
      * @param clip              the source; must carry at least one notify or this returns at once
-     * @param prev              the raw, monotonic playhead before this update
+     * @param prev              the raw playhead before this update, not wrapped into the clip
      * @param cur               the raw playhead after it
      * @param loop              whether the source is cycling — the player's word, which may override the clip's
      * @param weight            the source's share of the final pose this update
@@ -96,7 +96,7 @@ public final class NotifyQueue implements NotifyCollector {
     }
 
     /**
-     * The same for the first update after the playhead was <b>placed</b> at {@code prev} — a play, a
+     * The same for the first update after the playhead was placed at {@code prev} — a play, a
      * scrub, a jump — which also takes the points sitting exactly there ({@code Clip.collectNotifies}).
      */
     public void collectFrom(

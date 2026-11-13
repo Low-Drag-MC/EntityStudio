@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.core.skeleton;
 import org.joml.Matrix4f;
 
 /**
- * Model-space joint transforms, computed from a {@link LocalPose} by a single forward pass
- * over the topologically ordered skeleton. IK runs as a post-pass on these matrices (07);
- * skinning palettes are produced per-mesh from this pose plus the mesh's inverse bind
- * matrices (MeshSkinBinding, client layer).
+ * Model-space joint transforms, computed from a {@link LocalPose} by a single forward pass over the topologically
+ * ordered skeleton. Skeletal controls (IK and the rest) each compose one and write back into the local pose (doc 36).
+ * Skin palettes are built per mesh from its bone objects' world matrices and its inverse binds ({@code SkinPalette}).
  */
 public final class ModelPose {
     private final Matrix4f[] matrices;

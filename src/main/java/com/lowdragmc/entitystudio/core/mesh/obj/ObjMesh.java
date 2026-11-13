@@ -5,15 +5,13 @@ import java.util.List;
 /**
  * What a Wavefront OBJ file says, before anything turns it into an asset.
  *
- * <p>Separate from {@code Mesh} on purpose: this is the file's own vocabulary — groups named by
- * {@code usemtl}, a material library to go and read, positions that have not been scaled or
- * re-oriented — and the importer is what turns that into geometry with material slots. Keeping the
- * two apart is what lets the parser be a pure function with unit tests and no Minecraft in sight.
+ * <p>Separate from {@code Mesh} on purpose: this is the file's own vocabulary (groups named by {@code usemtl}, a
+ * material library to go and read, positions not yet scaled or re-oriented), and the importer turns it into geometry
+ * with material slots. Keeping the two apart lets the parser be a pure function with unit tests and no Minecraft.
  *
- * @param groups   one per material the file used, in first-use order. ⚠️ <b>This is the part Photon's
- *                 parser throws away</b>: it ignores {@code usemtl} entirely and merges everything
- *                 into one soup, which is right for a particle mesh and useless for a model whose
- *                 whole point is that its head and its cloak take different textures.
+ * @param groups   one per material the file used, in first-use order. This is what Photon's parser throws away: it
+ *                 ignores {@code usemtl} and merges everything into one soup, right for a particle mesh and useless
+ *                 for a model whose head and cloak take different textures.
  * @param mtlLib   the {@code mtllib} filename, or null — a path relative to the obj, to be resolved
  *                 by whoever knows where the obj came from
  */

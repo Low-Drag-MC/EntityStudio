@@ -5,22 +5,21 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Produces an additive clip's <b>delta</b> pose — Unreal's {@code UAnimSequence::GetBonePose_Additive}
- * / {@code GetBonePose_AdditiveMeshRotationOnly} ({@code AnimSequence.cpp:1899-1925} and
- * {@code :1974+}): sample the clip, sample its base pose, subtract. Design doc 30 §3.2.
+ * Produces an additive clip's delta pose — Unreal's {@code UAnimSequence::GetBonePose_Additive} /
+ * {@code GetBonePose_AdditiveMeshRotationOnly}: sample the clip, sample its base pose, subtract.
+ * Design doc 30 §3.2.
  *
- * <p>Built once per {@link ClipBinding} and <b>immutable</b>, so one instance is shared by every
- * entity playing the clip; the mutable scratch a sample needs comes from the caller's
- * {@link SampleCursors}, which is per playing instance. That is what keeps this usable from the
- * parallel evaluator.
+ * <p>Built once per {@link ClipBinding} and immutable, so one instance is shared by every entity
+ * playing the clip; the mutable scratch a sample needs comes from the caller's {@link SampleCursors},
+ * which is per playing instance. That is what keeps this usable from the parallel evaluator.
  *
- * <p>⚠️ {@link #sample} <b>owns</b> {@code dest} — it fills every joint, unlike
+ * <p>{@link #sample} owns {@code dest} — it fills every joint, unlike
  * {@link Clip#sample(float, ClipBinding, LocalPose, SampleCursors)} whose untracked channels keep
- * whatever the caller pre-filled. That is deliberate and it is also Unreal's shape (an additive
- * branch evaluates into its own pose context, {@code AnimNode_ApplyAdditive.cpp:78-80}): a delta
- * measured against whatever the previous layer happened to leave behind would not be a delta at all.
- * Untracked joints come out at the additive identity for free — there the sampled pose and the base
- * pose are the same bind pose.
+ * whatever the caller pre-filled. Deliberate, and Unreal's shape too (an additive branch evaluates
+ * into its own pose context in {@code FAnimNode_ApplyAdditive::Evaluate_AnyThread}): a delta measured
+ * against whatever the previous layer left behind would not be a delta at all. Untracked joints come
+ * out at the additive identity for free — there the sampled pose and the base pose are the same bind
+ * pose.
  */
 public final class AdditiveSampler {
 
@@ -37,9 +36,8 @@ public final class AdditiveSampler {
     /**
      * Per curve of {@code clip}: the base value to subtract for a constant base pose, or the base
      * clip's index of the same-named curve for {@link AdditiveBasePose#ANIM_SCALED}. Unreal
-     * subtracts curves alongside the pose ({@code OutCurve.ConvertToAdditive(BaseCurve)},
-     * {@code AnimSequence.cpp:1922}) — without it a {@code FootIK} curve on an additive clip would
-     * carry its base's value as well as its own.
+     * subtracts curves alongside the pose ({@code OutCurve.ConvertToAdditive(BaseCurve)}) — without
+     * it a {@code FootIK} curve on an additive clip would carry its base's value as well as its own.
      */
     private final float[] constantCurveBase;
 
@@ -73,10 +71,9 @@ public final class AdditiveSampler {
      * a null return is the ordinary case and the signal to take the ordinary sampling path.
      *
      * <p>{@code baseClip} is only read by the two modes that name one
-     * ({@link AdditiveBasePose#needsBaseClip()}). A mode that needs one and did not get it
-     * <b>falls back to the bind pose</b> and says so in {@link #issue()}: an author who mistyped a
-     * reference gets a clip that plays as a plain offset from the rest pose plus a diagnostic, not a
-     * character that vanishes.
+     * ({@link AdditiveBasePose#needsBaseClip()}). A mode that needs one and did not get it falls back
+     * to the bind pose and says so in {@link #issue()}: an author who mistyped a reference gets a clip
+     * that plays as a plain offset from the rest pose plus a diagnostic, not a character that vanishes.
      */
     @Nullable
     public static AdditiveSampler of(Clip clip, ClipBinding binding, Skeleton rig, @Nullable Clip baseClip) {
@@ -140,14 +137,14 @@ public final class AdditiveSampler {
     }
 
     /**
-     * Where a frame index lands in seconds. Unreal's {@code GetSequencePose}
-     * ({@code AnimSequence.cpp:1927-1935}) is {@code playLength × clamp(frame / numSampledKeys)};
-     * our clips have no single key count, so the densest track's stands in for it — an imported clip
-     * is sampled uniformly, which is the assumption Unreal's own number rests on too.
+     * Where a frame index lands in seconds. Unreal's {@code GetSequencePose} is
+     * {@code playLength × clamp(frame / numSampledKeys)}; our clips have no single key count, so the
+     * densest track's stands in for it — an imported clip is sampled uniformly, which is the
+     * assumption Unreal's own number rests on too.
      *
-     * <p>⚠️ Dividing by the key count rather than by {@code count - 1} is Unreal's definition, kept
-     * on purpose: frame {@code n} of {@code n} keys lands a little short of the end, and changing
-     * that would move every existing author's base frame.
+     * <p>Dividing by the key count rather than by {@code count - 1} is Unreal's definition, kept on
+     * purpose: frame {@code n - 1} of {@code n} keys lands a little short of the end, and changing that
+     * would move every existing author's base frame.
      */
     static float frameTime(Clip clip, int frame) {
         int keys = 0;
@@ -173,8 +170,8 @@ public final class AdditiveSampler {
 
     /**
      * Fills {@code dest} with the clip's delta at {@code time}. For a mesh-space rotation additive
-     * the rotations come out <b>in mesh space</b>, which is the space
-     * {@code LocalPose.toMeshRotation} puts a base pose in before accumulating.
+     * the rotations come out in mesh space, which is the space {@code LocalPose.toMeshRotation} puts
+     * a base pose in before accumulating.
      */
     public void sample(float time, LocalPose dest, SampleCursors cursors) {
         rig.copyBindPoseTo(dest);
@@ -187,8 +184,8 @@ public final class AdditiveSampler {
     }
 
     /**
-     * One of the clip's named curves as a <b>delta</b>: its value minus the base pose's value for
-     * the same name. A name the base does not carry subtracts nothing, which is also what a base of
+     * One of the clip's named curves as a delta: its value minus the base pose's value for the
+     * same name. A name the base does not carry subtracts nothing, which is also what a base of
      * the rig's bind pose does — a rig has no curves.
      */
     public float curveDelta(int curveIndex, float time, SampleCursors cursors) {
@@ -210,7 +207,7 @@ public final class AdditiveSampler {
         if (constantBase != null) {
             return constantBase;
         }
-        // ANIM_SCALED: the base clip at the same normalized time (AnimSequence.cpp:1943-1954)
+        // ANIM_SCALED: the base clip at the same normalized time (UAnimSequence::GetAdditiveBasePose)
         LocalPose base = cursors.additiveBase(rig.jointCount());
         rig.copyBindPoseTo(base);
         float fraction =
@@ -224,10 +221,10 @@ public final class AdditiveSampler {
     }
 
     /**
-     * ⚠️ <b>The root's height and heading as authored</b>, on both sides of the subtraction: the
-     * import pins the root at its first key's, so a hit reaction's dip of the hips — or their twist —
-     * would otherwise come out of the delta as nothing at all. The travel stays lifted — added to a
-     * delta, it would move the base pose's root a second time.
+     * The root's height and heading as authored, on both sides of the subtraction: the import pins
+     * the root at its first key's, so a hit reaction's dip of the hips — or their twist — would
+     * otherwise come out of the delta as nothing at all. The travel stays lifted: added to a delta,
+     * it would move the base pose's root a second time.
      */
     private static void withRootAsAuthored(Clip from, @Nullable ClipBinding with, LocalPose pose, float time) {
         if (with != null && from.rootMotion() != null && from.forceRootLock()) {

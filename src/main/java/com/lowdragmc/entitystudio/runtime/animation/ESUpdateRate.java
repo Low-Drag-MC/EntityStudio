@@ -3,51 +3,44 @@ package com.lowdragmc.entitystudio.runtime.animation;
 import java.util.Arrays;
 
 /**
- * <b>How often one entity's animation is allowed to be recomputed</b> — Unreal's Update Rate
- * Optimization, {@code FAnimUpdateRateParameters} ({@code Engine/Classes/Engine/EngineTypes.h:2707},
- * {@code SetTrailMode} at {@code Private/Components/SkinnedMeshComponent.cpp:6066}).
+ * How often one entity's animation is allowed to be recomputed — Unreal's Update Rate Optimization,
+ * {@code FAnimUpdateRateParameters}.
  *
  * <p>The premise: at 1726 entities, evaluating every graph every frame cost 5.98 ms of a 6.17 ms
  * frame. Nothing in that work is wasted for the character filling the screen, and almost all of it
- * is for the forty in the distance that move three pixels between frames. So the rate is chosen from
- * <b>how big the thing is on screen</b>, and the frames in between are interpolated rather than
- * dropped.
+ * is for the ones in the distance that move three pixels between frames. So the rate is chosen from
+ * how big the thing is on screen, and the frames in between are interpolated rather than dropped.
  *
- * <h2>One of these per entity, not per graph</h2>
+ * <p>One per entity, not per graph: Unreal shares one tracker across every skinned component of an
+ * Actor so a character and the cape on it cannot evaluate on different frames — which would show as
+ * the cape swimming. {@link com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime} owns ours for
+ * the same reason, and every mount on the entity reads it.
  *
- * <p>Unreal shares one tracker across every skinned component of an Actor so a character and the
- * cape on it cannot end up evaluating on different frames — which would show as the cape swimming.
- * {@link com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime} owns ours for the same reason,
- * and every mount on the entity reads it.
- *
- * <h2>The three numbers</h2>
- *
+ * <p>The three numbers:
  * <ul>
- *   <li><b>update</b> — the graph is advanced: playheads move, state machines transition, the Event
- *       Graph runs. Skipping it is what saves the 4.27 ms.</li>
- *   <li><b>evaluation</b> — the pose is produced. Unreal keeps this a multiple of the update rate,
- *       because evaluating a graph that was not advanced produces the pose it already had.</li>
- *   <li><b>interpolation</b> — on the frames in between, the displayed pose is blended towards the
- *       last evaluated one. This is why a third of the evaluations does not look like a third of the
- *       frame rate. Off beyond {@link #MAX_RATE_FOR_INTERPOLATION}: interpolating across more than four
- *       frames looks worse than freezing, because the character visibly lags where it is.</li>
+ *   <li>update — the graph is advanced: playheads move, state machines transition, the Event Graph
+ *       runs. Skipping it is what saves the Event Graph's 4.27 ms of that measurement.</li>
+ *   <li>evaluation — the pose is produced. Unreal keeps this a multiple of the update rate, because
+ *       evaluating a graph that was not advanced produces the pose it already had.</li>
+ *   <li>interpolation — on the frames in between, the displayed pose is blended towards the last
+ *       evaluated one, which is why a third of the evaluations does not look like a third of the
+ *       frame rate. Off beyond {@link #MAX_RATE_FOR_INTERPOLATION}: interpolating across more than
+ *       four frames looks worse than freezing, because the character visibly lags where it is.</li>
  * </ul>
  *
- * <h2>⚠️ The three things that are not obvious and that a from-memory version gets wrong</h2>
- *
+ * <p>Three things a from-memory version gets wrong:
  * <ol>
- *   <li><b>The shift.</b> Without it every entity in a crowd evaluates on the same frame — the total
- *       work is the same, but it arrives as a spike every N frames instead of a flat third. The
- *       stagger is the whole reason this is cheaper in practice than in a spreadsheet. Ours is the
- *       entity id, which is as good a spreading key as Unreal's per-Actor counter and needs no
- *       registry.</li>
- *   <li><b>The anti-deadlock.</b> The rate changes as an entity moves, and a naive
- *       {@code frame % rate} can be stepped over indefinitely by a rate that keeps changing. Unreal
- *       forces an update once the skipped run reaches the rate, and so does this.</li>
- *   <li><b>The owed time.</b> Time from a skipped frame is <b>kept and handed over</b> on the frame
- *       that does run ({@link #additionalTime()}). Dropping it makes distant characters walk in slow
- *       motion — an error that grows with distance, looks like an animation problem, and is
- *       invisible in every test that only counts calls.</li>
+ *   <li>The shift. Without it every entity in a crowd evaluates on the same frame — the total work
+ *       is the same, but it arrives as a spike every N frames instead of a flat third; the stagger is
+ *       why this is cheaper in practice than on paper. Ours is the
+ *       entity id, as good a spreading key as Unreal's per-Actor counter and needing no registry.</li>
+ *   <li>The anti-deadlock. The rate changes as an entity moves, and a naive {@code frame % rate} can
+ *       be stepped over indefinitely by a rate that keeps changing. Unreal forces an update once the
+ *       skipped run reaches the rate, and so does this.</li>
+ *   <li>The owed time. Time from a skipped frame is kept and handed over on the frame that does run
+ *       ({@link #additionalTime()}). Dropping it makes distant characters walk in slow motion — an
+ *       error that grows with distance, looks like an animation problem, and is invisible in every
+ *       test that only counts calls.</li>
  * </ol>
  *
  * <p>Free of Minecraft and of the renderer on purpose: it is arithmetic over a frame counter and one
@@ -59,7 +52,7 @@ public final class ESUpdateRate {
      * Squared screen radii above which an entity gets 0 and 1 frames of skip — Unreal's
      * {@code BaseVisibleDistanceFactorThesholds} defaults, unchanged.
      *
-     * <p>⚠️ <b>Squared, and a radius.</b> Unreal compares against {@code MaxDistanceFactor}, which is
+     * <p>Squared, and a radius. Unreal compares against {@code MaxDistanceFactor}, which is
      * {@code ComputeBoundsScreenRadiusSquared} — see {@link ESScreenProjection}. Passing a diameter,
      * or a value that has not been squared, silently puts everything in the fastest tier and the only
      * symptom is that this class appears to do nothing.
@@ -70,10 +63,10 @@ public final class ESUpdateRate {
      * The rate for something nothing is drawing — 1 frame in 4, not frozen
      * ({@code BaseNonRenderedUpdateRate}).
      *
-     * <p>⚠️ Reached only by a component whose type declares
-     * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.FrameVisibility#ALWAYS}: the
-     * default is that an unseen entity does no frame work at all, which is more aggressive than
-     * Unreal. This is the rate for the ones that opted out of that.
+     * <p>Reached only by a component whose type declares
+     * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.FrameVisibility#ALWAYS}: by
+     * default an unseen entity does no frame work at all, which is more aggressive than Unreal. This
+     * is the rate for the ones that opted out of that.
      */
     public static final int UNSEEN_RATE = 4;
 
@@ -81,12 +74,9 @@ public final class ESUpdateRate {
     public static final int MAX_RATE_FOR_INTERPOLATION = 4;
 
     /**
-     * The global switch — Unreal's {@code a.URO.Enable}.
-     *
-     * <p>Off means every entity evaluates every frame, which is exactly what this project did before
-     * this class existed. It is here for two reasons and both are real: the benchmark has to be able
-     * to measure the same scene with and without, and a host that finds the tiers wrong for its game
-     * needs a way out that is not "edit the mod".
+     * The global switch — Unreal's {@code a.URO.Enable}. Off means every entity evaluates every
+     * frame. For the benchmark, which measures the same scene with and without, and for a host that
+     * finds the tiers wrong for its game and needs a way out that is not "edit the mod".
      */
     private static volatile boolean enabled = true;
 
@@ -209,14 +199,14 @@ public final class ESUpdateRate {
     }
 
     /**
-     * <b>Which size bracket the entity fell in this frame</b>: 0 for the biggest on screen (and for
-     * a forced full frame), one more per threshold crossed downwards, and one past the last for an
+     * Which size bracket the entity fell in this frame: 0 for the biggest on screen (and for a
+     * forced full frame), one more per threshold crossed downwards, and one past the last for an
      * entity nothing is drawing.
      *
-     * <p>This is what stands in for a mesh LOD level: a skeletal control's LOD threshold
-     * ({@code SkeletalControlAlpha.lodThreshold}) is compared against it, exactly as Unreal
-     * compares its against {@code GetPredictedLODLevel()}. The renderer has no mesh LODs; the one
-     * per-entity size measurement it does make is this one.
+     * <p>What stands in for a mesh LOD level: a skeletal control's LOD threshold
+     * ({@code SkeletalControlAlpha.lodThreshold}) is compared against it, as Unreal compares its
+     * against {@code GetPredictedLODLevel()}. The renderer has no mesh LODs; the one per-entity size
+     * measurement it does make is this one.
      */
     public int tier() {
         return tier;
@@ -225,10 +215,11 @@ public final class ESUpdateRate {
     /**
      * Unreal's {@code FAnimUpdateRateParameters::SetTrailMode}, line for line.
      *
-     * <p>"Trail" because the displayed pose trails the evaluated one. Unreal's other mode
-     * (LookAhead) exists for root motion driven from the animation itself, where trailing would make
-     * the character's position lag its own movement; we do not have that case yet, and half of it
-     * would be worse than none.
+     * <p>"Trail" because the displayed pose trails the evaluated one. Unreal's other mode, LookAhead,
+     * is what it uses under Root Motion from Everything, where trailing would make the character's
+     * position lag its own movement. Not ported, since half of it would be worse than none: a
+     * blueprint whose animation drives gameplay leaves the rate off instead (the update-rate switch
+     * on {@code AnimationBlueprintComponent}).
      */
     private void setTrailMode(
             float deltaSeconds,
@@ -249,8 +240,8 @@ public final class ESUpdateRate {
 
         skippedUpdateFrames = skipUpdate ? skippedUpdateFrames + 1 : 0;
         skippedEvalFrames = skipEvaluation ? skippedEvalFrames + 1 : 0;
-        // ⚠️ the anti-deadlock. As the rate changes — because the entity moved — the counter
-        // arithmetic can step over the update frame indefinitely.
+        // the anti-deadlock: as the rate changes — because the entity moved — the counter
+        // arithmetic can step over the update frame indefinitely
         if (reset || skippedUpdateFrames >= updateRate || skippedEvalFrames >= evaluationRate) {
             skipUpdate = false;
             skipEvaluation = false;
@@ -280,10 +271,8 @@ public final class ESUpdateRate {
     }
 
     /**
-     * Extra seconds owed from frames that were skipped, to be added to this frame's step.
-     *
-     * <p>Only ever non-zero on a frame that updates. See the class javadoc for what dropping it
-     * looks like.
+     * Extra seconds owed from frames that were skipped, to be added to this frame's step. Only ever
+     * non-zero on a frame that updates; the class javadoc says what dropping it looks like.
      */
     public float additionalTime() {
         return additionalTime;
@@ -294,7 +283,7 @@ public final class ESUpdateRate {
      *
      * <p>{@code 1 / (rate - skipped)} rather than a fixed fraction, so the displayed pose arrives
      * exactly on the frame before the next evaluation instead of easing forever and never getting
-     * there ({@code GetInterpolationAlpha}, {@code SkinnedMeshComponent.cpp:6154}).
+     * there ({@code FAnimUpdateRateParameters::GetInterpolationAlpha}).
      */
     public float interpolationAlpha() {
         if (!interpolate || evaluationRate <= 1) {

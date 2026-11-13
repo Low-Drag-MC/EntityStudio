@@ -24,10 +24,9 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Plays a montage and calls back</b> — Unreal's {@code Play Montage} node, {@code UPlayMontageCallbackProxy}
- * ({@code PlayMontageCallbackProxy.cpp}): the montage's later life comes back as its delegates, each with the notify's name
- * on the two notify ones. Works in a character's script and in an ability alike; {@code Montage Play} is the one without
- * callbacks.
+ * Plays a montage and calls back — Unreal's {@code Play Montage} node, {@code UPlayMontageCallbackProxy}: the montage's
+ * later life comes back as its delegates, each with the notify's name on the two notify ones. Works in a character's
+ * script and in an ability alike; {@code Montage Play} is the one without callbacks.
  *
  * <p>What Unreal's has not got, kept: {@code On Blended In}; the play's instance, length and prediction key, read off the
  * task ({@code Async Task}) for the {@code On Montage} events that hear every play and for a Server RPC to send the key
@@ -201,7 +200,7 @@ public final class PlayMontageTask implements ScriptTask {
                 "Play Montage");
         MontagePlayer player = played.player();
         if (!played.played() || player == null) {
-            // "Called when Montage has been interrupted (or failed to play)" (PlayMontageCallbackProxy.cpp:74-77)
+            // "Called when Montage has been interrupted (or failed to play)" — Unreal's OnInterrupted
             onInterrupted.broadcast(MontageEvent.NONE);
             host.endTask(this);
             return;

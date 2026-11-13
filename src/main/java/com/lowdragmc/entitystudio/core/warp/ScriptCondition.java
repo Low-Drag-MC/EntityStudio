@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.warp;
 
 /**
- * A condition user code decides — Unreal's {@code UMotionWarpingSwitchOffBlueprintableCondition}
- * ({@code MotionWarpingSwitchOffCondition.h:292-334}), answered here by a script event through the
- * {@link ConditionEvaluator} on the context. Nothing bound means it never holds.
+ * A condition user code decides — Unreal's {@code UMotionWarpingSwitchOffBlueprintableCondition}, answered here by a
+ * script event through the {@link ConditionEvaluator} on the context. Nothing bound means it never holds.
  */
 public final class ScriptCondition extends SwitchOffCondition {
 

@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * The pose a player's montages make over the bind pose — <b>no graph, no slot node</b>.
+ * The pose a player's montages make over the bind pose — no graph, no slot node.
  *
  * <p>What a server evaluates when its component wants bones while a montage plays
  * ({@code ServerPoseEvaluation.WHILE_MONTAGE_PLAYING}, doc 24 §4.6): Unreal's
@@ -29,7 +29,7 @@ import org.joml.Vector3f;
  *
  * <p>Every slot track of every playing montage contributes, in play order, each montage weighted by
  * its own blend weight ({@link MontageEvalState#weight()}) the way the slot node weights it — or
- * <b>bone by bone</b>, when a montage's blend names a per-bone table ({@link MontageBoneBlend}, doc
+ * bone by bone, when a montage's blend names a per-bone table ({@link MontageBoneBlend}, doc
  * 24 §4.15); that path is taken only while such a blend is running, and for the same reason the bind
  * pose stands in for the graph's at all: this is the pose a hit is judged against. A montage with
  * two slot tracks lays the second track's clip over the first's on the same scratch pose: slots are
@@ -130,7 +130,7 @@ public final class MontagePose {
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             total += state.weight();
-            // ⚠️ additive montages do not take weight away from the pose underneath — the slot
+            // additive montages do not take weight away from the pose underneath — the slot
             // node's NonAdditiveTotalWeight, and the same reason (doc 30 §3.4)
             if (!MontageAdditive.kindOfAnyTrack(state).isAdditive()) {
                 nonAdditive += state.weight();
@@ -205,13 +205,13 @@ public final class MontagePose {
     }
 
     /**
-     * The same, with a montage's blend scaled <b>per bone</b> by the profile it named — the server's
-     * copy of what {@code SlotNode} does (doc 24 §4.15).
+     * The same, with a montage's blend scaled per bone by the profile it named — the server's copy of
+     * what {@code SlotNode} does (doc 24 §4.15).
      *
-     * <p>⚠️ Here as well as there, and for the same reason the bind pose stands in for the graph's
-     * pose at all: this is the pose a <b>hit</b> is judged against. A profile that brings the sword
-     * arm in twice as fast changes where the blade is during the blend, and a server that blended
-     * the montage in evenly would judge the hit off a pose the client never drew.
+     * <p>Here as well as there, for the same reason the bind pose stands in for the graph's pose at
+     * all: this is the pose a hit is judged against. A profile that brings the sword arm in twice as
+     * fast changes where the blade is during the blend, and a server that blended the montage in
+     * evenly would judge the hit off a pose the client never drew.
      */
     private static boolean evaluatePerBone(
             MontagePlayer montages, Skeleton skeleton, RootMotionMode mode, LocalPose out, Cache cache) {
@@ -254,19 +254,18 @@ public final class MontagePose {
     }
 
     /**
-     * <b>One montage's pose at any position, not just the one it is playing at.</b>
+     * One montage's pose at any position, not just the one it is playing at — the arithmetic of
+     * {@link #samplePose}, with the caller saying when.
      *
-     * <p>The same arithmetic {@link #samplePose} does — it is now the caller that says <i>when</i>.
-     * Public because an editor needs to ask "what did the body look like at that moment" about a
-     * moment that has passed: an effect notify that is not attached to anything is placed once,
-     * from the pose at the instant it fired, and a scrub replays it long after the playhead has
-     * moved on. Asking the live pose there puts the effect wherever the playhead happens to be, so
-     * dragging the timeline drags the effect with it.
+     * <p>Public because an editor needs to ask "what did the body look like at that moment" about a
+     * moment that has passed: an effect notify that is not attached to anything is placed once, from
+     * the pose at the instant it fired, and a scrub replays it long after the playhead has moved on.
+     * Asking the live pose there puts the effect wherever the playhead happens to be, so dragging the
+     * timeline drags the effect with it.
      *
-     * <p>⚠️ Reads {@code instance} and writes nothing to it: the playhead, the blend, the section
-     * links and the notify state are all left exactly as they were. That is the whole reason this
-     * exists rather than "move the montage, look, move it back" — the second one is indistinguishable
-     * from playing for anything watching.
+     * <p>Reads {@code instance} and writes nothing to it: the playhead, the blend, the section links
+     * and the notify state are left as they were. That is why this exists rather than "move the
+     * montage, look, move it back" — which, for anything watching, is indistinguishable from playing.
      */
     public static boolean sampleAt(
             MontageInstance instance, float at, Skeleton skeleton, RootMotionMode mode, LocalPose dest, Cache cache) {

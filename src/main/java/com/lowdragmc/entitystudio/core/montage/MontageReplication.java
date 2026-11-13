@@ -14,26 +14,26 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * What the authority says about its montages, and what a copy does with it (doc 24 §4.5) — GAS's
- * {@code FGameplayAbilityRepAnimMontage} and {@code OnRep_ReplicatedAnimMontage}
- * ({@code ASC_Abilities.cpp:3279-3502}), for every active instance rather than one.
+ * {@code FGameplayAbilityRepAnimMontage} and {@code OnRep_ReplicatedAnimMontage}, for every active
+ * instance rather than one.
  *
  * <p>The authority writes a record per instance it can name; a copy applies them against the
  * instances it already has, matched two ways:
  * <ul>
  *   <li>by the authority's instance id, remembered from the record that first played it here;</li>
- *   <li>by <b>prediction key</b>, for a play this copy made itself and sent up with its request —
- *       that record confirms the play rather than starting a second one.</li>
+ *   <li>by prediction key, for a play this copy made itself and sent up with its request — that
+ *       record confirms the play rather than starting a second one.</li>
  * </ul>
  * A record for an unknown instance plays it at the authority's position; a stopped record stops;
  * a different section jumps to that section's start; the same section more than
- * {@link #POSITION_ERROR} away is corrected <b>through</b> the notifies in between; and an
- * instance the authority no longer lists is stopped over its own blend-out. A play this copy
- * <b>predicted</b> is not stopped by any of it, confirmed or not — its rejection is an explicit
- * message, not a record or an absence (§4.5: the author's {@code Client RPC}; for an ability, the
- * prediction key's rejection) — see {@link #predictedHere}. And what this copy changed ahead of the
- * authority it asked — a section it jumped to, a link or a rate the ability system's current-montage calls changed — is
- * held against the records written before the authority was asked
- * ({@link MontageInstance#isSectionPredicted}, {@link MontageInstance#isLinkHeld},
+ * {@link #POSITION_ERROR} away is corrected, through the notifies in between when the correction
+ * moves forward; and an instance the authority no longer lists is stopped over its own blend-out.
+ * A play this copy predicted is not stopped by any of it, confirmed or not — its rejection is an
+ * explicit message, not a record or an absence (§4.5: the author's {@code Client RPC}; for an
+ * ability, the prediction key's rejection) — see {@link #predictedHere}. And what this copy changed
+ * ahead of the authority it asked — a section it jumped to, a link or a rate the ability system's
+ * current-montage calls changed — is held against the records written before the authority was
+ * asked ({@link MontageInstance#isSectionPredicted}, {@link MontageInstance#isLinkHeld},
  * {@link MontageInstance#isRateHeld}).
  */
 public final class MontageReplication {
@@ -117,17 +117,14 @@ public final class MontageReplication {
     /**
      * Applies the authority's records to this copy's player.
      *
-     * @param mapping the authority's instance id → this copy's, owned by the caller and kept across
-     *                calls; what a record is matched against first
-     * @param montages the copy's library
-     * @param missing  told each reference the library could not resolve
-     */
-    /**
-     * @param predictedHere whether this copy is the one that <b>predicts</b> this body's montages —
-     *                      the locally controlled owner. It decides what a record carrying a
-     *                      prediction key means when its instance is not here: on the copy that
-     *                      minted the key it is old news, and on any other copy it is a montage
-     *                      that must be played. See the branch that reads it.
+     * @param mapping       the authority's instance id → this copy's, owned by the caller and kept
+     *                      across calls; what a record is matched against first
+     * @param montages      the copy's library
+     * @param missing       told each reference the library could not resolve
+     * @param predictedHere whether this copy is the one that predicts this body's montages — the
+     *                      locally controlled owner. It decides what a record carrying a prediction
+     *                      key means when its instance is not here: on the copy that minted the key it
+     *                      is old news, and on any other copy it is a montage that must be played.
      */
     public static void apply(
             List<Record> records,
@@ -145,21 +142,18 @@ public final class MontageReplication {
                     continue; // over before it was ever heard of here
                 }
                 /*
-                 * ⭐⭐⭐ <b>Stale news about a play this copy already made and finished.</b>
+                 * Stale news about a play this copy already made and finished. A non-zero prediction
+                 * key on a copy that predicts this body's montages is one this copy minted, echoed
+                 * back; if its instance is no longer here, the play ran and ended — ordinary in a
+                 * chain whose stages cut each other, and deep in a fast chain a predicted instance
+                 * ends before its record catches up — and the record is simply older than we are.
                  *
-                 * A non-zero prediction key on a copy that predicts this body's montages is one
-                 * this copy minted; the authority is echoing it back. If the instance it names is
-                 * no longer here, the play happened, ran and ended — which is ordinary in a chain
-                 * whose stages cut each other — and the record is simply older than we are.
-                 *
-                 * ⚠️⚠️⚠️ Playing it again is wrong twice over. The animation restarts, and the
-                 * second play carries <b>no prediction key</b>, so the travel that comes with it is
-                 * queued from the montage rather than from the owner's request stream: the server
-                 * never hears about it. Before that was refused it desynchronised the body; now it
-                 * is refused, and what a player sees instead is an attack that plays with no root
-                 * motion at all. Reported as "withered 第三段 light 有时只有动画、原地不动" — deep
-                 * in a fast chain is exactly where a predicted instance ends before its record
-                 * catches up.
+                 * Playing it again is wrong twice over: the animation restarts, and the second play
+                 * carries no prediction key, so its travel would be queued from the montage rather
+                 * than riding the owner's request stream, and the server would never hear of it.
+                 * Such travel used to desynchronise the body; it is dropped now (the animation
+                 * blueprint component's carry), so the replay is an attack that plays with no root
+                 * motion at all.
                  */
                 if (predictedHere && record.predictionKey() != 0) {
                     continue;
@@ -179,15 +173,15 @@ public final class MontageReplication {
                 continue;
             }
             int id = local.instanceId();
-            // ⚠️ Not a rate this copy set ahead of the authority it asked, until the authority is heard to have
-            // answered:
-            // a record written before the request was served would undo it (MontageInstance.isRateHeld)
+            // Not a rate this copy set ahead of the authority it asked, until the authority is heard to
+            // have answered: a record written before the request was served would undo it
+            // (MontageInstance.isRateHeld)
             if (record.playRate() != local.playRate() && !local.isRateHeld()) {
                 player.setPlayRateOf(id, record.playRate());
             }
             if (record.stopped()) {
-                // ⚠️ Before the links. Writing a link calls onPositionChanged, which blends a
-                // stopping montage back IN — and the stop below would then restart the blend out.
+                // Before the links. Writing a link calls onPositionChanged, which blends a
+                // stopping montage back in — and the stop below would then restart the blend out.
                 // A record that says "stopped" has nothing to say about where the chain goes next.
                 if (!local.isStopped() && !predictedHere(record, local)) {
                     player.stopInstance(id, record.blendTime());
@@ -197,33 +191,31 @@ public final class MontageReplication {
             applyLinks(player, local, record);
             int here = local.currentSectionIndex();
             if (local.isSectionPredicted()) {
-                // ⚠️ This copy jumped ahead of the authority — a combo continued the frame it was
+                // This copy jumped ahead of the authority — a combo continued the frame it was
                 // pressed, with the request still on its way. A record naming the section the
                 // jump left was written before the request was served; snapping back to it played
                 // the stage from its start again and then jumped forward when the next record
-                // came. Records are held off until one arrives at the section this copy chose
-                // (GAS: bClientHasJumpedToSection, ASC_Abilities.cpp:3407); the authority ending
-                // the montage instead is still heard, above.
+                // came. Records are held off until one arrives at the section this copy chose; the
+                // authority ending the montage instead is still heard, above. (GAS needs no such
+                // hold: its owner applies no record at all.)
                 if (record.section() != here) {
                     continue;
                 }
                 local.confirmSection();
             }
             if (record.section() != here) {
-                // ⚠️ …unless this copy has moved on to the section the record itself says comes
+                // …unless this copy has moved on to the section the record itself says comes
                 // next. A record is written one round trip ago: near a boundary it names the
                 // section the playhead has just left, and teleporting to that section's start
                 // replays the whole of it — a stutter at every boundary, for a copy that was
-                // exactly right. Unreal guards the same way, and for the same reason
-                // (ASC_Abilities.cpp:3407-3409, "the client hasn't already jumped to another
-                // section").
+                // exactly right. Unreal's OnRep_ReplicatedAnimMontage guards the same way, for the
+                // same reason ("the client hasn't already jumped to another section").
                 boolean movedOnAsTheRecordExpects = record.section() >= 0
                         && record.section() < record.next().length
                         && record.next()[record.section()] == here;
-                // ⚠️ …or as this copy's own link says, one it set ahead of the authority and still holds: it followed
-                // that
-                // link out of the record's section, and the record — written before the request was served — names the
-                // link it replaced (MontageInstance.isLinkHeld)
+                // …or as this copy's own link says, one it set ahead of the authority and still holds:
+                // it followed that link out of the record's section, and the record — written before
+                // the request was served — names the link it replaced (MontageInstance.isLinkHeld)
                 boolean movedOnAsItsOwnLinkSays =
                         local.isLinkHeld(record.section()) && local.nextSectionIndex(record.section()) == here;
                 if (!movedOnAsTheRecordExpects
@@ -235,11 +227,10 @@ public final class MontageReplication {
                 }
             } else if (!predictedHere(record, local)
                     && Math.abs(record.position() - local.position()) > POSITION_ERROR) {
-                // ⚠️ Only a correction that moves FORWARD walks the notifies. Going back over
-                // ground this copy has already covered would fire everything in the overlap a
-                // second time — and now that a backwards step really does cross notifies, that
-                // is a damage window that opens twice. Unreal skips it explicitly
-                // (ASC_Abilities.cpp:3430-3432, "we've already triggered them").
+                // Only a correction that moves forward walks the notifies. Going back over ground
+                // this copy has already covered would fire everything in the overlap a second time —
+                // a backwards step does cross notifies, so that is a damage window that opens twice.
+                // Unreal's OnRep_ReplicatedAnimMontage skips it too ("we've already triggered them").
                 player.setPositionOf(id, record.position(), record.position() > local.position());
             }
         }
@@ -262,45 +253,34 @@ public final class MontageReplication {
     }
 
     /**
-     * Whether <b>this</b> copy is the one that predicted the montage in {@code record}.
+     * Whether this copy is the one that predicted the montage in {@code record}.
      *
-     * <p>⚠️⚠️⚠️ The line between a watcher and an owner, and drift correction belongs on only one
-     * side of it. A watcher has no clock worth trusting, so the authority's position is the only
-     * truth it has and pulling it there is the whole point. The copy that <b>predicted</b> the
-     * montage is deliberately ahead — by exactly the round trip the prediction exists to hide — and
-     * every record it receives was written a round trip ago. Correcting it drags the animation
-     * backwards on the one copy a player is looking at, and does it again the moment the gap
-     * reopens, which is immediately, because the gap <i>is</i> the prediction.
+     * <p>The line between a watcher and an owner, and drift correction belongs on only one side of it.
+     * A watcher has no clock worth trusting, so the authority's position is the only truth it has and
+     * pulling it there is the whole point. The copy that predicted the montage is deliberately ahead —
+     * by the round trip the prediction exists to hide — and every record it receives was written a
+     * round trip ago. Correcting it drags the animation backwards on the one copy a player is looking
+     * at, and does it again the moment the gap reopens, which is immediately, because the gap is the
+     * prediction.
      *
-     * <p>⚠️ {@link #POSITION_ERROR} is 0.1 s and a round trip is about two ticks — 0.1 s — so this
-     * used to fire intermittently rather than never or always. That is exactly how it was reported:
-     * teleports and drift, sometimes, with no pattern a player could name.
+     * <p>Unreal draws the same line in the same place: its position correction lives in
+     * {@code OnRep_ReplicatedAnimMontage}, which applies nothing on a locally controlled owner. What an
+     * owner is told instead is that its prediction was rejected ({@code OnPredictiveMontageRejected}),
+     * which here is the prediction key's rejected delegate.
      *
-     * <p>Unreal draws the same line in the same place. Its position correction lives in {@code
-     * OnRep_ReplicatedAnimMontage}, the spectator path, and GAS does not even put the position on
-     * the wire unless a game opts in — {@code bRepPosition} defaults false and the plugin never
-     * writes it, so {@code SkipPositionCorrection} is the norm. What an owner is told instead is
-     * that its prediction was <b>rejected</b> ({@code OnPredictiveMontageRejected},
-     * {@code ASC_Abilities.cpp:3133}), which here is the prediction key's rejected delegate.
+     * <p>Nor is a predicted play stopped by the authority's record, or by the record going away. The
+     * authority ends the montage for its own reasons on its own clock — reaching the end, or the next
+     * stage of a chain taking over — and it is often ahead in position (a whole tick the tick it starts;
+     * the whole of a hitch the client spent frozen), so every stop it reports is one this copy is about
+     * to make itself. Applied here it cut this copy as interrupted: the ability playing it heard On
+     * Interrupted and ended early, the notify windows closed on the spot, and whatever waited behind
+     * them went — a block up half-way through a parry, a third attack out of a laser before its window
+     * was over. What takes a prediction back is its rejection, above. A stun still reaches a predicted
+     * attack: it is a montage of its own, played here from its record over the attack's group.
      *
-     * <p>⚠️⚠️ <b>Nor is it stopped by the authority's record, or by the record going away.</b> The
-     * authority ends the montage for its own reasons on its own clock — reaching the end, or the
-     * next stage of a chain taking over — and it is often ahead in position (a whole tick the tick
-     * it starts; the whole of a hitch the client spent frozen). Every stop it reports is one this
-     * copy is about to make itself. Applied here it cut this copy as <i>interrupted</i>: the ability
-     * playing it heard On Interrupted and ended early, the notify windows closed on the spot, and
-     * whatever waited behind them went — a block up half-way through a parry, a third attack out of
-     * a laser before its window was over. Unreal applies none of the record on the owner
-     * ({@code ASC_Abilities.cpp:3303}, "if (!AbilityActorInfo->IsLocallyControlled())"); what takes a
-     * prediction back is its rejection, above. A stun still reaches a predicted attack: it is a
-     * montage of its own, played here from its record over the attack's group.
-     *
-     * <p>⚠️ Still stricter than Unreal in one place: a predicted montage takes the authority's
-     * <b>section</b>, past the guards below — which stage of a chain is playing is a decision.
-     *
-     * <p>Only the position. A section the authority names is still obeyed (past its own
-     * {@code isSectionPredicted} guard), because which stage of a chain is playing is a decision and
-     * not a clock.
+     * <p>Still stricter than Unreal in one place: a section the authority names is obeyed on a predicted
+     * montage too (past the {@code isSectionPredicted} and held-link guards), because which stage of a
+     * chain is playing is a decision and not a clock.
      */
     private static boolean predictedHere(Record record, MontageInstance local) {
         return record.predictionKey() != 0 && local.predictionKey() == record.predictionKey();
@@ -310,9 +290,9 @@ public final class MontageReplication {
      * Whether the authority went on through a link this copy has replaced and still holds — the record names where that
      * section's old link leads — while this copy is still in that section, or already where its own link leads.
      *
-     * <p>⚠️ A relink made just before a section's end, the authority a little ahead: it crosses by the old link before the
+     * <p>A relink made just before a section's end, the authority a little ahead: it crosses by the old link before the
      * request reaches it, and the request then moves it back to where this copy was (Unreal's
-     * {@code ServerCurrentMontageSetNextSectionName}, {@code ASC_Abilities.cpp:3657-3662}). Taken at its word in between,
+     * {@code ServerCurrentMontageSetNextSectionName}). Taken at its word in between,
      * this copy was put into the replaced link's section, and pulled back out to replay its own when the authority's
      * next record came.
      */
@@ -352,7 +332,7 @@ public final class MontageReplication {
         }
         int sections = Math.min(record.next().length, local.montage().sectionCount());
         for (int i = 0; i < sections; i++) {
-            // ⚠️ nor a link this copy changed ahead of the authority it asked (MontageInstance.isLinkHeld)
+            // not a link this copy changed ahead of the authority it asked (MontageInstance.isLinkHeld)
             if (record.next()[i] != local.nextSectionIndex(i) && !local.isLinkHeld(i)) {
                 player.setNextSectionOf(local.instanceId(), i, record.next()[i]);
             }

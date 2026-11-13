@@ -1,11 +1,10 @@
 package com.lowdragmc.entitystudio.core.warp;
 
 /**
- * Where a warp window's <b>warp point</b> comes from — Unreal's {@code EWarpPointAnimProvider}
- * ({@code RootMotionModifier.h:328-340}).
+ * Where a warp window's warp point comes from — Unreal's {@code EWarpPointAnimProvider}.
  *
  * <p>A warp target says where a point in the world is; the warp point says where in the
- * <i>animation</i> that point sits relative to the root. With {@link #NONE} the root itself goes to
+ * animation that point sits relative to the root. With {@link #NONE} the root itself goes to
  * the target. With the other two the root goes to wherever it is in the animation relative to the
  * warp point, and the warp point goes to the target — a climb whose hands must land on a ledge is
  * authored with the ledge as the warp point, and the root ends up the right distance below it.

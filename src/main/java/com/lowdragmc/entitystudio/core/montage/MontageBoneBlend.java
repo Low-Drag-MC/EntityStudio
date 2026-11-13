@@ -13,43 +13,37 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A montage's blend, bone by bone</b> — Unreal's {@code UBlendProfile::CalculateBoneWeight}
- * ({@code BlendProfile.cpp:415-476}) and the arithmetic of
- * {@code FAnimInstanceProxy::SlotEvaluatePoseWithBlendProfiles} ({@code AnimInstanceProxy.cpp:1560-1883}),
- * which is what makes "the sword arm arrives first and the legs catch up" a blend profile rather
- * than two montages (doc 24 §4.15).
+ * A montage's blend, bone by bone — Unreal's {@code UBlendProfile::CalculateBoneWeight} and the
+ * arithmetic of {@code FAnimInstanceProxy::SlotEvaluatePoseWithBlendProfiles}, which is what makes
+ * "the sword arm arrives first and the legs catch up" a blend profile rather than two montages
+ * (doc 24 §4.15).
  *
- * <p>A montage's blend is <b>one scalar</b> travelling 0→1 (or back) along an
- * {@link AlphaBlendOption}. A blend profile turns that one number into one number per bone, in one
- * of two ways ({@link BlendProfileMode}), and nothing else about the montage changes: the position,
- * the notifies, the curves and the root motion all still see the scalar.
+ * <p>A montage's blend is one scalar travelling 0→1 (or back) along an {@link AlphaBlendOption}. A
+ * blend profile turns that one number into one number per bone, in one of two ways
+ * ({@link BlendProfileMode}), and nothing else about the montage changes: the position, the
+ * notifies, the curves and the root motion all still see the scalar.
  *
- * <h2>Why the blend needs three numbers and not just its weight</h2>
+ * <p>Why the blend needs three numbers, not just its weight: {@link BlendProfileMode#WEIGHT_FACTOR}
+ * only scales the weight, but {@link BlendProfileMode#TIME_FACTOR} says a bone takes a fraction of
+ * the blend's time, which means running the blend's easing curve again at a divided linear alpha. So
+ * it needs the blend's linear alpha, where the blend is headed, and the linear alpha the blend
+ * started from ({@code FAnimMontageInstance::BlendStartAlpha}, which Unreal keeps outside its
+ * {@code FAlphaBlend} for this). Getting it wrong is silent: a Time Factor profile computed off the
+ * eased weight looks like a slightly wrong ease rather than like a bug.
  *
- * <p>{@link BlendProfileMode#WEIGHT_FACTOR} only scales the weight. {@link BlendProfileMode#TIME_FACTOR}
- * says a bone takes a <i>fraction of the blend's time</i>, which means running the blend's easing
- * curve again at a <b>divided linear alpha</b> — so a per-bone weight cannot be computed from the
- * eased weight alone. It needs the blend's linear alpha, where the blend is headed, and the linear
- * alpha the blend started from ({@code FAnimMontageInstance::BlendStartAlpha}, the field Unreal
- * keeps <i>outside</i> its {@code FAlphaBlend} for exactly this). Getting this wrong is silent: a
- * Time Factor profile computed off the eased weight looks like a slightly wrong ease rather than
- * like a bug.
- *
- * <h2>⚠️ A blend mask is not a montage blend profile</h2>
- *
- * <p>Unreal's third mode, {@code BlendMask}, is per-bone <i>alpha</i> for a Layered Blend Per Bone
- * layer, and handing one to a montage is a programming error there — {@code CalculateBoneWeight}
- * ends in {@code checkf(false)} ({@code BlendProfile.cpp:468-472}) and the montage's own picker
- * filters masks out of the list ({@code SBlendProfilePicker.cpp:421-427}). Here it is refused with a
- * diagnostic instead: the montage blends as if it named no profile at all, which is the one
- * behaviour that cannot make an author's rig fly apart.
+ * <p>A blend mask is not a montage blend profile. Unreal's third mode, {@code BlendMask}, is per-bone
+ * alpha for a Layered Blend Per Bone layer, and handing one to a montage is a programming error there
+ * — {@code CalculateBoneWeight} ends in {@code checkf(false)} and the montage's own picker filters
+ * masks out ({@code SBlendProfilePicker::GetMenuContent}). Here it is refused with a diagnostic
+ * instead: the montage blends as if it named no profile at all, the one behaviour that cannot make
+ * an author's rig fly apart.
  */
 public final class MontageBoneBlend {
 
     /**
      * Unreal's {@code ZERO_ANIMWEIGHT_THRESH}, and the floor a per-bone weight is clamped to rather
-     * than 0 ({@code BlendProfile.cpp:445-447}): a bone whose blend has finished stays <i>just</i>
-     * above nothing, because the normalisation below divides by these.
+     * than 0 (as {@code CalculateBoneWeight} does): a bone whose blend has finished stays just above
+     * nothing, because the normalisation below divides by these.
      */
     public static final float MIN_WEIGHT = 1e-5f;
 
@@ -62,8 +56,8 @@ public final class MontageBoneBlend {
      * The four per-joint arrays a per-bone blend works in, made once and reused — the slot node and
      * the server's graph-less path each keep one beside their clip bindings.
      *
-     * <p>⚠️ Nothing here is allocated per frame, and nothing is shared between the two: this runs on
-     * a worker, on whatever pose a montage is being blended into.
+     * <p>Nothing here is allocated per frame, and nothing is shared between the two: this runs on a
+     * worker, on whatever pose a montage is being blended into.
      */
     public static final class Scratch {
 
@@ -114,7 +108,7 @@ public final class MontageBoneBlend {
         /**
          * The profile {@code name} means on {@code skeleton}, or null for none.
          *
-         * <p>Whatever is wrong with it is reported <b>once</b> — this runs on the animation path, and
+         * <p>Whatever is wrong with it is reported once — this runs on the animation path, and
          * the resolution is cached either way, so a name that resolves to nothing says so on the
          * frame it was first asked for and never again.
          */
@@ -167,12 +161,12 @@ public final class MontageBoneBlend {
     }
 
     /**
-     * <b>One bone's weight</b> — {@code UBlendProfile::CalculateBoneWeight}.
+     * One bone's weight — {@code UBlendProfile::CalculateBoneWeight}.
      *
      * @param mode         what {@code boneFactor} means
      * @param boneFactor   this bone's number out of the profile; 1 for a bone it does not mention
      * @param option       the blend's easing, for {@link BlendProfileMode#TIME_FACTOR}
-     * @param linearAlpha  the blend's <b>linear</b> alpha, 0..1 ({@code FAlphaBlend::GetAlpha})
+     * @param linearAlpha  the blend's linear alpha, 0..1 ({@code FAlphaBlend::GetAlpha})
      * @param desiredValue where the blend is headed — 1 blending in, 0 blending out
      * @param startAlpha   the linear alpha the blend started from ({@code BlendStartAlpha})
      * @param weight       the montage's own eased weight, which is the answer for a bone at 1
@@ -204,7 +198,7 @@ public final class MontageBoneBlend {
             float startAlpha,
             float weight) {
         if (mode == BlendProfileMode.WEIGHT_FACTOR) {
-            // ⚠️ Not clamped above 1 — a factor of 2 does mean twice the weight, and what brings it
+            // Not clamped above 1 — a factor of 2 does mean twice the weight, and what brings it
             // back into range is the per-bone normalisation. NaN is caught, though: an authored NaN
             // would otherwise reach LocalPose.blendPerJoint, whose `w > 0` test is false for it, and
             // every joint would silently hold the pose underneath for as long as the blend ran.
@@ -214,10 +208,10 @@ public final class MontageBoneBlend {
         if (mode != BlendProfileMode.TIME_FACTOR) {
             return weight; // a mask never reaches here; see Cache#expand
         }
-        // ⚠️ A factor of 1 or more is the montage's own weight, exactly. Unreal takes this branch
-        // before anything else (BlendProfile.cpp:424-427), so a Time Factor above 1 does NOT make a
-        // bone arrive later than the blend — a bone can only be early. The same number does stretch
-        // the duration on the inertialisation path, which is not this one.
+        // A factor of 1 or more is the montage's own weight, exactly. Unreal's CalculateBoneWeight
+        // takes this branch before anything else, so a Time Factor above 1 does not make a bone
+        // arrive later than the blend — a bone can only be early. The same number does stretch the
+        // duration on the inertialisation path, which is not this one.
         if (boneFactor >= 1f - MIN_WEIGHT) {
             return weight;
         }
@@ -236,10 +230,10 @@ public final class MontageBoneBlend {
      * Fills {@code out} with one weight per joint for one playing montage: its profile's, or its own
      * scalar weight on every joint when it has no profile.
      *
-     * <p>⚠️ A montage <b>without</b> a profile still takes part per bone — Unreal fills its whole
-     * row with the scalar ({@code AnimInstanceProxy.cpp:1668-1674}). Two montages on one slot, one
-     * of them profiled, is exactly when that matters: the plain one has to be normalised against the
-     * profiled one bone by bone, and it cannot be if it is not in the table.
+     * <p>A montage without a profile still takes part per bone — Unreal fills its whole row with the
+     * scalar ({@code SlotEvaluatePoseWithBlendProfiles}). Two montages on one slot, one of them
+     * profiled, is exactly when that matters: the plain one has to be normalised against the profiled
+     * one bone by bone, and it cannot be if it is not in the table.
      */
     public static void fill(float[] out, @Nullable Profile profile, MontageEvalState state) {
         float weight = state.weight();
@@ -264,10 +258,10 @@ public final class MontageBoneBlend {
     /**
      * What the pose underneath keeps, per joint: {@code 1 − Σ} of the montages' weights on that
      * joint, floored at 0 — Unreal's per-bone complement for the source pose
-     * ({@code AnimInstanceProxy.cpp:1731-1744}).
+     * ({@code SlotEvaluatePoseWithBlendProfiles}).
      *
-     * <p>Seeding the accumulators with it is what makes the incremental blend below <i>be</i>
-     * Unreal's normalisation: joints whose montages add up to less than one keep the rest of the
+     * <p>Seeding the accumulators with it is what makes the incremental blend below be Unreal's
+     * normalisation: joints whose montages add up to less than one keep the rest of the
      * graph's pose, and joints that add up to more than one divide themselves down, because every
      * pose enters at its share of what has accumulated so far.
      *

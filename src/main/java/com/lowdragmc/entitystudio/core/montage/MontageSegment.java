@@ -3,14 +3,12 @@ package com.lowdragmc.entitystudio.core.montage;
 import java.util.Objects;
 
 /**
- * A stretch of one clip laid on a slot track — Unreal's {@code FAnimSegment}
- * ({@code AnimCompositeBase.h:67-222}).
+ * A stretch of one clip laid on a slot track — Unreal's {@code FAnimSegment}.
  *
- * <p>Two time axes meet here and the names keep them apart: <b>track position</b> is seconds along
- * the montage; <b>anim position</b> is seconds inside the clip. {@link #animPositionAt} converts
- * the first into the second exactly as {@code FAnimSegment::GetAnimationData} does
- * ({@code AnimCompositeBase.cpp:37-70}), including a negative play rate running the clip from
- * {@link #animEnd} backwards.
+ * <p>Two time axes meet here and the names keep them apart: track position is seconds along the
+ * montage; anim position is seconds inside the clip. {@link #animPositionAt} converts the first into
+ * the second exactly as {@code FAnimSegment::GetAnimationData} does, including a negative play rate
+ * running the clip from {@link #animEnd} backwards.
  *
  * @param clipName  the clip, by the name a {@code ClipResolver} knows — resolved when the montage
  *                  is played, not here (the same shape as {@code BlendSpace.Sample})
@@ -100,11 +98,11 @@ public record MontageSegment(
      * count capped at {@code loopCount - 1} so a position past the segment's end lands in the last
      * lap rather than wrapping.
      *
-     * <p>Written from the definition rather than transcribed: Unreal's expression
-     * ({@code AnimCompositeBase.cpp:74-88}) subtracts {@code LoopCount * AnimLength} from an
-     * unwrapped position that is already negative when the rate is negative, which for a backwards
-     * segment past its first lap lands outside the clip. Here a backwards segment counts its laps
-     * down from {@link #animEnd}, which is what the forward case does from {@link #animStart}.
+     * <p>Written from the definition rather than transcribed: Unreal's expression subtracts
+     * {@code LoopCount * AnimLength} from an unwrapped position that is already negative when the rate
+     * is negative, which for a backwards segment past its first lap lands outside the clip. Here a
+     * backwards segment counts its laps down from {@link #animEnd}, which is what the forward case does
+     * from {@link #animStart}.
      */
     public float convertTrackPosToAnimPos(float trackPos) {
         float rate = validPlayRate();

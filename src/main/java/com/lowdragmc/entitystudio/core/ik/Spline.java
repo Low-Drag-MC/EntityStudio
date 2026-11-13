@@ -5,35 +5,32 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>A cubic spline through a run of points, with the arc-length machinery a bone chain needs</b> —
- * Unreal's {@code FInterpCurveVector} with {@code CIM_CurveAuto} keys, plus the pieces of
- * {@code FSplineCurves} that {@code FAnimNode_SplineIK} actually uses.
+ * A cubic spline through a run of points, with the arc-length machinery a bone chain needs — Unreal's
+ * {@code FInterpCurveVector} with {@code CIM_CurveAuto} keys, plus the pieces of {@code FSplineCurves} that
+ * {@code FAnimNode_SplineIK} actually uses.
  *
  * <p>Keys sit at parameter 0, 1, 2 … n−1 — one per control point, which is what the Spline IK node
  * builds. Between them it is Hermite; the tangents are set the way Unreal's
  * {@code AutoSetTangents(Tension = 0, bStationaryEndpoints = true)} sets them:
  * <ul>
- *   <li>an interior point's tangent is the <b>central difference</b> {@code (next − prev) / 2};</li>
- *   <li>⚠️ the <b>first and last points get a tangent of zero</b>. That is not an omission — it is
+ *   <li>an interior point's tangent is the central difference {@code (next − prev) / 2};</li>
+ *   <li>the first and last points get a tangent of zero. That is not an omission — it is
  *       what makes the curve leave the first bone along the chain rather than shooting off toward
  *       the second, and a chain built with "natural" end tangents bulges visibly at both ends.</li>
  * </ul>
  *
- * <h2>Why the arc-length table exists</h2>
- *
- * <p>A spline's parameter is not its length: equal steps in {@code t} are not equal distances along
- * the curve, and they are further apart the more the curve bends. A bone chain needs the opposite —
- * <b>each bone keeps its length</b> — so the solver walks the curve by distance, asking "where is
- * the point exactly this far along from the last one". That is
- * {@link #findParamAtFirstSphereIntersection}, and it needs a table of (position, parameter)
- * sampled at even distances to answer it.
+ * <p>Why the arc-length table exists: a spline's parameter is not its length. Equal steps in {@code t} are not equal
+ * distances along the curve, and they are further apart the more the curve bends. A bone chain needs the opposite —
+ * each bone keeps its length — so the solver walks the curve by distance, asking "where is the point exactly this far
+ * along from the last one". That is {@link #findParamAtFirstSphereIntersection}, and it needs a table of (position,
+ * parameter) sampled at even distances to answer it.
  */
 public final class Spline {
 
     /**
      * Points per block of curve in the linear table.
      *
-     * <p>Unreal's default density is 0.5 <i>per centimetre</i> — a point every two centimetres. A
+     * <p>Unreal's default density is 0.5 per centimetre — a point every two centimetres. A
      * block is a hundred of those, so this is the same resolution in our units. It is a straight
      * accuracy-for-cost trade: the solver's distance walk cannot land between two table points.
      */

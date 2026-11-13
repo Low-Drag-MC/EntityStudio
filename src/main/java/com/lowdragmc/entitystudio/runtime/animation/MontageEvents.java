@@ -18,17 +18,16 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A montage player's events, as a script hears them</b> — Unreal's {@code UAnimInstance} delegates
+ * A montage player's events, as a script hears them — Unreal's {@code UAnimInstance} delegates
  * ({@code OnMontageStarted}, {@code OnMontageBlendingOut}, {@code OnMontageBlendedIn}, {@code OnMontageEnded},
- * {@code AnimInstance.h:757-774}) plus three Unreal keeps off the Blueprint side.
+ * {@code OnMontageSectionChanged}) plus the two notify ones Unreal keeps off the Blueprint side.
  *
  * <p>Heard on the player of the script's own object — its animation blueprint component, else the first one
  * below it: the same player its unwired montage nodes act on.
  *
- * <p>⚠️ <b>More than Unreal hands a Blueprint</b>: {@code OnPlayMontageNotifyBegin/End} are not
- * {@code BlueprintAssignable} there (a Blueprint reaches them through {@code Play Montage}'s own pins); they are here
- * because the entries existed before this framework and graphs use them. A section changing is Unreal's own
- * {@code OnMontageSectionChanged} ({@code AnimInstance.h:776-778}).
+ * <p>More than Unreal hands a Blueprint: {@code OnPlayMontageNotifyBegin/End} are not {@code BlueprintAssignable}
+ * there (a Blueprint reaches them through {@code Play Montage}'s own pins); they are here because the entries existed
+ * before this framework and graphs use them.
  */
 public final class MontageEvents {
 
@@ -152,10 +151,10 @@ public final class MontageEvents {
     /**
      * The instance a notify came from, so an entry can be limited to one montage as well as to one notify name.
      *
-     * <p>⚠️ Null would mean the delivery does not know its montage, under which every filter but "any" refuses
-     * and the entry does not run — the shape of a damage window that opens and never closes. A window closed
-     * <i>by its montage ending</i> still finds its instance: every delivery reachable from a test does
-     * (asserted in {@code aWindowClosedByTheMontageEndingStillReachesItsEntry}).
+     * <p>Null would mean the delivery does not know its montage, under which every filter but "any" refuses and
+     * the entry does not run — a damage window that opens and never closes. A window closed by its montage ending
+     * still finds its instance in every delivery a test reaches (asserted in
+     * {@code aWindowClosedByTheMontageEndingStillReachesItsEntry}).
      */
     private static Fired ofNotify(MontagePlayer player, int instanceId, String notifyName) {
         MontageInstance instance = player.instance(instanceId);
@@ -208,7 +207,7 @@ public final class MontageEvents {
                         (filter, fired) -> MontageFilter.accepts(filter, fired.montage(), fired.assetRef()));
     }
 
-    /** The two notify events: filtered by the notify's <b>name</b> and by which montage it is on. */
+    /** The two notify events: filtered by the notify's name and by which montage it is on. */
     private static ESEvent<MontagePlayer, Fired> notify(
             String id,
             String label,

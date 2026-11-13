@@ -3,36 +3,32 @@ package com.lowdragmc.entitystudio.core.clip;
 import java.util.Arrays;
 
 /**
- * The smoothing on one axis of a playing blend space — Unreal's {@code FFIRFilterTimeBased}
- * ({@code AnimInterpFilter.cpp}), one per axis as its {@code FBlendFilter} holds them, and driven
- * the way {@code UBlendSpace::FilterInput} drives them ({@code BlendSpace.cpp:2307-2343}): fold the
- * state round a wrapping axis toward the new input, then update.
+ * The smoothing on one axis of a playing blend space — Unreal's {@code FFIRFilterTimeBased}, one per
+ * axis as its {@code FBlendFilter} holds them, and driven the way {@code UBlendSpace::FilterInput}
+ * drives them: fold the state round a wrapping axis toward the new input, then update.
  *
  * <p>Per player rather than per asset: it is the memory of where this player's input has been. A
  * fresh or {@linkplain #reset reset} filter takes its first input as it is — the snap a state
  * re-entry needs, where easing in from a stale value would walk the blend across the whole space.
  *
- * <p>⚠️⚠️⚠️ <b>A wrapping axis is why this is more than an exponential.</b> Before every update the
- * state is moved by whole turns of the axis to within half a turn of the new input (Unreal's
- * {@code WrapToValue}, {@code AnimInterpFilter.cpp:143-180}), so an input that crosses the seam —
- * a Direction going from 179 to −179 — is chased 2° round instead of 358° back across the axis.
- * Without it, a character holding S while the view turned flickered through its forward and
- * sideways walks: straight back is +180 or −180 on a rounding error, the value flipped every few
- * ticks, and the smoothing walked the long way between them every time. Measured on withered: 28
- * flips in 360 frames, the smoothed Direction anywhere in [−145, 180], the forward walk at up to
- * 0.98 of the pose. The report was "按住 S 后退，鼠标一动就一卡一卡".
+ * <p>A wrapping axis is why this is more than an exponential. Before every update the state is moved
+ * by whole turns of the axis to within half a turn of the new input (Unreal's {@code WrapToValue}),
+ * so an input that crosses the seam — a Direction going from 179 to −179 — is chased 2° round
+ * instead of 358° back across the axis. Without it, a character holding S while the view turned
+ * flickered through its forward and sideways walks: straight back is +180 or −180 on a rounding
+ * error, the value flipped every few ticks, and the smoothing walked the long way between them every
+ * time.
  *
  * <p>Two places where this answers differently from Unreal:
  * <ul>
- *   <li>⚠️ <b>A frame of no length takes the input as it is</b> — the first update or any other.
- *       Unreal never sees one: its paused preview keeps ticking real time at a play rate of 0
+ *   <li>A frame of no length takes the input as it is — the first update or any other. Unreal never
+ *       sees one: its paused preview keeps ticking real time at a play rate of 0
  *       ({@code FAnimNode_SingleNode::Update_AnyThread}), so its filter still follows the preview
  *       point. Ours pauses by evaluating at dt = 0, and under Unreal's rule ({@link #MIN_DELTA_TIME}
- *       and less leaves the output alone) a paused preview would stop answering its parameters —
- *       the blend space editor's own scenario caught exactly that. Taking the input is the nearest
- *       thing, and it is what this did before smoothing had types. A frame that is merely short
- *       keeps Unreal's rule: taking the input there would switch smoothing off at 10 000 fps.</li>
- *   <li>A window in which nothing has any weight answers its <b>newest input</b>, where Unreal's
+ *       and less leaves the output alone) a paused preview would stop answering its parameters.
+ *       Taking the input is the nearest thing. A frame that is merely short keeps Unreal's rule:
+ *       taking the input there would switch smoothing off at 10 000 fps.</li>
+ *   <li>A window in which nothing has any weight answers its newest input, where Unreal's
  *       {@code CalculateFilteredOutput} answers 0. Ease In/Out gives its newest input no weight, so
  *       Unreal's reads 0 on the first frame after a reset and after any frame longer than the
  *       window.</li>
@@ -108,7 +104,7 @@ public final class BlendAxisFilter {
             return input;
         }
         if (primed && (smoothing.type() != primedType || smoothing.time() != primedTime)) {
-            // Unreal starts the filter again when either changes (NeedsUpdate, BlendSpace.cpp:2317-2326)
+            // Unreal starts the filter again when either changes (NeedsUpdate, in UBlendSpace::FilterInput)
             primed = false;
         }
         if (!primed || dt <= 0f) {
@@ -188,7 +184,7 @@ public final class BlendAxisFilter {
      * Unreal's {@code SpringDamperSmoothing} at a time constant of the Smoothing Time over e, then
      * its speed limit, then — on an axis that does not wrap — its clamp: a spring overshoots, and
      * past an end of the axis there is nothing to blend, so the value stops at the end and loses any
-     * speed it had outwards ({@code AnimInterpFilter.cpp:237-267}).
+     * speed it had outwards ({@code FFIRFilterTimeBased::UpdateAndGetFilteredData}).
      */
     private void spring(float input, BlendSpace.Smoothing smoothing, BlendSpace.Axis axis, float dt) {
         float from = value;
@@ -214,8 +210,8 @@ public final class BlendAxisFilter {
 
     /**
      * One step of a damped spring pulling {@link #value} toward a still {@code target}, in closed
-     * form — Unreal's {@code FMath::SpringDamper} ({@code UnrealMathUtility.h:1670-1752}) with a
-     * target rate of 0, which is what a blend space passes. The undamped angular frequency is
+     * form — Unreal's {@code FMath::SpringDamper} with a target rate of 0, which is what a blend
+     * space passes. The undamped angular frequency is
      * {@code 2 / timeConstant}, so at a damping ratio of 1 the value lags a steadily moving input
      * by exactly the time constant.
      */

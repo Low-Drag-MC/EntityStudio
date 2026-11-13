@@ -5,11 +5,10 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Everything a {@link Notify} is handed for one delivery — the {@code MeshComp}, {@code Animation}
- * and {@code EventReference} arguments of Unreal's {@code UAnimNotify::Notify}
- * ({@code AnimNotify.h:85}), rolled into one.
+ * and {@code EventReference} arguments of Unreal's {@code UAnimNotify::Notify}, rolled into one.
  *
- * <p><b>This is where per-entity state comes from</b>, and the only place. The notify is shared by
- * every entity playing the asset; what differs between them is here.
+ * <p>This is where per-entity state comes from, and the only place. The notify is shared by every
+ * entity playing the asset; what differs between them is here.
  *
  * <ul>
  *   <li>{@link #host()} is what the animation is playing on — the {@code ESObject} — as an

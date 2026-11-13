@@ -7,9 +7,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * {@code UAnimMontage::ExtractRootMotionFromTrackRange} ({@code AnimMontage.cpp:953-965}): the
- * travel between two track positions, from the <b>first slot track only</b>, from the segments
- * whose clip offers its root motion.
+ * {@code UAnimMontage::ExtractRootMotionFromTrackRange}: the travel between two track positions,
+ * from the first slot track only, from the segments whose clip offers its root motion.
  *
  * <p>One implementation for the two readers — the player, which accumulates it as the montage
  * advances on the game thread, and {@code MontageRootMotionMove}, which re-derives it inside the
@@ -23,7 +22,7 @@ public final class MontageRootMotion {
      * −Z, so a body facing yaw is drawn at 180 − yaw, and a prefab authored facing the camera is
      * turned to match.
      *
-     * <p>⚠️ <b>One number, three readers.</b> {@code PrefabInstance.MODEL_HALF_TURN} (a point in
+     * <p>One number, three readers: {@code PrefabInstance.MODEL_HALF_TURN} (a point in
      * host space), {@code ESMountRenderer.drawMounts} (the pose a mount is drawn at) and
      * {@code MontageRootMotionMove} (which way a clip's travel points in the world) all apply it;
      * if any one applied a different turn, a montage would carry the body one way while the mesh
@@ -45,8 +44,8 @@ public final class MontageRootMotion {
      * where {@code out} began — Unreal's extraction ({@link RootMotionTrack#localDeltaBetween}), each
      * piece turned by what the pieces before it in {@code out} turned, as
      * {@code FRootMotionMovementParams::Accumulate} composes them
-     * ({@code InTransform * RootMotionTransform}, {@code AnimationAsset.h:744}). So a body moved by
-     * it in its facing, and turned by it, retraces the root's path however much the clip turns.
+     * ({@code InTransform * RootMotionTransform}). So a body moved by it in its facing, and turned by
+     * it, retraces the root's path however much the clip turns.
      *
      * @return whether the first slot track has any segment that offers root motion at all — not
      *         whether this particular step crossed one
@@ -63,11 +62,12 @@ public final class MontageRootMotion {
 
     /**
      * {@link #accumulate(Montage, SegmentClips, float, float, float[], Vector3f)}, optionally reading clips whose
-     * <i>Enable Root Motion</i> is off as well — Unreal's {@code UMotionWarpingUtilities::ExtractRootMotionFromAnimation},
-     * "identical to ExtractRootMotionFromTrackRange but ignoring bEnableRootMotion" ({@code MotionWarpingComponent.cpp:70-71}).
+     * Enable Root Motion is off as well — Unreal's {@code UMotionWarpingUtilities::ExtractRootMotionFromAnimation},
+     * "identical to ExtractRootMotionFromTrackRange but ignoring bEnableRootMotion".
      *
      * <p>A range that runs backwards visits the segments last to first, as Unreal's
-     * ({@code AnimCompositeBase.cpp:293-311}: "must extract root motion in right order sequentially").
+     * ({@code FAnimTrack::GetRootMotionExtractionStepsForTrackRange}: "must extract root motion in right order
+     * sequentially").
      */
     public static boolean accumulate(
             Montage montage,
@@ -89,7 +89,7 @@ public final class MontageRootMotion {
             if (clip == null || !(ignoreEnableRootMotion || clip.enableRootMotion())) {
                 continue;
             }
-            // ⚠️ Offered with nothing to give still counts: the montage is a root-motion one, and its
+            // Offered with nothing to give still counts: the montage is a root-motion one, and its
             // travel over this piece is none — see MontageInstance, which decides it the same way
             any = true;
             RootMotionTrack track = clip.rootMotion();

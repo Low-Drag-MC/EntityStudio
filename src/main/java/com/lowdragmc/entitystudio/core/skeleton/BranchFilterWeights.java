@@ -3,11 +3,9 @@ package com.lowdragmc.entitystudio.core.skeleton;
 import java.util.function.Consumer;
 
 /**
- * Unreal's <b>branch filter</b>, exactly: {@code FAnimationRuntime::CreateMaskWeights}
- * ({@code AnimationRuntime.cpp:2421}).
+ * Unreal's branch filter, exactly: {@code FAnimationRuntime::CreateMaskWeights}.
  *
- * <p>Each entry names a bone and a {@code BlendDepth}, and contributes to that bone and every bone
- * under it:
+ * <p>Each entry names a bone and a {@code BlendDepth}, and contributes to that bone and every bone under it:
  *
  * <pre>
  * increasePerDepth = blendDepth != 0 ? 1 / blendDepth : 1
@@ -15,19 +13,14 @@ import java.util.function.Consumer;
  *     weight[bone] = clamp(weight[bone] + increasePerDepth * (d + 1), 0, 1)
  * </pre>
  *
- * <h2>⚠️ What this fixes</h2>
+ * <p>{@code BlendDepth} is a falloff length, not a flag: {@code 3} ramps in over three joints (the named bone 1/3, its
+ * child 2/3, its grandchild 1). This project used to collapse it to {@code depth >= 0 ? 1 : 0}, right for the two
+ * values authors usually write and silently wrong for every other: a filter asking for a soft shoulder got a hard one.
  *
- * <p>{@code BlendDepth} is a <b>falloff length</b>, not a flag. {@code 3} means "ramp in over three
- * joints": the named bone gets 1/3, its child 2/3, its grandchild 1. This project used to collapse
- * the whole thing to {@code depth >= 0 ? 1 : 0}, which is right for the two values an author usually
- * writes and silently wrong for every other one — a filter asking for a soft shoulder got a hard
- * one, and nothing said so.
- *
- * <p>The other half is that Unreal <b>accumulates</b> and clamps rather than overwriting. That is
- * what makes a negative depth an exclusion: {@code -1} contributes {@code -(d+1)}, which drives the
- * subtree to 0 whatever an earlier entry put there. Two positive entries over the same bone add up
- * instead of the later one winning — which is the one place this differs from a
- * {@link BlendProfile}, and the reason a branch filter is no longer expressed as one.
+ * <p>And Unreal accumulates and clamps rather than overwriting. That is what makes a negative depth an exclusion:
+ * {@code -1} contributes {@code -(d+1)}, driving the subtree to 0 whatever an earlier entry put there. Two positive
+ * entries over the same bone add up instead of the later one winning, the one place this differs from a
+ * {@link BlendProfile}, and why a branch filter is no longer expressed as one.
  */
 public final class BranchFilterWeights {
 
@@ -53,8 +46,8 @@ public final class BranchFilterWeights {
                 continue;
             }
             float increasePerDepth = depths[entry] != 0 ? 1f / depths[entry] : 1f;
-            // ⚠️ Joints are topologically ordered (parents before children — Skeleton's invariant),
-            // so the subtree of `named` is entirely at or after it. Unreal relies on the same thing.
+            // joints are topologically ordered (parents before children, Skeleton's invariant), so the
+            // subtree of `named` is entirely at or after it. Unreal relies on the same thing
             for (int joint = named; joint < weights.length; joint++) {
                 int depth = depthBetween(skeleton, joint, named);
                 if (depth < 0) {

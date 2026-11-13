@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.montage;
 
 /**
  * A named point on the montage that playback can jump to and chain from — Unreal's
- * {@code FCompositeSection} ({@code AnimMontage.h:37-76}), less the linkable-element machinery.
+ * {@code FCompositeSection}, less the linkable-element machinery.
  *
  * @param name unique within the montage, never empty
  * @param time seconds along the montage; the first section of a montage is always at 0

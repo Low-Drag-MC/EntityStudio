@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.core.warp;
 
 /**
- * Two conditions joined by AND or OR — Unreal's {@code UMotionWarpingSwitchOffCompositeCondition}
- * ({@code MotionWarpingSwitchOffCondition.h:238-290}). The children are judged against the same
- * context as the composite; their own effects are ignored, the composite's is what applies.
+ * Two conditions joined by AND or OR — Unreal's {@code UMotionWarpingSwitchOffCompositeCondition}. The children are
+ * judged against the same context as the composite; their own effects are ignored, the composite's is what applies.
  */
 public final class CompositeCondition extends SwitchOffCondition {
 

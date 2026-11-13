@@ -152,9 +152,9 @@ public final class AssetFile {
         }
 
         /**
-         * For an asset whose <b>identity is its file name</b> — a gameplay effect, whose id is the
-         * reference that names it rather than a field inside the payload. Renaming such a file
-         * renames the thing, and nothing in it has to be kept in agreement.
+         * For an asset whose identity is its file name, such as a gameplay effect, whose id is the reference that
+         * names it rather than a field in the payload. Renaming the file renames the thing, and nothing in it has to
+         * be kept in agreement.
          */
         public Cache(String type, BiFunction<String, CompoundTag, T> decode) {
             this.type = type;

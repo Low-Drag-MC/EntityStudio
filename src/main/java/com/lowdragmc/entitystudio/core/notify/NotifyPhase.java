@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.core.notify;
 /**
  * Which of a notify's four moments a {@link NotifyFire} is.
  *
- * <p>A point notify has one, {@link #POINT}. A state notify — one with a duration — has the other
- * three, in the order Unreal's {@code UAnimNotifyState} declares them: {@code NotifyBegin},
- * {@code NotifyTick}, {@code NotifyEnd} ({@code AnimNotifyState.h:74-76}).
+ * <p>A point notify has one, {@link #POINT}. A state notify has the other three, in the order
+ * Unreal's {@code UAnimNotifyState} declares them: {@code NotifyBegin}, {@code NotifyTick},
+ * {@code NotifyEnd}.
  */
 public enum NotifyPhase {
     /** The playhead crossed a point notify. */

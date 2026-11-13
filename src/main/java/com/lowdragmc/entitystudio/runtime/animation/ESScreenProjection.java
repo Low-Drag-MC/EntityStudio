@@ -1,34 +1,28 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 /**
- * <b>How big a thing is on screen</b>, as one number — Unreal's
- * {@code ComputeBoundsScreenRadiusSquared} ({@code Engine/Private/SceneManagement.cpp:933}).
+ * How big a thing is on screen, as one number — Unreal's {@code ComputeBoundsScreenRadiusSquared}.
  *
- * <p>This is the measurement Unreal picks mesh LODs with, and the same one it picks animation update
- * rates with ({@code MaxDistanceFactor}). Using one measurement for both is the point: an entity that
- * is too small to justify its full mesh is too small to justify its full graph, and two separate
- * distance heuristics would eventually disagree about which is which.
+ * <p>The measurement Unreal picks mesh LODs with, and the same one it picks animation update rates
+ * with ({@code MaxDistanceFactor}). One measurement for both is the point: an entity too small to
+ * justify its full mesh is too small to justify its full graph, and two separate distance heuristics
+ * would eventually disagree about which is which.
  *
- * <p>Distance alone is not enough and is the tempting shortcut: it says a boss and a bee twenty
+ * <p>Distance alone is the tempting shortcut and is not enough: it says a boss and a bee twenty
  * blocks away deserve the same treatment, and it does not notice the field of view changing when a
  * player aims a spyglass.
  *
- * <h2>⚠️ Squared, and a radius</h2>
+ * <p>Squared, and a radius. Unreal's LOD comparisons are all against the squared screen radius,
+ * purely to avoid a square root per object per frame — {@code ComputeBoundsScreenSize} (the
+ * diameter) exists but is only used for display. Its own thresholds ({@code 0.24f}, {@code 0.12f})
+ * are therefore squared radii, and mixing the two forms silently puts everything in one tier.
  *
- * <p>Unreal's LOD comparisons are all against the <i>squared</i> screen radius, purely to avoid a
- * square root per object per frame — {@code ComputeBoundsScreenSize} (the diameter) exists but is
- * only used for display. Its own thresholds ({@code 0.24f}, {@code 0.12f}) are therefore squared
- * radii, and mixing the two forms silently puts everything in one tier.
- *
- * <h2>⚠️ Unreal is in centimetres and Minecraft is in blocks</h2>
- *
- * <p>The one number that cannot be copied across is the divide-by-zero guard:
- * {@code FMath::Max(1.0f, DistSqr)} is one square centimetre, which in Unreal means "closer than
- * this is the camera being inside the object". Copied literally into blocks it becomes one square
- * <i>metre</i>, which flattens everything within a block of the camera onto the same value — so a
- * small prefab held up to the face would be measured as if it were far away and would animate at a
- * third rate while filling the screen. {@link #MIN_DISTANCE_SQUARED} is Unreal's guard converted
- * rather than transcribed.
+ * <p>Unreal is in centimetres and Minecraft is in blocks, so the divide-by-zero guard cannot be
+ * copied across: {@code FMath::Max(1.0f, DistSqr)} is one square centimetre ("closer than this is
+ * the camera being inside the object"). Copied literally it becomes one square metre, which flattens
+ * everything within a block of the camera onto the same value — a small prefab held up to the face
+ * would be measured as if it were far away and animate at a third rate while filling the screen.
+ * {@link #MIN_DISTANCE_SQUARED} is Unreal's guard converted rather than transcribed.
  */
 public final class ESScreenProjection {
 

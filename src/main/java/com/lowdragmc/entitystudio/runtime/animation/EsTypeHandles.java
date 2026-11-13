@@ -16,32 +16,29 @@ import org.joml.Vector4f;
 /**
  * One editor pin type per {@link VarType} — the lane a variable occupies, drawn as a pin.
  *
- * <p>⚠️ "Per <i>registered</i> type" until design doc 39 §4.1: {@code VarType} was a registry and
- * this made its entries mean something in a graph. The direction is the other way now —
- * {@code EsVarTypes} derives the lane from a {@code TypeHandle} — so what this does is complete the
- * loop for the places that still hold a {@code VarType} and need the pin it came from.
+ * <p>Before design doc 39 §4.1 {@code VarType} was a registry and this gave its entries a pin; since
+ * then the direction is the other way — {@code EsVarTypes} derives the lane from a
+ * {@code TypeHandle} — so this completes the loop for the places that still hold a
+ * {@code VarType} and need the pin it came from.
  *
- * <p><b>Why {@code runtime} and not {@code gui}.</b> These used to live beside the pose-graph
- * editor, which was fine while the only thing that drew a vector pin was the editor. The Event
- * Graph is a KilaGraph blueprint now and resolves pin types headlessly, and {@code runtime/**} may
- * not reach into {@code gui/**} ({@code ArchitectureGuardTest.runtimeDoesNotDependOnClientOrEditor}).
- * The editor's {@code AnimTypeHandles.VECTOR} forwards here, so the 23 files that name it did not
- * have to move.
+ * <p>In {@code runtime}, not {@code gui}: the Event Graph is a KilaGraph blueprint and resolves pin
+ * types headlessly, and {@code runtime/**} may not reach into {@code gui/**}
+ * ({@code ArchitectureGuardTest.runtimeDoesNotDependOnClientOrEditor}). The editor's
+ * {@code AnimTypeHandles.VECTOR} forwards here.
  *
- * <p><b>Everything about a handle is registered in the same call that mints it.</b> LDLib2 caches
- * colour, default value and configurator lazily <i>per handle instance</i>, so a property attached
- * after something has already asked for it is silently ignored. The same trap produced the crash
- * where a vector pin dereferenced a default the type never declared.
+ * <p>Everything about a handle is registered in the same call that mints it. LDLib2 caches colour,
+ * default value and configurator lazily per handle instance, so a property attached after something
+ * has already asked for it is silently ignored — the trap behind a crash where a vector pin
+ * dereferenced a default the type never declared.
  */
 public final class EsTypeHandles {
 
     /**
      * Three floats. Its own handle so a vector cannot be wired into a scalar pin by accident.
      *
-     * <p><b>KilaGraph's, not ours.</b> Vector arithmetic is not animation-specific — "add two
-     * vectors" belongs beside "add two floats" — so the types and the nodes live in the blueprint
-     * toolkit and EntityStudio consumes them. Defining a second handle for the same three floats
-     * would produce two pin types that look identical and refuse to connect.
+     * <p>KilaGraph's, not ours: vector arithmetic is not animation-specific, so the types and the
+     * nodes live in the blueprint toolkit and EntityStudio consumes them. A second handle for the
+     * same three floats would be two pin types that look identical and refuse to connect.
      */
     public static final TypeHandle VECTOR = KGTypeHandles.VEC3;
 
@@ -77,17 +74,17 @@ public final class EsTypeHandles {
      * else claims gets a handle of its own.
      */
     public static TypeHandle forVarType(VarType type) {
-        // A reference's pin is minted from its own value class, NOT from a width. That is what makes
+        // A reference's pin is minted from its own value class, not from a width. That is what makes
         // a Get of a Movement variable wire straight into the `target` pin of a movement read node:
-        // both ends ask TypeHandleHelpers for the same class and get the same handle. Giving it a
-        // width-derived handle instead would produce a pin that looks right and connects to nothing.
+        // both ends ask for the same class and get the same handle. A width-derived handle would be
+        // a pin that looks right and connects to nothing.
         if (type.isReference()) {
-            // ⚠️⚠️⚠️ <b>The handle the variable was DECLARED with, when there is one.</b> An asset
-            // kind's value class is a plain String — a clip reference is a resource path — so
-            // minting the pin from the value class gave a Get(Clip) a STRING pin with a text box:
-            // it connected to any label in the graph, refused the Sequence Player's clip port, and
-            // asked an author to type a resource path by hand. The declared handle is the asset
-            // kind's own, which is the one the pinned Sequence port carries.
+            // The handle the variable was declared with, when there is one. An asset kind's value
+            // class is a plain String (a clip reference is a resource path), so minting the pin from
+            // the value class gave a Get(Clip) a string pin with a text box: it connected to any
+            // label in the graph, refused the Sequence Player's clip port, and asked an author to
+            // type a resource path by hand. The declared handle is the asset kind's own, which is the
+            // one the pinned Sequence port carries.
             TypeHandle declared = EsVarTypes.handleOf(type);
             if (declared != null) {
                 remember(declared, type);
@@ -102,8 +99,6 @@ public final class EsTypeHandles {
         if (type.width() == 1) {
             return type.widget() == VarType.Widget.BOOLEAN ? TypeHandles.BOOL : TypeHandles.FLOAT;
         }
-        // widths KilaGraph already has a type for reuse it, so a mod's hsv3 and a Vector3 are the
-        // same pin type and wire together without anyone arranging it
         TypeHandle shared =
                 switch (type.width()) {
                     case 2 -> KGTypeHandles.VEC2;
@@ -137,10 +132,10 @@ public final class EsTypeHandles {
     /**
      * Whether a value of one pin fits the other.
      *
-     * <p><b>Width, not identity.</b> This is exactly the rule the compiler enforces, so the editor
-     * refuses precisely the wires that would fail to compile and permits precisely the ones that
-     * would not — a mod's {@code hsv3} into a Vector3 pin is three floats into three floats, and
-     * inventing a stricter rule here would only make the editor lie about what the machine does.
+     * <p>Width, not identity: the rule the compiler enforces, so the editor refuses precisely the
+     * wires that would fail to compile and permits the ones that would not — a mod's {@code hsv3}
+     * into a Vector3 pin is three floats into three floats, and a stricter rule here would only make
+     * the editor lie about what the machine does.
      */
     public static boolean widthsCompatible(TypeHandle destination, TypeHandle source) {
         VarType dst = varTypeOf(destination);
@@ -148,10 +143,9 @@ public final class EsTypeHandles {
         if (dst == null || src == null) {
             return false;
         }
-        // References are NOT compared by width — they are all width zero, so the numeric rule would
-        // declare every reference type compatible with every other and happily wire a mover into a
-        // pin expecting something else entirely. Assignability is the honest question for an object,
-        // and it is the same question the cast at the reading end will ask.
+        // References are not compared by width — they are all width zero, so the numeric rule would
+        // wire a mover into a pin expecting something else entirely. Assignability is the question
+        // for an object, and the same one the cast at the reading end will ask.
         if (dst.isReference() || src.isReference()) {
             return dst.isReference() && src.isReference() && dst.valueClass().isAssignableFrom(src.valueClass());
         }

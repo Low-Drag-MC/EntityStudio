@@ -1,41 +1,39 @@
 package com.lowdragmc.entitystudio.core.notify;
 
 /**
- * One notify placed on a clip or a montage — Unreal's {@code FAnimNotifyEvent}
- * ({@code AnimTypes.h:276-433}), field for field where the field earns its place.
+ * One notify placed on a clip or a montage — Unreal's {@code FAnimNotifyEvent}, field for field
+ * where the field earns its place.
  *
- * <p><b>The {@link #instance} is the identity.</b> Its {@link NotifyType} says whether this is an
- * instant or a window ({@link NotifyKind}), what colour to draw it, where it may be placed; its
- * fields are the author's settings; its methods are what happens. The event only says <i>where</i>
- * ({@link #time}, {@link #duration}, {@link #track}) and <i>when to bother</i> (the trigger
- * settings Persona folds away under "Trigger Settings", {@code AnimNotifyDetails.cpp:419-435}).
- * (It would be called {@code notify}, as Unreal's is, if {@code Object.notify()} did not already
- * own that name.)
+ * <p>The {@link #instance} is the identity. Its {@link NotifyType} says whether this is an instant or
+ * a window ({@link NotifyKind}), what colour to draw it, where it may be placed; its fields are the
+ * author's settings; its methods are what happens. The event only says where ({@link #time},
+ * {@link #duration}, {@link #track}) and when to bother (the settings Persona folds away under
+ * "Trigger Settings", {@code FAnimNotifyDetails::CustomizeDetails}). (It would be called
+ * {@code notify}, as Unreal's is, if {@code Object.notify()} did not already own that name.)
  *
- * <p><b>Instant or window is the type's word, and the duration follows it</b>: a
- * {@link NotifyKind#STATE} event keeps at least {@link #MIN_STATE_DURATION} (Persona's floor,
- * {@code SAnimNotifyNode.cpp:31}), an {@link NotifyKind#INSTANT} one has none. The constructor
- * normalises rather than rejects, because an author dragging a window's end past its start is an
- * ordinary thing to do and not an error.
+ * <p>Instant or window is the type's word, and the duration follows it: a {@link NotifyKind#STATE}
+ * event keeps at least {@link #MIN_STATE_DURATION} (Persona's floor), an {@link NotifyKind#INSTANT}
+ * one has none. The constructor normalises rather than rejects, because an author dragging a
+ * window's end past its start is an ordinary thing to do and not an error.
  *
- * <p><b>{@link #id} is the event's identity within its asset.</b> The editor rebuilds the asset on
- * every edit, so object identity cannot say "the window the preview has open is this one"; the
- * id survives the rebuild, the preview's highlight and the dispatcher's active-state table both
- * key on it, and two identical notifies on one lane no longer light together.
+ * <p>{@link #id} is the event's identity within its asset. The editor rebuilds the asset on every
+ * edit, so object identity cannot say "the window the preview has open is this one"; the id
+ * survives the rebuild, the preview's highlight and the dispatcher's active-state table both key on
+ * it, and two identical notifies on one lane do not light together.
  *
  * @param id                       unique within the asset; assigned by the editor, kept by the file
  * @param time                     seconds from the start of the clip; the montage's own time on a montage track
  * @param duration                 seconds; {@code 0} for an instant
- * @param track                    index into the asset's {@link NotifyTrack}s: the editor lane, <b>and</b> the
+ * @param track                    index into the asset's {@link NotifyTrack}s: the editor lane, and the
  *                                 order two notifies at the same time fire in ({@code Clip} sorts by time then track)
  * @param instance                 what this is and what it does
  * @param triggerWeightThreshold   the animation's share of the pose below which this does not fire —
  *                                 Unreal's {@code TriggerWeightThreshold}, checked at queue time
  * @param triggerChance            {@code [0, 1]}; instants only, a state never rolls
- *                                 ({@code AnimNotifyQueue.cpp:48-51})
+ *                                 ({@code FAnimNotifyQueue::PassesChanceOfTriggering})
  * @param triggerOnDedicatedServer {@code false} skips it where nothing is drawn — a sound has no listener there
  * @param triggerOnFollower        {@code true} fires it from a sync-group follower too; by default only the
- *                                 leader's notifies fire ({@code AnimNotifyQueue.cpp:60})
+ *                                 leader's notifies fire ({@code FAnimNotifyQueue::AddAnimNotifiesToDest})
  * @param tickType                 see {@link NotifyTickType}; a clip player treats every notify as queued
  * @param fireInEditor             {@code UAnimNotify::bShouldFireInEditor}: whether a preview delivers it
  * @param color                    the bar's colour, ARGB — {@code FAnimNotifyEvent::NotifyColor}; {@code 0}
@@ -146,7 +144,7 @@ public record NotifyEvent(
     /**
      * Whether this is a branching point when it sits on a montage — the author said so, or the
      * type always is. {@code FAnimNotifyEvent::IsBranchingPoint} minus the "is linked to a
-     * montage" half ({@code AnimTypes.cpp:107-110}), which is the caller's to know.
+     * montage" half, which is the caller's to know.
      */
     public boolean isBranchingPoint() {
         return tickType == NotifyTickType.BRANCHING_POINT || instance.type().isNativeBranchingPoint();

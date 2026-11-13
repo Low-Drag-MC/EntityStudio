@@ -7,13 +7,13 @@ package com.lowdragmc.entitystudio.core.clip;
  * resolves names to indices of a concrete skeleton once at load time, so the sampling hot
  * path is pure index arithmetic.
  *
- * <p>Invariants (enforced here, trusted by sampling):
+ * <p>Invariants trusted by sampling (the first two checked here):
  * <ul>
  *   <li>{@code times} is non-empty and strictly ascending, {@code times[0] >= 0};</li>
  *   <li>{@code values.length == keyCount * components} (STEP/LINEAR) or
  *       {@code keyCount * components * 3} (CUBIC: inTangent, value, outTangent per key);</li>
  *   <li>ROTATION keys are hemisphere-corrected at import time (adjacent dot >= 0) —
- *       sampling does NOT re-check.</li>
+ *       sampling does not re-check.</li>
  * </ul>
  *
  * <p>The interval search and the three interpolation modes live in {@link CurveSampling}, shared

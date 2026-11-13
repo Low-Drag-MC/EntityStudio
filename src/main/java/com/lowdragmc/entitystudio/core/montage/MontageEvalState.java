@@ -5,8 +5,8 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What the worker sees of one montage instance — Unreal's {@code FMontageEvaluationState}
- * ({@code AnimMontageEvaluationState.h}), copied by {@link MontagePlayer#snapshotForEvaluation}
+ * What the worker sees of one montage instance — Unreal's {@code FMontageEvaluationState}, copied by
+ * {@link MontagePlayer#snapshotForEvaluation}
  * before the frame forks so the game thread may keep advancing the instance underneath.
  *
  * <p>Scalars are copied; the instance itself is referenced only for what does not change after it
@@ -31,9 +31,9 @@ public final class MontageEvalState {
         this.instance = instance;
         this.position = instance.position();
         this.weight = instance.weight();
-        // ⚠️ The whole blend, not only its weight: a per-bone blend profile re-runs the easing at a
+        // The whole blend, not only its weight: a per-bone blend profile re-runs the easing at a
         // divided alpha, so the linear alpha, where the blend is headed and where it turned around
-        // are all part of "what the worker sees" (doc 24 §4.15, AnimInstance.cpp:4664-4666).
+        // are all part of "what the worker sees" (doc 24 §4.15; Unreal's UpdateMontageEvaluationData).
         this.blendProfile = instance.activeBlendProfile();
         AlphaBlend blend = instance.blend();
         this.blendOption = blend.option();
@@ -84,7 +84,7 @@ public final class MontageEvalState {
         return blendCurve;
     }
 
-    /** The blend's <b>linear</b> alpha — {@link #weight()} is this eased and scaled. */
+    /** The blend's linear alpha — {@link #weight()} is this eased and scaled. */
     public float blendAlpha() {
         return blendAlpha;
     }

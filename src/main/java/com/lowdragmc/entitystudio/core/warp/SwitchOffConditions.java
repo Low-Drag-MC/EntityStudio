@@ -10,10 +10,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
 /**
- * The switch-off conditions a body has, by the warp target they sit on — Unreal's
- * {@code SwitchOffConditions} array on {@code UMotionWarpingComponent}
- * ({@code MotionWarpingComponent.h:278-279}) and its {@code UpdateSwitchOffConditions}
- * ({@code .cpp:359-424}), which is {@link #evaluate}.
+ * The switch-off conditions a body has, by the warp target they sit on — Unreal's {@code SwitchOffConditions} array on
+ * {@code UMotionWarpingComponent} and its {@code UpdateSwitchOffConditions}, which is {@link #evaluate}.
  *
  * <p>Local to the side that runs the solver: the conditions are read each tick against that
  * side's world, and what they change is the targets, which are what travels.
@@ -21,10 +19,9 @@ import org.joml.Vector3d;
 public final class SwitchOffConditions {
 
     /**
-     * <b>What the last pass made of a condition</b> — the {@code TRUE}/{@code FALSE} Unreal's
-     * {@code a.MotionWarping.Debug.SwitchOffCondition} writes beside each one
-     * ({@code MotionWarpingComponent.cpp:642-662}), and the two ways a condition is passed over without an
-     * answer, which Unreal's listing cannot show because it asks {@code Check()} again while it draws.
+     * What the last pass made of a condition — the {@code TRUE}/{@code FALSE} Unreal's
+     * {@code a.MotionWarping.Debug.SwitchOffCondition} writes beside each one, and the two ways a condition is passed
+     * over without an answer, which Unreal's listing cannot show because it asks {@code Check()} again while it draws.
      */
     public enum Verdict {
         /** The last pass did not reach it: no target of its name, or nothing has judged this side yet. */
@@ -50,17 +47,17 @@ public final class SwitchOffConditions {
     private static final class Attached {
         final List<SwitchOffCondition> conditions = new ArrayList<>(1);
         /**
-         * {@link Verdict} ordinals, parallel to {@link #conditions}. ⚠️ Kept for the debugger and nobody else:
-         * a condition is immutable and may sit on several bodies, so what it said on this one has to live here.
-         * One byte stored per condition judged — the whole of what remembering costs the tick.
+         * {@link Verdict} ordinals, parallel to {@link #conditions}. Kept for the debugger and nobody else: a condition
+         * is immutable and may sit on several bodies, so what it said on this one has to live here. One byte stored per
+         * condition judged — the whole of what remembering costs the tick.
          */
         byte[] verdicts = new byte[1];
         /** The {@link #passes} count of the last pass that reached this target. */
         int judgedOn = -1;
 
         /**
-         * ⚠️ Through the field every time rather than a local copy of the array: a script condition's check
-         * runs a script, and one that attaches another condition to this target mid-pass grows it.
+         * Through the field every time rather than a local copy of the array: a script condition's check runs a
+         * script, and one that attaches another condition to this target mid-pass grows it.
          */
         void mark(int index, Verdict verdict) {
             verdicts[index] = (byte) verdict.ordinal();
@@ -116,9 +113,9 @@ public final class SwitchOffConditions {
     }
 
     /**
-     * <b>Every condition with what the last pass made of it</b>, by target in the order they were attached
-     * — for a debugger, which shows them the way {@code a.MotionWarping.Debug.SwitchOffCondition} does.
-     * A copy; read on the thread that runs {@link #evaluate}.
+     * Every condition with what the last pass made of it, by target in the order they were attached — for a debugger,
+     * which shows them the way {@code a.MotionWarping.Debug.SwitchOffCondition} does. A copy; read on the thread that
+     * runs {@link #evaluate}.
      */
     public List<Judged> judged() {
         List<Judged> found = new ArrayList<>();
@@ -141,7 +138,7 @@ public final class SwitchOffConditions {
      *   <li>{@code CANCEL_FOLLOW}: the target stops following, where it is now;</li>
      *   <li>{@code CANCEL_WARPING}: the target and its conditions are removed;</li>
      *   <li>the two pauses: set on the target while the condition holds, cleared when it does
-     *       not — Unreal rewrites both bits every update ({@code :420-421}).</li>
+     *       not — Unreal rewrites both bits every update.</li>
      * </ul>
      *
      * @param owner   the warped body's feet, world; the "owner actor" every condition measures from
@@ -207,8 +204,8 @@ public final class SwitchOffConditions {
     }
 
     /**
-     * <b>Whether this body would let go of {@code target} where it stands</b> — a {@code CANCEL_WARPING} condition on
-     * its name holds there — asked without judging anything: nothing is cancelled, latched or marked. What a server
+     * Whether this body would let go of {@code target} where it stands — a {@code CANCEL_WARPING} condition on its
+     * name holds there — asked without judging anything: nothing is cancelled, latched or marked. What a server
      * holds a target the steering client picked to: no further than the move goes for one, as its author put it
      * ({@code MotionWarpingIntentBlock.hold}). Script conditions are not asked — a server does not run the client's
      * scripts on its targets.

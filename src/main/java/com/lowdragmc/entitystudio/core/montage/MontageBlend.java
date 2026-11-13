@@ -8,11 +8,11 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
  * {@code BlendTime}, {@code BlendOption}) plus the {@code BlendProfileIn/Out} name that sits beside it on
  * {@code UAnimMontage}.
  *
- * @param time         seconds; Unreal's montage default is 0.25 ({@code AnimMontage.cpp:73-74})
+ * @param time         seconds; Unreal's montage default is 0.25 (the {@code UAnimMontage} constructor)
  * @param option       the shape of the blend
  * @param customCurve  the shape a {@link AlphaBlendOption#CUSTOM} blend follows, drawn — Unreal's {@code CustomCurve},
  *                     held here (doc 53); no keys is linear. Kept whatever the option, so choosing another shape and back
- *                     does not lose it. ⚠️ Shared by everything holding the blend: an edit is made on a copy
+ *                     does not lose it. Shared by everything holding the blend: an edit is made on a copy
  * @param blendProfile a per-bone weight table on the skeleton, by name; empty for none. Applied by
  *                     {@link MontageBoneBlend} wherever a montage's pose is blended — the slot node
  *                     and the server's graph-less path both (doc 24 §4.15). Resolved against the

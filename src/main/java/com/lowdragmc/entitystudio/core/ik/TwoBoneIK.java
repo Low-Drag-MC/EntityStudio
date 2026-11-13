@@ -5,18 +5,17 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Two bones, one goal</b> — Unreal's {@code AnimationCore::SolveTwoBoneIK}
- * ({@code TwoBoneIK.cpp}), the law-of-cosines solve every two-bone limb uses: given the root, the
- * joint and the end of a limb, a point the joint should bend towards and a point the end should
- * reach, where does the joint go?
+ * Two bones, one goal — Unreal's {@code AnimationCore::SolveTwoBoneIK}, the law-of-cosines solve every two-bone limb
+ * uses: given the root, the joint and the end of a limb, a point the joint should bend towards and a point the end
+ * should reach, where does the joint go?
  *
  * <p>Ported line for line, deviations none: the bend plane comes from the joint target and falls
  * back to {@link IkMath#findBestAxisVectors} when the target sits on the reach line; a goal beyond
- * the limb straightens it; a goal so close the upper bone has to point <i>away</i> from it is the
+ * the limb straightens it; a goal so close the upper bone has to point away from it is the
  * {@code bReverseUpperBone} branch; stretching lengthens both bones past {@code startStretchRatio}
  * of the reach up to {@code maxStretchScale}.
  *
- * <p>⚠️ <b>No joint limit of any kind</b>: the knee will fold backwards if the goal asks it to. That
+ * <p>No joint limit of any kind: the knee will fold backwards if the goal asks it to. That
  * is Unreal's Two Bone IK too; the leg-shaped one with the minimum angle is {@code LegIK}.
  */
 public final class TwoBoneIK {

@@ -6,29 +6,24 @@ import java.util.function.Consumer;
 
 /**
  * A named per-bone number table, living on the {@link Skeleton} it was authored against — Unreal's
- * {@code UBlendProfile} ({@code USkeleton::BlendProfiles}, {@code Skeleton.h:526}).
+ * {@code UBlendProfile} ({@code USkeleton::BlendProfiles}).
  *
- * <p><b>One type, three jobs</b> ({@link BlendProfileMode}): the alpha table a Layered Blend Per
- * Bone layer masks with, and the two ways a state machine transition can be made to reach some
- * bones sooner or harder than others. They are one type in Unreal and one type here because they
- * are one piece of data — a float per bone — and splitting them would mean two editors, two
- * codecs and two ways to say "the upper body".
+ * <p>One type, three jobs ({@link BlendProfileMode}): the alpha table a Layered Blend Per Bone layer masks with, and
+ * the two ways a state machine transition can reach some bones sooner or harder than others. One type in Unreal and
+ * here because it is one piece of data, a float per bone; splitting it would mean two editors, two codecs and two
+ * ways to say "the upper body".
  *
- * <h2>Named by a graph, resolved against the rig it binds to</h2>
+ * <p>A Layered Blend Per Bone layer or a transition stores a name, and {@code AnimGraphBinding} looks it up on the
+ * skeleton it is binding against, which it holds anyway, so nothing has to resolve an asset. As in Unreal, the same
+ * blueprint bound to a different rig picks up that rig's {@code UpperBody} rather than dragging one rig's table onto
+ * another's bones.
  *
- * <p>A Layered Blend Per Bone layer or a transition stores a <b>name</b>, and
- * {@code AnimGraphBinding} looks it up on the skeleton it is binding against — which it is holding
- * anyway, so nothing has to resolve an asset. The consequence is Unreal's: the same blueprint bound
- * to a different rig picks up <i>that</i> rig's {@code UpperBody}, rather than dragging one rig's
- * table onto another rig's bones.
- *
- * <p>Entries still name bones by name and are still expanded late ({@link #expand}), so a table
- * copied onto a rig that lacks some of its bones degrades per bone with a diagnostic rather than
- * producing a wrong answer wholesale.
+ * <p>Entries name bones by name and are expanded late ({@link #expand}), so a table copied onto a rig that lacks some
+ * of its bones degrades per bone with a diagnostic rather than being wrong wholesale.
  *
  * @param name    the name a graph refers to it by, and what the editor shows
  * @param mode    what the numbers mean, and therefore what an unmentioned bone is worth
- * @param entries sparse bone → scale list, <b>applied in order</b> (see {@link #expand})
+ * @param entries sparse bone → scale list, applied in order (see {@link #expand})
  */
 public record BlendProfile(String name, BlendProfileMode mode, List<Entry> entries) {
 
@@ -38,9 +33,8 @@ public record BlendProfile(String name, BlendProfileMode mode, List<Entry> entri
      * @param bone           bone name, resolved against the bound skeleton
      * @param scale          the number, meaning per {@link BlendProfileMode}
      * @param includeChildren also apply it to every descendant — Unreal's {@code bRecurse} on
-     *                       {@code UBlendProfile::SetBoneBlendScale} ({@code BlendProfile.h:148}).
-     *                       Stored rather than expanded at authoring time so that "the whole arm"
-     *                       still means the whole arm on a rig with more finger joints.
+     *                       {@code UBlendProfile::SetBoneBlendScale}. Stored rather than expanded at authoring time
+     *                       so that "the whole arm" still means the whole arm on a rig with more finger joints.
      */
     public record Entry(String bone, float scale, boolean includeChildren) {}
 
@@ -58,16 +52,13 @@ public record BlendProfile(String name, BlendProfileMode mode, List<Entry> entri
     /**
      * Expands into one weight per joint of {@code skeleton}.
      *
-     * <p>Every joint starts at {@link BlendProfileMode#defaultScale()} and <b>later entries
-     * override earlier ones where they overlap</b>. That ordering is load-bearing and is Unreal's
-     * branch-filter rule: "the whole arm at 1, but the hand back at 0" is two entries whose subtrees
-     * nest, and it only says what the author means if the second one wins.
+     * <p>Every joint starts at {@link BlendProfileMode#defaultScale()} and later entries override earlier ones where
+     * they overlap. The order is load-bearing: "the whole arm at 1, but the hand back at 0" is two entries whose
+     * subtrees nest, and it only says what the author means if the second one wins.
      *
-     * <p>⚠️ A missing bone is a <b>diagnostic, not a throw</b>. A profile authored against one rig
-     * and used on another is an ordinary thing to have done, and the useful behaviour is "the bones
-     * it does know about still work" — which is also why this cannot silently skip the report: a
-     * mask that resolves none of its bones expands to all-default and then looks exactly like a
-     * layer nobody wired up.
+     * <p>A missing bone is a diagnostic, not a throw: a profile authored against one rig and used on another is
+     * ordinary, and the bones it does know should still work. But the report must not be skipped: a mask that
+     * resolves none of its bones expands to all-default and looks exactly like a layer nobody wired up.
      *
      * @param diagnostics where unresolved bone names go; may be {@code null} to discard them
      */
@@ -88,9 +79,8 @@ public record BlendProfile(String name, BlendProfileMode mode, List<Entry> entri
             if (!entry.includeChildren()) {
                 continue;
             }
-            // Topological order (Skeleton's first invariant) means every descendant appears after
-            // its parent, so one forward pass marks the whole subtree — no recursion, no queue.
-            // Allocated lazily: a profile of plain per-bone values never needs it at all.
+            // topological order (Skeleton's first invariant) puts every descendant after its parent, so one
+            // forward pass marks the whole subtree. Allocated lazily: a profile of plain per-bone values never needs it
             if (mark == null) {
                 mark = new boolean[n];
             }

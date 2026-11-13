@@ -3,14 +3,13 @@ package com.lowdragmc.entitystudio.core.notify;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 
 /**
- * Where a montage's <b>branching points</b> go — synchronously, from inside the sub-stepper, the
- * instant the playhead lands on them ({@code FAnimMontageInstance::BranchingPointEventHandler},
- * {@code AnimMontage.cpp:3019}).
+ * Where a montage's branching points go — synchronously, from inside the sub-stepper, the instant
+ * the playhead lands on them ({@code FAnimMontageInstance::BranchingPointEventHandler}).
  *
- * <p>The montage does not keep its own list of open branching-point windows any more; it asks
+ * <p>The montage keeps no list of open branching-point windows of its own; it asks
  * {@link #isActive} and tells {@link #begin} / {@link #end}, and the one active-state table in the
  * {@link NotifyDispatcher} holds them beside the queued windows. One table, one instance-id
- * counter, one end-on-terminate path — the previous design had two of each and they disagreed on
+ * counter, one end-on-terminate path — an earlier design had two of each, and they disagreed on
  * which half of the interval was open.
  *
  * <p>A window's activity is judged by the montage on {@code (time, endTime]}, Unreal's own

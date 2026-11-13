@@ -34,8 +34,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * NBT form of an {@link EffectDef} — the {@code data} of an {@code es_effect} asset file.
  *
- * <p>⚠️ Every enum is written by name, never by ordinal — Unreal writes ordinals and is stuck with
- * {@code Override = 3} in the middle of its multiply operators after a reorder.
+ * <p>Every enum is written by name, never by ordinal: Unreal writes ordinals and is stuck with {@code Override = 3} in
+ * the middle of its multiply operators after a reorder.
  *
  * <p>Defaults are omitted, so a diff of an asset shows what an author actually set.
  */

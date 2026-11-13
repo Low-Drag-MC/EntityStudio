@@ -18,9 +18,9 @@ import net.minecraft.nbt.Tag;
  * A kind this build has not registered reads back as an {@code UnknownMaterial} that keeps its
  * settings, so saving does not strip what another installation understands.
  *
- * <p>⚠️ Only this format is read. An older file — the flat version-1 record, or version 2's shader
- * settings with no kind — reads as a default material of its name and is regenerated, not migrated:
- * the mod is unreleased, and an import's cache re-parses on its own ({@code SourceCache.LAYOUT}).
+ * <p>Only this format is read. An older file (the flat version-1 record, or version 2's shader settings with no kind)
+ * reads as a default material of its name and is regenerated, not migrated: the mod is unreleased, and an import's
+ * cache re-parses on its own ({@code SourceCache.LAYOUT}).
  */
 public final class MaterialCodec {
 

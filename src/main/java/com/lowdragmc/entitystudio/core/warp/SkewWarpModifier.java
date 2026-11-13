@@ -3,19 +3,17 @@ package com.lowdragmc.entitystudio.core.warp;
 import org.joml.Vector3f;
 
 /**
- * The default warp — Unreal's {@code URootMotionModifier_SkewWarp}
- * ({@code RootMotionModifier_SkewWarp.cpp:31-274}).
+ * The default warp — Unreal's {@code URootMotionModifier_SkewWarp}.
  *
  * <p>Two ways of reaching the target, chosen by whether the window has any translation of its own:
  * <ul>
- *   <li><b>The animation moves</b>: each tick's travel is put into a frame whose first axis points
- *       where the animation would end up, then <i>scaled</i> along it so the end lands on the
- *       target's distance and <i>sheared</i> sideways and vertically so it lands on the target's
- *       direction ({@link #warpTranslation}). The animation's own timing and shape survive; only
- *       where it ends changes. Re-solved every tick from where the body actually is, so a body
- *       that was pushed still arrives.</li>
- *   <li><b>The animation stands still</b>: a translation is <i>added</i>, eased over the window
- *       from where the body was when the window opened to the target.</li>
+ *   <li>The animation moves: each tick's travel is put into a frame whose first axis points where the animation would
+ *       end up, then scaled along it so the end lands on the target's distance and sheared sideways and vertically so
+ *       it lands on the target's direction ({@link #warpTranslation}). The animation's own timing and shape survive;
+ *       only where it ends changes. Re-solved every tick from where the body actually is, so a body that was pushed
+ *       still arrives.</li>
+ *   <li>The animation stands still: a translation is added, eased over the window from where the body was when the
+ *       window opened to the target.</li>
  * </ul>
  *
  * <p>{@link #maxSpeedClampRatio} bounds the first: a target ten times further than the lunge
@@ -24,12 +22,11 @@ import org.joml.Vector3f;
  */
 public final class SkewWarpModifier extends WarpModifier {
 
-    /** Unreal's threshold on the window's total, "larger than KINDA_SMALL_NUMBER" ({@code :186}). */
+    /** Unreal's threshold on the window's total, "larger than KINDA_SMALL_NUMBER" ({@code RootMotionThreshold}). */
     public static final float ROOT_MOTION_THRESHOLD = 2e-4f;
 
     /**
-     * How much faster than the animation the warped body may move; 0 is unclamped —
-     * {@code MaxSpeedClampRatio} ({@code RootMotionModifier_SkewWarp.h:48-55}).
+     * How much faster than the animation the warped body may move; 0 is unclamped — {@code MaxSpeedClampRatio}.
      */
     public final float maxSpeedClampRatio;
 
@@ -60,7 +57,7 @@ public final class SkewWarpModifier extends WarpModifier {
         return "skew warp";
     }
 
-    /** {@code ProcessRootMotion} ({@code RootMotionModifier_SkewWarp.cpp:137-274}). */
+    /** {@code URootMotionModifier_SkewWarp::ProcessRootMotion}. */
     @Override
     public void process(WarpContext ctx, State state, float[] delta) {
         WarpWindow window = ctx.window;
@@ -175,9 +172,8 @@ public final class SkewWarpModifier extends WarpModifier {
     }
 
     /**
-     * {@code URootMotionModifier_SkewWarp::WarpTranslation} ({@code RootMotionModifier_SkewWarp.cpp:31-135}),
-     * with the frame built from vectors rather than from a rotation matrix so that it is the same
-     * arithmetic in a {@code Y}-up world.
+     * {@code URootMotionModifier_SkewWarp::WarpTranslation}, with the frame built from vectors rather than from a
+     * rotation matrix so that it is the same arithmetic in a {@code Y}-up world.
      *
      * <p>Everything goes into a frame whose first axis is where the animation ends up
      * ({@code total}). In it the target is {@code (x, y, z)} and the animation's end is

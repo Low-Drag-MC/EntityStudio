@@ -7,34 +7,23 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Wavefront OBJ, parsed. <b>Pure: a string in, geometry out</b>, no Minecraft and no files.
+ * Wavefront OBJ, parsed. Pure: a string in, geometry out, no Minecraft and no files.
  *
- * <h2>Why this is ours rather than Photon's</h2>
- *
- * <p>Photon has a good OBJ parser with its own tests, and two things about it are wrong for a model
- * importer rather than a particle system:
+ * <p>Ours rather than Photon's, whose parser is good but wrong for a model importer in two ways:
  *
  * <ul>
- *   <li>It <b>ignores {@code usemtl}, {@code o} and {@code g} outright</b> and merges every face
- *       into one mesh. For a particle shape that is correct — one shape, one material. For a model
- *       it throws away the only thing that says which triangles are the face and which are the
- *       cloak, and a renderer with one material slot cannot get it back.
- *   <li>Its output is quad-based, with triangles stored as degenerate quads. That is the right
- *       trade for a system whose geometry is mostly quads; it costs a third more index and vertex
- *       bandwidth on a triangle mesh, which is what every model is.
+ *   <li>It ignores {@code usemtl}, {@code o} and {@code g} and merges every face into one mesh: right for a particle
+ *       shape, but for a model it throws away the only thing saying which triangles are the face and which the cloak.
+ *   <li>Its output is quad-based, triangles stored as degenerate quads: right where geometry is mostly quads, a third
+ *       more index and vertex bandwidth on a triangle mesh, which every model is.
  * </ul>
  *
- * <p>So this one is triangle-native and splits by material. What it takes from Photon's is the shape
- * of the hard parts, which are the same in every OBJ parser and are all about the format being older
- * than most of its users: four ways to write a face vertex, indices that may be negative, faces with
- * more than three corners, and normals that may simply not be there.
+ * <p>So this one is triangle-native and splits by material. From Photon's it takes the shape of the hard parts: four
+ * ways to write a face vertex, negative indices, faces with more than three corners, and normals that may be missing.
  *
- * <h2>What it does not do</h2>
- *
- * <p>Smoothing groups ({@code s}) are read and ignored — honouring them means re-splitting vertices
- * by shared-edge angle, and the only models that need it are ones exported without normals at all,
- * which already get flat ones here. Lines ({@code l}) and points ({@code p}) are skipped: this
- * produces triangles.
+ * <p>Smoothing groups ({@code s}) are read and ignored: honouring them means re-splitting vertices by shared-edge
+ * angle, and the only models that need it are exported without normals, which already get normals from their faces
+ * here. Lines ({@code l}) and points ({@code p}) are skipped.
  */
 public final class ObjParser {
 
@@ -89,10 +78,9 @@ public final class ObjParser {
                 case "usemtl" -> current = groups.computeIfAbsent(rest, Group::new);
                 case "f" -> {
                     if (current == null) {
-                        // ⚠️ A file may have faces before any usemtl — a single-material export
-                        // usually does. Those are not nameless triangles to be dropped; they are the
-                        // whole model, and they go in a group whose name is empty so the importer
-                        // gives them an unassigned slot rather than inventing a material.
+                        // faces before any usemtl (a single-material export usually has them) are the whole
+                        // model, not triangles to drop: an unnamed group, so the importer gives them an
+                        // unassigned slot rather than inventing a material
                         current = groups.computeIfAbsent("", Group::new);
                     }
                     face(current, rest, positions, uvs, normals);
@@ -116,10 +104,8 @@ public final class ObjParser {
     /**
      * Reads one {@code f} line, fanning anything with more than three corners into triangles.
      *
-     * <p>⚠️ A fan, not an ear clip. Ear clipping handles a concave n-gon correctly and a fan does
-     * not — but an n-gon in an exported model is almost always a quad, and every quad is convex
-     * enough for a fan. What a fan cannot do is a concave polygon with five or more sides, which is
-     * a thing to fix when a model actually has one rather than to carry the code for now.
+     * <p>A fan, not an ear clip: an n-gon in an exported model is almost always a quad, which a fan handles. A concave
+     * polygon with five or more sides comes out wrong; fix that when a model actually has one.
      */
     private static void face(
             Group group, String rest, List<float[]> positions, List<float[]> uvs, List<float[]> normals) {
@@ -131,8 +117,6 @@ public final class ObjParser {
         for (int i = 0; i < tokens.length; i++) {
             corners[i] = corner(group, tokens[i], positions, uvs, normals);
         }
-        // a face whose normals were absent gets one computed from its own plane, below, so the fan
-        // has to be built before anything is welded across faces
         for (int i = 1; i + 1 < corners.length; i++) {
             group.indices.add(corners[0]);
             group.indices.add(corners[i]);
@@ -143,9 +127,8 @@ public final class ObjParser {
     /**
      * Resolves one {@code v/vt/vn} token to a vertex in this group, reusing one that matches.
      *
-     * <p>All four written forms: {@code v}, {@code v/vt}, {@code v//vn}, {@code v/vt/vn}. And
-     * <b>negative indices</b>, which count back from the end of the list as it stands at this line —
-     * a form the format has always had and that exporters still emit.
+     * <p>All four written forms: {@code v}, {@code v/vt}, {@code v//vn}, {@code v/vt/vn}. And negative indices, which
+     * count back from the end of the list as it stands at this line, and which exporters still emit.
      */
     private static int corner(
             Group group, String token, List<float[]> positions, List<float[]> uvs, List<float[]> normals) {
@@ -215,11 +198,10 @@ public final class ObjParser {
     /**
      * Gives every vertex the file did not supply a normal for the normal of the faces it is part of.
      *
-     * <p>⚠️ <b>Not a fallback to "up".</b> A model with no {@code vn} lines is ordinary — plenty of
-     * exporters leave them out and expect the importer to do this — and a constant normal would make
-     * the whole model one flat shade, which reads as a lighting bug rather than as a missing input.
-     * Accumulating the faces' own normals gives flat shading where the file is flat and smooth
-     * shading wherever it shares vertices, which is what the geometry itself says.
+     * <p>Not a fallback to "up": a model with no {@code vn} lines is ordinary (exporters leave them out and expect the
+     * importer to do this), and a constant normal would shade the whole model flat, which reads as a lighting bug.
+     * Accumulating the faces' own normals gives flat shading where the file is flat and smooth shading wherever it
+     * shares vertices.
      */
     private static void fillMissingNormals(float[] positions, float[] normals, boolean[] hasNormal, int[] indices) {
         boolean anyMissing = false;
@@ -284,10 +266,9 @@ public final class ObjParser {
     /**
      * The {@code .mtl} beside an obj, as a map from material name to what we can use of it.
      *
-     * <p>⚠️ Only three of its fields, and the rest is dropped in silence on purpose: an MTL can carry
-     * a specular exponent, an illumination model and half a dozen maps, and this renderer's material
-     * has a base colour, a tint and an opacity. Reading more would mean either storing values nothing
-     * consumes or inventing a mapping nobody asked for.
+     * <p>Only three of its fields; the rest is dropped silently on purpose. An MTL can carry a specular exponent, an
+     * illumination model and half a dozen maps, and this renderer's material has a base colour, a tint and an opacity:
+     * reading more would store values nothing consumes or invent a mapping nobody asked for.
      *
      * @return name to material, in file order; empty for a file that declares nothing
      */
@@ -317,8 +298,8 @@ public final class ObjParser {
                 }
                 case "Kd" -> diffuse = floats(rest, 3);
                 case "d" -> alpha = Float.parseFloat(rest.split("\\s+")[0]);
-                // ⚠️ Tr is the INVERSE of d, and a file may use either. Getting this backwards makes
-                // every opaque material transparent and every transparent one solid.
+                // Tr is the inverse of d, and a file may use either; backwards, every opaque material turns
+                // transparent and every transparent one solid
                 case "Tr" -> alpha = 1f - Float.parseFloat(rest.split("\\s+")[0]);
                 case "map_Kd" -> map = lastToken(rest);
                 default -> {}
@@ -333,9 +314,8 @@ public final class ObjParser {
     /**
      * The filename at the end of a {@code map_Kd} line.
      *
-     * <p>⚠️ The last token, not the whole rest: the line may carry options before the filename
-     * ({@code map_Kd -s 1 1 1 brick.png}), and taking the rest verbatim would look for a texture
-     * whose name begins with a dash.
+     * <p>The last token, not the whole rest: options may come before the filename ({@code map_Kd -s 1 1 1 brick.png}),
+     * and the rest verbatim would look for a texture whose name begins with a dash.
      */
     private static String lastToken(String rest) {
         String[] tokens = rest.split("\\s+");

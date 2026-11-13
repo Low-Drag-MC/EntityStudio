@@ -3,16 +3,14 @@ package com.lowdragmc.entitystudio.core.clip;
 import java.util.Arrays;
 
 /**
- * One <b>named float curve</b> carried by a {@link Clip} — Unreal's {@code FFloatCurve}, the
- * second of the three things its Animation Sequence editor exists to attach to a finished
- * animation (a footstep-shaped {@code FootIK} ramp, a {@code Turn} weight, a hit window).
+ * One named float curve carried by a {@link Clip} — Unreal's {@code FFloatCurve}: a footstep-shaped
+ * {@code FootIK} ramp, a {@code Turn} weight, a hit window attached to a finished animation.
  *
- * <p><b>Nothing binds it to anything.</b> Unlike a {@link Track}, which names a joint, a curve
- * names only itself: whoever wants the number asks for it by name. That is Unreal's rule and it is
- * deliberate — the engine has <i>no</i> code that looks a curve name up as a property, and an
- * Animation Blueprint that wants one calls {@code GetCurveValue(FName)} explicitly
- * ({@code AnimInstance.h:1239-1265}). The alternative, "a curve called X quietly writes the
- * variable called X", is the exact shape this project already removed once: a derived value
+ * <p>Nothing binds it to anything. Unlike a {@link Track}, which names a joint, a curve names only
+ * itself: whoever wants the number asks for it by name. That is Unreal's rule — the engine has no
+ * code that looks a curve name up as a property, and an Animation Blueprint that wants one calls
+ * {@code UAnimInstance::GetCurveValue} explicitly. The alternative, "a curve called X quietly writes
+ * the variable called X", is the shape this project already removed once: a derived value
  * overwriting an author's own variable every frame, with nothing to say so (design doc README §6).
  *
  * <p>Same three interpolation modes and the same CUBIC {@code (in, value, out)} key layout as a
@@ -73,10 +71,8 @@ public final class ClipCurve {
     }
 
     /**
-     * The value at {@code t}, allocating a one-float scratch.
-     *
-     * <p>For the cold paths only — an editor readout, a test. The graph samples through
-     * {@link #sample} with a cursor it already owns.
+     * The value at {@code t}, allocating a one-float scratch: for cold paths only. The graph samples
+     * through {@link #sample} with a cursor it already owns.
      */
     public float valueAt(float t) {
         float[] out = new float[1];

@@ -19,8 +19,8 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * NBT codec for {@link Clip} — the payload of an .esanim asset (03 §4).
- * File-level concerns (version stamp, DataFixer) live in the asset loader, not here.
+ * NBT codec for {@link Clip} — the {@code data} of an {@code es_animation} asset (doc 03 §4). The {@code {type, data}}
+ * wrapper around it is the library's ({@link AssetFile}); there is no version stamp.
  */
 public final class ClipCodec {
     private ClipCodec() {}
@@ -54,9 +54,8 @@ public final class ClipCodec {
         }
         tag.put("tracks", tracks);
 
-        // Written only when there are any. An absent key reads back as "no curves", so every file
-        // saved before curves existed loads unchanged and needs no converter — the same shape the
-        // optional rootMotion segment below already uses.
+        // only when there are any: absent reads back as "no curves", so a file saved before curves existed needs
+        // no converter (as the optional rootMotion segment below)
         if (clip.curveCount() > 0) {
             ListTag curves = new ListTag();
             for (int i = 0; i < clip.curveCount(); i++) {
@@ -64,8 +63,7 @@ public final class ClipCodec {
             }
             tag.put("curves", curves);
         }
-        // Same shape and the same reason as curves above: absent reads back as "no markers", so
-        // every clip written before markers existed loads unchanged with no converter.
+        // likewise: absent reads back as "no markers"
         if (clip.syncMarkerCount() > 0) {
             ListTag markers = new ListTag();
             for (int i = 0; i < clip.syncMarkerCount(); i++) {
@@ -77,8 +75,7 @@ public final class ClipCodec {
             tag.put("syncMarkers", markers);
         }
 
-        // Same shape and the same reason as the two above: an ordinary clip writes nothing, so every
-        // file saved before additive existed reads back as AdditiveSettings.NONE with no converter.
+        // likewise: an ordinary clip writes nothing and reads back as AdditiveSettings.NONE
         if (clip.additive().isAdditive()) {
             CompoundTag additive = new CompoundTag();
             additive.putString("type", clip.additive().type().name());
@@ -175,9 +172,8 @@ public final class ClipCodec {
     }
 
     /**
-     * ⚠️ Public rather than private: {@code MontageCodec} writes a montage's own curves with it, and
-     * so does an FX notify's property drive ({@code FxPropertyDrive}, which carries curves of its
-     * own). One spelling of the format, so a curve reads back the same whichever asset carries it.
+     * Public: {@link MontageCodec} writes a montage's own curves with it, and so does an FX notify's property drive
+     * ({@code FxPropertyDrive}). One spelling of the format, so a curve reads back the same whichever asset carries it.
      */
     public static CompoundTag writeCurve(ClipCurve curve) {
         CompoundTag tag = new CompoundTag();

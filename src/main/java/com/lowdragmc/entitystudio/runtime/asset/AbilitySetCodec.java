@@ -12,7 +12,7 @@ import net.minecraft.nbt.Tag;
  * NBT form of an {@link AbilitySetDef} — the {@code data} of an {@code es_ability_set} file.
  *
  * <pre>
- *   abilities: [ {ability: "entitystudio:AresLight1", input: 1}, {ability: "entitystudio:AresDodge"}, … ]
+ *   abilities: [ {ability: &lt;ability ref&gt;, input: 1}, {ability: &lt;ability ref&gt;}, … ]
  * </pre>
  *
  * <p>A row with no input leaves {@code input} out rather than writing {@code -1}.

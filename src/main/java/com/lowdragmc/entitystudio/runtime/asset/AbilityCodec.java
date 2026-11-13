@@ -14,15 +14,16 @@ import net.minecraft.nbt.Tag;
  *
  * <pre>
  *   graph:    &lt;graph model NBT&gt;                  (omitted when the ability has no body)
- *   settings: { assetTags[], activation{require[],ignore[],query}, ownedTags[],
- *               cancelTags[], blockTags[], cost, cooldown }   (omitted when it has no gates)
+ *   settings: { assetTags[], activation{require[],ignore[],query}, ownedTags[], cancelTags[], blockTags[],
+ *               [source{…}], [target{…}], [cost], [cooldown], [additionalCosts[]], [triggers[{tag, source}]],
+ *               [net{…}], [bufferSeconds], [comboGraph] }   (omitted when it has no gates)
  * </pre>
  *
- * <p>The graph is nested under a key so the gates ({@code settings}) can sit beside it — as Unreal
- * keeps them as class defaults next to the Blueprint, enforced before the graph is entered.
+ * <p>The graph is nested under a key so the gates ({@code settings}) can sit beside it, as Unreal keeps them as class
+ * defaults next to the Blueprint, enforced before the graph is entered.
  *
- * <p>Both sections are omitted when empty, and so is every setting at its default. The ability's id
- * is its file name and is not in the payload.
+ * <p>Both sections are omitted when empty, and so is every bracketed setting at its default. The ability's id is its
+ * file name and is not in the payload.
  */
 public final class AbilityCodec {
 

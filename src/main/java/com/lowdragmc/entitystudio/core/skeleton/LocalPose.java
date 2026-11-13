@@ -53,14 +53,12 @@ public final class LocalPose {
     }
 
     /**
-     * Resets every joint to the <b>additive</b> identity — Unreal's
-     * {@code FCompactPose::ResetToAdditiveIdentity}, whose {@code AdditiveIdentity} is
-     * {@code (Quat::Identity, ZeroVector, ZeroVector)} ({@code TransformNonVectorized.h:1084}).
+     * Resets every joint to the additive identity — Unreal's {@code FCompactPose::ResetToAdditiveIdentity}, whose
+     * {@code AdditiveIdentity} is {@code (Quat::Identity, ZeroVector, ZeroVector)}.
      *
-     * <p>⚠️⚠️ <b>The neutral scale of an additive pose is 0, not 1</b>: an additive pose stores
-     * "how much bigger", and {@link #accumulateAdditive} applies it as {@code scale *= (1 + delta)}.
-     * A pose reset with {@link #identity} and then accumulated would multiply every joint's scale by
-     * two — which is what makes this a separate method rather than a flag.
+     * <p>The neutral scale of an additive pose is 0, not 1: an additive pose stores "how much bigger", and
+     * {@link #accumulateAdditive} applies it as {@code scale *= (1 + delta)}. A pose reset with {@link #identity} and
+     * then accumulated would double every joint's scale, which is why this is a separate method rather than a flag.
      */
     public void additiveIdentity() {
         for (int i = 0; i < size; i++) {
@@ -186,19 +184,16 @@ public final class LocalPose {
     }
 
     /**
-     * Weight below which an additive pose is left out entirely. The same number
-     * {@code AnimNode.RELEVANCY_EPS} and {@link com.lowdragmc.entitystudio.core.notify.NotifyEvent#DEFAULT_WEIGHT_THRESHOLD}
-     * use, for the same reason; Unreal's is {@code ZERO_ANIMWEIGHT_THRESH}
-     * ({@code FAnimWeight::IsRelevant}, {@code AnimTypes.h:666-668}).
+     * Weight below which an additive pose is left out entirely. The same number {@code AnimNode.RELEVANCY_EPS} and
+     * {@link com.lowdragmc.entitystudio.core.notify.NotifyEvent#DEFAULT_WEIGHT_THRESHOLD} use, for the same reason;
+     * Unreal's is {@code ZERO_ANIMWEIGHT_THRESH} ({@code FAnimWeight::IsRelevant}), a tenth of it.
      */
     private static final float ADDITIVE_EPS = 1e-4f;
 
     /**
      * Accumulates an additive pose onto this one at {@code weight} — Unreal's
-     * {@code FAnimationRuntime::AccumulateLocalSpaceAdditivePoseInternal}
-     * ({@code AnimationRuntime.cpp:1283-1326}), which is
-     * {@code FTransform::BlendFromIdentityAndAccumulate} per joint
-     * ({@code TransformNonVectorized.h:1082-1099}):
+     * {@code FAnimationRuntime::AccumulateLocalSpaceAdditivePoseInternal}, which is
+     * {@code FTransform::BlendFromIdentityAndAccumulate} per joint:
      *
      * <pre>
      * rotation    = delta.rotation * this.rotation   (delta on the left: base first, then delta)
@@ -206,14 +201,13 @@ public final class LocalPose {
      * scale       = this.scale * (1 + delta.scale)
      * </pre>
      *
-     * <p>⚠️ A partial weight <b>blends the delta down from the additive identity first</b>
-     * ({@code DeltaAtom.Blend(AdditiveIdentity, DeltaAtom, weight)}) rather than scaling the
-     * quaternion's components: for rotations those are not the same curve, and the difference is
-     * exactly what a half-weight additive looks like on screen.
+     * <p>A partial weight blends the delta down from the additive identity first
+     * ({@code DeltaAtom.Blend(AdditiveIdentity, DeltaAtom, weight)}) rather than scaling the quaternion's components:
+     * for rotations those are not the same curve, and the difference is what a half-weight additive looks like.
      *
-     * <p>Weights at or below {@link #ADDITIVE_EPS} are skipped. That is not an approximation:
-     * Unreal's own path blends the delta all the way back to the additive identity at weight 0,
-     * which composes to a no-op ({@code TransformNonVectorized.h:379-383}).
+     * <p>Weights at or below {@link #ADDITIVE_EPS} are skipped. Unreal drops a weight at or below
+     * {@code ZERO_ANIMWEIGHT_THRESH} (1e-5, through {@code FAnimWeight::IsRelevant}, and {@code FTransform::Blend} snaps
+     * to the additive identity there); ours is 1e-4, so weights in between differ negligibly.
      */
     public void accumulateAdditive(LocalPose delta, float weight) {
         if (delta.size != size) throw new IllegalArgumentException("pose size mismatch: " + delta.size + " != " + size);
@@ -227,9 +221,9 @@ public final class LocalPose {
 
     /**
      * Per-joint-weight variant of {@link #accumulateAdditive}: joint {@code i} is accumulated at
-     * {@code weights[i]}. This is the form a montage's blend profile needs — Unreal accumulates
-     * additive slot poses with the per-bone weight too, while their curves keep the scalar weight
-     * ({@code AnimInstanceProxy.cpp:1836-1852} and {@code :1872-1880}).
+     * {@code weights[i]}. The form a montage's blend profile needs: Unreal accumulates additive slot poses with the
+     * per-bone weight too, while their curves keep the scalar weight
+     * ({@code FAnimInstanceProxy::SlotEvaluatePoseWithBlendProfiles}).
      */
     public void accumulateAdditivePerJoint(LocalPose delta, float[] weights) {
         if (delta.size != size) throw new IllegalArgumentException("pose size mismatch: " + delta.size + " != " + size);
@@ -284,7 +278,7 @@ public final class LocalPose {
         float qx = dqw * bx + dqx * bw + dqy * bz - dqz * by;
         float qy = dqw * by - dqx * bz + dqy * bw + dqz * bx;
         float qz = dqw * bz + dqx * by - dqy * bx + dqz * bw;
-        // Unreal normalizes the whole pose after each additive pose (AnimationRuntime.cpp:1280);
+        // Unreal normalizes the whole pose after each additive pose (FAnimationRuntime::AccumulateAdditivePose);
         // doing it here is the same result without a second pass over the arrays
         float len2 = qx * qx + qy * qy + qz * qz + qw * qw;
         if (len2 < 1e-12f) {
@@ -309,9 +303,8 @@ public final class LocalPose {
 
     /**
      * Turns this pose into the additive delta from {@code base} — Unreal's
-     * {@code FAnimationRuntime::ConvertPoseToAdditive} / {@code ConvertTransformToAdditive}
-     * ({@code AnimationRuntime.cpp:1109-1119}), the exact inverse of {@link #accumulateAdditive}
-     * at full weight:
+     * {@code FAnimationRuntime::ConvertPoseToAdditive} / {@code ConvertTransformToAdditive}, the exact inverse of
+     * {@link #accumulateAdditive} at full weight:
      *
      * <pre>
      * rotation    = this.rotation * base.rotation⁻¹
@@ -359,16 +352,13 @@ public final class LocalPose {
     }
 
     /**
-     * Rewrites every joint's rotation from joint-local into <b>mesh space</b>, leaving translation
-     * and scale alone — Unreal's {@code FAnimationRuntime::ConvertPoseToMeshRotation}
-     * ({@code AnimationRuntime.cpp:1171-1177}). This is the space a rotation-offset additive (an
-     * Aim Offset) is authored in: "turn the spine 30° to the right <i>in the character's frame</i>",
-     * which is not the same as 30° around the spine's own parent.
+     * Rewrites every joint's rotation from joint-local into mesh space, leaving translation and scale alone — Unreal's
+     * {@code FAnimationRuntime::ConvertPoseToMeshRotation}. The space a rotation-offset additive (an Aim Offset) is
+     * authored in: "turn the spine 30° to the right in the character's frame", not 30° around the spine's own parent.
      *
-     * <p>Done in place and in index order, which is why it needs the rig rather than a parent
-     * array: {@link Skeleton} guarantees {@code joints[i].parent() < i}, so a joint's parent is
-     * already in mesh space when the joint is reached. Root joints keep their rotation — their
-     * local rotation already <i>is</i> their mesh rotation.
+     * <p>In place and in index order, which is why it needs the rig rather than a parent array: {@link Skeleton}
+     * guarantees {@code joints[i].parent() < i}, so a joint's parent is already in mesh space when the joint is
+     * reached. Root joints keep their rotation, which already is their mesh rotation.
      */
     public void toMeshRotation(Skeleton skeleton) {
         requireRig(skeleton);
@@ -381,10 +371,8 @@ public final class LocalPose {
     }
 
     /**
-     * The inverse of {@link #toMeshRotation} — Unreal's
-     * {@code FAnimationRuntime::ConvertMeshRotationPoseToLocalSpace}
-     * ({@code AnimationRuntime.cpp:1201-1208}). Walks joints in reverse so that a joint's parent is
-     * still in mesh space when the joint is converted.
+     * The inverse of {@link #toMeshRotation} — Unreal's {@code FAnimationRuntime::ConvertMeshRotationPoseToLocalSpace}.
+     * Walks joints in reverse so that a joint's parent is still in mesh space when the joint is converted.
      */
     public void meshRotationToLocal(Skeleton skeleton) {
         requireRig(skeleton);

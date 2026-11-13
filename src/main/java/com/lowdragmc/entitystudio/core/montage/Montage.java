@@ -20,10 +20,10 @@ import org.jetbrains.annotations.Nullable;
  * track of its own. Pure data, like {@link com.lowdragmc.entitystudio.core.clip.BlendSpace}: clips
  * are named here and resolved when the montage is played.
  *
- * <p><b>The length is not authored.</b> It is the furthest segment end across every slot track
- * ({@code UAnimMontage::CalculateSequenceLength}, {@code AnimMontage.cpp:1035}); sections and
- * notifies past it are clamped to it rather than rejected, because a segment that got shorter must
- * not make the file it lives in unopenable ({@code FAnimModel_AnimMontage::ClampToEndTime}).
+ * <p>The length is not authored: it is the furthest segment end across every slot track
+ * ({@code UAnimMontage::CalculateSequenceLength}). Sections and notifies past it are clamped rather
+ * than rejected, so a segment that got shorter does not make the file it lives in unopenable
+ * ({@code FAnimModel_AnimMontage::ClampToEndTime}).
  *
  * <p>Section rules, all from the Persona editor and kept here so every producer agrees: sections
  * are sorted by time; when there are any, the first is at 0 ({@code EnsureStartingSection}); names
@@ -61,35 +61,32 @@ public final class Montage {
     /** Covers every {@link NotifyEvent#track()}; at least one. See {@link NotifyTrack}. */
     private final NotifyTrack[] notifyTracks;
     /**
-     * The montage's <b>own</b> named curves, in montage time — {@code UAnimMontage} inherits
-     * {@code RawCurveData} from {@code UAnimSequenceBase} exactly as a sequence does.
+     * The montage's own named curves, in montage time — {@code UAnimMontage} inherits
+     * {@code RawCurveData} from {@code UAnimSequenceBase} as a sequence does.
      *
-     * <p>They do not replace the segments' curves: a montage plays clips that carry curves of their
-     * own and both are evaluated. Where the two carry a curve of the <b>same name</b>, Unreal folds
-     * the montage's in over the slot pose's with {@code FBlendedCurve::Combine}
-     * ({@code AnimInstanceProxy.cpp:1969-1973}), and Combine <i>overwrites</i> an element it already
-     * has rather than adding to it ({@code AnimCurveTypes.h:896}) — so the montage's value wins.
-     * {@code SlotNode} keeps that rule.
-     *
-     * <p>⚠️ There is no {@code UAnimMontage::EvaluateCurveData} override to look up: a montage
-     * inherits {@code UAnimSequenceBase}'s, and the Combine is the caller's doing.
+     * <p>They do not replace the segments' curves; both are evaluated. Where the two carry a curve of
+     * the same name the montage's wins: Unreal folds it in over the slot pose's with
+     * {@code FBlendedCurve::Combine} (in {@code FAnimInstanceProxy::SlotEvaluatePose}), which overwrites
+     * an element it already has rather than adding to it. {@code SlotNode} keeps that rule. There is no
+     * {@code UAnimMontage::EvaluateCurveData} override to look up: a montage inherits
+     * {@code UAnimSequenceBase}'s, and the Combine is the caller's doing.
      */
     private final ClipCurve[] curves;
     /**
-     * What kind of montage this is, for anything that wants a <b>class</b> of them rather than one:
-     * a script hearing "any attack ended", not "HfManLight ended". Author-chosen, lower-cased, and
-     * carried by the asset so the answer does not depend on who is asking.
+     * What kind of montage this is, for anything that wants a class of them rather than one: a script
+     * hearing "any attack ended", not "this attack ended". Author-chosen, lower-cased, and carried by
+     * the asset so the answer does not depend on who is asking.
      *
-     * <p>⚠️ Not the {@link #group}. That one is load-bearing — one montage at a time per group is
-     * what {@code stopAllInGroup} enforces (Unreal's {@code GetGroupName}) — so a second meaning on
-     * it would make "tag these three alike" silently stop them cancelling each other.
+     * <p>Not the {@link #group}: that one is load-bearing — one montage at a time per group is what
+     * {@code stopAllInGroup} enforces (Unreal's {@code GetGroupName}) — so a second meaning on it would
+     * make "tag these three alike" silently stop them cancelling each other.
      *
-     * <p>Unreal's nearest is {@code UAnimMontage::MetaData}, an array of instanced
-     * {@code UAnimMetaData} objects ({@code AnimMontage.h:57-75}); montages carry no
-     * {@code FGameplayTag}. Here they do — a {@link GameplayTagContainer}, the one vocabulary the
-     * whole gameplay layer is addressed by, so "every montage under {@code ability.attack}" is the
-     * same question an ability's block list asks. A second, flat kind of tag would have been a
-     * second vocabulary. Persists as the list of names it always was.
+     * <p>Unreal's nearest is the montage's {@code MetaData} array ({@code UAnimationAsset::MetaData}) of instanced
+     * {@code UAnimMetaData} objects;
+     * montages carry no {@code FGameplayTag}. Here they carry a {@link GameplayTagContainer}, the one
+     * vocabulary the gameplay layer is addressed by, so "every montage under {@code ability.attack}" is
+     * the same question an ability's block list asks; a flat kind of tag would have been a second
+     * vocabulary. Saved as a list of names.
      */
     private final GameplayTagContainer tags;
 
@@ -283,10 +280,9 @@ public final class Montage {
         NotifyEvent[] clamped = notifies.clone();
         for (int i = 0; i < clamped.length; i++) {
             NotifyEvent notify = clamped[i];
-            // ⚠️ A state keeps its span: pulled back so the whole window still fits, not pinned to
-            // the end with its duration cut to nothing — that would turn it into a point, which
-            // fires BEGIN and never END, and a damage window that never closes is worse than one
-            // that moved
+            // A state keeps its span: pulled back so the whole window still fits, not pinned to the
+            // end with its duration cut to nothing — that would fire BEGIN and never END, and a
+            // damage window that never closes is worse than one that moved
             float span = notify.isState() ? Math.min(notify.duration(), length) : 0f;
             float time = Math.max(0f, Math.min(notify.time(), length - span));
             float duration = notify.isState() ? Math.max(0f, Math.min(notify.duration(), length - time)) : 0f;
@@ -299,12 +295,10 @@ public final class Montage {
         this.notifies = clamped;
         this.notifyTracks = NotifyTrack.covering(notifyTracks.clone(), clamped);
 
-        // ⚠️ The trigger times first, and for EVERY notify: they are the notify's own instants as
-        // this montage reads them — the markers below are built from them and so is "is that window
-        // still open" (MontageInstance.updateActiveStateBranchingPoints). Unreal keeps the offset on
-        // the notify itself for exactly that reason (FAnimNotifyEvent::TriggerTimeOffset), and
-        // reading one through the offset and the other around it is how a window ends up firing
-        // twice at a section boundary.
+        // The trigger times first, for every notify: the markers below are built from them, and so is
+        // "is that window still open" (MontageInstance.updateActiveStateBranchingPoints) — see
+        // triggerTimeOf. Unreal keeps the offset on the notify itself for that reason
+        // (FAnimNotifyEvent::TriggerTimeOffset).
         this.notifyTriggerTimes = new float[clamped.length];
         this.notifyEndTriggerTimes = new float[clamped.length];
         for (int i = 0; i < clamped.length; i++) {
@@ -315,7 +309,7 @@ public final class Montage {
                     : notifyTriggerTimes[i];
         }
 
-        // RefreshBranchingPointMarkers (AnimMontage.cpp:663): a begin marker per branching point,
+        // RefreshBranchingPointMarkers: a begin marker per branching point,
         // and for a state an end marker too; sorted by time so the sub-stepper finds the first
         List<BranchingPoint> markers = new ArrayList<>();
         List<Integer> stateIndices = new ArrayList<>();
@@ -337,36 +331,29 @@ public final class Montage {
     }
 
     /**
-     * ⚠️ <b>How far a notify sitting on an instant nothing can be "at" is moved</b> —
-     * {@code NOTIFY_TRIGGER_OFFSET} ({@code AnimTypes.cpp:13}, {@code UE_KINDA_SMALL_NUMBER}).
+     * How far a notify sitting on an instant nothing can be "at" is moved — Unreal's
+     * {@code NOTIFY_TRIGGER_OFFSET} ({@code UE_KINDA_SMALL_NUMBER}).
      */
     public static final float NOTIFY_TRIGGER_OFFSET = 1e-4f;
 
     /**
-     * <b>Which way a notify is nudged off an instant the playhead cannot stop on</b> — Unreal's
-     * {@code UAnimMontage::CalculateOffsetForNotify} ({@code AnimMontage.cpp:920-928}), which asks
-     * two questions in this order:
+     * Which way a notify is nudged off an instant the playhead cannot stop on — Unreal's
+     * {@code UAnimMontage::CalculateOffsetForNotify}, which asks two questions in this order:
      *
      * <ol>
-     *   <li>{@code UAnimSequenceBase::CalculateOffsetForNotify} ({@code AnimSequenceBase.cpp:813-824}):
-     *       a notify at <b>0</b> is moved <i>after</i> it (+) and one at the <b>end</b> <i>before</i>
-     *       it (−). Both ends are instants a sub-stepper looking in {@code (from, to]} never reports:
-     *       it starts at 0, and it stops just short of the last section's end.</li>
-     *   <li>only if neither: a notify on a <b>section boundary</b> is moved before it
-     *       ({@code CalculateOffsetFromSections}, {@code AnimMontage.cpp:887-898}).</li>
+     *   <li>{@code UAnimSequenceBase::CalculateOffsetForNotify}: a notify at 0 is moved after it
+     *       ({@code +1e-4}, not back — the only direction that can be reached) and one at the end
+     *       before it. A sub-stepper looking in {@code (from, to]} never reports either instant: it
+     *       starts at 0, and it stops just short of the last section's end. So a window ending exactly
+     *       at the montage's length gets its END marker at {@code length - 1e-4} rather than never.</li>
+     *   <li>only if neither: a notify on a section boundary is moved before it
+     *       ({@code CalculateOffsetFromSections}).</li>
      * </ol>
      *
-     * <p>The section rule is what makes the most natural way to author a combo window work: a window
-     * that closes exactly where the section ends. Without it the end lands on the same instant the
-     * sub-stepper consumes the boundary at, and the handler that would have queued the next section
-     * runs <i>after</i> the montage has already decided there is none — so the window's last frame
-     * silently does nothing.
-     *
-     * <p>⚠️ An earlier round of this had the first rule backwards — it claimed Unreal nudges a notify
-     * at 0 to {@code -1e-4} and refused to follow. Unreal nudges it to {@code +1e-4}, which is the
-     * only direction that can be reached at all, and the same applies at the other end: a window
-     * ending exactly at the montage's length gets its END marker at {@code length - 1e-4} rather
-     * than never.
+     * <p>The section rule is what makes the most natural combo window work: one that closes exactly
+     * where the section ends. Without it the end lands on the instant the sub-stepper consumes the
+     * boundary at, and the handler that would have queued the next section runs after the montage has
+     * already decided there is none — the window's last frame silently does nothing.
      */
     private static float triggerOffset(float time, float length, MontageSection[] sections) {
         if (time <= 0f) {
@@ -384,13 +371,13 @@ public final class Montage {
     }
 
     /**
-     * When this montage's notify {@code index} fires — its own time, moved off an instant nothing
-     * can be at (see {@link #triggerOffset}).
+     * When this montage's notify {@code notifyIndex} fires — its own time, moved off an instant
+     * nothing can be at (see {@link #triggerOffset}).
      *
-     * <p>⚠️ Everything that asks "has the playhead reached it" or "is that window still open" has to
-     * read <b>these</b> and not {@code NotifyEvent.time()}: the sub-stepper stops on one and the
-     * window test compares against the other, and 1e-4 between them is a window that opens or closes
-     * twice at a section boundary.
+     * <p>Everything that asks "has the playhead reached it" or "is that window still open" must read
+     * these, not {@code NotifyEvent.time()}: the sub-stepper stops on one and the window test compares
+     * against the other, and 1e-4 between them is a window that opens or closes twice at a section
+     * boundary.
      */
     public float triggerTimeOf(int notifyIndex) {
         return notifyTriggerTimes[notifyIndex];
@@ -422,7 +409,7 @@ public final class Montage {
     }
 
     /**
-     * <b>Hierarchical</b>: whether it carries {@code tag} or anything under it — a montage tagged
+     * Hierarchical: whether it carries {@code tag} or anything under it — a montage tagged
      * {@code ability.attack.light} has {@code ability.attack}.
      */
     public boolean hasTag(@Nullable GameplayTag tag) {
@@ -534,7 +521,7 @@ public final class Montage {
         return index < 0 ? null : slotTracks[index];
     }
 
-    /** {@code UAnimMontage::IsValidSlot}: the slot exists <b>and</b> has at least one segment. */
+    /** {@code UAnimMontage::IsValidSlot}: the slot exists and has at least one segment. */
     public boolean isValidSlot(String slot) {
         MontageSlotTrack track = slotTrack(slot);
         return track != null && !track.isEmpty();
@@ -589,7 +576,7 @@ public final class Montage {
     }
 
     /**
-     * {@code IsWithinPos} ({@code AnimMontage.cpp:165}): {@code [start, end)} of the span between
+     * {@code IsWithinPos}: {@code [start, end)} of the span between
      * two section indices, except that the very end of the montage is inclusive so a position
      * sitting exactly on the last frame still belongs to the last section.
      */
@@ -670,13 +657,13 @@ public final class Montage {
         return branchingPoints[index];
     }
 
-    /** Indices into the notify list of every branching-point <b>state</b>. */
+    /** Indices into the notify list of every branching-point state. */
     public int[] branchingStateNotifyIndices() {
         return branchingStateNotifyIndices;
     }
 
     /**
-     * {@code FindFirstBranchingPointMarker} ({@code AnimMontage.cpp:741}): the first marker the
+     * {@code FindFirstBranchingPointMarker}: the first marker the
      * sub-step from {@code start} to {@code end} would cross — {@code (start, end]} going forward,
      * {@code [end, start)} going backward — as an index into {@link #branchingPoint}, or -1.
      */

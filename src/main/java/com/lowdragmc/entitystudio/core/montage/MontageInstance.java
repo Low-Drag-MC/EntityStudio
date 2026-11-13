@@ -9,21 +9,20 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One playing montage — Unreal's {@code FAnimMontageInstance}, and its {@code FMontageSubStepper},
+ * One playing montage — Unreal's {@code FAnimMontageInstance} and its {@code FMontageSubStepper},
  * ported from {@code AnimMontage.cpp} (doc 24 §4.9.2). Owned and driven by a {@link MontagePlayer};
  * everything that reaches outside — queued notifies, synchronous branching points, root motion,
  * the delegates — goes through the player.
  *
- * <p><b>What is kept exactly:</b> the sub-step loop of {@link #advance} (stop at the first
- * branching point or the section end, whichever is nearer; {@value #MAX_ITERATIONS} iterations
- * per advance with the time left carried over), the two auto blend-out triggers, re-reading the
- * next section <i>after</i> the events so a handler's {@code setNextSection} takes effect on the
- * boundary it fired at, the sticky {@link #isInterrupted() interrupted} flag that silences every
- * notify afterwards, and {@code stop} on an already stopping instance only ever shortening the
- * blend.
+ * <p>Kept exactly: the sub-step loop of {@link #advance} (stop at the first branching point or the
+ * section end, whichever is nearer; Unreal's iteration cap per advance, {@link #MAX_ITERATIONS},
+ * with the time left carried over), the two auto blend-out triggers, re-reading the next section
+ * after the events so a handler's {@code setNextSection} takes effect on the boundary it fired at,
+ * the sticky {@link #isInterrupted() interrupted} flag that silences every notify afterwards, and
+ * {@code stop} on an already stopping instance only ever shortening the blend.
  *
- * <p><b>What is dropped:</b> marker sync, the time-stretch curve, inertialization, and the
- * {@code OnComputeDeltaFrameTime} hook — none of which the design calls for (§9-10).
+ * <p>Dropped: marker sync, the time-stretch curve, inertialization and the
+ * {@code OnComputeDeltaFrameTime} hook — none of which the design calls for (doc 24 §9-10).
  */
 public final class MontageInstance {
 
@@ -65,9 +64,10 @@ public final class MontageInstance {
      */
     private int predictionKey;
     /**
-     * How this play's root motion moves the body — Unreal's per-play {@code MixMode}
-     * ({@code PlayMoverMontageCallbackProxy.h:53}), and whether the mode may still turn it. Read by
-     * whoever makes the play's {@code MontageRootMotionMove}, at its start and at every re-anchor.
+     * How this play's root motion moves the body — Unreal's per-play {@code MixMode} (an argument of
+     * {@code UPlayMoverMontageCallbackProxy::PlayMoverMontage}), and whether the mode may still turn
+     * it. Read by whoever makes the play's {@code MontageRootMotionMove}, at its start and at every
+     * re-anchor.
      */
     private RootMotionMix rootMotionMix = RootMotionMix.DEFAULT;
 
@@ -89,16 +89,17 @@ public final class MontageInstance {
      * The blend profile this blend is running under, or {@code ""} — the name of a per-bone table on
      * the skeleton the pose is evaluated against ({@code FAnimMontageInstance::ActiveBlendProfile}).
      *
-     * <p>Whose profile it is depends on <b>which blend is running</b>: the montage's own blend in
-     * when it was played, its blend out when it stopped itself — and the <b>new</b> montage's blend
-     * in when a montage of the same group pushed this one out, because that is the blend being
-     * shared ({@code AnimInstance.cpp:2842} hands its settings to the stop at {@code :3685}).
+     * <p>Whose profile it is depends on which blend is running: the montage's own blend in when it
+     * was played, its blend out when it stopped itself — and the new montage's blend in when a montage
+     * of the same group pushed this one out, because that is the blend being shared
+     * ({@code Montage_Play} hands its blend-in settings to {@code StopAllMontagesByGroupName}).
      */
     private String activeBlendProfile = "";
     /**
      * The blend's linear alpha at the moment it was last aimed somewhere new — Unreal keeps this
-     * outside its {@code FAlphaBlend} ({@code AnimMontage.h:427}) and so do we, because only a Time
-     * Factor profile reads it: it is what stops a bone jumping when a blend reverses mid-flight.
+     * outside its {@code FAlphaBlend} ({@code FAnimMontageInstance::BlendStartAlpha}) and so do we,
+     * because only a Time Factor profile reads it: it is what stops a bone jumping when a blend
+     * reverses mid-flight.
      */
     private float blendStartAlpha;
 
@@ -148,12 +149,11 @@ public final class MontageInstance {
                 if (clip == null) {
                     player.clipMissing(montage, track.segments().get(i).clipName());
                 } else if (clip.enableRootMotion()) {
-                    // ⚠️ The flag alone, as Unreal's is (UAnimSequence::HasRootMotion is bEnableRootMotion,
-                    // AnimSequence.h:407): a clip whose root never moves but which offers root motion
-                    // makes a montage that holds the body still, which is how a stance is played.
-                    // ⚠️ And from ANY slot track, as UAnimMontage::HasRootMotion asks every one
-                    // (AnimMontage.cpp:931-941); only the travel is read from the first alone
-                    // (AnimMontage.cpp:958, MontageRootMotion.accumulate)
+                    // The flag alone, as Unreal's UAnimSequence::HasRootMotion is bEnableRootMotion: a clip
+                    // whose root never moves but which offers root motion makes a montage that holds the
+                    // body still, which is how a stance is played. And from any slot track, as
+                    // UAnimMontage::HasRootMotion asks every one; only the travel is read from the first
+                    // (UAnimMontage::ExtractRootMotionFromTrackRange, MontageRootMotion.accumulate)
                     rootMotion = true;
                 }
             }
@@ -210,10 +210,10 @@ public final class MontageInstance {
     }
 
     /**
-     * Moves to {@code target} <b>through</b> the notifies in between — what a position correction
-     * from the authority does, so a footstep the network skipped over still sounds
-     * ({@code OnRep_ReplicatedAnimMontage}, {@code ASC_Abilities.cpp:3425-3446}: {@code HandleEvents}
-     * over the gap, then {@code Montage_SetPosition}).
+     * Moves to {@code target} through the notifies in between — what a position correction from the
+     * authority does, so a footstep the network skipped over still sounds
+     * ({@code OnRep_ReplicatedAnimMontage}: {@code HandleEvents} over the gap, then
+     * {@code Montage_SetPosition}).
      */
     void advanceTo(float target) {
         if (target == position) {
@@ -267,13 +267,11 @@ public final class MontageInstance {
     }
 
     /**
-     * How long the blend now running takes, seconds — the blend-out's own time once something has
-     * stopped this instance.
-     *
-     * <p>⚠️ The time the <b>cut</b> asked for, which is not the asset's: {@code Montage_Stop} takes
-     * a blend-out as an argument and a cancel window uses a much shorter one than a montage's own
-     * ending. A listener that has to fade something alongside the picture — the root-motion move
-     * does exactly that — needs this number and cannot derive it.
+     * How long the blend now running takes, seconds — once something has stopped this instance, the
+     * time the cut asked for, which is not the asset's: {@code Montage_Stop} takes a blend-out as an
+     * argument, and a cancel window uses a much shorter one than the montage's own ending. A listener
+     * that fades something alongside the picture (the root-motion move does) needs this and cannot
+     * derive it.
      */
     public float blendTime() {
         return blend.blendTime();
@@ -305,9 +303,10 @@ public final class MontageInstance {
 
     /**
      * Whether this copy jumped to its current section ahead of the authority and is waiting for
-     * the authority's record to arrive there — GAS's {@code bClientHasJumpedToSection}. While it
-     * is, a record still naming the section the jump left is a record written before the request
-     * was served, not a correction. See {@code MontageReplication.apply}.
+     * the authority's record to arrive there. While it is, a record still naming the section the
+     * jump left was written before the request was served, not a correction. See
+     * {@code MontageReplication.apply}. Ours: GAS has no such flag, because its owner applies no
+     * record at all ({@code OnRep_ReplicatedAnimMontage} skips a locally controlled owner).
      */
     public boolean isSectionPredicted() {
         return sectionPredicted;
@@ -327,7 +326,7 @@ public final class MontageInstance {
      * record still carrying the old link was written before the request was served, not a correction
      * ({@code MontageReplication.apply}).
      *
-     * <p>⚠️ Released by the key, never by a record that agrees: two changes inside one round trip — linked, then
+     * <p>Released by the key, never by a record that agrees: two changes inside one round trip — linked, then
      * unlinked — meet an old record that agrees with the second, which would release it early, and the authority's
      * record of the first then arrives and undoes it.
      */
@@ -420,8 +419,8 @@ public final class MontageInstance {
         playing = true;
         playRate = rate;
         float currentWeight = blend.blendedValue();
-        // ⚠️ Before the range moves, which is what makes it the alpha the blend is turning around
-        // from rather than the one it is heading to (AnimMontage.cpp:1543-1545)
+        // Before the range moves, so it is the alpha the blend turns around from rather than the one
+        // it heads to (as Unreal's Play)
         blendStartAlpha = blend.alpha();
         blend.initializeBlend(blendIn);
         blend.setValueRange(currentWeight, 1f);
@@ -436,11 +435,11 @@ public final class MontageInstance {
     void stop(MontageBlend blendOut, boolean interrupt) {
         if (!interrupted && interrupt) {
             interrupted = true;
-            // ⚠️⚠️ Being cut spends the windows now, not when the blend-out reaches terminate: a
-            // window offers to be cut out of, and something already has. The count is global by
-            // name, so a blending-out corpse otherwise went on answering yes and every press during
+            // Being cut closes the windows now, not when the blend-out reaches terminate: a window
+            // offers to be cut out of, and something already has. The open count is by name across
+            // plays, so a blending-out montage otherwise went on answering yes, and every press during
             // it restarted the chain instead of advancing it.
-            // ⚠️ Interrupted only — a montage blending out at the end of its chain still owns its
+            // Interrupted only: a montage blending out at the end of its chain still owns its
             // windows, which is what blendOutTriggerTime exists for.
             closeOpenWindows();
         }
@@ -448,20 +447,19 @@ public final class MontageInstance {
             blendStartAlpha = blend.alpha();
             blend.initializeBlend(blendOut);
             blend.setDesiredValue(0f);
-            // ⚠️ Only here, not in the shorten-the-blend branch below: swapping the profile of a
-            // blend that is already running would jump every bone it scales (AnimMontage.cpp:1588)
+            // Only here, not in the shorten-the-blend branch below, as Unreal's Stop: swapping the
+            // profile of a blend that is already running would jump every bone it scales
             activeBlendProfile = blendOut.blendProfile();
             // forces ResetAlpha / ResetBlendTime now, so this frame's weight is already on the
-            // way out (AnimMontage.cpp:1586)
+            // way out (Unreal's Stop does the same)
             blend.update(0f);
             player.queueBlendingOut(this, interrupted);
         } else if (blendOut.time() < blend.blendTime()) {
             blend.setBlendTime(blendOut.time());
-            // ⚠️ Re-sampled here as well (AnimMontage.cpp:1640): the profile is deliberately left
-            // alone on this path, but the alpha is not the same question. Shortening re-derives the
-            // blend's alpha from where the value now sits, so a start alpha left over from the first
-            // stop would send every bone a Time Factor scales back towards full weight for a frame —
-            // one visible tug, on a montage that is already on its way out.
+            // Re-sampled here as well, as Unreal's Stop does: the profile is left alone on this path,
+            // but shortening re-derives the blend's alpha from where the value now sits, so a start
+            // alpha left over from the first stop would send every bone a Time Factor scales back
+            // towards full weight for a frame — a visible tug on a montage already on its way out.
             blendStartAlpha = blend.alpha();
             blend.setDesiredValue(0f);
         }
@@ -495,12 +493,12 @@ public final class MontageInstance {
         }
         closeOpenWindows();
         terminated = true;
-        activeBlendProfile = ""; // AnimMontage.cpp:1810
+        activeBlendProfile = ""; // as Unreal's Terminate
         player.queueEnded(montage, assetRef, instanceId, interrupted);
     }
 
     /**
-     * Ends every branching-point window this instance still has open, <b>as not reached</b>.
+     * Ends every branching-point window this instance still has open, as not reached.
      *
      * <p>Backwards over the notify list so that nested windows close from the inside out, and only
      * for the ones the sink says are actually open — the count they come off is shared by name
@@ -571,45 +569,45 @@ public final class MontageInstance {
     }
 
     void setPosition(float newPosition) {
-        // ⚠️ PUT here rather than moved here, so the next window has to cross what sits at this
-        // very position — a play's Start At, a scrub, a jump. See positionPlaced.
+        // Put here rather than moved here, so the next step crosses what sits at this very position —
+        // a play's Start At, a scrub, a jump (see positionPlaced).
         //
-        // ⚠️⚠️ Only ever SET, never cleared, and only by a placement that moved something. Cleared
-        // here, a fresh play would lose it: MontagePlayer.play seeds a new instance with
-        // setPosition(startAt), and startAt is 0 on an instance already at 0. Set unconditionally,
-        // a re-placement onto the position the playhead already sits at — which is what a paused
-        // editor does every frame — would make the next step cross a notify it just crossed.
+        // Only ever set, never cleared, and only by a placement that moved something. Cleared here, a
+        // fresh play would lose it: MontagePlayer.play seeds a new instance with setPosition(startAt),
+        // and startAt is 0 on an instance already at 0. Set unconditionally, a re-placement onto the
+        // position the playhead already sits at — a paused editor does that every frame — would make
+        // the next step cross a notify it just crossed.
         positionPlaced |= newPosition != position;
         position = newPosition;
     }
 
     /**
-     * Whether the playhead was <b>placed</b> where it is rather than having moved there — a fresh
-     * play, a {@code SetPosition}, a jump, a section link that teleports.
+     * Whether the playhead was placed where it is rather than having moved there — a fresh play, a
+     * {@code SetPosition}, a jump, a section link that teleports.
      *
      * <p>The crossing window is half-open ({@code (prev, cur]}, {@code Clip.collectNotifies}), so a
-     * <b>point</b> notify sitting exactly where a play begins is never inside one: the first step
-     * asks {@code (0, 0.05]} and a notify at 0 fails {@code 0 > 0}. So the first crossing after a
-     * placement also takes the points at the placed position ({@code Clip.collectNotifies}'s
-     * {@code placed}), as the clip players' does ({@code AnimationComponent.playheadJustSet},
-     * {@code SequencePlayerNode.justReset}) — without it an FX or a sound at the very start of a
-     * montage, or at the start of any section a link jumps back to, silently never fired.
+     * point notify sitting exactly where a play begins is never inside one: the first step asks
+     * {@code (0, 0.05]} and a notify at 0 fails {@code 0 > 0}. So the first crossing after a placement
+     * also takes the points at the placed position ({@code Clip.collectNotifies}'s {@code placed}), as
+     * the clip players do ({@code AnimationComponent.playheadJustSet}, {@code SequencePlayerNode.justReset})
+     * — without it an FX or a sound at the very start of a montage, or at the start of any section a
+     * link jumps back to, silently never fired.
      *
-     * <p>⚠️ <b>Points only.</b> A window that ends exactly where the playhead was put closed before
-     * it arrived. This used to nudge the crossing's lower bound below the playhead instead, which
-     * took those windows too: a montage jumping into a section began and ended, for one step, every
-     * window of the section before that closed on the boundary — a hit window, an FX, a tag.
+     * <p>Points only: a window that ends exactly where the playhead was put closed before it arrived.
+     * Nudging the crossing's lower bound below the playhead instead took those windows too — a montage
+     * jumping into a section began and ended, for one step, every window of the section before that
+     * closed on the boundary.
      *
-     * <p>⚠️ Unreal fires a notify at 0 by moving the notify rather than the playhead (+1e-4,
-     * {@code UAnimSequenceBase::CalculateOffsetForNotify}, {@code AnimSequenceBase.cpp:813-824}),
-     * and one on a section's start it moves <i>before</i> it ({@code AnimMontage.cpp:887-898}), so a
-     * jump to that section does not fire it there. Ours does, on purpose: a loop back to a section's
-     * start plays what sits on it every lap.
+     * <p>Deviation: Unreal fires a notify at 0 by moving the notify rather than the playhead (+1e-4,
+     * {@code UAnimSequenceBase::CalculateOffsetForNotify}), and one on a section's start it moves
+     * before it ({@code UAnimMontage::CalculateOffsetFromSections}), so a jump to that section does not
+     * fire it there. Ours does, on purpose: a loop back to a section's start plays what sits on it
+     * every lap.
      *
-     * <p>⚠️⚠️ Set on a section link only when the playhead <b>teleported</b>
+     * <p>Set on a section link only when the playhead teleported
      * ({@code position != positionBeforeFiringEvents}). Two adjacent sections share a boundary —
      * {@code sectionStart(next) == sectionEnd(current)} — and a notify sitting exactly on it has
-     * already been crossed as the end of the first section; nudging there would fire it twice.
+     * already been crossed as the end of the first section; taking it again there would fire it twice.
      */
     private boolean positionPlaced = true;
 
@@ -618,12 +616,12 @@ public final class MontageInstance {
     }
 
     /**
-     * <b>A branching point of this play's own</b> — {@code at} montage seconds, where the playhead stops and
-     * {@code handler} runs, synchronously from inside the advance that reaches it, as a branching point the montage
-     * carries does (Unreal's {@code FMontageSubStepper} stopping on the nearer of a marker and the section end, its
-     * handler run right there): what drives the play acts on the very position, before what the rest of the step does —
-     * not a tick later, after the mover has acted on windows that end there. Ours, for a point only the driver knows: a
-     * combo's cancel point.
+     * A branching point of this play's own: at {@code at} montage seconds the playhead stops and {@code handler} runs,
+     * synchronously from inside the advance that reaches it, as a branching point the montage carries does (Unreal's
+     * {@code FMontageSubStepper} stops on the nearer of a marker and the section end, and runs its handler right
+     * there). So what drives the play acts on that very position before the rest of the step — not a tick later,
+     * after the mover has acted on windows that end there. Ours, not Unreal's: for a point only the driver knows,
+     * such as a combo's cancel point.
      *
      * <p>One at a time, a new one replacing it. Fired once, playing forward, as the playhead goes from before it to it —
      * one set at or behind the playhead never fires; gone with the play.
@@ -649,7 +647,7 @@ public final class MontageInstance {
         float previousWeight = blend.blendedValue();
         boolean wasComplete = blend.isComplete();
         blend.update(deltaSeconds);
-        // ⚠️ The profile is dropped the moment the blend is over (AnimMontage.cpp:2048-2051): a
+        // The profile is dropped the moment the blend is over, as Unreal's UpdateWeight does: a
         // montage at full weight is the same pose on every bone, so keeping it would buy nothing and
         // cost a per-bone pass for as long as the montage plays.
         if (blend.blendTimeRemaining() < KINDA_SMALL) {
@@ -770,7 +768,7 @@ public final class MontageInstance {
     }
 
     /**
-     * Whether this step starts where the playhead was <b>placed</b> rather than moved to.
+     * Whether this step starts where the playhead was placed rather than moved to.
      *
      * <p>One-shot: the flag is consumed here, so only the first step after a play, a scrub or a
      * teleporting link crosses its own start. See {@link #positionPlaced}.
@@ -892,8 +890,8 @@ public final class MontageInstance {
      * {@code UpdateActiveStateBranchingPoints}: end what the playhead left (as reached), then
      * begin what it entered. A window is active on {@code (time, endTime]}.
      *
-     * <p>⚠️ Against the montage's <b>trigger</b> times ({@link Montage#triggerTimeOf}), which is what
-     * Unreal compares here as well ({@code AnimMontage.cpp:2905-2907}): the markers the sub-stepper
+     * <p>Against the montage's trigger times ({@link Montage#triggerTimeOf}), which is what Unreal
+     * compares here as well: the markers the sub-stepper
      * stops on carry the same offset, and reading one through it and the other around it makes a
      * window whose end sits on a section boundary close on its marker and then look open again on
      * the boundary itself — a second BEGIN, and a second END after that.

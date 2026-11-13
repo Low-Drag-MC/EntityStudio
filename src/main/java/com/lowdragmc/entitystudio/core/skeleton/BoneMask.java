@@ -1,12 +1,9 @@
 package com.lowdragmc.entitystudio.core.skeleton;
 
 /**
- * Runtime form of an AvatarMask bound against a concrete {@link Skeleton}: a joint bitset.
- * The mask asset itself stores joint names + includeChildren flags; binding resolves them
- * here (unresolved names are warned about and ignored at bind time).
- *
- * <p>Phase 1 masks are 0/1; a per-joint weight array is reserved in the asset format but
- * not implemented.
+ * A joint bitset over a {@link Skeleton}. Design doc 04 planned it as the bound form of a mask asset; there is no such
+ * asset (per-bone masks are {@link BlendProfile}s and branch filters, {@link BranchFilterWeights}), and nothing outside
+ * the tests uses this.
  */
 public final class BoneMask {
     private final long[] bits;

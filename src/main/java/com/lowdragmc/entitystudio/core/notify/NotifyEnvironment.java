@@ -9,16 +9,16 @@ import org.jetbrains.annotations.Nullable;
  * delivery (that is the {@link NotifyContext}): is this an editor preview, a client; where are the
  * bones; and which side-specific services are on offer.
  *
- * <p><b>"Is this a dedicated server" is not here.</b> That question is answered where it is acted
- * on — {@link NotifyQueue#setDedicatedServer}, which drops an event that opted out at the moment of
+ * <p>"Is this a dedicated server" is not here. That question is answered where it is acted on —
+ * {@link NotifyQueue#setDedicatedServer}, which drops an event that opted out at the moment of
  * crossing. A copy on the environment was only ever written and never read, and two places to set
  * one flag is one place to forget it.
  *
- * <p><b>Services are how a client-only notify reaches the things {@code core} may not name.</b>
- * The preview panel puts its dummy world and particle manager under a client-side key before
- * anything plays; the effect notify asks {@link #service} for that key and, finding nothing (a
- * real client level), uses the host entity's level instead. Nothing in {@code core} knows what
- * the key's class is, and a dedicated server never has one to offer — nor the type that would ask.
+ * <p>Services are how a notify reaches side-specific things {@code core} may not name. For example a
+ * preview panel puts its dummy world and particle manager under a client-side key before anything
+ * plays; the effect notify plays in the level of the tree it is on, and asks {@link #service} for
+ * that key only for a delivery with no tree. Nothing in {@code core} knows what the key's class is,
+ * and a dedicated server never has one to offer — nor the type that would ask.
  *
  * <p>Mutable, because what it describes changes after the dispatcher is built: a component learns
  * whether its server is dedicated when it is mounted, a preview binds its scene after the

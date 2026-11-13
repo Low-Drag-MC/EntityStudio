@@ -13,12 +13,11 @@ import org.jetbrains.annotations.Nullable;
 /**
  * One entity's animation state (design doc 16 §3).
  *
- * <p><b>What is per-entity and what is shared is the whole point of this class.</b> The skeleton,
- * the compiled graph and the binding (clip resolution, joint index maps, triangulated blend
- * spaces) are identical for every entity using the same blueprint, so they are shared through
- * {@link AnimBindingCache}. Only the {@link AnimGraphInstance} — playheads, phases, state machine
- * positions — and the pose buffers are per entity. A hundred identical mobs therefore cost a
- * hundred playheads, not a hundred skeletons.
+ * <p>What is per-entity and what is shared is the point of this class. The skeleton, the compiled
+ * graph and the binding (clip resolution, joint index maps, triangulated blend spaces) are identical
+ * for every entity using the same blueprint, so they are shared through {@link AnimBindingCache}.
+ * Only the {@link AnimGraphInstance} — playheads, phases, state machine positions — and the pose
+ * buffers are per entity: a hundred identical mobs cost a hundred playheads, not a hundred skeletons.
  *
  * <p>Deliberately free of Minecraft: it is handed a binding and a time step, and hands back a
  * pose. Filling the context, and drawing the result, belong outside.
@@ -36,11 +35,11 @@ public final class EntityAnimator {
      * Where the graph writes when the displayed pose is trailing it — Unreal's
      * {@code CachedBoneSpaceTransforms}.
      *
-     * <p>Null until the first frame this animator is actually throttled, which is most of them: a
-     * second pose is about a kilobyte for a 25-joint rig, and a character nobody is throttling never
-     * pays for one. {@link #localPose} is then the displayed pose that trails towards it, which is
-     * exactly Unreal's pair and exactly the direction Unreal lerps in
-     * ({@code SkeletalMeshComponent.cpp:3262} — displayed towards cached, not the reverse).
+     * <p>Null until the first frame this animator is actually throttled: a second pose is about a
+     * kilobyte for a 25-joint rig, and a character nobody is throttling never pays for one.
+     * {@link #localPose} is then the displayed pose that trails towards it — Unreal's pair, lerped in
+     * Unreal's direction (displayed towards cached, not the reverse, in
+     * {@code USkeletalMeshComponent::PostAnimEvaluation}).
      */
     @Nullable
     private LocalPose targetPose;
@@ -50,10 +49,10 @@ public final class EntityAnimator {
     }
 
     /**
-     * @param context the variables to feed the graph from — <b>the caller's</b>, so that they
-     *                outlive this animator. A component owns its variables and builds animators
-     *                as its assets come and go; a server never builds one at all and still has
-     *                to carry the values it replicates.
+     * @param context the variables to feed the graph from — the caller's, so that they outlive this
+     *                animator. A component owns its variables and builds animators as its assets
+     *                come and go; a server never builds one at all and still has to carry the
+     *                values it replicates.
      */
     public EntityAnimator(AnimGraphBinding binding, AnimContext context) {
         this.binding = binding;
@@ -115,17 +114,16 @@ public final class EntityAnimator {
 
     /**
      * @param eventGraphMayLeave whether the author allows this blueprint's Event Graph onto a worker.
-     *                           False runs it here, which is where every Event Graph ran before any
-     *                           of this — see {@code AnimationBlueprintComponent#parallelEventGraph}
-     *                           for the cases that need it
+     *                           False runs it here — see
+     *                           {@code AnimationBlueprintComponent#parallelEventGraph} for the cases
+     *                           that need it
      */
     public void prepareFrame(float dt, boolean eventGraphMayLeave) {
         context.applyTo(sink);
         applyContextToLinkedLayers();
-        // ⚠️ Asked here and answered here, on the render thread, because saying yes is what SEALS the
-        // shared structure the workers are about to read — and a seal has to be released before the
-        // fork, not during it. A graph that is not ready runs now instead, exactly as all of them did
-        // before KilaGraph could be sealed.
+        // Asked and answered here, on the render thread, because saying yes is what seals the shared
+        // structure the workers are about to read — and a seal has to be released before the fork,
+        // not during it. A graph that is not ready runs now instead.
         if (!eventGraphMayLeave || !instance.eventGraphsReadyForWorker()) {
             instance.runEventGraphs(dt);
         }
@@ -138,33 +136,32 @@ public final class EntityAnimator {
      * binding under it is immutable once bound, and the Event Graph — the one part that is neither —
      * either sealed the structure it shares or already ran in {@link #prepareFrame}.
      *
-     * <p><b>Notifies are only <i>collected</i> here.</b> The walk records what it crossed in the
-     * instance's queue and nothing more; delivering them — to a handler, to the Event Graph — is
+     * <p>Notifies are only collected here: the walk records what it crossed in the instance's queue
+     * and nothing more. Delivering them — to a handler, to the Event Graph — is
      * {@link #dispatchNotifies}, on the game thread, after this has been joined.
      *
-     * <p>Three cases, which is Unreal's update-rate shape exactly
-     * ({@code USkeletalMeshComponent::PostAnimEvaluation}):
+     * <p>Three cases, Unreal's update-rate shape ({@code USkeletalMeshComponent::PostAnimEvaluation}):
      *
      * <ul>
-     *   <li><b>evaluate, no interpolation</b> — the ordinary full-rate frame. The graph writes
-     *       straight into the displayed pose.</li>
-     *   <li><b>evaluate, interpolating</b> — the graph writes into {@link #targetPose} and the
-     *       displayed pose starts moving towards it.</li>
-     *   <li><b>skipped</b> — either keep moving towards the last evaluated pose, or, when
-     *       interpolation is off, hold. Holding costs <b>nothing at all</b>: no blend and no local →
-     *       model pass either, since neither input moved.</li>
+     *   <li>evaluate, no interpolation — the ordinary full-rate frame. The graph writes straight into
+     *       the displayed pose.</li>
+     *   <li>evaluate, interpolating — the graph writes into {@link #targetPose} and the displayed
+     *       pose starts moving towards it.</li>
+     *   <li>skipped — either keep moving towards the last evaluated pose, or, when interpolation is
+     *       off, hold. Holding costs nothing at all: no blend and no local → model pass either, since
+     *       neither input moved.</li>
      * </ul>
      *
      * @param dt   seconds to advance the graph by
-     * @param rate what this frame is allowed to do, or <b>null for "everything, at full rate"</b> —
-     *             an editor preview, a test, or anything else with no measured size on screen
+     * @param rate what this frame is allowed to do, or null for "everything, at full rate" — an
+     *             editor preview, a test, or anything else with no measured size on screen
      * @return whether the displayed pose changed
      */
     public boolean advanceFrame(float dt, @Nullable ESUpdateRate rate) {
         boolean update = rate == null || rate.shouldUpdate();
         boolean evaluate = rate == null || rate.shouldEvaluate();
-        // ⚠️ Asked as its own question, not inferred from the alpha being 1. On the last frame before
-        // the next evaluation the alpha IS 1 — that is how the displayed pose arrives — so reading
+        // Asked as its own question, not inferred from the alpha being 1. On the last frame before
+        // the next evaluation the alpha is 1 — that is how the displayed pose arrives — so reading
         // "alpha == 1" as "not trailing" would skip precisely the frame that lands it, and a distant
         // character would animate for ever at a reduced amplitude.
         boolean trailing = rate != null && rate.interpolating();
@@ -188,7 +185,7 @@ public final class EntityAnimator {
     }
 
     /**
-     * Delivers what the last {@link #advanceFrame} queued — <b>game thread, after the join</b>.
+     * Delivers what the last {@link #advanceFrame} queued — game thread, after the join.
      *
      * <p>The counterpart of {@link #prepareFrame}: that is what has to happen before the frame's
      * work can leave the render thread, this is what has to happen after it has come back. See
@@ -201,11 +198,9 @@ public final class EntityAnimator {
     }
 
     /**
-     * The trailing target, seeded from the pose currently displayed.
-     *
-     * <p>Seeded rather than left at identity: the first interpolated frame blends towards this, and
-     * a fresh {@code LocalPose} is the bind pose — so an entity would visibly snap towards a T-pose
-     * on the frame it first became distant enough to throttle.
+     * The trailing target, seeded from the pose currently displayed: the first interpolated frame
+     * blends towards this, and a fresh {@code LocalPose} is the bind pose — an entity would visibly
+     * snap towards a T-pose on the frame it first became distant enough to throttle.
      */
     private LocalPose target() {
         LocalPose target = targetPose;

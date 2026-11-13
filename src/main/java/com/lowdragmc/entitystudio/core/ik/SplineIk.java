@@ -5,22 +5,20 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Spline IK</b> — Unreal's {@code AnimationCore::SolveSplineIK}
- * ({@code AnimationCore/Private/SplineIK.cpp}), the solver under {@code FAnimNode_SplineIK}.
+ * Spline IK — Unreal's {@code AnimationCore::SolveSplineIK}, the solver under {@code FAnimNode_SplineIK}.
  *
- * <p>The other kind of chain solver entirely. FABRIK and CCDIK reach for a <b>point</b>; this one
- * lays the chain along a <b>curve</b> — a spine that bends, a snake, a rope, a tentacle whose whole
- * shape is authored rather than aimed. There is no effector at all.
+ * <p>The other kind of chain solver entirely. FABRIK and CCDIK reach for a point; this one lays the chain along a curve
+ * — a spine that bends, a snake, a rope, a tentacle whose whole shape is authored rather than aimed. There is no
+ * effector at all.
  *
- * <p>Each bone is placed by <b>walking the curve its own length</b> from the previous one
+ * <p>Each bone is placed by walking the curve its own length from the previous one
  * ({@link Spline#findParamAtFirstSphereIntersection}), so every bone keeps the length the rig gave
  * it however hard the curve bends — the whole reason the arc-length table exists. Then each bone is
  * turned so that its axis points at the next one, with the twist and roll laid on top.
  *
- * <p>⚠️ <b>The chain is replaced, not bent.</b> The curve is built from the <b>bind pose</b> plus
- * the author's control points; the incoming animation is read only for which way each bone's axis
- * currently points (the direction correction). A Spline IK node at full alpha overrides whatever
- * the animation was doing with this chain.
+ * <p>The chain is replaced, not bent. The curve is built from the bind pose plus the author's control points; the
+ * incoming animation is read only for which way each bone's axis currently points (the direction correction). A Spline
+ * IK node at full alpha overrides whatever the animation was doing with this chain.
  */
 public final class SplineIk {
 
@@ -81,9 +79,9 @@ public final class SplineIk {
             if (i == 0) {
                 s.alphas[i] = initialAlpha;
             } else if (step <= 1e-6f) {
-                // ⚠️ A zero-length bone — one sitting exactly on its parent, which rigs have for
+                // A zero-length bone — one sitting exactly on its parent, which rigs have for
                 // twist and attachment helpers. Walking the curve zero distance is a sphere of no
-                // radius, and the search finds no crossing and hands back the END of the curve:
+                // radius, and the search finds no crossing and hands back the end of the curve:
                 // Unreal's code has the same hole, and one helper bone in a spine sends the rest of
                 // the chain to the tail. It stays where its parent is, which is where it is.
                 s.alphas[i] = s.alphas[i - 1];
@@ -97,12 +95,12 @@ public final class SplineIk {
 
         for (int i = 0; i < boneCount; i++) {
             evalKeys(rotationKeys, s.alphas[i], s.splineRotation);
-            // ⚠️⚠️ Divided ONCE, deliberately. Unreal divides twice: the solver passes
-            // `SplineAlphas[i] / TotalSplineAlpha` (SplineIK.cpp:60) and `GetTwist` then does
-            // `SetAlpha(InAlpha / TotalSplineAlpha)` again (AnimNode_SplineIK.cpp:402, the second
-            // divisor arriving as the delegate's bound payload). The twist therefore never reaches
-            // its authored end value, and misses by MORE the longer the chain is — a six-bone
-            // spine told to twist 90° twists 18°, a eleven-bone one twists 9°. Doc 36 §4.
+            // Divided once, deliberately. Unreal divides twice: SolveSplineIK passes
+            // `SplineAlphas[i] / TotalSplineAlpha` and FAnimNode_SplineIK::GetTwist then does
+            // `SetAlpha(InAlpha / TotalSplineAlpha)` again (the second divisor arriving as the
+            // delegate's bound payload). The twist therefore never reaches its authored end value,
+            // and misses by more the longer the chain is — a six-bone spine told to twist 90° twists
+            // 18°, an eleven-bone one twists 9°. Doc 36 §4.
             float totalRoll = roll + (totalAlpha <= 1e-6f ? 0f : twist.at(s.alphas[i] / totalAlpha));
             rollAbout(boneAxis, totalRoll, s.rollRotation);
 
@@ -131,10 +129,10 @@ public final class SplineIk {
     /**
      * The twist about the bone's own axis.
      *
-     * <p>⚠️⚠️⚠️ <b>Deliberately not Unreal's mapping.</b> Unreal builds this as
+     * <p>Deliberately not Unreal's mapping. Unreal builds this as
      * {@code FRotator(axis == Y ? roll : 0, axis == X ? roll : 0, axis == Z ? roll : 0)} — whose
      * three arguments are Pitch (about Y), Yaw (about Z) and Roll (about X). So its X axis twists
-     * about <b>Z</b> and its Z axis twists about <b>X</b>: the two are swapped, and only the Y case
+     * about Z and its Z axis twists about X: the two are swapped, and only the Y case
      * is right. A twist that turns about an axis the bone does not point along does not twist the
      * chain, it bends it sideways — visible the moment a Twist Start/End is set on a chain whose
      * bones run down X or Z, which is most rigs. We turn about the axis the bones actually point

@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.warp;
 
 /**
- * What a rotation warp turns the body toward — Unreal's {@code EMotionWarpRotationType}
- * ({@code RootMotionModifier.h:299-313}). The two {@code Opposite*} values 5.8 deprecated are not
- * here: they were "the same plus 180°", which is what {@code additionalRotationOffset} says now
- * ({@code RootMotionModifier.cpp:102-121} migrates old assets exactly that way).
+ * What a rotation warp turns the body toward — Unreal's {@code EMotionWarpRotationType}. The two {@code Opposite*}
+ * values 5.8 deprecated are not here: they were "the same plus 180°", which is what {@code additionalRotationOffset}
+ * says now (Unreal's {@code URootMotionModifier_Warp::Serialize} migrates old assets exactly that way).
  */
 public enum WarpRotationType {
 

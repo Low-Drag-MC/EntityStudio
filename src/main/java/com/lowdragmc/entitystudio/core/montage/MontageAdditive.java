@@ -6,11 +6,11 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 /**
  * Which kind of pose a playing montage is contributing to a slot — design doc 30 §3.4.
  *
- * <p>Unreal asks the <b>track</b> ({@code FAnimTrack::IsAdditive}, used at
- * {@code AnimInstanceProxy.cpp:1620-1622}), which answers from its first segment and leaves a track
- * of mixed segments undefined. We ask <b>the segment under the playhead</b> instead: it is the same
- * answer for the uniform case everybody authors, and for a mixed track it is at least the truth
- * about what is playing right now rather than about what played first.
+ * <p>Unreal asks the track ({@code FAnimTrack::IsAdditive}, in {@code FAnimInstanceProxy}'s slot
+ * evaluation), which answers from its first segment and leaves a track
+ * of mixed segments undefined. We ask the segment under the playhead instead: it is the same answer
+ * for the uniform case everybody authors, and for a mixed track it is at least the truth about what
+ * is playing right now rather than about what played first.
  */
 public final class MontageAdditive {
 
@@ -18,7 +18,7 @@ public final class MontageAdditive {
 
     /**
      * The kind the montage is contributing on {@code slotName} — {@code NONE} both for an ordinary
-     * clip and for <b>nothing at all</b>: a gap between two segments has no clip to ask, and the
+     * clip and for nothing at all: a gap between two segments has no clip to ask, and the
      * ordinary path is the one that handles a montage contributing no pose.
      */
     public static AdditiveType kindOf(MontageEvalState state, String slotName) {
@@ -29,7 +29,7 @@ public final class MontageAdditive {
     }
 
     /**
-     * The kind for a player with <b>no slots</b> — the server's graph-less path, where every track is
+     * The kind for a player with no slots — the server's graph-less path, where every track is
      * laid onto one pose ({@link MontagePose}). Taken from the first track with something under the
      * playhead: a montage that mixed kinds across tracks could not be laid onto one pose at all, and
      * the first track is the one whose root motion is taken too.

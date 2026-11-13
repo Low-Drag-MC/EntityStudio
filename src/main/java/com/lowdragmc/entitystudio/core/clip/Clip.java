@@ -28,33 +28,32 @@ public final class Clip {
      * Whether a montage playing this clip may take its {@link #rootMotion} as movement — Unreal's
      * per-sequence {@code bEnableRootMotion} (doc 24 §4.9.1). Off by default: an imported clip
      * carries its root track for the graph's in-place preview, and moving the owner is a choice
-     * the author makes per clip. The pose graph's own players read the graph-wide
-     * {@code RootMotionMode} instead and ignore this.
+     * the author makes per clip. In the pose graph the flag alone never moves the owner: it makes a
+     * clip feed the graph's root motion under any mode (for warping nodes to read), and whether the
+     * owner moves by that is the graph-wide {@code RootMotionMode}'s call.
      */
     private final boolean enableRootMotion;
     /**
-     * <b>The root held where the first frame has it, wherever this clip plays</b> — Unreal's
-     * per-sequence {@code bForceRootLock}, "Force Root Bone Lock even if Root Motion is not enabled"
-     * ({@code AnimSequence.h:326-328}, applied at {@code AnimationDecompression.cpp:274}). Off by default.
+     * The root held where the first frame has it, wherever this clip plays — Unreal's per-sequence
+     * {@code bForceRootLock}, "Force Root Bone Lock even if Root Motion is not enabled" (applied in
+     * {@code UE::Anim::Decompression::DecompressPose}). Off by default.
      *
-     * <p>Held at the <b>first frame</b>, which is Unreal's {@code RootMotionRootLock = AnimFirstFrame}; that
-     * engine defaults the lock to the reference pose instead ({@code AnimSequence.cpp:390}). There is no
-     * choice of place here because there is none for an extracted clip either: the importer pins every
-     * clip's root at its own first key.
+     * <p>At the first frame, which is Unreal's {@code RootMotionRootLock = AnimFirstFrame}; Unreal defaults
+     * the lock to the reference pose instead. No choice of place here because there is none for an
+     * extracted clip either: the importer pins every clip's root at its own first key.
      *
-     * <p>What it is for: a clip authored travelling — a walk that moves its root forward each cycle, a
-     * jump that lifts it — played by something that does not take that travel as movement. Every pose
-     * graph player under the default {@code Root Motion from Montages Only} is such a player, and plays
-     * the root as authored: the mesh walks off ahead of its body and snaps back every loop. Locked, the
-     * clip plays on the spot. Nothing about the movement changes — a montage that takes the travel still
-     * takes it; only the pose stops showing it.
+     * <p>For a clip authored travelling (a walk that moves its root forward, a jump that lifts it) played by
+     * something that does not take the travel as movement. Every pose graph player under the default
+     * {@code Root Motion from Montages Only} is one, and plays the root as authored: the mesh walks off
+     * ahead of its body and snaps back every loop. Locked, the clip plays on the spot. Movement does not
+     * change — a montage that takes the travel still takes it; only the pose stops showing it.
      *
-     * <p>⚠️ <b>Its position, height included, and its heading — not its lean.</b> Unreal resets the whole
-     * root transform; our rigs' root motion joint is a hips that leans, rolls and tucks the whole body
-     * (see {@code ImportSettings.extractVerticalRootMotion}), and locking its rotation outright would play
-     * a walk from a frozen pelvis. So the turn the importer lifts stays at the first frame's and the rest
-     * of the rotation plays. The height is locked whatever the source's vertical setting, as Unreal's is:
-     * a clip whose crouch is the point of it — a landing — is one not to lock.
+     * <p>Its position, height included, and its heading — not its lean. Unreal resets the whole root
+     * transform; our rigs' root motion joint is a hips that leans, rolls and tucks the whole body (see
+     * {@code ImportSettings.extractVerticalRootMotion}), and locking its rotation outright would play a walk
+     * from a frozen pelvis. So the turn the importer lifts stays at the first frame's and the rest of the
+     * rotation plays. The height is locked whatever the source's vertical setting, as Unreal's is: a clip
+     * whose crouch is the point of it — a landing — is one not to lock.
      *
      * <p>Only what the importer lifted out of the root can be held: a clip with no {@link #rootMotion}
      * (its root never moves, or its source keeps the travel baked in) plays as it is.
@@ -68,12 +67,8 @@ public final class Clip {
     private final AdditiveSettings additive;
 
     /**
-     * A clip with no named curves — every clip an importer produces, and every one written before
-     * curves existed.
-     *
-     * <p>An overload rather than a changed signature: "this clip has no curves" is the ordinary
-     * case, and making two dozen call sites say so would put the word {@code EMPTY_CURVES} in front
-     * of every test fixture in the project without telling anyone anything.
+     * A clip with no named curves — every clip an importer produces. An overload rather than a
+     * changed signature, so the ordinary case does not make every call site and fixture say so.
      */
     public Clip(
             String name,
@@ -202,12 +197,12 @@ public final class Clip {
         this.curves = curves.clone();
         this.syncMarkers = syncMarkers.clone();
         // By time, then by track: two notifies at one instant fire in lane order, which is what
-        // Unreal's TrackIndex means at runtime ("sorting priority", AnimTypes.h:358).
+        // Unreal's FAnimNotifyEvent::TrackIndex means at runtime ("sorting priority").
         Arrays.sort(this.notifies, Comparator.comparingDouble(NotifyEvent::time).thenComparingInt(NotifyEvent::track));
         this.notifyTracks = NotifyTrack.covering(notifyTracks.clone(), this.notifies);
-        // ⚠️ Sorted, and every lookup depends on it: the follower search walks forward from a
-        // matched previous marker to find the next one, so an out-of-order array would hand back a
-        // pair that brackets nothing and a position between them that means nothing.
+        // Sorted, and every lookup depends on it: the follower search walks forward from a matched
+        // previous marker to find the next one, so an out-of-order array would hand back a pair that
+        // brackets nothing.
         Arrays.sort(this.syncMarkers);
         this.rootMotion = rootMotion;
         this.enableRootMotion = enableRootMotion;
@@ -258,11 +253,10 @@ public final class Clip {
     /**
      * The same clip with one more curve on it; this instance when it already has one by that name.
      *
-     * <p>How a clip tells the graph something about itself that is not a bone — Unreal's animation
-     * curves, and the way a montage switches foot IK off while it owns the legs: the slot accumulates
-     * a playing clip's curves <b>weighted by its own blend</b>, so a curve that is 1 for the length
-     * of an attack arrives as a value that fades in and out with the montage, and a skeletal control
-     * reading it fades with it.
+     * <p>How a clip tells the graph something that is not a bone — Unreal's animation curves, and
+     * the way a montage switches foot IK off while it owns the legs: the slot accumulates a playing
+     * clip's curves weighted by its own blend, so a curve that is 1 for the length of an attack
+     * fades in and out with the montage, and a skeletal control reading it fades with it.
      */
     public Clip withCurve(ClipCurve curve) {
         for (ClipCurve existing : curves) {
@@ -433,35 +427,33 @@ public final class Clip {
     }
 
     /**
-     * Reports every notify the playhead crossed in {@code (prevTime, curTime]} of <b>raw</b>
-     * (unnormalized, monotonic) playback time, in chronological order.
+     * Reports every notify the playhead crossed in {@code (prevTime, curTime]} of raw
+     * playback time (not wrapped into the clip), in chronological order.
      *
-     * <p><b>The one rule</b>, for the graph's players, a blend space's samples and the editor's
-     * single-clip preview alike — a preview that decided for itself when a footstep counts as
-     * crossed would drift from the world, and an author would tune against a preview that lies.
+     * <p>The one rule, for the graph's players, a blend space's samples and the editor's single-clip
+     * preview alike — a preview that decided for itself when a footstep counts as crossed would
+     * drift from the world, and an author would tune against a preview that lies. The forward,
+     * paused and backward cases are Unreal's {@code UAnimSequenceBase::GetAnimNotifiesFromDeltaPositions}.
      *
      * <ul>
-     *   <li>A <b>point</b> is crossed when {@code prev < time <= cur}.</li>
-     *   <li>A <b>state</b> is reported when its window overlaps the interval:
-     *       {@code time <= cur && endTime > prev} — Unreal's forward rule
-     *       ({@code AnimSequenceBase.cpp:476}) — with {@code reachedEnd} set when {@code cur} is
+     *   <li>A point is crossed when {@code prev < time <= cur}.</li>
+     *   <li>A state is reported when its window overlaps the interval:
+     *       {@code time <= cur && endTime > prev}, with {@code reachedEnd} set when {@code cur} is
      *       at or past the window's end. It is reported every update it overlaps, which is how the
      *       dispatcher knows it is still active.</li>
      *   <li>Looping: once per lap; a wrap reports the tail of one lap then the head of the next.</li>
      *   <li>Non-looping: time saturates at {@code duration}; a point exactly there fires once.</li>
-     *   <li><b>Paused</b> ({@code cur == prev}): no point fires, but a state whose window contains
-     *       {@code cur} is still reported, so pausing inside a window does not end it — Unreal's
-     *       zero-delta rule ({@code AnimSequenceBase.cpp:475}: "only Notify States will be
-     *       extracted").</li>
-     *   <li><b>Backwards</b> ({@code cur < prev}: a negative play rate, a scrub to the left):
-     *       Unreal's backward rule ({@code AnimSequenceBase.cpp:441-462}). A point is crossed when
-     *       {@code cur <= time < prev} — the mirror image of forward, with the end the playhead
-     *       came from exclusive. A state is reported when {@code time < prev && endTime >= cur},
-     *       with {@code reachedEnd} once {@code cur} is at or before its <b>start</b>: a window
-     *       played backwards ends where it began. Looping: once per lap, later laps first, so the
-     *       order is still the order they were crossed in.</li>
-     *   <li>The first update after the playhead was <b>placed</b> — a play, a scrub, a jump to a
-     *       section — passes {@code placed}: see {@link #collectNotifies(float, float, boolean, boolean,
+     *   <li>Paused ({@code cur == prev}): no point fires, but a state whose window contains
+     *       {@code cur} is still reported, so pausing inside a window does not end it ("only Notify
+     *       States will be extracted").</li>
+     *   <li>Backwards ({@code cur < prev}: a negative play rate, a scrub to the left): a point is
+     *       crossed when {@code cur <= time < prev} — the mirror image of forward, with the end the
+     *       playhead came from exclusive. A state is reported when {@code time < prev && endTime >= cur},
+     *       with {@code reachedEnd} once {@code cur} is at or before its start: a window played
+     *       backwards ends where it began. Looping: once per lap, later laps first, so the order is
+     *       still the order they were crossed in.</li>
+     *   <li>The first update after the playhead was placed — a play, a scrub, a jump to a section —
+     *       passes {@code placed}: see {@link #collectNotifies(float, float, boolean, boolean,
      *       NotifyCollector)}.</li>
      * </ul>
      *
@@ -473,19 +465,19 @@ public final class Clip {
     }
 
     /**
-     * How far behind a placed playhead its first crossing reaches for a <b>point</b> — past one
-     * sitting exactly there, and nowhere near anything before it.
+     * How far behind a placed playhead its first crossing reaches for a point — past one sitting
+     * exactly there, and nowhere near anything before it.
      */
     public static final float PLACED_REACH = 1e-4f;
 
     /**
-     * The same, for the first update after the playhead was <b>placed</b> at {@code prevTime} rather
-     * than having moved there.
+     * The same, for the first update after the playhead was placed at {@code prevTime} rather than
+     * having moved there.
      *
      * <p>A point exactly where a play begins is not inside {@code (prev, cur]}, so a placed crossing
-     * also takes the points at {@code prevTime} itself. <b>Only the points</b>: a window that ends
-     * exactly there closed before the playhead arrived. ⚠️ Passing a {@code prevTime} nudged below the
-     * playhead did both, and a montage jumping into a section opened and closed again, for one step,
+     * also takes the points at {@code prevTime} itself. Only the points: a window that ends exactly
+     * there closed before the playhead arrived. Passing a {@code prevTime} nudged below the playhead
+     * instead does both, and a montage jumping into a section opened and closed again, for one step,
      * every window that ended where that section begins.
      *
      * @param placed whether the playhead was put at {@code prevTime} since the last update
@@ -580,10 +572,9 @@ public final class Clip {
     }
 
     /**
-     * {@link #report} with the playhead moving the other way — {@code AnimSequenceBase.cpp:449-462}.
-     * The end the playhead left ({@code prev}) is exclusive and the end it reached ({@code cur})
-     * inclusive, as forward; a state has "reached its end" once the playhead is at or before its
-     * start.
+     * {@link #report} with the playhead moving the other way — Unreal's backward branch. The end the
+     * playhead left ({@code prev}) is exclusive and the end it reached ({@code cur}) inclusive, as
+     * forward; a state has "reached its end" once the playhead is at or before its start.
      */
     private static void reportBackwards(
             NotifyEvent notify, double base, float prev, float pointsFrom, float cur, float at, NotifyCollector out) {

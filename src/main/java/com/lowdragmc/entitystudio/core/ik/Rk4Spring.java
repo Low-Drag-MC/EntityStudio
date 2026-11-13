@@ -4,22 +4,22 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Unreal's {@code FVectorRK4SpringInterpolator}</b> ({@code Engine/SpringInterpolator.h}): a
- * damped spring integrated with Runge-Kutta 4 at a <b>fixed 60 Hz</b>, whatever the frame rate.
+ * Unreal's {@code FVectorRK4SpringInterpolator}: a damped spring integrated with Runge-Kutta 4 at a fixed 60 Hz,
+ * whatever the frame rate.
  *
- * <p>⚠️ Not the same spring as {@link SpringInterp}, and not interchangeable with it. That one is
- * Kismet's, solved analytically per step from the previous <i>target</i>; this one carries a
+ * <p>Not the same spring as {@link SpringInterp}, and not interchangeable with it. That one is
+ * Kismet's, solved analytically per step from the previous target; this one carries a
  * position and a velocity of its own and integrates towards a target, so it keeps going after the
  * target stops moving and overshoots the way a real spring does. Unreal uses each in its own places
  * — Foot Placement's plant planes are Kismet springs, Stride Warping's pelvis pull-down is this —
  * and the difference is visible, so the port keeps both.
  *
- * <p>The constants are Unreal's, in {@code AnimInstance.cpp:104-107}: 60 Hz steps, at most four of
- * them per frame, a tenth of a second of accumulated time at most. A frame longer than four steps
- * therefore <b>loses</b> time rather than taking a huge step — Unreal's choice, and the reason the
- * spring cannot explode on a stutter.
+ * <p>The constants are Unreal's: 60 Hz steps and at most four of them per frame (the
+ * {@code RK4_SPRING_INTERPOLATOR_*} globals in {@code AnimInstance.cpp}), a tenth of a second of accumulated time at
+ * most. A frame longer than four steps therefore loses time rather than taking a huge step — Unreal's choice, and the
+ * reason the spring cannot explode on a stutter.
  *
- * <p>Damping is given as a <b>ratio</b>: the damping constant is {@code ratio × 2 × √stiffness}, so
+ * <p>Damping is given as a ratio: the damping constant is {@code ratio × 2 × √stiffness}, so
  * 1 is critical damping, below 1 overshoots, above 1 crawls in.
  */
 public final class Rk4Spring {
@@ -70,7 +70,7 @@ public final class Rk4Spring {
         if (dt <= 0f) {
             return dest.set(position);
         }
-        // ⚠️ Unreal only starts integrating once the target is somewhere else, and keeps going until
+        // Unreal only starts integrating once the target is somewhere else, and keeps going until
         // both position and velocity settle — a spring already at rest on its target costs nothing
         inMotion = inMotion || position.distanceSquared(target) > POSITION_TOLERANCE * POSITION_TOLERANCE;
         if (!inMotion) {

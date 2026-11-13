@@ -10,7 +10,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.joml.Matrix4f;
 
-/** NBT codec for {@link Mesh} — the payload of an .esmesh asset (03 §4). */
+/** NBT codec for {@link Mesh} — the {@code data} of an {@code es_mesh} asset (doc 03 §4). */
 public final class MeshCodec {
     private MeshCodec() {}
 
@@ -43,9 +43,8 @@ public final class MeshCodec {
                 subTag.putIntArray("weights", FloatPacking.pack(submesh.weights()));
             }
             subTag.putIntArray("indices", submesh.indices());
-            // Written only when there are any, so a mesh without morph targets is byte for byte the
-            // file it was before they existed and needs no converter — the same shape the optional
-            // colour and skin channels above use.
+            // only when there are any, so a mesh without morph targets is byte for byte the file it was before
+            // they existed, as with the optional colour and skin channels above
             if (submesh.morphTargetCount() > 0) {
                 ListTag targets = new ListTag();
                 for (int m = 0; m < submesh.morphTargetCount(); m++) {

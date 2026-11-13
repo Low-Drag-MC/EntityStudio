@@ -6,7 +6,7 @@ import org.joml.Vector3d;
 /**
  * What a {@link SwitchOffCondition} is judged against: the body being warped, and the location the
  * condition is about — the warp target's, or another entity's when the condition said so
- * ({@code bUseWarpTargetAsTargetLocation}, {@code MotionWarpingSwitchOffCondition.h:65-67}).
+ * ({@code bUseWarpTargetAsTargetLocation}).
  *
  * <p>Positions are doubles (see {@link WarpTarget}); the differences a condition measures are
  * floats, taken after the subtraction.

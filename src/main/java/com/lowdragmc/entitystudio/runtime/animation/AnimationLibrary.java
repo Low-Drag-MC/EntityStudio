@@ -8,7 +8,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>The arithmetic an animation graph keeps needing</b> — Unreal's {@code UKismetAnimationLibrary}, where its
+ * The arithmetic an animation graph keeps needing — Unreal's {@code UKismetAnimationLibrary}, where its
  * {@code Calculate Direction} lives.
  */
 @ScriptClass(category = "es_anim", threadSafe = true)
@@ -30,9 +30,9 @@ public final class AnimationLibrary {
      * @param up       the up the facing is measured about — a body's yaw is an angle about its own up, so one running
      *                 along a wall runs along the wall's ground. Unwired, the world's.
      * @implNote Unreal's takes the whole rotation ({@code CalculateDirection(Velocity, BaseRotation)}); a yaw and the up
-     * it is about are the same thing in two pieces. ⚠️ Minecraft's forward is {@code (-sin yaw, 0, cos yaw)} — the
-     * minus is Minecraft's, and hand-building this from four trig nodes got it mirrored twice ("面向 west 和 east
-     * 就反了"), which is why it is one call.
+     * it is about are the same thing in two pieces. Minecraft's forward is {@code (-sin yaw, 0, cos yaw)} — the minus
+     * is Minecraft's, and hand-building this from four trig nodes got it mirrored twice (west and east swapped), which
+     * is why it is one call.
      */
     @ScriptCallable(
             pure = true,
@@ -74,7 +74,7 @@ public final class AnimationLibrary {
             return 0f;
         }
         double yaw = Math.toRadians(facing);
-        // ⚠️ Minecraft's forward is (-sin, cos). The minus is the whole point.
+        // Minecraft's forward is (-sin, cos); the minus is the whole point
         double forwardX = -Math.sin(yaw);
         double forwardZ = Math.cos(yaw);
         // the signed angle from forward to the travel direction, about the up axis

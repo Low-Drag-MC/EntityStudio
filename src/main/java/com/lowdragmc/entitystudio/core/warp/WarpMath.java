@@ -5,26 +5,20 @@ import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import org.joml.Vector3f;
 
 /**
- * The three conventions every warp calculation has to agree on, written once.
+ * The space and yaw conventions every warp calculation has to agree on, written once.
  *
- * <h2>Two spaces</h2>
+ * <p>Two spaces. Model space is the clip author's: mesh units, the model facing {@code −Z}. A montage's root motion is
+ * extracted in it ({@code MontageRootMotion.accumulate}). World space is the level's: blocks, the body facing its
+ * {@code MoveState.yaw}. The way between them is the two steps the renderer takes for the mesh — scale by the prefab's
+ * model scale, then turn by {@code 180° − yaw} ({@link MontageRootMotion#MODEL_HALF_TURN}; see
+ * {@code MontageRootMotionMove}). Warping happens in model space, so that a clamp "no faster than three times the
+ * animation" is measured in the animation's own units, and the target is brought in through {@link #worldToModel}.
  *
- * <p><b>Model space</b> is the clip author's: mesh units, the model facing {@code −Z}. A montage's
- * root motion is extracted in it ({@code MontageRootMotion.accumulate}). <b>World space</b> is the
- * level's: blocks, the body facing its {@code MoveState.yaw}. The way between them is the two
- * steps the renderer takes for the mesh — scale by the prefab's model scale, then turn by
- * {@code 180° − yaw} ({@link MontageRootMotion#MODEL_HALF_TURN}; see {@code MontageRootMotionMove}).
- * Warping happens in model space, so that a clamp "no faster than three times the animation" is
- * measured in the animation's own units, and the target is brought in through {@link #worldToModel}.
- *
- * <h2>Two yaws</h2>
- *
- * <p>A body's yaw is Minecraft's: degrees, 0 faces {@code +Z}, 90 faces {@code −X}. A clip's root
- * yaw ({@code RootMotionTrack.sampleYaw}) is a rotation about {@code +Y} in radians in the right-
- * handed sense, which turns the model's forward ({@code −Z}) toward {@code −X} for a positive angle.
- * Under the half turn those two run in <b>opposite</b> directions: a root that turns {@code +θ}
- * in the clip is a body whose yaw went down by {@code θ}. {@link #modelYawToBodyDeg} is that
- * sign, and it is the one place it is written.
+ * <p>Two yaws. A body's yaw is Minecraft's: degrees, 0 faces {@code +Z}, 90 faces {@code −X}. A clip's root yaw
+ * ({@code RootMotionTrack.sampleYaw}) is a rotation about {@code +Y} in radians in the right-handed sense, which turns
+ * the model's forward ({@code −Z}) toward {@code −X} for a positive angle. Under the half turn those two run in
+ * opposite directions: a root that turns {@code +θ} in the clip is a body whose yaw went down by {@code θ}.
+ * {@link #modelYawToBodyDeg} is that sign, and it is the one place it is written.
  */
 public final class WarpMath {
 

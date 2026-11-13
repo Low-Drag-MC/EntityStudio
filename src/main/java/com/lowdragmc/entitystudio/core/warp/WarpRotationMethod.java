@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.warp;
 
 /**
- * How a rotation warp gets there — Unreal's {@code EMotionWarpRotationMethod}
- * ({@code RootMotionModifier.h:315-326}). The arithmetic of each is in
+ * How a rotation warp gets there — Unreal's {@code EMotionWarpRotationMethod}. The arithmetic of each is in
  * {@link WarpModifier#warpRotation}, transcribed from {@code URootMotionModifier_Warp::WarpRotation}.
  */
 public enum WarpRotationMethod {

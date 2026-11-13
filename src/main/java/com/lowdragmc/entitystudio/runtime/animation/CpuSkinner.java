@@ -7,15 +7,15 @@ import org.joml.Vector3f;
 /**
  * Linear blend skinning on the CPU.
  *
- * <p>This is the <b>fallback</b> path of design doc 08: the shipping path uploads the mesh once and
- * skins in the vertex shader, but a client running Sodium or a shader pack may not be able to
- * install our core shader, and "no animation at all" is not an acceptable answer there. It is also
- * what the editor preview uses, and what the vertical slice uses before the GPU path exists.
+ * <p>The fallback path of design doc 08: the ordinary path uploads the mesh once and skins on the
+ * GPU, and this runs only when that was expected and did not happen — the shader failed to load or
+ * the mesh has no uploaded buffer ({@code MeshDrawing}, which counts it). "No animation at all" is not
+ * an acceptable answer there.
  *
  * <p>One implementation rather than two: the fallback is going to outlive several rewrites of the
  * fast path, and a second copy of it drifts the moment either is touched.
  *
- * <p>Reuses its output buffers — a renderer holds one skinner per mesh and calls it every frame.
+ * <p>Reuses its output buffers: {@code MeshDrawing} holds a single one, drawing being single-threaded.
  */
 public final class CpuSkinner {
 

@@ -16,18 +16,17 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A movement graph asset, compiled</b> — how {@code ESAssetKinds.COMPILED_MOVE_GRAPH} is derived,
- * once per asset instance per side and shared by every body running it, the way Unreal's
- * {@code ULayeredMoveLogic} is one object behind every activation.
+ * A movement graph asset, compiled — how {@code ESAssetKinds.COMPILED_MOVE_GRAPH} is derived, once per asset instance
+ * per side and shared by every body running it, as Unreal's {@code ULayeredMoveLogic} is one object behind every
+ * activation.
  *
- * <p>⚠️ It reads the {@code ir} segment, never the editor's node models, which is what lets a
- * <b>dedicated server</b> run an authored move at all. The same split an Animation Blueprint has
- * (design doc 07 §7).
+ * <p>It reads the {@code ir} segment, never the editor's node models, which is what lets a dedicated server run an
+ * authored move at all; the same split an Animation Blueprint has (design doc 07 §7).
  *
- * <p>⚠️⚠️ A compiled program holds <b>indices</b> into {@link MoveGraphContext}, whose layout grows
- * when a movement block registers — on class load, possibly long after the first compile. So the kind
- * is {@code invalidatedBy(MoveGraphContext::generation)}: a program kept across that would read
- * whatever now lives at the index it remembers.
+ * <p>A compiled program holds indices into {@link MoveGraphContext}, whose layout grows when a movement block registers
+ * (on class load, possibly long after the first compile). So the kind is
+ * {@code invalidatedBy(MoveGraphContext::generation)}: a program kept across that would read whatever now lives at the
+ * index it remembers.
  */
 public final class MoveGraphAssetCompiler {
 
@@ -58,8 +57,8 @@ public final class MoveGraphAssetCompiler {
         CompileReport report = new CompileReport();
         CompiledMoveGraph graph = MoveGraphCompiler.compile(ref, ir, table, stateVariables, report);
         if (graph == null) {
-            // ⚠️ Said, and said with the reasons: a move that resolves to nothing is inert, and an
-            // inert move is indistinguishable on screen from one that was never queued.
+            // logged with the reasons: a move that resolves to nothing is inert, and an inert move looks on
+            // screen exactly like one that was never queued
             EntityStudio.LOGGER.warn("[es] the movement graph '{}' did not compile: {}", ref, report.errors());
         }
         return graph;
@@ -68,9 +67,8 @@ public final class MoveGraphAssetCompiler {
     /**
      * Reads the declared variables, parameters first.
      *
-     * <p>⚠️ Re-ordered here rather than trusted: the split is by index, so the two halves have to be
-     * contiguous however the asset happens to list them. {@code MoveGraphDocument} keeps them that
-     * way, but an asset is a file and a file can have been edited by anything.
+     * <p>Re-ordered here rather than trusted: the split is by index, so the two halves have to be contiguous however
+     * the asset lists them. {@code MoveGraphDocument} keeps them that way, but a file can have been edited by anything.
      *
      * @return how many of them are state
      */

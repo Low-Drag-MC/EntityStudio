@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSenseSettings;
 import net.minecraft.nbt.CompoundTag;
 
 /**
- * <b>An {@code es_sense} on disk</b> — a sense written as a graph (doc 50 §6, Unreal's {@code UAISense_Blueprint}):
+ * An {@code es_sense} on disk — a sense written as a graph (doc 50 §6, Unreal's {@code UAISense_Blueprint}):
  *
  * <pre>
  *   graph:    &lt;graph model NBT&gt;     (omitted when nobody has drawn one)

@@ -17,8 +17,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * NBT codec for {@link Skeleton} — the payload of an .esskel asset (03 §4).
- * File-level concerns (version stamp, DataFixer) live in the asset loader, not here.
+ * NBT codec for {@link Skeleton} — the {@code data} of an {@code es_skeleton} asset (doc 03 §4). The
+ * {@code {type, data}} wrapper around it is the library's ({@link AssetFile}); there is no version stamp.
  */
 public final class SkeletonCodec {
     private SkeletonCodec() {}
@@ -53,13 +53,12 @@ public final class SkeletonCodec {
     /**
      * The rig's per-bone tables — Unreal's {@code USkeleton::BlendProfiles}.
      *
-     * <p>⚠️ Each table's entries are a {@link ListTag} and the order is load-bearing:
-     * {@link BlendProfile#expand} applies them in order and later ones win, which is what "the whole
-     * arm, except the hand" is made of. A map keyed by bone name would round-trip every number here
-     * and lose the answer.
+     * <p>Each table's entries are a {@link ListTag} because the order is load-bearing: {@link BlendProfile#expand}
+     * applies them in order and later ones win, which is what "the whole arm, except the hand" is made of. A map keyed
+     * by bone name would round-trip every number and lose the answer.
      *
-     * <p>Absent when there are none, so a skeleton written before tables existed reads back
-     * unchanged and one that has none costs no bytes.
+     * <p>Absent when there are none, so a skeleton with none costs no bytes and one written before tables existed
+     * reads back unchanged.
      */
     private static void writeProfiles(Skeleton skeleton, CompoundTag tag) {
         if (skeleton.profiles().isEmpty()) {
@@ -70,8 +69,8 @@ public final class SkeletonCodec {
             BlendProfile profile = entry.getValue();
             CompoundTag profileTag = new CompoundTag();
             profileTag.putString("name", entry.getKey());
-            // the enum's own name, not its ordinal: reordering the enum must not silently
-            // reinterpret every table on disk, and the mode decides what an unlisted bone is worth
+            // by name, not ordinal: reordering the enum must not silently reinterpret every table on disk, and
+            // the mode decides what an unlisted bone is worth
             profileTag.putString("mode", profile.mode().name());
             ListTag entries = new ListTag();
             for (BlendProfile.Entry boneEntry : profile.entries()) {

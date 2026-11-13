@@ -1,17 +1,16 @@
 package com.lowdragmc.entitystudio.core.mesh;
 
 /**
- * One named shape a {@link SubMesh} can be deformed towards — a <b>morph target</b>, which is the
- * same thing Unity and Blender call a blend shape and glTF calls a morph target. Design doc 31 §3.1.
+ * One named shape a {@link SubMesh} can be deformed towards — a morph target, what Unity and Blender call a blend
+ * shape. Design doc 31 §3.1.
  *
- * <p>⭐ <b>Sparse</b>, as Unreal's {@code FMorphTargetDelta} is ({@code MorphTarget.h:16-26}: a
- * position delta, a normal delta and the index of the vertex they belong to): one facial expression
- * moves a few hundred vertices of a body's twenty thousand, and a dense array per target would be
- * tens of megabytes of zeroes.
+ * <p>Sparse, as Unreal's {@code FMorphTargetDelta} is (a position delta, a normal delta and the index of the vertex
+ * they belong to): one facial expression moves a few hundred vertices of a body's twenty thousand, and a dense array
+ * per target would be tens of megabytes of zeroes.
  *
- * <p>⚠️ The deltas are <b>displacements</b>, not positions — that is what glTF stores in a morph
- * target's accessors, and the reason the importer must put them through the <b>linear</b> part of
- * its bake (rotation and scale) and never its translation (doc 31 §2.2).
+ * <p>The deltas are displacements, not positions (what glTF stores in a morph target's accessors), which is why the
+ * importer must put them through the linear part of its bake (rotation and scale) and never its translation (doc 31
+ * §2.2).
  *
  * @param name            what a curve or a script names to drive it
  * @param vertices        the vertex indices this target moves, ascending

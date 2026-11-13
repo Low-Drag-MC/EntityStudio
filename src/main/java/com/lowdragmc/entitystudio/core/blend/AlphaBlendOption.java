@@ -4,23 +4,20 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The shape of a blend's alpha over time — Unreal's {@code EAlphaBlendOption}, every formula
- * copied from {@code AlphaBlend.cpp:239} ({@code AlphaToBlendOption}) and
- * {@code UnrealMathUtility.h} ({@code InterpEaseInOut}, {@code InterpCircular*}, {@code InterpExpo*}).
+ * The shape of a blend's alpha over time — Unreal's {@code EAlphaBlendOption}, every formula copied
+ * from {@code FAlphaBlend::AlphaToBlendOption} and {@code FMath} ({@code InterpEaseInOut},
+ * {@code InterpCircular*}, {@code InterpExpo*}).
  *
- * <p><b>Why its own package rather than {@code montage}, where it was written.</b> A montage was
- * the first thing to need a blend shape, and for a while it was the only one — then a state
- * machine transition needed the same enum and the same drawn curve, and "the easing a
- * transition uses" was reached for through {@code core.montage}, which says something untrue about
- * both. {@code core.blend} is the vocabulary of a blend and nothing else; {@code MontageBlend},
- * {@code AlphaBlend} and the per-bone tables stay where their own subject is.
+ * <p>Its own package rather than {@code montage}, where it was written: a state machine transition
+ * needs the same enum and the same drawn curve, and reaching for it through {@code core.montage}
+ * says something untrue about both. {@code core.blend} is the vocabulary of a blend and nothing else;
+ * {@code MontageBlend}, {@code AlphaBlend} and the per-bone tables stay where their own subject is.
  *
- * <p>{@link #CUSTOM} is the one that needs something alongside it: the shape is a curve the author
- * drew ({@link RichCurve}, held where the blend is — doc 53), so it is read through
- * {@link #apply(float, RichCurve)}. Unreal passes its curve the same way — as a second argument
- * beside the option ({@code AlphaToBlendOption(Alpha, BlendOption, CustomCurve)}) — and falls
- * through to linear when there is none, which is exactly what the single-argument
- * {@link #apply(float)} does here.
+ * <p>{@link #CUSTOM} needs something alongside it: the shape is a curve the author drew
+ * ({@link RichCurve}, held where the blend is — doc 53), read through {@link #apply(float, RichCurve)}.
+ * Unreal passes its curve the same way, as a second argument beside the option
+ * ({@code AlphaToBlendOption(Alpha, BlendOption, CustomCurve)}), and falls through to linear when there
+ * is none, which is what the single-argument {@link #apply(float)} does here.
  */
 public enum AlphaBlendOption {
     LINEAR,
@@ -48,13 +45,13 @@ public enum AlphaBlendOption {
     public static final AlphaBlendOption DEFAULT = HERMITE_CUBIC;
 
     /**
-     * The blended alpha, honouring {@link #CUSTOM}'s curve — Unreal's {@code AlphaToBlendOption} with its custom curve
-     * ({@code AlphaBlend.cpp:256-269}): the curve read across its own keys' time, the first key the start of the blend and
-     * the last its end, and clamped to 0..1.
+     * The blended alpha, honouring {@link #CUSTOM}'s curve — Unreal's {@code AlphaToBlendOption} with its custom curve:
+     * the curve read across its own keys' time, the first key the start of the blend and the last its end, and clamped
+     * to 0..1.
      *
-     * <p>A curve with no keys, or none, is linear: Unreal's empty curve slot is ({@code AlphaBlend.cpp:265-269}). Unreal
-     * reads a curve asset that has no keys as 0 everywhere — a blend finished at its start — but a curve held in place that
-     * was never drawn is not that (doc 53 §4).
+     * <p>A curve with no keys, or none, is linear, as Unreal's empty curve slot is. Unreal reads a curve asset that has
+     * no keys as 0 everywhere — a blend finished at its start — but a curve held in place that was never drawn is not
+     * that (doc 53 §4).
      */
     public float apply(float alpha, @Nullable RichCurve curve) {
         if (this == CUSTOM && curve != null && !curve.isEmpty()) {

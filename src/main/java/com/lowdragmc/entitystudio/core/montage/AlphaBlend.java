@@ -15,11 +15,9 @@ import org.jetbrains.annotations.Nullable;
  *   <li>{@link #setValueRange} and {@link #setBlendTime} do not recompute anything; they raise a
  *       flag that the next {@link #update} consumes ({@code bNeedsToResetAlpha} /
  *       {@code bNeedsToResetBlendTime}). A caller that wants the recomputation now calls
- *       {@code update(0)} — which is what {@code FAnimMontageInstance::Stop} does
- *       ({@code AnimMontage.cpp:1586}).</li>
- *   <li>{@link #isComplete} is an exact float comparison against a cached target
- *       ({@code AlphaBlend.cpp:314}); a blend that was asked to go where it already is is complete
- *       at once.</li>
+ *       {@code update(0)} — which is what {@code FAnimMontageInstance::Stop} does.</li>
+ *   <li>{@link #isComplete} is an exact float comparison against a cached target; a blend that was
+ *       asked to go where it already is is complete at once.</li>
  * </ul>
  */
 public final class AlphaBlend {
@@ -91,7 +89,7 @@ public final class AlphaBlend {
     /**
      * {@code ResetAlpha}: re-derive the linear alpha from where the value currently sits. Public as Unreal's is — a
      * blend list calls it straight after {@link #setValueRange} to read the alpha a per-bone blend starts from
-     * ({@code AnimNode_BlendListBase.cpp:194-198}).
+     * ({@code FAnimNode_BlendListBase::Update_AnyThread}).
      */
     public void resetAlpha() {
         if (beginValue == desiredValue) {

@@ -8,14 +8,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * A modifier that warps toward a named target — Unreal's {@code URootMotionModifier_Warp}
- * ({@code RootMotionModifier.h:342-461}): the target lookup, the warp point, the re-anchoring when
- * the target moves, and the <b>rotation</b> half of the warp, which every warp shares. The
+ * A modifier that warps toward a named target — Unreal's {@code URootMotionModifier_Warp}: the target lookup, the warp
+ * point, the re-anchoring when the target moves, and the rotation half of the warp, which every warp shares. The
  * translation half is the subclass's ({@link SkewWarpModifier}).
  *
- * <p>Every field is one of Unreal's, by the same name where the language allows it; the two that
- * differ are {@link #ignoreVertical} ({@code bIgnoreZAxis}: our up is {@code Y}) and the absence of
- * {@code bWarpToFeetLocation}, because a Minecraft entity's position <i>is</i> its feet.
+ * <p>Every field is one of Unreal's, by the same name where the language allows it; the two that differ are
+ * {@link #ignoreVertical} ({@code bIgnoreZAxis}: our up is {@code Y}) and the absence of {@code bWarpToFeetLocation},
+ * because a Minecraft entity's position is its feet.
  */
 public abstract class WarpModifier extends RootMotionModifier {
 
@@ -42,7 +41,7 @@ public abstract class WarpModifier extends RootMotionModifier {
     public final boolean warpRotation;
     public final WarpRotationType rotationType;
     public final WarpRotationMethod rotationMethod;
-    /** Arrive when the <b>animation</b> ends rather than when the window does — {@code bSubtractRemainingRootMotion}. */
+    /** Arrive when the animation ends rather than when the window does — {@code bSubtractRemainingRootMotion}. */
     public final boolean subtractRemainingRootMotion;
     /** Degrees added to the target facing — {@code AdditionalRotationOffset}'s yaw. */
     public final float additionalRotationOffset;
@@ -70,7 +69,7 @@ public abstract class WarpModifier extends RootMotionModifier {
         this.warpMaxRotationRate = b.warpMaxRotationRate;
     }
 
-    /** The shared settings, with Unreal's defaults ({@code RootMotionModifier.h:353-418}). */
+    /** The shared settings, with Unreal's defaults. */
     @SuppressWarnings("unchecked")
     public abstract static class Builder<B extends Builder<B>> {
         String warpTargetName = "";
@@ -171,8 +170,8 @@ public abstract class WarpModifier extends RootMotionModifier {
     // ---- the state machine half ----
 
     /**
-     * {@code TotalRootMotionWithinWindow} and, when asked for, {@code RootMotionRemainingAfterNotify}
-     * ({@code RootMotionModifier.cpp:375, 483-486}).
+     * {@code TotalRootMotionWithinWindow} and, when asked for, {@code RootMotionRemainingAfterNotify} (Unreal fills
+     * them in {@code OnStateChanged}).
      */
     @Override
     public void prepare(WarpContext ctx, State state) {
@@ -187,9 +186,8 @@ public abstract class WarpModifier extends RootMotionModifier {
     }
 
     /**
-     * {@code URootMotionModifier_Warp::Update} ({@code RootMotionModifier.cpp:391-465}): find the
-     * target or go quiet, take its pause bits, put the warp point's offset on it, and re-anchor
-     * when what came out differs from last time.
+     * {@code URootMotionModifier_Warp::Update}: find the target or go quiet, take its pause bits, put the warp point's
+     * offset on it, and re-anchor when what came out differs from last time.
      */
     @Override
     public void update(WarpContext ctx, State state) {
@@ -243,8 +241,8 @@ public abstract class WarpModifier extends RootMotionModifier {
     }
 
     /**
-     * {@code OnTargetTransformChanged} ({@code RootMotionModifier.cpp:467-477}): the added-translation
-     * path lerps from here on, not from where the window began.
+     * {@code OnTargetTransformChanged}: the added-translation path lerps from here on, not from where the window
+     * began.
      */
     protected void onTargetTransformChanged(WarpContext ctx, State state) {
         state.actualStartTime = ctx.from;
@@ -253,8 +251,8 @@ public abstract class WarpModifier extends RootMotionModifier {
     }
 
     /**
-     * {@code CalculateRootTransformRelativeToWarpPointAtTime} ({@code MotionWarpingComponent.cpp:204-251}),
-     * at the end of the window: the root in the warp point's frame.
+     * {@code CalculateRootTransformRelativeToWarpPointAtTime}, at the end of the window: the root in the warp point's
+     * frame.
      */
     private void resolveWarpPoint(WarpContext ctx, State state) {
         float[] out = ctx.scratch;
@@ -294,7 +292,7 @@ public abstract class WarpModifier extends RootMotionModifier {
 
     // ---- the rotation half ----
 
-    /** {@code GetTargetRotation} ({@code RootMotionModifier.cpp:527-548}), body yaw degrees. */
+    /** {@code GetTargetRotation}, body yaw degrees. */
     public float targetRotation(WarpContext ctx, State state) {
         float base = rotationType == WarpRotationType.FACING
                 ? WarpMath.facingYaw(
@@ -304,14 +302,14 @@ public abstract class WarpModifier extends RootMotionModifier {
     }
 
     /**
-     * {@code WarpRotation} ({@code RootMotionModifier.cpp:550-622}) on yaw: this tick's turn, body
-     * degrees, given the animation's own turn this tick and its turn to the end of the window.
+     * {@code URootMotionModifier_Warp::WarpRotation} on yaw: this tick's turn, body degrees, given the animation's own
+     * turn this tick and its turn to the end of the window.
      *
-     * <p>Transcribed term for term, including the one that reads oddly: for the rate-limited
-     * methods Unreal sets the frame's rotation to an <i>absolute</i> {@code ±MaxAngle} about up
-     * ({@code :611-614}) rather than to {@code total ± MaxAngle}, and takes the delta from the
-     * animation's total after that. With no turn in the animation — every clip today — the two are
-     * the same constant rate, and where they differ Unreal's is what the author tuned against.
+     * <p>Transcribed term for term, including the one that reads oddly: for the rate-limited methods Unreal sets the
+     * frame's rotation to an absolute {@code ±MaxAngle} about up ({@code RootMotionModifier.cpp:611-614}) rather than
+     * to {@code total ± MaxAngle}, and takes the delta from the animation's total after that. With no turn in the
+     * animation — every clip today — the two are the same constant rate, and where they differ Unreal's is what the
+     * author tuned against.
      */
     public float warpRotation(WarpContext ctx, State state, float deltaYawDeg, float totalYawDeg) {
         if (state.rootMotionPaused) {

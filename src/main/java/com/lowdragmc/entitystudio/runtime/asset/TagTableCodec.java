@@ -16,7 +16,7 @@ import net.minecraft.nbt.Tag;
  *   redirects: [ {from: "state.stun", to: "state.stunned"}, … ]
  * </pre>
  *
- * <p>Comments are omitted when empty, and the two lists when empty, as every codec here does.
+ * <p>Comments are omitted when empty, and so are the two lists.
  */
 public final class TagTableCodec {
 

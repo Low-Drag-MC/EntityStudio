@@ -19,14 +19,13 @@ import org.joml.Vector3f;
  * {@link #deltaYawBetween} — the displacement in the root's own heading, as Unreal extracts it;
  * {@link #deltaBetween} is the same in the clip's space, for whoever draws or measures the path.
  *
- * <p><b>The yaw curve is null for a clip that never turns</b>, or whose source keeps the turn in the
- * pose ({@code ImportSettings.extractRootMotionTurn} off: a hips root twisting under a fixed facing,
- * which is pose and not a turn). Splitting the
- * heading out is a swing-twist decomposition about the MODEL's up axis, which is not the joint's
- * local Y — a Mixamo rig hangs its Hips under a Z-up Armature, so a naive local-Y split removes
- * whatever rest offset the rig carries and visibly breaks the pose. {@code GltfImporter.extractHeading}
- * is that decomposition; it puts the rest twist back into the pose, and answers null when the clip's
- * root holds one heading the whole way through.
+ * <p>The yaw curve is null for a clip that never turns, or whose source keeps the turn in the pose
+ * ({@code ImportSettings.extractRootMotionTurn} off: a hips root twisting under a fixed facing, which
+ * is pose and not a turn). Splitting the heading out is a swing-twist decomposition about the model's
+ * up axis, which is not the joint's local Y — a Mixamo rig hangs its Hips under a Z-up Armature, so a
+ * naive local-Y split removes whatever rest offset the rig carries and visibly breaks the pose.
+ * {@code GltfImporter.extractHeading} is that decomposition; it puts the rest twist back into the
+ * pose, and answers null when the clip's root holds one heading the whole way through.
  */
 public final class RootMotionTrack {
     private final Track position; // TrackPath.TRANSLATION
@@ -144,14 +143,13 @@ public final class RootMotionTrack {
     }
 
     /**
-     * <b>Root displacement over {@code (prevTime, curTime]}, in the root's own heading at
-     * {@code prevTime}</b> — Unreal's {@code UAnimSequence::ExtractRootMotionFromRange}, which answers
-     * the end relative to the start ({@code EndTransform.GetRelativeTransform(StartTransform)},
-     * {@code AnimSequence.cpp:1653}). What a body that turns with the clip has to move by: applied in
-     * its facing and followed by {@link #deltaYawBetween}, step after step, it retraces the root's own
-     * path.
+     * Root displacement over {@code (prevTime, curTime]}, in the root's own heading at
+     * {@code prevTime} — Unreal's {@code UAnimSequence::ExtractRootMotionFromRange}, which answers the
+     * end relative to the start ({@code EndTransform.GetRelativeTransform(StartTransform)}). What a
+     * body that turns with the clip has to move by: applied in its facing and followed by
+     * {@link #deltaYawBetween}, step after step, it retraces the root's own path.
      *
-     * <p>⚠️ {@link #deltaBetween} is the same displacement in the clip's space, and applied in a facing
+     * <p>{@link #deltaBetween} is the same displacement in the clip's space, and applied in a facing
      * the clip has been turning it is turned a second time by every degree turned so far — a lunge
      * through a spin comes out an arc, and one through a whole turn goes nowhere. Identical to it for
      * a clip that never turns. The heading is measured from the first key, which the importer left in

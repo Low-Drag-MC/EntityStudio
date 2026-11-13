@@ -9,9 +9,8 @@ import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The warp targets a body has, by name — Unreal's {@code WarpTargets} array on
- * {@code UMotionWarpingComponent} ({@code MotionWarpingComponent.h:275}), with the same
- * add-or-update-by-name rule ({@code .cpp:687-707}).
+ * The warp targets a body has, by name — Unreal's {@code WarpTargets} array on {@code UMotionWarpingComponent}, with
+ * the same add-or-update-by-name rule ({@code AddOrUpdateWarpTarget}).
  *
  * <p>A list rather than a map: a body has a handful at most (a target, a ledge), the lookups are
  * by a short name a few times a tick, and a list copies and serialises in order. Bounded at
@@ -123,11 +122,10 @@ public final class WarpTargetSet {
     /**
      * Replaces the contents with what was written.
      *
-     * <p>⚠️ <b>Every entry is decoded, and the surplus is dropped afterwards</b> rather than the
-     * loop stopping at {@link #MAX}. This field is one {@code custom} block inside a component's
-     * state, and the network path writes no length in front of it — so a sender that somehow wrote
-     * more than {@code MAX} would leave those bytes in the buffer and every field decoded after it,
-     * in every component after this one, would be read from the wrong offset. Our own writer cannot
+     * <p>Every entry is decoded, and the surplus is dropped afterwards, rather than the loop stopping at {@link #MAX}.
+     * This field is one {@code custom} block inside a component's state, and the network path writes no length in
+     * front of it — so a sender that wrote more than {@code MAX} would leave those bytes in the buffer and every field
+     * decoded after it, in every component after this one, would be read from the wrong offset. Our own writer cannot
      * do it; a version-skewed or hostile one can.
      */
     public void read(ESStateIn in) {

@@ -24,9 +24,9 @@ import net.minecraft.nbt.Tag;
  *   profileRedirects: [ {from, to}, … ]
  * </pre>
  *
- * <p>Rows are {@link ChannelRule}'s own string form, so a table and a collider store a response the
- * same way. Empty lists and descriptions are omitted, as every codec here does; an unknown kind or
- * response reads as the default rather than failing the table.
+ * <p>Rows are {@link ChannelRule}'s own string form, so a table and a collider store a response the same way. Empty
+ * top-level lists and empty descriptions are omitted; an unknown kind or response reads as the default rather than
+ * failing the table.
  */
 public final class CollisionSettingsCodec {
 

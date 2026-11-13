@@ -10,13 +10,10 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>Tags and tag requirements, as NBT</b> — shared by every asset that carries them.
+ * Tags and tag requirements as NBT, shared by every asset that carries them.
  *
- * <p>⚠️ By name, never by network index: the index is assigned per session by the tag table and
- * means nothing to a file.
- *
- * <p>An unparseable name is dropped rather than kept as a broken tag that every query would have to
- * tolerate.
+ * <p>By name, never by network index: the index is assigned per session by the tag table and means nothing to a file.
+ * An unparseable name is dropped rather than kept as a broken tag every query would have to tolerate.
  */
 public final class TagNbt {
 

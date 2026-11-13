@@ -80,7 +80,7 @@ public final class MotionWarpings {
     }
 
     /**
-     * <b>The montage moves a mover is running</b>, in its order — where a body's warp windows are
+     * The montage moves a mover is running, in its order — where a body's warp windows are
      * ({@link com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove#warping}). What
      * {@code /es warp} lists and the debugger reads.
      */
@@ -202,12 +202,9 @@ public final class MotionWarpings {
 
     // ---- what a montage does: Unreal's UMotionWarpingUtilities ----
     //
-    // With execution pins, as Unreal's: all four are BlueprintCallable, not BlueprintPure (MotionWarpingComponent.h:69,
-    // 76, 80). A montage rather than Unreal's any UAnimSequenceBase: a clip's windows play inside one — an asset, or
-    // one
-    // made of the clip (Play Anim And Wait), whose reference these take as well. ⚠️ Unreal's taking the clip itself is
-    // not
-    // made (doc 33 §37.10).
+    // With execution pins, as Unreal's: its utilities are BlueprintCallable, not BlueprintPure. A montage rather than
+    // Unreal's any UAnimSequenceBase: a clip's windows play inside one — an asset, or one made of the clip (Play Anim
+    // And Wait), whose reference these take as well. Unreal's taking the clip itself is not made (doc 33 §37.10).
 
     /**
      * Where a montage's root motion takes a body between two of its times — Unreal's

@@ -15,7 +15,7 @@ import org.joml.Vector3f;
  * {@link EntityLocator} over a level: an entity by id, its feet and its body yaw, or one of its
  * bones off its last evaluated pose — what a following {@code WarpTarget} reads every tick, and
  * what Unreal's {@code FMotionWarpingTarget::GetTargetTransformFromComponent} reads from a scene
- * component and a socket ({@code RootMotionModifier.cpp:65-82}).
+ * component and a socket.
  *
  * <p>The body yaw is the mover's when the entity has one (the simulated facing, which is what a
  * watcher is shown), a living entity's {@code yBodyRot} otherwise, and the look yaw for anything
@@ -23,7 +23,7 @@ import org.joml.Vector3f;
  *
  * <p>A bone that cannot be answered — no blueprint on the entity, or a server that evaluates no
  * pose — falls back to the entity's own position and says so once, as Unreal's warns and returns
- * the component transform ({@code :73-79}).
+ * the component transform for a socket that does not exist.
  */
 public final class WorldEntityLocator implements EntityLocator {
 

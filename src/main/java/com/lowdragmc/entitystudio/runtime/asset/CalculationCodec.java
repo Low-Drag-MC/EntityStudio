@@ -10,7 +10,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>An {@code es_calculation} on disk</b>:
+ * An {@code es_calculation} on disk:
  *
  * <pre>
  *   graph:    &lt;graph model NBT&gt;     (omitted when nobody has drawn one)

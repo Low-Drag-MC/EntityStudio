@@ -7,13 +7,12 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Shares one {@link AnimGraphBinding} across every entity using the same (blueprint, model) pair
- * (design doc 16 §3.1).
+ * Shares one {@link AnimGraphBinding} across every entity using the same (blueprint, skeleton) pair
+ * (design doc 16 §3.1; the second key is the skeleton's reference, see {@link SharedBindings}).
  *
  * <p>A binding is expensive to build — it compiles the graph, resolves every clip, expands bone
  * masks into per-joint weight tables and triangulates every blend space — and none of that depends
- * on the entity. Building it per entity would make a crowd cost N compiles and N copies of every
- * joint table, for N identical results.
+ * on the entity. Per entity, a crowd would cost N compiles and N copies of every joint table.
  *
  * <p>Keyed by the asset references rather than the resolved objects, because that is what an
  * entity actually carries (doc 16 §4.3: entities replicate paths, never assets).

@@ -6,26 +6,23 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>CCDIK</b> — Unreal's {@code AnimationCore::SolveCCDIK} ({@code AnimationCore/Private/CCDIK.cpp}),
- * the solver under {@code FAnimNode_CCDIK}. Cyclic Coordinate Descent: walk the chain one joint at
- * a time and turn each one so the <b>tip</b> swings toward the goal, repeat until it is there.
+ * CCDIK — Unreal's {@code AnimationCore::SolveCCDIK}, the solver under {@code FAnimNode_CCDIK}. Cyclic Coordinate
+ * Descent: walk the chain one joint at a time and turn each one so the tip swings toward the goal, repeat until it is
+ * there.
  *
  * <p>Where {@link Fabrik} moves positions and rebuilds rotations afterwards, this turns joints and
  * lets the positions follow — which is why it is the one with a per-joint angle limit: a limit on a
  * rotation is a thing this solver can honour directly.
  *
- * <p><b>Link order is root → tip</b>, like {@link Fabrik}'s. Each link carries its component-space
- * transform and its transform relative to the previous link, because turning a joint has to carry
- * everything below it.
+ * <p>Link order is root → tip, like {@link Fabrik}'s. Each link carries its component-space transform and its transform
+ * relative to the previous link, because turning a joint has to carry everything below it.
  */
 public final class CcdIk {
 
     /** Unreal's default {@code RotationLimitPerJoints} entry, in degrees. */
     public static final float DEFAULT_ROTATION_LIMIT_DEGREES = 30f;
 
-    /**
-     * A chain being solved, reused across frames — no allocation per solve.
-     */
+    /** A chain being solved, reused across frames — no allocation per solve. */
     public static final class Chain {
         private Trs[] transform = new Trs[0];
         private Trs[] local = new Trs[0];
@@ -40,7 +37,7 @@ public final class CcdIk {
          * Appends a link.
          *
          * @param componentSpace where the bone is now
-         * @param localSpace     the bone relative to the <b>previous link</b> — which for a chain
+         * @param localSpace     the bone relative to the previous link — which for a chain
          *                       that skipped zero-length bones is not always its parent in the
          *                       skeleton; the caller composes it
          */
@@ -95,9 +92,9 @@ public final class CcdIk {
      *                             does most of the reaching and the root barely moves — which looks
      *                             like an arm; off, the whole chain swings.
      * @param enableRotationLimit  Unreal's {@code bEnableRotationLimit}: whether the per-joint
-     *                             limit <b>accumulates</b> over the solve
-     * @param rotationLimitDegrees per joint, root first. ⚠️ <b>Used whether or not
-     *                             {@code enableRotationLimit} is on</b> — see below
+     *                             limit accumulates over the solve
+     * @param rotationLimitDegrees per joint, root first. Used whether or not {@code enableRotationLimit}
+     *                             is on — see {@code turn}
      * @return whether anything moved
      */
     public static boolean solve(
@@ -131,7 +128,7 @@ public final class CcdIk {
             }
             distance = chain.transform[tip].translation.distance(target);
             updated |= localUpdated;
-            // ⚠️ `localUpdated` is never reset between iterations — Unreal's own flag works this
+            // `localUpdated` is never reset between iterations — Unreal's own flag works this
             // way, so once any pass has moved something the early-out below can no longer fire and
             // the solve runs its full budget. Kept: the alternative converges differently, and a
             // solver that quietly disagrees with the engine it was ported from is worse than one
@@ -146,12 +143,11 @@ public final class CcdIk {
     /**
      * {@code UpdateChainLink}: one joint turned so the tip swings toward the goal.
      *
-     * <p>⚠️⚠️ <b>The per-joint limit clamps the step whether or not limits are "enabled".</b> The
-     * angle is dropped into {@code ±RotationLimitPerJoints[i]} before anything looks at
-     * {@code bEnableRotationLimit}; the flag only decides whether the joint's <b>running total</b>
-     * is tracked and enforced. So that array is not the parameter of a feature that can be off — it
-     * is the per-iteration step size, 30° by default, and setting it to zero freezes the joint
-     * whatever the checkbox says.
+     * <p>The per-joint limit clamps the step whether or not limits are "enabled". The angle is dropped into
+     * {@code ±RotationLimitPerJoints[i]} before anything looks at {@code bEnableRotationLimit}; the flag only decides
+     * whether the joint's running total is tracked and enforced. So that array is not the parameter of a feature that
+     * can be off — it is the per-iteration step size, 30° by default, and setting it to zero freezes the joint whatever
+     * the checkbox says.
      */
     private static boolean turn(
             Chain chain, int index, Vector3fc target, boolean enableLimit, float[] limitsDegrees, Scratch s) {

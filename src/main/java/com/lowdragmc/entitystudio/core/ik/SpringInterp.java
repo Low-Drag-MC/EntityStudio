@@ -6,11 +6,10 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Unreal's spring interpolators</b> — {@code UKismetMathLibrary::FloatSpringInterp},
- * {@code VectorSpringInterp} and {@code QuaternionSpringInterp} ({@code KismetMathLibrary.cpp:427-543})
- * over {@code FMath::SpringDamper} ({@code UnrealMathUtility.h:1670-1751}): a damped spring that is
- * solved <i>analytically</i> per step rather than integrated, so a big frame does not blow it up,
- * with the exponential approximated the way Unreal approximates it ({@code InvExpApprox}).
+ * Unreal's spring interpolators — {@code UKismetMathLibrary::FloatSpringInterp}, {@code VectorSpringInterp} and
+ * {@code QuaternionSpringInterp} over {@code FMath::SpringDamper}: a damped spring that is solved analytically per step
+ * rather than integrated, so a big frame does not blow it up, with the exponential approximated the way Unreal
+ * approximates it ({@code InvExpApprox}).
  *
  * <p>Foot Placement runs eight of these per leg (plant offset, plant plane height and normal,
  * separation) and two for the pelvis; the state objects hold the velocity and the previous target
