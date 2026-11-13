@@ -176,32 +176,57 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     private final float[] drivenRootMotion = new float[4];
     /**
-     * Sync groups (design doc 06 §7). The group owns the phase, not the leader: each frame it advances by
-     * {@code dt / leaderDuration} and every member maps that one normalized phase onto its own cycle.
+     * Sync groups (design doc 06 §7): where each group's leader stands in its own cycle, normalized. Taken from the
+     * leader after it advances ({@link #reportSyncCandidate}, adopted in {@link #endSyncFrame}), never pushed onto it:
+     * the leader runs on its own clock as Unreal's does, and when the lead changes the group re-anchors to wherever the
+     * new leader stands, so no leader jumps.
      *
-     * <p>Rather than "read the leader's playhead", for two reasons. The update is a recursive walk, so a follower can
-     * be visited before its leader, and reading the leader would make the result depend on graph topology. And when
-     * the leader changes (a blend shifts the highest weight from walk to run) only the rate changes, never the phase,
-     * so the feet cannot pop mid-stride.
+     * <p>Carried forward at the leader's rate when a frame begins, and the followers line up to that: the update is a
+     * recursive walk that can reach a follower before its leader, and reading the leader's playhead mid-walk would make
+     * the result depend on graph topology (Unreal sorts its tick records so the leader ticks first, which a fixed
+     * topology cannot). The cost is a frame's lag when the leader's rate changes, made up the frame after.
      */
     private final float[] syncPhase;
 
+    /** This frame's step for a phase-synced follower, as a fraction of the leader's cycle. */
     private final float[] syncPhaseDelta;
+    /**
+     * How far the leader has moved that the phase-synced followers have not, as a fraction of its cycle: a mispredicted
+     * step is made up on the next one instead of staying as an offset. Negative while they are ahead, and then they
+     * wait rather than step back.
+     */
+    private final float[] syncOwed;
+
     private final float[] syncLeaderDuration;
     private final float[] syncBestWeight;
     private final float[] syncNextDuration;
+    /** The winning candidate's position and step after this frame's advance: what the group takes from it. */
+    private final float[] syncNextPhase;
+
+    private final float[] syncNextStep;
+    /**
+     * The member leading each group, and next frame's candidate: the identity it reported and checks itself against
+     * ({@link #leadsSyncGroup}). Its per-instance state, not its node, which every instance of the graph shares.
+     */
+    private final Object[] syncLeader;
+
+    private final Object[] syncNextLeader;
     /**
      * The clip the current leader of each group is playing, and next frame's candidate — the marker half of
-     * {@link #syncLeaderDuration}, adopted at the same moment by the same rule.
-     *
-     * <p>Holding the leader's clip rather than its node makes marker sync independent of walk order. The group already
-     * knows where the leader is ({@link #syncPhase} × its duration), so any member can ask for the leader's marker
-     * position at any point in the walk and get the same answer. Unreal instead sorts the tick records so the leader
-     * ticks first, which a fixed graph topology cannot do.
+     * {@link #syncLeaderDuration}, adopted at the same moment by the same rule. With {@link #syncPhase} it lets any
+     * member ask for the leader's marker position at any point in the walk and get the same answer.
      */
     private final Clip[] syncLeaderClip;
 
     private final Clip[] syncNextClip;
+    /**
+     * Whether each group's leader plays backwards, and next frame's candidate. The followers go its way, as Unreal's
+     * take the leader's position: a follower held to its own direction under a reversing leader waits until the
+     * leader is half a cycle off, then jumps.
+     */
+    private final boolean[] syncBackwards;
+
+    private final boolean[] syncNextBackwards;
 
     AnimGraphInstance(AnimGraphBinding binding) {
         this.binding = binding;
@@ -235,11 +260,18 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         int groups = countSyncGroups(graph);
         this.syncPhase = new float[groups];
         this.syncPhaseDelta = new float[groups];
+        this.syncOwed = new float[groups];
         this.syncLeaderDuration = new float[groups];
         this.syncBestWeight = new float[groups];
         this.syncNextDuration = new float[groups];
+        this.syncNextPhase = new float[groups];
+        this.syncNextStep = new float[groups];
+        this.syncLeader = new Object[groups];
+        this.syncNextLeader = new Object[groups];
         this.syncLeaderClip = new Clip[groups];
         this.syncNextClip = new Clip[groups];
+        this.syncBackwards = new boolean[groups];
+        this.syncNextBackwards = new boolean[groups];
         int cacheCount = graph.cacheCount();
         this.cachePoses = new LocalPose[cacheCount];
         this.cacheEvaluated = new boolean[cacheCount];
@@ -478,50 +510,88 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * How far the group moved this frame, as a fraction of a cycle. Members advance their own playhead by this × their
-     * own duration, which keeps their raw time monotonic (the exit-time and event windows depend on that) while
-     * locking them to each other.
+     * How far a phase-synced follower moves this frame, as a fraction of a cycle: the leader's expected step plus
+     * whatever it moved last frame beyond its expected one. Members advance their own playhead by this × their own
+     * duration, a step rather than a position so the exit-time and event windows keep working, locked to the leader's
+     * rate. Never against the leader's direction ({@link #syncPlaysBackwards}): negative only while it plays backwards.
      *
-     * @return the delta, or {@code -1} when the group has no rate yet (first frame: run free)
+     * @return the delta, or {@code NaN} when the group has no rate yet (first frame: run free)
      */
     public float syncPhaseDelta(int group) {
         int hosted = hostSyncGroup(group);
         if (hosted >= 0) {
             return syncHost.syncPhaseDelta(hosted);
         }
-        return syncLeaderDuration[group] <= 1e-6f ? -1f : syncPhaseDelta[group];
+        return syncLeaderDuration[group] <= 1e-6f ? Float.NaN : syncPhaseDelta[group];
     }
 
-    /** A leader candidate offers its weight and its natural cycle length for next frame's choice. */
-    public void reportSyncCandidate(int group, float weight, float duration) {
-        reportSyncCandidate(group, weight, duration, null);
+    /** Whether the group's leader plays backwards: the way its followers go, whatever their own play rates say. */
+    public boolean syncPlaysBackwards(int group) {
+        int hosted = hostSyncGroup(group);
+        if (hosted >= 0) {
+            return syncHost.syncPlaysBackwards(hosted);
+        }
+        return group >= 0 && group < syncBackwards.length && syncBackwards[group];
     }
 
     /**
-     * @param clip what this candidate is playing, so the group can read the leader's sync markers. Null from a
-     *             candidate with no single clip (a blend space plays several, and none of their markers is the
-     *             group's). Such a candidate can still lead; the group falls back to phase sync under it.
+     * A leader candidate offers itself for next frame's lead, after its own advance this frame.
+     *
+     * @param member    what the candidate recognises itself by in {@link #leadsSyncGroup}: its per-instance state
+     * @param duration  its natural cycle length ({@link PhasedPlayer#naturalDuration}), which sets the group's rate
+     *                  while it leads
+     * @param backwards whether its play rate is negative
+     * @param clip      what it is playing, so the group can read the leader's sync markers. Null from a candidate with
+     *                  no single clip (a blend space plays several, and none of their markers is the group's). Such a
+     *                  candidate can still lead; the group falls back to phase sync under it.
+     * @param position  where it now stands in its own cycle, normalized: the group's position if it wins
+     * @param step      how far it moved this frame, normalized and signed; what the phase followers are owed if it
+     *                  keeps the lead
      */
-    public void reportSyncCandidate(int group, float weight, float duration, @Nullable Clip clip) {
+    public void reportSyncCandidate(
+            int group,
+            Object member,
+            float weight,
+            float duration,
+            boolean backwards,
+            @Nullable Clip clip,
+            float position,
+            float step) {
         int hosted = hostSyncGroup(group);
         if (hosted >= 0) {
-            syncHost.reportSyncCandidate(hosted, weight, duration, clip);
+            syncHost.reportSyncCandidate(hosted, member, weight, duration, backwards, clip, position, step);
             return;
         }
         if (weight > syncBestWeight[group] && duration > 1e-6f) {
             syncBestWeight[group] = weight;
+            syncNextLeader[group] = member;
             syncNextDuration[group] = duration;
+            syncNextBackwards[group] = backwards;
             syncNextClip[group] = clip;
+            syncNextPhase[group] = position;
+            syncNextStep[group] = step;
         }
+    }
+
+    /**
+     * Whether {@code member} leads {@code group} this frame. The leader advances on its own clock and the group follows
+     * it; everybody else follows the group.
+     */
+    public boolean leadsSyncGroup(int group, Object member) {
+        int hosted = hostSyncGroup(group);
+        if (hosted >= 0) {
+            return syncHost.leadsSyncGroup(hosted, member);
+        }
+        return group >= 0 && group < syncLeader.length && syncLeader[group] == member;
     }
 
     /**
      * Where the group's leader is, as a marker position — or {@link MarkerSync#NONE} when this group is not
      * marker-synced this frame.
      *
-     * <p>Derived, not published: the group works it out from the phase it owns and the clip it adopted last frame, so
-     * the answer does not depend on whether the leader's node has been walked yet (see {@link #syncLeaderClip}; Unreal
-     * sorts its tick records to put the leader first, {@code FAnimGroupInstance::GroupLeaderIndex}).
+     * <p>Read off the group's copy of the leader's playhead and the clip it adopted last frame, so the answer does not
+     * depend on whether the leader's node has been walked yet (see {@link #syncPhase}; Unreal sorts its tick records to
+     * put the leader first, {@code FAnimGroupInstance::GroupLeaderIndex}).
      *
      * <p>Marker sync is opt-in by data: a group whose leader's clip carries no markers gets {@code NONE}, and every
      * member runs on phase until somebody marks a clip up.
@@ -539,8 +609,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         if (leader == null || leader.syncMarkerCount() == 0 || duration <= 1e-6f) {
             return MarkerSync.NONE;
         }
-        // the leader's own playhead, in its own clip's seconds; beginSyncFrame already advanced
-        // syncPhase, so this is where the leader is now, not where it was
+        // the leader's own playhead, in its own clip's seconds, where beginSyncFrame expects it after this frame's step
         return MarkerSync.positionAt(leader, leader.normalizeTime(syncPhase[group] * leader.duration()));
     }
 
@@ -561,17 +630,37 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private void beginSyncFrame(float dt) {
         for (int g = 0; g < syncPhase.length; g++) {
             float duration = syncLeaderDuration[g];
-            syncPhaseDelta[g] = duration > 1e-6f ? dt / duration : 0f;
-            syncPhase[g] = wrapPhase(syncPhase[g] + syncPhaseDelta[g]);
+            Clip leaderClip = syncLeaderClip[g];
+            boolean backwards = syncBackwards[g];
+            float expected = duration > 1e-6f ? (backwards ? -dt : dt) / duration : 0f;
+            float phase = syncPhase[g] + expected;
+            syncPhase[g] =
+                    leaderClip == null || leaderClip.loop() ? wrapPhase(phase) : Math.max(0f, Math.min(phase, 1f));
+            float delta = syncOwed[g] + expected;
+            syncPhaseDelta[g] = backwards ? Math.min(0f, delta) : Math.max(0f, delta);
+            syncOwed[g] -= syncPhaseDelta[g];
             syncBestWeight[g] = -1f;
-            syncNextDuration[g] = duration; // keep the current rate when nothing is relevant
-            syncNextClip[g] = syncLeaderClip[g]; // and the same leader's clip with it
+            // nobody relevant: the same leader, taken to have moved as expected
+            syncNextLeader[g] = syncLeader[g];
+            syncNextDuration[g] = duration;
+            syncNextBackwards[g] = backwards;
+            syncNextClip[g] = leaderClip;
+            syncNextPhase[g] = syncPhase[g];
+            syncNextStep[g] = expected;
         }
     }
 
     private void endSyncFrame() {
-        System.arraycopy(syncNextDuration, 0, syncLeaderDuration, 0, syncLeaderDuration.length);
-        System.arraycopy(syncNextClip, 0, syncLeaderClip, 0, syncLeaderClip.length);
+        for (int g = 0; g < syncPhase.length; g++) {
+            // a new leader keeps its own position and the group re-anchors to it; what the phase followers were owed
+            // by the old one is dropped, so they carry on from where they are at the new rate
+            syncOwed[g] = syncNextLeader[g] == syncLeader[g] ? syncOwed[g] + syncNextStep[g] : 0f;
+            syncLeader[g] = syncNextLeader[g];
+            syncLeaderDuration[g] = syncNextDuration[g];
+            syncBackwards[g] = syncNextBackwards[g];
+            syncLeaderClip[g] = syncNextClip[g];
+            syncPhase[g] = syncNextPhase[g];
+        }
     }
 
     private static float wrapPhase(float phase) {
@@ -899,7 +988,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         // a window the playhead was inside is cut short, not left open across a rewind
         endNotifyStates();
         Arrays.fill(syncPhase, 0f);
+        Arrays.fill(syncOwed, 0f);
         Arrays.fill(syncLeaderDuration, 0f);
+        Arrays.fill(syncLeader, null);
+        Arrays.fill(syncBackwards, false);
         // nor do the curves of before the rewind reach its first update (a Blend's Curve alpha reads the previous
         // one), as Unreal's proxy drops its curves on Uninitialize
         Arrays.fill(curveValues, 0, curveCount, 0f);
@@ -1608,9 +1700,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * Whether a player in {@code group} playing {@code clip} is the group's leader — the one whose notifies fire by
      * default ({@code FAnimNotifyQueue::AddAnimNotifies}'s {@code bSrcIsLeader}).
      *
-     * <p>By clip, because that is what the group remembers of its leader (see {@link #syncMarkerPosition}). A group
-     * whose leader reported no clip (a blend space) has no single clip to name, and then every member counts as
-     * leading rather than none.
+     * <p>By clip, not by member ({@link #leadsSyncGroup}): a group whose leader reported no clip (a blend space) has no
+     * single clip to name, and then every member counts as leading rather than none.
      */
     public boolean isSyncLeader(int group, @Nullable Clip clip) {
         int hosted = hostSyncGroup(group);

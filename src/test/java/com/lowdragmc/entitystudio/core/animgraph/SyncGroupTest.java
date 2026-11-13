@@ -8,18 +8,24 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SyncMarker;
 import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
  * Sync groups (design doc 06 §7). Two clips of different lengths blended together drift apart on
- * their own clocks — feet sliding is exactly that drift. In a group they share one normalized
- * phase, whose RATE comes from the highest-weighted leader.
+ * their own clocks — feet sliding is exactly that drift. In a group the highest-weighted leader
+ * runs on its own clock and the rest follow it, at its rate or by its markers.
  */
 public class SyncGroupTest {
 
@@ -143,26 +149,44 @@ public class SyncGroupTest {
     }
 
     /**
-     * The headline reason the group owns the phase instead of copying the leader's playhead:
-     * when the weights shift the lead from walk to run, only the RATE may change. A phase jump
-     * here is a visible foot pop.
+     * When the weights shift the lead from walk to run, the walk it leaves behind must not jump: a
+     * phase jump here is a visible foot pop. It takes its own step the frame the lead changes and
+     * the run's rate after, phase-synced and marker-synced alike. Both stay updated (Alpha strictly
+     * between 0 and 1): a pruned side cannot jump, so it proves nothing. The new leader's side is
+     * {@link #aNewLeaderKeepsItsPlaceAndDoesNotReplayAPassedNotify}.
      */
     @Test
     void changingLeaderDoesNotJumpThePhase() {
-        AnimGraphInstance instance = instance(twoPlayers("CAN_BE_LEADER"));
-        List<PhasedPlayer> players = players(instance);
+        assertTheOldLeaderCarriesOn(instance(twoPlayers("CAN_BE_LEADER")), "unmarked: ");
+        assertTheOldLeaderCarriesOn(markedInstance("CAN_BE_LEADER"), "marked: ");
+    }
 
-        setAlpha(instance, 0f); // walk leads
+    private static void assertTheOldLeaderCarriesOn(AnimGraphInstance instance, String fixture) {
+        PhasedPlayer walk = players(instance).get(0);
+        setAlpha(instance, 0.4f); // walk leads
         instance.update(0f);
         for (int i = 0; i < 6; i++) {
             instance.update(0.05f);
         }
-        float before = players.get(0).playbackRatio(instance);
 
-        setAlpha(instance, 1f); // hand the lead to run
-        instance.update(0.001f);
-        float after = players.get(0).playbackRatio(instance);
-        assertEquals(before, after, 0.02f, "the phase must stay continuous across a leader change");
+        setAlpha(instance, 0.6f); // the run takes the lead at the end of the next update
+        float before = walk.playbackRatio(instance);
+        instance.update(0.05f);
+        assertEquals(
+                0.05f,
+                forwardStep(before, walk.playbackRatio(instance)),
+                1e-4f,
+                fixture + "still leading that frame: its own 0.05 s of a 1 s cycle");
+        // the two clips' marker stretches are both half a cycle, so by marker too the walk moves as the run does
+        for (int i = 0; i < 3; i++) {
+            before = walk.playbackRatio(instance);
+            instance.update(0.05f);
+            assertEquals(
+                    0.1f,
+                    forwardStep(before, walk.playbackRatio(instance)),
+                    1e-4f,
+                    fixture + "frame " + i + " after: at the 0.5 s run's rate, a tenth of a cycle");
+        }
     }
 
     /** A player whose branch is pruned contributes no candidacy, so the rate survives. */
@@ -193,15 +217,29 @@ public class SyncGroupTest {
     }
 
     private static Clip marked(String name, float duration, float left, float right) {
+        return marked(name, duration, left, right, false);
+    }
+
+    /** The same, carrying notifies, and when {@code travels} one unit of root motion along +Z a cycle. */
+    private static Clip marked(
+            String name, float duration, float left, float right, boolean travels, NotifyEvent... notifies) {
+        RootMotionTrack motion = null;
+        if (travels) {
+            Track travel = new Track(
+                    "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, duration}, new float[] {
+                        0, 0, 0, 0, 0, 1
+                    });
+            motion = new RootMotionTrack(travel, duration);
+        }
         return new Clip(
                 name,
                 duration,
                 true,
                 new Track[] {linearXTrack("spine", 0f, 1f, duration)},
-                Clip.NO_NOTIFIES,
+                notifies,
                 new ClipCurve[0],
                 new SyncMarker[] {new SyncMarker(left, "LeftFoot"), new SyncMarker(right, "RightFoot")},
-                null);
+                motion);
     }
 
     /**
@@ -314,5 +352,362 @@ public class SyncGroupTest {
         instance.resetToInitial();
         instance.update(0f);
         assertEquals(0f, players.get(0).playbackRatio(instance), EPS);
+    }
+
+    // ---- the leader runs on its own clock, the group follows it, and nobody steps back (Unreal's TickAssetPlayer)
+
+    /** {@link #twoPlayers} with the run always following and the walk's play rate on a variable. */
+    private static IRGraph walkRateGraph() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("Alpha", VarType.FLOAT, 0.5f);
+        g.var("WalkRate", VarType.FLOAT, 1f);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode blend = g.add(NodeTypeIds.BLEND);
+        IRNode walk = g.add(
+                NodeTypeIds.SEQUENCE_PLAYER,
+                opts("clip", "walk", "syncGroup", "locomotion", "syncRole", "CAN_BE_LEADER"));
+        IRNode run = g.add(
+                NodeTypeIds.SEQUENCE_PLAYER,
+                opts("clip", "run", "syncGroup", "locomotion", "syncRole", "ALWAYS_FOLLOWER"));
+        IRNode alpha = g.add(NodeTypeIds.VAR_GET, opts("var", "Alpha"));
+        IRNode rate = g.add(NodeTypeIds.VAR_GET, opts("var", "WalkRate"));
+        g.wire(walk, "pose", blend, "a");
+        g.wire(run, "pose", blend, "b");
+        g.wire(alpha, "out", blend, "alpha");
+        g.wire(rate, "out", walk, "playRate");
+        g.wire(blend, "pose", out, "result");
+        return g.build();
+    }
+
+    /** How far a playhead moved between two ratios, forward across the loop seam; negative when it went back. */
+    private static float forwardStep(float before, float after) {
+        float step = after - before;
+        return step < -0.5f ? step + 1f : step;
+    }
+
+    /** Whether a forward step of {@code step} from {@code from} passed {@code at}, all as fractions of a cycle. */
+    private static boolean crosses(float from, float step, float at) {
+        float ahead = at - from;
+        if (ahead <= 0f) {
+            ahead += 1f;
+        }
+        return ahead <= step;
+    }
+
+    /**
+     * Whether {@link #walkRateGraph}'s two players are together: at the same marker position when marked, else at the
+     * same fraction of their cycles (they start together, and phase sync keeps the offset).
+     */
+    private static void assertInStep(
+            AnimGraphInstance instance, Clip walkClip, Clip runClip, boolean marked, String message) {
+        List<PhasedPlayer> players = players(instance);
+        float walk = players.get(0).playbackRatio(instance);
+        float run = players.get(1).playbackRatio(instance);
+        if (marked) {
+            MarkerSync.Position walkAt = MarkerSync.positionAt(walkClip, walk * walkClip.duration());
+            MarkerSync.Position runAt = MarkerSync.positionAt(runClip, run * runClip.duration());
+            assertEquals(walkAt.nextName(), runAt.nextName(), message);
+            assertEquals(walkAt.alpha(), runAt.alpha(), 1e-3f, message);
+        } else {
+            assertEquals(walk, run, 1e-4f, message);
+        }
+    }
+
+    /** How far a playhead moved between two ratios the short way round the loop seam, signed. */
+    private static float signedStep(float before, float after) {
+        float step = after - before;
+        return step > 0.5f ? step - 1f : step < -0.5f ? step + 1f : step;
+    }
+
+    /** How many notifies the last update queued from {@code clip}. */
+    private static long fired(AnimGraphInstance instance, String clip) {
+        return instance.notifyQueue().refs().stream()
+                .filter(ref -> ref.sourceName().equals(clip))
+                .count();
+    }
+
+    /**
+     * The leader plays as it would ungrouped: its own time step × its own play rate, the frame its
+     * rate changes included, with markers and without. The group takes its place from the leader
+     * rather than putting the leader where it expected it, and the follower is back in step the
+     * frame after.
+     */
+    @Test
+    void theLeaderAdvancesOnItsOwnClock() {
+        assertLeaderRunsOnItsOwnClock(marked("walk", 1f, 0.1f, 0.6f), marked("run", 0.5f, 0.15f, 0.4f), true);
+        assertLeaderRunsOnItsOwnClock(
+                constX("walk", "spine", 1f, 1f, true), constX("run", "spine", 2f, 0.5f, true), false);
+    }
+
+    private static void assertLeaderRunsOnItsOwnClock(Clip walkClip, Clip runClip, boolean marked) {
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(walkRateGraph()), skeleton3(), resolver(walkClip, runClip))
+                .newInstance();
+        List<PhasedPlayer> players = players(instance);
+        PhasedPlayer walk = players.get(0);
+        PhasedPlayer run = players.get(1);
+        String fixture = marked ? "marked: " : "unmarked: ";
+
+        instance.update(0f);
+        for (int i = 0; i < 3; i++) {
+            instance.update(0.1f);
+        }
+        assertEquals(0.3f, walk.playbackRatio(instance), 1e-4f, fixture + "three tenths at rate 1");
+
+        instance.setFloat(instance.paramIndex("WalkRate"), 2f);
+        instance.update(0.1f);
+        assertEquals(
+                0.5f,
+                walk.playbackRatio(instance),
+                1e-4f,
+                fixture + "0.1s at rate 2 is two tenths, the frame the rate changed too");
+        instance.update(0.1f);
+        assertEquals(0.7f, walk.playbackRatio(instance), 1e-4f, fixture + "and the frame after");
+
+        assertInStep(
+                instance, walkClip, runClip, marked, fixture + "the follower made up the step it was a frame late");
+
+        // stopped: the follower the group sent on at the old rate for one frame waits rather than coming back
+        instance.setFloat(instance.paramIndex("WalkRate"), 0f);
+        instance.update(0.1f);
+        assertEquals(0.7f, walk.playbackRatio(instance), 1e-4f, fixture + "rate 0 stands still");
+        float ahead = run.playbackRatio(instance);
+        instance.update(0.1f);
+        instance.update(0.1f);
+        assertEquals(
+                ahead, run.playbackRatio(instance), 1e-4f, fixture + "the follower holds instead of stepping back");
+    }
+
+    /**
+     * When the lead passes from walk to run, the run keeps its place and the group follows it.
+     *
+     * <p>⚠️ The two clips' markers sit at different fractions of their cycles (the run is 0.2 of a
+     * cycle further on than the walk at the same footfall), so a group that carried the walk's
+     * phase over and put the run at that fraction of its own cycle pulls it a tenth of a second
+     * back, over a footstep it had already played: once going back, once coming forward again.
+     */
+    @Test
+    void aNewLeaderKeepsItsPlaceAndDoesNotReplayAPassedNotify() {
+        Clip walk = marked("walk", 1f, 0.1f, 0.6f);
+        Clip run = marked(
+                "run",
+                0.5f,
+                0.15f,
+                0.4f,
+                false,
+                TestNotifies.point(0.26f, "step").withTriggerOnFollower(true));
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(twoPlayers("CAN_BE_LEADER")), skeleton3(), resolver(walk, run))
+                .newInstance();
+        PhasedPlayer runPlayer = players(instance).get(1);
+
+        setAlpha(instance, 0.4f); // the walk leads and the run follows it by marker
+        instance.update(0f);
+        long fires = 0;
+        for (int i = 0; i < 7; i++) {
+            instance.update(0.05f);
+            fires += fired(instance, "run");
+        }
+        assertEquals(1, fires, "following, the run passed its footstep at 0.26s once (it is at 0.275s)");
+
+        setAlpha(instance, 0.6f); // the run takes the lead at the end of the next update
+        for (int i = 0; i < 6; i++) {
+            float before = runPlayer.playbackRatio(instance);
+            instance.update(0.05f);
+            float step = forwardStep(before, runPlayer.playbackRatio(instance));
+            assertTrue(step >= -1e-5f && step < 0.5f, "frame " + i + ": the run moved " + step + " of its cycle");
+            fires += fired(instance, "run");
+        }
+        assertEquals(1, fires, "nothing the run had passed fired again");
+        // one following step to 0.3s, then five at its own 0.05s a frame
+        assertEquals(0.1f, runPlayer.playbackRatio(instance), 1e-3f, "the new leader kept its own clock");
+    }
+
+    /**
+     * A follower only ever moves forward, and a notify that fires from followers too fires once
+     * each time it is passed, while the lead changes hands every eight frames between two clips
+     * whose markers sit at different fractions of their cycles.
+     *
+     * <p>The walk also carries root motion: a follower stepping back would hand the owner travel
+     * backwards.
+     */
+    @Test
+    void aFollowerNeverStepsBackAndFiresOncePerPass() {
+        Clip walk = marked(
+                "walk", 1f, 0.1f, 0.6f, true, TestNotifies.point(0.38f, "step").withTriggerOnFollower(true));
+        Clip run = marked("run", 0.5f, 0.15f, 0.4f);
+        IRGraph graph = twoPlayers("CAN_BE_LEADER").withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING);
+        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(graph), skeleton3(), resolver(walk, run))
+                .newInstance();
+        List<PhasedPlayer> players = players(instance);
+        PhasedPlayer walkPlayer = players.get(0);
+        PhasedPlayer runPlayer = players.get(1);
+        float[] motion = new float[4];
+
+        setAlpha(instance, 0.4f);
+        instance.update(0f);
+        instance.consumeRootMotion(motion);
+        int passes = 0;
+        for (int i = 0; i < 80; i++) {
+            setAlpha(instance, (i / 8) % 2 == 0 ? 0.4f : 0.6f); // the walk leads, then the run, then the walk...
+            float walkBefore = walkPlayer.playbackRatio(instance);
+            float runBefore = runPlayer.playbackRatio(instance);
+            instance.update(0.05f);
+            float walkStep = forwardStep(walkBefore, walkPlayer.playbackRatio(instance));
+            float runStep = forwardStep(runBefore, runPlayer.playbackRatio(instance));
+            assertTrue(walkStep >= -1e-5f && walkStep < 0.5f, "frame " + i + ": the walk moved " + walkStep);
+            assertTrue(runStep >= -1e-5f && runStep < 0.5f, "frame " + i + ": the run moved " + runStep);
+
+            boolean crossed = crosses(walkBefore, walkStep, 0.38f);
+            assertEquals(crossed ? 1 : 0, fired(instance, "walk"), "frame " + i + ": the walk's footstep");
+            passes += crossed ? 1 : 0;
+
+            instance.consumeRootMotion(motion);
+            assertTrue(motion[2] >= -1e-6f, "frame " + i + ": the owner was moved back by " + motion[2]);
+        }
+        assertTrue(passes >= 4, "the walk went round " + passes + " times, leading and following");
+    }
+
+    /**
+     * A leader playing backwards takes its followers with it at its rate, and forwards again the frame after it turns
+     * round, as Unreal's followers take the leader's position. Held to their own direction instead, a marked follower
+     * waits until the leader is half a cycle off and then jumps, and an unmarked one stays frozen after the leader
+     * turns forward for as long as it went back.
+     */
+    @Test
+    void aLeaderPlayingBackwardsTakesItsFollowersWithIt() {
+        assertFollowersReverseWithTheLeader(marked("walk", 1f, 0.1f, 0.6f), marked("run", 0.5f, 0.15f, 0.4f), true);
+        assertFollowersReverseWithTheLeader(
+                constX("walk", "spine", 1f, 1f, true), constX("run", "spine", 2f, 0.5f, true), false);
+    }
+
+    private static void assertFollowersReverseWithTheLeader(Clip walkClip, Clip runClip, boolean marked) {
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(walkRateGraph()), skeleton3(), resolver(walkClip, runClip))
+                .newInstance();
+        PhasedPlayer run = players(instance).get(1);
+        String fixture = marked ? "marked: " : "unmarked: ";
+        int rate = instance.paramIndex("WalkRate");
+
+        instance.update(0f);
+        for (int i = 0; i < 3; i++) {
+            instance.update(0.1f);
+        }
+        // the frame it turns round the follower is sent on the old way, and the frame after brings it back
+        instance.setFloat(rate, -1f);
+        instance.update(0.1f);
+        instance.update(0.1f);
+        assertInStep(instance, walkClip, runClip, marked, fixture + "back in step after turning round");
+        // two whole cycles backwards, across the loop seam twice
+        for (int i = 0; i < 20; i++) {
+            float before = run.playbackRatio(instance);
+            instance.update(0.1f);
+            // both clips' marker stretches are half a cycle, so by marker too the run moves as the walk does
+            assertEquals(
+                    -0.1f,
+                    signedStep(before, run.playbackRatio(instance)),
+                    1e-4f,
+                    fixture + "frame " + i + ": back with the leader, a tenth of a cycle");
+            assertInStep(instance, walkClip, runClip, marked, fixture + "frame " + i + ": in step going back");
+        }
+
+        instance.setFloat(rate, 1f);
+        instance.update(0.1f);
+        instance.update(0.1f);
+        assertInStep(instance, walkClip, runClip, marked, fixture + "back in step after turning forward");
+        float before = run.playbackRatio(instance);
+        instance.update(0.1f);
+        assertEquals(
+                0.1f,
+                signedStep(before, run.playbackRatio(instance)),
+                1e-4f,
+                fixture + "forwards with it at once, not frozen for as long as it went back");
+    }
+
+    /**
+     * A state machine that cuts (no crossfade) between B, playing the walk, and X, playing the run, both able to lead
+     * the same group: to X while {@code ToX} is above a half, back to B while {@code ToB} is.
+     */
+    private static IRGraph cuttingMachine() {
+        GB sm = new GB(IRGraph.STATE_MACHINE);
+        IRNode entry = sm.add(NodeTypeIds.ENTRY);
+        IRNode b = sm.add(NodeTypeIds.STATE, opts("name", "B"));
+        IRNode x = sm.add(NodeTypeIds.STATE, opts("name", "X"));
+        sm.nest(b.id().toString(), groupedBody("walk"));
+        sm.nest(x.id().toString(), groupedBody("run"));
+        sm.wire(entry, "out", b, "in");
+        sm.wire(b, "out", x, "in", opts("duration", 0f), "toX");
+        sm.nest("toX", above("ToX"));
+        sm.wire(x, "out", b, "in", opts("duration", 0f), "toB");
+        sm.nest("toB", above("ToB"));
+        GB root = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = root.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode machine = root.add(NodeTypeIds.STATE_MACHINE);
+        root.wire(machine, "pose", out, "result");
+        root.nest(machine.id().toString(), sm.build());
+        root.var("ToX", VarType.FLOAT, 0f);
+        root.var("ToB", VarType.FLOAT, 0f);
+        return root.build();
+    }
+
+    private static IRGraph groupedBody(String clip) {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode player = g.add(
+                NodeTypeIds.SEQUENCE_PLAYER,
+                opts("clip", clip, "syncGroup", "locomotion", "syncRole", "CAN_BE_LEADER"));
+        g.wire(player, "pose", out, "result");
+        return g.build();
+    }
+
+    /** Rule graph: {@code var > 0.5}. */
+    private static IRGraph above(String var) {
+        GB rule = new GB(IRGraph.TRANSITION_RULE);
+        IRNode result = rule.add(NodeTypeIds.RESULT);
+        IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", var));
+        IRNode gt = rule.add(NodeTypeIds.EXPR_GT, opts("pin.b", 0.5f));
+        rule.wire(get, "out", gt, "a");
+        rule.wire(gt, "out", result, "in");
+        return rule.build();
+    }
+
+    /**
+     * Cut from B to X and straight back. B's walk restarts from its start and still leads that frame, but it ties the
+     * run, which reported first, and the group re-anchors to the run. The frame after, the walk follows by marker from
+     * its start, a long way from the group: it is placed there. Stepped instead, it would hold at its start while the
+     * group was behind it, or carry everything in between with it while it was ahead.
+     */
+    @Test
+    void aLeaderResetAsItLosesTheLeadIsPlacedNotStepped() {
+        Clip walk = marked("walk", 1f, 0.1f, 0.6f);
+        Clip run = marked("run", 0.5f, 0.15f, 0.4f);
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        compileOk(cuttingMachine()), skeleton3(), resolver(walk, run))
+                .newInstance();
+        int toX = instance.paramIndex("ToX");
+        int toB = instance.paramIndex("ToB");
+
+        instance.update(0f);
+        for (int i = 0; i < 7; i++) {
+            instance.update(0.1f);
+        }
+        PhasedPlayer walkPlayer = null;
+        for (SequencePlayerNode player : instance.nodesOf(SequencePlayerNode.class)) {
+            if (Math.abs(player.playbackRatio(instance) - 0.7f) < 1e-4f) {
+                walkPlayer = player;
+            }
+        }
+        assertNotNull(walkPlayer, "B's walk played on its own to 0.7");
+
+        instance.setFloat(toX, 1f);
+        instance.update(0.05f);
+        instance.setFloat(toX, 0f);
+        instance.setFloat(toB, 1f);
+        instance.update(0.05f);
+        instance.setFloat(toB, 0f);
+        instance.update(0.05f);
+        // in the walk's terms: the run joined at 0.75 and took the group to 0.8, and one frame at the run's rate is a
+        // tenth of the walk's cycle (both clips' marker stretches are half a cycle). Stepped, it holds at 0
+        assertEquals(0.9f, walkPlayer.playbackRatio(instance), 1e-3f, "the walk is placed where the group is");
     }
 }

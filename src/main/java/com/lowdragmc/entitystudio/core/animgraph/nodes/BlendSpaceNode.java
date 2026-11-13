@@ -210,23 +210,29 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         float from = s.phase;
         float prev = placed ? s.phase - 1e-6f : s.phase;
         s.justReset = false;
-        float phase = s.phase;
+        float step = 0f;
+        float groupDelta =
+                syncGroup < 0 || instance.leadsSyncGroup(syncGroup, s) ? Float.NaN : instance.syncPhaseDelta(syncGroup);
+        if (!Float.isNaN(groupDelta)) {
+            // a follower: the group sets the rate, and this node's phase is already normalized, so it is the phase
+            // delta. The play rate is deliberately not applied on top: a follower at its own rate is the unsynced node
+            // the group exists to prevent
+            step = groupDelta;
+        } else if (s.duration > 1e-6f) {
+            // leading, ungrouped, or the group has no leader yet: its own clock, as Unreal's leader ticks by its own
+            // delta
+            step = dt * playRate.eval(instance) / s.duration;
+        }
+        float phase = wrap(s.phase + step);
+        s.prevPhase = prev;
+        s.phase = phase;
         if (syncGroup >= 0 && syncRole == SyncRole.CAN_BE_LEADER) {
             // the rate-scaled length, not the blended one: a group led by a blend space at twice speed has to run at
             // twice speed, or its followers would contradict the leader. SequencePlayerNode does the same
-            instance.reportSyncCandidate(syncGroup, weight, naturalDuration(instance));
+            float rate = playRate.eval(instance);
+            instance.reportSyncCandidate(
+                    syncGroup, s, weight, cycleLength(s.duration, rate), rate < 0f, null, phase, step);
         }
-        float groupDelta = syncGroup < 0 ? -1f : instance.syncPhaseDelta(syncGroup);
-        if (groupDelta >= 0f) {
-            // the group sets the rate, and this node's phase is already normalized, so it is the phase delta. The play
-            // rate is deliberately not applied on top: a follower at its own rate is the unsynced node the group
-            // exists to prevent
-            phase = wrap(s.phase + groupDelta);
-        } else if (s.duration > 1e-6f) {
-            phase = wrap(s.phase + dt * playRate.eval(instance) / s.duration);
-        }
-        s.prevPhase = prev;
-        s.phase = phase;
         // the notifies' first crossing takes the start itself rather than a hair behind it: a window that ends there is
         // over (Clip.collectNotifies)
         collectNotifies(instance, s, weight, from, phase, placed);
@@ -447,12 +453,16 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
 
     /**
      * The blended cycle length as actually played, which the group adopts as its rate when this node leads. Divided by
-     * the rate and clamped as {@link SequencePlayerNode#naturalDuration} is: a rate at or below zero would otherwise
-     * report a negative or infinite cycle to the group.
+     * the rate's magnitude and clamped as {@link SequencePlayerNode#naturalDuration} is: which way it plays the group
+     * is told separately, and a rate of zero would otherwise report an infinite cycle.
      */
     @Override
     public float naturalDuration(AnimGraphInstance instance) {
-        return state(instance).duration / Math.max(1e-4f, playRate.eval(instance));
+        return cycleLength(state(instance).duration, playRate.eval(instance));
+    }
+
+    private static float cycleLength(float duration, float rate) {
+        return duration / Math.max(1e-4f, Math.abs(rate));
     }
 
     // ---- tooling

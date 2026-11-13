@@ -17,6 +17,10 @@ import org.joml.Vector3f;
  * unwrapped raw playhead; loop wrapping and clamping happen at sample and event collection time, so the raw times stay
  * usable for exit-time window checks.
  *
+ * <p>In a sync group (design doc 06 §7) the leader advances on its own clock, as an ungrouped player would, and the
+ * group takes its position from it. The rest follow it: by marker when their clip carries the leader's markers, else at
+ * its rate, and never against their own play rate.
+ *
  * <p>An unresolved clip evaluates to the bind pose (a binding diagnostic was recorded).
  */
 public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
@@ -117,7 +121,12 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     @Override
     public float naturalDuration(AnimGraphInstance instance) {
         Clip clip = clipOf(instance);
-        return clip == null ? 0f : clip.duration() / Math.max(1e-4f, playRate.eval(instance));
+        return clip == null ? 0f : cycleLength(clip, playRate.eval(instance));
+    }
+
+    /** At the rate's magnitude: which way it plays the group is told separately, and a rate of 0 is a long cycle. */
+    private static float cycleLength(Clip clip, float rate) {
+        return clip.duration() / Math.max(1e-4f, Math.abs(rate));
     }
 
     static final class State {
@@ -138,6 +147,14 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
          * is finished on the first update, before anything reads the head.
          */
         boolean startPending = true;
+        /**
+         * Whether the last update left this player where the group's marker position says: it led, or followed by
+         * marker. A follower that was not, or was not updated last frame, is placed at the group's position rather
+         * than stepped there.
+         */
+        boolean markerSynced;
+        /** The instance frame this was last updated in. */
+        int updatedFrame;
     }
 
     private static final int[] NO_CURVES = new int[0];
@@ -206,6 +223,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         s.prevRaw = start;
         s.lastWeight = 0f;
         s.justReset = true;
+        s.markerSynced = false;
         if (s.cursors != null) {
             s.cursors.reset();
         }
@@ -234,16 +252,62 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         // just-reset: the notifies' first crossing takes the start itself, which (prev, cur] would miss. The exit test
         // and the root motion still read the start as a hair behind it
         boolean placed = s.justReset;
+        s.justReset = false;
+        float rate = playRate.eval(instance);
+        float step = dt * rate;
+        if (syncGroup >= 0) {
+            boolean inStep = s.markerSynced && instance.frame() - s.updatedFrame <= 1;
+            s.updatedFrame = instance.frame();
+            s.markerSynced = false;
+            if (instance.leadsSyncGroup(syncGroup, s)) {
+                // its own clock, as Unreal's leader ticks by its own delta; the group takes its position from here.
+                // Not in step if it was just reset: should it lose the lead this frame, the group re-anchors elsewhere
+                // and it is placed there next frame rather than stepped up to half a cycle
+                s.markerSynced = !placed;
+            } else {
+                float marker = markerDelta(instance, clip, s);
+                if (!Float.isNaN(marker)) {
+                    s.markerSynced = true;
+                    if (placed || !inStep) {
+                        // joining, or back after a frame out of step: placed at the group's position rather than moved
+                        // there, so nothing in between fires or travels, as Unreal's follower resync takes its
+                        // previous time after the jump
+                        s.raw += marker;
+                        placed = true;
+                        step = 0f;
+                    } else {
+                        step = followStep(marker, instance.syncPlaysBackwards(syncGroup));
+                    }
+                } else {
+                    float delta = instance.syncPhaseDelta(syncGroup);
+                    if (!Float.isNaN(delta)) {
+                        step = delta * clip.duration();
+                    }
+                    // no rate yet (first frame of the group): run free until a leader is picked
+                }
+            }
+        }
         float from = s.raw;
         float prev = placed ? s.raw - 1e-4f : s.raw;
-        s.justReset = false;
         boolean loop = effectiveLoop(instance, clip);
-        float raw = s.raw + advance(instance, clip, dt);
+        float raw = s.raw + step;
         if (!loop) {
             raw = Math.max(0f, Math.min(raw, clip.duration()));
         }
         s.prevRaw = prev;
         s.raw = raw;
+        if (syncGroup >= 0 && syncRole == SyncRole.CAN_BE_LEADER) {
+            float duration = clip.duration();
+            instance.reportSyncCandidate(
+                    syncGroup,
+                    s,
+                    weight,
+                    cycleLength(clip, rate),
+                    rate < 0f,
+                    clip,
+                    sampleTime(instance, clip, raw) / duration,
+                    (raw - from) / duration);
+        }
         collectNotifies(instance, clip, loop, from, raw, weight, placed);
         contributeRootMotion(instance, clip, loop, prev, raw, weight);
         contributeCurves(instance, clip, s, weight);
@@ -278,31 +342,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * How far the playhead moves this frame: {@code dt × play rate}, or for a sync group member the group's step
-     * (by marker, else the phase delta scaled to its own cycle), which locks a walk and a run to each other. Always a
-     * step rather than an absolute position, so the raw playhead stays a running total and the exit-time and event
-     * windows keep working.
-     */
-    private float advance(AnimGraphInstance instance, Clip clip, float dt) {
-        if (syncGroup >= 0) {
-            if (syncRole == SyncRole.CAN_BE_LEADER) {
-                instance.reportSyncCandidate(syncGroup, state(instance).lastWeight, naturalDuration(instance), clip);
-            }
-            float marker = markerDelta(instance, clip);
-            if (!Float.isNaN(marker)) {
-                return marker;
-            }
-            float delta = instance.syncPhaseDelta(syncGroup);
-            if (delta >= 0f) {
-                return delta * clip.duration();
-            }
-            // no rate yet (first frame of the group): run free until a leader is picked
-        }
-        return dt * playRate.eval(instance);
-    }
-
-    /**
-     * The step that puts this player where the group's leader says it should be, in marker terms, or {@code NaN} when
+     * How far this player is from where the group's leader says it should be, in marker terms, or {@code NaN} when
      * this frame has no such answer and phase sync should run.
      *
      * <p>Phase sync keeps two clips at the same fraction of their own cycles, which is "in step" only when both cycles
@@ -310,15 +350,14 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * "18% through" with their feet nowhere near each other. Markers name the instants, so this player finds its own
      * {@code LeftFoot} and sits the same fraction of the way past it.
      *
-     * <p>Still a delta, like every other branch of {@code advance}: the exit-time and notify windows both ask "did I
-     * cross X since last frame", which an assigned absolute time would answer wrongly for ever after.
+     * <p>A delta rather than an absolute time: the exit-time and notify windows both ask "did I cross X since last
+     * frame", which an assigned absolute time would answer wrongly for ever after.
      *
-     * <p>The delta is the shortest signed way round, so it can be slightly negative when this player has drifted ahead
-     * of where the leader now says it should be. Notify collection ({@code Clip.collectNotifies}) takes a negative
-     * step as the playhead moving backwards, so a notify sitting in the overshoot can be crossed again. Accepted: a
-     * foot that lands in the wrong place is visible, a stray footstep sound is not.
+     * <p>The shortest signed way round a looping clip, so a follower crossing its loop seam gets the small step across
+     * it rather than most of a lap back. Whether an answer against the play rate is taken (a join) or held
+     * ({@link #followStep}) is the caller's decision.
      */
-    private float markerDelta(AnimGraphInstance instance, Clip clip) {
+    private float markerDelta(AnimGraphInstance instance, Clip clip, State s) {
         if (clip.syncMarkerCount() == 0) {
             return Float.NaN;
         }
@@ -326,7 +365,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (position.isEmpty()) {
             return Float.NaN;
         }
-        float current = clip.normalizeTime(state(instance).raw);
+        float current = clip.normalizeTime(s.raw);
         float target = MarkerSync.timeFor(clip, position, current);
         if (target < 0f) {
             // this clip lacks one of those markers: guessing would look synced and be wrong, so phase sync instead
@@ -342,6 +381,22 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             }
         }
         return delta;
+    }
+
+    /**
+     * A follower's step to the leader's marker position, only ever in the leader's direction of play, whatever the
+     * follower's own play rate, as Unreal's follower takes the leader's move. A position behind it (it ran ahead of a
+     * leader that slowed after the group expected its step) holds it where it is until the leader catches up, rather
+     * than stepping back over notifies and root motion it already took.
+     *
+     * <p>Unreal re-reads a follower position that came out against the play rate as one play length further on
+     * ({@code UAnimSequenceBase::TickAssetPlayer}). That is for the loop seam, where a time read off the markers comes
+     * out numerically behind, and {@link #markerDelta}'s shortest way round already makes it the small forward step it
+     * is. Read the same way, a real overshoot would fire a whole lap of notifies and travel while the pose stepped
+     * back.
+     */
+    private static float followStep(float marker, boolean backwards) {
+        return backwards ? Math.min(0f, marker) : Math.max(0f, marker);
     }
 
     /**
