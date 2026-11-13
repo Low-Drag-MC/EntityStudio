@@ -757,15 +757,14 @@ public final class EsUiTest {
      * that lifts them thirty blocks to look down at something hands the next one a world in which
      * the floor is not where the floor is.
      *
-     * <p>⭐⭐⭐ It cost days. {@code es_fx_player_world} lifts the camera thirty blocks and had no
+     * <p>⭐⭐⭐ It cost days. A scenario lifted the camera thirty blocks and had no
      * teardown at all; {@code es_launch} then stood the player up <i>where they already were</i>,
      * put its pig in mid-air beside them, recorded <i>that</i> as "where the ground is", and spent
      * thirty seconds waiting for a mount to hand back a body that was still falling. Four more
      * scenarios behind it in the same shard never saw what they spawned. Every symptom of it — five
      * scenarios red, a different five each run, nothing but timeouts — reads exactly like four
-     * clients fighting over one GPU, and it is not: it reproduces at {@code -PldTestJobs=1} with
-     * nothing else running, in sixty seconds, from
-     * {@code -PldTest=es_fx_player_world,es_launch}.
+     * clients fighting over one GPU, and it is not: it reproduced at {@code -PldTestJobs=1} with
+     * nothing else running.
      *
      * <p>⚠️ Call it from {@code define}, before the scenario moves anybody. The recording is a server
      * step, so it is ordered against the other server steps rather than racing them.
@@ -1455,13 +1454,6 @@ public final class EsUiTest {
     }
 
     // ---- the in-world subject ----
-
-    /** How many particles the client's engine holds — {@code ParticleEngine.countParticles} is a number as text. */
-    public static int worldParticles(TestContext ctx) {
-        String counted = ctx.mc().particleEngine.countParticles();
-        String digits = counted.replaceAll("[^0-9]", "");
-        return digits.isEmpty() ? 0 : Integer.parseInt(digits);
-    }
 
     /**
      * Puts the camera three-quarters on to the subject, close, and does it <b>again before every

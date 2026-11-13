@@ -62,7 +62,7 @@ public class MpAttackReportScenario implements MPScenario {
     private static final String SEEN_REPORTING = "es.mp.reports.seen";
     private static final String MISSING =
             "this process has no " + PREFAB + " — the sword character comes from hf_man.glb, which is not "
-                    + "in the repository. Build it once with `gradlew runClient -PldTest=es_sword`, then re-run "
+                    + "in the repository. Build it with `gradlew runParTest -PldTest=es_sword -PldTestJobs=1`, then re-run "
                     + "runMpTest with -PldMpSeedFrom=runs/uiTestShard0/ldlib2.";
 
     /** ⚠️ Fields, not the scratch map: every server segment runs in the one server process (MpColliderHitScenario). */

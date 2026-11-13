@@ -51,8 +51,7 @@ import org.joml.Vector3f;
  * and, with a stand-in {@link FxPlayback} installed as a client would install its own, they hand
  * the playback exactly what the script said and find it back by its tag.
  *
- * <p>The client's real playback is exercised by the UI scenarios ({@code es_fx_player},
- * {@code es_fx_player_world}); what is pinned here is the seam the nodes go through and the split
+ * <p>What is pinned here is the seam the nodes go through and the split
  * the design promises: a server-side script that plays an effect gets a null handle, not an
  * exception and not a silent half-effect.
  */

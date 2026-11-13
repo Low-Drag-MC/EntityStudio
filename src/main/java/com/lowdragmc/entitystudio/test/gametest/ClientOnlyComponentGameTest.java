@@ -36,9 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * script or the Inspector adding one afterwards would otherwise walk straight past the first.
  *
  * <p>The probe stands in for the real registration on purpose (a test may not depend on the client
- * having been set up). What pins {@code fx_player} itself, end to end, is the {@code es_fx_player_world}
- * uitest: its server-side check went <b>red</b> against a mutant with the demotion removed, so the
- * production type really is wired to this mechanism and not only the probe.
+ * having been set up).
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ClientOnlyComponentGameTest {

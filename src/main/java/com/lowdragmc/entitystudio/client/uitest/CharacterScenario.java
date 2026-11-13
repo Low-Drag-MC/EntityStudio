@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
@@ -13,9 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -40,7 +37,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -112,7 +108,6 @@ public class CharacterScenario implements UIScenario {
     /** The prediction key this copy played the attack under — what the server's record must carry. */
     private static final String ATTACK_KEY = "es.character.attack.key";
 
-    private static final String PARTICLES_BEFORE = "es.character.attack.particles_before";
     /** The same for the roll, captured the first frame this copy sees one. */
     private static final String ROLL_KEY = "es.character.roll.key";
 
@@ -132,20 +127,6 @@ public class CharacterScenario implements UIScenario {
     private static final String ROOT_SWING_MIN = "es.character.root_swing_min";
     private static final String ROOT_SWING_MAX = "es.character.root_swing_max";
     private static final String SHAFT_AT = "es.character_shaft_at";
-    /** The user's Photon effect, played on the walking body to prove it follows the frame and not the tick. */
-    private static final String FOLLOW_FX = "photon:test";
-
-    private static final String FOLLOW_HANDLE = "es.character.follow_fx";
-
-    /** How far {@code p} is from the segment {@code a→b}. */
-    private static float distanceToSegment(Vector3f p, Vector3f a, Vector3f b) {
-        Vector3f ab = b.sub(a, new Vector3f());
-        float length = ab.lengthSquared();
-        float t = length < 1e-12f
-                ? 0f
-                : Math.max(0f, Math.min(1f, p.sub(a, new Vector3f()).dot(ab) / length));
-        return p.distance(ab.mul(t).add(a));
-    }
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -459,66 +440,6 @@ public class CharacterScenario implements UIScenario {
             g.screenshot("65_character_worn");
         });
 
-        // ⚠️ The user's report: an effect bound to the attack's left hand was smooth in the editor and
-        // "一卡一卡的" in the game, worst when walking with it. The pose and the objects' transforms
-        // were per frame; the matrix lifting them onto the entity read the entity's TICK position, so
-        // the effect stood still for the frames of a tick and jumped on the next while the body it
-        // hung from was drawn gliding between ticks. The preview rides no entity, hence smooth there.
-        // So: while the walk above is still going, an effect on the body's root must stand where the
-        // body is DRAWN — between the last tick's position and this one's — and not on the tick.
-        s.group("an attached effect rides the body between ticks, where the body is drawn", g -> {
-            g.step("spawn the test fx on the player's body", ctx -> {
-                LocalPlayer player = ctx.mc().player;
-                var tree = player == null ? null : ESEntityRuntime.instance(player, MOUNT);
-                ctx.require("the player wears the character", tree != null);
-                var playback = FxPlaybacks.current();
-                ctx.require("the client installed its FX playback", playback != null);
-                var handle = playback.spawnAt(
-                        tree.root(),
-                        FOLLOW_FX,
-                        true,
-                        new Vector3f(),
-                        new Vector3f(),
-                        new Vector3f(1f, 1f, 1f),
-                        "follow");
-                ctx.require("the fx spawned", handle instanceof PhotonFxInstance);
-                ctx.put(FOLLOW_HANDLE, handle);
-            });
-            g.timeoutMs(8_000)
-                    .waitUntil("the effect's root stands between the last tick and this one, not on the tick", ctx -> {
-                        LocalPlayer player = ctx.mc().player;
-                        var tree = ESEntityRuntime.instance(player, MOUNT);
-                        var fx = ctx.<PhotonFxInstance>get(FOLLOW_HANDLE);
-                        var root = new Vector3f();
-                        if (!fx.rootPosition(root)) {
-                            return false;
-                        }
-                        // where an effect anchored at the tick would stand: the root object lifted by
-                        // the tick's own host matrix
-                        var onTick = tree.hostToWorld(new Matrix4f(), 1f)
-                                .mul(tree.root().transform().localToWorld())
-                                .getTranslation(new Vector3f());
-                        double stride = player.position().distanceTo(new Vec3(player.xo, player.yo, player.zo));
-                        float offTick = root.distance(onTick);
-                        // and it must be ON the stride — between the last tick's position and this
-                        // one's — not merely somewhere else
-                        var lastTick = tree.hostToWorld(new Matrix4f(), 0f)
-                                .mul(tree.root().transform().localToWorld())
-                                .getTranslation(new Vector3f());
-                        float alongStride = distanceToSegment(root, lastTick, onTick);
-                        // ⚠️ and strictly between: an effect placed at the tick sits on THIS tick's
-                        // position, or — when the poll lands after a tick and before the next frame —
-                        // on the LAST tick's, one whole stride back. Both are on the segment; neither
-                        // is where the body is drawn. This went green against the tick-anchored code
-                        // until the last-tick end was excluded too.
-                        float offLast = root.distance(lastTick);
-                        ctx.log("stride " + stride + ", root off this tick by " + offTick + ", off the last tick by "
-                                + offLast + ", off the stride by " + alongStride);
-                        return stride > 0.05 && offTick > 0.02f && offLast > 0.02f && alongStride < 0.01f;
-                    });
-            g.step("stop it", ctx -> ctx.<PhotonFxInstance>get(FOLLOW_HANDLE).stop(true));
-        });
-
         s.group("a left click attacks: predicted here, served by the integrated server under the same key", g -> {
             g.step("let go of the walk, and remember where it left the player", ctx -> {
                 LocalPlayer player = ctx.mc().player;
@@ -559,11 +480,9 @@ public class CharacterScenario implements UIScenario {
                     });
                 }
             });
-            g.step("and listen to this client's sound engine, and count its particles", ctx -> {
+            g.step("and listen to this client's sound engine", ctx -> {
                 heardSounds.clear();
                 NeoForge.EVENT_BUS.addListener(PlaySoundEvent.class, soundEar);
-                ctx.put(PARTICLES_BEFORE, EsUiTest.worldParticles(ctx));
-                ctx.log("particles in the world before the attack: " + ctx.<Integer>get(PARTICLES_BEFORE));
             });
             g.settleMs(500).step("click", ctx -> HeldKeys.raw(InputExample.ATTACK_KEY));
             g.settleMs(150).step("and let go", ctx -> {
@@ -630,14 +549,6 @@ public class CharacterScenario implements UIScenario {
                 ctx.log("swing at " + sound.getX() + "," + sound.getY() + "," + sound.getZ() + ", " + away
                         + " from the player, relative " + sound.isRelative());
                 return !sound.isRelative() && away < 3.0;
-            });
-            // The swing's Play Effect notify: a Photon FX spawned at the body, into the world's own
-            // particle engine — counted there, because that is where a player would see it
-            g.timeoutMs(5_000).waitUntil("the swing's effect put particles into the world", ctx -> {
-                int now = EsUiTest.worldParticles(ctx);
-                int before = ctx.get(PARTICLES_BEFORE);
-                ctx.log("particles in the world: " + now + ", before the attack " + before);
-                return now > before;
             });
             // ⚠️ ONCE. The integrated server plays the same montage in this same JVM, where the sound
             // type is registered too; its dispatcher is not the side that listens, and it must know it

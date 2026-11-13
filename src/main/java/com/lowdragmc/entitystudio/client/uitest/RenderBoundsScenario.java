@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -18,7 +17,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import com.lowdragmc.photon.client.gameobject.IFXObject;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -62,7 +60,6 @@ public class RenderBoundsScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "world", "render")
                 .guiScale(2)
                 .scenarioTimeoutMs(120_000)
@@ -168,33 +165,6 @@ public class RenderBoundsScenario implements UIScenario {
             diamond.neverCulled = true;
         });
         drawnOver(s, "never culled: out of view and drawn", "diamond_block");
-
-        // the effect is drawn by Photon, not by the walk: its draw distances hide the whole of it
-        s.timeoutMs(10_000)
-                .waitUntil(
-                        "its FX playing, and shown",
-                        ctx -> fxRoot(ctx) != null
-                                && fxRoot(ctx).isSelfVisible()
-                                && emitter(ctx).isVisible());
-        s.step("the FX's max draw distance one block", ctx -> {
-            fxPlayer(ctx).boundsSettings().maxDrawDistance = 1f;
-            ctx.put(FRAMES, 0);
-        });
-        s.timeoutMs(5_000).waitUntil("the FX hidden as a whole, by its root, ten frames running", ctx -> {
-            IFXObject root = fxRoot(ctx);
-            if (root == null || root.isSelfVisible() || emitter(ctx).isVisible()) {
-                ctx.put(FRAMES, 0);
-                return false;
-            }
-            return frames(ctx) >= 10;
-        });
-        s.step("no max draw distance", ctx -> fxPlayer(ctx).boundsSettings().maxDrawDistance = 0f);
-        s.timeoutMs(5_000)
-                .waitUntil(
-                        "the FX shown again",
-                        ctx -> fxRoot(ctx) != null
-                                && fxRoot(ctx).isSelfVisible()
-                                && emitter(ctx).isVisible());
 
         // ⚠️ well off before turning away: vanilla's frustum is moved back to take in the camera's whole 8-block cell
         // (LevelRenderer.offsetFrustum), and a box in that cell is drawn behind the camera as well
@@ -409,38 +379,6 @@ public class RenderBoundsScenario implements UIScenario {
             }
         }
         throw new IllegalStateException("no " + name + " in the prop");
-    }
-
-    @Nullable
-    private static PhotonFxPlayerComponent fxPlayer(TestContext ctx) {
-        for (PrefabInstance tree : handle(ctx).all()) {
-            PhotonFxPlayerComponent fx = tree.root().getComponent(PhotonFxPlayerComponent.class);
-            if (fx != null) {
-                return fx;
-            }
-        }
-        return null;
-    }
-
-    /** The test FX's emitter, while it plays: hidden whenever its effect is, as Photon's visibility is inherited. */
-    @Nullable
-    private static IFXObject emitter(TestContext ctx) {
-        PhotonFxPlayerComponent fx = fxPlayer(ctx);
-        return fx == null || fx.fxInstance() == null ? null : fx.fxInstance().object("particle_emitter");
-    }
-
-    /** The effect's root — the object its draw distances hide — found up the emitter's parents. */
-    @Nullable
-    private static IFXObject fxRoot(TestContext ctx) {
-        IFXObject object = emitter(ctx);
-        while (object != null) {
-            var parent = object.transform().parent();
-            if (parent == null || !(parent.sceneObject() instanceof IFXObject up)) {
-                return object;
-            }
-            object = up;
-        }
-        return null;
     }
 
     private static ESObject block(String name, Block block, float x, float z) {

@@ -384,9 +384,9 @@ tasks.matching { it.name in ['runClient', 'runClient2', 'runParTest', 'runMpTest
 // in the next run's seed. The dedicated server is seeded too: it resolves .esprefab paths against its
 // own game directory.
 //
-// ⚠️ The multi-process scenarios that mount an example character need it as the current code builds
-// it, not as the library last saved it. Build them first, then seed from that shard:
-//   runParTest -PldTest=es_character,es_sword,es_ares_wither_queen -PldTestJobs=1
+// ⚠️ dev-assets holds models only. The multi-process scenarios that mount an example need it built
+// first, by its uitest, then seeded from that shard:
+//   runParTest -PldTest=es_character,es_sword,es_ares_wither_queen,es_gas -PldTestJobs=1
 //   runMpTest -PldMpSeedFrom=runs/uiTestShard0/ldlib2
 def testAssetSource = project.file((project.findProperty('ldMpSeedFrom') ?: esDevLibrary).toString())
 

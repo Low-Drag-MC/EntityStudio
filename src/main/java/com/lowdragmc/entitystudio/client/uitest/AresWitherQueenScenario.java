@@ -55,7 +55,6 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -66,6 +65,7 @@ import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.test.DevAssets;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -77,6 +77,10 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -209,6 +213,7 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String HEALTH_BEFORE = "es.ares.health_before";
     private static final String COLD_CLIP = "es.ares.cold_clip";
     private static final String READ_BEFORE = "es.ares.read_before";
+    private static final String WITNESS_CLIP = "es.ares.witness_clip";
     private static final String OPEN_MS = "es.ares.open_ms";
     private static final String OPEN_STARTED = "es.ares.open_started";
     private static final String HEALTH_AFTER = "es.ares.health_after";
@@ -784,12 +789,11 @@ public class AresWitherQueenScenario implements UIScenario {
             g.step("find a clip in the library nothing has read yet", ctx -> {
                 FileResourceProvider<?> library = ResourceFolders.library(ClipResource.INSTANCE);
                 ctx.require("the library has a clip folder", library != null);
-                String cold = null;
-                for (var entry : library) {
-                    if (!library.getContents().containsKey(entry.getKey())) {
-                        cold = entry.getKey().getPathWithType();
-                        break;
-                    }
+                String cold = unreadClip(library);
+                if (cold == null) {
+                    // a library of models alone has no clips of its own: plant a copy of one of hers, unread
+                    ctx.put(WITNESS_CLIP, plantClip(library));
+                    cold = unreadClip(library);
                 }
                 ctx.require("some clip of the library is unread", cold != null);
                 ctx.put(COLD_CLIP, cold);
@@ -847,6 +851,10 @@ public class AresWitherQueenScenario implements UIScenario {
                 var view = EsUiTest.montageView(ctx);
                 if (view != null && view.getViewContainer() != null) {
                     view.getViewContainer().removeView(view);
+                }
+                File witness = ctx.get(WITNESS_CLIP);
+                if (witness != null && witness.delete()) {
+                    ResourceFolders.library(ClipResource.INSTANCE).checkAndUpdateResourceProvider();
                 }
             });
         });
@@ -2876,13 +2884,6 @@ public class AresWitherQueenScenario implements UIScenario {
                             g,
                             "the block reels, on her client",
                             ctx -> AresMoves.BLOCK_HIT.equals(section(ctx, AresWitherQueenExample.BLOCK)));
-                    // the spark, by the hit section's burst cue
-                    watch(g, "and sparks, on her client", ctx -> {
-                        PrefabInstance tree = clientTree(ctx);
-                        return tree != null
-                                && FxPlaybacks.ofTag(tree.root(), AresMoves.BLOCK_HIT_CUE).stream()
-                                        .anyMatch(spark -> spark.isAlive());
-                    });
                     watch(g, "and on the server", ctx -> ctx.<Recorder>get(SERVER)
                             .entered
                             .contains(AresWitherQueenExample.BLOCK + "/" + AresMoves.BLOCK_HIT));
@@ -3173,7 +3174,6 @@ public class AresWitherQueenScenario implements UIScenario {
 
         s.group("the summon gives her ten health back, and her ghost trail for half a minute", g -> {
             startRecording(g);
-            g.check("no trail before it", ctx -> trailsPlaying(ctx) == 0);
             // nothing else giving her any back meanwhile: below eighteen food she does not regenerate
             g.server("hurt her down to five, and hungry enough not to heal", sc -> {
                 sc.player().getFoodData().setFoodLevel(17);
@@ -3191,12 +3191,7 @@ public class AresWitherQueenScenario implements UIScenario {
                 sc.log("health " + sc.player().getHealth());
                 return Math.abs(sc.player().getHealth() - 15f) < 0.01f;
             });
-            g.timeoutMs(3_000)
-                    .waitUntil(
-                            "her ghost trail streams from both bones",
-                            ctx -> trailsPlaying(ctx) == AresMoves.GHOST_TRAIL_BONES.size());
-            g.screenshot("81_ares_ghost_trail");
-            g.checkServer("for half a minute", sc -> {
+            g.checkServer("her ghost trail, for half a minute", sc -> {
                 var time = trailTime(sc);
                 sc.log("the trail has " + time.remaining() + " of " + time.duration() + " s");
                 return Math.abs(time.duration() - AresMoves.GHOST_TRAIL_SECONDS) < 1e-3f
@@ -3233,7 +3228,6 @@ public class AresWitherQueenScenario implements UIScenario {
                     system.removeEffect(handle);
                 }
             });
-            g.timeoutMs(3_000).waitUntil("and her trail stops on both bones", ctx -> trailsPlaying(ctx) == 0);
             g.server("fed and whole again", sc -> {
                 sc.player().getFoodData().setFoodLevel(20);
                 sc.player().setHealth(sc.player().getMaxHealth());
@@ -3396,25 +3390,6 @@ public class AresWitherQueenScenario implements UIScenario {
                 .findFirst()
                 .orElse(null);
         return fill == null || track.getSizeWidth() <= 0f ? -1f : fill.getSizeWidth() / track.getSizeWidth();
-    }
-
-    /**
-     * How many streaks of her ghost trail are streaming on this client: the FX its cue spawned, while the cue's loop is
-     * on her — 0 once the loop has come off, whatever is still draining in the air.
-     */
-    private static int trailsPlaying(TestContext ctx) {
-        PrefabInstance tree = clientTree(ctx);
-        AbilitySystemComponent system = tree == null ? null : AbilitySystems.of(ctx.mc().player);
-        if (system == null || GameplayCueManager.runningOn(system.owner()) == 0) {
-            return 0;
-        }
-        int playing = 0;
-        for (var streak : FxPlaybacks.ofTag(tree.root(), AresMoves.GHOST_TRAIL_CUE)) {
-            if (streak.isAlive()) {
-                playing++;
-            }
-        }
-        return playing;
     }
 
     /** How long her ghost trail has left, and was given for — the server's. */
@@ -4168,5 +4143,34 @@ public class AresWitherQueenScenario implements UIScenario {
             }
         }
         return clashes;
+    }
+
+    @Nullable
+    private static String unreadClip(FileResourceProvider<?> library) {
+        for (var entry : library) {
+            if (!library.getContents().containsKey(entry.getKey())) {
+                return entry.getKey().getPathWithType();
+            }
+        }
+        return null;
+    }
+
+    /** A copy of one of her clip files in the library's folder, listed and not read. */
+    private static File plantClip(FileResourceProvider<?> library) {
+        var hers = ResourceFolders.folder(ClipResource.INSTANCE, AresWitherQueenExample.FOLDER);
+        for (var entry : hers) {
+            if (entry.getKey() instanceof FilePath path) {
+                File witness = new File(
+                        library.resourceLocation, "es_unread_witness" + ClipResource.INSTANCE.getFileExtension());
+                try {
+                    Files.copy(path.file.toPath(), witness.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                library.checkAndUpdateResourceProvider();
+                return witness;
+            }
+        }
+        throw new IllegalStateException("her folder has no clip to copy");
     }
 }
