@@ -8,13 +8,12 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What the two item renderers share: <b>a display context, and one question about where the stack
- * comes from.</b> None of this mod's mesh pipeline is involved — see {@code client/prefab/
- * VanillaDrawing}, which is also where the drawing lives.
+ * What the two item renderers share: a display context, and one question about where the stack comes from. None of
+ * this mod's mesh pipeline is involved; the drawing is in {@code client/prefab/VanillaDrawing}.
  *
- * <p>⚠️ What a script sets on a renderer is set on the copy it runs on — nothing here replicates, as Unreal's
- * components do not unless told to — so a change every player should see is made on every copy: a multicast, or the
- * state it follows from.
+ * <p>What a script sets on a renderer is set on the copy it runs on: nothing here replicates, as Unreal's components
+ * do not unless told to, so a change every player should see is made on every copy (a multicast, or the state it
+ * follows from).
  */
 public abstract class ItemRendererBase extends ESComponent implements BoundedRenderer {
 
@@ -31,7 +30,7 @@ public abstract class ItemRendererBase extends ESComponent implements BoundedRen
     @ScriptProperty(getter = "displayContext", setter = "setDisplayContext", category = "es_rendering")
     private ItemDisplayContext displayContext = ItemDisplayContext.NONE;
 
-    /** ⚠️ Shown above the subclasses' own rows: LDLib2 builds a superclass's fields first. */
+    /** Shown above the subclasses' own rows: LDLib2 builds a superclass's fields first. */
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings();
 

@@ -55,8 +55,8 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>The physics half of a pose source</b> — UE's skeletal mesh component's (doc 56 §7.1, §17.13): its physics asset made
- * real in a scene, which bodies simulate and how much of each the pose takes, the bodies that do not simulate moved to the
+ * The physics half of a pose source — UE's skeletal mesh component's (doc 56 §7.1, §17.13): its physics asset made real
+ * in a scene, which bodies simulate and how much of each the pose takes, the bodies that do not simulate moved to the
  * animation before each tick, and the ones that do blended back into the pose as a fixed step after the animation — UE's
  * {@code PerformBlendPhysicsBones}, not something another component hooks in (the user's ruling, doc 56 §12.1). The names
  * are UE's; a bone named null is the root body, as UE's {@code NAME_None} is. On the scene's thread.
@@ -87,7 +87,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
 
         /**
          * Where model space is in the world, {@code partialTicks} between the last two ticks — 1 for the last tick's place,
-         * what a tick's work asks; what a frame draws asks the frame's. ⚠️ In the world, not in the tree's frame: a tree
+         * what a tick's work asks; what a frame draws asks the frame's. In the world, not in the tree's frame: a tree
          * on an entity is posed relative to it.
          */
         void modelToWorld(Matrix4d dest, float partialTicks);
@@ -376,7 +376,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             instance.setMaterialOverride(materialOverride);
         }
         scene.add(this);
-        // ⚠️ told last: a listener asks for the bodies again (to pull them), and must find them made
+        // told last: a listener asks for the bodies again (to pull them), and must find them made
         for (Runnable created : List.copyOf(onPhysicsCreated)) {
             created.run();
         }
@@ -822,8 +822,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /**
-     * A held ragdoll a blast reaches is let go before it is pushed — ⚠️ before, as a held body is static and Box3D weighs it
-     * nothing, so its share would be none; one the blast does not reach stays held.
+     * A held ragdoll a blast reaches is let go before it is pushed: before, as a held body is static and Box3D weighs
+     * it nothing, so its share would be none. One the blast does not reach stays held.
      */
     private static void releaseIfReached(PhysicsAssetInstance running, Vector3dc origin, float radius) {
         if (!running.isHeld()) {
@@ -835,7 +835,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             if (!pushable(running, i)) {
                 continue;
             }
-            // ⚠️ its centre of mass from its rest mass: a static body's own is its origin to Box3D
+            // its centre of mass from its rest mass: a static body's own is its origin to Box3D
             running.restMass(i, data);
             if (running.body(i)
                             .toWorld(data.centerX, data.centerY, data.centerZ, centre)
@@ -889,11 +889,10 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /**
-     * The source was teleported from {@code before} to where it is now — UE's {@code ETeleportType::TeleportPhysics}
-     * ({@code PhysAnim.cpp:555-700}): every body, simulated too, moved along by as much, keeping its speed — not dragged
-     * there over a tick and swung by it. UE puts each where the pose has it; that pose is ours interpolated between ticks, so
-     * the bodies are moved by the source's move instead, exactly where they were relative to it. The pulls start their
-     * speed afresh.
+     * The source was teleported from {@code before} to where it is now — UE's {@code ETeleportType::TeleportPhysics}:
+     * every body, simulated too, moved along by as much, keeping its speed, not dragged there over a tick and swung by
+     * it. UE puts each where the pose has it; ours is interpolated between ticks, so the bodies are moved by the
+     * source's move instead, staying exactly where they were relative to it. The pulls start their speed afresh.
      */
     public void teleport(Matrix4dc before) {
         PhysicsAssetInstance running = instance;
@@ -1146,7 +1145,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
     }
 
-    // ⚠️ What a body weighs and where it balances are the asset's whether it simulates or follows the animation (UE's
+    // What a body weighs and where it balances are the asset's whether it simulates or follows the animation (UE's
     // bodies keep their mass; Box3D's following ones weigh nothing), and the bodies are made to answer, as UE's are
     // there.
 
@@ -1333,9 +1332,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     /**
      * What the bodies in the level bump into: a collision profile's physics — its object type and what it blocks — each
      * body then as its asset says (its blocks, entities, rigid bodies), all but the host's own entity, whose box would
-     * push them out of itself. The running bodies too, where they are. UE's skeletal mesh collision profile; ⚠️ its
-     * queries are not taken: a ragdoll is in no query until hits are talked over (doc 56 §20.4). A profile with no
-     * physics bumps into nothing.
+     * push them out of itself. The running bodies too, where they are. UE's skeletal mesh collision profile, but not
+     * its queries: a ragdoll is in no query until hits are talked over (doc 56 §20.4). A profile with no physics bumps
+     * into nothing.
      */
     public void setCollisionProfile(CollisionProfile profile) {
         collisionCategory = PhysicsCategories.category(profile.objectType());
@@ -1542,9 +1541,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /**
-     * Each pull aimed at where the animation has its bone this tick — UE's target actor, there by {@code UpdateTargetActors}
-     * ({@code PhysicalAnimationComponent.cpp:213-330}) — and moving as fast as the target moves: UE's kinematic target
-     * carries that speed into the drive's damping, a static anchor has none of its own.
+     * Each pull aimed at where the animation has its bone this tick — UE's target actor, put there by
+     * {@code UpdateTargetActors} — and moving as fast as the target moves: UE's kinematic target carries that speed
+     * into the drive's damping, and a static anchor has none of its own.
      */
     private void aimPulls(PhysicsAssetInstance running, ModelPose pose, float tickSeconds) {
         Vector3d source = modelToWorld.getTranslation(new Vector3d());
@@ -1580,7 +1579,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                         .div(tickSeconds);
                 spin(pull.lastTurn, turnTo, tickSeconds, spin);
             }
-            // ⚠️ a new target does not wake a body asleep where the old one held it
+            // a new target does not by itself wake a body asleep where the old one held it
             if (!pull.aimed || velocity.lengthSquared() > MOVED || spin.lengthSquared() > MOVED) {
                 running.body(pull.body).setAwake(true);
             }
@@ -1620,7 +1619,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /**
-     * UE's {@code UpdateRBJointMotors} ({@code PhysAnim.cpp:787-888}): every joint whose angular drive pulls to a position,
+     * UE's {@code UpdateRBJointMotors}: every joint whose angular drive pulls to a position,
      * on a child bone that is not the root and hangs below its parent's bone, aims at the turn the animation has between
      * the joint's two frames; its other targets stay the profile's.
      */
@@ -1748,7 +1747,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
 
     /**
      * UE's {@code SetAllMotorsAngularDriveParams}: every joint's angular drives — slerp, twist and swing — on
-     * {@code spring}, the most force they use {@code forceLimit} (0 for no limit). ⚠️ UE's takes a stiffness and a
+     * {@code spring}, the most force they use {@code forceLimit} (0 for no limit). UE's takes a stiffness and a
      * damping; ours the asset's spring, a frequency and damping ratio or a physical stiffness and damping (doc 56 §17.2).
      */
     public void setAllMotorsAngularDriveParams(SpringSetting spring, float forceLimit, boolean skipCustomPhysicsType) {
@@ -1792,7 +1791,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     /**
      * UE's {@code BreakConstraint}: the joint named {@code bone} broken — its child body simulating first if it was not, and
      * every body under a broken joint let go into the physics with its own joint's drives off (UE's
-     * {@code UpdateMeshForBrokenConstraints}) — then {@code impulse} at {@code hitLocation} on the bone's body. ⚠️ UE's
+     * {@code UpdateMeshForBrokenConstraints}) — then {@code impulse} at {@code hitLocation} on the bone's body. UE's
      * leaves a slerp drive on there (it turns off twist and swing only); ours turns every drive off.
      */
     public void breakConstraint(Vector3fc impulse, Vector3dc hitLocation, String bone) {
@@ -1922,7 +1921,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                 || updateJointsFromAnimation && anyDrivenToAnAngle(running)) {
             return PhysicsScene.Ragdoll.NONE;
         }
-        // ⚠️ the root's alone: its joints keep a ragdoll's bodies one island, and Box3D sleeps and wakes islands whole
+        // the root's alone: its joints keep a ragdoll's bodies one island, and Box3D sleeps and wakes islands whole
         return running.isHeld() || !running.body(root).isAwake()
                 ? PhysicsScene.Ragdoll.RESTING
                 : PhysicsScene.Ragdoll.MOVING;
@@ -2061,7 +2060,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (brokenJoints.isEmpty() && deformedJoints.isEmpty()) {
             return;
         }
-        // ⚠️ told once the step's work is done: a listener may take the bodies away (its entity removed)
+        // told once the step's work is done: a listener may take the bodies away (its entity removed)
         List<PhysicsConstraint> told = List.copyOf(brokenJoints);
         List<PhysicsConstraint> bent = List.copyOf(deformedJoints);
         brokenJoints.clear();
@@ -2089,14 +2088,14 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /**
-     * The simulated bodies blended into the pose drawn — UE's {@code PerformBlendPhysicsBones} ({@code PhysAnim.cpp:145-394}):
-     * bone by bone, a body that simulates is taken relative to its parent's place as the physics has it (UE's
-     * {@code WorldBoneTMs}: a body's own transform, else the animation's local on its parent's place, {@code :110-140, 266,
-     * 332-336}), mixed with the animation's local transform by its weight (whole with {@code bBlendPhysics}), and model space
-     * worked out again from the mixed locals. So a weight between keeps every joint together (UE's note at {@code :215}). A
-     * kinematic body's place is its own too, where UE chains the animation: ours are drawn a tick behind the animation, so a
-     * simulated child measured against where the animation has its parent now would hang off its joint. The animation's own
-     * pose is only read, so this can run again in the same frame once the scene has stepped. Nothing when nothing simulates.
+     * The simulated bodies blended into the pose drawn — UE's {@code PerformBlendPhysicsBones}: bone by bone, a body
+     * that simulates is taken relative to its parent's place as the physics has it (UE's {@code WorldBoneTMs}: a body's
+     * own transform, else the animation's local on its parent's place), mixed with the animation's local transform by
+     * its weight (whole with {@code bBlendPhysics}), and model space worked out again from the mixed locals. So a
+     * weight in between keeps every joint together, as UE notes. A kinematic body's place is its own too, where UE
+     * chains the animation: ours are drawn a tick behind the animation, so a simulated child measured against where the
+     * animation has its parent now would hang off its joint. The animation's own pose is only read, so this can run
+     * again in the same frame once the scene has stepped. Nothing when nothing simulates.
      */
     public void blend() {
         PhysicsAssetInstance running = instance;
@@ -2143,7 +2142,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                 running.readBody(body, partial, bodyAt, bodyTurn);
                 worldToModel.transformPosition(bodyAt);
                 modelTurn.set(toModel).mul(bodyTurn);
-                // ⚠️ the bone's own scale kept: a body has none, and what hangs from the bone hangs at it
+                // the bone's own scale kept: a body has none, and what hangs from the bone hangs at it
                 animationPlace(skeleton, local, i).getScale(boneScale);
                 places[i].translationRotateScale(
                         (float) bodyAt.x,
@@ -2172,9 +2171,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             }
             Matrix4f m = pose.matrix(i).translationRotateScale(at, turn, scale);
             if (off) {
-                // UE (PhysAnim.cpp:258-272): a body switched off leaves its bone where the animation has it in the
-                // model,
-                // not hanging off a parent the physics moved — though it is still the place its own children hang from
+                // as UE: a body switched off leaves its bone where the animation has it in the model, not hanging off a
+                // parent the physics moved, though it is still the place its own children hang from
                 m.set(animationPlace(skeleton, local, i));
             } else if (parent >= 0) {
                 pose.matrix(parent).mulAffine(m, m);

@@ -14,15 +14,11 @@ import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Reading and writing a {@code .esprefab} — a document whose whole content is one object tree
- * (design doc 17).
+ * Reading and writing a {@code .esprefab}, a document whose whole content is one object tree (doc 17).
  *
- * <p>Deliberately a handle plus static IO rather than "the tree itself is the resource value":
- * the resource panel lists every prefab in the library and would otherwise deserialise all of
- * them just to draw a row of names. The tree is read when something actually needs it.
- *
- * <p>Lives in {@code runtime} because the entity path has to load these without the editor —
- * a client that has never opened the editor still has to draw its entities.
+ * <p>A handle plus static IO rather than the tree as the resource value: the resource panel lists every prefab and
+ * would otherwise deserialise all of them to draw a row of names. In {@code runtime} because a client that never
+ * opened the editor still has to load these to draw its entities.
  */
 public record PrefabFile(File file) {
 
@@ -30,18 +26,17 @@ public record PrefabFile(File file) {
     private static final String VERSION_KEY = "version";
     private static final String ROOT_KEY = "root";
     /**
-     * 8 — a child entry may be a nested prefab record (doc 42 §3); older builds refuse the file rather
-     * than drop records on save.
+     * 8: a child entry may be a nested prefab record (doc 42 §3); older builds refuse the file rather than drop
+     * records on save.
      *
-     * <p>7 — every distance in a tree is in blocks, because the import scale is baked <b>through</b> the
-     * skeleton, the vertices and the clips rather than left on the rig's root joint. So a bone is a
-     * fifth of a block long, a collider radius of 0.3 is 0.3 blocks, and nothing needs a conversion.
+     * <p>7: every distance in a tree is in blocks, the import scale baked through the skeleton, vertices and clips
+     * rather than left on the rig's root joint, so a collider radius of 0.3 is 0.3 blocks.
      *
-     * <p>4: asset references are paths, and components name the objects they drive: a skinned
-     * renderer carries its {@code bones[]} and an animation its rig, both baked at import.
+     * <p>4: asset references are paths, and components name the objects they drive (a skinned renderer its
+     * {@code bones[]}, an animation its rig), both baked at import.
      *
-     * <p>An older tree still loads. Its name references still resolve while nothing collides, and
-     * unbound bones show as unbound in the inspector with a warning to match.
+     * <p>An older tree still loads: its name references resolve while nothing collides, and unbound bones show as
+     * unbound in the inspector with a warning.
      */
     public static final int VERSION = 8;
 
@@ -108,13 +103,10 @@ public record PrefabFile(File file) {
     }
 
     /**
-     * <b>The whole of the {@code .esprefab} format, in one place.</b>
-     *
-     * <p>Static and separate from the file IO because two things produce this shape: the runtime
-     * writer above, and the editor, whose <i>document</i> is a prefab ({@code ESPrefabProject}).
-     * A project would otherwise be serialized in LDLib2's {@code {meta, data}} envelope, which would
-     * make {@code .esprefab} mean one thing when the editor wrote it and another when code did
-     * — and the failure would not be an exception, it would be a prefab that draws nothing.
+     * The whole {@code .esprefab} format, in one place. Static and separate from the file IO because the editor, whose
+     * document is a prefab ({@code ESPrefabProject}), produces it too; otherwise a project would be saved in LDLib2's
+     * {@code {meta, data}} envelope and the format would differ by who wrote it, failing as a prefab that draws
+     * nothing.
      */
     public static CompoundTag toTag(ESObject root) {
         return wrap(new PrefabWriter().write(root));
@@ -142,8 +134,7 @@ public record PrefabFile(File file) {
         }
         int version = tag.getInt(VERSION_KEY);
         if (version > VERSION) {
-            // written by a newer build: refuse rather than silently loading a tree whose unknown
-            // keys we would drop on the next save
+            // written by a newer build: refuse rather than load a tree whose unknown keys the next save would drop
             EntityStudio.LOGGER.error("A prefab is version {} but this build understands {}", version, VERSION);
             return null;
         }
@@ -155,38 +146,30 @@ public record PrefabFile(File file) {
     }
 
     /**
-     * <b>Versions before 7: a tree whose distances are not in blocks.</b>
-     *
-     * <p>There have been two wrong shapes and this converts either into the right one, which is
-     * simply: <b>every number in the tree is a distance in blocks and no transform carries a scale
-     * nobody asked for</b>. The import puts the model's own scale into the skeleton, the vertices and
-     * the clips as it writes them, which is where Unreal's {@code ImportUniformScale} goes and why a
-     * UE skeleton's bones are in centimetres rather than 100 on a scaled root.
+     * Versions before 7: a tree whose distances are not in blocks. Converts either of two wrong shapes into the right
+     * one, where every distance is in blocks and no transform carries a scale nobody asked for (the import bakes the
+     * model's scale into skeleton, vertices and clips, where Unreal's {@code ImportUniformScale} goes).
      *
      * <ul>
-     *   <li><b>The rig root carries a scale</b> (what the previous build wrote). Distribute it: every
-     *       position below the rig, and every distance a component authored down there, times that
-     *       scale — then the root goes back to 1.</li>
-     *   <li><b>Nothing is scaled anywhere and {@code unitHeight} is in the exporter's units</b> (the
-     *       build before that, where the renderer divided at draw time). Then the whole tree is in
-     *       those units and the factor is {@code AUTHORED_HEIGHT / unitHeight}.</li>
+     *   <li>The rig root carries a scale: every position below the rig, and every distance a component authored there,
+     *       is multiplied by it, and the root goes back to 1.
+     *   <li>Nothing is scaled and {@code unitHeight} is in the exporter's units (the renderer divided at draw time):
+     *       the whole tree is scaled by {@code AUTHORED_HEIGHT / unitHeight}.
      * </ul>
      *
-     * <p>⚠️ Done on read rather than by rewriting the library once: the same file is read by a client
-     * that may never open the editor, and a migration that ran in only one of them would be a size
-     * that depends on who is looking. The result is the size the prefab has always appeared at.
+     * <p>On read rather than by rewriting the library once: the same file is read by a client that may never open the
+     * editor, and a migration run in only one place would make the size depend on who is looking.
      */
     private static void intoBlocks(ESObject root) {
-        // ⚠️ Always, whichever shape this is: one build put the factor on the PREFAB root's
-        // transform, and a scale left there would multiply whatever the branches below do.
+        // whichever shape: one build put the factor on the prefab root's transform, and a scale left there would
+        // multiply whatever the branches below do
         root.transform().localScale().set(1f, 1f, 1f);
         ESObject rig = rigRootOf(root);
         float onRig = rig == null ? 1f : rig.transform().localScale().x();
         if (rig != null && Math.abs(onRig - 1f) > 1.0E-4f) {
             rig.transform().localScale().set(1f, 1f, 1f);
-            // ⚠️ Below the rig only, and not the rig's own position: the root joint's translation was
-            // already scaled by the import (it is the one joint the old bake reached), and so is
-            // anything above it, which lives in the model root's space.
+            // below the rig only: the root joint's translation was already scaled by the import (the one joint the
+            // old bake reached), and so is anything above it, in the model root's space
             for (ESObject child : rig.childObjects()) {
                 scaleDistances(child, onRig);
             }

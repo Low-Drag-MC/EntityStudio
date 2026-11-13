@@ -8,7 +8,8 @@ import net.minecraft.resources.ResourceLocation;
  *
  * @param overrides    differing values now kept as overrides, not counting the top's default overrides
  * @param appeared     the prefab's objects/components the tree lacked, present now
- * @param ambiguous    sibling names that are not unique, paired in order
+ * @param ambiguous    names more than one object carries: siblings by hierarchy, paired in order; anywhere by
+ *                     name, not paired
  * @param orderNotKept order or parent the prefab's structure cannot express; the prefab's is kept
  * @param notKept      what could not be carried over, and why
  */

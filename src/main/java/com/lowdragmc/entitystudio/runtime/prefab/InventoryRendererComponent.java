@@ -13,15 +13,15 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Draws <b>whatever the wearer is carrying in one slot</b>, at its object's transform — "the sword on
- * this character's back" as an object in the tree, parented to the bone that should carry it.
+ * Draws whatever the wearer carries in one slot, at its object's transform: "the sword on this character's back" as an
+ * object in the tree, parented to the bone that should carry it.
  *
- * <p>Nothing caches the stack: the slot is read at the draw, because an inventory changes without
- * telling anybody and the question costs a lookup. An empty slot draws nothing.
+ * <p>Nothing caches the stack: the slot is read at the draw, because an inventory changes without telling anybody and
+ * the question costs a lookup. An empty slot draws nothing.
  *
- * <p>In the editor there is no entity, so the local player stands in — see
- * {@code VanillaDrawing.hostFor}. ⚠️ And see {@link EntityItemSlot} for what will surprise an
- * author: a client knows only the equipment slots of an entity that is not its own player.
+ * <p>In the editor there is no entity, so the local player stands in ({@code VanillaDrawing.hostFor}). See
+ * {@link EntityItemSlot} for what will surprise an author: a client knows only the equipment slots of an entity that is
+ * not its own player.
  */
 public class InventoryRendererComponent extends ItemRendererBase {
 
@@ -36,8 +36,8 @@ public class InventoryRendererComponent extends ItemRendererBase {
     private EntityItemSlot slot = EntityItemSlot.MAIN_HAND;
 
     /** Which of the container's slots, when Item Slot is Container; from 0. */
-    // Persisted but not configurable: the row exists for that one choice and is built in buildConfigurator. A number
-    // box that does nothing for seven of the eight choices is the kind of row this project has paid for before.
+    // persisted but not configurable: the row exists for that one choice and is built in buildConfigurator, rather than
+    // a number box that does nothing for seven of the eight choices
     @Persisted
     @ScriptProperty(getter = "containerSlot", setter = "setContainerSlot", category = "es_rendering")
     private int containerSlot;
@@ -51,7 +51,7 @@ public class InventoryRendererComponent extends ItemRendererBase {
         return slot;
     }
 
-    /** ⚠️ Rebuilds the inspector: the container-index row exists for one value of this and not the others. */
+    /** Rebuilds the inspector: the container-index row exists for one value of this and not the others. */
     @ConfigSetter(field = "slot")
     public void setSlot(EntityItemSlot slot) {
         EntityItemSlot next = slot == null ? EntityItemSlot.MAIN_HAND : slot;

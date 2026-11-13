@@ -10,15 +10,12 @@ import net.minecraft.network.chat.Component;
 /**
  * Builds the inspector rows for a value of any {@link VarType}, from the type's own metadata.
  *
- * <p>This is the half of "types are a registry" that decides whether the registry is worth
- * anything. Three panels used to {@code switch} on the type to pick a widget, which meant a newly
- * registered type had no editor at all — a mod could declare a quaternion parameter and then find
- * no way to type a number into it. Now the widget follows from {@link VarType.Kind} and the
- * component names, so registering a type is genuinely all a mod has to do.
+ * <p>Panels used to {@code switch} on the type to pick a widget, so a newly registered type had no editor at all (a
+ * mod could declare a quaternion parameter and find no way to type a number into it). Now the widget follows from
+ * {@link VarType.Widget} and the component names, so registering a type is all a mod has to do.
  *
- * <p>Lives under {@code client} rather than {@code gui} because the prefab component's inspector
- * needs it too, and {@code client/prefab} is forbidden from importing the editor
- * (ArchitectureGuardTest).
+ * <p>In {@code runtime} rather than the editor because runtime code builds these rows too ({@code TurnGeneratorRows}),
+ * and runtime may not import the editor (ArchitectureGuardTest).
  */
 public final class VarTypeRows {
 
@@ -34,14 +31,13 @@ public final class VarTypeRows {
     /**
      * @param label       the row label; for a multi-component type it gains " X", " Y" …
      * @param defaults    per component, used for the configurator's reset-to-default
-     * @param forceUpdate true when the value can change underneath the UI (a live instance) and
-     *                    the row has to re-read it every frame
+     * @param forceUpdate true when the value can change underneath the UI (a live instance) and the row has to re-read
+     *                    it every frame
      */
     public static void build(
             ConfiguratorGroup group, String label, VarType type, Access access, float[] defaults, boolean forceUpdate) {
-        // One row per component for EVERY kind. Looping only in the continuous arm made a
-        // registered type of, say, two integers editable in its first component alone — the other
-        // one existed in the parameter block with no way to reach it.
+        // one row per component for every kind: looping only for continuous types left a type of two integers editable
+        // in its first component alone
         for (int c = 0; c < type.width(); c++) {
             final int component = c;
             String name = type.componentName(c);
@@ -70,21 +66,17 @@ public final class VarTypeRows {
                                     defaults[component],
                                     forceUpdate)
                             .setWheel(0.01f));
-                // ⚠️ Unreachable from this loop by construction: it runs per float component, and
-                // OPAQUE has none. A width-zero value is edited from the value itself, not from a
-                // slot, which is LDLib2's job rather than this one's.
+                // unreachable: the loop runs per float component and OPAQUE has none; a width-zero value is edited
+                // from the value itself, LDLib2's job
                 case OPAQUE -> {}
             }
         }
     }
 
     /**
-     * The same rows for a label that is a <b>translation key</b>: a multi-component type appends
-     * {@code .x}, {@code .y} … so each row is still a key rather than a key with " X" glued on the
-     * end, which would simply render as the raw key.
-     *
-     * <p>A key that a mod's type has no translation for falls back to the component name, so an
-     * unlocalised type is readable rather than a row of {@code es.abp.variable.default.w}.
+     * The same rows for a label that is a translation key: a multi-component type appends {@code .x}, {@code .y} … so
+     * each row is still a key (a key with " X" glued on would render raw). A component key with no translation falls
+     * back to the label plus the component name, so an unlocalised type is readable.
      */
     public static void buildKeyed(
             ConfiguratorGroup group, String key, VarType type, Access access, float[] defaults, boolean forceUpdate) {

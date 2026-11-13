@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Saves a tree, writing each nested occurrence as a record — the inverse of {@link PrefabBaker} (doc 42 §5).
  * Overrides are computed, not recorded: the occurrence is diffed against the template it was
- * <b>placed from</b> (not the library's current one), so any kind of edit is caught and a newer source
+ * placed from (not the library's current one), so any kind of edit is caught and a newer source
  * is not misread as removals. Unused overrides are written back as they were read.
  */
 public final class PrefabWriter {

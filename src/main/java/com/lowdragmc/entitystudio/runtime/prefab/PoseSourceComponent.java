@@ -38,26 +38,25 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * What every pose-producing component shares: the rig it drives, stated rather than searched for.
+ * What every pose-producing component shares: the rig it drives, stated rather than searched for, and the rig's
+ * physics ({@link PoseSourcePhysics}).
  *
- * <p>{@link #bones} holds one object reference per joint of the skeleton, in joint order, wired at
- * import. Driving the rig then means pointing each of those objects at this component's pose
- * ({@link ESObject#bindToJoint}); the object reads its world matrix out of the {@code ModelPose}
- * from there, so nothing pushes a transform down the bone chain per frame.
+ * <p>{@link #bones} holds one object reference per joint of the skeleton, in joint order, wired at import. Driving the
+ * rig means pointing each of those objects at this component's pose ({@link ESTransform#bindToJoint}); the object
+ * reads its world matrix out of the {@code ModelPose} from there, so nothing pushes a transform down the bone chain
+ * per frame.
  *
- * <p>{@link #rootBone} finds nothing at runtime. It exists so the inspector can show what the rig
- * is, and so {@link #rebindByName()} has somewhere to look when a tree was built by hand rather
- * than by an import.
+ * <p>{@link #rootBone} finds nothing at runtime. It exists so the inspector can show what the rig is, and so
+ * {@link #rebindByName()} has somewhere to look when a tree was built by hand rather than by an import.
  */
 public abstract class PoseSourceComponent extends ESComponent implements IPoseSource, PoseSourcePhysics.Host {
 
     @Configurable(name = "entitystudio.animation.root_bone")
     private ESObjectRef rootBone = new ESObjectRef();
     /**
-     * Joint index -> the object driven by that joint. Unset entries are simply not driven.
-     *
-     * <p>Persisted but not configured, same as the skinned renderer's: one row per joint would be
-     * a hundred rows on a humanoid, and the array is derived from the skeleton anyway.
+     * Joint index -> the object driven by that joint; unset entries are not driven. Persisted but not configured, as
+     * the skinned renderer's: one row per joint would be a hundred rows on a humanoid, and the array is derived from
+     * the skeleton anyway.
      */
     @Persisted
     private ESObjectRef[] bones = new ESObjectRef[0];
@@ -114,8 +113,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     /**
      * What its bodies in the level are and bump into — Unreal's skeletal mesh collision profile, {@code Ragdoll} to begin
      * with: entities walk through them; a Physics Actor's stops them and is stood on and pushed by them, all but this
-     * body's own entity. Each body then as the physics asset says. ⚠️ Only the profile's physics: a ragdoll is in no
-     * query until hits are talked over (doc 56 §20.4).
+     * body's own entity. Each body then as the physics asset says. Only the profile's physics is used: a ragdoll is in
+     * no query until hits are talked over (doc 56 §20.4).
      */
     @Configurable(
             name = "entitystudio.animation.collision_preset",
@@ -160,7 +159,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         Level level = tree == null ? null : tree.level();
         if (level != null && level.isClientSide()) {
             long now = level.getGameTime();
-            // ⚠️ only drawn graphs take them: a body off screen, or posed without a blueprint, would keep every one
+            // only drawn graphs take them: a body off screen, or posed without a blueprint, would keep every one
             pendingRadialForces.removeIf(push -> now - push.tick() > 1);
             pendingRadialForces.add(new RadialPush(
                     new Vector3d(origin),
@@ -177,7 +176,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     public record ConstraintBroken(int constraintIndex, String jointName) {}
 
     /**
-     * <b>A joint broke</b> — Unreal's {@code OnConstraintBroken}: pulled past its breaking force or torque, it let its two
+     * A joint broke — Unreal's {@code OnConstraintBroken}: pulled past its breaking force or torque, it let its two
      * bodies go. The asset's constraint index, as {@code Find Constraint Bone Name} takes it, and its joint name. Not for a
      * joint broken on purpose ({@code Break Constraint}), as in Unreal. Where the bodies run.
      */
@@ -206,7 +205,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     public record PlasticDeformation(int constraintIndex, String jointName) {}
 
     /**
-     * <b>A joint stayed bent</b> — Unreal's {@code OnPlasticDeformation}: bent past its plasticity threshold, its drive now
+     * A joint stayed bent — Unreal's {@code OnPlasticDeformation}: bent past its plasticity threshold, its drive now
      * pulls toward where it is. The asset's constraint index and its joint name. Where the bodies run.
      */
     public static final ESEvent<PoseSourceComponent, PlasticDeformation> ON_PLASTIC_DEFORMATION = ESEvent.builder(
@@ -235,13 +234,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     /** UE's skeletal mesh component's physics, a part of this source as it is of UE's component (doc 56 §7.1, §12.1) */
     private final transient PoseSourcePhysics physics = new PoseSourcePhysics(this);
 
-    // ⚠️ There was a registry of "pose post passes" here — a list a component could add itself to in
-    // order to edit this source's pose after it was composed, which is how the physics chain used to
-    // reach it. It is gone, and so is the component: a chain that swings is a NODE in an animation
-    // blueprint (`AnimDynamicsNode`), the way Unreal's AnimDynamics is, so the graph orders it, blends
-    // it and can switch it off per state. Nothing outside a graph edits a pose any more, and the same
-    // will be true of IK and foot placement — in Unreal those are graph nodes too. The one step after
-    // the graph is this source's own physics (`PoseSourcePhysics`), as Unreal's skeletal mesh
+    // Only the graph, and after it this source's own physics, edits the pose. A swinging chain is a node
+    // (AnimDynamicsNode), as Unreal's
+    // AnimDynamics is, so the graph orders it, blends it and can switch it off per state; IK and foot placement are
+    // graph nodes too, as in Unreal. (A registry of "pose post passes" here once let a component edit the composed
+    // pose; it is gone.) The one step after the graph is this source's own physics, as Unreal's skeletal mesh
     // component blends its bodies in itself: a fixed part of the source, not a hook (doc 56 §12.1).
 
     public ESObjectRef rootBone() {
@@ -253,14 +250,13 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Re-deriving the rig is an authoring action, so it happens on the write: fill {@link #bones}
-     * from the new root's names, then point those objects at this component's pose. Both halves are
-     * needed — deriving without binding leaves a rig nothing is driving, and nothing reports it.
+     * Re-deriving the rig is an authoring action, so it happens on the write: fill {@link #bones} from the new root's
+     * names, then point those objects at this component's pose. Both halves are needed: deriving without binding
+     * leaves a rig nothing drives, and nothing reports it.
      *
-     * <p>On the deserialization path both are no-ops: {@link #poseSkeleton()} has nothing yet, so
-     * the array that was just read stands. That is deliberate rather than lucky — LDLib2 writes
-     * superclass fields first, so re-deriving here would run against a skeleton reference the
-     * subclass has not read yet and would quietly bind the rig to the previous one.
+     * <p>On the deserialization path both are no-ops ({@link #poseSkeleton()} has nothing yet), so the array just read
+     * stands. Deliberately: LDLib2 writes superclass fields first, so re-deriving here would run against a skeleton
+     * reference the subclass has not read yet and quietly bind the rig to the previous one.
      */
     @ConfigSetter(field = "rootBone")
     public void setRootBoneRef(ESObjectRef ref) {
@@ -420,7 +416,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * The Inspector's and a file's way in: a profile picked, or read. ⚠️ One not registered keeps its name, as a
+     * The Inspector's and a file's way in: a profile picked, or read. One not registered keeps its name, as a
      * collider's does: a file may name a profile from a settings table not loaded yet.
      */
     @ConfigSetter(field = "collisionProfile")
@@ -478,8 +474,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         plasticDeformation.broadcast(new PlasticDeformation(constraintIndex, jointName));
     }
 
-    // ---- the physics, as scripts call it: Unreal's skeletal mesh component's (doc 56 §20, 5b) -----------------------
-    // ⚠️ A bone left blank is Unreal's None: the root body for one body, every body for "all below" with Include Self.
+    // ---- the physics, as scripts call it: Unreal's skeletal mesh component's (doc 56 §20) ---------------------------
+    // A bone left blank is Unreal's None: the root body for one body, every body for "all below" with Include Self.
     // Each makes the bodies in the level if they are not yet; outside a level (the editor's document) none does
     // anything.
 
@@ -1539,8 +1535,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     /**
      * Wires the array directly — what the importer does, since it created the bones itself.
      *
-     * @param boneObjects a null entry becomes an unset reference, never a null slot: joint index is
-     *                    positional, and a null would serialize as the literal string "null"
+     * @param boneObjects a null entry becomes an unset reference, never a null slot: the index is the joint, and a
+     *                    null would serialize as the string "null"
      */
     public void setBones(ESObject[] boneObjects) {
         releaseBones();
@@ -1552,20 +1548,17 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Fills {@link #bones} by matching the skeleton's joint names against the objects under
-     * {@link #rootBone} — an authoring action for hand-built trees, never a per-frame lookup.
+     * Fills {@link #bones} by matching the skeleton's joint names against the objects under {@link #rootBone} — an
+     * authoring action for hand-built trees, never a per-frame lookup.
      */
     public void rebindByName() {
         rebindByName(poseSkeleton());
     }
 
     /**
-     * The same, against a rig stated by the caller.
-     *
-     * <p>For a caller that knows which skeleton this component is about to be bound to before the
-     * component does — {@link #poseSkeleton()} only answers once a graph has compiled, and a rig
-     * swapped in after an import has to be re-matched before then or the first frames drive the
-     * wrong objects. Null (nothing resolved) leaves the existing array alone rather than clearing it.
+     * The same, against a skeleton the caller states: {@link #poseSkeleton()} only answers once a graph has compiled,
+     * and a rig swapped in after an import has to be re-matched before then or the first frames drive the wrong
+     * objects. Null (nothing resolved) leaves the existing array alone rather than clearing it.
      */
     public void rebindByName(@Nullable Skeleton skeleton) {
         ESObject root = owner == null ? null : rootBone.resolve(owner.root());
@@ -1582,8 +1575,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * The object carrying this component — which is the rig, because {@link #bindBones()} binds the
-     * bones of the skeleton this component poses.
+     * The object carrying this component, which is the rig: {@link #bindBones()} binds the bones of the skeleton this
+     * component poses.
      */
     @Nullable
     @Override
@@ -1629,9 +1622,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * ⚠️ The level's place, the tree's own origin added in doubles: an object's transform is in its tree's frame — on an
-     * entity, the entity's — and a ragdoll made from that stood at the level's zero, not where the body is (doc 56 §20).
-     * Measured from that origin as a collider is ({@link ESObject#levelMatrix}), so a float keeps its precision far out.
+     * The level's place, the tree's own origin added in doubles: an object's transform is in its tree's frame (on an
+     * entity, the entity's), and a ragdoll made from that stood at the level's zero, not where the body is (doc 56
+     * §20). Measured from that origin as a collider is ({@link ESObject#levelMatrix}), so a float keeps its precision
+     * far out.
      */
     @Override
     public void modelToWorld(Matrix4d dest, float partialTicks) {
@@ -1678,11 +1672,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         if (owner == null) {
             return;
         }
-        // ⚠️⚠️ Not on the tree somebody is EDITING. A bound joint reads its matrix out of the live
-        // pose and ignores its own TRS, so binding here makes every transform under the rig
-        // read-only: the Inspector's fields do nothing and the gizmo drags nothing, and the only way
-        // to move a bone is to switch the animation component off. An asset being edited shows the
-        // transforms it was authored with. See {@code PrefabInstance.beingEdited}.
+        // Not on a tree being edited (PrefabInstance.beingEdited): a bound joint reads its matrix out of the live pose
+        // and ignores its own TRS, so every transform under the rig would be read-only (the Inspector's fields and the
+        // gizmo do nothing). An asset being edited shows the transforms it was authored with.
         var tree = owner.tree();
         if (tree != null && tree.beingEdited()) {
             return;
@@ -1699,9 +1691,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How many of its bones are bound to objects right now — what a debugger compares with the skeleton's
-     * joint count: a bone that found no object is a part of the body that will not move, and nothing else
-     * says so.
+     * How many of its bones are bound to objects right now, for a debugger to compare with the skeleton's joint count:
+     * a bone that found no object is a part of the body that will not move, and nothing else says so.
      */
     public int boundBoneCount() {
         int bound = 0;
@@ -1724,19 +1715,16 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * <b>Started running means the rig is mine</b> — whether or not anything is posing it yet.
+     * Started running means the rig is mine, whether or not anything is posing it yet.
      *
-     * <p>⚠️⚠️ Binding is <i>not</i> posing, and the difference is what a collider on a bone depends
-     * on. A bound joint with no live pose falls back to its own TRS exactly as an unbound object
-     * does, so nothing that draws or moves can tell them apart — but {@link ESTransform#isBoundToJoint()}
-     * can, and {@code ColliderComponent} takes such a volume <b>out of the world</b> rather than
-     * leave it at the reference pose (doc 28 §5.4).
+     * <p>Binding is not posing, and a collider on a bone depends on the difference. A bound joint with no live pose
+     * falls back to its own TRS as an unbound object does, so nothing that draws or moves can tell them apart; but
+     * {@link ESTransform#isBoundToJoint()} can, and {@code ColliderComponent} takes such a volume out of the world
+     * rather than leave it at the reference pose (doc 28 §5.4).
      *
-     * <p>Without this, that protection did not exist where it matters most. {@link #bindBones()}
-     * used to run only when a pose was built, so on a server with {@code ServerPoseEvaluation.NEVER}
-     * — the default — the bones of every imported rig stayed unbound for ever, and a sword's hurt
-     * box sat at the body's origin looking like an ordinary object that happened to be there. Found
-     * by doc 32's attack window: the swing hit whatever was standing next to the attacker's feet.
+     * <p>{@link #bindBones()} used to run only when a pose was built, so on a server with
+     * {@code ServerPoseEvaluation.NEVER} (the default) every imported rig stayed unbound, and a sword's hurt box sat at
+     * the body's origin as an ordinary object: the swing hit whatever stood next to the attacker's feet.
      *
      * <p>Fires on every activation, so a component switched off and on again takes its rig back.
      */
@@ -1746,15 +1734,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * <b>Stopped running means stopped driving.</b>
-     *
-     * <p>A bone bound to a pose nobody is evaluating does not fall back to its reference pose — it
-     * freezes at whatever that pose last held, and nothing says why. So switching this component
-     * off, switching off the object it is on or any ancestor, unmounting the prefab or despawning
-     * the entity all have to hand the bones back, and all of them arrive here.
-     *
-     * <p>Re-enabling needs no counterpart: {@link #bindBones()} runs whenever the pose is rebuilt,
-     * which is the next evaluation.
+     * Stopped running means stopped driving. A bone bound to a pose nobody is evaluating does not fall back to its
+     * reference pose: it freezes at whatever that pose last held, and nothing says why. So switching this component
+     * off, switching off the object it is on or any ancestor, unmounting the prefab or despawning the entity all have
+     * to hand the bones back, and all of them arrive here. Re-enabling binds again ({@link #onEnable}).
      */
     @Override
     public void onDisable() {
@@ -1764,12 +1747,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Also on detach, and the two are not the same event.
-     *
-     * <p>{@link #onDisable()} covers a component that was running. A hand-built tree that nobody has
-     * adopted never runs — {@code isActive()} needs an owner — yet {@link #bindBones()} works there
-     * perfectly well, so a component removed from one would keep its rig hostage. The release is
-     * idempotent, which is what makes covering both honest rather than defensive.
+     * Also on detach, which is not the same event: {@link #onDisable()} covers a component that was running. A
+     * hand-built tree nobody has adopted never runs ({@code isActive()} needs an owner), yet {@link #bindBones()} works
+     * there, so a component removed from one would keep its rig hostage. The release is idempotent, so covering both is
+     * safe.
      */
     @Override
     public void onDetach() {

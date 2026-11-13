@@ -14,14 +14,12 @@ import java.util.function.Supplier;
  * The inspector row a component asks for when one of its fields is a reference — to a library asset,
  * to another object of the prefab, to one of that object's components.
  *
- * <p>Same inversion as {@link ESAssets}: the picker (preview thumbnail, selector dialog,
- * drag-and-drop from the resource panel or the Hierarchy) is an editor affordance built on the
- * editor's types, and a renderer component has no business importing it just to describe its own
- * field. Without an editor installed the field degrades to a plain text box — still editable, still
- * serialized identically.
+ * <p>Same inversion as {@link ESAssets}: the picker (preview, selector dialog, drag-and-drop from the resource panel or
+ * the Hierarchy) is built on the editor's types, and a component should not import them to describe its own field.
+ * Without an editor installed the row degrades to a plain text box, serialized identically.
  *
- * <p>Which library an asset reference browses is an {@link ESAssetKind}, an open registry rather
- * than an enum here (it used to be), so an add-on's resource type gets the same row.
+ * <p>Which library an asset reference browses is an {@link ESAssetKind}, an open registry rather than an enum, so an
+ * add-on's resource type gets the same row.
  */
 public final class InspectorFields {
 
@@ -59,9 +57,8 @@ public final class InspectorFields {
         }
 
         /**
-         * One gameplay tag by name — the picker over the registered tags. The value is the
-         * name, which is what a pin holds; a component field of type {@code GameplayTag} gets
-         * the same picker through its accessor.
+         * One gameplay tag by name, the picker over the registered tags. The value is the name, which is what a pin
+         * holds; a component field of type {@code GameplayTag} gets the same picker through its accessor.
          */
         default Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {
             return PLAIN.gameplayTag(name, getter, setter);
@@ -78,8 +75,8 @@ public final class InspectorFields {
         }
 
         /**
-         * A prefab picked as a <b>class</b> — what a spawning node spawns, Unreal's class pin: the built-ins and the
-         * library's prefabs, those whose template {@code accepts} (Unreal's {@code TSubclassOf}).
+         * A prefab picked as a class, what a spawning node spawns (Unreal's class pin): the built-ins and the library's
+         * prefabs whose template {@code accepts} (Unreal's {@code TSubclassOf}).
          */
         default Configurator prefabClass(
                 String name, Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
@@ -87,7 +84,7 @@ public final class InspectorFields {
         }
     }
 
-    /** No editor installed: enough to see what a reference points at, not to change it. */
+    /** No editor installed: text rows; an object or component reference can be seen but not changed. */
     private static final Factory PLAIN = new Factory() {
         @Override
         public Configurator assetRef(
@@ -127,9 +124,7 @@ public final class InspectorFields {
                     false);
         }
 
-        // The three tag rows without an editor: text, kept well-formed. What an author sees on a
-        // dedicated server's log is the name anyway; what matters is that a malformed one cannot
-        // be written into the field.
+        // the tag rows without an editor: text, kept well-formed so a malformed one cannot be written into the field
         @Override
         public Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {
             StringConfigurator row = new StringConfigurator(name, getter, setter, "", false);

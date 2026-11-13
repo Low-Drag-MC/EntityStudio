@@ -7,8 +7,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Somewhere assets of some kinds come from: the editor's library, the asset files, code.
  *
- * <p>⚠️ Hand back the same instance until the asset changes. Callers notice an edit by identity — a
- * re-saved blueprint, script or input action — so a fresh copy per call is an edit on every call.
+ * <p>Hand back the same instance until the asset changes: callers notice an edit (a re-saved blueprint, script or input
+ * action) by identity, so a fresh copy per call is an edit on every call.
  */
 public interface AssetSource {
 

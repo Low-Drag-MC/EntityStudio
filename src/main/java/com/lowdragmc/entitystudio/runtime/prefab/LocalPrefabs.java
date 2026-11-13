@@ -11,20 +11,19 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>A prefab standing in the world by itself, on one side, with no entity under it</b> — what Unreal gets
- * from spawning an actor on the one machine that will ever see it: a client's reticle, a placement ghost, a
- * target actor where it is aimed. The tree is its level's ({@link ESLevelRuntime}): ticked with the level on
- * either side, framed and drawn on a client, and taken down with the level if nothing took it down before.
+ * A prefab standing in the world by itself, on one side, with no entity under it — what Unreal gets from spawning an
+ * actor on the one machine that will ever see it: a client's reticle, a placement ghost, a target actor where it is
+ * aimed. The tree is its level's ({@link ESLevelRuntime}): ticked with the level on either side, framed and drawn on a
+ * client, and taken down with the level if nothing did before.
  *
- * <p>⚠️ <b>Nobody else ever hears of it</b>: no player is told, nothing of it is sent. What a server puts in the
- * level for the players to see stands on a body of its own ({@code StudioEntities}), which Minecraft already
- * tracks, sends to whoever comes near and takes back — a tree here once did that by hand and missed everyone
- * who came near later. It is nobody's copy, so it is its own authority wherever it is, as an actor Unreal
- * spawns is ({@code ScriptContext.role()}).
+ * <p>Nobody else ever hears of it: nothing of it is sent. What a server puts in the level for players to see stands on
+ * a body of its own ({@code StudioEntities}), which Minecraft already tracks, sends to whoever comes near and takes
+ * back; a tree here once did that by hand and missed everyone who came near later. It is nobody's copy, so it is its
+ * own authority wherever it is, as an actor Unreal spawns is ({@code ScriptContext.role()}).
  *
- * <p>Spawning is Unreal's deferred spawn: the tree is made, {@code beforeBeginPlay} sets what it was spawned
- * with, and then it is put into play ({@link PrefabInstance#beginPlay()}) — so its scripts' {@code Begin Play}
- * already sees those values, and it is listening before anything tells it anything.
+ * <p>Spawning is Unreal's deferred spawn: the tree is made, {@code beforeBeginPlay} sets what it was spawned with, then
+ * it is put into play ({@link PrefabInstance#beginPlay()}), so its scripts' {@code Begin Play} already sees those
+ * values.
  */
 public final class LocalPrefabs {
 

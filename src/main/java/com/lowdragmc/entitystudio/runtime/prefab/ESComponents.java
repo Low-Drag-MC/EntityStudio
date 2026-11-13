@@ -9,31 +9,25 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Every kind of component there is — serialization dispatch, and what the Inspector's "Add
- * Component" library lists ({@code AddComponentLibrary}).
+ * Every kind of component there is: serialization dispatch, and what the Inspector's Add Component library lists
+ * ({@code AddComponentLibrary}).
  *
- * <p><b>Empty until something registers into it.</b> The registry cannot name its own
- * implementations: renderer components have to touch client rendering and the editor's asset
- * library, so they live above this layer and register themselves on the way up (design doc 17 §3).
- * A registry that hard-codes its entries is a registry the layer below cannot use.
+ * <p>Empty until something registers into it ({@code ESCommonComponents}, the client's own types, add-ons). The
+ * registry does not name its implementations: they live in layers above this one and register themselves on the way
+ * up, and a registry that hard-coded its entries could not be used by the layer below (doc 17 §3).
  *
- * <p>It stores {@link ESComponentType}s rather than bare factories, which is the whole of the
- * 2026-08-25 change: what is true of a kind of component now lives in one object instead of being
- * spread across this map, two client-side maps keyed by the same string, and a policy written into
- * {@link ESObject}.
+ * <p>It stores {@link ESComponentType}s rather than bare factories, so what is true of a kind lives in one object
+ * instead of this map, client-side maps keyed by the same string, and a policy written into {@link ESObject}.
  *
- * <p><b>The ids are a persistence contract.</b> Renaming one empties every saved prefab that used it.
+ * <p>The ids are a persistence contract: renaming one empties every saved prefab that used it.
  */
 public final class ESComponents {
 
     private static final Map<String, ESComponentType> TYPES = new LinkedHashMap<>();
 
     /**
-     * Types nobody registered, one per id, so {@link #of} keeps answering the same object.
-     *
-     * <p>Kept rather than minted per call because a component caches what {@code of} gives it, and
-     * two components of the same unregistered kind comparing unequal would be a difference with no
-     * meaning behind it.
+     * Types nobody registered, one per id, so {@link #of} keeps answering the same object: a component caches what
+     * {@code of} gives it, and two components of one unregistered kind should not compare unequal.
      */
     private static final Map<String, ESComponentType> UNREGISTERED = new LinkedHashMap<>();
 
@@ -42,15 +36,9 @@ public final class ESComponents {
     /**
      * Declares a type and gives it its {@link ESComponentType#localIndex()}.
      *
-     * <p>Re-registering an id keeps the <b>first</b> type, because an index that moved would move
-     * under every side table already built against it.
-     *
-     * <p>⚠️ <b>Which makes a second, differently-declared registration a silent no-op</b>, and that
-     * is worth a noise: re-registering is ordinary (every test installs the types it needs, over and
-     * over), but re-registering with <i>different</i> declarations means somebody believes a setting
-     * took effect and it did not. Found by writing exactly that bug into this project's own tests —
-     * two of them declared one id {@code allowsMultiple} and a third declared the same id without
-     * it, and which one won came down to the order JUnit happened to pick.
+     * <p>Re-registering an id keeps the first type, because an index that moved would move under every side table
+     * built against it. Re-registering is ordinary (tests install the types they need over and over), but with
+     * different declarations it means somebody believes a setting took effect that did not, so that is logged.
      */
     public static ESComponentType register(ESComponentType type) {
         ESComponentType existing = TYPES.get(type.id());
@@ -76,13 +64,9 @@ public final class ESComponents {
     }
 
     /**
-     * The type for an id — <b>never null</b>.
-     *
-     * <p>An id nothing registered gets an {@linkplain ESComponentType#unregistered unregistered}
-     * type rather than null, because every caller of this would otherwise have to invent the same
-     * fallback: a component built by a test, or an {@link UnknownComponent} standing in for a class
-     * this installation does not have, is still a component and still has to answer questions about
-     * itself.
+     * The type for an id, never null. An id nothing registered gets an
+     * {@linkplain ESComponentType#unregistered unregistered} type, or every caller would invent the same fallback: a
+     * component built by a test, or an {@link UnknownComponent}, still has to answer questions about itself.
      */
     public static ESComponentType of(String id) {
         ESComponentType type = TYPES.get(id);
@@ -110,8 +94,8 @@ public final class ESComponents {
     }
 
     /**
-     * Whether {@code candidate} is of the kind {@code typeId} names — <b>the</b> definition of a script's component
-     * kind pin, where empty names any kind.
+     * Whether {@code candidate} is of the kind {@code typeId} names: the definition of a script's component kind pin,
+     * where empty names any kind.
      */
     public static boolean isOfType(@Nullable ESComponent candidate, @Nullable String typeId) {
         return candidate != null && (typeId == null || typeId.isEmpty() || typeId.equals(candidate.type()));

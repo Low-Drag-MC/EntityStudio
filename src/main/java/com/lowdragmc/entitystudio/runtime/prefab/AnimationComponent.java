@@ -17,16 +17,15 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Plays a single animation clip — the Unity legacy Animation component analog, and what a freshly
- * imported model gets so that "import a model, see it move" works before anyone authors a graph.
+ * Plays a single animation clip — the Unity legacy Animation component analog, and what a freshly imported model gets
+ * so that "import a model, see it move" works before anyone authors a graph.
  *
- * <p>Like {@link AnimationBlueprintComponent} it is a {@link IPoseSource}: it samples the clip's
- * tracks into a {@link LocalPose} indexed by the skeleton, and hands out the resulting
- * {@link ModelPose} — the same thing a blueprint produces, which is what lets a renderer not care
- * which of the two is driving it.
+ * <p>Like {@link AnimationBlueprintComponent} it is an {@link IPoseSource}: it samples the clip's tracks into a
+ * {@link LocalPose} indexed by the skeleton and hands out the resulting {@link ModelPose}, so a renderer need not care
+ * which of the two drives it.
  *
- * <p>Tracks bind to joints BY NAME (Unity generic late binding); a track naming a joint this
- * skeleton does not have is skipped rather than failing the clip.
+ * <p>Tracks bind to joints by name (Unity generic late binding); a track naming a joint this skeleton does not have is
+ * skipped rather than failing the clip.
  */
 public class AnimationComponent extends PoseSourceComponent {
 
@@ -48,11 +47,9 @@ public class AnimationComponent extends PoseSourceComponent {
 
     // playback state (runtime-only, not serialized)
     /**
-     * Plays on its own, Unity's {@code Animation.playAutomatically} default.
-     *
-     * <p>In the editor the transport and {@code ESPlayback} still gate it. In the world there is no
-     * transport to press play on, so a clip that waited to be started would leave every imported
-     * prefab standing in bind pose.
+     * Plays on its own, Unity's {@code Animation.playAutomatically} default. In the editor the transport and
+     * {@code ESPlayback} still gate it; in the world there is no transport, so a clip that waited to be started would
+     * leave every imported prefab standing in bind pose.
      */
     private boolean playing = true;
 
@@ -100,17 +97,15 @@ public class AnimationComponent extends PoseSourceComponent {
     /** What this clip crossed since the last dispatch, and which of its windows are open. */
     private final NotifyQueue notifyQueue = new NotifyQueue();
     /**
-     * Delivers what the queue holds. No named target: there is no Event Graph here, so a named
-     * notify reaches only the listener — the clip editor's highlight.
+     * Delivers what the queue holds. No named target: there is no Event Graph here, so a named notify reaches only the
+     * listener — the clip editor's highlight.
      */
     private final NotifyDispatcher notifyDispatcher = new NotifyDispatcher(new NotifyEnvironment());
     /**
-     * Whether the next {@link #advance} should treat the playhead as having just arrived.
-     *
-     * <p>{@code collectNotifies} covers the half-open window {@code (prev, cur]}, so a notify sitting
-     * exactly at the time playback started would never be inside one. Its {@code placed} crossing
-     * takes the points sitting there too — what {@code SequencePlayerNode} does as well
-     * ({@code justReset}), and what makes a footstep at t=0 fire when you press play.
+     * Whether the next {@link #advance} should treat the playhead as having just arrived. Notify collection covers the
+     * half-open window {@code (prev, cur]}, so a notify exactly at the start time would never be inside one; a
+     * {@code placed} crossing takes the points sitting there too, as {@code SequencePlayerNode}'s {@code justReset}
+     * does — what makes a footstep at t=0 fire when you press play.
      */
     private boolean playheadJustSet = true;
 
@@ -138,10 +133,9 @@ public class AnimationComponent extends PoseSourceComponent {
         return poseVersion;
     }
 
-    // ---- playback API (used by the preview transport, and by scripts as Unreal's single-node animation functions)
-    // ----
+    // ---- playback API: the preview transport, and scripts (Unreal's single-node animation functions) ----
     //
-    // ⚠️ On the copy it is called on: the playhead is not replicated, as Unreal's single-node instance's is not.
+    // Acts on the copy it is called on: the playhead is not replicated, as Unreal's single-node instance's is not.
 
     /** Plays the clip from where it is — Unreal's {@code Play} on a skeletal mesh; whether it loops is the clip's. */
     @ScriptCallable(category = "es_animation_playback")
@@ -212,21 +206,15 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /**
-     * An asset cannot change between two scrubs, so {@link #applyPose} deliberately does not
-     * resolve. A <b>document</b> can, and does — on every keystroke. This is the one place that
-     * difference has to be paid for, and only by whoever installed a live clip: when nothing was
-     * edited the supplier hands back the same instance and {@link #resolve} returns on an identity
-     * compare.
+     * An asset cannot change between two scrubs, so {@link #applyPose} does not resolve; a document can, on every
+     * keystroke. Only a live clip pays for that here: when nothing was edited the supplier hands back the same instance
+     * and {@link #resolve} returns on an identity compare.
      */
     private void resolveIfLive() {
         if (liveClip != null) {
             resolve();
         }
     }
-
-    // ⚠️ The transport interface these five methods implemented is gone with the prefab editor's
-    // Preview bar — see AnimationBlueprintComponent for why. play/pause/setTime/getTime below are
-    // the real API and are what a preview viewport drives.
 
     @Nullable
     public Clip clip() {
@@ -299,9 +287,8 @@ public class AnimationComponent extends PoseSourceComponent {
 
     // ---- what the debugger reads (doc 51) ----
     //
-    // ⚠️ Passive, every one: clip() resolves, and a failed resolve counts against the retry's back-off — a
-    // debugger asking every frame would be what decides when a missing clip is looked for again. Field reads and a
-    // walk of the track map, only when something asks.
+    // All passive: clip() resolves, and a failed resolve counts against the retry's back-off, so a debugger asking
+    // every frame would decide when a missing clip is looked for again.
 
     /** The clip as last resolved, without resolving — null while it has not resolved. */
     @Nullable
@@ -340,9 +327,8 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /**
-     * Annotated because {@link #resolve()} compares only the clip: a skeleton swapped without
-     * clearing the cache would leave the clip bound to the joints of the previous rig, which does
-     * not throw — it poses the character wrong.
+     * Annotated because {@link #resolve()} compares only the clip: a skeleton swapped without clearing the cache would
+     * leave the clip bound to the previous rig's joints, which does not throw — it poses the character wrong.
      */
     @ConfigSetter(field = "skeleton")
     public void setSkeleton(AssetRef value) {
@@ -360,44 +346,31 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /**
-     * Editor-only: drives this component from a live, unsaved {@link Clip} instead of an asset
-     * reference — the single-clip counterpart of {@code AnimationBlueprintComponent.setLiveIr}.
+     * Editor-only: drives this component from a live, unsaved {@link Clip} instead of an asset reference — the
+     * single-clip counterpart of {@code AnimationBlueprintComponent.setLiveIr}.
      *
-     * <p>A clip being edited has no path to resolve: it is a document, not a file. The supplier is
-     * asked on every resolve and its answer compared <b>by identity</b>, which is exact rather than
-     * approximate because {@link Clip} is immutable — {@code ClipDocument} hands back the same
-     * instance until an edit produces a new one.
+     * <p>The supplier is asked on every resolve and its answer compared by identity, which is exact because
+     * {@link Clip} is immutable: {@code ClipDocument} hands back the same instance until an edit makes a new one.
      *
-     * <p>The skeleton still comes from {@link #setSkeletonRef}. A clip is skeleton-independent by
-     * design (doc 05 §1), so which rig to pose is something the caller states and this component
-     * never guesses.
+     * <p>The skeleton still comes from {@link #setSkeletonRef}: a clip is skeleton-independent by design (doc 05 §1),
+     * so which rig to pose is stated by the caller, never guessed.
      */
     public void setLiveClip(@Nullable Supplier<Clip> supplier) {
         this.liveClip = supplier;
         this.liveClipInstance = null;
         invalidate();
-        // Eagerly, unlike everything else here: resolution is lazy because a consumer always asks
-        // (updateFrame calls clip() every frame), but CLEARING a live clip has no consumer of its
-        // own — without this the component would go on posing the document it was just detached
-        // from until something unrelated happened to resolve it.
+        // Eagerly, unlike everything else here: resolution is lazy because a consumer always asks (updateFrame calls
+        // clip() every frame), but clearing a live clip has no consumer of its own — without this the component would
+        // go on posing the document it was just detached from.
         resolve();
     }
 
     // ---- simulation ----
 
     /**
-     * Advances the playhead by the frame the display just spent. <b>Client only.</b>
-     *
-     * <p>This used to be {@code ClipAnimator}: a client-side singleton registered against this type,
-     * keeping a weakly-keyed table of {@code System.nanoTime()} baselines so it could work out how
-     * much time each component had missed. None of that was about clips — it was one object
-     * measuring a frame, once per component, because there was nowhere else to measure it. The frame
-     * driver measures it once for the whole frame now, so what is left is what was always this
-     * component's: is it playing, and advance it.
-     *
-     * <p>⚠️ <b>A paused clip simply does not advance</b>, which is why no baseline has to be dropped
-     * on the way out of a pause. The old shape measured "since I last ran", so a ten-second pause
-     * arrived as ten seconds and had to be thrown away by hand.
+     * Advances the playhead (in {@link #evaluateFrame}) by the frame the display just spent, which the frame driver
+     * measures once for everybody. Client only. A paused clip simply does not advance; nothing measures "since I last
+     * ran", so no baseline has to be dropped after a pause.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
@@ -421,41 +394,37 @@ public class AnimationComponent extends PoseSourceComponent {
     /** How much {@link #evaluateFrame()} will advance by, decided on the render thread. */
     private transient float frameStep;
     /**
-     * Whether this frame's {@link #updateFrame} ran. ⚠️ {@code afterFrame} is not gated on the
-     * frame's visibility the way {@code updateFrame} is, so on a frame the component was skipped
-     * on (nothing drew the entity) {@code frameStep} still holds the last value — and dispatching
-     * on an empty queue would end every open state window for want of a mention.
+     * Whether this frame's {@link #updateFrame} ran. {@code afterFrame} is not gated on visibility the way
+     * {@code updateFrame} is, so on a frame the component was skipped on (nothing drew the entity) {@code frameStep}
+     * still holds the last value — and dispatching an empty queue would end every open state window for want of a
+     * mention.
      */
     private transient boolean frameDispatchPending;
 
     /**
-     * Sampling and posing, on whatever thread the driver has spare — see
-     * {@link ESComponent#evaluateFrame()}.
+     * Sampling and posing, on whatever thread the driver has spare — see {@link ESComponent#evaluateFrame()}.
+     * Everything it reads is this component's own ({@code pose}, {@code trackCursors}, {@code scratch}) or immutable
+     * and already resolved (the clip, the skeleton); resolution stays in {@link #updateFrame} because it goes to the
+     * shared asset library.
      *
-     * <p>Everything it reads is either this component's own ({@code pose}, {@code trackCursors},
-     * {@code scratch}) or immutable and already resolved (the clip, the skeleton). Resolution itself
-     * stays in {@link #updateFrame} because it goes to the shared asset library.
-     *
-     * <p><b>No update-rate throttling here, deliberately.</b> A single clip is a track sample per
-     * joint; the graph this sits beside is a tree walk, a blend stack and an Event Graph. Throttling
-     * this would buy a fraction of a percent and cost the same second pose buffer and interpolation
-     * that make throttling look right on the expensive one.
+     * <p>No update-rate throttling, deliberately: a single clip is a track sample per joint, and throttling it would
+     * buy a fraction of a percent at the cost of the second pose buffer and interpolation that make throttling look
+     * right on a blueprint.
      */
     @Override
     public void evaluateFrame() {
         if (frameStep <= 0f) {
             return;
         }
-        // ⚠️ A plain clip player has no bone controllers, and that is Unreal's arrangement too: a
-        // skeletal mesh playing one animation with no Animation Blueprint has no AnimDynamics, no IK
-        // and no foot placement. A rig that needs a tail that swings needs a blueprint, where the
-        // chain is a node with an Alpha like everything else — see AnimDynamicsNode.
+        // A plain clip player has no bone controllers, as in Unreal: a skeletal mesh playing one animation without an
+        // Animation Blueprint has no AnimDynamics, IK or foot placement. A swinging tail needs a blueprint, where the
+        // chain is a node with an Alpha — see AnimDynamicsNode.
         step(frameStep);
     }
 
     /**
-     * The end of the frame: delivers what {@link #evaluateFrame} queued, on the render thread —
-     * see {@link ESComponent#afterFrame}.
+     * The end of the frame: delivers what {@link #evaluateFrame} queued, on the render thread — see
+     * {@link ESComponent#afterFrame}.
      */
     @Override
     public void afterFrame(float deltaSeconds) {
@@ -468,14 +437,12 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /**
-     * Advances the playhead by {@code seconds}, re-poses, <b>and delivers the notifies it crossed</b>
-     * — both halves and the frame's end in one call, for a caller holding this component directly.
+     * Advances the playhead by {@code seconds}, re-poses and delivers the notifies it crossed — both halves and the
+     * frame's end in one call, for a caller holding this component directly.
      *
-     * <p><b>Takes an amount of time, not a frame.</b> Where the number comes from is the caller's
-     * problem, and the callers disagree about it on purpose: {@link #updateFrame} passes the frame the
-     * display just spent, because a playhead should follow the display, and a server-authoritative
-     * montage would pass a fixed 1/20 because a simulation must be replayable. Keeping the two apart
-     * is why this is separate from the hook that calls it.
+     * <p>Takes an amount of time, not a frame: where it comes from is the caller's business. A playhead following the
+     * display takes the frame just spent; a server-authoritative montage would take a fixed 1/20, because a simulation
+     * must be replayable.
      *
      * <p>Resolution is not done here — {@link #clip()} is lazy and every caller goes through it.
      */
@@ -542,10 +509,10 @@ public class AnimationComponent extends PoseSourceComponent {
         notifyDispatcher.env().setEditorPreview(liveClip != null || (tree != null && tree.isEditor()));
         // a preview, in no level, draws and plays here; any tree in a level is on the side its level is
         notifyDispatcher.env().setClientSide(level == null || level.isClientSide());
-        // ⚠️ THE QUEUE, not the environment. The dedicated-server opt-out is applied at the moment
-        // of crossing (NotifyQueue.add), which is the only place that reads this flag; the copy this
-        // used to set on the environment was never read, so a dedicated server ran every notify that
-        // had opted out of it. AnimGraphInstance and AnimationBlueprintComponent bind the queue too.
+        // On the queue, not the environment: the dedicated-server opt-out is applied at the moment of crossing
+        // (NotifyQueue.add), the only reader of this flag. Set on the environment, it was never read, and a dedicated
+        // server ran every notify that had opted out. AnimGraphInstance and AnimationBlueprintComponent bind the queue
+        // too.
         notifyQueue.setDedicatedServer(
                 level != null && level.getServer() != null && level.getServer().isDedicatedServer());
     }
@@ -554,10 +521,9 @@ public class AnimationComponent extends PoseSourceComponent {
     private final transient PoseBoneLocator bones = new PoseBoneLocator(this);
 
     {
-        // ⚠️ The ONE place the bones are bound: a final locator on a final dispatcher, so binding
-        // them again per dispatch said nothing new. Here rather than there because whoever reads
-        // notifyEnvironment() before the first crossing — a preview installing its scene, a test —
-        // has to see them too.
+        // The bones are bound once, here: a final locator on a final dispatcher. Here rather than per dispatch because
+        // whoever reads notifyEnvironment() before the first crossing (a preview installing its scene, a test) has to
+        // see them too.
         notifyDispatcher.env().setBones(bones);
     }
 
@@ -567,12 +533,11 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /**
-     * Watches every notify delivery this clip makes as it plays — the clip editor's preview, and
-     * nothing in the world.
+     * Watches every notify delivery this clip makes as it plays — the clip editor's preview, and nothing in the world.
      *
-     * <p><b>Only {@link #advance} (or the frame pass) delivers, never {@link #setTime}.</b> Scrubbing
-     * is looking, not playing: dragging the playhead across a footstep in the timeline should not
-     * stamp a footprint, and Unreal's scrub does not fire notifies either.
+     * <p>Only {@link #advance} (or the frame pass) delivers, never {@link #setTime}: scrubbing is looking, not playing
+     * — dragging the playhead across a footstep should not stamp a footprint, and Unreal's scrub does not fire
+     * notifies either.
      */
     public void setNotifyListener(@Nullable Consumer<NotifyFire> listener) {
         if (notifyListener != null) {
@@ -607,10 +572,9 @@ public class AnimationComponent extends PoseSourceComponent {
                 case SCALE -> local.setScale(joint, scratch[0], scratch[1], scratch[2]);
             }
         }
-        // ⚠️ The height and the heading the import lifted go back on; the travel stays where it is,
-        // as it always has here — this player never moves its owner. Without them every imported
-        // model's own animation lost its jumps and its walk's bob, and held its first frame's turn.
-        // A locked clip's are not: its root is held at the first frame (Clip.forceRootLock)
+        // The height and heading the import lifted go back on; the travel does not — this player never moves its
+        // owner. Without them an imported model's own animation loses its jumps and walk bob and holds its first
+        // frame's turn. A locked clip's root is instead held at the first frame (Clip.forceRootLock)
         ClipBinding root = rootBinding;
         if (root != null && clip.rootMotion() != null && clip.forceRootLock()) {
             root.lockRoot(local, clip.rootMotion());
@@ -646,10 +610,9 @@ public class AnimationComponent extends PoseSourceComponent {
             liveClipInstance = current;
             resolvedFor = clip.ref();
             rebind(current, assets().get(ESAssetKinds.SKELETON, skeleton.ref()));
-            // Only count it as bound once it actually bound. A live clip installed before the
-            // component is in a tree resolves no skeleton, and latching "done" on that first failed
-            // attempt would make every later resolve return on the identity compare — a preview that
-            // is silently never wired, which is the shape this file's own retry logic exists for.
+            // Bound only once it actually bound: a live clip installed before the component is in a tree resolves no
+            // skeleton, and latching "done" on that would make every later resolve return on the identity compare — a
+            // preview silently never wired.
             liveBound = resolvedSkeleton != null || current == null;
             return;
         }
@@ -672,12 +635,10 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /**
-     * Points this component at a clip/skeleton pair: rebuilds the pose buffers, the bone links and
-     * the track→joint map, then poses once.
-     *
-     * <p>Shared by the asset path and the live-document path so that the two cannot drift — the
-     * track map in particular is derived from the clip's track order, and a live clip's track set
-     * changes the moment the author keys a joint that had no channel.
+     * Points this component at a clip/skeleton pair: rebuilds the pose buffers, the bone links and the track→joint map,
+     * then poses once. Shared by the asset path and the live-document path so the two cannot drift — the track map is
+     * derived from the clip's track order, and a live clip's track set changes the moment the author keys a joint that
+     * had no channel.
      */
     private void rebind(@Nullable Clip nextClip, @Nullable Skeleton nextSkeleton) {
         Skeleton previous = resolvedSkeleton;
@@ -692,17 +653,16 @@ public class AnimationComponent extends PoseSourceComponent {
             rootBinding = null;
             return;
         }
-        // The buffers and the bone links are properties of the SKELETON, and a live clip re-resolves
-        // on every edit — reallocating them would re-resolve every bone reference in the tree once
-        // per frame of a keyframe drag, for nothing.
+        // The buffers and the bone links belong to the skeleton, and a live clip re-resolves on every edit —
+        // reallocating them would re-resolve every bone reference in the tree each frame of a keyframe drag.
         if (nextSkeleton != previous || pose == null || modelPose == null) {
             pose = new LocalPose(nextSkeleton.jointCount());
             modelPose = new ModelPose(nextSkeleton.jointCount());
             bindBones();
         }
-        // Refilled every time, not just on allocation: a clip only writes the channels it HAS
-        // (Clip.sample's contract), so a joint whose channel was just deleted would otherwise stay
-        // frozen at that channel's last value instead of falling back to the bind pose.
+        // Refilled every time, not just on allocation: a clip only writes the channels it has (Clip.sample's
+        // contract), so a joint whose channel was just deleted would otherwise stay frozen at its last value instead of
+        // falling back to the bind pose.
         nextSkeleton.copyBindPoseTo(pose);
         trackJoints = new int[nextClip.trackCount()];
         trackCursors = new int[nextClip.trackCount()];

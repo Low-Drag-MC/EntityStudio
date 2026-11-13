@@ -10,29 +10,22 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Prefabs the mod itself builds, addressed like any other</b> — a {@code ResourceLocation} that
- * resolves to a tree made in code rather than to a file in the project library.
+ * Prefabs the mod itself builds, addressed like any other: a {@code ResourceLocation} that resolves to a tree made in
+ * code rather than a file in the project library.
  *
- * <p>A mount carries a name and each side resolves it against its own library ({@link ESMount}).
- * That is exactly right for content an author made and useless for a prefab the <i>engine</i> needs
- * — {@code TemporaryMovers}' mover-only tree, which has to exist on a fresh install, on a dedicated
- * server with no assets, and inside a GameTest world. Writing it into the project library on first
- * use would put a synthetic prefab in an author's file list and still leave a client that had never
- * run the code without it.
+ * <p>A mount carries a name and each side resolves it against its own library ({@link ESMount}). Right for authored
+ * content, useless for a prefab the engine needs ({@code TemporaryMovers}' mover-only tree), which has to exist on a
+ * fresh install, on a dedicated server with no assets and in a GameTest world. Writing it into the library on first use
+ * would put a synthetic prefab in an author's file list and still leave a client that never ran the code without it.
  *
- * <p>So instantiating asks here first ({@link PrefabInstance.Builder#instantiate}). A built-in
- * shadows a file of the same id, which is deliberate — an id in this registry is a name the engine
- * relies on, and a file that happened to take it would break the engine rather than override it.
- * It is not a library asset: nothing nests one or reads it as a template.
+ * <p>So instantiating asks here first ({@link PrefabInstance.Builder#instantiate}). A built-in shadows a file of the
+ * same id, deliberately: the id is a name the engine relies on, and a file that took it would break the engine rather
+ * than override it. It is not a library asset: nothing nests one or reads it as a template.
  *
- * <h2>⚠️ Registered eagerly on both dists, for the reason {@code LayeredMoves} documents</h2>
- *
- * <p>Registration by class-load cannot be relied on: which classes a side has touched depends on
- * what that side has happened to <i>do</i>, and a mount arrives before anything has done anything.
- * A client that had not loaded the class would fail to build the tree, retry, and end up with a
- * mount the server has and it does not — which presents as the two sides disagreeing about whether
- * a body is being driven, silently. {@link #bootstrap()} is called from common setup, and
- * {@code BuiltInPrefabsBootstrapTest} checks the list is complete.
+ * <p>Registered eagerly on both dists from common setup ({@link #bootstrap()}), as {@code LayeredMoves} is: which
+ * classes a side has loaded depends on what it happened to do, and a mount arrives before anything has. A client that
+ * had not loaded the class would end up without a mount the server has, and the two sides would silently disagree
+ * about whether a body is being driven.
  */
 public final class BuiltInPrefabs {
 
@@ -40,27 +33,20 @@ public final class BuiltInPrefabs {
 
     private BuiltInPrefabs() {}
 
-    /**
-     * <b>Every built-in, so that both ends of a connection have the same set.</b> Idempotent.
-     */
+    /** Every built-in, so that both ends of a connection have the same set. Idempotent. */
     public static synchronized void bootstrap() {
-        // Named rather than scanned, like LayeredMoves.bootstrap: an annotation scan needs the mod
-        // list, and a list somebody has to edit is a list that fails loudly when they forget.
+        // named rather than scanned, like LayeredMoves.bootstrap: an annotation scan needs the mod list
         TemporaryMovers.register();
-        // The world-UI example (doc 40). Both sides, like everything here: the server builds the
-        // tree for the mount and a client that had never loaded the class would end up with a mount
-        // the server has and it does not.
+        // the world-UI example (doc 40)
         HealthBarPrefab.register();
         // Unreal's native target actor classes (doc 41 §17.10.9): Wait Target Data spawns them on either side
         TargetActorClasses.register();
     }
 
     /**
-     * Declares a built-in.
-     *
-     * <p>The supplier is called <b>once per instantiation</b> and must hand back a fresh tree — the
-     * caller owns and mutates it. Registering twice under one id keeps the first, so a class
-     * initialiser that runs twice cannot split one prefab in two.
+     * Declares a built-in. The supplier is called once per instantiation and must hand back a fresh tree, which the
+     * caller owns and mutates. Registering twice under one id keeps the first, so a class initialiser that runs twice
+     * cannot split one prefab in two.
      */
     public static synchronized void register(ResourceLocation id, Supplier<ESObject> build) {
         BY_ID.putIfAbsent(id, build);

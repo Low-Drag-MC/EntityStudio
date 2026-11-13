@@ -8,23 +8,20 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A reference to another object of the same prefab, by its persisted uuid.
  *
- * <p>This is how a component states what it depends on — a skinned mesh names the bones it deforms
- * with, an animation names the rig it drives. Resolved <b>once</b>, against the tree it lives in;
- * never by searching for a name at draw time and never by walking up the hierarchy hoping to meet
- * something suitable. The point is that the dependency is visible in the inspector and settable by
- * dragging, instead of being inferred from where the object happens to sit.
+ * <p>How a component states what it depends on: a skinned mesh names the bones it deforms with, an animation the rig
+ * it drives. Resolved against the tree it lives in, never by searching for a name at draw time or walking up the
+ * hierarchy, so the dependency is visible in the inspector and settable by dragging rather than inferred from where
+ * the object sits.
  *
- * <p>Instantiation keeps uuids, so a reference resolved against the instance's root finds the
- * instance's object; operations minting new uuids re-point via {@link ESReferences}.
+ * <p>Instantiation keeps uuids, so a reference resolved against the instance's root finds the instance's object;
+ * operations minting new uuids re-point via {@link ESReferences}.
  */
 public final class ESObjectRef {
 
     /**
-     * Serializes as the bare uuid string — the same single tag {@link #serialize()} has always
-     * written, so an array of these is a {@code ListTag} of {@code StringTag} either way.
-     *
-     * <p>Lenient on the way in for the same reason {@link #deserialize} is: a hand-edited or
-     * truncated save should come back unset, not refuse to load the object it is attached to.
+     * Serializes as the bare uuid string, the same single tag {@link #serialize()} writes, so an array of these is a
+     * {@code ListTag} of {@code StringTag} either way. Lenient on the way in, as {@link #deserialize} is: a hand-edited
+     * or truncated save comes back unset rather than refusing to load the object it is attached to.
      */
     public static final Codec<ESObjectRef> CODEC =
             Codec.STRING.xmap(ESObjectRef::deserialize, ref -> ref.target == null ? "" : ref.target.toString());
@@ -55,7 +52,7 @@ public final class ESObjectRef {
         this.target = null;
     }
 
-    /** Another reference to the same object — a reference is changed in place ({@link #set}), so a copy is a new one. */
+    /** Another reference to the same object: a reference is changed in place ({@link #set}), so a copy is new. */
     public ESObjectRef copy() {
         ESObjectRef copy = new ESObjectRef();
         copy.target = target;

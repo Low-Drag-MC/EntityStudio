@@ -91,16 +91,16 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * Runs an Animation Blueprint and <b>outputs a {@link ModelPose}</b> (design doc 17 D4, §5).
+ * Runs an Animation Blueprint and outputs a {@link ModelPose} (doc 17 D4, §5). One implementation, editor and world
+ * alike.
  *
- * <p>One implementation, editor and world alike. {@link EntityAnimator} is its kernel — the
- * per-entity graph instance and the pose buffers — while binding sharing stays here, through
- * {@link com.lowdragmc.entitystudio.runtime.animation.SharedBindings}, so a thousand entities
+ * <p>{@link EntityAnimator} is its kernel — the per-entity graph instance and the pose buffers — while binding sharing
+ * stays here, through {@link com.lowdragmc.entitystudio.runtime.animation.SharedBindings}, so a thousand entities
  * playing one blueprint compile it once.
  *
- * <p>Consumers take the pose from {@link IPoseSource}: skinned renderers build their palette from
- * it, and the rig's bone objects read their world matrix out of it ({@code ESObject.bindToJoint}),
- * so anything parented under a bone follows it with no extra concept.
+ * <p>Consumers take the pose from {@link IPoseSource}: skinned renderers build their palette from it, and the rig's
+ * bone objects read their world matrix out of it ({@code ESObject.bindToJoint}), so anything parented under a bone
+ * follows it with no extra concept.
  */
 public class AnimationBlueprintComponent extends PoseSourceComponent {
 
@@ -112,12 +112,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @ESAssetRef(ESAssetKinds.SKELETON_ID)
     private AssetRef skeleton = AssetRef.EMPTY;
     /**
-     * Blueprints whose animation layers override this one's — Unreal's {@code Link Anim Class
-     * Layers} (design doc 06 §5.15). A list because two blueprints can each implement part of the
-     * set.
+     * Blueprints whose animation layers override this one's — Unreal's {@code Link Anim Class Layers} (doc 06 §5.15).
+     * A list because two blueprints can each implement part of the set.
      *
-     * <p>Reordering is off: which overlay wins is decided by which one implements a given layer,
-     * not by position, so a drag handle would imply a meaning the linker does not give it.
+     * <p>Reordering is off: which overlay wins is decided by which one implements a given layer, not by position, so a
+     * drag handle would imply a meaning the linker does not give it.
      */
     @Configurable(name = "es.abp.layer_overlay", tips = "es.abp.layer_overlay.tip")
     @ESAssetRef(ESAssetKinds.BLUEPRINT_ID)
@@ -128,95 +127,74 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private float speed = 1f;
 
     /**
-     * Whether the <b>server</b> poses this entity while a montage plays — see
-     * {@link ServerPoseEvaluation}. Off by default: a server needs no pose to advance a montage,
-     * fire its notifies or move the body by its root motion. On, a joint-bound object has a real
-     * matrix on the server for as long as a montage is playing, which is what a hit test against
-     * a hand or a weapon reads.
+     * Whether the server poses this entity while a montage plays — see {@link ServerPoseEvaluation}. Off by default: a
+     * server needs no pose to advance a montage, fire its notifies or move the body by its root motion. On, a
+     * joint-bound object has a real matrix on the server while a montage plays, which is what a hit test against a hand
+     * or a weapon reads.
      */
     @Configurable(name = "es.abp.server_pose", tips = "es.abp.server_pose.tip")
     private ServerPoseEvaluation serverPoseEvaluation = ServerPoseEvaluation.NEVER;
 
     /**
      * Whether this blueprint may be evaluated less often when it is small on screen — Unreal's
-     * {@code bEnableUpdateRateOptimizations}, per component and <b>off</b> by default, as there
-     * ({@code SkeletalMeshComponent.cpp:493}): an author opts a crowd in.
+     * {@code bEnableUpdateRateOptimizations}, per component and off by default as there: an author opts a crowd in.
      *
-     * <p>⚠️ It used to be on by default, and so the player's own character was throttled too — the
-     * one thing on screen whose every frame the player watches. The skipped frames are blended in
-     * joint space, which is exactly wrong for a rig whose clips disagree about an unweighted helper
-     * joint: the Wither Queen's skulls swung out a tenth of a block and back across every seam
-     * between two of her clips.
+     * <p>It used to be on by default, which throttled the player's own character too. Skipped frames are blended in
+     * joint space, which is wrong for a rig whose clips disagree about an unweighted helper joint: it swings out and
+     * back across every seam between two clips.
      *
-     * <p>The rate itself belongs to the entity ({@code ESUpdateRate}, shared by every mount so a
-     * character and its cape cannot drift apart); this says whether <i>this</i> blueprint obeys it.
+     * <p>The rate itself belongs to the entity ({@code ESUpdateRate}, shared by every mount so a character and its cape
+     * cannot drift apart); this says whether this blueprint obeys it.
      *
-     * <h2>⚠️ When to leave it off</h2>
+     * <p>Leave it off when:
      *
      * <ul>
-     *   <li><b>The animation drives gameplay, not looks.</b> Root motion under a lower rate travels
-     *       in coarser steps — the same distance in total, because the skipped time is handed over,
-     *       but sampled less finely, so a précised landing or a step-on-a-ledge can differ.</li>
-     *   <li><b>Something must fire on an exact frame.</b> Clip events are not lost (their windows are
-     *       computed from the time actually advanced, so a whole skipped step is still searched) but
-     *       their <i>timing</i> is quantised to the update rate — up to two frames late at the
-     *       default tiers. A footstep is fine; a frame-perfect hit window is not.</li>
-     *   <li><b>The subject is always close.</b> It would run at full rate anyway, so the switch buys
-     *       nothing and the tier arithmetic is pure overhead.</li>
+     *   <li>the animation drives gameplay: root motion travels the same total distance (the skipped time is handed
+     *       over) but in coarser steps, so a precise landing or a step onto a ledge can differ;
+     *   <li>something must fire on an exact frame: clip events are not lost (a whole skipped step is still searched)
+     *       but their timing is quantised to the update rate, up to two frames late at the default tiers — fine for a
+     *       footstep, not for a frame-perfect hit window;
+     *   <li>the subject is always close: it would run at full rate anyway, so the switch only adds overhead.
      * </ul>
      *
-     * <p>Never applies to an editor preview: a tree with no entity has no measured size on screen,
-     * and "unmeasured" must not read as "distant".
+     * <p>Never applies to an editor preview: a tree with no entity has no measured size on screen, and "unmeasured"
+     * must not read as "distant".
      */
     @Configurable(name = "es.abp.update_rate", tips = "es.abp.update_rate.tip")
     private boolean updateRateOptimization = false;
 
     /**
-     * Whether the <b>pose graph</b> — states, blends, playheads, interpolation, the local → model
-     * pass — may be evaluated on a worker thread. On by default.
-     *
-     * <p>Pure maths over this entity's own state and an immutable shared binding, which is why it is
-     * the half that could always go. See {@link ESComponent#isParallelFrameEnabled()} for when to say
-     * no; for this component specifically, the case is a <b>custom pose node</b> that reaches outside
-     * its own instance.
+     * Whether the pose graph — states, blends, playheads, interpolation, the local → model pass — may be evaluated on
+     * a worker thread. On by default: it is pure maths over this entity's own state and an immutable shared binding.
+     * See {@link ESComponent#isParallelFrameEnabled()} for when to say no; for this component, the case is a custom
+     * pose node that reaches outside its own instance.
      */
     @Configurable(name = "es.abp.parallel_pose", tips = "es.abp.parallel_pose.tip")
     private boolean parallelPoseGraph = true;
 
     /**
-     * Whether the <b>Event Graph</b> may run on a worker thread. On by default.
+     * Whether the Event Graph may run on a worker thread. On by default.
      *
-     * <p>Separate from {@link #parallelPoseGraph} because it is a completely different risk. The pose
-     * graph is this project's own code over its own data; the Event Graph is <b>whatever an author
-     * wired up</b>, including native functions any mod can register.
+     * <p>Separate from {@link #parallelPoseGraph} because the risk is different: the pose graph is this project's own
+     * code over its own data; the Event Graph is whatever an author wired up, including native functions any mod can
+     * register.
      *
-     * <h2>⚠️ When to turn it off</h2>
+     * <p>Turn it off when a node in it writes something shared — reading the world, the entity or the mover is safe
+     * (nothing writes them during the render), but spawning a particle, playing a sound, setting a field on another
+     * entity or filling a static cache is not — or while debugging the graph. Unreal draws the same line and enforces
+     * it at compile time ({@code BlueprintThreadSafe}); we have no such marker, so this switch stands in for it.
      *
-     * <ul>
-     *   <li><b>A node in it writes something shared.</b> Reading the world, the entity or the mover is
-     *       safe — nothing is writing them during the render. Writing anything another entity can see
-     *       is not: spawning a particle, playing a sound, setting a field on another entity, filling a
-     *       static cache. Unreal draws exactly this line and enforces it with a compile-time marker
-     *       ({@code BlueprintThreadSafe}); we do not have that yet, so this switch is the honest
-     *       substitute.</li>
-     *   <li><b>You are debugging the graph.</b></li>
-     * </ul>
-     *
-     * <p>⚠️ Turning this off does <b>not</b> turn off {@link #parallelPoseGraph} — the Event Graph
-     * simply runs on the render thread first, as it did before any of this, and the pose graph still
-     * goes to a worker afterwards reading what it wrote.
+     * <p>Turning this off does not turn off {@link #parallelPoseGraph}: the Event Graph runs on the render thread
+     * first, and the pose graph still goes to a worker afterwards, reading what it wrote.
      */
     @Configurable(name = "es.abp.parallel_event", tips = "es.abp.parallel_event.tip")
     private boolean parallelEventGraph = true;
 
     /**
-     * The three switches above, readable and settable at runtime as well as authorable.
-     *
-     * <p>Gameplay has a legitimate reason to move them: a boss that has just become the thing the
-     * player is looking at wants its update rate back whatever its size on screen says, and a
-     * blueprint about to be stepped through in a debugger wants off the workers. Plain accessors
-     * rather than {@code @ConfigSetter}s because nothing has to be re-resolved when they change —
-     * each is read fresh at the top of the next frame.
+     * The switches above, settable at runtime as well as authorable: a boss that has just become what the player is
+     * looking at wants its update rate back whatever its size on screen says, and a blueprint about to be stepped
+     * through in a debugger wants off the workers. Plain accessors rather than {@code @ConfigSetter}s because nothing
+     * has to be re-resolved when they change — each is read fresh at the top of the next frame.
      */
     public boolean isUpdateRateOptimization() {
         return updateRateOptimization;
@@ -250,24 +228,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     private EntityAnimator animator;
     /**
-     * The values gameplay feeds the graph, <b>owned here and not by the animator</b>.
+     * The values gameplay feeds the graph, owned here and not by the animator.
      *
-     * <p>The animator is a client's pose evaluator: it exists once the assets resolve on a copy
-     * that draws, and a server never builds one. The variables are state — replicated with this
-     * component, saved with it, written by a script on whichever side decides them — and state has
-     * to exist before and without the thing that displays it. When they lived on the animator, a
-     * server's {@code Set Anim Variable} wrote into nothing, so no variable ever reached a proxy,
-     * and a client rebuilding its animator on a re-saved asset lost every value it had been given.
+     * <p>The animator is a client's pose evaluator: it exists once the assets resolve on a copy that draws, and a
+     * server never builds one. The variables are state — replicated and saved with this component, written by a script
+     * on whichever side decides them — and must exist without the thing that displays them. When they lived on the
+     * animator, a server's {@code Set Anim Variable} wrote into nothing, and a client rebuilding its animator on a
+     * re-saved asset lost every value it had been given.
      */
     private final AnimContext vars = new AnimContext();
     /**
-     * This instance's values for the blueprint's <b>exposed</b> variables, in their stored form —
-     * see {@link #setVariable}.
+     * This instance's values for the blueprint's exposed variables, in their stored form — see {@link #setVariable}.
      *
-     * <p>⚠️ A different thing from {@link #vars} beside it, and the distinction is the whole design
-     * (doc 39 §4.4): these are what an <b>author</b> wrote on this prefab and are saved with it,
-     * while {@code vars} is what <b>gameplay</b> decided this frame. An override seeds the graph
-     * when one is built; the context writes into it every tick.
+     * <p>Not {@link #vars} (doc 39 §4.4): these are what an author wrote on this prefab and are saved with it, while
+     * {@code vars} is what gameplay decided this frame. An override seeds the graph when one is built; the context
+     * writes into it every tick.
      */
     private final Map<String, CompoundTag> variableOverrides = new LinkedHashMap<>();
     /** The blueprint {@link #exposedCache} was read for — see {@link #exposedVariables()}. */
@@ -286,10 +261,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     private transient List<VariableDeclarationModelBase> exposedCache;
     /**
-     * The montages this component plays — Unreal's montage instances on the anim instance
-     * (doc 24 §4.2). Lives here rather than on the animator because it survives a graph rebuild
-     * and, on the server, exists without any graph at all. Advanced on the render thread before
-     * the frame forks; its snapshot is what the Slot nodes read on the worker.
+     * The montages this component plays — Unreal's montage instances on the anim instance (doc 24 §4.2). Here rather
+     * than on the animator because it survives a graph rebuild and, on the server, exists without any graph. Advanced
+     * on the render thread before the frame forks; its snapshot is what the Slot nodes read on the worker.
      */
     private final transient MontagePlayer montages = new MontagePlayer(this::resolveMontageClip);
 
@@ -300,20 +274,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The notify dispatcher for montages advanced on the tick — a server's. On a client the
-     * montage queue joins the graph's own dispatch after the frame's fork; a server has no frame,
-     * so its montage notifies are dispatched here, on the tick that queued them, the way
-     * {@code UpdateMontage} delivers them on a server that runs no graph ({@code AnimInstance.cpp:703-747}).
+     * The notify dispatcher for montages advanced on the tick — a server's. On a client the montage queue joins the
+     * graph's own dispatch after the frame's fork; a server has no frame, so its montage notifies are dispatched here,
+     * on the tick that queued them, as Unreal's {@code UpdateMontage} delivers them on a server that runs no graph.
      */
     private final transient NotifyDispatcher tickNotifies = new NotifyDispatcher(new NotifyEnvironment());
 
     /**
-     * Whether this tree's montages advance by the tick rather than by the frame.
-     *
-     * <p>A server: it has no frame ({@code ESComponent.updateFrame} is never called there) and
-     * what it decides about a montage — the notify window a hit is judged in, the root motion the
-     * body is moved by — has to be decided on the clock the other side can agree with (doc 24 §4.5).
-     * A client, and an editor preview with no host at all, advance them by the frame.
+     * Whether this tree's montages advance by the tick rather than by the frame: on a server, which has no frame
+     * ({@code ESComponent.updateFrame} is never called there) and whose decisions about a montage — the notify window a
+     * hit is judged in, the root motion the body is moved by — must be on a clock the other side can agree with (doc 24
+     * §4.5). A client, and an editor preview with no host, advance them by the frame.
      */
     private boolean montagesRunOnTick() {
         var level = level();
@@ -330,35 +301,31 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The server's half of {@link #advance}: montages by the tick, their notifies delivered on the
-     * spot, their root motion applied. Called from {@link #updateTick} on both sides; a client
-     * returns at once, because there the frame owns the montages ({@link #prepareFrame}).
+     * The server's half of {@link #advance}: montages by the tick, their notifies delivered on the spot, their root
+     * motion applied. Called from {@link #updateTick} on both sides; on a client the frame owns the montages
+     * ({@link #prepareFrame}) and this only stands in while nothing draws the entity.
      */
     private void tickMontages(float deltaSeconds) {
         ESObject root = owner();
         var tree = root == null ? null : root.tree();
         if (tree == null || tree.level() == null) {
-            // ⚠️ In no level: an editor preview, which drives this component itself through advance().
-            // Neither clock owns its montages and this must not add a second one. (A tree put in the level
-            // by itself is in one, and on a server this clock is the only one it has.)
+            // In no level: an editor preview, which drives this component itself through advance(); this must not add
+            // a second clock. (A tree put in the level by itself is in a level, and on a server this clock is the only
+            // one it has.)
             return;
         }
         if (!montagesRunOnTick()) {
-            // ⚠️ A client, where the frame owns the montages — <b>while something is drawing this
-            // entity</b>. When nothing is, this component gets no frame at all (its type is
-            // WHEN_DRAWN, and rightly: posing something nobody looks at is the work that pass
-            // exists to skip), and a montage on it would freeze: no window would open, nothing
-            // would end. Minecraft draws no local player in first person, so that is not a corner
-            // case — it is the person holding the mouse.
+            // A client, where the frame owns the montages while something draws this entity. When nothing does, this
+            // component gets no frame (it is WHEN_DRAWN, rightly: posing something nobody looks at is the work that
+            // pass
+            // exists to skip), and a montage on it would freeze: no window opens,
+            // nothing ends. Minecraft draws no local player in first person, so this is the person holding the mouse,
+            // not a corner case. Unreal splits the same way: a mesh not rendered recently runs
+            // OnlyTickMontagesWhenNotRendered, advancing montages on the tick and skipping the rest.
             //
-            // Unreal answers this with the same split: a mesh nothing has rendered recently runs
-            // OnlyTickMontagesWhenNotRendered — the montages advance on the game thread's tick and
-            // the rest of the animation is skipped (SkeletalMeshComponent.cpp:1735-1738).
-            // ⚠️ And only if no frame has advanced them since the last tick. The two clocks read
-            // the same "drawn recently" window, but the frame moves continuously while the tick
-            // moves in 50 ms lumps that cover time already spent — so at the instant an entity
-            // leaves the screen, the first tick after it would add a whole 50 ms on top of the
-            // frames that already covered the same wall time.
+            // Only if no frame has advanced them since the last tick: the frame moves continuously, the tick in 50 ms
+            // lumps that cover time already spent, so the first tick after the entity leaves the screen would add
+            // 50 ms on top of frames that already covered it.
             if (montages.instances().isEmpty() || drawnRecently() || frameAdvancedMontages) {
                 frameAdvancedMontages = false;
                 return;
@@ -383,11 +350,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * How much montage time this component's own settings make of {@code deltaSeconds}.
-     *
-     * <p>The frame path folds {@link #playing} and {@link #speed} into its step; without this the
-     * tick path would not, and the same montage would run at two different rates on one client
-     * depending on whether the entity happened to be on screen.
+     * How much montage time this component's own settings make of {@code deltaSeconds}. The frame path folds
+     * {@link #playing} and {@link #speed} into its step; without this the tick path would not, and one montage would
+     * run at two rates on one client depending on whether the entity was on screen.
      */
     private float montageStep(float deltaSeconds) {
         return playing ? Math.max(deltaSeconds, 0f) * speed : 0f;
@@ -419,10 +384,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Unreal's {@code OnlyTickMontagesAndRefreshBonesWhenPlayingMontages}, on the tick that just
-     * advanced the montages. Nothing playing → the bones are handed back to their own transforms
-     * (the reference pose), as Unreal stops refreshing them; a missing skeleton → the same, with
-     * the failure logged once by the library.
+     * Unreal's {@code OnlyTickMontagesAndRefreshBonesWhenPlayingMontages}, on the tick that just advanced the montages.
+     * Nothing playing: the bones are handed back to their own transforms (the reference pose), as Unreal stops
+     * refreshing them. A missing skeleton: the same, the failure logged once by the library.
      */
     private void evaluateServerPose() {
         if (serverPoseEvaluation == ServerPoseEvaluation.NEVER || animator != null) {
@@ -485,28 +449,24 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * Says which clock is about to advance the montages, and hands the open notify states over.
      *
-     * <p>⚠️ The two clocks dispatch through <b>different dispatchers</b> — the tick through this
-     * component's own, the frame through the graph's, at the join. Each keeps its own table of
-     * which states are open. So when the owner changes, whatever the previous one was holding
-     * would never be mentioned again (its END would never fire) while the new one meets the same
-     * state for the first time and fires a second BEGIN. That is one keypress away: F5 stops
-     * Minecraft drawing the local player, which is exactly what moves a montage from the frame to
-     * the tick.
+     * <p>The two clocks dispatch through different dispatchers — the tick through this component's own, the frame
+     * through the graph's, at the join — each with its own table of open states. Without a hand-over, a change of
+     * owner would leave the previous one's states never mentioned again (no END) while the new one fires a second
+     * BEGIN. That is one keypress away: F5 stops Minecraft drawing the local player, which moves a montage from the
+     * frame to the tick.
      *
-     * <p>⚠️⚠️ <b>Handed over, not ended and begun again</b>, which is what this used to do: every
-     * open window closed and reopened on the frame the clocks traded, and a frame long enough to
-     * leave the entity "not drawn recently" is all it takes — a hitch, a screenshot. A Tag Window
-     * dropped its tag and took it back; an ability waiting for that tag to go saw it go and started,
-     * cutting the move whose window it was ("the queued attack cut the big laser at 0.78 s").
+     * <p>Handed over rather than ended and begun again, which closed and reopened every window on the frame the clocks
+     * traded — and any hitch long enough to leave the entity "not drawn recently" trades them. A Tag Window dropped its
+     * tag and took it back, and an ability waiting for that tag to go started, cutting the move whose window it was.
      */
     private void claimMontageClock(boolean onTheTick) {
         if (montageClockKnown && montagesWereOnTheTick == onTheTick) {
             return;
         }
         EntityAnimator current = animator;
-        // ⚠️ Nothing to hand over without a graph: both clocks then dispatch through tickNotifies.
-        // ⚠️ The graph's own dispatcher and no linked one: montage windows are only ever merged into the
-        // root instance's queue, and the player's sink is the root's.
+        // Nothing to hand over without a graph: both clocks then dispatch through tickNotifies.
+        // The graph's own dispatcher and no linked one: montage windows are only ever merged into the root instance's
+        // queue, and the player's sink is the root's.
         if (montageClockKnown && current != null) {
             NotifyDispatcher frame = current.instance().notifyDispatcher();
             if (montagesWereOnTheTick) {
@@ -520,57 +480,48 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Advances the montages <b>without waiting for a graph's frame</b>: deliver what they queued,
-     * and move whatever their root motion moves.
+     * Advances the montages without waiting for a graph's frame: deliver what they queued, and move whatever their root
+     * motion moves.
      *
-     * <p>Two callers, and they are the same situation seen twice. The server has no frame at all
-     * ({@link #tickMontages}). A client copy of a prefab with <b>no rig</b> has a frame but no
-     * graph — and the frame path returns before it reaches the montages, so before this existed
-     * such a copy played a montage that never advanced: the position it was told stayed, no notify
-     * window ever opened or closed, and nothing ever ended. Which is precisely the shape a
-     * replicated montage arrives in on a watcher.
+     * <p>For whatever has no graph frame to do it: a server ({@link #tickMontages}), a client body nothing draws, and a
+     * client copy of a prefab with no rig, which has a frame but no graph. Without it that copy's montage never
+     * advanced — no window opened or closed, nothing ended — and that is the shape a replicated montage arrives in on a
+     * watcher.
      */
     private void advanceMontagesAlone(float deltaSeconds) {
         advanceMontagesAlone(deltaSeconds, false);
     }
 
     /**
-     * @param poseBeforeNotifies the server: evaluate the montage's pose over the bind pose
-     *                           <b>between</b> advancing and delivering — see below
+     * @param poseBeforeNotifies the server: evaluate the montage's pose over the bind pose between advancing and
+     *                           delivering — see below
      */
     private void advanceMontagesAlone(float deltaSeconds, boolean poseBeforeNotifies) {
         EntityAnimator current = animator;
-        // ⚠️ The tick's dispatcher is ALSO where the branching points go on this clock, so that a
-        // window a branching point opened and the queued notifies of the same play sit in one
-        // table. A graph, when there is one, is the named target — its Event Graph still hears a
-        // named notify a server-advanced montage crosses (a test's, mostly); without one a named
-        // notify reaches nobody, which is what a server holding no Event Graph means.
+        // The tick's dispatcher also takes the branching points on this clock, so a window a branching point opened
+        // and the queued notifies of the same play sit in one table. A graph, when there is one, is the named target —
+        // its Event Graph still hears a named notify a server-advanced montage crosses (a test's, mostly); without one
+        // a named notify reaches nobody, which is what a server holding no Event Graph means.
         tickNotifies.setHost(owner());
         tickNotifies.setMontages(montages);
         tickNotifies.setNamedTarget(current != null ? current.instance() : null);
-        // ⚠️ The side it is really on, as the frame's is. It was false, from when only a server ran this
-        // clock; a client runs it too, for a body nothing draws — first person — and a sound or an
-        // effect a montage plays there was silently dropped. And now that an open window is handed from
-        // one clock to the other rather than begun again, what its begin decided on this side is what it
-        // keeps: an effect begun here as a server's would have stayed unshown after the hand-over.
+        // The side it is really on, as the frame's is: a client runs this clock too, for a body nothing draws (first
+        // person). Hard-coded to server once, a sound or effect a montage played there was dropped; and since an open
+        // window is handed between clocks rather than begun again, what its begin decided here is what it keeps.
         var level = level();
         tickNotifies.env().setClientSide(level != null && level.isClientSide());
         montages.setNotifySink(tickNotifies);
         montages.notifyQueue().setDedicatedServer(isDedicatedServer());
         montages.advance(deltaSeconds);
         if (poseBeforeNotifies) {
-            // ⚠️⚠️ The pose BEFORE the notifies, and this order is the whole of what makes a hit
-            // decidable on a server. A notify that asks where a bone is — an attack window
-            // sweeping the collider on the hand, an effect on a socket — must be answered with
-            // THIS tick's pose; delivered first, it would read the pose of the tick before, and a
-            // sword would be found one tick behind where the animation had put it, for every
-            // swing, on every server. Unreal's TickComponent does the same: RefreshBoneTransforms,
-            // then DispatchQueuedAnimEvents.
+            // The pose before the notifies: this order is what makes a hit decidable on a server. A notify that asks
+            // where a bone is — an attack window sweeping the collider on the hand, an effect on a socket — must read
+            // this tick's pose; delivered first, it would find the sword one tick behind on every swing. Unreal's
+            // TickComponent does the same: RefreshBoneTransforms, then DispatchQueuedAnimEvents.
             evaluateServerPose();
         }
-        // ⚠️ Dispatched here and never through the graph's frame join, whether or not a graph
-        // exists: a server that runs one (a test) still has no frame to wait for, and a queue
-        // that waits for a join that never comes is a window that never closes
+        // Dispatched here and never through the graph's frame join, graph or not: a server that runs one (a test)
+        // still has no frame, and a queue waiting for a join that never comes is a window that never closes
         tickNotifies.dispatch(montages.notifyQueue(), deltaSeconds);
         applyRootMotion();
     }
@@ -582,26 +533,24 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Hands a root-motion montage's travel to the host's mover as a layered move, and takes it
-     * back when the montage ends (doc 24 §4.4; Unreal's {@code FLayeredMove_AnimRootMotion}, which
-     * "will end itself if the animation is interrupted").
+     * Hands a root-motion montage's travel to the host's mover as a layered move, and takes it back when the montage
+     * ends (doc 24 §4.4; Unreal's {@code FLayeredMove_AnimRootMotion}, which "will end itself if the animation is
+     * interrupted").
      *
-     * <p>Started, not blending out: the move keeps carrying the body through the blend-out tail,
-     * as the montage keeps extracting until it terminates. A new root-motion montage cancels the
-     * previous move by type — the player already allows one such montage at a time.
+     * <p>A montage blending out on its own keeps carrying the body through the blend-out tail, as it keeps extracting
+     * until it terminates; one that was cut stops at the cut ({@code onMontageBlendingOut}). A new root-motion montage
+     * cancels the previous move by type — the player already allows one such montage at a time.
      */
     private final class MontageRootMotionBridge implements MontageListener {
         private int carried = -1;
         /** Whether the carried move rides the request stream rather than this copy's own queue. */
         private boolean carriedByRequest;
         /**
-         * The move this copy queued itself, so its end can take back exactly that one.
+         * The move this copy queued itself, so its end can take back exactly that one. Null whenever the travel is not
+         * ours to end — it rides the request stream, or somebody replaced what we queued.
          *
-         * <p>Null whenever the travel is not ours to end — it rides the request stream, or somebody
-         * replaced what we queued. ⚠️ Held by identity and never by name: two montages share a
-         * reference all the time (a chain re-anchors the same asset at a new section), and the
-         * question is not "is a move for this asset running" but "is the move I queued still the
-         * one running".
+         * <p>Held by identity, never by name: two montages share a reference all the time (a chain re-anchors the same
+         * asset at a new section), and the question is whether the move I queued is still the one running.
          */
         @Nullable
         private MontageRootMotionMove carriedMove;
@@ -620,11 +569,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (mover == null) {
                 return;
             }
-            // ⚠️ Only a copy that decides where this body goes. On a simulated proxy the solver
-            // never runs, and queueing here would delete the authority's replicated move out of
-            // state.layered and put a locally invented one in its place — the watcher would then
-            // be carrying its own guess instead of what the server sent, and would mark a
-            // client-side component dirty every time a record starts a montage.
+            // Only a copy that decides where this body goes. On a simulated proxy the solver never runs, and queueing
+            // here would replace the authority's replicated move in state.layered with a locally invented one, and mark
+            // a client-side component dirty every time a record starts a montage.
             if (mover.role() == MovementRole.SIMULATED) {
                 return;
             }
@@ -641,16 +588,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 return;
             }
             if (predicted(instance) && mover.isSteeredByRequests()) {
-                // The owner predicted this montage, and the owner's request stream carries its
-                // travel: the move arrives with the request for the tick the owner queued it on
-                // and is honoured in the mover's solve. Queueing one here as well would anchor it
-                // k ticks late — the RPC's flight — and that late copy is what every correction
-                // then dragged the owner back to. See MontageMoveIntentBlock.
-                // ⚠️ Only while the stream is live. A montage played before the owner's first
-                // request reached us (a script's Begin Play) is carried from here like an
-                // authority's own, and the owner's request — if one comes — replaces that move on
-                // the tick it names; standing down on the key alone left the watcher's proxy with
-                // no move at all.
+                // The owner predicted this montage, and its request stream carries the travel: the move arrives with
+                // the request for the tick the owner queued it on. Queueing one here too would anchor it k ticks late
+                // (the RPC's flight), and every correction would drag the owner back to that copy. See
+                // MontageMoveIntentBlock.
+                // Only while the stream is live. A montage played before the owner's first request reached us (a
+                // script's Begin Play) is carried from here like an authority's own, and the owner's request, if one
+                // comes, replaces that move on the tick it names; standing down on the key alone left the watcher's
+                // proxy with no move at all.
                 carried = -1;
                 carriedMove = null;
                 return;
@@ -659,24 +604,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
 
         /**
-         * ⚠️ The move reads the asset <b>linearly</b> from where it was anchored — it is a pure
-         * function of a start position and elapsed time, which is what lets a replay and a proxy
-         * re-run it. A montage's playhead is not linear: it starts at a named section, follows
-         * a link at a boundary, is jumped by a combo. Anchored once at the start, the move kept
-         * reading the first section's travel while the mesh played another's — a dodge started
-         * at its backward section carried the body forward and then, a second and a half later,
-         * back: the famous "it teleports me back afterwards". So every section change re-anchors
-         * the move at the playhead's new position, on both the authority and the predicting
-         * client, exactly as the start did.
+         * Re-anchors the move at the playhead's new position, on the authority and the predicting client alike, as the
+         * start did. The move reads the asset linearly from where it was anchored — a pure function of a start
+         * position and elapsed time, which is what lets a replay and a proxy re-run it — but a montage's playhead
+         * starts at a named section, follows links and is jumped by combos. Anchored only once, the move read the first
+         * section's travel while the mesh played another's: a dodge started at its backward section carried the body
+         * forward, then back.
          */
         @Override
         public void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {
-            // ⚠️ Not a play that was cut: its travel ended at the cut, as Unreal's stopped instance stops being the
-            // one root motion comes from (FAnimMontageInstance::Stop → OnMontageInstanceStopped →
-            // ClearMontageInstanceReferences, AnimMontage.cpp:1599, AnimInstance.cpp:3722-3723). A jump and a stop
-            // made before one advance reach here in the flush's order, the cut first — and re-anchored after it,
-            // the jump's travel ran on through the blend-out (2026-10-03: the block's lowering stepping the body
-            // back under walking keys).
+            // Not a play that was cut: its travel ended at the cut, as Unreal's stopped instance stops being the one
+            // root motion comes from (FAnimMontageInstance::Stop → ClearMontageInstanceReferences). A jump and a stop
+            // made before one advance reach here in the flush's order, the cut first; re-anchored after it, the jump's
+            // travel ran on through the blend-out.
             if (instance.instanceId() != carried || instance.isInterrupted()) {
                 return;
             }
@@ -687,14 +627,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
 
         /**
-         * ⚠️ <b>The other half of the same rule</b>, and the last one there is: the move reads
-         * {@code startPosition + elapsed × rate}, so a rate it was not told about is travel that
-         * runs at a speed the mesh is not playing at — half speed on the animation and full speed on
-         * the body. Re-anchored exactly as a section change is, at the playhead's current position
-         * and the rate it is now going at.
+         * Re-anchors as a section change does, at the current position and the new rate: the move reads
+         * {@code startPosition + elapsed × rate}, so a rate it was not told about moves the body at a speed the mesh is
+         * not playing at.
          *
-         * <p>⚠️⚠️ Unreal does not do this — {@code Montage_SetPlayRate} broadcasts nothing and
-         * Mover's move keeps the rate it was made with. See {@link MontageListener}.
+         * <p>Unreal does not do this — {@code Montage_SetPlayRate} broadcasts nothing and Mover's move keeps the rate
+         * it was made with. See {@link MontageListener}.
          */
         @Override
         public void onMontagePlayRateChanged(MontageInstance instance, float playRate) {
@@ -725,34 +663,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 return;
             }
             carriedByRequest = false;
-            /*
-             * ⭐⭐⭐ <b>A copy that predicts may not invent travel.</b>
-             *
-             * The branch below queues the move locally, which is right for an authority and is a
-             * guaranteed desynchronisation for a predicting client: the server never hears about a
-             * move that did not ride the request stream, so this copy carries the body and the
-             * authority does not, and the next comparison drags the player back by exactly the
-             * travel this produced.
-             *
-             * ⚠️⚠️⚠️ Measured on the reported "hf_man 翻滚完往回闪现一小段", from the player's own
-             * {@code /es movelog}: four rolls, four corrections, every one of them
-             * {@code BLAME MONTAGE PRESENCE | track -1.000 vs 0.050} — the server with no montage
-             * move at all and the client with one that had run for exactly one tick, worth exactly
-             * the 0.243 of a block it was pulled back by. No START was logged for it, because a
-             * move queued here never goes through {@code applyMontageRequest}.
-             *
-             * ⚠️ Reached when the montage carries no prediction key — something played it outside
-             * the ability that owns this body's input — or when the request stream is not there to
-             * ride. Either way the honest answer is no travel: an animation this copy plays for
-             * itself is cosmetic, and the body's position belongs to the authority.
-             */
+            // A copy that predicts may not invent travel. The branch below queues the move locally, which is right for
+            // an authority and a guaranteed desync for a predicting client: the server never hears of a move that did
+            // not ride the request stream, so the next comparison drags the player back by exactly this travel.
+            // Reached when the montage has no prediction key (played outside the ability that owns this body's input)
+            // or there is no request stream to ride. Either way: no travel — an animation this copy plays for itself
+            // is cosmetic, and the body's position belongs to the authority.
             if (mover.role() == MovementRole.AUTONOMOUS) {
                 carried = -1;
                 carriedMove = null;
-                // ⚠️ Keyed by the montage, not by the call site. A single key reports the first
-                // montage this ever happens to and swallows every other one — which is exactly what
-                // it did: a log carrying this for 'WitheredDodge' was silent about the light chain
-                // hitting the same path, while a player was reporting the light chain.
+                // Keyed by the montage, not the call site: a single key reports the first montage this happens to and
+                // swallows every other one.
                 WarnOnce.warn(
                         "es-predicted-montage-travel:" + instance.montage().name(),
                         "montage '{}' has root motion but was played on a predicting client without a "
@@ -773,9 +694,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     instance.rootMotionMix());
             if (mover.queueLayeredMove(move)) {
                 carried = instance.instanceId();
-                // ⚠️ Remembered so that this montage's end can take back exactly what it put in.
-                // Cleared whenever the answer would be stale — a re-anchor replaces it below, and
-                // anything else that installs travel makes it simply not be found.
+                // Remembered so this montage's end takes back exactly what it put in. A re-anchor replaces it; anything
+                // else that installs travel simply makes it not be found.
                 carriedMove = move;
             } else {
                 carried = -1;
@@ -795,43 +715,32 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
 
         /**
-         * ⭐⭐⭐ <b>A montage that is CUT stops carrying the body at the cut</b>, not when its
-         * blend-out finishes.
+         * A montage that is cut stops carrying the body at the cut, not when its blend-out finishes. The travel is
+         * deliberately not scaled by the montage's weight while it blends out (Unreal's game-thread move does not scale
+         * it either), so until the blend-out finished the body kept the clip's motion at full strength while the
+         * animation faded: a dodge ending in a short backward step, cut in its own cancel window, stepped a body
+         * already walking forward back again.
          *
-         * <p>This is the last piece of the reported "翻滚完会闪回一段距离". The travel is deliberately
-         * not scaled by the montage's weight while it blends out — Unreal's game-thread move does
-         * not scale it either — so between the cut and the blend-out finishing, the body kept
-         * receiving the clip's motion <b>at full strength while the animation faded</b>. The
-         * example's dodge ends with a short step backwards; cutting it in its own cancel window
-         * therefore played exactly that backwards step into a body whose player had already started
-         * walking forward again. The animation nobody saw, the displacement everybody did.
+         * <p>Only when interrupted. A montage blending out because it reached its end is different: past the section
+         * edge its travel is clamped and worth nothing, but the automatic blend-out can begin before the section is
+         * over, and ending here would quietly shorten every attack that was never cut. That is Mover's way — its
+         * sim-driven move carries the body to the montage's end through the automatic blend-out — where the character
+         * movement component's stops the travel there too, the automatic blend-out being a {@code Stop} like any other.
          *
-         * <p>⚠️ Only when it was <b>interrupted</b>. A montage blending out because it reached its
-         * end is a different thing: its travel is already clamped to the section edge and worth
-         * nothing, but the automatic blend-out can begin before the section is over, and ending
-         * here would quietly shorten every attack that was never cut. That is Mover's way — its sim-driven move
-         * carries the body to the montage's end through the automatic blend-out
-         * ({@code AnimRootMotionLayeredMove.cpp:409}) — where the character movement component's stops the travel
-         * there as well, the automatic blend-out being a {@code Stop} like any other.
-         *
-         * <p>⚠️⚠️ Unreal ends the travel here too — {@code Montage_IsPlaying} excludes an instance
-         * that is blending out. Copying that literally was tried and reverted, because back then
-         * the travel ended by <b>asking the mesh</b> and the two ends reach a blend-out a fraction
-         * of a tick apart. That is no longer how it ends: this goes out as a request stamped with
-         * the tick it happened on, so both ends and every replay cut at the same moment.
+         * <p>Unreal ends the travel here too — {@code Montage_IsPlaying} excludes an instance that is blending out.
+         * Copying that was once reverted because the travel then ended by asking the mesh, and the two ends reach a
+         * blend-out a fraction of a tick apart; now the end goes out as a request stamped with its tick, so both ends
+         * and every replay cut at the same moment.
          */
         @Override
         public void onMontageBlendingOut(MontageInstance instance, boolean interrupted) {
             if (!interrupted || instance.instanceId() != carried) {
                 return;
             }
-            // ⚠️ ENDED at the cut, while the picture blends out — Unreal's: stopping a montage clears it as the
-            // instance root motion comes from (FAnimMontageInstance::Stop → OnMontageInstanceStopped →
-            // ClearMontageInstanceReferences, AnimMontage.cpp:1599, AnimInstance.cpp:3696-3726), so the very next
-            // movement tick is the mode's, input and all. (Mover's montage proxy means to do the same and has it as a
-            // TODO, PlayMoverMontageCallbackProxy.cpp:124.) It used to fade the travel over the blend instead, on the
-            // belief that a blending-out montage still owns the body; the body then stood still for the blend under
-            // legs already walking (user report, 2026-10-02: 0.23 s at under 0.1 a second, walking out of a swing).
+            // Ended at the cut, while the picture blends out — Unreal's: stopping a montage clears it as the instance
+            // root motion comes from (FAnimMontageInstance::Stop → ClearMontageInstanceReferences), so the next
+            // movement tick is the mode's, input and all; Mover's montage proxy means to do the same (a TODO there).
+            // Fading the travel over the blend instead left the body standing still under legs already walking.
             float fade = 0f;
             var mover = hostMover();
             if (mover == null) {
@@ -856,23 +765,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         /** Takes back the travel this listener installed — see the two callers. */
         private void endCarriedTravel(String assetRef) {
             carried = -1;
-            // ⚠️⚠️ Every end takes the move with it, interrupted or not. A review once changed this
-            // to let a montage that "ran its length" expire on the move's own duration, to save the
-            // last tick of travel — but that duration is the ASSET's remaining length, and a montage
-            // ends where its section chain ends: the example's dodge is four one-second sections
-            // (F, B, L, R) with no links, so a forward roll ended after a second while its move
-            // ran three seconds more, playing the backward, left and right rolls' travel into a
-            // body whose author had let go of every key. The last tick's travel was never at
-            // stake: this component ticks after the mover, so the tick the montage ends on is
-            // already solved when this runs.
+            // Every end takes the move with it, interrupted or not. Letting a montage that ran its length expire on the
+            // move's own duration does not work: that duration is the asset's remaining length, while a montage ends
+            // where its section chain ends — a dodge of four unlinked sections ended after the forward roll while its
+            // move went on playing the other three rolls' travel. Nor is the last tick's travel at stake: this
+            // component ticks after the mover, so the tick the montage ends on is already solved.
             var mover = hostMover();
             boolean byRequest = carriedByRequest;
             carriedByRequest = false;
             if (mover == null) {
                 return;
             }
-            // ⚠️ Named, so that an exit arriving after the next montage has started is a no-op
-            // rather than a theft — see MontageMoveIntentBlock.cancel(String).
+            // Named, so an exit arriving after the next montage has started is a no-op rather than a theft — see
+            // MontageMoveIntentBlock.cancel(String).
             if (byRequest) {
                 if (mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, assetRef, 0f, 1f)) {
                     // ends on both ends on the tick the request names; the montage's own end reaches
@@ -880,21 +785,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     carriedMove = null;
                     return;
                 }
-                // ⚠️ The stream went away under us — this copy stopped being the predicting owner
-                // while its montage was still playing. End the travel by name here, the way an
-                // authority does: the move no longer watches the mesh, so an exit that is simply
-                // dropped leaves a body carried until the asset runs out.
+                // The stream went away under us: this copy stopped being the predicting owner while its montage played.
+                // End the travel by name, as an authority does — the move does not watch the mesh, so a dropped exit
+                // leaves the body carried until the asset runs out.
                 mover.cancelMontageTravel(assetRef);
                 carriedMove = null;
                 return;
             }
-            // ⚠️⚠️⚠️ The move THIS montage anchored, not every montage move there is. The two are
-            // the same thing right up until they are not: this copy's montage ends k ticks after
-            // the owner's, and by then the owner's request stream has usually installed the travel
-            // of the NEXT montage. Ending by kind took that one away — the body was carried on the
-            // owner's side and walked by the player's keys here, which is what a player reported as
-            // an attack the body walked through, and the correction that followed pushed that walk onto them.
-            // See aMontageEndingTakesOnlyTheTravelItAnchored.
+            // The move this montage anchored, not every montage move: this copy's montage ends k ticks after the
+            // owner's, and by then the owner's request stream has usually installed the next montage's travel. Ending
+            // by kind took that away — carried on the owner's side, walked by the keys here, and the correction pushed
+            // that walk onto the player. See aMontageEndingTakesOnlyTheTravelItAnchored.
             mover.cancelLayeredMove(carriedMove);
             carriedMove = null;
         }
@@ -906,20 +807,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         ESObject root = owner();
         var tree = root == null ? null : root.tree();
         var host = tree == null ? null : tree.host();
-        // ⚠️ The DRIVING mover, not any mover. ESEntityRuntime.mover() falls back to one that is
-        // only observing — on an entity wearing a second prefab that carries one, the travel would
-        // be queued on something whose proposals never reach the body, while applyRootMotion below
-        // stands down because it believes a mover has it. The lunge would then move nothing at all.
+        // The driving mover, not any mover: ESEntityRuntime.mover() falls back to an observing one (a second prefab
+        // carrying a mover), whose proposals never reach the body, while applyRootMotion stands down believing a mover
+        // has it — and the lunge moves nothing.
         return host == null ? null : ESEntityRuntime.drivingMover(host);
     }
 
     /**
      * The graph's root motion mode, or the class default where there is no graph.
      *
-     * <p>⚠️ The server holds no graph (doc 16 §4.1), so it answers {@link RootMotionMode#DEFAULT}
-     * — montages drive the body — whatever the blueprint says. The two modes that would differ
-     * both mean "a montage does not move the owner", which an author expresses per clip by leaving
-     * {@code enableRootMotion} off; doc 24 §9 records the gap.
+     * <p>The server holds no graph (doc 16 §4.1), so it answers {@link RootMotionMode#DEFAULT} — montages drive the
+     * body — whatever the blueprint says. The two modes that would differ both mean "a montage does not move the
+     * owner", which an author expresses per clip by leaving {@code enableRootMotion} off; doc 24 §9 records the gap.
      */
     private RootMotionMode rootMotionMode() {
         EntityAnimator current = animator;
@@ -928,22 +827,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     private int poseVersion;
     /**
-     * Bumped whenever the timeline is discontinuous — pressing play, or a rebuilt graph.
-     *
-     * <p>Whoever measures elapsed time has to drop its baseline at those points, or the first call
-     * after a pause charges the playhead for however long the pause was. That used to be
-     * {@code lastNanos = 0} written from here; now the clock lives in the client's animator, and
-     * this is how the component says "do not carry anything across this point" without knowing that
-     * a clock exists.
+     * Bumped whenever the timeline is discontinuous — pressing play, or a rebuilt graph — to say "do not carry anything
+     * across this point". Nothing reads it today: the per-animator baselines it served went when the frame driver took
+     * over measuring, and a paused blueprint is advanced by zero ({@link #updateFrame}).
      */
     private int timelineEpoch;
 
     // ---- editor preview hooks; all transient, a prefab component uses none of them ----
     /**
-     * Compiles what the blueprint editor currently has on screen instead of the saved asset, so the
-     * preview follows unsaved edits — which is the entire point of a preview (Unreal's Persona
-     * viewport does the same). A supplier of IR rather than the editor document, so this component
-     * does not have to know the editor's model exists.
+     * Compiles what the blueprint editor has on screen instead of the saved asset, so the preview follows unsaved edits
+     * (as Unreal's Persona viewport does). A supplier of IR rather than the editor document, so this component need not
+     * know the editor's model exists.
      */
     @Nullable
     private transient Supplier<CompoundTag> liveIr;
@@ -951,12 +845,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     private transient CompoundTag lastLiveIr;
     /**
-     * The Event Graph of an open editor document, when there is one.
-     *
-     * <p>Its own supplier rather than a second field inside the IR: the Event Graph is not in the
-     * IR any more (it is a KilaGraph blueprint, not EntityStudio's compiled form), so an editor
-     * preview that only followed the IR would show pose-graph edits instantly and Event Graph edits
-     * never — the sort of asymmetry an author reads as "my node does nothing".
+     * The Event Graph of an open editor document, when there is one. Its own supplier because the Event Graph is not in
+     * the IR (it is a KilaGraph blueprint, not EntityStudio's compiled form): a preview following only the IR would
+     * show pose-graph edits at once and Event Graph edits never.
      */
     @Nullable
     private transient Supplier<CompoundTag> liveEventGraph;
@@ -967,10 +858,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     private transient AnimBlueprintSource explicitSource;
     /**
-     * The source the running animator was built from, or null when it came from an asset.
-     *
-     * <p>Remembered so the per-tick resolve can skip the asset polling without re-resolving the
-     * reference — see {@code resolve()}.
+     * The source the running animator was built from, or null when it came from an asset. Remembered so the per-tick
+     * resolve can skip the asset polling without re-resolving the reference — see {@code resolve()}.
      */
     @Nullable
     private transient AnimBlueprintSource activeSource;
@@ -978,9 +867,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     private transient Function<String, BlendSpace> liveBlendSpaces;
     /**
-     * Whether root motion moves the owner. The blueprint editor's preview turns this off and
-     * compiles in-place instead (Unreal Persona's "Process Root Motion"), so authoring a walk cycle
-     * does not mean chasing the model across the viewport.
+     * Whether root motion moves the owner. The blueprint editor's preview turns this off and compiles in-place instead
+     * (Unreal Persona's "Process Root Motion"), so authoring a walk cycle does not mean chasing the model across the
+     * viewport.
      */
     private transient boolean applyRootMotion = true;
 
@@ -1002,13 +891,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     private transient CompoundTag resolvedEventGraph;
     /**
-     * Set by {@link #invalidate()}, read only on the live-preview path.
-     *
-     * <p>{@code invalidate()} clears {@code resolvedBlueprint}, and nothing on the live path ever
-     * reads it — that path compares document content instead. So toggling something that is baked
-     * into the binding rather than into the document (In Place root motion, a live blend-space
-     * resolver) marked the component dirty and then changed nothing: the button lit up and the
-     * character carried on exactly as before.
+     * Set by {@link #invalidate()}, read only on the live-preview path, which compares document content and never
+     * reads the {@code resolvedBlueprint} that {@code invalidate()} clears. Without it, toggling something baked into
+     * the binding rather than the document (In Place root motion, a live blend-space resolver) changed nothing.
      */
     private transient boolean rebuildRequested;
     /** Cache key of the skeleton actually bound, so a re-resolve can tell whether it moved. */
@@ -1056,9 +941,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The skeleton this body's montages play on, <b>whether or not this side evaluates a pose</b>:
-     * what a warp point that is a bone is read against (doc 34 §3.9). The posed one when there is
-     * one, else the asset by reference — a dedicated server that never poses still has the rig.
+     * The skeleton this body's montages play on, whether or not this side evaluates a pose: what a warp point that is a
+     * bone is read against (doc 34 §3.9). The posed one when there is one, else the asset by reference — a dedicated
+     * server that never poses still has the rig.
      */
     @Nullable
     public Skeleton montageSkeleton() {
@@ -1102,9 +987,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The values gameplay feeds the graph — the one seam between the world and animation. Always
-     * there: a value set before the graph resolves, or on a server that never resolves one, is kept
-     * and replicated all the same (see {@link #vars}).
+     * The values gameplay feeds the graph — the one seam between the world and animation. Always there: a value set
+     * before the graph resolves, or on a server that never resolves one, is kept and replicated all the same (see
+     * {@link #vars}).
      */
     public AnimContext animContext() {
         return vars;
@@ -1113,20 +998,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     // ---- exposed variable overrides (design doc 39 §6, V2) ----
 
     /**
-     * <b>This instance's value for one of the blueprint's exposed variables</b> — "this character's
-     * Walk is that clip".
+     * This instance's value for one of the blueprint's exposed variables — "this character's Walk is that clip".
+     * Authored data: saved with the component and read by the graph the next time one is built, which is what makes a
+     * blueprint reusable.
      *
-     * <p>Authored data: it is saved with the component and read by the graph the next time one is
-     * built, which is what makes a blueprint reusable — pick it, swap a few animations, done.
+     * <p>Not replicated, deliberately: an override lives in the prefab, and both sides build their tree from the same
+     * prefab, so there is nothing for the wire to carry — the channel {@code ScriptComponent}'s overrides use, and
+     * Unreal's class defaults: asset content, not entity state.
      *
-     * <p>⚠️ <b>Not replicated, deliberately.</b> An override lives in the prefab, and both sides
-     * build their tree from the same prefab ({@code StudioEntity}: "the tree is built by the tick
-     * that follows"), so there is nothing for the wire to carry. It is the same channel
-     * {@code ScriptComponent}'s overrides use, and the same one Unreal's class defaults use: asset
-     * content, not entity state.
-     *
-     * <p>What a value <i>is</i> for a given variable — an asset's library path, a number of the
-     * declared width — is {@code ScriptVariableKinds}' business; nothing here branches on a type.
+     * <p>What a value is for a given variable — an asset's library path, a number of the declared width — is
+     * {@code ScriptVariableKinds}' business; nothing here branches on a type.
      *
      * @param value {@code null} clears it back to the blueprint's own default
      */
@@ -1151,10 +1032,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The stored form of this instance's value, or null when it has none of its own.
-     *
-     * <p>Readable off a component on no tree at all — a saved value carries its kind, so it can say
-     * what it holds without the blueprint being resolvable.
+     * The stored form of this instance's value, or null when it has none of its own. Readable off a component on no
+     * tree: a saved value carries its kind, so it can say what it holds without the blueprint being resolvable.
      */
     @Nullable
     public Object variableOverride(String name) {
@@ -1193,30 +1072,22 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * The blueprint's exposed variables, or empty when it exposes none or is not resolvable.
      *
-     * <p>Cached per blueprint reference: the Inspector asks for these on every rebuild, and
-     * decoding a constant per variable per rebuild would be paid for by an author dragging a
-     * slider. Dropped when the reference changes, which is the only thing that can change them
-     * without a re-save — and a re-save changes the reference's tag identity, which
-     * {@link #invalidate()} already reacts to.
+     * <p>Cached, because the Inspector asks on every rebuild and decoding a constant per variable per rebuild would be
+     * paid for by an author dragging a slider. Re-read when the reference changes, on a rebuild (which a re-save
+     * causes), and every {@code EXPOSED_RECHECK_TICKS} calls.
      */
     public List<VariableDeclarationModelBase> exposedVariables() {
         String ref = effectiveBlueprintRef();
-        // ⚠️⚠️⚠️ <b>The lookup itself is not free and this runs on the server's tick.</b>
-        // {@code AssetFile.Cache} keys on the file's modification time, so every call is a stat
-        // syscall — once per tick per entity once the server started asking. Measured: it was enough
-        // to make es_mp_dodge's "the server never had to correct the driver" go red, which is a
-        // movement correction caused by an animation lookup. So the answer is reused for a while and
-        // re-read on the same cadence the blueprint's own asset check uses.
+        // The lookup is not free and this runs on the server's tick: the asset cache keys on the file's modification
+        // time, so every call is a stat syscall, once per tick per entity — enough to cause movement corrections. So
+        // the answer is reused and re-read on the same cadence as the blueprint's own asset check.
         if (ref.equals(exposedFor) && --exposedRecheck > 0) {
             return exposedCache == null ? List.of() : exposedCache;
         }
         exposedRecheck = EXPOSED_RECHECK_TICKS;
         ListTag tag = ref.isEmpty() ? null : assets().get(ESAssetKinds.BLUEPRINT_EXPOSED, ref);
-        // ⚠️⚠️⚠️ Keyed on the TAG as well as the ref, and the ref alone was a bug an author hits on
-        // their first edit: add a variable to a blueprint, save it, and the ref has not changed — so
-        // a cache that only watches the ref never notices, and the component goes on offering the
-        // rows the blueprint had when it was first looked at. The new variable simply does not
-        // appear, which reads as "the override layer does not work".
+        // Keyed on the tag as well as the ref: adding a variable and saving leaves the ref unchanged, and a cache
+        // watching only the ref goes on offering the old rows — the new variable never appears.
         if (!ref.equals(exposedFor) || !Objects.equals(tag, exposedTag)) {
             exposedFor = ref;
             exposedTag = tag == null ? null : tag.copy();
@@ -1238,18 +1109,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Writes every override into the running graph.
-     *
-     * <p>Both lanes: a number goes into the parameter block by slot, an object into the reference
-     * lane. A name the compiled graph does not have is skipped rather than reported — a blueprint
-     * may expose a variable its pose graph never reads, and the override is still the honest record
-     * of what the author asked for.
+     * Writes every override into the running graph: a number into the parameter block by slot, an object into the
+     * reference lane. A name the compiled graph does not have is skipped rather than reported — a blueprint may expose
+     * a variable its pose graph never reads, and the override is still the record of what the author asked for.
      */
     private void applyVariableOverrides() {
-        // ⚠️ First, and NOT inside the early return below. Reading the projection is also what
-        // tells the context which variables the author ticked to replicate, and most components
-        // override nothing — so returning early on that would leave every one of them sending
-        // whatever the pre-tick fallback said, with the ticks silently doing nothing.
+        // First, not after the early return: reading the projection also tells the context which variables the author
+        // ticked to replicate, and most components override nothing.
         List<VariableDeclarationModelBase> exposed = exposedVariables();
         AnimGraphInstance inst = instance();
         if (inst == null || variableOverrides.isEmpty()) {
@@ -1274,9 +1140,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private void writeVariable(AnimGraphInstance inst, String name, @Nullable Object value) {
         int ref = inst.refIndex(name);
         if (ref >= 0) {
-            // ⚠️ An asset override resolves to its library PATH, not to the loaded asset: the kind
-            // has no library to consult. Whoever reads the lane resolves it — the same arrangement
-            // a montage pin has.
+            // An asset override resolves to its library path, not the loaded asset (the kind has no library to
+            // consult); whoever reads the lane resolves it, as with a montage pin.
             inst.setRef(ref, value);
             return;
         }
@@ -1313,10 +1178,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     // ---- steering montages, from a script (doc 47): Unreal's UAnimInstance Montage_* functions ----
     //
-    // A montage pin left empty means every montage, as Unreal's null does; one naming a montage the library cannot
-    // resolve is NOT "every montage" — that is how a Stop Montage whose asset was renamed would stop everything the
-    // body
-    // plays — and the call is dropped and said once.
+    // A montage pin left empty means every montage, as Unreal's null does. One naming a montage the library cannot
+    // resolve is not "every montage" (a Stop Montage whose asset was renamed would stop everything the body plays):
+    // the call is dropped and said once.
 
     /** What {@link #montagePlay} hands back — Unreal's {@code EMontagePlayReturnType}. */
     public enum MontagePlayReturnType implements StringRepresentable {
@@ -1347,9 +1211,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * @param inTimeToStartMontageAt where to start, in seconds
      * @param stopAllMontages        stop whatever else plays in the montage's group first
      * @return the montage's length or its duration, as asked; 0 when nothing played
-     * @implNote The duration is the length over the rate, signed, as Unreal's ({@code AnimInstance.cpp:2822}, which
-     * also multiplies the montage's own rate scale — ours have none). ⚠️ At a rate of 0 it answers the length, where
-     * Unreal's divides by zero.
+     * @implNote The duration is the length over the rate, signed, as Unreal's (which also multiplies the montage's own
+     * rate scale — ours have none). At a rate of 0 it answers the length, where Unreal's divides by zero.
      */
     @ScriptCallable(category = "es_montage")
     public float montagePlay(
@@ -1596,11 +1459,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return playing;
     }
 
-    // ⚠️ There were five methods here implementing a transport interface — scrubbable, duration,
-    // time, seek, label — for the prefab editor's Preview bar. That bar is gone: the editor does not
-    // run animation, because a pose source that runs there takes the bone objects over and makes
-    // every transform in the Hierarchy read-only. A preview viewport drives its own tree through
-    // this component's own play/pause/setTime.
+    // No transport interface: the prefab editor does not run animation, because a pose source running there takes the
+    // bone objects over and makes every transform in the Hierarchy read-only. A preview viewport drives its own tree
+    // through this component's play / pause / stop.
 
     /** The live evaluation instance (parameter panel / transport); null until assets resolve. */
     @Nullable
@@ -1609,9 +1470,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The instances of the linked layer blueprints running inside this one, by the blueprint they run —
-     * what Unreal's debug filter lists under an instance as its linked anim instances. Read only, for a
-     * debugger; they come and go as the layer set changes.
+     * The instances of the linked layer blueprints running inside this one, by the blueprint they run — what Unreal's
+     * debug filter lists under an instance as its linked anim instances. Read only, for a debugger; they come and go as
+     * the layer set changes.
      */
     public Map<String, AnimGraphInstance> linkedInstances() {
         return Collections.unmodifiableMap(layerInstances);
@@ -1633,10 +1494,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return; // replicated state re-arrives every frame; rebuilding on it would reset
         } // every playhead and state machine 60 times a second
         if (!blueprint.isEmpty()) {
-            // another blueprint is another set of variables — Unreal's new AnimInstance starts
-            // blank. Only on a genuine switch: the first assignment (a load, a replicated tree
-            // arriving) must not throw away values that were read in the same breath. On the
-            // server the clear bumps the version and travels with the new reference.
+            // another blueprint is another set of variables — Unreal's new AnimInstance starts blank. Only on a
+            // genuine switch: the first assignment (a load, a replicated tree arriving) must not throw away values read
+            // in the same breath. On the server the clear bumps the version and travels with the new reference.
             vars.clear();
         }
         blueprint = next;
@@ -1670,8 +1530,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     // ---- animation layers (design doc 06 §5.15)
 
     /**
-     * The read half of {@link #setLayerRefs}. Nothing inside this project calls it — kept because
-     * it is the only way to see what a component is currently wearing, and a setter with no getter
+     * The read half of {@link #setLayerRefs}. Nothing in this project calls it; kept because a setter with no getter
      * forces a caller that wants to add one overlay to remember what the others were.
      */
     public List<String> layerRefs() {
@@ -1681,10 +1540,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * Points this graph's {@code Linked Anim Layer} call sites at other blueprints' implementations.
      *
-     * <p><b>Deliberately not an {@link #invalidate()}.</b> Rebuilding would hand the entity a fresh
-     * {@code AnimGraphInstance} — state machines back at Entry, every playhead at zero — and the
-     * whole point of a layer link is that changing weapon mid-stride keeps the stride. So this only
-     * marks the LINKS dirty; the base instance is never touched.
+     * <p>Deliberately not an {@link #invalidate()}: a rebuild would hand the entity a fresh {@code AnimGraphInstance}
+     * (state machines at Entry, playheads at zero), and the point of a layer link is that changing weapon mid-stride
+     * keeps the stride. Only the links are marked dirty; the base instance is never touched.
      */
     public void setLayerRefs(List<String> refs) {
         markStateDirty();
@@ -1692,17 +1550,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The list as the author wrote it, blanks and all.
-     *
-     * <p>⚠️ <b>Blank rows are kept, and that is the whole point.</b> The list editor hands over a
-     * blank row the instant someone clicks "+", so a setter that dropped empties deleted the row
-     * before it could be filled — the Layers list could not be added to at all, and the row simply
-     * vanished under the cursor. Filtering belongs where the refs are <i>used</i>
-     * ({@link #linkableLayerRefs}), not where they are stored: a half-finished list is a normal
-     * state of an editor field and an abnormal one for a link pass.
-     *
-     * <p>Duplicates are kept for the same reason — the author sees what they typed — and collapsed
-     * at link time.
+     * The list as the author wrote it, blanks and duplicates included. The list editor hands over a blank row the
+     * instant someone clicks "+", so a setter that dropped empties deleted the row before it could be filled. Filtering
+     * belongs where the refs are used ({@link #linkableLayerRefs}), not where they are stored.
      */
     @ConfigSetter(field = "layers")
     public void setLayers(List<AssetRef> refs) {
@@ -1720,11 +1570,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The refs a link pass acts on: non-blank, de-duplicated, in the author's order.
-     *
-     * <p>A blank row is "not chosen yet", not "a blueprint that failed to resolve" — the difference
-     * matters because an unresolved ref keeps {@link #applyLayerLinks} reporting the set as
-     * incomplete, which retries it on every frame for as long as the row stays empty.
+     * The refs a link pass acts on: non-blank, de-duplicated, in the author's order. A blank row is "not chosen yet",
+     * not an unresolved blueprint, which would keep {@link #applyLayerLinks} reporting the set incomplete and retrying.
      */
     private List<String> linkableLayerRefs() {
         List<String> refs = new ArrayList<>(layers.size());
@@ -1738,8 +1585,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Editor preview: keep driving the pose but leave the owner where it is, and force the graph to
-     * play in place. Together these are Unreal Persona's "Process Root Motion" turned off.
+     * Editor preview: keep driving the pose but leave the owner where it is, and force the graph to play in place —
+     * together, Unreal Persona's "Process Root Motion" turned off.
      */
     public void setPreviewInPlace(boolean inPlace) {
         RootMotionMode wanted = inPlace ? RootMotionMode.IGNORE_ROOT_MOTION : null;
@@ -1757,8 +1604,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Blend spaces normally come from the asset library, but the blend space editor previews an
-     * UNSAVED document — the same reason {@link #setLiveIr} exists.
+     * Blend spaces normally come from the asset library, but the blend space editor previews an unsaved document — the
+     * same reason {@link #setLiveIr} exists.
      */
     public void setLiveBlendSpaces(@Nullable Function<String, BlendSpace> resolver) {
         this.liveBlendSpaces = resolver;
@@ -1773,16 +1620,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Runs a blueprint this host built in Java, instead of resolving one from the asset library.
+     * Runs a blueprint this host built in Java, instead of resolving one from the asset library — the counterpart of
+     * {@link #setLiveIr}, which hands over a document being edited; this hands over a finished graph.
      *
-     * <p>The counterpart of {@link #setLiveIr}: that one hands over a document the editor is
-     * currently rewriting, this one hands over a finished graph. ⚠️ Not persisted and not
-     * replicated — a source is an object, so the other side has to be told the same thing by
-     * whatever code built this component. Something both sides can name by reference belongs in
-     * {@code BuiltInBlueprints} instead.
+     * <p>Not persisted and not replicated: a source is an object, so the other side must be told the same by whatever
+     * code built this component. Something both sides can name by reference belongs in {@code BuiltInBlueprints}.
      *
-     * <p>Takes precedence over both the registry and the asset library, and invalidates so the
-     * change lands on the next resolve rather than whenever the blueprint reference next moves.
+     * <p>Takes precedence over both the registry and the asset library, and invalidates so the change lands on the next
+     * resolve.
      */
     public void setBlueprintSource(@Nullable AnimBlueprintSource source) {
         if (explicitSource == source) {
@@ -1800,11 +1645,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * ⚠️⚠️ <b>The resolvers a binding is given must not capture this component.</b> A shareable
-     * binding is cached under (blueprintRef, skeletonRef) and outlives whichever entity happened to
-     * build it — and it keeps its resolvers now, for the asset pins a variable can drive. A method
-     * reference here would pin that entity's whole object tree for as long as the cache holds the
-     * binding. The library is the right thing to hold: the binding already refers to its assets.
+     * The resolvers a binding is given must not capture this component. A shareable binding is cached under
+     * (blueprintRef, skeletonRef), outlives the entity that built it, and keeps its resolvers for the asset pins a
+     * variable can drive; a method reference here would pin that entity's whole object tree for as long as the cache
+     * holds the binding. The library is safe to hold: the binding already refers to its assets.
      */
     private ClipResolver libraryResolvers() {
         ESAssets library = assets();
@@ -1830,26 +1674,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     // ---- frame update ----
 
     /**
-     * Advances the graph by {@code seconds} and re-poses.
+     * Advances the graph by {@code seconds} and re-poses — both halves and the frame's end in one call, at full rate.
+     * The frame pass drives them separately ({@link #updateFrame} then {@link #evaluateFrame()}, possibly on different
+     * threads, possibly skipping the second); a preview, a test or anything else holding this component directly wants
+     * "advance it and pose it, now".
      *
-     * <p><b>Takes an amount of time, not a frame</b> — see {@link AnimationComponent#advance}. The
-     * client's animator measures it from the display's clock; a server-authoritative montage would
-     * pass a fixed tick. Reading {@code System.nanoTime()} in here would have made this component
-     * answerable to a clock only one side has, which is exactly the shape doc 19 §5 flags as the
-     * thing root motion will collide with.
+     * <p>Takes an amount of time, not a frame — see {@link AnimationComponent#advance}. Reading
+     * {@code System.nanoTime()} in here would tie this component to a clock only one side has (doc 19 §5). Nor is a
+     * stalled frame clamped here: how long a display took is the clock owner's problem, and a fixed simulation tick
+     * must not be altered on its way in.
      *
-     * <p>Clamping a stalled frame is <b>not</b> done here: how long a display took is the clock
-     * owner's problem, and a fixed simulation tick must not be silently altered on its way in.
-     *
-     * <p>Also where the housekeeping that has to happen while a graph is live goes: the layer
-     * assets are re-checked on a cooldown, and a link that could not be made is retried on another.
-     * Both are counted in calls rather than in seconds, so they behave the same however this is
-     * driven.
-     *
-     * <p><b>Both halves in one call, at full rate.</b> The frame pass drives the two separately —
-     * {@link #updateFrame} then {@link #evaluateFrame()}, possibly on different threads and possibly
-     * skipping the second — but a preview, a test or anything else holding this component directly
-     * wants "advance it and pose it, now", which is what this is.
+     * <p>The layer housekeeping (asset re-check, link retry) runs on cooldowns counted in calls rather than seconds, so
+     * it behaves the same however this is driven.
      */
     public void advance(float seconds) {
         prepareFrame(seconds, null);
@@ -1872,10 +1708,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient ESUpdateRate frameRate;
 
     /**
-     * The render-thread half of {@link #advance}: upkeep, wiring, and the Event Graph.
-     *
-     * <p>Everything here either reads the world or touches something shared between entities, which
-     * is precisely why it is separated from the pose maths that follows it. See
+     * The render-thread half of {@link #advance}: upkeep, wiring, and the Event Graph. Everything here reads the world
+     * or touches something shared between entities, which is why it is separate from the pose maths that follows. See
      * {@link ESComponent#evaluateFrame()} and {@code AnimGraphInstance.runEventGraphs}.
      *
      * @param rate the entity's update rate, or null for "every frame, fully" — an editor preview, a
@@ -1891,9 +1725,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         if (current == null) {
-            // ⚠️ No graph, but possibly montages: a client copy of a prefab with no rig is exactly
-            // what a replicated montage arrives on, and returning here without advancing them is
-            // how such a copy ends up holding a montage frozen at the position it was told.
+            // No graph, but possibly montages: a client copy of a prefab with no rig is what a replicated montage
+            // arrives on, and not advancing them here leaves it frozen at the position it was told.
             if ((rate == null || rate.shouldUpdate())
                     && !montagesRunOnTick()
                     && !montages.instances().isEmpty()) {
@@ -1910,18 +1743,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // the size bracket the skeletal controls' LOD thresholds are compared against; a preview,
         // a test or a graph opted out of the rate is tier 0, the same as the character filling the screen
         current.instance().setLodLevel(rate == null ? 0 : rate.tier());
-        // ⚠️ The owed time goes in BEFORE the speed multiplier, because it is real elapsed time like
-        // the frame's own, and it goes in at all because dropping it is how a throttled character
-        // ends up walking slower than an unthrottled one — an error that grows with distance and
-        // that no test counting evaluations would ever see.
+        // The owed time goes in before the speed multiplier, being real elapsed time like the frame's own; and it goes
+        // in at all because dropping it makes a throttled character walk slower than an unthrottled one.
         float owed = rate == null ? 0f : rate.additionalTime();
         frameStep = playing ? Math.max(seconds + owed, 0f) * speed : 0f;
         if (frameUpdate) {
-            // montages first, on this thread, before the graph: Unreal's UpdateMontage runs on the
-            // game thread ahead of the graph update because a branching point may run anything
-            // (AnimInstance.cpp:561-586), and what it decided is snapshotted for the worker.
-            // On a server the tick already advanced them (updateTick); the frame — a test's —
-            // only poses from where they are
+            // montages first, on this thread, before the graph: Unreal's UpdateMontage runs on the game thread ahead
+            // of the graph update because a branching point may run anything, and what it decided is snapshotted for
+            // the worker. On a server the tick already advanced them (updateTick); the frame — a test's — only poses
+            // from where they are
             if (!montagesRunOnTick()) {
                 claimMontageClock(false);
                 montages.advance(frameStep);
@@ -1935,11 +1765,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The end of the frame: delivers the notifies this frame's pose walk queued.
-     *
-     * <p>Only on a frame the graph was actually updated on — under Update Rate Optimization a
-     * skipped frame queued nothing and must not end every active state notify for want of a
-     * mention. See {@link EntityAnimator#dispatchNotifies} and
+     * The end of the frame: delivers the notifies this frame's pose walk queued. Only on a frame the graph was updated
+     * on — under Update Rate Optimization a skipped frame queued nothing and must not end every active state notify for
+     * want of a mention. See {@link EntityAnimator#dispatchNotifies} and
      * {@link com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance#dispatchNotifies}.
      */
     @Override
@@ -1950,8 +1778,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         frameDispatchPending = false;
         EntityAnimator current = animator;
         if (current != null) {
-            // Unreal's Post Evaluate Animation, the base's then its layers', only on a frame that evaluated
-            // (SkeletalMeshComponent.cpp:2824-2834, :3320) — then the notifies the walk queued
+            // Unreal's Post Evaluate Animation, the base's then its layers', only on a frame that evaluated — then the
+            // notifies the walk queued
             if (frameEvaluated) {
                 AnimGraphInstance instance = current.instance();
                 postEvaluate(instance);
@@ -1992,7 +1820,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
         }
         // the layers built since: after the base's own and bound to the tree by now, as Unreal's
-        // InitializeGroupedLayers follows the base's Initialize (AnimInstance.cpp:431-443)
+        // InitializeGroupedLayers follows the base's Initialize
         if (!layersToInitialize.isEmpty()) {
             List<AnimGraphInstance> fresh = List.copyOf(layersToInitialize);
             layersToInitialize.clear();
@@ -2010,8 +1838,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 graph.linkedLayersInitialized(instance);
             }
         }
-        // and Begin Play straight after, before the first update, as Unreal starts an instance made at runtime
-        // (SkeletalMeshComponent.cpp:1287-1294) — not left to the next tick, with updates run in between
+        // and Begin Play straight after, before the first update, as Unreal starts an instance made at runtime — not
+        // left to the next tick, with updates run in between
         if (initialized && mayPlay(instance)) {
             beginPlay(instance);
         }
@@ -2115,10 +1943,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The worker-thread half: advance the pose graph, interpolate, compose, and travel.
-     *
-     * <p>Root motion moves this tree's own root object, which nothing else touches while this runs —
-     * and the driver joins before anything draws, so what it wrote is visible to the render pass.
+     * The worker-thread half: advance the pose graph, interpolate, compose, and travel. Root motion moves this tree's
+     * own root object, which nothing else touches while this runs, and the driver joins before anything draws.
      */
     @Override
     public void evaluateFrame() {
@@ -2148,18 +1974,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Hands the curves this graph is producing to the renderers whose meshes have morph targets of
-     * the same names — Unreal's {@code ApplyAnimationCurvesToComponent}
-     * ({@code AnimInstance.cpp:1755}, doc 31 §3.4).
+     * Hands the curves this graph is producing to the renderers whose meshes have morph targets of the same names —
+     * Unreal's {@code ApplyAnimationCurvesToComponent} (doc 31 §3.4).
      *
-     * <p>⚠️ <b>By name, and that is not the same thing as a curve writing a variable.</b> A curve
-     * driving a morph target is a channel Unreal has too and we copied on purpose: the mesh declares
-     * the shapes, so the match is against something the asset says exists, and the inspector marks
-     * the rows a curve is driving. What {@code ClipCurve} refuses is a curve silently overwriting an
-     * <i>author's variable</i>, where nothing declares the name and nothing shows the collision.
+     * <p>By name, which is not the same as a curve writing a variable (what {@code ClipCurve} refuses): here the mesh
+     * declares the shapes, so the match is against something the asset says exists, and the inspector marks the rows
+     * a curve is driving. A curve overwriting an author's variable would have nothing declaring the name and nothing
+     * showing the collision.
      *
-     * <p>⚠️ Only renderers whose mesh actually has targets are touched, and the whole method returns
-     * on the first frame if none do — a rig with no shapes must not pay a map lookup per bone name.
+     * <p>Only the morph target names the meshes declare are looked up, so a rig with no shapes pays no curve lookup.
      */
     private void pushMorphCurves() {
         ESObject root = owner();
@@ -2190,25 +2013,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Tells the graph where it is running: which object owns it, and which mover it is about —
-     * <b>the nearest one at or above it in the tree</b>.
+     * Tells the graph where it is running: which object owns it, and which mover it is about — the nearest one at or
+     * above it in the tree.
      *
-     * <p>This is what makes a movement component authored onto a prefab worth having, and it is the
-     * <b>only</b> answer. A prefab that wants movement numbers carries a mover, exactly as it
-     * carries the blueprint that reads them. There used to be two more steps behind this one — the
-     * host entity's own mover, then a velocity differenced out of where the entity was observed to
-     * be — and both were removed rather than tidied: a fallback that produces a plausible number
-     * from a different object is a silent downgrade, and a graph that reads <i>something</i> looks
-     * like a graph that works.
+     * <p>That is the only answer: a prefab that wants movement numbers carries a mover, as it carries the blueprint
+     * that reads them. The fallbacks that used to follow (the host entity's own mover, then a velocity differenced from
+     * observed positions) were removed: a plausible number from a different object is a silent downgrade, and a graph
+     * that reads something looks like a graph that works.
      *
-     * <p>The owner goes in as the graph's host, which is what a {@code NativeFunction} registered by
-     * this mod is handed. It is deliberately the {@code ESObject} rather than the entity: a native
-     * function that wants the entity can reach it through the object's context, and one that wants a
-     * sibling component can ask the tree — whereas from an entity there is no way back down.
+     * <p>The owner goes in as the graph's host, which is what a {@code NativeFunction} is handed — the
+     * {@code ESObject} rather than the entity, because from the object a function can reach the entity (through its
+     * context) and sibling components (through the tree), whereas from an entity there is no way back down.
      *
-     * <p>Re-resolved every update rather than cached, because it is a walk up a parent chain that is
-     * a handful of links long, and the alternative is a cache that has to be invalidated when the
-     * tree is restructured — which is a thing that happens, and a thing that is silent when missed.
+     * <p>Re-resolved every update rather than cached: a walk up a short parent chain, against a cache that would have
+     * to be invalidated whenever the tree is restructured, silently when missed.
      */
     private void bindGraphToTree(EntityAnimator current) {
         if (current.instance() == null) {
@@ -2219,8 +2037,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         var mover = owner.getComponentInParent(MovementView.class);
         current.instance().setMovementSource(mover);
         // a preview honours an event's "not in the editor"; a dedicated server drops what opted out
-        // of it — for the graph's own queue as much as for the montage's, which is what the old
-        // literal false here got wrong
+        // of it — for the graph's own queue as much as for the montage's
         var tree = owner.tree();
         var host = tree == null ? null : tree.host();
         var probe = groundProbeFor(tree);
@@ -2234,9 +2051,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         var env = current.instance().notifyEnvironment();
         var level = tree == null ? null : tree.level();
         env.setClientSide(level != null && level.isClientSide());
-        // where the bones are, for a notify that attaches something to one, and whatever a preview
-        // installed for its notifies — re-applied here because the instance, and so its environment,
-        // is rebuilt whenever the blueprint is
+        // where the bones are, for a notify that attaches something to one, and whatever a preview installed for its
+        // notifies — re-applied here because the instance, and so its environment, is rebuilt with the blueprint
         env.setBones(bones);
         for (var service : notifyServices.entrySet()) {
             putServiceInto(env, service.getKey(), service.getValue());
@@ -2247,9 +2063,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private final transient PoseBoneLocator bones = new PoseBoneLocator(this);
 
     {
-        // ⚠️ The ONE place the tick dispatcher's bones are bound: a final locator on a final
-        // dispatcher, so binding them again per advance said nothing new. (The graph instance's own
-        // environment is a different object and is rebuilt with the graph — see bindGraphToTree.)
+        // The tick dispatcher's bones are bound once, here: a final locator on a final dispatcher. (The graph
+        // instance's environment is a different object, rebuilt with the graph — see bindGraphToTree.)
         tickNotifies.env().setBones(bones);
     }
 
@@ -2259,9 +2074,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Side-specific things a notify may ask the environment for — an editor preview's scene, say.
-     * Kept on the component rather than put straight into an environment, because the graph's
-     * environment is rebuilt with the graph; see {@link #putNotifyService}.
+     * Side-specific things a notify may ask the environment for — an editor preview's scene, say. Kept here because
+     * the graph's environment is rebuilt with the graph; see {@link #putNotifyService}.
      */
     private final transient Map<Class<?>, Object> notifyServices = new HashMap<>();
 
@@ -2287,10 +2101,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * <b>Where the hits of this component's reported attack windows go up and come in</b> (doc 32 §10): on the
-     * client that steers the body, what a window on a montage it predicted sends; on the server, the windows that
-     * take those reports. Offered to every notify as a service — declared after {@link #notifyServices}, which the
-     * offer goes into.
+     * Where the hits of this component's reported attack windows go up and come in (doc 32 §10): on the client that
+     * steers the body, what a window on a montage it predicted sends; on the server, the windows that take those
+     * reports. Offered to every notify as a service — declared after {@link #notifyServices}, which the offer goes
+     * into.
      */
     private final transient AttackReports attackReports =
             new AttackReports(this::reportablePlay, this::gameTime, this::sendAttackReports, this::montagesArePosed);
@@ -2385,10 +2199,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             layerCheckCooldown = 60;
             refreshLayerAssets();
         }
-        // Retried on a cooldown, not every call. An overlay that is still loading must not be
-        // written off on the strength of one call — but re-running the link every time would
-        // unlink and relink every call site sixty times a second for as long as the reference
-        // stays broken, which is worse than the problem.
+        // Retried on a cooldown: an overlay still loading must not be written off after one call, but re-running the
+        // link every call would unlink and relink every call site each frame for as long as the reference is broken.
         if (layersDirty && --layerRetryCooldown <= 0) {
             layerRetryCooldown = 20;
             if (applyLayerLinks()) {
@@ -2398,17 +2210,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Moves the owner by the root motion the graph produced this frame (design doc 05 §4).
+     * Moves the owner by the root motion the graph produced this frame (doc 05 §4), height included. A clip's height is
+     * in its root motion only when its source lifts it ({@code ImportSettings.extractVerticalRootMotion}), and then it
+     * is gone from the pose, so dropping it here would lose it from the picture. Keeping a body on the floor is a
+     * mover's call, and a body with a mover takes its montage travel through one (see below), so a preview plays a
+     * rising clip rising, as Unreal's viewport does.
      *
-     * <p><b>The whole of it, height included.</b> A clip's height is in its root motion only when
-     * its source lifts it ({@code ImportSettings.extractVerticalRootMotion}); otherwise the curve's
-     * height never changes and this adds nothing to it. There is no movement mode here to decide
-     * that a body stays on the floor — that is a mover's call, and a body with a mover takes its
-     * travel through one (see below) — so a preview plays a rising clip rising, as Unreal's
-     * viewport does. It used to drop the height on purpose, which was right only while no clip
-     * carried any: a clip that does has taken its height out of the pose, and dropped here it would
-     * be gone from the picture altogether. The displacement is authored in the character's own
-     * frame, so it is rotated by the owner's orientation before being added.
+     * <p>The displacement is authored in the character's own frame, so it is rotated by the owner's orientation before
+     * being added.
      */
     private void applyRootMotion() {
         EntityAnimator current = animator;
@@ -2428,9 +2237,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // (Montage_Advance: LocalExtractedRootMotion vs ExtractedRootMotion)
         if (montages.consumeRootMotion(montageRootMotion)) {
             RootMotionMode mode = rootMotionMode();
-            // ⚠️ With a mover on the host the travel is the mover's, carried as a layered move
-            // (MontageRootMotionBridge); applying it here as well would move the body twice — once
-            // in the world and once inside its own prefab space
+            // With a mover on the host the travel is the mover's, carried as a layered move (MontageRootMotionBridge);
+            // applying it here too would move the body twice — in the world and inside its own prefab space
             boolean moverCarries = hostMover() != null;
             if (!moverCarries
                     && mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION
@@ -2455,26 +2263,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     // ---- resolution (asset lookup → compile → bind) ----
 
     /**
-     * Resolves the blueprint and rig if they are not already.
-     *
-     * <p>Public because the client's animator calls it before advancing — the same shape as
-     * {@code MeshRendererBase.mesh()}: resolution is lazy and whoever needs the result asks for it,
-     * rather than a per-frame hook on the component doing it whether or not anyone looks.
+     * Resolves the blueprint and rig if they are not already. Public because the client's animator calls it before
+     * advancing — as with {@code MeshRendererBase.mesh()}, resolution is lazy and whoever needs the result asks for it.
      */
     public void resolveNow() {
         resolve();
     }
 
     private void resolve() {
-        // ⚠️⚠️⚠️ <b>Which variables replicate is settled HERE, before any of the branches below.</b>
-        // It used to be settled inside rebuild(), and rebuild() is only one of the ways a component
-        // arrives at a working blueprint — a side that builds no graph takes a different one. The
-        // side that builds no graph is the SERVER, and the server is the only side whose answer to
-        // this question matters, because it is the one doing the sending. Every branch below returns
-        // early somewhere; this line is above all of them on purpose.
-        //
-        // ⚠️ Cheap after the first call: the lookup is a cached file read keyed on the blueprint
-        // reference, and the set is only rebuilt when the projection's bytes actually change.
+        // Which variables replicate is settled here, above every early return below. Settled only in rebuild(), it
+        // missed the server — the side that builds no graph and the only one whose answer matters, since it sends.
+        // Cheap: exposedVariables() re-reads on a cadence and rebuilds the set only when the projection changes.
         exposedVariables();
         if (liveIr != null) {
             if (rebuildRequested) {
@@ -2488,21 +2287,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean same =
                 blueprint.ref().equals(resolvedBlueprint) && skeleton.ref().equals(resolvedSkeleton);
         if (same && animator != null) {
-            // ⚠️ A Java blueprint has no file behind it, so there is nothing to poll and nothing
-            // that could invalidate. Remembered from the rebuild rather than looked up again: this
-            // runs every tick for every entity, and the lookup parses a resource location.
+            // A Java blueprint has no file behind it, so nothing to poll. Remembered from the rebuild rather than
+            // looked up again: this runs every tick for every entity, and the lookup parses a resource location.
             if (activeSource != null) {
                 return;
             }
             // cheap periodic check: was the blueprint asset re-saved? (identity changes on save)
             if (--assetCheckCooldown <= 0) {
                 assetCheckCooldown = 60;
-                // Both halves are checked, and NEITHER returns early. Saving rebuilds the whole
-                // asset tag, so an edit to the pose graph moves the event tag too — an early return
-                // on the event check therefore skipped the IR branch every time, and with it the
-                // only production call to invalidateIfChanged. The entity would visibly restart
-                // (a fresh EntityAnimator resets playheads) while still holding the binding
-                // compiled from the previous save: it looks like the edit landed, and it did not.
+                // Both halves are checked and neither returns early: saving rebuilds the whole asset tag, so a
+                // pose-graph edit moves the event tag too, and an early return on the event check skipped the only
+                // production call to invalidateIfChanged — the entity visibly restarted but kept the binding from the
+                // previous save.
                 CompoundTag currentEvent = assets().get(ESAssetKinds.BLUEPRINT_EVENT_GRAPH, effectiveBlueprintRef());
                 CompoundTag current = assets().get(ESAssetKinds.BLUEPRINT_IR, effectiveBlueprintRef());
                 boolean eventMoved = currentEvent != resolvedEventGraph;
@@ -2551,18 +2347,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The blueprint a <b>subclass</b> runs when the author picked none — how a component says
-     * "this one <i>is</i> the knight's animation" instead of leaving it to be chosen.
+     * The blueprint a subclass runs when the author picked none — how a component says "this one is the knight's
+     * animation". Overridden by anything the author sets on the instance: a default, not a law.
      *
-     * <p>⚠️ Answer with a <b>reference</b>, not a source. A reference is what survives: the
-     * component's own type id is already persisted and replicated, so a subclass has identity for
-     * free, and a reference on top of that keeps the two things a source cannot have — a shared
-     * binding across a crowd ({@code SharedBindings} keys on it, and a source has no name to key
-     * on) and an answer that both sides reach independently. Register the graph in
-     * {@link BuiltInBlueprints} and name it here.
-     *
-     * <p>Overridden by anything the author sets on the instance, so a subclass supplies a default
-     * rather than a law.
+     * <p>Answer with a reference, not a source: the component's type id is already persisted and replicated, and a
+     * reference adds what a source cannot have — a binding shared across a crowd ({@code SharedBindings} keys on it)
+     * and an answer both sides reach independently. Register the graph in {@link BuiltInBlueprints} and name it here.
      */
     protected String defaultBlueprintRef() {
         return "";
@@ -2576,32 +2366,23 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private void rebuild() {
         resolvedBlueprint = blueprint.ref();
         resolvedSkeleton = skeleton.ref();
-        // ⚠️ Dropped here rather than only when the REFERENCE changes. A re-save leaves the
-        // reference alone and replaces the asset behind it, which is the whole reason this method
-        // runs again — and a cache keyed on the reference would then serve the variables the
-        // blueprint had before the author edited them: stale override rows, and stale replicate
-        // flags, with nothing to suggest the editor was out of date.
+        // Dropped here, not only when the reference changes: a re-save keeps the reference and replaces the asset
+        // behind it (which is why this runs again), and a cache keyed on the reference would serve stale override rows
+        // and stale replicate flags.
         exposedFor = null;
         exposedTag = null;
         exposedCache = null;
         exposedRecheck = 0; // a rebuild is exactly when the cadence above must not be waited out
-        // ⚠️⚠️⚠️ <b>Read back immediately, and here rather than anywhere downstream.</b> Reading the
-        // projection is what tells the context which variables the author ticked to replicate, and
-        // for a long time the only thing that did it was applyVariableOverrides — which returns
-        // early when a component has no overrides, and is not reached at all on a side that builds
-        // no graph instance. A SERVER is both of those. It went unnoticed because an untold context
-        // used to fall back to "every number goes"; with that fallback removed the same gap means
-        // the server ticks the box and sends nothing, and the only witness is a second client.
-        // es_mp_sword is exactly that witness: 'B' waits ten seconds for a blade that is out on
-        // everybody else's screen. Every early return below is past this line on purpose.
+        // Read back immediately, above every early return: reading the projection tells the context which variables
+        // the author ticked to replicate. Left to applyVariableOverrides, it was skipped with no overrides and never
+        // reached on a side with no graph instance — the server, which then ticked the box and sent nothing.
         exposedVariables();
         if (owner == null) {
             dropAnimator();
             return;
         }
-        // Java before the library, the way BuiltInPrefabs sits in front of the prefab library: an
-        // id the engine or a mod relies on must not be overridable by a file that happened to take
-        // the name. An explicit source beats both — that is a host saying "this one, this graph".
+        // Java before the library, as BuiltInPrefabs sits in front of the prefab library: an id the engine or a mod
+        // relies on must not be overridable by a file that took the name. An explicit source beats both.
         AnimBlueprintSource source =
                 explicitSource != null ? explicitSource : BuiltInBlueprints.get(effectiveBlueprintRef());
         activeSource = source;
@@ -2651,13 +2432,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Rebuilds from an {@link AnimBlueprintSource} — a blueprint that is Java rather than an asset.
-     *
-     * <p>Only the first two steps differ from {@link #rebuild()}: where the compiled graph comes
-     * from, and where the Event Graph runner comes from. Everything after that is
-     * {@link #installAnimator}, which both paths share <b>because two copies of it would drift</b>
-     * — and drift here is a character that animates but does not fire notifies, or whose Inspector
-     * shows the previous blueprint's variables.
+     * Rebuilds from an {@link AnimBlueprintSource} — a blueprint that is Java rather than an asset. Only where the
+     * compiled graph and the Event Graph runner come from differ from {@link #rebuild()}; the rest is
+     * {@link #installAnimator}, shared because two copies would drift (a character that animates but fires no
+     * notifies, or shows the previous blueprint's variables).
      */
     private void rebuildFromSource(AnimBlueprintSource source) {
         Skeleton rig = assets().get(ESAssetKinds.SKELETON, skeleton.ref());
@@ -2667,20 +2445,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         resolvedSkeletonKey = skeleton.ref();
-        // ⚠️⚠️ An EXPLICIT source may never be shared, and the reason is the cache key. A binding is
-        // cached under (blueprintRef, skeletonRef), and a source this host handed over directly has
-        // nothing to do with that ref — the montage preview's driver leaves it EMPTY, so every such
-        // component would key on ("", skel). AnimBindingCache returns a hit without ever calling the
-        // supplier, so changing the preview slot would hand back the binding compiled for the
-        // PREVIOUS slot: a montage that plays into a slot nothing reads, which is precisely the
-        // failure applyPreviewSlot exists to prevent. The same key would also cross the two paths —
-        // a component with a blueprint ref that is then given a source would get the ASSET's
-        // binding back.
-        //
-        // A registry source is different and does share: there the ref IS its id, so the key means
-        // what it says, and a crowd of entities naming the same built-in is exactly the case worth
-        // sharing. (Plus the asset path's own rule: a root-motion override compiles a different
-        // graph, so a binding made under one must never reach a crowd playing the other.)
+        // An explicit source is never shared, because of the cache key (blueprintRef, skeletonRef): such a source has
+        // nothing to do with the ref — the montage preview's driver leaves it empty — and AnimBindingCache returns a
+        // hit without calling the supplier, so changing the preview slot would hand back the previous slot's binding
+        // (what applyPreviewSlot exists to prevent). A component with a ref that is then given a source would likewise
+        // get the asset's binding back.
+        // A registry source does share: its ref is its id, and a crowd naming one built-in is the case worth sharing.
+        // As on the asset path, a root-motion override compiles a different graph and is never shared.
         boolean shareable = rootMotionOverride == null && explicitSource == null;
         AnimGraphBinding binding = shareable
                 ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey, () -> bindSource(source, rig))
@@ -2729,7 +2500,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         } else {
             animator.instance().setEventGraph(source.newEventRunner(binding.graph()));
         }
-        // the links lived on the OLD instance's node states, and the cached implementations were
+        // the links lived on the old instance's node states, and the cached implementations were
         // bound to the old skeleton; both have to be redone against what we just built
         layerInstances.clear();
         layersToInitialize.clear();
@@ -2737,10 +2508,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         layersDirty = !linkableLayerRefs().isEmpty();
         poseVersion++;
         bindBones();
-        // ⚠️ After the instance exists and before anything reads it. An override is an INITIAL
-        // value, not a per-frame clamp — Unreal's AnimNext applies its FVariableOverridesCollection
-        // at allocation for the same reason — so the Event Graph and gameplay can move it
-        // afterwards, and it costs nothing per frame.
+        // After the instance exists and before anything reads it. An override is an initial value, not a per-frame
+        // clamp (Unreal's AnimNext applies its FVariableOverridesCollection at allocation too), so the Event Graph and
+        // gameplay can move it afterwards, and it costs nothing per frame.
         applyVariableOverrides();
         if (liveIr != null) {
             // the blueprint editor's preview is always being debugged — its overlay is the editor's;
@@ -2761,25 +2531,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Lets go of the running instance, ending any state notify the playhead was inside — a window
-     * nothing will ever tick again is closed as cut short, not left open (Unreal's
-     * {@code UninitializeAnimation} ends them for the same reason).
+     * Lets go of the running instance, ending any state notify the playhead was inside: a window nothing will tick
+     * again is closed as cut short, not left open, as Unreal's {@code UninitializeAnimation} does.
      */
     private void dropAnimator() {
         EntityAnimator current = animator;
         if (current == null) {
-            // ⚠️ Nothing to drop, so nothing to end. This is not a formality: rebuild() calls this
-            // on every failed resolve, and a failed resolve is retried on a backoff — so a copy
-            // whose blueprint or skeleton it does not have (a client without the rig, which is
-            // exactly the shape a replicated montage arrives on) would terminate its montages
-            // about once a second. Scripts would hear the attack end and start again, for ever.
+            // Nothing to drop, so nothing to end — not a formality: rebuild() calls this on every failed resolve,
+            // retried on a backoff, so a copy without the blueprint or skeleton (a client without the rig, which is
+            // what a replicated montage arrives on) would terminate its montages about once a second, and scripts
+            // would hear the attack end and start again, for ever.
             return;
         }
-        // ⚠️ The montages go FIRST, while the sink is still live. Ending them closes any open
-        // branching-point window through the graph that opened it — a script that heard
-        // "notify begin" hears "notify end" and "montage ended", instead of an instance frozen
-        // mid-play that nothing will ever advance again. Unreal ends them in
-        // UninitializeAnimation for the same reason.
+        // The montages first, while the sink is still live: ending them closes any open branching-point window through
+        // the graph that opened it, so a script that heard "notify begin" hears "notify end" and "montage ended".
+        // Unreal ends them in UninitializeAnimation for the same reason.
         montages.terminateAll();
         if (current != null) {
             current.instance().endNotifyStates();
@@ -2826,14 +2592,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Gives the fresh instance its Event Graph.
+     * Gives the fresh instance its Event Graph — per instance, never shared. The binding is shared across a crowd, but
+     * the runner holds this entity's executor (value slots, memo generation, damped values' memory); sharing one would
+     * make a thousand foxes agree on a single smoothed speed.
      *
-     * <p><b>Per instance, never shared.</b> The binding is shared across a crowd, but the runner
-     * holds this entity's executor — its value slots, its memo generation, its damped values'
-     * memory. Sharing one would make a thousand foxes agree on a single smoothed speed.
-     *
-     * <p>Frozen only off the saved asset: a preview edits the graph it is running, and a frozen
-     * graph that gets edited produces wrong answers rather than an error.
+     * <p>Frozen only off the saved asset: a preview edits the graph it is running, and a frozen graph that gets edited
+     * produces wrong answers rather than an error.
      */
     private void installEventGraph(AnimGraphBinding binding) {
         CompoundTag tag = liveEventGraph != null
@@ -2861,15 +2625,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * Builds (or reuses) an instance per layer blueprint and links it into the running graph.
      *
-     * <p>Instances are cached by reference for as long as that reference stays in the set, so the
-     * frame after a re-link is not spent recompiling. Dropping the ones that left matches Unreal,
-     * where unlinking a layer class destroys its linked instance — and it is the honest behaviour:
-     * a layer nobody is running is not being updated, so "resuming" it would resume a frozen clock.
-     */
-    /**
-     * @return true when every reference resolved; false leaves {@link #layersDirty} set so the
-     *         next pass tries again — an overlay asset that has not finished loading yet must not
-     *         be written off forever on the strength of one frame
+     * <p>Instances are cached by reference while that reference stays in the set, so the frame after a re-link is not
+     * spent recompiling. The ones that left are dropped, as Unreal's unlinking destroys the linked instance: a layer
+     * nobody runs is not updated, so "resuming" it would resume a frozen clock.
+     *
+     * @return true when every reference resolved; false leaves {@link #layersDirty} set so the next pass tries again —
+     *         an overlay asset still loading must not be written off on the strength of one frame
      */
     private boolean applyLayerLinks() {
         AnimGraphInstance base = instance();
@@ -2930,7 +2691,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                             ref);
                 }
             } else if (ref.equals(lastEmptyLayerRef)) {
-                // it works now, so the NEXT failure is news again — a latch that only ever sets
+                // it works now, so the next failure is news again — a latch that only ever sets
                 // makes the second mistake of a session silent
                 lastEmptyLayerRef = null;
             }
@@ -2943,11 +2704,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Drops a cached overlay instance whose asset was re-saved, so the next pass rebuilds it.
-     *
-     * <p>The base blueprint already gets this treatment; an overlay had no equivalent, so editing
-     * a weapon layer and saving changed nothing on any entity already wearing it — the classic
-     * "it looks like the edit landed, and it did not".
+     * Drops a cached overlay instance whose asset was re-saved, so the next pass rebuilds it — as the base blueprint's
+     * re-save check does; without it, saving an edited weapon layer changed nothing on entities already wearing it.
      */
     private void refreshLayerAssets() {
         for (var entry : layerIr.entrySet()) {
@@ -2962,9 +2720,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 layerRetryCooldown = 0;
             }
         }
-        // Keyed on the CURRENT reference set, not on which of them built successfully. An overlay
-        // whose ir failed to compile has no instance, and dropping its tag here would stop us
-        // watching it — so fixing the blueprint and saving would change nothing until a restart.
+        // Keyed on the current reference set, not on which of them built: an overlay whose IR failed to compile has no
+        // instance, and dropping its tag would stop watching it, so fixing and saving would change nothing.
         List<String> refs = linkableLayerRefs();
         layerIr.keySet().removeIf(ref -> !refs.contains(ref));
     }
@@ -2976,10 +2733,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return null;
         }
         layerIr.put(ref, irTag);
-        // Shared like any other binding — a crowd all wearing the same sword compiles it once —
-        // EXCEPT under a preview's private settings, which is the same rule the base obeys: the
-        // in-place override is baked into the binding, so a shared one would send the overlay
-        // travelling across the viewport while the blueprint's own implementation stays put.
+        // Shared like any other binding (a crowd wearing the same sword compiles it once), except under a preview's
+        // private settings, as for the base: the in-place override is baked into the binding, so a shared one would
+        // send the overlay travelling across the viewport while the blueprint's own implementation stays put.
         AnimGraphBinding binding = rootMotionOverride == null && liveIr == null
                 ? SharedBindings.get(ref, resolvedSkeletonKey, () -> buildLayerBinding(ref, irTag, skeleton))
                 : buildLayerBinding(ref, irTag, skeleton);
@@ -2989,7 +2745,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         AnimGraphInstance impl = binding.newInstance();
         CompoundTag eventTag = assets().get(ESAssetKinds.BLUEPRINT_EVENT_GRAPH, ref);
         if (eventTag != null) {
-            // a linked blueprint runs its OWN Event Graph, against its own variable table — that is
+            // a linked blueprint runs its own Event Graph, against its own variable table — that is
             // how a weapon overlay derives its own parameters without the base knowing they exist
             var graph = SharedEventGraphs.get(ref, eventTag, binding.graph().params());
             impl.setEventGraph(EventGraphExecution.create(graph, true));
@@ -3033,7 +2789,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (rootMotionOverride != null) {
                 ir = ir.withRootMotionMode(rootMotionOverride);
             }
-            // ⚠️ every binding carries the map back to the editor graph — a body in the world can be
+            // every binding carries the map back to the editor graph — a body in the world can be
             // debugged (the debugger window), and what costs, the recording, is off until it is
             result = AnimGraphCompiler.compile(ir);
         } catch (Exception e) {
@@ -3072,36 +2828,26 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * <b>One row per exposed variable: what this character overrides the blueprint with.</b>
+     * One row per exposed variable: what this character overrides the blueprint with — pick a blueprint, then swap the
+     * clips and flip the switches it exposes without opening it.
      *
-     * <p>This is what makes a blueprint plug-and-play — pick it, then swap the clips and flip the
-     * switches it exposes, without opening it.
+     * <p>Drawn from the asset's projection rather than a running graph: an author sets these in the prefab editor,
+     * where nothing is playing. The row itself is the type's ({@code ScriptVariableKinds}: the asset kind's picker or
+     * LDLib2's accessor for the Java type); a type with no editor gets no row rather than a broken one.
      *
-     * <p>⚠️ Drawn from the <b>asset</b>'s projection rather than from a running graph: an author
-     * sets these in the prefab editor, where nothing is playing.
-     *
-     * <p>The row itself is the type's — {@code ScriptVariableKinds} resolves it through the asset
-     * kind's picker or LDLib2's accessor for the Java type. A type nothing has an editor for gets
-     * no row rather than a broken one, which is the honest answer and costs nothing to say.
-     *
-     * <p>⚠️⚠️⚠️ <b>Rebuilt as the blueprint changes, and nothing else could do it.</b> These rows
-     * describe a DIFFERENT document — the blueprint — and an author edits that one in another view
-     * entirely. Configurators are built once when a thing is selected, so widening a variable to
-     * Instance Editable and saving left this list showing the old answer until the author clicked
-     * away and back, which reads as the scope not having taken. Nothing in the blueprint editor can
-     * fix that from its side: a {@code revalidate()} there rebuilds the blueprint's own panel, not
-     * this one. So the group watches the projection it was built from and refills itself.
+     * <p>Rebuilt as the blueprint changes. These rows describe another document, edited in another view, and
+     * configurators are built once on selection, so making a variable Instance Editable and saving left the old list
+     * until the author clicked away and back; a {@code revalidate()} in the blueprint editor rebuilds only its own
+     * panel. So the group watches the projection it was built from and refills itself.
      */
     private void buildOverrideRows(ConfiguratorGroup father) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.abp.overrides", false);
         int[] shown = {Integer.MIN_VALUE};
         boolean[] attached = {false};
         Runnable sync = () -> {
-            // ⚠️⚠️ Asks for the projection rather than waiting to be told about it. The component's
-            // own tick re-reads it in a running world, but a component sitting in the prefab editor
-            // is not ticking anything — so a listener that only watched the version watched a number
-            // that never moved. It is the call that re-reads, and it is throttled inside. ⚠️ Not for
-            // one living elsewhere (the server's, in a simulation): its own tick keeps it, and the
+            // Asks for the projection rather than waiting to be told: a component in the prefab editor does not tick,
+            // so a listener watching only the version would watch a number that never moves (the call is throttled
+            // inside). Not for one living elsewhere (the server's, in a simulation): its own tick keeps it, and the
             // re-read would change it from this thread.
             if (!father.writesElsewhere()) {
                 exposedVariables();
@@ -3122,8 +2868,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
         };
         sync.run();
-        // ⚠️ On the FATHER, because the group is not in the tree while the blueprint exposes nothing
-        // — and "nothing, then something" is exactly the transition this exists for.
+        // On the father: the group is not in the tree while the blueprint exposes nothing, and "nothing, then
+        // something" is a transition this must catch.
         father.addEventListener(UIEvents.TICK, event -> sync.run());
     }
 
@@ -3158,23 +2904,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     // ---- replicated state ----
 
     /**
-     * <b>Which graph, how fast, which overlays, and what gameplay decided.</b>
+     * Which graph, how fast, which overlays, what gameplay decided — and the montages.
      *
-     * <p>Which blueprint an entity plays is a gameplay decision the server is entitled to make
-     * ("this mob is enraged now"), and no client can derive it — so this component is one of the few
-     * that declares anything at all. The pose itself is never replicated: every client recomputes it
-     * from the same graph and the same context (doc 16 §4).
+     * <p>Which blueprint an entity plays is a gameplay decision the server is entitled to make ("this mob is enraged
+     * now") and no client can derive. The pose itself is never replicated: every client recomputes it from the same
+     * graph and the same context (doc 16 §4).
      *
-     * <p>Four values, each sent only when it moves. That is the whole reason this is declared rather
-     * than written: gameplay setting one variable used to re-send the blueprint reference, the
-     * speed, the overlay list and every other variable — eighty-nine bytes to say four — because the
-     * unit of change was the component. The variable table is the one part that cannot be described
-     * field by field, since its names come from the blueprint, so it declares itself as one opaque
-     * value and is compared by encoding it; if it ever gets hot enough to matter, the answer is to
-     * give <i>it</i> a mask, not to make this cheaper.
+     * <p>Each field is sent only when it moves; with the component as the unit of change, setting one variable re-sent
+     * the reference, the speed, the overlay list and every other variable. The variable table cannot be described field
+     * by field (its names come from the blueprint), so it is one opaque value compared by its encoding; if it ever gets
+     * hot, the answer is to give it a mask.
      *
-     * <p>All four persist as well as replicate: a blueprint gameplay chose and a variable it set are
-     * decisions the world made, and a world that forgets them reloads a boss in its default pose.
+     * <p>The first four persist as well as replicate: a blueprint gameplay chose and a variable it set are decisions
+     * the world made, and a world that forgets them reloads a boss in its default pose. The montages are network only.
      */
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
@@ -3213,9 +2955,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     private transient int montageKeyframe;
     /**
-     * A position keyframe every second while anything plays: the montage's own clock is the
-     * tick on both ends, so what travels between changes is only the drift (doc 24 §4.5; GAS
-     * writes the position every tick and lets {@code NetUpdateFrequency} thin it).
+     * A position keyframe every second while anything plays: the montage's own clock is the tick on both ends, so what
+     * travels between changes is only the drift (doc 24 §4.5; GAS writes the position every tick and lets
+     * {@code NetUpdateFrequency} thin it).
      */
     private static final int MONTAGE_KEYFRAME_TICKS = 20;
 
@@ -3228,9 +2970,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient int serverRigRetryIn;
 
     /**
-     * The replicated montage record moves every tick a montage plays (its position is in it) but
-     * is declared only on a change and on the keyframe — so the audit's "changed without saying
-     * so" is expected then, not a missing {@code markStateDirty()}.
+     * The replicated montage record moves every tick a montage plays (its position is in it) but is declared only on a
+     * change and on the keyframe, so the audit's "changed without saying so" is expected then, not a missing
+     * {@code markStateDirty()}.
      */
     @Override
     public boolean declaresEveryStateChange() {
@@ -3238,24 +2980,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * ⚠️ Writes only. {@code publishedMontages} is advanced by {@link #tickMontages} when it
-     * declares the change, not here: this is also how a <b>full</b> snapshot is written — a resync
-     * one client asked for, a player starting to track — and had that counted as published, a
-     * play that landed in the same tick would have been sent to the asker alone and every other
-     * watcher would have waited for the keyframe, or missed a montage shorter than one.
+     * Writes only; {@code publishedMontages} is advanced by {@link #tickMontages} when it declares the change. This
+     * also writes full snapshots (a resync one client asked for, a player starting to track), and counted as
+     * published, a play in the same tick would reach the asker alone while every other watcher waited for the
+     * keyframe, or missed a montage shorter than one.
      */
     private void writeMontages(ESStateOut out) {
         MontageReplication.write(montages, out);
     }
 
     /**
-     * Whether this copy is the one that <b>predicts</b> this body's montages — see
-     * {@code MontageReplication.apply}.
-     *
-     * <p>The client that holds the controls: it plays its own montages under a prediction key and
-     * the authority echoes that key back, so a record naming a key is a record about a play this
-     * copy already made. Every other copy — a watcher, the server — is being told about somebody
-     * else's play and has to make it happen.
+     * Whether this copy predicts this body's montages — see {@code MontageReplication.apply}. The client that holds the
+     * controls plays its own montages under a prediction key and the authority echoes the key back, so a record naming
+     * a key is about a play this copy already made. Every other copy is told about somebody else's play and has to make
+     * it happen.
      */
     private boolean predictsOwnMontages() {
         ESObject root = owner();
@@ -3288,16 +3026,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * <b>Whether this copy plays the server's montages when the watched bodies' timeline reaches
-     * the frame they were said at</b> ({@code ProxyTimeline}) rather than the moment they arrive: a
-     * client's copy of a body whose montages it does not play itself.
+     * Whether this copy plays the server's montages when the watched bodies' timeline ({@code ProxyTimeline}) reaches
+     * the frame they were said at, rather than on arrival: a client's copy of a body whose montages it does not play
+     * itself.
      *
-     * <p>Because the body is drawn there. A watched body is drawn as the server had it a few frames
-     * ago ({@code MovementComponent.presentReplicated}); a swing played on arrival would land those
-     * frames ahead of the lunge that carries it. Unreal keeps the two together by carrying the
-     * montage's state in the movement state an interpolated body is drawn from
-     * ({@code FLayeredMove_MontageStateProvider}, {@code CharacterMoverComponent.cpp:235-334}); ours
-     * travel in the same message, under the same frame, and are played at it.
+     * <p>Because the body is drawn there: a watched body is drawn as the server had it a few frames ago
+     * ({@code MovementComponent.presentReplicated}), and a swing played on arrival would land those frames ahead of the
+     * lunge that carries it. Unreal keeps the two together by carrying the montage's state in the movement state an
+     * interpolated body is drawn from ({@code FLayeredMove_MontageStateProvider}); ours travel in the same message,
+     * under the same frame, and are played at it.
      */
     private boolean showsMontagesOnTheTimeline() {
         var level = level();
@@ -3359,15 +3096,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private int publishedVars = -1;
 
     /**
-     * Writes only. ⚠️ This is also the writer for a full snapshot (a player starting to track) and
-     * for a save, neither of which is a declaration — so the version is advanced where the change
-     * is declared, in {@link #updateTick}, not here. Advancing it here let a snapshot taken between
-     * a script's write and the next tick swallow the declaration: the value reached the newcomer
-     * and every existing watcher waited for the audit. {@link #writeMontages} has the same note.
-     */
-    /**
-     * The overrides — <b>saved, not replicated</b> (see {@link #setVariable}). Written even when empty,
-     * so a nested prefab's override of one variable is not an override of the whole map.
+     * The overrides — saved, not replicated (see {@link #setVariable}). Written even when empty, so a nested prefab's
+     * override of one variable is not an override of the whole map.
      */
     @Override
     public Tag serializeAdditionalNBT(HolderLookup.Provider provider) {
@@ -3379,9 +3109,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * ⚠️ Cleared here rather than in {@link #deserializeAdditionalNBT}: the parser only calls that
-     * when the key is present, and a save with no overrides has none — so an undo back to "nothing
-     * overridden" has to clear what is there, or the values would survive their own removal.
+     * Cleared here rather than in {@link #deserializeAdditionalNBT}, which the parser calls only when the key is
+     * present: an undo back to "nothing overridden" must clear what is there.
      */
     @Override
     public void beforeDeserialize() {
@@ -3403,6 +3132,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         applyVariableOverrides();
     }
 
+    /**
+     * Writes only. This also writes full snapshots (a player starting to track) and saves, neither a declaration, so
+     * the version is advanced where the change is declared, in {@link #updateTick}. Advanced here, a snapshot taken
+     * between a script's write and the next tick swallowed the declaration: the newcomer got the value and every
+     * existing watcher waited for the audit. {@link #writeMontages} has the same rule.
+     */
     private void writeVariables(ESStateOut out) {
         var payload = new ESStateBytes(32);
         vars.write(payload);
@@ -3419,37 +3154,25 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Notices a variable somebody set through {@link #animContext()}.
+     * Notices a variable somebody set through {@link #animContext()}. The context is handed out mutable, so there is
+     * nothing to hook; it counts its own writes and this compares the count — every tick, with no interval, because a
+     * variable set is a thing to tell clients about now.
      *
-     * <p>The context is handed out mutable — gameplay writes into it by name — so there is nothing
-     * to hook. It counts its own writes instead, and this compares the count.
-     *
-     * <p>Every tick, with no interval: a variable somebody set is a thing to tell clients about now,
-     * and a component that noticed it three seconds later would look like network latency.
-     *
-     * <p>⚠️ <b>The graph itself is not advanced here.</b> That is {@link #advance(float)}, driven by
-     * the display's clock in {@link #updateFrame} — including the layer-asset
-     * re-checks it does on its own counters, which are counted in <i>calls</i> and belong to that
-     * clock. {@link #setTickInterval} is the simulation's and would be the wrong instrument for them.
-     *
-     * <p><b>The montages, on a server, are</b> — see {@link #tickMontages}: a server has no frame,
-     * and a montage is the one animation whose clock the other side has to agree with.
+     * <p>The graph itself is not advanced here but by the display's clock, in the frame pass ({@link #updateFrame},
+     * {@link #evaluateFrame()}), whose layer-asset re-checks are counted in calls; {@link #setTickInterval} is the
+     * simulation's and the wrong instrument for them. The montages on a server are advanced here — see
+     * {@link #tickMontages}: a server has no frame, and a montage is the one animation whose clock the other side has
+     * to agree with.
      */
     @Override
     public void updateTick(float deltaSeconds) {
         playEventGraphs();
         playDueMontages();
         tickMontages(deltaSeconds);
-        // ⚠️⚠️⚠️ <b>This is how the SERVER learns which variables replicate, and it needs its own
-        // way.</b> Everywhere else the projection is read off the back of resolving a blueprint —
-        // and {@code resolve()} is driven by the client's animator, which a server does not have.
-        // So a server held an empty set for ever and sent nothing, while the value sat in its
-        // context and every client computed a default. It was invisible until the "untold means
-        // every number goes" fallback was removed, and then visible only to a SECOND client:
-        // es_mp_sword's watcher reads Armed = 0 while the driver reads 1.
-        //
-        // ⚠️ Cheap: the lookup is a cached file read keyed on the blueprint reference and the set is
-        // rebuilt only when the projection's bytes change.
+        // How the server learns which variables replicate: elsewhere the projection is read while resolving a
+        // blueprint, which the client's animator drives and a server lacks — so a server held an empty set and sent
+        // nothing while every client computed a default.
+        // Cheap: exposedVariables() re-reads on a cadence and rebuilds the set only when the projection changes.
         exposedVariables();
         int version = vars.version();
         if (version != publishedVars) {
@@ -3459,29 +3182,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Evaluates the graph for the frame the display just spent. <b>Client only.</b>
+     * Prepares the graph for the frame the display just spent. Client only; the frame driver measures the frame once
+     * for everybody and clamps a stalled one by vanilla's rule.
      *
-     * <p>This used to be {@code BlueprintAnimator}: a client-side singleton keeping a weakly-keyed
-     * table of {@code System.nanoTime()} baselines plus the timeline epoch each one was taken at, so
-     * it could tell a real elapsed frame from a pause and from a scrub. The frame driver measures the
-     * frame once for everybody now — and vanilla clamps a stalled one for us — so the baseline, the
-     * epoch it was stamped with and the hand-rolled 0.25 s ceiling all went with it.
+     * <p>A paused blueprint still advances by zero rather than not advancing: that maintains the layer links and
+     * re-poses, which keeps a paused preview showing its pose. It still costs what a pose costs, so it is measured.
      *
-     * <p>⚠️ <b>A paused blueprint still advances by zero rather than not advancing.</b> That is not
-     * pedantry: advancing by zero maintains the layer links and re-poses, which is what keeps a
-     * paused preview showing the pose it is paused on. It also still costs what a pose costs, so it
-     * is measured — a scene full of paused subjects that reported as free is how the profiler lied
-     * once already.
-     *
-     * <p>⚠️ <b>This is only the render-thread half, and on its own it produces no pose.</b> It decides
-     * what this frame will be — the step, whether to evaluate at all, how far to interpolate — and
-     * runs the parts that cannot leave this thread. {@link #evaluateFrame()} does the rest, and the
-     * driver may run it on a worker or skip straight past it.
-     *
-     * <p><b>A caller holding this component and wanting a pose out of it wants {@link #advance}</b>,
-     * which is both halves. Two scenarios called this one and read the pose immediately after,
-     * because before the split it was the whole thing — and got the previous frame's pose with
-     * nothing to say so.
+     * <p>Only the render-thread half, producing no pose on its own: it decides the step, whether to evaluate and how
+     * far to interpolate, and runs what cannot leave this thread. {@link #evaluateFrame()} does the rest, and the
+     * driver may run it on a worker or skip it. A caller holding this component and wanting a pose wants
+     * {@link #advance}, which is both halves; calling this and reading the pose gets the previous frame's.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
@@ -3503,20 +3213,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * <b>Unreal's {@code PreUpdate}</b>: the one thing a bone controller cannot read for itself.
+     * Unreal's {@code PreUpdate}: what a bone controller cannot read for itself. A physics chain simulates in the
+     * rig's own frame, so it must be told what that frame is doing in the world — and the rig's world matrix and the
+     * entity's gravity are game-thread values the graph's evaluation, on a worker, may not touch. Hence
+     * {@code AnimDynamicsNode}'s two entry points.
      *
-     * <p>A physics chain simulates in the rig's own frame, so it has to be told what that frame is
-     * doing in the world — and the rig's world matrix and the entity's gravity are game-thread
-     * values that the graph's evaluation, which runs on a worker, may not touch. This is the whole
-     * of the split, and it is why {@code AnimDynamicsNode} has two entry points rather than one.
-     *
-     * <p>⚠️⚠️ Measured from <b>this component's own object</b>, which is the space the model pose is
-     * in — and not from the rig's root bone, which is one level down and is where the import's scale
-     * lives. Both are defensible read as English and only one is right: the solver works in the model
-     * pose's space, and {@code ModelPose.computeFrom} already composes the root joint's bind scale
-     * into it. Measure from the bone and that factor is counted twice — the chain is handed a pose in
-     * blocks and told a block is forty units, so the links are simulated forty times too fat and land
-     * nowhere near the bones they are written back to.
+     * <p>Measured from this component's own object, the space the model pose is in, not from the rig's root bone one
+     * level down, where the import's scale lives: {@code ModelPose.computeFrom} already composes the root joint's bind
+     * scale into the pose, so measuring from the bone counts that factor twice and simulates the links many times too
+     * large.
      */
     private void preUpdateAnimDynamics(float deltaSeconds) {
         var instance = instance();
@@ -3534,7 +3239,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         animDynamicsModelToActor.set(rig.transform().localToWorld());
         if (tree == null || tree.level() == null) {
             // a document or a preview: in no level, so the rig's own space is the only frame there
-            // is — and whatever moves it (a root motion preview) moves it per frame, so the frame IS
+            // is — and whatever moves it (a root motion preview) moves it per frame, so the frame is
             // the motion sample
             animDynamicsMatrix.set(animDynamicsModelToActor);
         } else {
@@ -3563,13 +3268,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         for (var chain : instance.animDynamicsNodes()) {
             chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity);
         }
-        // ⚠️⚠️ The MOTION is sampled once a tick, from the tick's own transform, and not from the
-        // interpolated one the frame above just used. An entity moves per tick; between ticks the
-        // renderer draws a straight line from where it was to where it is. Differentiating that line
-        // per frame finds no acceleration at all inside a tick and the whole tick's change of speed
-        // squeezed into one frame at its end — a blow that scales with the frame rate, which is the
-        // one thing secondary motion must not do. A fox walking at a perfectly steady pace was being
-        // told, every tick, that it had just accelerated at several g. See AnimDynamicsSim.sampleMotion.
+        // The motion is sampled once a tick, from the tick's own transform, not the interpolated one used above. An
+        // entity moves per tick and is drawn along a straight line between ticks; differentiating that per frame finds
+        // no acceleration inside a tick and the whole tick's change of speed in one frame at its end — a blow that
+        // scales with the frame rate. See AnimDynamicsSim.sampleMotion.
         if (!(deltaSeconds > 0f)) {
             return;
         }
@@ -3590,8 +3292,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The preview's ground: the floor line at y = 0 every viewport draws. The editor's Floor switch
-     * and its stairs (doc 36 §6 I5) replace this with the terrain the author chose.
+     * The preview's ground: the floor line at y = 0 every viewport draws. The editor's Floor switch and its stairs (doc
+     * 36 §6 I5) replace this with the terrain the author chose.
      */
     private static final GroundProbe PREVIEW_GROUND = GroundProbe.flat(0f);
 
@@ -3602,19 +3304,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient Supplier<GroundProbe> previewGround = () -> PREVIEW_GROUND;
 
     /**
-     * The ground a preview's Foot Placement probes, read every update — the ABP editor hands in
-     * its View menu's Floor ({@code PreviewFloor.probe}), so switching it off takes the ground away
-     * under the feet the next frame.
+     * The ground a preview's Foot Placement probes, read every update — the ABP editor hands in its View menu's Floor
+     * ({@code PreviewFloor.probe}), so switching it off takes the ground away the next frame.
      */
     public void setPreviewGround(Supplier<GroundProbe> ground) {
         this.previewGround = ground == null ? () -> PREVIEW_GROUND : ground;
     }
 
     /**
-     * What Foot Placement reads the ground through — see {@code GroundProbe}. A block probe on a
-     * <b>client</b> level only: the server's chunk source cannot be read off its thread without
-     * parking the caller on it, and a server-side graph has no feet to place anyway. One probe per
-     * host, kept, so re-binding every update allocates nothing.
+     * What Foot Placement reads the ground through — see {@code GroundProbe}. A block probe on a client level only: the
+     * server's chunk source cannot be read off its thread without parking the caller on it, and a server-side graph has
+     * no feet to place. One probe per host, kept, so re-binding every update allocates nothing.
      */
     private GroundProbe groundProbeFor(@Nullable PrefabInstance tree) {
         var level = tree == null ? null : tree.level();
@@ -3636,10 +3336,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * <b>The Rigid Body nodes' game-thread half</b> — Unreal's {@code FAnimNode_RigidBody::PreUpdate} (doc 56 §18), for
-     * the running graph and its layers: the asset each simulates (its own, else this pose source's), where the rig is —
-     * from a whole block near it, as a float far out is centimetres off — gravity and the world's clock, and once a tick
-     * where the rig was at the tick, which is what the simulation space's moving is measured from.
+     * The Rigid Body nodes' game-thread half — Unreal's {@code FAnimNode_RigidBody::PreUpdate} (doc 56 §18), for the
+     * running graph and its layers: the asset each simulates (its own, else this pose source's), where the rig is —
+     * relative to a whole block near it, as a float far out is centimetres off — gravity and the world's clock, and
+     * once a tick where the rig was at the tick, which is what the simulation space's movement is measured from.
      */
     private void preUpdateRigidBodies(
             AnimGraphInstance instance, @Nullable PrefabInstance tree, @Nullable Entity host, float deltaSeconds) {
@@ -3653,7 +3353,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (!any) {
             return;
         }
-        // ⚠️ Clients only (doc 56 §18.4): a server poses a body for its colliders while a move plays, and in a single
+        // Clients only (doc 56 §18.4): a server poses a body for its colliders while a move plays, and in a single
         // player game it shares the client's installed solver — unfed, a node passes its pose through and makes nothing
         if (tree != null && tree.level() != null && !tree.level().isClientSide) {
             return;
@@ -3893,10 +3593,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient int animDynamicsSampledTick = -1;
 
     /**
-     * The gravity of the world this rig is in, per second squared.
-     *
-     * <p>⚠️ {@code getGravity()} is per tick per tick, hence the two twenties — the same conversion
-     * {@code MoveEnvSampler} does. Unreal's default is 980 cm/s² and does not transfer; 32 is
+     * The gravity of the world this rig is in, in blocks per second squared. {@code getGravity()} is per tick per tick,
+     * hence the two twenties, as in {@code MoveEnvSampler}. Unreal's default of 980 cm/s² does not transfer; 32 is
      * Minecraft's own, and is what a document with no entity gets.
      */
     private static float gravityOf(@Nullable PrefabInstance tree) {

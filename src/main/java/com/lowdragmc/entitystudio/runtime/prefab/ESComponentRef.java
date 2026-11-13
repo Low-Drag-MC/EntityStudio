@@ -54,7 +54,7 @@ public final class ESComponentRef {
         component = null;
     }
 
-    /** Another reference to the same component — a reference is changed in place ({@link #set}), so a copy is a new one. */
+    /** Another reference to the same component: a reference is changed in place ({@link #set}), so a copy is new. */
     public ESComponentRef copy() {
         ESComponentRef copy = new ESComponentRef();
         copy.object = object;

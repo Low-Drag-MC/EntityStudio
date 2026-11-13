@@ -5,18 +5,13 @@ import net.minecraft.nbt.CompoundTag;
 /**
  * A component this installation has no class for, holding its data untouched.
  *
- * <p>Loading used to drop such a component <b>and discard its payload</b>, which is only harmless
- * while nothing ever writes the tree back. It stopped being harmless the moment the server got
- * trees: a server without some client-side type would read a prefab, keep everything it understood,
- * and save a file with that component deleted — data loss with no error, on a path nobody would
- * think to test. The same applies to a world loaded once without an add-on installed.
+ * <p>Loading used to drop such a component and its payload, harmless only while nothing writes the tree back. Once the
+ * server had trees, a server without some client-side type would save a prefab with that component deleted, data loss
+ * with no error; so would a world loaded once without an add-on installed.
  *
- * <p>So an unknown type becomes one of these instead. It does nothing, draws nothing, ticks nothing,
- * and writes back exactly the bytes it read, under exactly the type string it read them under. Put
- * the add-on back and the component returns.
- *
- * <p>It is deliberately not registered in {@link ESComponents}: it is not a type, it is what stands
- * in for one.
+ * <p>So an unknown type becomes one of these. It does nothing, draws nothing, ticks nothing, and writes back exactly
+ * the bytes it read under the type string it read them under; put the add-on back and the component returns. Not
+ * registered in {@link ESComponents}: it is not a type but what stands in for one.
  */
 public final class UnknownComponent extends ESComponent {
 
@@ -28,10 +23,8 @@ public final class UnknownComponent extends ESComponent {
     }
 
     /**
-     * The type it is standing in for — so a round trip writes the original string back.
-     *
-     * <p>Reporting its own name here would rename the component on save, which is the same data loss
-     * one step later.
+     * The type it stands in for, so a round trip writes the original string back; its own name here would rename the
+     * component on save, the same data loss one step later.
      */
     @Override
     public String type() {

@@ -101,8 +101,8 @@ public final class ESAssets {
 
     /**
      * One composed value ({@link ESAssetKind.Builder#composedOf}), kept only while something else holds it — Unreal's
-     * transient montage, collected once nothing plays it ({@code AnimMontage.cpp:3245}). Its references are for anybody
-     * to make up — a recipe's numbers, a client's included — so nothing one names may stay for good.
+     * transient montage, collected once nothing plays it. Its references are for anybody to make up — a recipe's
+     * numbers, a client's included — so nothing one names may stay for good.
      */
     private static final class Composed extends WeakReference<Object> {
         private final Map<String, Composed> in;
@@ -282,9 +282,9 @@ public final class ESAssets {
     }
 
     /**
-     * ⚠️ Under the slot's own lock, not inside the map's: a derivation may ask this library for other
-     * assets, and a compile should not hold up lookups of anything else. A value asked for again while it is being made or
-     * checked on this thread — assets that read each other — is handed over as it is, made of nothing more.
+     * Under the slot's own lock, not inside the map's: a derivation may ask this library for other assets, and a
+     * compile should not hold up lookups of anything else. A value asked for again while it is being made or checked on
+     * this thread — assets that read each other — is handed over as it is, made of nothing more.
      */
     @Nullable
     private <T> T derive(ESAssetKind<T> kind, String ref) {
@@ -334,9 +334,11 @@ public final class ESAssets {
      * The value {@code ref} is composed into from its part: the same one for as long as it is held anywhere, made again
      * once the part has changed or nothing held it ({@link Composed}); the entry of one that was collected is swept out
      * by the next composition. A reference nothing can be composed of is not kept either — asked again, it is tried
-     * again. ⚠️ Under the kind's lock, the part looked up outside it, as a derivation's is: one composition of a
-     * reference at a time, so two asking at once are handed the same value — only a part changed while what was made of
-     * the old one still plays leaves two, the old and the new.
+     * again.
+     *
+     * <p>Under the kind's lock, the part looked up outside it, as a derivation's is: one composition of a reference at
+     * a time, so two asking at once are handed the same value — only a part changed while what was made of the old one
+     * still plays leaves two, the old and the new.
      */
     @Nullable
     private <T> T compose(ESAssetKind<T> kind, String partRef, String ref) {

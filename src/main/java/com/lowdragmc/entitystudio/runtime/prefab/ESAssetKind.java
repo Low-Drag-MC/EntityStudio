@@ -241,9 +241,9 @@ public final class ESAssetKind<T> {
         }
 
         /**
-         * Computed from {@code base}'s asset under the same reference, and client-only when it is.
-         * Asked for, it is first looked for in the sources — so one built in code can be handed over
-         * directly — and otherwise derived from the base, once per base instance.
+         * Computed from {@code base}'s asset under the same reference, and client-only when it is. Looked for first in
+         * the sources, so one built in code can be handed over directly; otherwise derived from the base, once per
+         * base instance.
          */
         @SuppressWarnings("unchecked")
         public <B> Builder<T> derivedFrom(ESAssetKind<B> base, Derivation<? super B, ? extends T> derivation) {
@@ -260,11 +260,11 @@ public final class ESAssetKind<T> {
         }
 
         /**
-         * Some references of this kind name no asset but a recipe made of one of {@code part}'s — a montage made of one
+         * Some references of this kind name no asset but a recipe made of one of {@code part}'s: a montage made of one
          * clip, Unreal's dynamic montage. Asked for such a reference, a library with nothing under it composes the
-         * value from its own copy of the part — so every side that is asked for it makes its own. The same reference is
-         * the same value for as long as anything holds it, and until the part changes; ⚠️ nothing is kept of one that
-         * nothing holds, nor of one that composes into nothing: such references are anybody's to make up.
+         * value from its own copy of the part, so every side asked makes its own. The same reference is the same value
+         * while anything holds it and until the part changes. Nothing is kept of one that nothing holds, nor of one
+         * that composes into nothing: such references are anybody's to make up.
          *
          * @param partRef the part's reference in a reference of this shape; null for any other reference
          * @param compose the value, from the reference and the part; null when the recipe makes none
@@ -278,7 +278,9 @@ public final class ESAssetKind<T> {
             return this;
         }
 
-        /** @throws IllegalStateException for a kind both derived and composed: a derived kind names nothing of its own */
+        /**
+         * @throws IllegalStateException for a kind both derived and composed: a derived kind names nothing of its own
+         */
         public ESAssetKind<T> build() {
             if (base != null && part != null) {
                 throw new IllegalStateException("'" + id + "' is derived, and so composes no reference of its own");

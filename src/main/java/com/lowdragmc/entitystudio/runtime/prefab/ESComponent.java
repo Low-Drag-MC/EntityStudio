@@ -21,33 +21,28 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A component attached to an {@link ESObject} — the Unity Component analog and the framework's
- * primary extension point: rendering, animation, collision (P2), FX all attach here. Components are
- * pure behavior + data; the object owns the transform and the hierarchy.
+ * A component attached to an {@link ESObject} — Unity's Component, and the framework's main extension point:
+ * rendering, animation, collision, FX all attach here. Components are behaviour and data; the object owns the
+ * transform and the hierarchy.
  *
- * <p><b>There is no {@code draw} here</b> (design doc 17 §3'.1). Every component exists on both
- * sides — the server has to know that an object carries a renderer, which bone it hangs off and how
- * big it is — but only the client executes a draw. So drawing is a <i>capability</i> a component
- * may additionally implement ({@code client/prefab/IPrefabRenderer}), and this base class holds
- * only structure and state. The same reasoning is why Unreal's dedicated server still owns its
- * SkeletalMeshComponents.
+ * <p>No {@code draw} here (doc 17 §3'.1). Every component exists on both sides — the server has to know that an
+ * object carries a renderer, which bone it hangs off and how big it is — but only the client draws. So drawing is a
+ * separate drawer registered against the component's type ({@code client/prefab/IComponentDrawer}), and this class
+ * holds only structure and state. Unreal's dedicated server keeps its SkeletalMeshComponents for the same reason.
  *
- * <p><b>Annotated fields are the component's data.</b> {@link IConfigurable} turns
- * {@code @Configurable} fields into inspector rows and {@link IPersistedSerializable} writes the
- * same fields (plus {@code @Persisted} ones) to NBT, so the usual component declares its state once
- * and writes no serialization code. Annotations are here to remove boilerplate, not to be
- * mandatory: anything genuinely awkward to express — dynamic row counts,
- * the replication payload — stays an ordinary method.
+ * <p>Annotated fields are the component's data: {@link IConfigurable} turns {@code @Configurable} fields into
+ * Inspector rows and {@link IPersistedSerializable} writes them (plus {@code @Persisted} ones) to NBT, so the usual
+ * component writes no serialization code. Not mandatory: what is awkward as a field — dynamic row counts, the
+ * replication payload — stays an ordinary method.
  *
- * <p>⚠️⚠️ <b>A field initialiser here must not touch a Minecraft registry</b> — no
- * {@code ItemStack.EMPTY}, no {@code Blocks.AIR.defaultBlockState()}. {@code ESCommonComponentsTest}
- * constructs one of every shipped type in a plain JUnit JVM, where those throw "Not bootstrapped",
- * and the test side cannot fix it either: NeoForge's {@code FeatureFlags} needs FML's mod list.
- * Default such a field to <b>null</b> and resolve it where it is used — LDLib2 persists and restores
- * a null field as one ({@code IDirectAccessor.readField}), so the saved shape is unaffected.
+ * <p>A field initialiser must not touch a Minecraft registry — no {@code ItemStack.EMPTY}, no
+ * {@code Blocks.AIR.defaultBlockState()}. {@code ESCommonComponentsTest} constructs one of every shipped type in a
+ * plain JUnit JVM, where those throw "Not bootstrapped", and the test cannot bootstrap them (NeoForge's
+ * {@code FeatureFlags} needs FML's mod list). Default such a field to null and resolve it where used; LDLib2 persists
+ * and restores a null field as null ({@code IDirectAccessor.readField}), so the saved shape is unaffected.
  *
- * <p><b>From a script</b> (doc 47) what every component has — its switch, its object — is called on a component
- * wired in: there is no one kind of component to look for below an object ({@code MemberTargets}).
+ * <p>From a script (doc 47) what every component has — its switch, its object — is called on a component wired in:
+ * there is no one kind of component to look for below an object ({@code MemberTargets}).
  */
 @ScriptClass(category = "es_script")
 public abstract class ESComponent implements IConfigurable, IPersistedSerializable, ESTarget, Destroyable {
@@ -62,21 +57,16 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     static final int AFTER = 8;
 
     /**
-     * <b>Which update hooks a class overrides</b>, worked out once per class and never declared.
+     * Which update hooks a class overrides, worked out once per class and never declared.
      *
-     * <p>⚠️ <b>This replaced a declaration, and the reason is that a declaration can disagree with the
-     * class.</b> Taking part used to be {@code ESComponentType.neverTicks()} — opt-<i>out</i>, chosen
-     * because opt-in's mistake ("I overrode it and forgot to say so") is silent, and paid for by
-     * virtual-calling into an empty method for every component that had nothing to do. There was a
-     * reflection test to catch the disagreement, and it could only cover the types this mod ships.
+     * <p>Derived because a declaration can disagree with the class. Taking part used to be an opt-out
+     * ({@code ESComponentType.neverTicks()}, since opt-in's mistake — "overrode it and forgot to say so" — is silent),
+     * paid for by virtual-calling an empty method on every component with nothing to do, and the reflection test that
+     * caught disagreements covered only this mod's types. With the class as the one source of truth, add-ons get the
+     * same guarantee without a test, and a component with no per-tick work is in no list.
      *
-     * <p>Deriving it removes the choice. There is one source of truth — the class — so opt-in is
-     * free of its own failure mode, add-ons get the same guarantee as we do without a test, and a
-     * component that does no per-tick work is not in any list to be called.
-     *
-     * <p>{@link ClassValue} rather than a map: it is the JDK's class-keyed cache, it does not hold a
-     * class loader alive, and the answer is read once per component <b>construction</b> — never per
-     * tick, where it is a field read of {@link #updates}.
+     * <p>{@link ClassValue}: the JDK's class-keyed cache, which does not hold a class loader alive. Read once per
+     * component construction; per tick it is a field read of {@link #updates}.
      */
     private static final ClassValue<Integer> OVERRIDDEN_HOOKS = new ClassValue<>() {
         @Override
@@ -106,7 +96,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return false;
     }
 
-    /** Which of {@link #TICKS} / {@link #FRAMES} this component's class takes part in. */
+    /** Which of the four hook bits above this component's class takes part in. */
     private final int updates = OVERRIDDEN_HOOKS.get(getClass());
 
     @Nullable
@@ -121,30 +111,24 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     private UUID id; // minted on first use: copies and loads assign one, so most never need a random one
 
     /**
-     * <b>Whether this component runs</b> — Unity's {@code Behaviour.enabled}, Unreal's
-     * {@code bIsActive}. Declared here rather than repeated per component.
+     * Whether this component runs — Unity's {@code Behaviour.enabled}, Unreal's {@code bIsActive}. Declared here
+     * rather than per component.
      *
-     * <p>⚠️ {@code @Persisted} rather than {@code @Configurable}, and the difference is only that it
-     * is <b>not</b> a row: it lives on the component's header bar, at the start, the way Unity and
-     * Unreal both draw it. LDLib2 reads either annotation for NBT and the key is the field name for
-     * both, so the saved bytes are the same as when this was a row. See
-     * {@code ESObjectInspector.decorateComponentBar}.
+     * <p>{@code @Persisted}, not {@code @Configurable}, only so it is not a row: it sits at the start of the
+     * component's header bar, as Unity and Unreal draw it ({@code ESObjectInspector.decorateComponentBar}). LDLib2
+     * saves either under the field name, so the bytes are the same as when it was a row.
      */
     @Persisted
     private boolean enabled = true;
 
     /**
-     * <b>Whether this component is running</b> — the pushed answer that {@link #isActive()} reads,
-     * and equivalently "has {@link #onEnable()} been delivered without an {@link #onDisable()} after
-     * it".
+     * Whether this component is running — the pushed answer {@link #isActive()} reads, and equally "has
+     * {@link #onEnable()} been delivered without an {@link #onDisable()} after it". One field because one fact: every
+     * walk that changes the answer hands it to {@link #setTreeActive}, which compares against this, so the transition
+     * check and the value everybody reads cannot drift apart.
      *
-     * <p>Those are one field because they are one fact. What every walk that changes the answer does
-     * is compute it for a subtree and hand it to {@link #setTreeActive}, which compares it against
-     * this — so the comparison that detects a transition and the value everybody reads are the same
-     * thing, and cannot drift apart.
-     *
-     * <p>⚠️ It is a <i>remembered</i> answer, so it is checked against the walk it replaced:
-     * {@link #isActiveByWalk()}, over whole trees, in {@code ComponentActiveCacheTest}.
+     * <p>A remembered answer, so it is checked against the walk it replaced, {@link #isActiveByWalk()}, over whole
+     * trees in {@code ComponentActiveCacheTest}.
      */
     private boolean notifiedActive;
 
@@ -155,24 +139,20 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     public abstract String type();
 
     /**
-     * Everything true of this <b>kind</b> of component — how it is drawn, whether two may share an
-     * object, what to call it in a menu. See {@link ESComponentType}.
+     * Everything true of this kind of component — how it is drawn, whether two may share an object, what a menu calls
+     * it. See {@link ESComponentType}.
      *
-     * <p>Resolved from {@link #type()} once and kept, because the thing that asks most often is the
-     * per-frame draw walk: it wants an array subscript, and a map lookup per component per frame is
-     * what this replaced. Never null — an id nobody registered gets an unregistered type rather than
-     * a special case at every call site.
+     * <p>Resolved from {@link #type()} once and kept: the per-frame draw walk asks most, and wants an array subscript,
+     * not a map lookup per component per frame. Never null — an id nobody registered gets an unregistered type rather
+     * than a special case at every call site.
      */
     public final ESComponentType componentType() {
         ESComponentType resolved = cachedType;
         if (resolved == null) {
             resolved = ESComponents.of(type());
-            // ⚠️ Only a REGISTERED answer is remembered, and that condition is the whole point. An
-            // unregistered type is not a settled answer, it is "nothing has declared this yet" — and
-            // a component built before its own type was declared would otherwise keep saying that
-            // for ever: no index, so never drawn and never animated; ticks and duplicates as the
-            // defaults guess, not as the kind declares — two questions the tree asks.
-            // Every one of those failures is silent, which is what makes it worth a branch.
+            // only a registered answer is remembered: an unregistered one means "not declared yet", and a component
+            // built before its type was declared would keep it for ever — no index, so never drawn or animated, and
+            // ticks and duplicates as the defaults guess, not as the kind declares. All silent
             if (resolved.isRegistered()) {
                 cachedType = resolved;
             }
@@ -231,15 +211,12 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * The tree this component is part of, or null when it is not in one.
+     * The tree this component is part of, or null when it is not in one. Where it runs hangs off it: the asset library,
+     * the host entity, the play gate, whether it may write to the host — and, through {@link PrefabInstance#entity()},
+     * the other trees mounted on the same entity (how wings on a boss read the boss's mover).
      *
-     * <p>Everything about where this component is running hangs off it: the asset library, the host
-     * entity, the play gate, whether it may write to the host — and, through
-     * {@link PrefabInstance#entity()}, the <b>other</b> trees mounted on the same entity, which is
-     * how wings on a boss read the boss's mover.
-     *
-     * <p>Null is ordinary and must be handled rather than assumed away: a component that has been
-     * detached, or one on a tree that was built and not yet adopted, is genuinely nowhere.
+     * <p>Null is ordinary and must be handled: a detached component, or one on a tree built and not yet adopted, is
+     * nowhere.
      */
     @Nullable
     protected PrefabInstance tree() {
@@ -247,12 +224,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * The entity this component's tree runs on, or null — the editor previews a tree with no entity.
-     *
-     * <p>Public because what needs it is the client-side drawers, which live in another package: a
-     * material may name the wearer's own skin, an item renderer reads the wearer's inventory. "Which
-     * body is this on" is a question about the tree rather than about a kind of component, so it is
-     * answered once, here.
+     * The entity this component's tree runs on, or null — the editor previews a tree with no entity. Public for the
+     * client-side drawers in another package (a material naming the wearer's skin, an item renderer reading the
+     * wearer's inventory): "which body is this on" is about the tree, so it is answered once, here.
      */
     @Nullable
     public Entity hostEntity() {
@@ -262,8 +236,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     /**
      * The level this component's tree is in — its entity's, or the one it was put in by itself — or null in an
-     * editor. ⚠️ Ask this, not {@link #hostEntity()}, for a level or a side: a tree standing in the level with no
-     * entity under it has one.
+     * editor. Ask this, not {@link #hostEntity()}, for a level or a side: a tree standing in the level with no entity
+     * under it has one.
      */
     @Nullable
     public Level level() {
@@ -272,11 +246,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * Whether this component's tree is being <b>looked at</b> rather than played — the prefab
-     * document, and every preview viewport ({@link PrefabInstance#isEditor()}).
-     *
-     * <p>Public for the same reason {@link #hostEntity()} is: a drawer may stand in for a missing
-     * host in a preview and nowhere else.
+     * Whether this component's tree is being looked at rather than played — the prefab document, and every preview
+     * viewport ({@link PrefabInstance#isEditor()}). Public for the same reason as {@link #hostEntity()}: a drawer may
+     * stand in for a missing host in a preview and nowhere else.
      */
     public boolean isEditorTree() {
         PrefabInstance tree = tree();
@@ -284,15 +256,11 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * The asset library <b>of the side this component's tree is on</b>.
+     * The asset library of the side this component's tree is on. Never a global: the same class runs in the editor, on
+     * a client entity and on a server entity in one process, with different libraries (the server's loads no
+     * client-only kind). The answer travels with the tree ({@link PrefabInstance#assets()}).
      *
-     * <p>Never a global: the same class runs in the editor, on a client entity and on a server
-     * entity in one process, and the three have different libraries — the server's deliberately
-     * loads no client-only kind. The answer travels with the tree ({@link PrefabInstance#assets()}),
-     * so a component gets the right one by asking rather than by being on the right side.
-     *
-     * <p>A component with no tree resolves only what is built in code: it is not anywhere, so there is
-     * no library it could mean.
+     * <p>A component with no tree resolves only what is built in code: it is nowhere, so no library is meant.
      */
     protected ESAssets assets() {
         PrefabInstance tree = tree();
@@ -311,38 +279,28 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * <b>Is this component actually running.</b> Its own flag, its object's, every ancestor's, and
-     * whether the tree is owned by anything.
+     * Whether this component is actually running: its own flag, its object's, every ancestor's, and whether the tree
+     * is owned by anything.
      *
-     * <p><b>One field read</b>, because the answer is <i>pushed</i>: every path that can change it —
-     * a flag flipped anywhere up the chain, a branch reparented, a tree adopted or destroyed — walks
-     * the affected subtree and tells each component, synchronously, inside the same call. So it still
-     * does not wait for a tick to become true, which is the property that matters:
-     * {@code drivingMover} asks this to decide whether vanilla or a mover moves a body, and an answer
-     * that only arrived one tick later would be one tick of nothing moving the body at all.
+     * <p>One field read, because the answer is pushed: every path that can change it — a flag flipped up the chain, a
+     * branch reparented, a tree adopted or destroyed — walks the affected subtree and tells each component in the same
+     * call. So it is true without waiting for a tick, which matters: {@code drivingMover} asks this to decide whether
+     * vanilla or a mover moves a body, and a tick late would be a tick of nothing moving it. A read, not a walk,
+     * because of where it is asked: every vanilla suppression ({@code DrivenEntities.isDriven} → {@code drivingMover}),
+     * the per-tick pump ({@link #pollTick()}) and the per-frame animator walk, per component.
      *
-     * <p>It has to be one read rather than a walk because of where it is asked. Every suppression of
-     * vanilla goes through {@code DrivenEntities.isDriven} → {@code drivingMover}; the per-tick pump
-     * asks it once per component ({@link #pollTick()}), and so does the per-frame animator walk.
-     * Walking to the root for each of those is a walk per component per frame.
-     *
-     * <p>⚠️ A remembered answer is only worth having if it cannot drift, so it is checked against the
-     * walk it replaces — {@link #isActiveByWalk()} — over whole trees, after every operation that can
-     * change it. That is Unreal's own pattern for a cached answer of exactly this kind
-     * ({@code checkSlow(OwnerPrivate == GetActorOwnerNoninline())}), and this codebase already uses
-     * it for {@link ESObject#tree()}.
+     * <p>Checked against the walk it replaces, {@link #isActiveByWalk()}, over whole trees after every operation that
+     * can change it — Unreal's own pattern for such a cache
+     * ({@code checkSlow(OwnerPrivate == GetActorOwnerNoninline())}), also used for {@link ESObject#tree()}.
      */
     public final boolean isActive() {
         return notifiedActive;
     }
 
     /**
-     * The same question worked out from the flags instead of remembered — <b>the reference answer</b>.
-     *
-     * <p>Not for production: it is a walk to the root, which is the thing {@link #isActive()} exists
-     * to avoid. It is here so a test can assert that the two agree, because a pushed answer that
-     * misses a path fails silently and in the worst possible way — a mover that is running and
-     * reports that it is not hands its body straight back to vanilla.
+     * The same answer worked out from the flags — the reference answer, so a test can assert the two agree. Not for
+     * production: it walks to the root. A pushed answer that misses a path fails silently and badly: a running mover
+     * that reports it is not hands its body straight back to vanilla.
      */
     final boolean isActiveByWalk() {
         return enabled && owner != null && owner.isActiveInTree();
@@ -365,11 +323,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * Delivers a change of {@link #isActive()}, given what the owning object has worked out about
-     * itself and its ancestors. Called by {@link ESObject}; nothing else should.
-     *
-     * <p>The owner's half is passed in rather than asked for, because the caller is normally walking
-     * a subtree and already knows it — asking would be a walk back up to the root per component.
+     * Delivers a change of {@link #isActive()}, given the owning object's answer for itself and its ancestors — passed
+     * in because the caller is usually walking a subtree and already knows it. Called by {@link ESObject}; nothing
+     * else should.
      */
     final void setTreeActive(boolean ownerActive) {
         boolean active = ownerActive && enabled;
@@ -391,98 +347,80 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     // ---- lifecycle ----
 
     /**
-     * Called once the component is on an object.
-     *
-     * <p>⚠️ <b>The owner is all it is promised.</b> At this moment the object may have no parent, no
-     * children and no tree: deserialization attaches a component before it attaches the object's
-     * children, and the whole tree is adopted later still. A component that looks around here finds
-     * half a document and no library, and the failure is silent — it resolves nothing and carries on.
-     * Use {@link #onLoaded()} for anything that needs the tree.
+     * Called once the component is on an object. The owner is all it is promised: the object may have no parent, no
+     * children and no tree yet (deserialization attaches a component before the object's children, and the tree is
+     * adopted later still). A component looking around here silently finds half a document and no library; use
+     * {@link #onLoaded()} for anything that needs the tree.
      */
     public void onAttach() {}
 
     public void onDetach() {}
 
     /**
-     * <b>The tree is whole, owned, and about to run</b> — Unity's {@code Awake}, Unreal's
-     * {@code InitializeComponent}. Called once, immediately before the first {@link #onEnable()}.
+     * The tree is whole, owned and about to run — Unity's {@code Awake}, Unreal's {@code InitializeComponent}. Called
+     * once, immediately before the first {@link #onEnable()}: every object exists, the parent chain is complete and
+     * {@code tree()} answers, so a component may resolve references, look up a sibling or ask which side it is on.
      *
-     * <p>The moment {@link #onAttach()} cannot offer: every object of the tree exists, the parent
-     * chain is complete, and {@code tree()} answers — so a component may resolve references, look up
-     * a sibling, or ask which side it is on.
-     *
-     * <p>It is a structural moment rather than a tick, so it happens the instant a
-     * {@link PrefabInstance} takes ownership. A component that is disabled at that point waits: like
-     * {@code Awake}, this arrives on the first activation and never fires for something that is
-     * never switched on.
+     * <p>Structural, not a tick: it comes the instant a {@link PrefabInstance} takes ownership. A component disabled at
+     * that point waits: like {@code Awake}, this arrives on the first activation and never for one never switched on.
      */
     public void onLoaded() {}
 
     /**
-     * <b>This component has started running.</b> Its flag, its object's, and every ancestor's are on,
-     * and the tree has an owner.
-     *
-     * <p>Fires on every activation, not just the first — including one caused entirely by an
-     * ancestor, which the component itself has no way to notice.
+     * This component has started running: its flag, its object's and every ancestor's are on, and the tree has an
+     * owner. Fires on every activation, not just the first — including one caused by an ancestor, which the component
+     * has no way to notice.
      */
     public void onEnable() {}
 
     /**
-     * <b>The tree has been put into play</b> — Unreal's {@code BeginPlay}, delivered by
-     * {@link PrefabInstance#beginPlay()} once whatever spawned it has set what it was spawned with.
+     * The tree has been put into play — Unreal's {@code BeginPlay}, delivered by {@link PrefabInstance#beginPlay()}
+     * once whatever spawned it has set what it was spawned with.
      *
-     * <p>A prefab placed in the world by itself gets it the moment it is spawned, as an actor spawned in
-     * Unreal does. ⚠️ A tree mounted on an entity does not go through it: its scripts begin on their first
-     * tick, after the entity's runtime has numbered its remote calls — see {@code ScriptComponent}.
+     * <p>A prefab spawned into the world — placed by itself, or on a body of its own ({@code StudioEntities.spawn}) —
+     * gets it the moment it is spawned, as an actor spawned in Unreal does. Any other tree on an entity, a client's
+     * copy of a spawned body included, does not: its scripts begin on their first tick, after the entity's runtime has
+     * numbered its remote calls — see {@code ScriptComponent}.
      */
     public void onBeginPlay() {}
 
     /**
-     * <b>This component has stopped running</b> — switched off, its object or an ancestor switched
-     * off, detached from the tree, removed, or its tree destroyed.
+     * This component has stopped running — switched off, its object or an ancestor switched off, detached from the
+     * tree, removed, or its tree destroyed.
      *
-     * <p><b>Where a component lets go.</b> Anything it was holding on the rest of the tree's behalf
-     * belongs here: {@code PoseSourceComponent} hands the bones back their own transforms, because a
-     * rig still bound to a pose nobody is evaluating freezes mid-stride and nothing says why.
+     * <p>Where a component lets go of what it holds on the rest of the tree's behalf: {@code PoseSourceComponent}
+     * hands the bones back their own transforms, because a rig bound to a pose nobody evaluates freezes mid-stride and
+     * nothing says why.
      *
-     * <p>Always paired with an {@link #onEnable()} that came before it, and always delivered before
-     * the component can no longer reach what it needs to release — before {@link #onDetach()},
-     * before {@link #onDestroy()}, before the owner is cleared.
+     * <p>Always paired with an earlier {@link #onEnable()}, and always delivered while the component can still reach
+     * what it must release — before {@link #onDetach()}, before {@link #onDestroy()}, before the owner is cleared.
      */
     public void onDisable() {}
 
     /**
-     * <b>This component is finished with.</b> The last call it ever gets.
-     *
-     * <p>Two ways to arrive here, and both are final:
+     * This component is finished with: the last call it ever gets. Two ways here, both final:
      *
      * <ul>
-     *   <li><b>The tree is gone</b> — an entity despawned, a mount was removed, a level unloaded, a
-     *       document was closed. {@code PrefabInstance.destroy()}.
-     *   <li><b>The component was taken off its object</b> — the Inspector's remove button, an
-     *       importer stripping one component before adding another. {@link ESObject#removeComponent}.
+     *   <li>the tree is gone — an entity despawned, a mount removed, a level unloaded, a document closed
+     *       ({@code PrefabInstance.destroy()});
+     *   <li>the component was taken off its object — the Inspector's remove button, an importer stripping one component
+     *       before adding another ({@link ESObject#removeComponent}).
      * </ul>
      *
-     * <p>Both matter because <b>only one of the two used to fire it</b>, so a component that closed
-     * a handle here was released when its entity despawned and leaked when somebody deleted it. That
-     * is also why {@link #onDetach()} is not enough on its own: it is the exact mirror image, firing
-     * on removal and not on teardown. Unreal fires {@code OnComponentDestroyed} on both paths and so
-     * does Unity's {@code OnDestroy}; see {@link ESObject#removeComponent}.
+     * <p>Only one of the two used to fire it, so a handle closed here was released on despawn and leaked on deletion.
+     * {@link #onDetach()} is not enough either: it is the mirror image, firing on removal and not on teardown. Unreal
+     * fires {@code OnComponentDestroyed} on both paths, and Unity {@code OnDestroy}.
      *
-     * <p>{@link #onDisable()} has already run by the time this arrives, so <b>releasing belongs
-     * there</b> — that is the call that is promised it can still reach the tree. This is for what only
-     * makes sense once: closing a handle, dropping a cache keyed on this instance.
+     * <p>{@link #onDisable()} has already run, so releasing belongs there — the call promised it can still reach the
+     * tree. This is for what only makes sense once: closing a handle, dropping a cache keyed on this instance.
      */
     public void onDestroy() {}
 
     /**
-     * Multiplies every <b>distance this component authored</b> by {@code factor} — an offset, a
-     * radius, a reach. Nothing else: an angle, a damping and a weight are not lengths.
-     *
-     * <p>Only {@code PrefabFile}'s "this tree is in the model's old units" migration calls it, and
-     * that is the whole reason it exists rather than being folded into deserialization: it is a
-     * statement about a <i>file</i>, not about a component. A component with no distances on it —
-     * most of them — needs no override.
+     * Multiplies every distance this component authored by {@code factor} — an offset, a radius, a reach; not an
+     * angle, a damping or a weight. Called only by {@code PrefabFile}'s migration of a tree still in the model's old
+     * units: a statement about a file, not a component, which is why it is not part of deserialization. Most
+     * components have no distances and need no override.
      */
     public void scaleAuthoredOffsets(float factor) {}
 
@@ -490,15 +428,12 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     private boolean destroyed;
 
     /**
-     * Delivers {@link #onDestroy()}, <b>once ever</b>. Called by {@link ESObject}; nothing else should.
+     * Delivers {@link #onDestroy()} once ever. Called by {@link ESObject}; nothing else should.
      *
-     * <p>Guarded by a flag rather than by hope, because there are now two ways to arrive and they can
-     * both happen to the same component: a tree is destroyed, and then something removes a component
-     * from it — an editor closing a document and rebuilding its Inspector over the top. That is the
-     * same argument {@code PrefabInstance.destroy()} already makes one level up, and it is not
-     * theoretical there either. A second {@code onDestroy} is not a harmless repeat: it is the last
-     * call a component gets, which is exactly where a handle gets closed, so the second one closes it
-     * again.
+     * <p>Guarded by a flag because both ways in can happen to one component: a tree is destroyed, then something
+     * removes a component from it (an editor closing a document and rebuilding its Inspector over the top). A second
+     * {@code onDestroy} is not harmless: it is where a handle gets closed, so it would close it again.
+     * {@code PrefabInstance.destroy()} guards the same way one level up.
      */
     final void destroy() {
         if (destroyed) {
@@ -516,7 +451,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     /**
      * Whether {@link #destroy()} has run — its tree thrown away, or it taken off its object — Unreal's component marked
-     * garbage ({@code DestroyComponent}, {@code ActorComponent.cpp:2204}; its actor's, {@code LevelActor.cpp:1057}).
+     * garbage ({@code DestroyComponent}, or its actor's {@code DestroyActor}).
      */
     @Override
     public boolean isDestroyed() {
@@ -536,111 +471,85 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * Advances one simulation tick. <b>Both sides run this.</b>
+     * Advances one simulation tick. Both sides run this.
      *
-     * <p>The clock both sides have. The other one is {@link #updateFrame}, which only a client
-     * drives. Drawing is neither: it is {@code client/prefab/IComponentDrawer}, a separate object
-     * registered against a component type, because a draw names {@code PoseStack} and a dedicated
-     * server has to be able to load every component class.
+     * <p>The clock both sides have; {@link #updateFrame} is the one only a client drives. Drawing is neither: it is
+     * {@code client/prefab/IComponentDrawer}, a separate object registered against a component type, because a draw
+     * names {@code PoseStack} and a dedicated server has to be able to load every component class.
      *
-     * <p><b>Overriding this is the whole of taking part.</b> A class that overrides it is in the tick
-     * list; one that does not is not in it at all — see {@link #participatesInTick()}. There is
-     * nothing to declare and so nothing that can disagree with the class.
+     * <p>Overriding this is the whole of taking part: a class that overrides it is in the tick list, one that does not
+     * is not ({@link #participatesInTick()}). Nothing to declare, so nothing can disagree with the class.
      *
-     * @param deltaSeconds how much time this call is accounting for. {@link ESUpdateList#TICK_SECONDS}
-     *                     for the usual component, and {@code interval ×} that for one that asked to
-     *                     be run less often ({@link #setTickInterval(int)}) — a component handed a
-     *                     twentieth of a second whatever its interval would integrate a fraction of
-     *                     the motion it was supposed to, and nothing would say why.
-     *
-     *                     <p>A component whose behaviour must not vary with it says so and ignores it:
-     *                     {@code MovementComponent} steps a fixed 1/20 because a solver that is
-     *                     replayed during client prediction has to take the same step every time.
+     * @param deltaSeconds the time this call accounts for: {@link ESUpdateList#TICK_SECONDS}, times the interval for a
+     *                     component that asked to run less often ({@link #setTickInterval(int)}) — handed a twentieth
+     *                     whatever its interval, it would integrate a fraction of its motion and nothing would say
+     *                     why. A component whose behaviour must not vary with it ignores it: {@code MovementComponent}
+     *                     steps a fixed 1/20, because a solver replayed during client prediction has to take the same
+     *                     step every time.
      */
     public void updateTick(float deltaSeconds) {}
 
     /**
-     * Advances by the <b>display's</b> clock. <b>Only a client calls this</b>, once per rendered frame.
+     * Advances by the display's clock. Only a client calls this, once per rendered frame.
      *
-     * <p>The second of the two clocks, and it exists because Minecraft has two where Unreal has one.
-     * Unreal's {@code UActorComponent::TickComponent(float DeltaTime, …)}
-     * ({@code ActorComponent.h:976}) <i>is</i> the frame: everything there runs at whatever rate the
-     * game is drawing. Minecraft simulates at a fixed 20 Hz and draws as fast as it can, so
-     * "advance the simulation" and "advance what is being looked at" are different questions with
-     * different answers, and a framework with one hook makes somebody pick the wrong one.
+     * <p>Minecraft has two clocks where Unreal has one: Unreal's {@code TickComponent} is the frame, while Minecraft
+     * simulates at a fixed 20 Hz and draws as fast as it can. So "advance the simulation" and "advance what is being
+     * looked at" are different hooks. Here goes anything whose rate is the display's — a playhead, an interpolation, a
+     * pose; anything another machine has to agree with is {@link #updateTick}, which both sides run.
      *
-     * <p>What belongs here is anything whose <b>rate is the display's</b>: a playhead, an
-     * interpolation, a pose. What does not is anything another machine has to agree with — that is
-     * {@link #updateTick}, which both sides run.
+     * <p>Not called at all on a dedicated server, on purpose: a server has no honest answer to "how long since the
+     * last frame".
      *
-     * <p>⚠️ It is not called at all on a dedicated server, and that is the point rather than a
-     * limitation: a server has no honest answer to "how long since the last frame".
-     *
-     * @param deltaSeconds real time since the previous frame, in seconds, already clamped for a
-     *                     stalled frame. Computed once per frame by the driver, not per component —
-     *                     see {@code ESFrameDriver}.
+     * @param deltaSeconds real time since the previous frame, in seconds, already clamped for a stalled frame; worked
+     *                     out once per frame by the driver ({@code ESFrameDriver}), not per component
      */
     public void updateFrame(float deltaSeconds) {}
 
     /**
-     * A number that changes whenever the <b>set of Details rows</b> this component would build has
-     * changed under the Inspector — not a value on a row, which the row itself follows, but the
-     * rows: a script component whose script was saved over with a new exposed variable. The editor
-     * polls it for the object on show and rebuilds the pane when it moves. Editor only; nothing in
-     * a game world reads it, so a component may resolve its asset afresh in here.
+     * Changes whenever the set of Details rows this component would build has changed under the Inspector — the rows,
+     * not a value on one: a script component whose script was saved over with a new exposed variable. The editor polls
+     * it for the object on show and rebuilds the pane when it moves. Editor only; nothing in a game world reads it, so
+     * a component may resolve its asset afresh in here.
      */
     public int detailsEpoch() {
         return 0;
     }
 
     /**
-     * The rest of this component's frame, <b>on whatever thread the driver has spare</b>.
+     * The rest of this component's frame, on whatever thread the driver has spare.
      *
-     * <p>Called immediately after {@link #updateFrame} and only for the same frame — so a component
-     * that overrides both is really declaring a split: what has to happen on the render thread, and
-     * what does not. A component that overrides only {@code updateFrame} is unaffected and keeps
-     * running exactly where it always did.
+     * <p>Called right after {@link #updateFrame}, for the same frame, so a component overriding both declares a split:
+     * what has to happen on the render thread and what does not. Overriding only {@code updateFrame} changes nothing.
+     * The split exists because pose evaluation was 5.98 ms of a 6.17 ms frame, on one core, while the others idled;
+     * Unreal splits in the same place ({@code ParallelAnimationEvaluation}) for the same reason.
      *
-     * <p>The split exists because pose evaluation was 5.98 ms of a 6.17 ms frame at 1726 entities,
-     * on one core, while the others were idle. Unreal splits in the same place
-     * ({@code ParallelAnimationEvaluation}) and for the same reason.
-     *
-     * <h2>⚠️ The contract, which nothing can check for you</h2>
-     *
-     * <p>This runs concurrently with the same method on <b>other</b> components — never with anything
-     * else, because the driver joins before the frame is drawn and Minecraft's client tick is the
-     * render thread. So:
+     * <p>The contract, which nothing can check: this runs concurrently with the same method on other components and
+     * with nothing else (the driver joins before the frame is drawn, and Minecraft's client tick is the render thread).
+     * So:
      *
      * <ul>
-     *   <li><b>Reading</b> the world, the entity, or another tree is safe: nothing is writing them
-     *       while this runs.</li>
-     *   <li><b>Writing</b> anything outside this component's own tree is not. That includes lazily
-     *       filling a shared cache, which is the way this goes wrong without looking like it.</li>
-     *   <li>Anything that has to touch shared state belongs in {@link #updateFrame}, which is exactly
-     *       why the two are separate calls rather than a flag.</li>
+     *   <li>reading the world, the entity or another tree is safe: nothing writes them while this runs;</li>
+     *   <li>writing anything outside this component's own tree is not — including lazily filling a shared cache, which
+     *       is how this goes wrong without looking like it;</li>
+     *   <li>anything that has to touch shared state belongs in {@link #updateFrame}, which is why the two are separate
+     *       calls rather than a flag.</li>
      * </ul>
      */
     public void evaluateFrame() {}
 
     /**
-     * The end of this component's frame, <b>back on the render thread, after every worker half has
-     * been joined</b>.
+     * The end of this component's frame, back on the render thread after every worker half has been joined.
      *
-     * <p>The third moment of a frame, and the one where a component may act on what the other two
-     * found. {@link #updateFrame} runs before the fork and may touch shared state; {@link #evaluateFrame}
-     * may run on a worker and may not; this runs after the join, so it may touch shared state
-     * <i>and</i> read every worker's result. It is where an animation delivers the notifies its
-     * pose walk queued — to a handler that spawns a particle, to an Event Graph entry — which is
-     * exactly Unreal's {@code ConditionallyDispatchQueuedAnimEvents} after
+     * <p>{@link #updateFrame} runs before the fork and may touch shared state; {@link #evaluateFrame} may run on a
+     * worker and may not; this runs after the join, so it may touch shared state and read every worker's result. It is
+     * where an animation delivers the notifies its pose walk queued (to a handler that spawns a particle, to an Event
+     * Graph entry) — Unreal's {@code ConditionallyDispatchQueuedAnimEvents} after
      * {@code CompleteParallelAnimationEvaluation}.
      *
-     * <p>Called once per frame for a component that overrides it, whether or not its
-     * {@link #updateFrame} ran this frame — a component that only wants to act when it did keeps
-     * that fact itself. Overriding this is the whole of taking part, like the other two.
-     *
-     * <p>Not called on a dedicated server, for the same reason {@link #updateFrame} is not. A
-     * component with the same need on a tick delivers from {@link #updateTick}, where the thread is
-     * already the one that may touch the world.
+     * <p>Called once per frame for a component that overrides it, whether or not its {@link #updateFrame} ran this
+     * frame; one that only wants to act when it did keeps that fact itself. Overriding it is the whole of taking part.
+     * Not called on a dedicated server; a component with the same need on a tick delivers from {@link #updateTick},
+     * already on the thread that may touch the world.
      *
      * @param deltaSeconds the frame's delta, as {@link #updateFrame} was given it
      */
@@ -673,28 +582,21 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * Whether this <b>instance</b> allows its worker half to leave the render thread.
+     * Whether this instance lets its worker half leave the render thread. Per instance and authorable, where
+     * {@link #participatesInParallelFrame()} is per class — Unreal's same pair
+     * ({@code bUseMultiThreadedAnimationUpdate} is set by the compiler, then editable per instance). Off runs
+     * {@link #evaluateFrame()} inline right after {@link #updateFrame}, as if the class had never declared a split.
      *
-     * <p>Per instance and authorable, where {@link #participatesInParallelFrame()} is per class:
-     * Unreal has the same pair ({@code bUseMultiThreadedAnimationUpdate} is set by the compiler and
-     * then editable per instance). Off means {@link #evaluateFrame()} runs inline, immediately after
-     * {@link #updateFrame}, exactly as if the class had never declared a split.
-     *
-     * <h2>⚠️ When to turn it off</h2>
-     *
-     * <p>The contract on {@link #evaluateFrame()} is "touch nothing outside this component's own
-     * tree". Nothing can check that for a component this project did not write, so this is the escape
-     * hatch — and it is the first thing to try if a modded blueprint misbehaves only in a crowd.
-     * Concretely, turn it off when the worker half:
+     * <p>The escape hatch for the {@link #evaluateFrame()} contract ("touch nothing outside this component's own
+     * tree"), which nothing can check for a component this project did not write — the first thing to try if a modded
+     * blueprint misbehaves only in a crowd. Turn it off when the worker half:
      *
      * <ul>
-     *   <li><b>writes anything shared</b> — another entity, a level, a static cache, a particle or
-     *       sound queue. Reading the world is safe (nothing is writing it during the render);
-     *       writing it is not, because two workers can do it at once;</li>
-     *   <li>calls into a library that is documented as main-thread only;</li>
-     *   <li>is being debugged — a breakpoint in a worker is a breakpoint in eight of them. Unreal
-     *       forces the game thread for exactly this reason
-     *       ({@code UAnimInstance::NeedsImmediateUpdate} checks for breakpoints).</li>
+     *   <li>writes anything shared — another entity, a level, a static cache, a particle or sound queue (reading the
+     *       world is safe; writing is not, as two workers can do it at once);</li>
+     *   <li>calls into a library documented as main-thread only;</li>
+     *   <li>is being debugged: a breakpoint in a worker is a breakpoint in eight of them. Unreal forces the game thread
+     *       for this reason ({@code UAnimInstance::NeedsImmediateUpdate} checks for breakpoints).</li>
      * </ul>
      */
     public final boolean isParallelFrameEnabled() {
@@ -711,20 +613,13 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     // ---- the two switches ----
 
     /**
-     * Whether this component wants its {@link #updateTick} called — Unreal's
-     * {@code SetComponentTickEnabled}.
+     * Whether this component wants its {@link #updateTick} called — Unreal's {@code SetComponentTickEnabled}. Per
+     * instance and at runtime, where {@link #participatesInTick()} is per class: for a component that has finished
+     * (one waiting for a reference to resolve, once it has) to stand down without its owner knowing.
      *
-     * <p>Per <b>instance</b> and at runtime, where {@link #participatesInTick()} is per class and for
-     * ever. The case it exists for is a component that has finished: one waiting for a reference to
-     * resolve has nothing left to do once it has, until somebody changes it, and it can stand down
-     * without its owner knowing anything about it.
-     *
-     * <p>⚠️ Switching it off does <b>not</b> take the component out of the list, and that is
-     * deliberate: the list is rebuilt from {@code structureEpoch}, so leaving and re-entering it would
-     * make a component that toggles itself rebuild every list it is in, twice, per toggle. It stays in
-     * the list and {@link #pollTick()} skips it — one field read.
-     *
-     * <p>Not saved. It is a statement about what this copy is doing now, not about the asset.
+     * <p>Off does not take it out of the list, on purpose: the list is rebuilt from {@code structureEpoch}, so a
+     * component toggling itself would rebuild every list it is in, twice per toggle. It stays and {@link #pollTick()}
+     * skips it. Not saved: it is what this copy is doing now, not the asset.
      */
     private boolean tickEnabled = true;
 
@@ -737,21 +632,16 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * Run once every this many ticks — Unreal's {@code TickInterval}, in ticks rather than seconds
-     * because ours is a fixed-rate simulation and a fraction of a tick is not a thing.
-     *
-     * <p>Five hand-written countdowns in this codebase were each re-implementing this. What they all
-     * got right and it would have been easy to get wrong: an interval is for work that is
-     * <i>checking</i> something — has this asset been re-saved, has this reference started resolving —
-     * where doing it sixty times a second is pure waste and doing it once and giving up is a component
-     * that never recovers.
+     * Run once every this many ticks — Unreal's {@code TickInterval}, in ticks rather than seconds because the
+     * simulation is fixed-rate. For work that is checking something (has this asset been re-saved, has this reference
+     * started resolving), where doing it every tick is waste and doing it once and giving up is a component that never
+     * recovers.
      */
     private short tickInterval = 1;
 
     /**
-     * Ticks remaining before the next run. Starts at zero, so a fresh component runs immediately
-     * rather than waiting out its first interval — a component that did nothing for its first three
-     * seconds because it was authored with a slow retry would be a bug nobody could find.
+     * Ticks remaining before the next run. Starts at zero, so a fresh component runs at once rather than waiting out
+     * its first interval: one authored with a slow retry would otherwise do nothing for its first seconds, unexplained.
      */
     private short tickCountdown;
 
@@ -769,16 +659,13 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * Runs {@link #updateTick} once every {@code ticks} ticks, and hands it that much time.
+     * Runs {@link #updateTick} once every {@code ticks} ticks, and hands it that much time. Clamped to at least 1: zero
+     * would mean the countdown never came round.
      *
-     * <p>Clamped to at least 1 — "every tick" is the floor, and zero would mean the countdown never
-     * came round.
-     *
-     * <p><b>Changing the interval schedules the next run a whole new interval away</b>, and setting it
-     * to what it already is does nothing at all. Both halves of that matter for the shape this
-     * replaced: a component retrying something writes {@code setTickInterval(RETRY)} from inside the
-     * attempt, every attempt, and it must neither reschedule itself to never (if repeats reset the
-     * countdown) nor run twice in a row on the way up from a shorter interval (if they do not).
+     * <p>Changing the interval schedules the next run a whole new interval away; setting the value it already has does
+     * nothing. Both matter: a retrying component calls {@code setTickInterval(RETRY)} from inside every attempt, and
+     * must neither reschedule itself to never (if repeats reset the countdown) nor run twice in a row on the way up
+     * from a shorter interval (if changes did not).
      */
     public final void setTickInterval(int ticks) {
         int clamped = Math.clamp(ticks, 1, Short.MAX_VALUE);
@@ -790,17 +677,14 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * <b>Whether this component runs this tick</b>, and the counting that goes with saying yes.
-     * Called once per component per tick by {@link ESUpdateList}; nothing else should.
+     * Whether this component runs this tick, and the counting that goes with saying yes. Called once per component per
+     * tick by {@link ESUpdateList}; nothing else should.
      *
-     * <p>Three field reads and no walk, which is the entire per-component cost of the framework's
-     * tick. The active check is {@link #notifiedActive} rather than {@link #isActive()} on purpose:
-     * that one is a walk to the root, and this is also what makes the flat list safe to iterate while
-     * a component restructures the tree from inside its own tick — anything that left the tree was
-     * pushed a {@code false} on its way out, in the same call that detached it.
-     *
-     * <p>The countdown only moves when the component is otherwise ready to run, so time spent switched
-     * off does not consume an interval.
+     * <p>Three field reads and no walk: the framework's whole per-component tick cost. Reading the pushed
+     * {@link #notifiedActive} is also what makes the flat list safe to iterate while a component restructures the tree
+     * from inside its own tick: anything that left the tree was pushed {@code false} in the same call that detached it.
+     * The countdown only moves when the component is otherwise ready to run, so time switched off does not use up an
+     * interval.
      */
     final boolean pollTick() {
         if (!notifiedActive || !tickEnabled) {
@@ -814,16 +698,15 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * <b>Whether this component runs this frame.</b> Called once per component per frame by
-     * {@link ESUpdateList}; nothing else should.
+     * Whether this component runs this frame. Called once per component per frame by {@link ESUpdateList}; nothing
+     * else should.
      *
-     * <p>No interval, deliberately. "Every N ticks" is a fixed amount of simulation; "every N frames"
-     * is a different amount of time on every machine, which is not a knob anyone can author against.
-     * A component that wants to do frame work less often measures the seconds it is handed.
+     * <p>No interval, on purpose: "every N ticks" is a fixed amount of simulation, "every N frames" a different amount
+     * of time on every machine. A component that wants to do frame work less often measures the seconds it is handed.
      *
      * @param ownerSeen whether whatever owns this tree was drawn recently. A component whose kind says
-     *                  {@link ESComponentType.FrameVisibility#WHEN_DRAWN} — the default — does no work
-     *                  for something nobody is looking at.
+     *                  {@link ESComponentType.FrameVisibility#WHEN_DRAWN} — the default — does no work for something
+     *                  nobody is looking at.
      */
     final boolean pollFrame(boolean ownerSeen) {
         if (!notifiedActive || !frameEnabled) {
@@ -833,54 +716,41 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * <b>The last few ticks did not happen.</b> Called after a movement correction rolled the
-     * simulation back and replayed it.
+     * The last few ticks did not happen: a movement correction rolled the simulation back and replayed it.
      *
-     * <p>The simulation itself needs nothing from this — its state is restored and its inputs are
-     * re-run, which is what makes it a simulation. This is for everything that <i>watched</i> it and
-     * cannot be re-run: a playhead that advanced, an effect that was spawned, a sound that started,
-     * a value cached because recomputing it was expensive. Those were produced from a history that
-     * has just been withdrawn.
+     * <p>The simulation needs nothing from this — its state is restored and its inputs re-run. This is for what watched
+     * it and cannot be re-run: a playhead that advanced, an effect spawned, a sound started, a value cached because
+     * recomputing it was expensive. Called at most once per correction, not per replayed tick: treat it as
+     * "resynchronise", not "step backwards N times".
      *
-     * <p>Called at most once per correction, not once per replayed tick — a component reacting to it
-     * should treat it as "resynchronise", not as "step backwards N times".
-     *
-     * <p>Unreal's {@code OnPostSimulationRollback} broadcast ({@code MoverComponent.cpp:1139-1151}),
-     * which exists for exactly this. The mover's blackboards are not a watcher's business: by the
-     * time this is called the mover has cleared the one and wound the other back.
+     * <p>Unreal's {@code OnPostSimulationRollback} broadcast, which exists for exactly this. The mover's blackboards
+     * are not a watcher's business: by the time this is called the mover has cleared the one and wound the other back.
      */
     public void onSimulationRollback() {}
 
     // ---- authored data (the asset) ----
 
     /**
-     * The component's authored state — <b>the fields it annotated</b>.
+     * The component's authored state — the fields it annotated. {@code @Configurable} makes a field authored
+     * (Inspector row and saved), {@code @Persisted} saved only; between them a component normally writes no
+     * serialization code. Data that is not a field — a row count derived from a mesh, a reference fixed up after a
+     * copy — stays in methods rather than being contorted into annotations.
      *
-     * <p>{@code @Configurable} declares a field authored (inspector row + persisted) and
-     * {@code @Persisted} declares it persisted only; between them a component normally writes no
-     * serialization code at all. What still belongs in Java is the data that is not a field in the
-     * first place — a row count derived from a mesh, a reference fixed up after a copy — and those
-     * stay as methods rather than being contorted into annotations.
+     * <p>Not the replicated state: {@link #defineState} declares a different payload with different rules. This is the
+     * asset — keyed, versionable, read by an editor; that is what a running world decided, sent as a difference and
+     * saved beside it.
      *
-     * <p><b>Not the replicated state.</b> {@link #defineState} declares a different payload with
-     * different rules: this one is the asset — keyed, versionable, read by an editor — and that one
-     * is what a running world decided, which is sent as a difference and saved beside it.
-     *
-     * <p>Left overridable on purpose. Every component that ships here is annotation-driven, but
-     * "declare the fields and stop" is meant to be the easy path, not the only one — a component
-     * whose state genuinely is not a set of fields should write the tag itself rather than have the
-     * shape bent until an annotation fits it.
+     * <p>Overridable on purpose: annotations are the easy path, not the only one. A component whose state is not a set
+     * of fields should write the tag itself rather than bend its shape until an annotation fits.
      */
     public CompoundTag serialize() {
         return serializeNBT(ESRegistries.lookup());
     }
 
     /**
-     * Reads this component's values back.
-     *
-     * <p>Under {@link InspectorRefresh#whileLoading()}, because a {@code @ConfigSetter} runs on this
-     * path as well as on the inspector's, and several of them ask the editor to rebuild its panel.
-     * Reading a value out of NBT is not somebody editing it — see that method for what it cost.
+     * Reads this component's values back, under {@link InspectorRefresh#whileLoading()}: a {@code @ConfigSetter} runs
+     * on this path as well as the Inspector's, several ask the editor to rebuild its panel, and loading is not somebody
+     * editing — see that method for what it cost.
      */
     public void deserialize(CompoundTag tag) {
         try (var ignored = InspectorRefresh.whileLoading()) {
@@ -891,32 +761,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     // ---- replicated state ----
 
     /**
-     * <b>Declares which of this component's values are sent to clients and which are saved.</b>
-     *
-     * <p>One line per value, and that line is the only place it appears — the accessor pair goes in
-     * the declaration, so there is no separate write, no separate read, and nothing to notice a
-     * change with. That is the whole point: the shape this replaces took four edits per value, which
-     * is why {@code FSavedMove_Character} is the part of Unreal nobody extends and why Mover 2.0
-     * exists. It is also Unreal's {@code GetLifetimeReplicatedProps} — <b>declared on the component,
-     * not on the thing that carries it</b>. The entity is an address and holds no copy.
-     *
-     * <p>Nothing is replicated by default, and that is not laziness: most components are entirely
-     * derivable on the client from the prefab plus the entity's own motion, and sending them buys a
-     * second source of truth that can disagree with the first.
-     * {@link ESStateField#NET} and {@link ESStateField#SAVE} are separate flags for the same reason
-     * Unreal has both {@code Replicated} and {@code SaveGame}: a movement mode is decided again on
-     * the first tick after a load, and a blueprint gameplay chose has to come back.
-     *
-     * <p>Call {@code super} first. Field order is the wire format and parents come first, so
-     * appending in a subclass never renumbers what the base declared.
-     *
-     * <p><b>Per class, not per instance.</b> This is called once for the whole class and cached, so
-     * it must not read instance state — two components of the same class always have the same shape,
-     * only different values.
-     */
-    /**
-     * <b>What this component can be told to do from the other side of the wire</b> — its remote
-     * calls, declared the way {@link #defineState} declares replicated fields (doc 24 §6.2):
+     * What this component can be told to do from the other side of the wire — its remote calls, declared the way
+     * {@link #defineState} declares replicated fields (doc 24 §6.2):
      *
      * <pre>{@code
      * b.as(AttackComponent.class)
@@ -925,17 +771,17 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      *  .multicast("attack_fx", RpcArgs.of(RpcArgType.VEC3), AttackComponent::onFx);
      * }</pre>
      *
-     * <p>Call {@code super} first, and declare per class, not per instance: the index of a call is
-     * its position here and both ends must agree on it. Calling one is {@link #rpc}.
+     * <p>Call {@code super} first, and declare per class, not per instance: a call's index is its position here and
+     * both ends must agree on it. Calling one is {@link #rpc}.
      */
     protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {}
 
     private static final Map<Class<?>, ESRpcSchema<ESComponent>> RPC_SCHEMAS = new ConcurrentHashMap<>();
 
     /**
-     * The calls this component declares — built once per class from {@link #defineRpcs}. A
-     * component whose calls come from data rather than code ({@code ScriptComponent}) overrides
-     * this and tells its entity's runtime when the table changes.
+     * The calls this component declares — built once per class from {@link #defineRpcs}. A component whose calls come
+     * from data rather than code ({@code ScriptComponent}) overrides this and tells its entity's runtime when the table
+     * changes.
      */
     public ESRpcSchema<ESComponent> rpcSchema() {
         var cached = RPC_SCHEMAS.get(getClass());
@@ -962,19 +808,34 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return ESRpc.call(this, name, args);
     }
 
+    /**
+     * Declares which of this component's values are sent to clients and which are saved — Unreal's
+     * {@code GetLifetimeReplicatedProps}, declared on the component, not on what carries it: the entity is an address
+     * and holds no copy.
+     *
+     * <p>One line per value, accessor pair included, and nowhere else: no separate write, read or change detection.
+     * The shape this replaces took four edits per value — why {@code FSavedMove_Character} is the part of Unreal nobody
+     * extends, and why Mover 2.0 exists.
+     *
+     * <p>Nothing is replicated by default: most components derive entirely on the client from the prefab and the
+     * entity's own motion, and sending them buys a second source of truth that can disagree. {@code ESStateField.NET}
+     * and {@code ESStateField.SAVE} are separate for the reason Unreal has {@code Replicated} and {@code SaveGame}: a
+     * movement mode is decided again on the first tick after a load, while a blueprint that gameplay chose has to come
+     * back.
+     *
+     * <p>Call {@code super} first: field order is the wire format and parents come first, so a subclass appending never
+     * renumbers the base. Per class, not per instance: called once per class and cached, so it must not read instance
+     * state.
+     */
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {}
 
     /**
-     * Last chance to settle a declared value before anything reads it.
+     * Last chance to settle a declared value before anything reads it — for state decided lazily: a mover's mode is
+     * filled in from its mode table the first time the table is consulted, so a mover asked to publish before it ever
+     * ticked would send "undecided", which is not a mode.
      *
-     * <p>For state that is decided lazily rather than held: a mover's mode is filled in from its
-     * mode table the first time the table is consulted, so a mover asked to publish before it has
-     * ever ticked would otherwise send "undecided" — which is not a mode, and a receiver that took
-     * it would be pointing at nothing.
-     *
-     * <p>Called immediately before a capture or a write, on both the delta and the full paths, so
-     * whatever it settles is what gets compared as well as what gets sent. Keep it cheap and
-     * idempotent; it is not a tick.
+     * <p>Called right before a capture or a write, on both the delta and the full paths, so what it settles is what is
+     * compared as well as sent. Keep it cheap and idempotent; it is not a tick.
      */
     protected void beforeStateWrite() {}
 
@@ -984,38 +845,29 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * <b>Whether replicated state is welcome here right now.</b>
+     * Whether replicated state is welcome here right now. Almost always yes.
      *
-     * <p>Almost always yes. The exception is a component that is <i>predicting</i> the same values
-     * the server is broadcasting: a broadcast says "this is how it is", and it left the server a
-     * round trip ago, so applying it to a copy that has already simulated past it replaces predicted
-     * state with stale state — and does so <b>without</b> rolling back and replaying, which is the
-     * only thing that would make the rest of the state agree with it. What comes out is a mover
-     * whose position is from this tick and whose movement mode is from two ticks ago.
+     * <p>The exception is a component predicting the values the server broadcasts: a broadcast left the server a round
+     * trip ago, so applying it to a copy that has simulated past it replaces predicted state with stale state — without
+     * the rollback and replay that would make the rest agree. What comes out is a mover whose position is from this
+     * tick and whose movement mode is from two ticks ago. Such a component has its own channel, a correction that names
+     * the move it refers to and is replayed on top; refusing here keeps the two from fighting, which is why Unreal
+     * sends an autonomous proxy {@code ClientAdjustPosition} rather than the simulated proxy's {@code FRepMovement}.
      *
-     * <p>Such a component has its own channel — a correction, which names the move it refers to and
-     * is replayed on top. Refusing here is what keeps the two from fighting, and it is why Unreal
-     * sends an autonomous proxy {@code ClientAdjustPosition} rather than the simulated proxy's
-     * {@code FRepMovement}.
-     *
-     * <p>Refusal is <b>per slot</b>: the frame length lets the reader step over exactly this
-     * component and carry on, so a blueprint reference on the same entity still arrives.
-     *
-     * <p>A component that starts refusing must arrange to be caught up when it stops — see
-     * {@code ESStateReceiver} and {@link #requestFullState()}.
+     * <p>Refusal is per slot: the frame length lets the reader step over exactly this component, so a blueprint
+     * reference on the same entity still arrives. A component that starts refusing must arrange to be caught up when it
+     * stops — see {@code ESStateReceiver} and {@link #requestFullState()}.
      */
     public boolean acceptsState() {
         return true;
     }
 
     /**
-     * <b>A replicated message was just read into this component</b>, and the server frame it is true
-     * at — client side, straight after the read.
-     *
-     * <p>For state a copy shows on the timeline watched bodies are drawn on ({@code ProxyTimeline})
-     * rather than the moment it arrives: a mover files the state under its frame and draws it when
-     * the timeline gets there, and so does a blueprint's montages, so a body's swing and its travel
-     * are drawn at the same moment. {@code ProxyTimeline.NONE} when the message came with no frame.
+     * A replicated message was just read into this component, and the server frame it is true at — client side,
+     * straight after the read. For state a copy shows on the timeline watched bodies are drawn on
+     * ({@code ProxyTimeline}) rather than when it arrives: a mover files the state under its frame and draws it when
+     * the timeline gets there, as a blueprint does its montages, so a body's swing and its travel are drawn together.
+     * {@code ProxyTimeline.NONE} when the message came with no frame.
      */
     protected void onStateReceived(long frame) {}
 
@@ -1025,11 +877,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * Says this component has missed things and needs the whole state again.
-     *
-     * <p>For the moment a component stops {@linkplain #acceptsState() refusing}: everything that
-     * changed while it was refusing was skipped, and a change-driven channel will not mention it
-     * again until it changes once more — which may be never.
+     * Says this component has missed things and needs the whole state again — for when it stops
+     * {@linkplain #acceptsState() refusing}: what changed meanwhile was skipped, and a change-driven channel will not
+     * mention it again until it changes once more, which may be never.
      */
     public final void requestFullState() {
         wantsFullState = true;
@@ -1049,12 +899,10 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     private static final Map<Class<?>, CachedSchema> SCHEMAS = new ConcurrentHashMap<>();
 
     /**
-     * What this class replicates — built once per class from {@link #defineState}.
-     *
-     * <p>Held on the instance as well as in the per-class table, because this is asked for every
-     * replicating component of every changed entity every tick and a concurrent map probe is
-     * measurably more than the comparison it guards. The generation check is what keeps the copy
-     * honest; see {@link ESStateSchema#generation()}.
+     * What this class replicates — built once per class from {@link #defineState}. Also held on the instance: it is
+     * asked for every replicating component of every changed entity every tick, and a concurrent map probe costs
+     * measurably more than the comparison. The generation check keeps the copy honest
+     * ({@link ESStateSchema#generation()}).
      */
     public final ESStateSchema<ESComponent> stateSchema() {
         int generation = ESStateSchema.generation();
@@ -1074,11 +922,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * What was last published, so that "this component changed" can become "these two fields did".
-     *
-     * <p>Server side only — a client never publishes, so it never allocates one. Thrown away and
-     * remade if the schema was rebuilt underneath it, which costs one full resend and is the correct
-     * answer to "the shape you were describing no longer exists".
+     * What was last published, so "this component changed" can become "these two fields did". Server side only: a
+     * client never publishes, so never allocates one. Remade if the schema was rebuilt underneath it, at the cost of
+     * one full resend.
      */
     public final ESStateShadow stateShadow(ESStateSchema<ESComponent> schema) {
         int generation = ESStateSchema.generation();
@@ -1101,34 +947,31 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * <b>Something worth replicating changed.</b> Call this from whatever changed it.
+     * Something worth replicating changed; call this from whatever changed it.
      *
-     * <p>Coarse on purpose — it says "look at me", not "field three". Which fields actually moved is
-     * then measured exactly, by comparing each against {@link #stateShadow}, so a forgotten
-     * {@code markStateDirty} costs latency rather than correctness and a spurious one costs nothing
-     * at all. What the flag buys is the per-tick cost: the alternative, comparing every field of
-     * every component every tick, is exact and was measured at <b>4 µs per entity per tick</b> —
-     * 6.9 ms of server tick at seventeen hundred entities, to discover that 99.98% had not changed.
+     * <p>Coarse on purpose — "look at me", not "field three": which fields moved is then measured exactly against
+     * {@link #stateShadow}, so a forgotten call costs latency rather than correctness, and a spurious one costs
+     * nothing. The flag buys the per-tick cost: comparing every field of every component every tick is exact but was
+     * measured at 4 µs per entity per tick, to find that 99.98% had not changed.
      *
-     * <p>Forgetting one is still silent, so it is audited rather than trusted: {@code ESStateSync}
-     * compares a small share of entities each tick whatever they declared, and names the field it
-     * found. See {@code ESStateSync.AUDIT_PERIOD}.
+     * <p>A forgotten call is still silent, so it is audited rather than trusted: {@code ESStateSync} compares a small
+     * share of entities each tick whatever they declared, and names the field it found
+     * ({@code ESStateSync.AUDIT_PERIOD}).
      */
     public final void markStateDirty() {
         stateDirty = true;
     }
 
-    /** Whether this component has declared a change since it was last collected. */
     /**
-     * Whether every change to this component's replicated state is announced with
-     * {@link #markStateDirty()}. The sync audit reports a change nobody announced as a missing
-     * call; a component that deliberately publishes a moving value at a lower rate answers false
-     * while it does, and is not reported.
+     * Whether every change to this component's replicated state is announced with {@link #markStateDirty()}. The sync
+     * audit reports an unannounced change as a missing call; a component that deliberately publishes a moving value at
+     * a lower rate answers false while it does, and is not reported.
      */
     public boolean declaresEveryStateChange() {
         return true;
     }
 
+    /** Whether this component has declared a change since it was last collected. */
     public final boolean isStateDirty() {
         return stateDirty;
     }

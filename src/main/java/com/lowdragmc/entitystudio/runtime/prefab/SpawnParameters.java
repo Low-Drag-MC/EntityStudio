@@ -38,23 +38,21 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * <b>What whatever spawns a prefab may set on it</b> — Unreal's {@code ExposeOnSpawn}, with a prefab as the
- * class: a built-in built in Java is a native class, a prefab asset a Blueprint.
+ * What whatever spawns a prefab may set on it — Unreal's {@code ExposeOnSpawn}, with a prefab as the class: a built-in
+ * built in Java is a native class, a prefab asset a Blueprint.
  *
- * <p>The class's parameters are read off its <b>root</b>, the way Unreal's {@code CreatePinsForClass}
- * ({@code K2Node_ConstructObjectFromClass.cpp:120}) walks one class's properties: every root component's
- * {@link ExposeOnSpawn} fields, then every root script's <b>exposed</b> variables. Each one's default is what the
- * prefab holds — Unreal's CDO.
+ * <p>The class's parameters are read off its root, as Unreal's {@code CreatePinsForClass} walks one class's
+ * properties: every root component's {@link ExposeOnSpawn} fields, then every root script's exposed variables. Each
+ * one's default is what the prefab holds — Unreal's CDO.
  *
- * <p>⚠️ Every exposed variable, where Unreal wants a second tick on it ({@code Expose on Spawn} beside
+ * <p>Every exposed variable, where Unreal wants a second tick on it ({@code Expose on Spawn} beside
  * {@code Instance Editable}): a variable a prefab lets its Details panel set is one a spawner may set too.
  *
- * <p>{@link #apply} writes them onto a fresh tree before it is put into play, Unreal's deferred spawn: the
- * values are there by the time the tree's {@code Begin Play} runs.
+ * <p>{@link #apply} writes them onto a fresh tree before it is put into play, Unreal's deferred spawn: the values are
+ * there by the time the tree's {@code Begin Play} runs.
  *
- * <p>⚠️ One name, one parameter: a second root component or script declaring a name already taken sets the
- * same pin when the types agree and is left out, said once, when they do not — Unreal's class cannot declare
- * a name twice.
+ * <p>One name, one parameter: a second root component or script declaring a name already taken sets the same pin when
+ * the types agree, and is left out, said once, when they do not — Unreal's class cannot declare a name twice.
  */
 public final class SpawnParameters {
 
@@ -162,8 +160,8 @@ public final class SpawnParameters {
     }
 
     /**
-     * <b>Sets what a spawner was given</b> on a tree not yet in play — by name, on every root component and
-     * script that declares it. A name the class does not declare is said once and dropped.
+     * Sets what a spawner was given on a tree not yet in play — by name, on every root component and script that
+     * declares it. A name the class does not declare is said once and dropped.
      */
     public static void apply(PrefabInstance spawned, Map<String, ?> values) {
         if (values.isEmpty()) {
@@ -203,7 +201,7 @@ public final class SpawnParameters {
         return FIELDS.computeIfAbsent(type, SpawnParameters::describe);
     }
 
-    /** ⚠️ Up through the superclasses, so a field a base class exposes is a pin on every kind of it. */
+    /** Up through the superclasses, so a field a base class exposes is a pin on every kind of it. */
     private static List<ExposedField> describe(Class<?> type) {
         List<List<ExposedField>> levels = new ArrayList<>();
         for (Class<?> level = type;

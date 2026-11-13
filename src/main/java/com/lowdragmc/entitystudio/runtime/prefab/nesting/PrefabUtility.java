@@ -245,14 +245,14 @@ public final class PrefabUtility {
     }
 
     /**
-     * <b>The prefab a live object is the root of a nested copy of</b> — what {@link #isOutermostInstanceRoot}
+     * The prefab a live object is the top of a nested occurrence of — what {@link #isOutermostInstanceRoot}
      * answers in the editor, for a tree in the world.
      *
-     * <p>⚠️ A runtime tree cannot answer it itself: instantiating copies the tree and drops the links
-     * ({@link PrefabLink}). Its template still has them — baked with links, and instantiated with the
-     * same ids — so the object is looked up there, by uuid.
+     * <p>A runtime tree cannot answer it itself: instantiating copies the tree and drops the links
+     * ({@link PrefabLink}). Its template still has them and shares its ids, so the object is looked up there by
+     * uuid.
      *
-     * @return the nested prefab, or null when the object roots none, or its tree has no template
+     * @return the nested prefab, or null when the object roots none, is the tree's root, or its tree has no template
      */
     @Nullable
     public static ResourceLocation nestedPrefabOf(ESObject object) {

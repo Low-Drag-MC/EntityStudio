@@ -8,20 +8,16 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Animation Blueprints the mod itself builds in Java, addressed like any other</b> — the same
- * move {@link BuiltInPrefabs} makes for prefabs: one lookup in front of the asset library.
+ * Animation Blueprints the mod builds in Java, addressed like any other — what {@link BuiltInPrefabs} does for
+ * prefabs: one lookup in front of the asset library, for a blueprint code owns that has to exist on a fresh install, a
+ * dedicated server with no assets and in a GameTest world.
  *
- * <p>Resolving a name against each side's own library is right for content an author saved and
- * useless for a blueprint code owns — one that has to exist on a fresh install, on a dedicated
- * server with no assets, and inside a GameTest world.
+ * <p>Registered ids shadow a file of the same name, deliberately: the id is a name something relies on, and a file that
+ * took it would break that rather than override it.
  *
- * <p><b>Registered ids shadow a file of the same name</b>, deliberately: an id in here is a name
- * something relies on, and a file that took it would break that rather than override it.
- *
- * <p>⚠️ <b>Registered eagerly on both dists</b> ({@link #bootstrap()}, from common setup).
- * Class-load registration cannot be relied on — a component resolves its blueprint before anything
- * has happened to touch the class, and a client that missed it renders bind pose while the server
- * thinks the character is animating. {@link BuiltInPrefabs} spells this out at length.
+ * <p>Registered eagerly on both dists ({@link #bootstrap()}, from common setup), not on class load: a component
+ * resolves its blueprint before anything has touched the class, and a client that missed it renders the bind pose
+ * while the server thinks the character is animating. See {@link BuiltInPrefabs}.
  */
 public final class BuiltInBlueprints {
 
@@ -30,41 +26,28 @@ public final class BuiltInBlueprints {
     private BuiltInBlueprints() {}
 
     /**
-     * <b>Every built-in this mod ships, so that both ends of a connection have the same set.</b>
-     * Idempotent.
+     * Every built-in this mod ships, so that both ends of a connection have the same set. Idempotent. Named rather than
+     * scanned, like {@code BuiltInPrefabs.bootstrap}: an annotation scan needs the mod list.
      *
-     * <p>Named rather than scanned, like {@code BuiltInPrefabs.bootstrap}: an annotation scan needs
-     * the mod list, and a list somebody has to edit is a list that fails loudly when they forget.
-     *
-     * <p><b>Empty today, and that is the honest state.</b> EntityStudio itself ships no Java
-     * blueprint yet — the two places that build a graph in code (the montage editor's preview, and
-     * a host handing a component a graph directly) name theirs explicitly through
-     * {@code AnimationBlueprintComponent.setBlueprintSource} rather than by reference. This exists
-     * for the case that <i>is</i> reference-addressed: a mod writing a character's blueprint in
-     * Java and naming it from a prefab, which was the reason for the Java path in the first place.
+     * <p>Empty today: the places that build a graph in code (the montage editor's preview, a host handing a component
+     * a graph) pass it through {@code AnimationBlueprintComponent.setBlueprintSource} rather than by reference. This is
+     * for a mod writing a character's blueprint in Java and naming it from a prefab.
      */
     public static synchronized void bootstrap() {}
 
     /**
-     * Declares a built-in.
-     *
-     * <p>⚠️ The source is kept and asked for a graph <b>per rebuild</b>, not once — a host may ask
-     * again with a different root motion mode, and that is a different graph.
-     * Registering twice under one id keeps the first, so a class initialiser that runs twice cannot
-     * leave two different blueprints under one name.
+     * Declares a built-in. The source is asked for a graph per rebuild, not once: a host may ask again with a
+     * different root motion mode, which is a different graph. Registering twice under one id keeps the first, so a
+     * class initialiser that runs twice cannot leave two blueprints under one name.
      */
     public static synchronized void register(ResourceLocation id, AnimBlueprintSource source) {
         BY_ID.putIfAbsent(id, source);
     }
 
     /**
-     * The source registered under this reference, or {@code null} — in which case the caller falls
-     * through to the asset library.
-     *
-     * <p>⚠️ Parsed as a {@link ResourceLocation} rather than matched as a string, which is what
-     * keeps an asset reference from ever colliding with one of these: an asset is addressed by
-     * {@code file(./ldlib2/assets/…)}, whose brackets are not legal in a resource location, so it
-     * cannot parse and cannot be found here.
+     * The source registered under this reference, or null, in which case the caller falls through to the asset
+     * library. Parsed as a {@link ResourceLocation} rather than matched as a string, so an asset reference
+     * ({@code file(./ldlib2/assets/…)}, whose brackets a resource location cannot hold) can never be found here.
      */
     @Nullable
     public static synchronized AnimBlueprintSource get(@Nullable String ref) {
@@ -76,12 +59,9 @@ public final class BuiltInBlueprints {
     }
 
     /**
-     * Every registered id, in registration order — what the editor offers beside the file library.
-     *
-     * <p>⚠️ <b>Beside it, never inside it.</b> A built-in has no file and no asset value, so listing
-     * it as a library entry would mean inventing one — a synthetic blueprint in an author's file
-     * list, which is the thing {@link BuiltInPrefabs} says at length this kind of registry exists to
-     * avoid. The picker therefore offers these as a second source of choices, not as assets.
+     * Every registered id, in registration order — what the editor offers beside the file library, never inside it: a
+     * built-in has no file or asset value, and listing it there would put a synthetic blueprint in an author's file
+     * list, the thing this registry exists to avoid.
      */
     public static synchronized List<ResourceLocation> ids() {
         return List.copyOf(BY_ID.keySet());

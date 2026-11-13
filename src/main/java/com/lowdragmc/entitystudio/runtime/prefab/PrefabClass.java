@@ -19,21 +19,21 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A prefab to spawn, and what to set on it first</b> — Unreal's {@code TSubclassOf<T>} pin with the class's
- * {@code ExposeOnSpawn} pins under it ({@code K2Node_ConstructObjectFromClass.cpp:120}), as one value: the class, and the
- * spawn parameters ({@link SpawnParameters}) to write before its {@code Begin Play}.
+ * A prefab to spawn and what to set on it first, as one value — Unreal's {@code TSubclassOf<T>} pin with the class's
+ * {@code ExposeOnSpawn} pins under it: the class, and the spawn parameters ({@link SpawnParameters}) to write before
+ * its {@code Begin Play}.
  *
- * <p>A script function taking one is drawn as Unreal's spawn nodes are ({@link PinExpansion}): the class is picked on the
- * node, and its parameters are the pins in the parameter's place.
+ * <p>A script function taking one is drawn as Unreal's spawn nodes are ({@link PinExpansion}): the class is picked on
+ * the node, and its parameters are the pins in the parameter's place.
  *
- * @param parameters what to set, by name — a parameter left out keeps the class's value
- * @param <T>        the component its root has — Unreal's class bound: {@code PrefabClass<GameplayAbilityTargetActor>}
+ * @param parameters what to set, by name; a parameter left out keeps the class's value
+ * @param <T>        the component its root has, Unreal's class bound: {@code PrefabClass<GameplayAbilityTargetActor>}
  *                   offers only target actor classes, {@code PrefabClass<ESComponent>} every prefab
  */
 public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<String, Object> parameters) {
 
     public PrefabClass {
-        // ⚠️ not Map.copyOf: a wired pin that brought nothing is set to nothing, so a null value is kept
+        // not Map.copyOf: a wired pin that brought nothing is set to nothing, so a null value is kept
         parameters = Collections.unmodifiableMap(new LinkedHashMap<>(parameters));
     }
 
@@ -56,8 +56,8 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
     }
 
     /**
-     * Whichever library has the class — the client's, else the server's — so a node drawn in an editor and one loaded
-     * on a dedicated server read the same parameters. Null for a class neither has loaded.
+     * Whichever library has the class (the client's, else the server's), so a node drawn in an editor and one loaded on
+     * a dedicated server read the same parameters. Null for a class neither has loaded.
      */
     @Nullable
     public static ESAssets libraryWith(@Nullable ResourceLocation prefabClass) {
@@ -79,8 +79,8 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
     }
 
     /**
-     * The class as the node's choice, picked among the prefabs the parameter's bound allows; its parameters as the pins.
-     * A class not loaded where the graph is read keeps the pins it was saved with.
+     * The class as the node's choice, picked among the prefabs the parameter's bound allows; its parameters as the
+     * pins. A class not loaded where the graph is read keeps the pins it was saved with.
      */
     private static final class Expansion implements PinExpansion<PrefabClass<?>> {
 
@@ -130,7 +130,7 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
             return pins;
         }
 
-        /** The Details row's tooltip, line by line — Unreal's spawn pin shows its property's. */
+        /** The Details row's tooltip, line by line, as Unreal's spawn pin shows its property's. */
         @Nullable
         private static Component tooltipOf(SpawnParameters.Parameter parameter) {
             MutableComponent text = null;
@@ -143,9 +143,9 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
         }
 
         /**
-         * Every wired pin, and every unwired one whose value is not the class's — Unreal writes no unwired pin left at
-         * the class default ({@code KismetCompilerMisc.cpp:803-830}). A parameter the node has no pin for — the class
-         * gained it since the graph was drawn — keeps the class's value.
+         * Every wired pin, and every unwired one whose value is not the class's: Unreal writes no unwired pin left at
+         * the class default. A parameter the node has no pin for (the class gained it since the graph was drawn) keeps
+         * the class's value.
          */
         @Override
         @Nullable

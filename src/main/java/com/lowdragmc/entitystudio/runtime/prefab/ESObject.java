@@ -37,31 +37,24 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * The generic object of a prefab — Unity GameObject analog: a name, an {@link ESTransform}, a list
- * of children and a list of {@link ESComponent}s. An entity in the world <b>is</b> an instance of one
- * of these trees (design doc 17 §2), which is why this class is deliberately self-contained.
+ * The generic object of a prefab — Unity's GameObject: a name, an {@link ESTransform}, children and
+ * {@link ESComponent}s. An entity in the world is an instance of one of these trees (doc 17 §2), which is why this
+ * class is self-contained.
  *
- * <p><b>It is not a scene-editor object</b> (doc 17 §3'.4). Entity data must not require an
- * editor's scene graph to exist, so nothing here extends LDLib2's {@code SceneObject}; the editor
- * adapts <i>to</i> this ({@code gui/editor/prefab/PrefabSceneAdapter}), the same direction as
- * {@link InspectorRefresh}.
+ * <p>Not a scene-editor object (doc 17 §3'.4): entity data must not need an editor's scene graph, so nothing here
+ * extends LDLib2's {@code SceneObject}; the editor adapts to this ({@code gui/editor/prefab/PrefabSceneAdapter}), the
+ * same direction as {@link InspectorRefresh}. The transform is the exception: {@link ESTransform} implements
+ * LDLib2's {@code ITransform}, so the editor's gizmo drives it directly.
  *
- * <p>⚠️ That inversion is about the <b>object</b>, not about the transform. {@link ESTransform}
- * implements LDLib2's {@code ITransform}, so the editor's gizmo drives it directly — which is a
- * change made <i>in</i> LDLib2 (2.2.38) rather than adapted around, and it deleted the shadow
- * transform the editor used to keep beside every object.
+ * <p>Bones are objects (doc 17 §4), in the editor and the world alike: an import creates one per joint, and hanging a
+ * sword on a hand is parenting it under that hand. The pose is not pushed down through them each frame; a driven
+ * bone reads its matrix out of the {@link ModelPose} the animation already computed ({@link ESTransform#bindToJoint}).
  *
- * <p><b>Bones are objects</b> (doc 17 §4), in the editor and in the world alike — an import
- * creates one per joint, and hanging a sword on a hand is parenting it under that hand, nothing
- * more. What does <i>not</i> happen is a per-frame push of the pose down through them: a driven
- * bone reads its world matrix straight out of the {@link ModelPose} the animation already computed
- * as an array ({@link ESTransform#bindToJoint}).
+ * <p>Identity equality: two objects with the same name and transform are two objects, and the Hierarchy's tree nodes
+ * and selection sets are keyed on instances.
  *
- * <p><b>Identity, not value, equality.</b> Two objects with the same name and transform are two
- * objects; the Hierarchy's tree nodes and selection sets are keyed on these instances.
- *
- * <p><b>From a script</b> (doc 47) an object is the target of its own members — wired, or unwired the script's
- * owner; a component wired in means the object it sits on. Where it is lives on its {@link ESTransform}.
+ * <p>From a script (doc 47) an object is the target of its own members — wired, or unwired the script's owner; a
+ * component wired in means the object it sits on. Where it is lives on its {@link ESTransform}.
  */
 @ScriptClass(category = "es_script")
 public class ESObject implements ESTarget, Destroyable {
@@ -70,43 +63,31 @@ public class ESObject implements ESTarget, Destroyable {
     /** Stable, persisted, and kept by {@link #copy()}. */
     private UUID uuid = UUID.randomUUID();
     /**
-     * <b>Whether this object runs at all</b> — Unity's {@code activeSelf}, Unreal's
-     * {@code bIsActive}. Saved; covers the whole subtree.
+     * Whether this object runs at all — Unity's {@code activeSelf}, Unreal's {@code bIsActive}. Saved; covers the
+     * whole subtree.
      *
-     * <p>Switching it off stops the tick, the per-frame animation and the drawing, in that order of
-     * importance: a disabled object is not a hidden one, it is one that is not <i>happening</i>.
-     * That distinction is why this is a separate flag from {@link #visible} rather than a stronger
-     * setting of it — a boss's second phase is authored disabled and turned on, and it must not be
-     * animating in the meantime.
+     * <p>Off stops the tick, the per-frame animation and the drawing: a disabled object is not a hidden one, it is not
+     * happening. Hence a separate flag from {@link #visible}: a boss's second phase is authored disabled and turned
+     * on, and must not be animating in the meantime.
      *
-     * <p>⚠️ Off is a stronger statement than it looks, and the one thing it must not do quietly is
-     * take a body with it: see {@link ESComponent#isActive()} and
-     * {@code ESEntityRuntime.drivingMover}, which hands the entity back to vanilla rather than
-     * leaving it steered by a mover that is no longer running.
+     * <p>Off must not quietly take a body with it: see {@link ESComponent#isActive()} and
+     * {@code ESEntityRuntime.drivingMover}, which hands the entity back to vanilla rather than leaving it steered by a
+     * mover that is no longer running.
      */
     private boolean enabled = true;
     /**
-     * <b>Whether this object is drawn</b> — Unreal's {@code bVisible}. Saved; covers the subtree.
+     * Whether this object is drawn — Unreal's {@code bVisible}. Saved; covers the subtree. Only drawing: a hidden
+     * object still ticks, animates and moves whatever it moves (an invisible collision proxy, a rig driving something
+     * else).
      *
-     * <p>Only drawing. A hidden object still ticks, still animates, still moves whatever it moves —
-     * which is what makes it useful for an invisible collision proxy or a rig that drives something
-     * else.
-     *
-     * <p>⚠️ <b>Not the Hierarchy's eye toggle.</b> It was, and that meant hiding something to look at
-     * what was behind it <i>wrote that into the asset</i> and hid it in the game too. The eye is a
-     * property of this editing session and lives in {@code gui/editor/prefab/EditorVisibility}.
+     * <p>Not the Hierarchy's eye toggle. It was, and hiding something to see past it wrote that into the asset and hid
+     * it in the game too; the eye belongs to the editing session ({@code gui/editor/prefab/EditorVisibility}).
      */
     private boolean visible = true;
     /** Set when a nested prefab placed this object (editor trees and templates only); neither saved nor copied. */
     @Nullable
     private PrefabLink prefabLink;
-    /**
-     * Root-only: the model-space height the geometry was authored at, or 0 when unknown.
-     *
-     * <p>glTF carries no unit convention — the Khronos Fox is ~100 units tall, a Mixamo rig ~1 — so
-     * an entity normalises against this instead of demanding that every asset be re-exported to a
-     * house scale. Measured once at import rather than per frame.
-     */
+    /** Root-only: how tall the prefab is, in blocks, or 0 when nothing measured it — see {@link #unitHeight()}. */
     private float unitHeight;
 
     @Nullable
@@ -114,8 +95,8 @@ public class ESObject implements ESTarget, Destroyable {
 
     private final List<ESObject> children = new ArrayList<>();
     private final List<ESComponent> components = new ArrayList<>();
-    // views over the live lists, handed out instead of wrapping on every call: the render walk asks
-    // both of these for every object of every entity, every frame
+    // views handed out instead of wrapping on every call: the render walk asks both for every object of every entity,
+    // every frame
     private final List<ESObject> childrenView = Collections.unmodifiableList(children);
     private final List<ESComponent> componentsView = Collections.unmodifiableList(components);
 
@@ -123,28 +104,18 @@ public class ESObject implements ESTarget, Destroyable {
     private final ESTransform transform = new ESTransform(this);
 
     /**
-     * Whether anything in this subtree has a component, or -1 for "not worked out yet".
-     *
-     * <p>A rig is mostly bones, and a bone carries no components at all: for 1744 entities the
-     * per-frame update was visiting 43,600 objects to run nothing. Skipping a whole branch on one
-     * check costs a flag; skipping it per object costs a virtual call each.
+     * Whether anything in this subtree has a component, or -1 for "not worked out yet". A rig is mostly bones with no
+     * components, so the per-frame walks skip a whole branch on one check instead of a virtual call per object.
      */
     private int subtreeComponents = -1;
 
     /**
-     * The tree this object belongs to — <b>a cached direct pointer, not a walk</b>.
+     * The tree this object belongs to: a cached pointer, not a walk — Unreal's {@code UActorComponent::OwnerPrivate},
+     * because it is asked on every asset resolution of every component. Unreal checks the cache against the walked
+     * answer in debug builds; ours is {@code PrefabInstanceTreeTest}, since a missed maintenance path is silent.
      *
-     * <p>Unreal's {@code UActorComponent::OwnerPrivate} exactly: every member of a tree holds the
-     * owner rather than deriving it, because deriving it is a walk up a chain that is asked for on
-     * every asset resolution of every component. Unreal keeps the cache honest with a debug-build
-     * assertion against the walked answer ({@code checkSlow(OwnerPrivate == GetActorOwnerNoninline())});
-     * ours is {@code PrefabInstanceTreeTest}, which walks a whole tree checking every node — because
-     * a missed maintenance path here is silent, and silence is what this project keeps paying for.
-     *
-     * <p>Null means <b>nobody owns this tree</b>: a subtree that has been detached, a tree part-way
-     * through {@link #copy()}, an object built by hand and not yet adopted. Components resolve
-     * nothing in that state, which is the honest answer — there is no side, so there is no library
-     * they could correctly be asked about.
+     * <p>Null means nobody owns this tree: a detached subtree, a tree part-way through {@link #copy()}, an object built
+     * by hand and not yet adopted. Components resolve nothing then: there is no side, so no library to ask.
      */
     @Nullable
     private PrefabInstance tree;
@@ -193,9 +164,9 @@ public class ESObject implements ESTarget, Destroyable {
      * its animation and its drawing; every component on it and below hears it at once.
      *
      * @param enabled on or off
-     * @implNote Telling every component that stopped or started running ({@link ESComponent#onEnable},
-     * {@link ESComponent#onDisable}), <b>immediately and in both directions</b>, because "you are off now" is only
-     * useful before the thing it wants to release has been missed for a frame.
+     * @implNote Tells every component that stopped or started running ({@link ESComponent#onEnable},
+     * {@link ESComponent#onDisable}) at once, in both directions: "you are off now" is only useful before what it
+     * should release has been missed for a frame.
      */
     @ScriptCallable(name = "setObjectEnabled", keywords = "set active")
     public void setEnabled(boolean enabled) {
@@ -220,13 +191,11 @@ public class ESObject implements ESTarget, Destroyable {
      * <b>Whether this object is actually running</b> — Unity's {@code activeInHierarchy}: switched on here and at
      * every parent, and part of a live tree.
      *
-     * @implNote {@link #isEnabledInTree()} <i>and</i> in a tree somebody owns. The ownership half is what makes this
-     * safe to act on: a tree part-way through being deserialized has no owner, so nothing in it is ever briefly
-     * "active" while its parents and siblings do not exist yet. That was the shape of the bug {@code onAttach} has
-     * always had. The two are separate because they answer for different audiences. Anything that <i>acts</i> — the
-     * mover deciding whether vanilla keeps the body, a component being told it has started — needs the ownership.
-     * Anything merely <i>describing</i> the document, like a Hierarchy row greying itself out, wants the flags: a
-     * tree the editor has not adopted yet is not a tree whose every row should read as switched off.
+     * @implNote {@link #isEnabledInTree()} and in a tree somebody owns. The ownership half makes it safe to act on: a
+     * tree part-way through deserialization has no owner, so nothing in it is briefly "active" before its parents and
+     * siblings exist (the problem {@code onAttach} has). Anything that acts — the mover deciding whether vanilla keeps
+     * the body, a component told it has started — needs this. Anything describing the document, like a Hierarchy row
+     * greying out, wants {@link #isEnabledInTree()}: a tree the editor has not adopted yet should not read as all off.
      */
     @ScriptCallable(name = "isActiveInTree", pure = true, keywords = "active in hierarchy")
     public boolean isActiveInTree() {
@@ -271,22 +240,21 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * <b>The height an import is brought to, in blocks</b> — the starting size of anything measured
-     * off a glTF, and the number the old draw-time fitting used to force everything to.
-     *
-     * <p>1.9 because that is {@code studio_entity}'s standing height, so a model imported and
-     * mounted straight onto one comes out the size it always did. It is a <i>starting point</i>: the
-     * scale it produces is on the prefab root's transform, where an author can see it and change it.
+     * The height an import is brought to, in blocks: {@code studio_entity}'s standing height, which the old draw-time
+     * fitting forced every model to, so a model imported and mounted straight onto one comes out the size it always
+     * did. A starting point only: the import bakes the scale into the asset ({@code ImportSettings.fitHeight}, where an
+     * author changes it), and the prefab root stays at scale 1.
      */
     public static final float AUTHORED_HEIGHT = 1.9f;
 
     /**
-     * <b>How tall this prefab is, in blocks</b>, or 0 when nothing measured it.
+     * How tall this prefab is, in blocks, or 0 when nothing measured it.
      *
-     * <p>⚠️ It used to be "how tall in the model's own units", which is what the renderer divided by
-     * to fit a prefab to its host. The measurement is now spent at import ({@code PrefabBuilder}),
-     * on the root's scale, so this records the result rather than the raw number. Two things still
-     * read it: nesting a prefab inside another one's unit space, and {@code ESMountFlags.FIT_HOST}.
+     * <p>glTF carries no unit convention (the Khronos Fox is about 79 units tall, a Mixamo rig ~1). It used to hold the
+     * model's own units, which the renderer divided by to fit a prefab to its host; the import now bakes the fitted
+     * scale into the asset, and {@code PrefabBuilder} measures the result and records it here. Read by
+     * {@link PrefabInstance#hostScale} ({@code ESMountFlags.FIT_HOST}) and by {@code PrefabFile}'s migration of files
+     * still in model units.
      */
     public float unitHeight() {
         return unitHeight;
@@ -307,21 +275,20 @@ public class ESObject implements ESTarget, Destroyable {
     // ---- where it is in the level ----
 
     /**
-     * <b>This object's matrix in the level</b>: its {@link ESTransform#localToWorld() tree-space} matrix, lifted
-     * through where the tree is — the entity it rides, or the place it was put ({@link PrefabInstance#hostToWorld}).
-     * A tree in no level (an editor's document, a preview) answers in its own space.
+     * This object's matrix in the level: its {@link ESTransform#localToWorld() tree-space} matrix, lifted through
+     * where the tree is — the entity it rides, or the place it was put ({@link PrefabInstance#hostToWorld}). A tree in
+     * no level (an editor's document, a preview) answers in its own space.
      *
-     * <p>⚠️ The one composition of the two. Written out at each caller, it was written "only when there is an
-     * entity" often enough that a prefab put in the level by itself played its effects at the level's origin and
-     * never registered its colliders.
+     * <p>The one place the two are composed. Written out at each caller, it was often written for the entity case only,
+     * and a prefab put in the level by itself played its effects at the level's origin and registered no colliders.
      */
     public Matrix4f levelMatrix(Matrix4f dest, float partialTicks) {
         return levelMatrix(dest, partialTicks, 0.0, 0.0, 0.0);
     }
 
     /**
-     * The same, <b>measured from {@code origin}</b>: far from the level's zero a float cannot say where a thing is
-     * to the block, and a caller that measures near it keeps its precision — see
+     * The same, measured from {@code origin}: far from the level's zero a float cannot say where a thing is to the
+     * block, and a caller that measures near it keeps its precision — see
      * {@link PrefabInstance#hostToWorld(Matrix4f, float, double, double, double)}.
      */
     public Matrix4f levelMatrix(Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
@@ -359,22 +326,18 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Adopts this whole subtree into {@code owner} — <b>and tells its components what that means</b>.
-     * Called by {@link PrefabInstance}'s constructor, {@link PrefabInstance#destroy()} and
-     * {@link #setParent}; nothing else should.
+     * Adopts this whole subtree into {@code owner} and tells its components. Called by {@link PrefabInstance}
+     * (construction, {@link PrefabInstance#swapRoot}, {@link PrefabInstance#destroy()}) and {@link #setParent};
+     * nothing else should.
      *
-     * <p>Joining an owned tree is the moment a component may start running, and it is the right
-     * moment rather than a convenient one: a tree is only ever owned once it is <i>whole</i>
-     * (instantiating deep-copies a finished template, adopting takes a finished tree), so unlike
-     * {@code onAttach} there is no window in which a component can look around and find half a tree.
-     * Leaving one is the moment it must stop.
+     * <p>Joining an owned tree is when a component may start running; leaving one is when it must stop. A tree is only
+     * ever owned once it is whole (instantiating deep-copies a finished template, adopting takes a finished tree), so
+     * unlike {@code onAttach} a component never finds half a tree here.
      */
     void attachToTree(@Nullable PrefabInstance owner) {
         if (owner == null) {
-            // ⚠️ Announced BEFORE the pointer goes, and the order is the whole promise onDisable
-            // makes: a component releases what it is holding there, and half of what it might be
-            // holding is reached through the tree — the library, the host entity, a sibling mount.
-            // Clearing first would hand it the news and the inability to act on it in one step.
+            // announced before the pointer goes, as onDisable promises: what a component releases there is often
+            // reached through the tree (the library, the host entity, a sibling mount)
             refreshActiveSubtree(false);
             setTreePointer(null);
             return;
@@ -384,13 +347,9 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * The pointer half, on its own.
-     *
-     * <p>The early return is not an optimisation, it is the invariant stated as code: every node of
-     * a tree holds the same pointer, so an object that already holds this one has a subtree that
-     * does too. It is also what keeps deserialization cheap — a tree is built bottom-up out of
-     * objects whose owner is null, and null-to-null costs one comparison per {@code addChild}
-     * instead of a walk.
+     * The pointer half alone. The early return is the invariant: every node of a tree holds the same pointer, so an
+     * object that already holds this one has a subtree that does too. It also keeps deserialization cheap: a tree is
+     * built bottom-up from ownerless objects, and null-to-null is one comparison per {@code addChild}.
      */
     private void setTreePointer(@Nullable PrefabInstance owner) {
         if (tree == owner) {
@@ -403,24 +362,21 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Re-delivers {@link ESComponent#onEnable} / {@link ESComponent#onDisable} through this subtree
-     * after something changed the answer for a whole branch at once — a flag flipped on an ancestor,
-     * a branch reparented, a tree adopted or destroyed.
+     * Re-delivers {@link ESComponent#onEnable} / {@link ESComponent#onDisable} through this subtree after something
+     * changed the answer for a whole branch — a flag flipped on an ancestor, a branch reparented, a tree adopted or
+     * destroyed.
      *
-     * <p><b>Pushed rather than polled, and that is the half everybody gets wrong.</b> A component
-     * whose own flag never changed can stop running because something above it did, and there is no
-     * later moment at which it could notice: the walks that would have visited it are exactly the
-     * walks that have just stopped descending into it.
+     * <p>Pushed, not polled: a component whose own flag never changed can stop running because something above it did,
+     * and could never notice later — the walks that would visit it are the ones that just stopped descending into it.
      */
     private void refreshActiveSubtree() {
-        // the parent's answer, so the recursion below can AND in each object's own flag as it goes
-        // rather than walking back up to the root once per object
+        // the parent's answer, so the recursion ANDs in each object's flag instead of walking to the root per object
         refreshActiveSubtree(tree != null && (parent == null || parent.isActiveInTree()));
     }
 
     private void refreshActiveSubtree(boolean parentActive) {
-        // nothing to tell. A rig is mostly bones, and deserialization reparents every one of them
-        // one at a time — without this, building a 250-joint skeleton walks a subtree per joint
+        // nothing to tell. Deserialization reparents a rig's bones one at a time; without this, building a skeleton
+        // walks a subtree per joint
         if (!hasComponentsInSubtree()) {
             return;
         }
@@ -434,12 +390,9 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Tells every component in this subtree that its tree is being thrown away.
-     *
-     * <p>Reached from {@link PrefabInstance#destroy()}, which detaches first — so a component has
-     * already had {@link ESComponent#onDisable} and has already let go of whatever it was holding by
-     * the time this arrives. This is the second, final notice, and the one a component cannot come
-     * back from.
+     * Tells every component in this subtree that its tree is being thrown away. Reached from
+     * {@link PrefabInstance#destroy()}, which detaches first, so a component has already had
+     * {@link ESComponent#onDisable} and let go of what it held; this is the final notice.
      */
     void destroySubtree() {
         destroyed = true;
@@ -454,10 +407,7 @@ public class ESObject implements ESTarget, Destroyable {
     /** Set by {@link #destroySubtree()}. */
     private boolean destroyed;
 
-    /**
-     * Whether its tree has been thrown away — Unreal's actor and its components marked garbage ({@code DestroyActor},
-     * {@code LevelActor.cpp:1055-1057}).
-     */
+    /** Whether its tree has been thrown away — Unreal's actor and components marked garbage ({@code DestroyActor}). */
     @Override
     public boolean isDestroyed() {
         return destroyed;
@@ -658,9 +608,9 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * <b>Where this object's children hang</b>, in the tree's space: its own matrix, unless one of
-     * its components says otherwise ({@link IChildSpace} — a spring arm, whose children sit at the
-     * end of the arm). The first active one that answers decides.
+     * Where this object's children hang, in the tree's space: its own matrix, unless one of its components says
+     * otherwise ({@link IChildSpace} — a spring arm, whose children sit at the end of the arm). The first active one
+     * that answers decides.
      */
     public Matrix4f childSpace(Matrix4f dest) {
         for (int i = 0; i < components.size(); i++) {
@@ -674,31 +624,23 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Attaches a child KEEPING ITS LOCAL TRS — builders set local transforms first and then parent
-     * (bind pose construction, deserialization). Interactive reparenting that should preserve world
-     * position uses {@link #setParent(ESObject, boolean)} with {@code keepWorldTransform=true}.
+     * Attaches a child keeping its local TRS — builders set local transforms first and then parent (bind pose
+     * construction, deserialization). Interactive reparenting that should keep the world position uses
+     * {@link #setParent(ESObject, boolean)} with {@code keepWorldTransform=true}.
      */
     public void addChild(ESObject child) {
         child.setParent(this, false);
     }
 
     /**
-     * How many times this subtree's shape has changed — objects or components added or removed.
+     * How many times this subtree's shape has changed — objects or components added or removed, or components
+     * reordered. Bumped here and at every ancestor, so an object's number covers its subtree, and a change in one
+     * branch does not invalidate a cache built over a sibling.
      *
-     * <p>Every path that changes the shape bumps this object's counter <b>and every ancestor's</b>,
-     * so an object's own number covers itself and everything under it. That is more precise than one
-     * counter on the root would be: a change in one branch does not invalidate a cache built over a
-     * sibling branch.
-     *
-     * <p>What reads it is whatever caches a walk, and there are two. {@link ESUpdateList} holds the
-     * components that tick, flat and in tick order; {@code ESEntityRuntime} holds the replicating ones
-     * in slot order. Both are only correct while the shape is: a script can add an object with
-     * components on a tick long after the tree was instantiated, and a component inside it would
-     * otherwise never tick and never be given a slot — silently, because everything else about it
-     * would work.
-     *
-     * <p>Bumped on mutation rather than polled, so reading it is one field access and the walk up
-     * only happens when something really changed.
+     * <p>Read by what caches a walk: {@link ESUpdateList} (the ticking components, in tick order) and
+     * {@code ESEntityRuntime} (the replicating ones, in slot order). Both are only right while the shape is: a script
+     * can add an object with components long after instantiation, and a component in it would otherwise silently never
+     * tick and never get a slot. Bumped on mutation, so reading it is one field access.
      */
     private int structureEpoch;
 
@@ -707,10 +649,9 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * A component on this object changed what it exposes to the entity's runtime — the remote
-     * calls a script declares, once its asset resolved — so the runtime's slot tables are stale.
-     * Bumps the structure epoch, which is what the runtime rebuilds them on, and rebuilds the rpc
-     * slots at once so a call made this very tick can already be addressed.
+     * A component on this object changed what it exposes to the entity's runtime — the remote calls a script declares,
+     * once its asset resolved — so the runtime's slot tables are stale. Bumps the structure epoch they are rebuilt on,
+     * and rebuilds the rpc slots at once so a call made this very tick can be addressed.
      */
     public void noteShapeChanged() {
         bumpStructure();
@@ -770,24 +711,19 @@ public class ESObject implements ESTarget, Destroyable {
         }
         bumpStructure();
         if (world != null) {
-            // against the space this object's local TRS is actually expressed in, which for a
-            // mount is the joint's basis and NOT the new parent's world — inverting the parent's
-            // world instead would bake the joint matrix into the local TRS, and the mount branch
-            // would then apply it a second time on the next frame
+            // against the space the local TRS is expressed in, which for a mount is the joint's basis and not the new
+            // parent's world: inverting the parent's world would bake the joint matrix into the local TRS, and the
+            // mount branch would apply it a second time on the next frame
             Matrix4f local = transform.parentSpace(new Matrix4f()).invert().mul(world);
             local.getTranslation(transform.localPosition());
             local.getScale(transform.localScale());
             local.getUnnormalizedRotation(transform.localRotation()).normalize();
         }
-        // LAST, once the parent chain, the shape counters and the transform have all settled. This
-        // subtree just changed owner — including to nobody, when it was detached — and doing it here
-        // rather than at the call sites is the point: reparenting is the one operation that moves a
-        // hundred objects between trees, and a path that forgot to say so would leave them resolving
-        // assets against a library they are no longer in.
-        //
-        // It also re-answers "is this running": a branch dragged under a disabled parent stops, and
-        // one dragged out from under it starts, without either branch's own flag changing. A
-        // component told that while the tree was half-reparented would be looking at a lie.
+        // last, once the parent chain, the shape counters and the transform have settled, so no component is told
+        // anything about a half-reparented tree. Here rather than at the call sites: reparenting moves whole subtrees
+        // between trees (or to none), and a path that forgot would leave them resolving assets against a library they
+        // are no longer in. It also re-answers "is this running": a branch dragged under a disabled parent stops, one
+        // dragged out from under it starts, without either branch's own flag changing.
         attachToTree(newParent == null ? null : newParent.tree);
     }
 
@@ -819,26 +755,17 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Tells every component in the subtree that the simulation was corrected.
+     * Tells every component in the subtree that the simulation was corrected. Not a tick: it happens instead of
+     * history, at most once per correction however many ticks were replayed. Whatever a component derived from the
+     * withdrawn ticks — a playhead, a spawned effect, a cached blend — came from something that did not happen.
      *
-     * <p>Not a tick: it happens <i>instead of</i> history, at most once per correction however many
-     * ticks were replayed. Anything a component derived from the ticks being thrown away — a
-     * playhead, a spawned effect, a cached blend — was derived from something that did not happen.
+     * <p>A walk, not the flat tick list ({@link ESUpdateList}): the list holds what takes part in the simulation, and
+     * this has to reach what watched it too, including kinds with no tick at all — a clip player's playhead, which is
+     * in the frame list.
      *
-     * <p>⚠️ <b>A walk, where the tick is a flat list</b> ({@link ESUpdateList}), and that difference is
-     * the point rather than an oversight. The list holds what takes part in the simulation; this has
-     * to reach everything that <i>watched</i> it, including the kinds that take no part in the tick
-     * at all — a clip player's playhead advanced during ticks that are now being withdrawn, and it is
-     * in the frame list rather than the ticking one.
-     *
-     * <p>Prunes on {@link #hasComponentsInSubtree()}: a bone chain with nothing attached costs one
-     * boolean.
-     *
-     * <p>⚠️ <b>Deliberately not gated on {@code enabled}</b>, unlike the tick. A component that was
-     * running during the ticks now being withdrawn, and has been switched off since, still derived
-     * things from a history that did not happen — and it is the one that will hand those things back
-     * when it is switched on again. Skipping it would make "disable, correct, enable" a way to keep
-     * stale state, silently.
+     * <p>Not gated on {@code enabled}, unlike the tick: a component switched off since the withdrawn ticks still
+     * derived things from them, and will hand them back when switched on again. Skipping it would make "disable,
+     * correct, enable" a silent way to keep stale state.
      */
     public void rollbackSubtree() {
         if (!hasComponentsInSubtree()) {
@@ -865,11 +792,9 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Forgets the cached answer here and all the way up.
-     *
-     * <p>Every path that can change it has to call this — a missed one means a component that
-     * silently never ticks, so they are deliberately few: attaching or detaching a component, and
-     * reparenting (which moves a whole subtree's worth of them).
+     * Forgets the cached answer here and all the way up. Every path that can change it must call this — a missed one
+     * is a component that silently never ticks — so they are kept few: attaching, detaching or swapping a component,
+     * and reparenting.
      */
     private void invalidateSubtreeComponents() {
         for (ESObject object = this; object != null; object = object.parent) {
@@ -1008,19 +933,13 @@ public class ESObject implements ESTarget, Destroyable {
     // ---- components ----
 
     /**
-     * Attaches a component. A refused one is NOT added (warn + returned unattached), so the Add
-     * Component library and deserialization of a hand-edited save converge on the same rule — see
-     * {@link #addRefusalReason}, which is that rule and which both of them ask.
+     * Attaches a component. A refused one is not added (warned, returned unattached), so the Add Component menu and
+     * loading a hand-edited save follow one rule: {@link #addRefusalReason}, which both ask.
      *
-     * <p><b>Whether a duplicate is a duplicate is the type's business</b>
-     * ({@link ESComponentType#disallowMultiple()}), not this method's: several of a kind by default,
-     * as in Unity, where {@code [DisallowMultipleComponent]} is what you opt into. It used to be
-     * written here, one of each for everybody.
-     *
-     * <p>And a duplicate is one by <b>type</b>, not by class. Those differ in both directions: two ids
-     * can share a class, and a subclass declaring its parent's id is one kind of component as far as
-     * everything that saves, sends or draws it is concerned. The type is the identity everywhere else,
-     * so it is the identity here.
+     * <p>Whether a duplicate is allowed is the type's business ({@link ESComponentType#disallowMultiple()}): several
+     * of a kind by default, as in Unity, where {@code [DisallowMultipleComponent]} is opt-in. A duplicate is one by
+     * type, not class: two ids can share a class, and a subclass declaring its parent's id is one kind as far as
+     * everything that saves, sends or draws it is concerned.
      */
     public <T extends ESComponent> T addComponent(T component) {
         String refusal = addRefusalReason(component);
@@ -1028,13 +947,11 @@ public class ESObject implements ESTarget, Destroyable {
             EntityStudio.LOGGER.warn("Not adding '{}' to object '{}': {}", component.type(), name, refusal);
             return component;
         }
-        // ⚠️ A client-only kind never runs on a server tree, whether it arrived with the prefab or
-        // afterwards. {@code PrefabInstance.demoteClientOnly} does this swap for a tree being built;
-        // this is the same swap for a tree that is already live — an importer, a script, the
-        // Inspector's Add Component. It has to be here as well, because the integrated server shares
-        // the client's registry: without it the real component would be attached and enabled on the
-        // server thread. The caller's component is left unattached, as a refused one is, and the
-        // object gets the stand-in with its data.
+        // A client-only kind never runs on a server tree. PrefabInstance.demoteClientOnly swaps it for a tree being
+        // built; this is the same swap for a live one (an importer, a script, Add Component). Needed because the
+        // integrated server shares the client's registry and would otherwise attach and enable the real component on
+        // the server thread. The caller's component is left unattached, like a refused one; the object gets the
+        // stand-in with its data.
         if (!(component instanceof UnknownComponent)
                 && component.componentType().isClientOnly()
                 && onAServerTree()) {
@@ -1048,40 +965,30 @@ public class ESObject implements ESTarget, Destroyable {
         }
         component.setOwner(this);
         components.add(component);
-        // AFTER the refusals, not before them. Both of the returns above leave the object exactly as
-        // it was, and announcing a shape change for a change that did not happen makes every cache
-        // built on structureEpoch — the ticking list, the replication slots — rebuild itself for
-        // nothing, once per refused add
+        // after the refusals: they leave the object as it was, and a bump would rebuild every cache on
+        // structureEpoch (the ticking list, the replication slots) for nothing
         bumpStructure();
         invalidateSubtreeComponents();
         component.onAttach();
-        // AFTER onAttach, which is only promised an owner. This is the stronger promise — a whole
-        // tree, in a library, on whichever side is running it — and a component added to something
-        // already running gets it in the same breath
+        // after onAttach, which is only promised an owner: a component added to a running tree starts here
         component.setTreeActive(isActiveInTree());
         return component;
     }
 
     /**
-     * Whether this object belongs to a tree riding an entity on a <b>server</b> level. The side is
-     * read from the host's own level, as {@link PrefabInstance} reads it: which classes happen to
-     * be loaded says nothing in a single-player game, where one process holds both sides.
+     * Whether this object belongs to a tree in a server level — its host's, or the one it was placed in by itself.
+     * Read from the level, as {@link PrefabInstance}'s constructor reads it: which classes are loaded says nothing in
+     * single-player, where one process holds both sides.
      */
     private boolean onAServerTree() {
-        // the tree's level, as the constructor's demotion asks: a tree put in a server level by itself is a server's
         Level level = tree == null ? null : tree.level();
         return level != null && !level.isClientSide();
     }
 
     /**
-     * <b>Why {@link #addComponent} would refuse this one</b>, or null if it would take it.
-     *
-     * <p>Public because the Inspector's Add Component list has to ask: an entry it offers and this
-     * method then drops is a click that does nothing and says nothing. It used to answer that question
-     * itself, with its own predicate, and the two <b>had already drifted</b> — the menu compared
-     * classes while this compares types, so two ids sharing a class were wrongly withheld and a
-     * subclass reusing its parent's id was wrongly offered. There is one predicate now and both sides
-     * ask it.
+     * Why {@link #addComponent} would refuse this one, or null if it would take it. Public so the Inspector's Add
+     * Component menu asks the same predicate: an entry it offers and this then drops is a click that does nothing. A
+     * menu-side copy of the rule had already drifted (it compared classes, not types).
      */
     @Nullable
     public String addRefusalReason(ESComponent component) {
@@ -1092,10 +999,9 @@ public class ESObject implements ESTarget, Destroyable {
                 }
             }
         }
-        // One pose source per object, for the same reason there is one Transform: consumers take
-        // "the" pose from the nearest ancestor that has one, so a second source on the same object
-        // does not blend with the first — it silently hides it, and the losing component keeps
-        // evaluating with nothing reading it.
+        // one pose source per object, as there is one Transform: consumers take the pose from the nearest ancestor
+        // that has one, so a second source does not blend with the first — it silently hides it, and keeps
+        // evaluating with nothing reading it
         if (component instanceof IPoseSource && getComponent(IPoseSource.class) != null) {
             return "it already has an animation source; remove that one first";
         }
@@ -1103,24 +1009,14 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Takes a component off this object and <b>ends it</b>: stopped, detached, destroyed, in that
-     * order.
+     * Takes a component off this object and ends it: stopped, detached, destroyed, in that order — the order
+     * {@code onDisable} promises (a component lets go while it can still reach what it held), so the owner is cleared
+     * last.
      *
-     * <p>⚠️ <b>{@link ESComponent#onDestroy()} belongs here</b>, and it was missing. Removing a
-     * component is the other way one is finished with — the Inspector's remove button, an importer
-     * stripping a clip component before it adds a blueprint — and it is final: nothing in this
-     * codebase ever puts a removed component back. A component that closed a handle in
-     * {@code onDestroy} was therefore released when its <i>entity despawned</i> and leaked when
-     * somebody <i>deleted it</i>, which is the wrong way round and entirely silent.
-     *
-     * <p>Both engines fire it here. Unreal's {@code UActorComponent::DestroyComponent}
-     * ({@code ActorComponent.cpp:2153}) runs {@code EndPlay} → {@code UninitializeComponent} →
-     * unregister → remove from the owner's arrays → <b>{@code OnComponentDestroyed}</b>; Unity's
-     * {@code Destroy(component)} calls {@code OnDestroy}. Neither has a way to be removed without
-     * being told.
-     *
-     * <p>The order is what {@code onDisable} promises: a component lets go while it can still reach
-     * what it was holding, so the owner is cleared last.
+     * <p>{@link ESComponent#onDestroy()} fires here too. Removal is final (nothing puts a removed component back), and
+     * without it a component closing a handle in {@code onDestroy} was released when its entity despawned but leaked
+     * when somebody deleted it. Both engines fire it on removal: Unreal's {@code DestroyComponent} ends in
+     * {@code OnComponentDestroyed}, Unity's {@code Destroy(component)} calls {@code OnDestroy}.
      */
     public void removeComponent(ESComponent component) {
         if (components.remove(component)) {
@@ -1148,26 +1044,22 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * <b>Moves a component within this object's list</b> — Unity's Move Up / Move Down, and the
-     * counterpart of {@link #setSiblingIndex} for the other axis of the tree.
+     * Moves a component within this object's list — Unity's Move Up / Move Down, the component counterpart of
+     * {@link #setSiblingIndex}. Removing and adding back is no substitute: that {@linkplain ESComponent#onDestroy()
+     * ends} the component and loses what it held.
      *
-     * <p>Objects could be reordered from the day they existed; components could not be reordered at
-     * all, and the only way to change the order was to remove one and add it back — which
-     * {@linkplain ESComponent#onDestroy() ends} it and loses everything it held.
-     *
-     * <p><b>The order is not decoration.</b> Four things read it:
+     * <p>The order matters to four readers:
      * <ul>
-     *   <li>{@link #getComponent(Class)} answers with the <b>first</b> match, so the order decides
-     *       which of two candidates every consumer in the codebase gets;</li>
-     *   <li>{@link ESUpdateList} sorts by {@link ESComponentType#tickOrder()} <b>stably</b>, so within
-     *       one order this list is the tick order;</li>
-     *   <li>it is the order they are written to NBT, and so the order they come back in;</li>
-     *   <li>it is the order the Inspector stacks their groups in.</li>
+     *   <li>{@link #getComponent(Class)} answers with the first match, so it decides which of two candidates every
+     *       consumer gets;</li>
+     *   <li>{@link ESUpdateList} sorts by {@link ESComponentType#tickOrder()} stably, so within one order this is the
+     *       tick order;</li>
+     *   <li>it is the order they are saved, and so the order they load in;</li>
+     *   <li>it is the order the Inspector stacks them in.</li>
      * </ul>
      *
-     * <p>Out-of-range indices clamp rather than throw: the caller is a menu whose "up" on the first
-     * row means "nothing to do", and making that the caller's arithmetic to get right is how an
-     * off-by-one becomes an exception in a UI event handler.
+     * <p>Out-of-range indices clamp rather than throw: the caller is a menu whose "up" on the first row means "nothing
+     * to do", and an off-by-one there should not become an exception in a UI event handler.
      *
      * @return whether anything moved
      */
@@ -1254,13 +1146,10 @@ public class ESObject implements ESTarget, Destroyable {
     /**
      * The nearest {@code type} on this object or an ancestor — Unity's GetComponentInParent.
      *
-     * <p><b>Not interchangeable with {@link #getComponentInChildren}</b>, and the difference is
-     * load-bearing rather than incidental. This one answers "which one am I inside", which is what a
-     * component asking about its own surroundings means — an Animation Blueprint resolves the mover
-     * it is about this way. The other answers "what does this tree contain", which is what
-     * something holding a tree means. On a one-object prefab they are the same component; on a
-     * deeper tree they are deliberately allowed to differ, because a graph on a child of a winged
-     * mount is about the wing and not about whatever else is in there.
+     * <p>Not interchangeable with {@link #getComponentInChildren}. This one answers "which one am I inside", what a
+     * component asking about its own surroundings means — an Animation Blueprint resolves its mover this way. The other
+     * answers "what does this tree contain", what something holding a tree means. On a deeper tree they may differ on
+     * purpose: a graph on a child of a winged mount is about the wing.
      *
      * <p>Nested prefabs are no boundary (doc 42 §7.1), as in Unity.
      */
@@ -1271,10 +1160,8 @@ public class ESObject implements ESTarget, Destroyable {
 
     /**
      * The same, of the ones {@code accept} wants — the upward twin of
-     * {@link #getComponentInChildren(Class, Predicate)}.
-     *
-     * <p>A method rather than a loop at the call site, so that a caller picking by something other
-     * than the Java type (a component's type id, say) does not write its own walk.
+     * {@link #getComponentInChildren(Class, Predicate)}, so a caller picking by something other than the Java type (a
+     * type id, say) does not write its own walk.
      */
     @Nullable
     public <T> T getComponentInParent(Class<T> type, Predicate<? super T> accept) {
@@ -1303,17 +1190,14 @@ public class ESObject implements ESTarget, Destroyable {
     /**
      * The nearest {@code type} that {@code accept} agrees with — same order, same rule.
      *
-     * <p><b>Filtering here rather than at the call site is the whole point.</b> Callers do not want
-     * "a component of this type", they want a usable one: the entity's mover has to be one that is
-     * actually running. Asking afterwards discards the rest of the tree — a switched-off component
-     * sitting earlier in document order makes the prefab look as though it carries none, and what a
-     * caller does with "none" is hand the body back to vanilla while a perfectly good mover sits one
-     * object away. A rejected match is not an answer; it is a reason to keep looking.
+     * <p>Filtered here, not at the call site, because callers want a usable one: the entity's mover has to be running.
+     * Filtering afterwards discards the rest of the tree — a switched-off component earlier in document order makes the
+     * prefab look as though it carries none, and the caller hands the body back to vanilla while a good mover sits one
+     * object away. A rejected match is a reason to keep looking.
      */
     @Nullable
     public <T> T getComponentInChildren(Class<T> type, Predicate<? super T> accept) {
-        // a rig is mostly bones, and a bone carries nothing: skipping the branch is one boolean,
-        // walking it is a call and a type test per joint
+        // a rig is mostly bones that carry nothing: skipping the branch is one boolean, walking it a call per joint
         if (!hasComponentsInSubtree()) {
             return null;
         }
@@ -1339,10 +1223,8 @@ public class ESObject implements ESTarget, Destroyable {
 
     /**
      * Every {@code type} on this object or below it, appended to {@code out} — the plural of
-     * {@link #getComponentInChildren}, same order and same rule.
-     *
-     * <p>Takes the list rather than returning one because its caller keeps the result across ticks
-     * and would otherwise allocate one per mover per tick.
+     * {@link #getComponentInChildren}, same order and rule. Takes the list because its caller keeps the result across
+     * ticks and would otherwise allocate one per mover per tick.
      */
     public <T> List<T> getComponentsInChildren(Class<T> type, List<T> out) {
         if (!hasComponentsInSubtree()) {
@@ -1453,9 +1335,8 @@ public class ESObject implements ESTarget, Destroyable {
             }
             ESComponent clone = ESComponents.create(component.type());
             if (clone == null) {
-                // ⚠️ kept, not dropped: a kind this installation has no class for rides through a
-                // copy as it rides through a load — see UnknownComponent. Dropping it here made an
-                // instance of a prefab lose what its template had faithfully kept
+                // kept, not dropped: a kind with no class here rides through a copy as through a load
+                // (UnknownComponent); dropping it made an instance lose what its template kept
                 clone = new UnknownComponent(component.type());
             }
             clone.deserialize(plan.componentData(this, component, component.serialize()));
@@ -1474,9 +1355,9 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Swaps a component for a stand-in in the same slot, <b>before the tree is live</b> — what a
-     * server tree does to a {@link ESComponentType#clientOnly() client-only} kind. No hooks run on
-     * either: the outgoing one was never attached to a tree, and the stand-in has nothing to run.
+     * Swaps a component for a stand-in in the same slot, before the tree is live — what a server tree does to a
+     * {@link ESComponentType#clientOnly() client-only} kind. No hooks run on either: the outgoing one was never
+     * attached to a tree, and the stand-in has nothing to run.
      */
     void replaceComponentBeforeAttach(ESComponent current, ESComponent replacement) {
         int at = components.indexOf(current);

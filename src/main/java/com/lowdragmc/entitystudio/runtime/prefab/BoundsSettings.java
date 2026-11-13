@@ -59,15 +59,15 @@ public final class BoundsSettings {
         this.maxDrawDistance = maxDrawDistance;
     }
 
-    /** Whether a draw distance can hide it: {@code bNeverDistanceCull} zeroes the far one only ({@code PrimitiveComponent.cpp:2487}). */
+    /** Whether a draw distance can hide it: {@code bNeverDistanceCull} zeroes the far one only, as in Unreal. */
     public boolean cullsByDistance() {
         return !neverDistanceCull && maxDrawDistance > 0 || minDrawDistance > 0;
     }
 
     /**
-     * Unreal's distance culling ({@code SceneVisibility.cpp:1002}, {@code r.DistanceCullToSphereEdge} on): the far limit
-     * against the nearest point of its bounds' sphere, the near limit against the furthest, both times the view distance
-     * scale. A limit of 0, negative or NaN is none.
+     * Unreal's distance culling with {@code r.DistanceCullToSphereEdge} on: the far limit against the nearest point of
+     * its bounds' sphere, the near limit against the furthest, both times the view distance scale. A limit of 0,
+     * negative or NaN is none.
      */
     public boolean drawnAt(double closest, double furthest, double scale) {
         boolean far = !neverDistanceCull && maxDrawDistance > 0 && closest > maxDrawDistance * scale;

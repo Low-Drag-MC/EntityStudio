@@ -23,47 +23,33 @@ import net.neoforged.neoforge.common.util.INBTSerializable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Draws a <b>user interface in the world</b>, at its object's transform — Unreal's
- * {@code UWidgetComponent} in {@code EWidgetSpace::World}, Unity's {@code Canvas} in
- * {@code RenderMode.WorldSpace}.
+ * Draws a user interface in the world, at its object's transform — Unreal's {@code UWidgetComponent} in
+ * {@code EWidgetSpace::World}, Unity's {@code Canvas} in {@code RenderMode.WorldSpace}.
  *
- * <p>It is a thing in the scene: it has a real size in blocks, it gets smaller as you walk away,
- * and it can be hidden behind a wall. That is what separates it from a HUD overlay, which keeps a
- * constant pixel size and is never occluded. Both engines put the two behind one component and a
- * mode enum ({@code EWidgetSpace}, {@code Canvas.renderMode}); this one does <b>world space only</b>
- * and carries no such enum, because the screen-space path shares nothing with it but a handful of
- * data fields — in Unreal it produces no scene proxy, no material, no body setup and no bounds —
- * and a second component can be judged against real code when there is some.
+ * <p>A thing in the scene: a real size in blocks, smaller as you walk away, hideable behind a wall — unlike a HUD
+ * overlay, which keeps a constant pixel size and is never occluded. Both engines put the two behind one component and
+ * a mode enum ({@code EWidgetSpace}, {@code Canvas.renderMode}); this does world space only, with no such enum,
+ * because the screen-space path shares nothing with it but a few data fields (in Unreal it produces no scene proxy,
+ * material, body setup or bounds). A second component can be judged against real code when there is some.
  *
- * <h2>This class holds no UI</h2>
+ * <p>This class holds no UI, only a reference and the numbers that place it. The live {@code ModularUI} and its
+ * off-screen target are client-side state held against this instance in {@code client/prefab/WorldUIs}, because
+ * {@code ArchitectureGuardTest} forbids anything under {@code runtime} from referencing {@code net.minecraft.client}
+ * or {@code blaze3d}, and a dedicated server loads this class. It reaches that state through {@link WorldUIWidgets};
+ * {@link #userWidget()} is Unreal's {@code GetUserWidgetObject}.
  *
- * <p>Only a reference and the numbers that place it. The live {@code ModularUI} and the off-screen
- * target it is drawn into are client-side state held against this instance in
- * {@code client/prefab/WorldUIs}, and for a harder reason than style: {@code ArchitectureGuardTest}
- * forbids anything under {@code runtime} from referencing {@code net.minecraft.client} or
- * {@code blaze3d}, and a dedicated server loads this class. What is here reaches that state through
- * {@link WorldUIWidgets} — {@link #userWidget()} is Unreal's {@code GetUserWidgetObject}.
+ * <p>Two-sided rather than {@code clientOnly()}, like {@link MeshRendererComponent}: a server has to know an object
+ * carries a UI, how big it is and where it hangs (what a hit query against an interactive world UI will need); it
+ * merely has no drawing code to load. Unreal keeps {@code UWidgetComponent} on the server too and guards its renderer
+ * with {@code !IsRunningDedicatedServer()}.
  *
- * <p>That split is also why this is an ordinary two-sided component rather than a
- * {@code clientOnly()} one, matching {@link MeshRendererComponent}: a server has to know an object
- * carries a UI, how big it is and where it hangs — which is exactly what a hit query against an
- * interactive world UI will need — it merely has no drawing code to load. Unreal draws the same
- * line, keeping {@code UWidgetComponent} on the server and guarding its renderer with
- * {@code !IsRunningDedicatedServer()}.
+ * <p>Nothing here replicates, as in Unreal, where neither {@code UUserWidget} nor {@code UWidgetComponent} mentions
+ * replication: gameplay state reaches the client through the entity and per-field component replication (doc 20), and
+ * the UI reads it there — a health bar over a mob reads the health vanilla already sent.
  *
- * <h2>Data is not this component's business</h2>
- *
- * <p>Nothing here replicates, and that is Unreal's model rather than a shortcut: neither
- * {@code UUserWidget} nor {@code UWidgetComponent} mentions replication anywhere. Gameplay state
- * reaches the client through the entity and through per-field component replication (doc 20), and
- * the UI reads it there. A health bar over a mob reads the health vanilla already sent.
- *
- * <h2>From a script</h2>
- *
- * <p>Its settings are script properties and its calls script functions (doc 47) — what Unreal's
- * {@code UWidgetComponent} exposes to Blueprint. ⚠️ None of them replicates, as none of Unreal's does: they
- * are drawing instructions and only a client draws, so a server-side script that sets one changes a copy
- * nothing looks at.
+ * <p>From a script its settings are script properties and its calls script functions (doc 47) — what Unreal's
+ * {@code UWidgetComponent} exposes to Blueprint. None replicates, as none of Unreal's does: they are drawing
+ * instructions and only a client draws, so a server-side script that sets one changes a copy nothing looks at.
  */
 @ScriptClass(category = "es_world_ui")
 public class WorldUIComponent extends ESComponent implements BoundedRenderer {
@@ -207,12 +193,12 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     private WorldUIBlendMode blendMode = WorldUIBlendMode.TRANSPARENT;
 
     /**
-     * The shape the canvas is mapped onto — see {@link WorldUIGeometry}. Unreal's {@code GeometryMode}
-     * and {@code CylinderArcAngle}, opened to shapes registered in Java.
+     * The shape the canvas is mapped onto — see {@link WorldUIGeometry}. Unreal's {@code GeometryMode} and
+     * {@code CylinderArcAngle}, opened to shapes registered in Java.
      *
-     * <p>⚠️ Deviations: the kind is a registry id rather than Unreal's two-value enum, and a kind's
-     * settings live on it — so the arc angle is only on screen under {@code cylinder}, where Unreal
-     * shows it under {@code Plane} too ({@code WidgetComponent.h:639}, no {@code EditCondition}).
+     * <p>Deviations: the kind is a registry id rather than Unreal's two-value enum, and a kind's settings live on it —
+     * so the arc angle is only on screen under {@code cylinder}, where Unreal shows it under {@code Plane} too (no
+     * {@code EditCondition}).
      */
     @Configurable(
             name = "es.ui.geometry_mode",
@@ -255,11 +241,9 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     }
 
     /**
-     * Bumped by {@link #requestRenderUpdate()}; the client redraws when it differs from what it last drew.
-     *
-     * <p>⚠️ Not saved, and deliberately carries no annotation for that reason: the serializer
-     * ({@code PersistedParser}) writes only {@code @Configurable} and {@code @Persisted} fields.
-     * A counter that changes whenever a readout updates has no business in a prefab file —
+     * Bumped by {@link #requestRenderUpdate()}; the client redraws when it differs from what it last drew. Not saved,
+     * so no annotation ({@code PersistedParser} writes only {@code @Configurable} and {@code @Persisted} fields): a
+     * counter that changes whenever a readout updates has no business in a prefab file —
      * {@code ComponentSerializationGameTest.worldUiRedrawRequestsAreNotSaved} holds it to that.
      */
     private int redrawRequests;

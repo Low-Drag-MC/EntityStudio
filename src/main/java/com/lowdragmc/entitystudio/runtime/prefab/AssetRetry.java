@@ -4,19 +4,15 @@ package com.lowdragmc.entitystudio.runtime.prefab;
  * How often a component re-attempts a reference that has not resolved: soon at first, then backing
  * off.
  *
- * <p>A flat cooldown gets the worst of both ends. The asset library indexes its providers on a
- * throttle, so the very first attempt — made the instant a prefab is opened or an entity spawns —
- * routinely finds nothing; a flat second of penalty for that is a visible second of bind pose on
- * every spawn. A flat short retry, on the other hand, has a genuinely missing asset re-scanning the
- * library forever. Backing off is both: it catches "not indexed yet" immediately and settles down
- * for "not installed on this client".
+ * <p>A flat cooldown gets the worst of both ends. The asset library indexes its providers on a throttle, so the first
+ * attempt (the instant a prefab is opened or an entity spawns) routinely finds nothing, and a flat second of penalty
+ * is a visible second of bind pose on every spawn; a flat short retry has a genuinely missing asset re-scanning the
+ * library forever. Backing off catches "not indexed yet" at once and settles down for "not installed on this client".
  *
- * <p>The unit is <b>attempts, not frames</b>: several of the callers resolve more than once per
- * frame (a renderer resolves on its update and again when something asks for its mesh), so the
- * delay is counted in calls to {@link #waiting()} and the wall-clock spacing follows from that.
+ * <p>The unit is attempts, not frames: some callers resolve more than once per frame (a renderer through its mesh, its
+ * materials and its overlays), so the delay counts calls to {@link #waiting()}.
  *
- * <p>Extracted because the two counters are one invariant — the cooldown must always be re-seeded
- * from the escalating delay — and three components had a copy of it each.
+ * <p>The two counters are one invariant: the cooldown is always re-seeded from the escalating delay.
  */
 public final class AssetRetry {
 

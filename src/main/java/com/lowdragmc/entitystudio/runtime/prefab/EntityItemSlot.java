@@ -9,19 +9,17 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which of a host entity's item slots a renderer reads</b> — the seven equipment slots
- * ({@link LivingEntity#getItemBySlot}), or {@link #CONTAINER}, an index into whatever inventory the
- * entity exposes as a NeoForge {@code ItemHandler}.
+ * Which of a host entity's item slots a renderer reads: the seven equipment slots
+ * ({@link LivingEntity#getItemBySlot}), or {@link #CONTAINER}, an index into whatever inventory the entity exposes as a
+ * NeoForge {@code ItemHandler}.
  *
- * <p>⚠️⚠️ <b>The index means a different thing on every kind of entity</b>, which is why the named
- * slots are on this list rather than left to it: a player's 0 is the first hotbar slot, a zombie's 0
- * is its main hand — NeoForge gives every living entity a six-slot fallback (hands then armour) when
- * it has no inventory of its own, so the same prefab on two bodies draws two different things.
+ * <p>The index means a different thing on every kind of entity, which is why the named slots are on this list: a
+ * player's 0 is the first hotbar slot, a zombie's its main hand (NeoForge gives every living entity without an
+ * inventory a six-slot fallback, hands then armour), so one prefab on two bodies draws two different things.
  *
- * <p>⚠️⚠️ <b>A client only knows the equipment of somebody else's entity.</b> Minecraft replicates
- * the six worn and held slots and nothing else, so anything {@link #CONTAINER} reaches beyond those
- * is reliable for your own player and empty for everybody else. A fact about Minecraft, not about
- * this renderer.
+ * <p>A client only knows the equipment of somebody else's entity: Minecraft replicates the six worn and held slots
+ * and nothing else, so anything {@link #CONTAINER} reaches beyond those is reliable for your own player and empty for
+ * everybody else.
  */
 public enum EntityItemSlot implements StringRepresentable {
     MAIN_HAND("mainhand", EquipmentSlot.MAINHAND),
@@ -45,7 +43,7 @@ public enum EntityItemSlot implements StringRepresentable {
         this.equipment = equipment;
     }
 
-    /** ⚠️ What is written to disk — renaming one orphans the setting in every saved prefab. */
+    /** What is written to disk: renaming one orphans the setting in every saved prefab. */
     @Override
     public String getSerializedName() {
         return id;
@@ -60,9 +58,9 @@ public enum EntityItemSlot implements StringRepresentable {
     /**
      * What is in this slot right now, or {@link ItemStack#EMPTY}.
      *
-     * @param containerSlot read only by {@link #CONTAINER}. ⚠️ Out of range is empty rather than an
-     *                      error — the range belongs to an entity the author may never have had in
-     *                      hand, and {@code InvWrapper} indexes a list, so it really does throw
+     * @param containerSlot read only by {@link #CONTAINER}. Out of range is empty rather than an error: the range
+     *                      belongs to an entity the author may never have seen, and {@code InvWrapper} indexes a list,
+     *                      so it would throw
      */
     public ItemStack from(@Nullable Entity host, int containerSlot) {
         if (host == null) {

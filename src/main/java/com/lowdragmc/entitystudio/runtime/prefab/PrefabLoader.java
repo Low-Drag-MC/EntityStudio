@@ -14,49 +14,31 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where a {@link ResourceLocation} naming a prefab lives.</b> One mapping, used by both sides and
- * by the editor.
+ * Where a {@link ResourceLocation} naming a prefab lives. One mapping, used by both sides and by the editor.
  *
- * <p>A prefab used to be named by a string like {@code file(./ldlib2/assets/entitystudio/prefabs/
- * Character.esprefab)} — LDLib2's {@code IResourcePath.getPathWithType()} form. That is an
- * <i>editor</i> concept, and it was travelling over the network and into save data, which is four
- * problems in one:
- *
- * <ul>
- *   <li>a <b>filesystem path</b> crossed the wire, so a server and a client with different game
- *       directories could not agree — it worked only because single-player is one directory;</li>
- *   <li>nothing in a datapack or resourcepack could ever be named, because the parser accepted the
- *       {@code file(...)} form and nothing else;</li>
- *   <li>there was <b>no character discipline</b>: {@code AssetNames.fileSafe} keeps a name legal for
- *       a filesystem, which is a different and much larger set than a
- *       {@link ResourceLocation}'s — so names were accepted that could never become one, and the
- *       bill would arrive after a library had been built;</li>
- *   <li>and it named a file rather than a thing, so two libraries could not hold the same prefab.</li>
- * </ul>
- *
- * <h2>The mapping</h2>
+ * <p>A prefab used to be named by LDLib2's editor path form ({@code file(./ldlib2/assets/.../Character.esprefab)}),
+ * which sent a filesystem path over the wire and into saves (a server and client with different game directories
+ * could not agree), could name nothing in a datapack or resourcepack, accepted names that can never become a
+ * {@link ResourceLocation} ({@code AssetNames.fileSafe} allows a much larger set), and named a file rather than a
+ * thing.
  *
  * <pre>{@code
  * entitystudio:character        ->  <assets>/entitystudio/prefabs/character.esprefab
  * entitystudio:mobs/dragon      ->  <assets>/entitystudio/prefabs/mobs/dragon.esprefab
  * }</pre>
  *
- * <p>The {@code prefabs/} segment and the extension are the <b>loader's</b> business and are not
- * part of the id, which is how Minecraft's own loaders work: {@code minecraft:block/stone} is a
- * model at {@code assets/minecraft/models/block/stone.json}. So an id names a prefab, not a file.
+ * <p>The {@code prefabs/} segment and the extension are the loader's business, not part of the id, as with Minecraft's
+ * own loaders ({@code minecraft:block/stone} is {@code assets/minecraft/models/block/stone.json}).
  *
- * <p><b>Resolved against the disk, deliberately, for now.</b> The layout above is exactly the one
- * {@code PathPackResources} uses for {@code PackType.CLIENT_RESOURCES}, so the day this reads
- * through a {@code ResourceManager} instead, not one asset moves — only this class changes. Going
- * through the resource manager today would mean choosing between {@code assets/} (which the
- * <b>server</b> cannot see: {@code PackType.SERVER_DATA} resolves {@code data/}) and {@code data/}
- * (which is not sent to clients), and that is a decision with a network-sync question attached to
- * it. Reading the folder works on both sides and prejudges nothing.
+ * <p>Resolved against the disk, deliberately, for now. The layout is the one {@code PathPackResources} uses for
+ * {@code PackType.CLIENT_RESOURCES}, so reading through a {@code ResourceManager} later moves no asset. Doing it today
+ * would mean choosing between {@code assets/} (which the server cannot see) and {@code data/} (which is not sent to
+ * clients), a decision with a network-sync question attached; reading the folder works on both sides and prejudges
+ * nothing.
  *
- * <p><b>Stateless.</b> Each side's library keeps its own {@link Cache}, invalidated by the file's
- * timestamp. One shared cache would be a static table holding
- * trees reachable from both sides of a single-player game, and the rule that keeps a template safe
- * ("callers copy it; they never mutate it") is a comment rather than a structure.
+ * <p>Stateless. Each side's library keeps its own {@link Cache}, invalidated by the file's timestamp. One shared cache
+ * would be a static table of trees reachable from both sides of a single-player game, with "callers copy it; they never
+ * mutate it" the only thing keeping a template safe.
  */
 public final class PrefabLoader {
 
@@ -81,13 +63,8 @@ public final class PrefabLoader {
     }
 
     /**
-     * The id a file under a prefab folder would have, or null when it is not one.
-     *
-     * <p>The inverse of {@link #fileFor}, for the editor: what a save dialog hands back is a file
-     * the author picked, and what everything downstream needs is an id. Doing that arithmetic in the
-     * one place that owns the mapping is what stops the two drifting apart — and answering
-     * <b>null</b> is how the editor knows to refuse a name, rather than writing a file nothing can
-     * ever load.
+     * The id a file under a prefab folder would have, or null when it is not one. The inverse of {@link #fileFor}, for
+     * a save dialog's file; null is how the editor knows to refuse the name rather than write a file nothing can load.
      */
     @Nullable
     public static ResourceLocation idFor(File file) {
@@ -110,9 +87,8 @@ public final class PrefabLoader {
 
     /**
      * One side's baked templates over the prefab files (doc 42 §4.2): its {@link ESAssetKinds#PREFAB}
-     * source, and the editor's writable library.
-     * ⚠️ {@code lastModified} can be second-granular: writes through {@link #write} invalidate at once,
-     * but two external saves within a second may go unseen.
+     * source, and the editor's writable library. {@code lastModified} can be second-granular: writes through
+     * {@link #write} invalidate at once, but two external saves within a second may go unseen.
      */
     public static final class Cache implements PrefabUtility.Library, AssetSource {
 
@@ -176,10 +152,8 @@ public final class PrefabLoader {
     };
 
     /**
-     * Every prefab installed on this side, for a command's suggestions and the editor's browser.
-     *
-     * <p>Scans rather than indexes: the files are the truth, and an index would be a second answer
-     * that can be stale. It is called when a human is choosing something, never per tick.
+     * Every prefab installed on this side, for a command's suggestions and the editor's browser. Scans rather than
+     * indexes, since an index could be stale; called when a human is choosing, never per tick.
      */
     public static List<ResourceLocation> list() {
         List<ResourceLocation> found = new ArrayList<>();
@@ -210,9 +184,8 @@ public final class PrefabLoader {
                 if (ResourceLocation.isValidPath(path)) {
                     out.add(ResourceLocation.fromNamespaceAndPath(namespace, path));
                 } else {
-                    // a file somebody put there by hand, or written before the naming rule existed.
-                    // Said once rather than silently skipped: "my prefab does not appear in the list"
-                    // is otherwise a bug report with nothing to go on
+                    // put there by hand or written before the naming rule; logged rather than silently skipped, or
+                    // "my prefab does not appear in the list" has nothing to go on
                     EntityStudio.LOGGER.warn(
                             "[es] {} cannot be named by a ResourceLocation, so it " + "is not loadable — {}",
                             entry.getName(),
@@ -228,26 +201,19 @@ public final class PrefabLoader {
                     + "rule — capitals are not allowed)";
 
     /**
-     * Whether {@code path} could be the path half of an id.
-     *
-     * <p>Exposed so the save dialog can say no <b>while the author is typing</b> rather than after
-     * they have committed to a name. A rule enforced only at the far end of a pipeline is a rule
-     * that gets discovered by having a library full of things that cannot be loaded.
+     * Whether {@code path} could be the path half of an id. Exposed so the save dialog can say no while the author is
+     * typing, not after a library of unloadable names has been built.
      */
     public static boolean isValidName(String path) {
         return !path.isEmpty() && ResourceLocation.isValidPath(path);
     }
 
     /**
-     * The name an automatically-generated prefab would take from {@code displayName}, or null when
-     * that name cannot make one.
+     * The name an automatically generated prefab would take from {@code displayName}, or null when it cannot make one.
      *
-     * <p><b>Lowercases, and refuses everything else.</b> Case is the one difference that is a
-     * normalisation rather than a rename — {@code Mannequin} and {@code mannequin} are the same word
-     * and a person reading the folder is not surprised. Anything beyond that (spaces, punctuation,
-     * a Chinese name) is a <i>different</i> name, and inventing one produces files whose names the
-     * author cannot recognise and cannot search for. So the importer says so and skips, and the
-     * author names it themselves.
+     * <p>Lowercases and refuses everything else: case is a normalisation ({@code Mannequin} and {@code mannequin} are
+     * the same word), but replacing spaces, punctuation or a Chinese name invents a name the author cannot recognise or
+     * search for. So the importer says so and skips, and the author names it.
      */
     @Nullable
     public static String nameFrom(String displayName) {

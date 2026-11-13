@@ -6,58 +6,39 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The components that take part in one update pass, flat and in order.</b>
+ * The components that take part in one update pass, flat and in order.
  *
- * <p>There are two passes because Minecraft has two clocks. Unreal has one — its
- * {@code UActorComponent::TickComponent(float DeltaTime, …)} <i>is</i> the frame — so one list is all
- * it needs. Minecraft simulates at a fixed 20 Hz and draws as fast as it can, so
- * {@link Phase#TICK} and {@link Phase#FRAME} are different questions with different answers, and this
- * is one implementation answering both. Every owner holds one of each.
+ * <p>Two passes because Minecraft has two clocks: Unreal's {@code TickComponent} is the frame, but Minecraft simulates
+ * at a fixed 20 Hz and draws as fast as it can, so {@link Phase#TICK} and {@link Phase#FRAME} are different questions.
+ * One implementation answers both, and every owner holds one of each.
  *
- * <p>It replaced a recursive walk, and <b>not</b> because the walk was expensive: a rig is nested, the
- * walk pruned on {@code hasComponentsInSubtree}, and a 25-bone entity only ever visited three or four
- * objects. It replaced it because a walk cannot answer the question this has to:
+ * <p>It replaced a recursive walk, not because the walk was expensive (it pruned on {@code hasComponentsInSubtree})
+ * but because order is a property of the entity, not of the document. A boss's mover must run before the wings'
+ * Animation Blueprint reads it, and the wings are a different mount, so no traversal of either tree can order the two.
+ * Unreal uses tick groups and {@code AddPrerequisite} on a global list; this trades the dependency graph for one
+ * integer per phase ({@link ESComponentType#tickOrder()}, {@link ESComponentType#frameOrder()}). So an entity's lists
+ * span every mount it carries ({@code ESEntityRuntime}), and a tree not on an entity has its own
+ * ({@link PrefabInstance}).
  *
- * <h2>Order is a property of the entity, not of the document</h2>
- *
- * <p>A boss's mover must run before the wings' Animation Blueprint reads it — and the wings are a
- * <i>different mount</i>, so no traversal of either tree can put the two in the right order. Whichever
- * prefab happened to be attached first would win. Unreal solves this with tick groups and
- * {@code AddPrerequisite} on a global list; this is the same idea with the dependency graph traded for
- * one integer per phase ({@link ESComponentType#tickOrder()}, {@link ESComponentType#frameOrder()}),
- * which is all the ordering this project has ever needed.
- *
- * <p>So an entity's lists span every mount it carries ({@code ESEntityRuntime}), and a tree that is
- * not on an entity has its own ({@link PrefabInstance}). One implementation, two phases, two owners.
- *
- * <h2>What it also buys</h2>
+ * <p>It also gives:
  *
  * <ul>
- *   <li>A component whose class does not override the pass's hook is <b>never in the list</b> —
- *       Unreal's {@code bCanEverTick=false}, which does not register the tick function at all
- *       ({@code UActorComponent::RegisterComponentTickFunctions}). Ours is not declared but derived,
- *       so it cannot disagree with the class: {@link ESComponent#participatesInTick()}.
- *   <li>{@link ESComponent#setTickInterval(int)} — Unreal's {@code TickInterval}, which five
- *       hand-rolled countdowns in this codebase were each re-implementing.
- *   <li>{@link ESComponent#setTickEnabled(boolean)} / {@link ESComponent#setFrameEnabled(boolean)} —
- *       a component that has finished resolving can stand down without its owner knowing anything
- *       about it, and without leaving the list.
+ *   <li>a component whose class does not override the pass's hook is never in the list — Unreal's
+ *       {@code bCanEverTick=false}, but derived rather than declared, so it cannot disagree with the class
+ *       ({@link ESComponent#participatesInTick()});
+ *   <li>{@link ESComponent#setTickInterval(int)}, Unreal's {@code TickInterval};
+ *   <li>{@link ESComponent#setTickEnabled(boolean)} / {@link ESComponent#setFrameEnabled(boolean)}: a component that
+ *       has finished can stand down without its owner knowing and without leaving the list.
  * </ul>
  *
- * <h2>⚠️ The list is a snapshot, and that is safe for one specific reason</h2>
+ * <p>The list is a snapshot. A component may restructure the tree from inside its own update (a script adding or
+ * removing an object), so the array can name a component since detached. That is safe because leaving a tree pushes
+ * {@link ESComponent#onDisable()} through the subtree, and the flag it maintains is the one the poll gates on: a
+ * component that stopped running is skipped without anything noticing the list changed.
  *
- * <p>Components legitimately restructure the tree from inside their own update — a script adding or
- * removing an object — so the array being iterated can name a component that has since been
- * detached. It is not re-derived to cope with that, and it does not have to be:
- * leaving a tree pushes {@link ESComponent#onDisable()} through the subtree, and the flag that push
- * maintains is the same flag the poll gates on. A component that stopped running this pass is skipped
- * this pass, without anything having to notice that the list changed underneath it.
- *
- * <p>Rebuilt when the shape it was built against changes — {@link ESObject#structureEpoch()} for a
- * single tree, a rolling hash of every mount's for an entity. Which means a component that appeared
- * <i>during</i> a pass first runs on the next one. That is a real change from the walk, which would
- * have reached it in the same pass, and it is the better definition: "what runs now" is decided once,
- * at the top, rather than by where in the traversal somebody added something.
+ * <p>Rebuilt when the shape it was built against changes ({@link ESObject#structureEpoch()} for a single tree, a
+ * rolling hash of every mount's for an entity), so a component that appeared during a pass first runs on the next.
+ * Unlike the walk, "what runs now" is decided once, at the top, not by where in the traversal something was added.
  */
 public final class ESUpdateList {
 
@@ -70,11 +51,8 @@ public final class ESUpdateList {
     }
 
     /**
-     * How long one simulation tick is, in seconds — what a component with no interval is handed.
-     *
-     * <p>Minecraft's tick is 1/20 s by definition. It is fixed on purpose: a solver that is replayed
-     * during client prediction must step by the same amount every time or the replay diverges from
-     * what it is replaying.
+     * How long one simulation tick is, in seconds — what a component with no interval is handed. Fixed on purpose: a
+     * solver replayed during client prediction must step by the same amount every time or the replay diverges.
      */
     public static final float TICK_SECONDS = 1f / 20f;
 
@@ -86,12 +64,9 @@ public final class ESUpdateList {
     private ESComponent[] list = EMPTY;
     private int count;
     /**
-     * The shape this list was built against, or a value no shape produces.
-     *
-     * <p>Not a boolean "dirty" flag: the owner computes a number from the trees it holds and asks
-     * whether it is the same one. That way nothing has to remember to invalidate — the paths that
-     * change a tree already bump {@link ESObject#structureEpoch()}, and there is no second thing to
-     * keep in step with the first.
+     * The shape this list was built against, or a value no shape produces. Not a "dirty" flag: the owner computes a
+     * number from its trees and compares, so nothing has to remember to invalidate (the paths that change a tree
+     * already bump {@link ESObject#structureEpoch()}).
      */
     private int builtEpoch = Integer.MIN_VALUE;
     /** Whether the collected orders came out non-decreasing, so the sort can be skipped. */
@@ -129,11 +104,9 @@ public final class ESUpdateList {
     // ---- building ----
 
     /**
-     * Starts a rebuild against {@code shapeEpoch}. Follow with {@link #add} per tree, then {@link #end}.
-     *
-     * <p>Three calls rather than one taking a collection, because the owners hold their trees in
-     * different shapes — one holds a single root, the other a map it iterates in mount order — and
-     * neither should have to allocate a list to describe that.
+     * Starts a rebuild against {@code shapeEpoch}. Follow with {@link #add} per tree, then {@link #end}. Three calls
+     * rather than one taking a collection, because one owner holds a single root and the other a map iterated in mount
+     * order, and neither should allocate a list to say so.
      */
     public void begin(int shapeEpoch) {
         builtEpoch = shapeEpoch;
@@ -142,10 +115,8 @@ public final class ESUpdateList {
     }
 
     /**
-     * Adds every component of one tree that takes part in this phase, in document order.
-     *
-     * <p><b>Including a nested prefab's content</b>: once a prefab is read, a nested one is part of its
-     * tree (doc 42 §7.1), and its components tick like any other.
+     * Adds every component of one tree that takes part in this phase, in document order, a nested prefab's included:
+     * once read, a nested prefab is part of the tree (doc 42 §7.1).
      */
     public void add(ESObject root) {
         collect(root);
@@ -157,8 +128,7 @@ public final class ESUpdateList {
         // shrank would otherwise hold the last one alive for as long as its owner lives
         Arrays.fill(list, count, list.length, null);
         if (!sorted && count > 1) {
-            // stable, so within one order it is mount order then document order — a property of what
-            // was attached and authored, never of how the sort happened to run
+            // stable, so within one order it is mount order then document order
             Arrays.sort(list, 0, count, byOrder);
         }
     }
@@ -172,8 +142,7 @@ public final class ESUpdateList {
     }
 
     private void collect(ESObject object) {
-        // a rig is mostly bones and a bone carries nothing: one boolean skips the branch, where
-        // walking it costs a call and a list read per joint
+        // a rig is mostly bones that carry nothing: one boolean skips the branch
         if (!object.hasComponentsInSubtree()) {
             return;
         }
@@ -209,19 +178,16 @@ public final class ESUpdateList {
     // ---- running ----
 
     /**
-     * Advances everything in the list that is due, in tick order. <b>Both sides run this.</b>
+     * Advances everything in the list that is due, in tick order. Both sides run this.
      *
-     * <p>A handful of O(1) reads decide whether a given component runs — it is active, its own switch
-     * is on, and its interval has come round. None of them is a walk, and that is deliberate: this is
-     * the per-component-per-pass cost of the whole framework.
+     * <p>Whether a component runs is decided by O(1) reads (active, its own switch on, its interval come round), never
+     * a walk: this is the per-component-per-pass cost of the whole framework.
      *
-     * <p>⚠️ Two methods rather than one taking the phase, because a list built for one pass holds the
-     * wrong components for the other and would run them perfectly happily. The check costs a branch
-     * per pass and turns "the frame components all ticked" into a throw.
+     * <p>Two methods rather than one taking the phase, because a list built for one pass holds the wrong components for
+     * the other and would happily run them; the check turns that into a throw.
      *
-     * @return how many update calls were made, for {@code StudioProfiler}. Counted and handed back
-     *         rather than added to a static, because a single-player game pumps trees on two threads
-     *         and a shared counter would report a number that is neither side's.
+     * @return how many update calls were made, for {@code StudioProfiler}. Returned rather than added to a static,
+     *         because a single-player game pumps trees on two threads and a shared counter would be neither side's
      */
     public int runTick() {
         require(Phase.TICK);
@@ -230,9 +196,8 @@ public final class ESUpdateList {
         for (int i = 0; i < count; i++) {
             ESComponent component = components[i];
             if (component.pollTick()) {
-                // an interval means several ticks passed since this component last ran, and it is
-                // told so. A component that was handed 1/20 whatever its interval would integrate a
-                // sixtieth of the motion it was supposed to and nothing would say why
+                // with an interval, several ticks passed since this last ran, and it is told so; handed 1/20 it would
+                // integrate a fraction of the motion it should
                 component.updateTick(TICK_SECONDS * component.tickInterval());
                 ran++;
             }
@@ -241,7 +206,7 @@ public final class ESUpdateList {
     }
 
     /**
-     * Advances everything in the list, in frame order. <b>Client only.</b>
+     * Advances everything in the list, in frame order. Client only.
      *
      * @param deltaSeconds real time since the previous frame
      * @param ownerSeen    whether whatever owns these trees was drawn recently — see
@@ -252,10 +217,9 @@ public final class ESUpdateList {
     }
 
     /**
-     * @param workers where to put the components that also have a worker half
-     *                ({@link ESComponent#evaluateFrame()}), so the driver can run them all at once
-     *                on several threads. <b>Null runs each one inline, immediately</b> — which is the
-     *                serial path, and is what the renderer's catch-up and every test take
+     * @param workers where to put the components that also have a worker half ({@link ESComponent#evaluateFrame()}),
+     *                so the driver can run them on several threads. Null runs each inline: the serial path, taken by
+     *                the renderer's catch-up and every test
      */
     public int runFrame(float deltaSeconds, boolean ownerSeen, @Nullable List<ESComponent> workers) {
         require(Phase.FRAME);
@@ -280,13 +244,12 @@ public final class ESUpdateList {
     }
 
     /**
-     * The end of the frame: every component with an {@link ESComponent#afterFrame} half, in list
-     * order, <b>after the driver has joined every worker half</b>.
+     * The end of the frame: every component with an {@link ESComponent#afterFrame} half, in list order, after the
+     * driver has joined every worker half.
      *
-     * <p>Not gated on {@link ESComponent#pollFrame}: a component that overrides this is called
-     * every frame and decides for itself whether its {@code updateFrame} ran — the answer is a flag
-     * it already holds, where re-asking the visibility question here could answer differently from
-     * the answer given at the top of the same frame.
+     * <p>Not gated on {@link ESComponent#pollFrame}: such a component is called every frame and knows from its own
+     * flag whether its {@code updateFrame} ran, where re-asking the visibility question here could answer differently
+     * from the top of the same frame.
      */
     public int runAfterFrame(float deltaSeconds) {
         require(Phase.FRAME);

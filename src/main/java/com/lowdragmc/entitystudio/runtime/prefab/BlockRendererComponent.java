@@ -6,14 +6,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Draws <b>one block state</b> at its object's transform, centred on the object's origin.
+ * Draws one block state at its object's transform, centred on the object's origin.
  *
- * <p>Separate from {@link ItemRendererComponent} because a state is not an item: an item says "oak
- * log" and nothing more, a state says which way it is turned. Everything an author wants a block on
- * a character <i>for</i> lives in the part an item cannot express.
+ * <p>Separate from {@link ItemRendererComponent} because a state is not an item: an item says "oak log", a state also
+ * says which way it is turned, which is what an author wants a block on a character for.
  *
- * <p>⭐ Drawn through {@code BlockRenderDispatcher}, so a chest, a sign and a bed draw too — NeoForge
- * routes those to the same renderer that draws them as items.
+ * <p>Drawn through {@code BlockRenderDispatcher}, so a chest, a sign and a bed draw too: NeoForge routes those to the
+ * renderer that draws them as items.
  */
 public class BlockRendererComponent extends ESComponent implements BoundedRenderer {
 
@@ -23,8 +22,8 @@ public class BlockRendererComponent extends ESComponent implements BoundedRender
      * <b>The block state it draws</b>, which way it is turned included; none draws nothing, as air would. ⚠️ Set on the
      * copy it is called on: nothing here replicates.
      */
-    // Null until an author picks one, which is also what a freshly added component draws: nothing. ⚠️ Null rather than
-    // Blocks.AIR.defaultBlockState() — see ESComponent's note on field initialisers.
+    // null until an author picks one, so a fresh component draws nothing; null rather than
+    // Blocks.AIR.defaultBlockState() (see ESComponent's note on field initialisers)
     @Nullable
     @Configurable(name = "entitystudio.renderer.block_state", tips = "entitystudio.renderer.block_state.tips")
     @ScriptProperty(getter = "blockState", setter = "setBlockState", category = "es_rendering")

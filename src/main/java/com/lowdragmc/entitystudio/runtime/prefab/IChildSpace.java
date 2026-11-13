@@ -4,20 +4,17 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
- * <b>A component that decides where its object's children hang</b> — Unreal's
- * {@code USceneComponent::GetSocketTransform}, which every child's transform is composed off
- * ({@code SceneComponent.h:1194-1203}: {@code Relative × Parent->GetSocketTransform(SocketName)}).
+ * A component that decides where its object's children hang — Unreal's {@code USceneComponent::GetSocketTransform},
+ * which every child's transform is composed off ({@code Relative × Parent->GetSocketTransform(SocketName)}).
  *
- * <p>A spring arm is the case that needs it: it answers with the end of the arm, whatever socket
- * name it is asked for ({@code SpringArmComponent.cpp:262-287}), so a camera attached to it sits
- * where the arm ends rather than where the arm starts — and so does anything else under it.
+ * <p>A spring arm is the case that needs it: it answers with the end of the arm whatever socket is asked for, so a
+ * camera attached to it, and anything else under it, sits where the arm ends rather than where it starts.
  *
- * <p>Asked by {@link ESTransform#parentSpace} for every child of the object carrying it, so the
- * child's transform is <i>relative to that space</i>: move it and it moves off the end of the arm,
- * rotate it and it turns there, and the transform gizmo sits where it really is.
+ * <p>Asked by {@link ESTransform#parentSpace} for every child of the object carrying it, so the child's transform is
+ * relative to that space: move it and it moves off the end of the arm, and the transform gizmo sits where it really is.
  *
- * <p>⚠️ <b>Every child</b>, as in Unreal. A component that does this belongs on an object of its own
- * — a spring arm on the root would carry the whole rig off to the end of the arm.
+ * <p>Every child, as in Unreal, so such a component belongs on an object of its own: a spring arm on the root would
+ * carry the whole rig off to the end of the arm.
  */
 public interface IChildSpace {
 

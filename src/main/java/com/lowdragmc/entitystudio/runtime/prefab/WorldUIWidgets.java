@@ -10,21 +10,22 @@ import org.jetbrains.annotations.Nullable;
  * installs one, a dedicated server never does. {@link WorldUIComponent#userWidget()} and the script
  * nodes ask {@link #current()} and treat null as "nothing here draws".
  *
- * <p>The same arrangement as {@code FxPlaybacks}, and for the same reason: the component is common
- * code, the interfaces live with the client's renderer, and {@code ArchitectureGuardTest} keeps
- * {@code runtime} from naming it.
+ * <p>The same arrangement as {@code FxPlaybacks}, for the same reason: the component is common code, the interfaces
+ * live with the client's renderer, and {@code ArchitectureGuardTest} keeps {@code runtime} from naming it.
  *
- * <p>⚠️ <b>Process-wide</b>, so in a single-player world the integrated server's scripts reach the
- * client's answer too — one JVM, one static field. What is installed therefore has to ask the
- * component's <i>tree</i> which side it is on before it touches anything, and answer a server tree
- * the way a dedicated server would.
+ * <p>Process-wide, so in a single-player world the integrated server's scripts reach the client's answer too. What is
+ * installed must ask the component's tree which side it is on before touching anything, and answer a server tree as a
+ * dedicated server would.
  */
 public final class WorldUIWidgets {
 
     /** What the drawing side answers. Every method is asked on the thread that owns the tree. */
     public interface Access {
 
-        /** The component's live interface, built now if nothing has drawn it yet — see {@link WorldUIComponent#userWidget()}. */
+        /**
+         * The component's live interface, built now if nothing has drawn it yet — see
+         * {@link WorldUIComponent#userWidget()}.
+         */
         @Nullable
         ModularUI userWidget(WorldUIComponent component);
 

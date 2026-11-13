@@ -9,36 +9,33 @@ import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The timers of one prefab tree — Unreal's {@code FTimerManager}, one per tree as Unreal keeps
- * one per world</b> (design doc 24 §14.3).
+ * The timers of one prefab tree — Unreal's {@code FTimerManager}, one per tree as Unreal keeps one per world (doc 24
+ * §14.3).
  *
- * <p>This is the Java API; the {@code Delay} functions and {@code TimerLibrary}'s {@code Set Timer by Event} are
- * thin shells over it and its steering and asking methods are script functions themselves, so a component
- * written in Java schedules exactly what a blueprint does, in one line:
+ * <p>The Java API: the {@code Delay} functions and {@code TimerLibrary}'s {@code Set Timer by Event} are thin shells
+ * over it, and its steering and asking methods are script functions themselves, so a Java component schedules exactly
+ * what a blueprint does:
  * <pre>{@code
  * timers().set(this, 1.5f, this::explode);                 // once, in a second and a half
  * handle = timers().set(this, 0.25f, true, -1f, this::pulse); // every quarter second
  * timers().clear(handle);
  * }</pre>
  *
- * <p><b>The tick clock, both sides, before the components.</b> Timers advance by {@link #tick}
- * once per simulation tick — on the server and on every client alike, the way {@code Begin Play}
- * and {@code Tick} run on both — and they are advanced before the tree's components tick, where
- * Unreal advances its timer manager at the top of {@code UWorld::Tick}. An editor tree is never
- * ticked, so its timers never fire: nothing runs in the editor.
+ * <p>The tick clock, both sides, before the components: {@link #tick} runs once per simulation tick on the server and
+ * every client alike (as {@code Begin Play} and {@code Tick} run on both), before the tree's components tick, as Unreal
+ * advances its timer manager at the top of {@code UWorld::Tick}. The prefab editor ticks its document's tree too
+ * ({@code PrefabSceneAdapter}), so timers set there fire.
  *
- * <p><b>Owned.</b> Every timer names an owner — the component or object it belongs to — and
- * {@link #clearAll} takes the owner's timers away when it goes ({@code ESComponent.destroy}
- * does this for a component; a script forgets its latent timers when its graph is retired).
- * Unreal's {@code ClearAllTimersForObject}.
+ * <p>Owned: every timer names an owner — the component or object it belongs to — and {@link #clearAll} takes the
+ * owner's timers away when it goes ({@code ESComponent.destroy} does this for a component; a script forgets its latent
+ * timers when its graph is retired). Unreal's {@code ClearAllTimersForObject}.
  *
- * <p><b>Safe from inside a callback.</b> The timers due this tick are collected first and run
- * afterwards, so a callback may set, clear or pause timers — its own included — without
- * disturbing the pass. A timer set from a callback is not run in the same pass. A callback that
- * throws is logged once and its timer cleared, rather than taking the tick with it.
+ * <p>Safe from inside a callback: the timers due this tick are collected first and run afterwards, so a callback may
+ * set, clear or pause timers, its own included. A timer set from a callback is not run in the same pass. A callback
+ * that throws is logged once and its timer cleared, rather than taking the tick with it.
  *
- * <p>From a script (doc 47) the timers are always the tree the script runs on, with no target pin — as
- * Unreal's timer functions take a hidden world context ({@code BuiltInMemberTargets}).
+ * <p>From a script (doc 47) the timers are always the tree the script runs on, with no target pin — as Unreal's timer
+ * functions take a hidden world context ({@code BuiltInMemberTargets}).
  */
 @ScriptClass(category = "es_script")
 public final class ESTimers {
@@ -97,23 +94,20 @@ public final class ESTimers {
     private int nextId = 1;
 
     /**
-     * ⚠️ Due within a tenth of a millisecond, not at exactly zero: the clock is 1/20 s in float,
-     * and five of those do not sum to 0.25 f exactly — a 0.25 s timer would otherwise fire on the
-     * sixth tick, and "a quarter second is five ticks" is what every author will count on.
+     * Due within a tenth of a millisecond, not at exactly zero: the clock is 1/20 s in float, and five of those do not
+     * sum to 0.25f exactly — a 0.25 s timer would otherwise fire on the sixth tick, where every author counts five.
      */
     private static final float DUE_EPSILON = 1e-4f;
 
     // ---- setting ----
 
     /**
-     * Unreal's {@code SetTimer}: {@code callback} after {@code rate} seconds, and — looping —
-     * every {@code rate} seconds after that. {@code firstDelay} below zero means "the rate";
-     * given, it is how long the first firing waits instead (a looping timer that should start at
-     * once is {@code firstDelay = 0}).
+     * Unreal's {@code SetTimer}: {@code callback} after {@code rate} seconds and, looping, every {@code rate} seconds
+     * after that. {@code firstDelay} below zero means "the rate"; given, it is how long the first firing waits instead
+     * (a looping timer that should start at once is {@code firstDelay = 0}).
      *
-     * @return the handle, or {@link Handle#NONE} for a rate that is not above zero — as Unreal
-     *         clears rather than sets such a timer; a timer for the very next tick is
-     *         {@link #setForNextTick}
+     * @return the handle, or {@link Handle#NONE} for a rate that is not above zero — as Unreal clears rather than sets
+     *         such a timer; a timer for the very next tick is {@link #setForNextTick}
      */
     public Handle set(Object owner, float rate, boolean looping, float firstDelay, Runnable callback) {
         return set(owner, null, rate, looping, false, firstDelay, callback);
@@ -124,12 +118,12 @@ public final class ESTimers {
      * <ul>
      *   <li>{@code key}: what the owner sets it for — a timer the owner already set for an equal key is cleared
      *       first, as Unreal's {@code Set Timer by Event} resets the timer already set for the same delegate
-     *       ({@code KismetSystemLibrary.cpp:752-753}, {@code K2_FindDynamicTimerHandle}). Null for none: every call is
-     *       a timer of its own. A rate that is not above zero still clears the old one, and sets nothing.</li>
+     *       ({@code K2_FindDynamicTimerHandle}). Null for none: every call is a timer of its own. A rate that is not
+     *       above zero still clears the old one, and sets nothing.</li>
      *   <li>{@code maxOncePerTick}: a looping timer whose rate is shorter than a tick fires once in a tick that it
      *       came due in several times — Unreal's {@code bMaxOncePerFrame}; without it, it fires as many times as it
-     *       came due, as Unreal's does ({@code TimerManager.cpp:1235-1237}). Its next firing is set from all of them
-     *       either way, so it does not fall behind.</li>
+     *       came due, as Unreal's does. Its next firing is set from all of them either way, so it does not fall
+     *       behind.</li>
      * </ul>
      */
     public Handle set(
@@ -370,8 +364,8 @@ public final class ESTimers {
             }
             int calls = 1;
             if (timer.looping) {
-                // as many times as it came due — a rate shorter than the tick — and re-armed from all of them, as
-                // Unreal's CallCount (TimerManager.cpp:1235-1237, 1348)
+                // as many times as it came due (a rate shorter than the tick), re-armed from all of them, as Unreal's
+                // CallCount
                 calls = Math.max(1, (int) ((DUE_EPSILON - timer.remaining) / timer.rate) + 1);
                 timer.remaining += calls * timer.rate;
                 timer.elapsed = 0f;

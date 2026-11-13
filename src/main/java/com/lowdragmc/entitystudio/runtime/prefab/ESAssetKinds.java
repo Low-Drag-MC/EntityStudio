@@ -39,21 +39,19 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The kinds of asset a reference can name — an open set.</b> A registered kind gets everything
- * that goes by its id: the annotation ({@link ESAssetRef}), the Inspector row
- * ({@link InspectorFields#assetRef}), the graph type handle and blackboard variable type
- * ({@code EsAssetTypeHandles}) — and loading, through {@link ESAssets#get}.
+ * The kinds of asset a reference can name — an open set. A registered kind gets everything that goes by its id: the
+ * annotation ({@link ESAssetRef}), the Inspector row ({@link InspectorFields#assetRef}), the graph type handle and
+ * blackboard variable type ({@code EsAssetTypeHandles}), and loading through {@link ESAssets#get}.
  *
- * <p>An add-on registers its own once, from common setup (so both physical sides have it), under an
- * id carrying its mod id, and keeps the returned kind. With a
- * {@linkplain ESAssetKind.Builder#file file form} every side can then load it from the asset files;
- * on the client, {@code AssetPickers.register} gives it a picker and a tab in the editor's Resources
- * panel, and makes the editor's library the place it is loaded from; assets from anywhere else come
- * through a source ({@link ESAssets#registerSource}). A {@code <KIND>_ID} constant is only needed to
- * put {@code @ESAssetRef} on a field, because an annotation takes a compile-time constant.
+ * <p>An add-on registers its own once, from common setup (so both physical sides have it), under an id carrying its
+ * mod id, and keeps the returned kind. With a {@linkplain ESAssetKind.Builder#file file form} every side can load it
+ * from the asset files; on the client, {@code AssetPickers.register} gives it a picker and a Resources tab and makes
+ * the editor's library where it loads from; assets from anywhere else come through a source
+ * ({@link ESAssets#registerSource}). A {@code <KIND>_ID} constant is only needed for {@code @ESAssetRef}, which takes a
+ * compile-time constant.
  *
- * <p>⚠️ An unregistered id on an annotation falls back to the <b>mesh</b> picker
- * ({@code AssetRefAccessor}) — an editable row pointed at the wrong library.
+ * <p>An unregistered id on an annotation falls back to the mesh picker ({@code AssetRefAccessor}): an editable row
+ * pointed at the wrong library.
  */
 public final class ESAssetKinds {
 
@@ -94,7 +92,9 @@ public final class ESAssetKinds {
 
     public static final ESAssetKind<Mesh> MESH =
             register(ESAssetKind.builder(MESH_ID, Mesh.class).clientOnly().build());
-    /** Any kind of material — a shader material, or a registered kind such as {@code es:equipped_armor} (doc 48 §5.2). */
+    /**
+     * Any kind of material: a shader material, or a registered kind such as {@code es:equipped_armor} (doc 48 §5.2).
+     */
     public static final ESAssetKind<Material> MATERIAL = register(
             ESAssetKind.builder(MATERIAL_ID, Material.class).clientOnly().build());
     /** Read by a server for a montage's root motion and notifies (doc 24 §4.6). */
@@ -147,9 +147,8 @@ public final class ESAssetKinds {
                     .file("move_graph", data -> data)
                     .build());
     /**
-     * A user interface — <b>LDLib2's own {@code UIResource}, not one of ours</b>: a {@code UITemplate}
-     * already is a browsable, serialisable description of an element tree with its stylesheets, and
-     * LDLib2 ships the designer that authors one. Drawn only where there is a screen.
+     * A user interface: LDLib2's own {@code UIResource}, not one of ours, since a {@code UITemplate} already is a
+     * serialisable element tree with its stylesheets and LDLib2 ships its designer. Drawn only where there is a screen.
      */
     public static final ESAssetKind<UITemplate> UI =
             register(ESAssetKind.builder(UI_ID, UITemplate.class).clientOnly().build());
@@ -175,8 +174,8 @@ public final class ESAssetKinds {
                     .file(AttributeSetCodec.TYPE, AttributeSetCodec::read)
                     .build());
     /**
-     * A damage formula's graph (doc 33 §4.3) — the asset is the graph, as a script's is, and whoever
-     * runs it builds its runner from this tag. Decided by the server and sent, never worked out twice.
+     * A damage formula's graph (doc 33 §4.3); the asset is the graph, as a script's is, and whoever runs it builds its
+     * runner from this tag. Decided by the server and sent, never worked out twice.
      */
     public static final ESAssetKind<CompoundTag> CALCULATION =
             register(ESAssetKind.builder(CALCULATION_ID, CompoundTag.class)
@@ -190,8 +189,8 @@ public final class ESAssetKinds {
             .file(SenseCodec.TYPE, data -> data)
             .build());
     /**
-     * A state tree as edited (doc 52) — Unreal's {@code UStateTree}'s editor data. The server's, as Unreal's component runs
-     * there; what runs is {@link #COMPILED_STATE_TREE}.
+     * A state tree as edited (doc 52) — Unreal's {@code UStateTree}'s editor data. The server's, as Unreal's component
+     * runs there; what runs is {@link #COMPILED_STATE_TREE}.
      */
     public static final ESAssetKind<CompoundTag> STATE_TREE =
             register(ESAssetKind.builder(STATE_TREE_ID, CompoundTag.class)
@@ -206,8 +205,8 @@ public final class ESAssetKinds {
                     .file(StateTreeNodeGraphCodec.TYPE, data -> data)
                     .build());
     /**
-     * A targeting preset — Unreal's {@code UTargetingPreset}. ⚠️ One object is shared by every search
-     * made with it, so nothing may change what it answers.
+     * A targeting preset — Unreal's {@code UTargetingPreset}. One object is shared by every search made with it, so
+     * nothing may change what it answers.
      */
     public static final ESAssetKind<TargetingPreset> TARGETING_PRESET =
             register(ESAssetKind.builder(TARGETING_PRESET_ID, TargetingPreset.class)
@@ -223,14 +222,16 @@ public final class ESAssetKinds {
                     .file(GameplayCueNotifyCodec.TYPE, GameplayCueNotifyCodec::read)
                     .build());
     /**
-     * A combo graph (doc 57 §11) — a character's moves and the ways from one to the next, run by the ability that names it.
-     * Wherever its ability runs, so on both sides: a player's client predicts the next move, the server decides it.
+     * A combo graph (doc 57 §11): a character's moves and the ways from one to the next, run by the ability that names
+     * it. Wherever its ability runs, so on both sides: a player's client predicts the next move, the server decides it.
      */
     public static final ESAssetKind<ComboGraph> COMBO_GRAPH =
             register(ESAssetKind.builder(COMBO_GRAPH_ID, ComboGraph.class)
                     .file(ComboGraphCodec.TYPE, ComboGraphCodec::read)
                     .build());
-    /** Rigid bodies and constraints on a skeleton's bones (doc 56 §17.2) — both sides: a server may simulate a knockdown. */
+    /**
+     * Rigid bodies and constraints on a skeleton's bones (doc 56 §17.2). Both sides: a server may simulate a knockdown.
+     */
     public static final ESAssetKind<PhysicsAsset> PHYSICS_ASSET =
             register(ESAssetKind.builder(PHYSICS_ASSET_ID, PhysicsAsset.class)
                     .file(PhysicsAssetCodec.TYPE, PhysicsAssetCodec::read)
@@ -283,9 +284,9 @@ public final class ESAssetKinds {
             .invalidatedBy(MoveGraphContext::generation)
             .build();
     /**
-     * A state tree compiled — Unreal's {@code UStateTree}'s runtime arrays: one per asset instance and side, shared by every
-     * body running it ({@code StateTreeAssetCompiler}). It keeps the node graphs it was compiled with until
-     * {@code /es reload} ({@link ESAssets#reloadGeneration}); a save of the tree itself still compiles it again at once.
+     * A state tree compiled — Unreal's {@code UStateTree}'s runtime arrays: one per asset instance and side, shared by
+     * every body running it ({@code StateTreeAssetCompiler}). It keeps the node graphs it was compiled with until
+     * {@code /es reload} ({@link ESAssets#reloadGeneration}); a save of the tree itself still recompiles it at once.
      */
     public static final ESAssetKind<StateTree> COMPILED_STATE_TREE = ESAssetKind.builder(
                     "compiled_state_tree", StateTree.class)

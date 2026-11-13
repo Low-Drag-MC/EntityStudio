@@ -5,17 +5,17 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A component that produces a posed skeleton — the single output of the animation side and the
- * single input of everything that consumes a pose (design doc 17 §5).
+ * A component that produces a posed skeleton: the single output of the animation side and the single input of
+ * everything that consumes a pose (doc 17 §5).
  *
- * <p><b>The output is a {@link ModelPose}, not a tree of posed bone objects.</b> Joint matrices are
- * derived data recomputed every frame; they are not part of the authored structure, so they never
- * enter the object tree (doc 17 §3'.5, §4). Skinned renderers build their palette from this, and
- * the rig's bone objects read their world matrix out of it ({@link ESObject#bindToJoint}).
+ * <p>The output is a {@link ModelPose}, not a tree of posed bone objects. Joint matrices are derived data recomputed
+ * every frame, not authored structure, so they never enter the object tree (doc 17 §3'.5, §4). Skinned renderers build
+ * their palette from this, and the rig's bone objects read their world matrix out of it
+ * ({@link ESTransform#bindToJoint}).
  *
- * <p>Consumers find one by walking up from themselves to the nearest ancestor carrying such a
- * component ({@link ESObject#findPoseSource()}). That is what makes a two-skeleton prefab (a mount
- * and its rider) work with no extra concept: each subtree resolves to its own pose.
+ * <p>Consumers find one by walking up to the nearest ancestor carrying such a component
+ * ({@link ESObject#findPoseSource()}), so a two-skeleton prefab (a mount and its rider) needs no extra concept: each
+ * subtree resolves to its own pose.
  */
 public interface IPoseSource {
 
@@ -28,27 +28,20 @@ public interface IPoseSource {
     ModelPose modelPose();
 
     /**
-     * <b>The object the pose's matrices are relative to</b> — the rig, whose world matrix a driven
-     * bone composes off. Null when this source is not in a tree, which means nothing can be driven
-     * by it.
+     * The object the pose's matrices are relative to: the rig, whose world matrix a driven bone composes off. Null when
+     * this source is not in a tree, so nothing can be driven by it.
      *
-     * <p>⚠️ Here because {@link ESTransform#localToWorld()} needs it and the interface used to not
-     * say it: that method reached the rig by testing {@code jointSource instanceof ESComponent} and
-     * calling {@code owner()}, so the transform depended on this interface <i>and</i> on every
-     * implementation of it secretly being a component. Worse, the test failing was silent — the bone
-     * quietly fell back to its reference pose, which looks like an animation that is not playing.
-     *
-     * <p>No default on purpose. An implementation that forgot to answer would drive nothing, in
-     * exactly that same silent way.
+     * <p>Declared here because {@link ESTransform#localToWorld()} needs it. That method used to reach the rig by
+     * testing {@code jointSource instanceof ESComponent}, and when the test failed the bone silently fell back to its
+     * reference pose, which looks like an animation not playing. No default on purpose: an implementation that forgot
+     * to answer would fail the same silent way.
      */
     @Nullable
     ESObject poseRoot();
 
     /**
-     * Bumped every time {@link #modelPose()} is re-evaluated.
-     *
-     * <p>Anything caching a matrix derived from the pose compares this instead of recomputing —
-     * and, more importantly, instead of silently serving last frame's matrix.
+     * Bumped every time {@link #modelPose()} is re-evaluated. Anything caching a matrix derived from the pose compares
+     * this rather than recomputing, or silently serving last frame's matrix.
      */
     int poseVersion();
 }

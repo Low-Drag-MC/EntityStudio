@@ -37,16 +37,17 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * Teaches LDLib2's serializer about EntityStudio's reference types.
+ * Teaches LDLib2's serializer about EntityStudio's value types.
  *
- * <p>A plain static method rather than an {@code @LDLibPlugin}, because the tests have to be able
- * to call the very same thing: LDLib2's own {@code AccessorRegistries.init()} cannot run outside a
- * launched game (it scans {@code ModList}, which is null), so a registration hook that only fires
- * from the mod bus would leave every unit test serializing components the game never would. Same
- * shape KilaGraph uses — registered from the mod constructor.
+ * <p>A plain static method rather than an {@code @LDLibPlugin}, so the tests call the very same thing: LDLib2's own
+ * {@code AccessorRegistries.init()} cannot run outside a launched game (it scans {@code ModList}, which is null), and a
+ * hook that only fires from the mod bus would leave unit tests serializing components differently from the game.
+ * Registered from the mod constructor, as KilaGraph does.
  *
- * <p>Priority 100 is LDLib2's band for "unique/standalone value type", which is exactly what these
- * are: a uuid and a path, both terminal, neither one a container.
+ * <p>Priority 100 is LDLib2's band for a unique, standalone value type.
+ *
+ * <p>A type that is mutable in place needs a copy mark that makes a new instance, or a copy would share it with its
+ * template.
  */
 public final class ESAccessors {
 
@@ -83,8 +84,7 @@ public final class ESAccessors {
         }
         registered = true;
 
-        // A copy has to be a NEW ref: ESObjectRef is mutable (set / clear rewrite it in place), so a
-        // shared instance would let an edit to a copy reach back into the template.
+        // mutable: set / clear rewrite it in place
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(ESObjectRef.class)
                         .codec(ESObjectRef.CODEC)
@@ -95,8 +95,8 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A component of an object of the prefab: the object's uuid and the component's id, the compound ESReferences
-        // re-points. Mutable as ESObjectRef is, so a copy is a new one.
+        // a component of an object of the prefab: the object's uuid and the component's id, the compound ESReferences
+        // re-points. Mutable
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(ESComponentRef.class)
                         .codec(CompoundTag.CODEC.xmap(ESComponentRef::deserialize, ESComponentRef::serialize))
@@ -106,7 +106,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // AssetRef is an immutable record, so it needs no copy mark.
+        // an immutable record, so no copy mark
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(AssetRef.class)
                         .codec(AssetRef.CODEC)
@@ -114,7 +114,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // BoneName persists as the bare string a String field wrote, so older files read unchanged.
+        // the bare string a String field wrote, so older files read unchanged
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(BoneName.class)
                         .codec(BoneName.CODEC)
@@ -122,9 +122,8 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A collision channel's name, likewise the bare string a String field wrote — the type exists
-        // so that every field naming a channel is drawn as a choice among the registered ones
-        // (ChannelName), rather than one of them being a free text box.
+        // a collision channel's name, likewise a bare string; the type exists so every field naming a channel is drawn
+        // as a choice among the registered ones rather than a free text box
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(ChannelName.class)
                         .codec(ChannelName.CODEC)
@@ -132,7 +131,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // An attribute, the same way (Unreal's FGameplayAttribute): drawn as the attribute picker, a bare id on disk.
+        // an attribute (Unreal's FGameplayAttribute): drawn as the attribute picker, a bare id on disk
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(AttributeRef.class)
                         .codec(Codec.STRING.xmap(AttributeRef::of, AttributeRef::id))
@@ -140,7 +139,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A collision profile's name, the same way: a dropdown of the registered profiles, a bare string on disk.
+        // a collision profile's name: a dropdown of the registered profiles, a bare string on disk
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(ProfileName.class)
                         .codec(ProfileName.CODEC)
@@ -148,11 +147,9 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A collider's response row. Registered for the ELEMENT, not for the list: LDLib2's
-        // CollectionAccessor composes a List<X> out of X's accessor, and without this one a
-        // component holding List<ChannelRule> throws "No payload found" the first time anything
-        // serialises it — which for a component is its first deep copy, i.e. being mounted.
-        // ⚠️ Mutable, so a copy has to be a new instance, exactly as ESObjectRef above.
+        // A collider's response row. Registered for the element, not the list: LDLib2's CollectionAccessor composes
+        // a List<X> out of X's accessor, and without this a component holding List<ChannelRule> throws "No payload
+        // found" on its first deep copy, i.e. when mounted. Mutable
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(ChannelRule.class)
                         .codec(ChannelRule.CODEC)
@@ -161,8 +158,8 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A body shape's row (doc 62 §10) — for the element, as ChannelRule: a component holding List<TaggedShape>.
-        // Mutable, so a copy is a new instance.
+        // a body shape's row (doc 62 §10), for the element as ChannelRule is: a component holds List<TaggedShape>.
+        // Mutable
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(TaggedShape.class)
                         .codec(TaggedShape.CODEC)
@@ -171,9 +168,8 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // One material slot's overlays (doc 48 §5.5) — registered for the element for the same reason
-        // ChannelRule is: a renderer holds List<SlotOverlays>, and a bare JUnit run has no accessor
-        // for a nested persisted class. Immutable, so no copy mark.
+        // one material slot's overlays (doc 48 §5.5), for the element as ChannelRule is: a renderer holds
+        // List<SlotOverlays>, and a bare JUnit run has no accessor for a nested persisted class. Immutable
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(MeshRendererBase.SlotOverlays.class)
                         .codec(MeshRendererBase.SlotOverlays.CODEC)
@@ -183,17 +179,14 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A movement mode's turn generator. Registered for the BASE type, so a field declared as
-        // TurnGenerator persists whichever kind was chosen — the id leads the string and
-        // TurnGenerators.parse resolves it, which is how one accessor covers a type nobody has
-        // written yet.
+        // A movement mode's turn generator. Registered for the base type, so a TurnGenerator field persists whichever
+        // kind was chosen: the id leads the string and TurnGenerators.parse resolves it, so one accessor covers kinds
+        // nobody has written yet.
         //
-        // ⚠️ The codec lives HERE rather than beside the type: ArchitectureGuardTest forbids
-        // core/movement from naming com/mojang at all, so what core declares is a pair of plain
-        // String methods and the Codec is assembled out of them on this side.
+        // The codec is here rather than beside the type because ArchitectureGuardTest forbids core/movement from
+        // naming com/mojang; core declares plain String methods and the Codec is assembled from them here.
         //
-        // ⚠️⚠️ Mutable and shared-by-reference if copied naively — a generator holds the author's
-        // dials, and two movers sharing one instance would be two bodies tuned by one slider.
+        // Mutable: a generator holds the author's dials, and two movers sharing one would be tuned by one slider.
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(TurnGenerator.class)
                         .codec(Codec.STRING.xmap(TurnGenerators::parse, TurnGenerators::write))
@@ -202,8 +195,8 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A gameplay tag persists as its bare name — the same StringTag a montage's tag list wrote
-        // before the type existed — and is interned, so a copy is the same object.
+        // a gameplay tag: its bare name (the StringTag a montage's tag list wrote before the type existed); interned,
+        // so a copy is the same object
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(GameplayTag.class)
                         .codec(GameplayTag.CODEC)
@@ -211,8 +204,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A set of tags: a list of names on disk, and MUTABLE — the Inspector edits it in place —
-        // so a copy has to be a new container, exactly as ESObjectRef above.
+        // a set of tags: a list of names on disk. Mutable: the Inspector edits it in place
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(GameplayTagContainer.class)
                         .codec(GameplayTagContainer.CODEC)
@@ -222,8 +214,8 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // What a body can do as navigation sees it: a list of capability ids on disk, and MUTABLE — the Inspector
-        // ticks it in place — so a copy has to be a new set, as the tag container's.
+        // what a body can do as navigation sees it: a list of capability ids on disk. Mutable: the Inspector ticks it
+        // in place
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(NavCapabilitySet.class)
                         .codec(NavCapabilitySet.CODEC)
@@ -232,7 +224,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A query filter's name, as a profile's: a dropdown of the registered filters, a bare string on disk.
+        // a query filter's name: a dropdown of the registered filters, a bare string on disk
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(NavFilterName.class)
                         .codec(NavFilterName.CODEC)
@@ -240,8 +232,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A nav link's simple link (doc 60): its own fields. ⚠️ Mutable — the Inspector edits it in place — so a copy
-        // has to be a new one.
+        // a nav link's simple link (doc 60): its own fields. Mutable: the Inspector edits it in place
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(NavPointLink.class)
                         .codec(NavPointLink.CODEC)
@@ -250,7 +241,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // An area's name, the same shape: a dropdown of the registered ground areas, a bare string on disk.
+        // an area's name: a dropdown of the registered ground areas, a bare string on disk
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(NavAreaName.class)
                         .codec(NavAreaName.CODEC)
@@ -258,7 +249,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A query is its text, immutable.
+        // a tag query is its text, immutable
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(GameplayTagQuery.class)
                         .codec(GameplayTagQuery.CODEC)
@@ -266,7 +257,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // An Anim Dynamics sphere limit — same shape, same reason, same mutability.
+        // an Anim Dynamics sphere limit: a string on disk. Mutable
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(AnimPhysSphericalLimit.class)
                         .codec(AnimPhysSphericalLimit.CODEC)
@@ -276,7 +267,7 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A sense's name (doc 50 §6): a dropdown of the declared senses, a bare string on disk — a filter name's shape.
+        // a sense's name (doc 50 §6): a dropdown of the declared senses, a bare string on disk
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(SenseName.class)
                         .codec(SenseName.CODEC)
@@ -284,9 +275,8 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A place in the world — Unreal's FVector, which a state tree node's properties are (doc 52): doubles, for a
-        // world
-        // millions of blocks wide. Immutable, so no copy mark.
+        // a place in the world, Unreal's FVector, as a state tree node's properties are (doc 52): doubles, for a world
+        // millions of blocks wide. Immutable
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(Vec3.class)
                         .codec(Vec3.CODEC)
@@ -294,8 +284,8 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A state tree's value of any enum (doc 52, Unreal's FStateTreeAnyEnum): the enum's name and the constant's on
-        // disk. Mutable, so a copy has to be a new one.
+        // a state tree's value of any enum (doc 52, Unreal's FStateTreeAnyEnum): the enum's name and the constant's on
+        // disk. Mutable
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(StateTreeAnyEnum.class)
                         .codec(Codec.STRING.xmap(StateTreeAnyEnum::parse, StateTreeAnyEnum::write))
@@ -304,9 +294,8 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A state tree's range of numbers and its transform (doc 52 §4.18, Unreal's FFloatInterval and FTransform):
-        // what a
-        // parameter of one is saved as. Mutable, so a copy has to be a new one.
+        // a state tree's range of numbers and its transform (doc 52 §4.18, Unreal's FFloatInterval and FTransform):
+        // what a parameter of one is saved as. Mutable
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(StateTreeFloatInterval.class)
                         .codec(RecordCodecBuilder.create(instance -> instance.group(
@@ -343,14 +332,12 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A Java class — a state tree's Object Class Is (doc 52, Unreal's TSubclassOf): its full name on disk; a class
-        // this
-        // build does not have reads as nothing. Immutable.
+        // a Java class, for a state tree's Object Class Is (doc 52, Unreal's TSubclassOf): its full name on disk; a
+        // class this build does not have reads as nothing. Immutable
         AccessorRegistries.registerAccessor(classAccessor(), 100);
 
-        // A curve, held where it is used (doc 53, Unreal's FRichCurve): its packed keys (RichCurveCodec). Mutable — the
-        // curve
-        // editor moves its keys in place — so a copy has to be a new one.
+        // a curve, held where it is used (doc 53, Unreal's FRichCurve): its packed keys (RichCurveCodec). Mutable: the
+        // curve editor moves its keys in place
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(RichCurve.class)
                         .codec(CompoundTag.CODEC.xmap(RichCurveCodec::readCurve, RichCurveCodec::writeCurve))
@@ -360,11 +347,9 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // An Enum Input's scores (doc 52 §4.18.6, Unreal's FStateTreeEnumValueScorePairs): the enum's class name and
-        // each
-        // pair's constant (StateTreeAnyEnum's form) and score; an enum or constant this build has not got is kept as
-        // written.
-        // Mutable — rows are added and scored in place — so a copy has to be a new one.
+        // an Enum Input's scores (doc 52 §4.18.6, Unreal's FStateTreeEnumValueScorePairs): the enum's class name and
+        // each pair's constant (StateTreeAnyEnum's form) and score; an enum or constant this build has not got is kept
+        // as written. Mutable: rows are added and scored in place
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(StateTreeEnumValueScorePairs.class)
                         .codec(ENUM_SCORE_PAIRS)
@@ -373,9 +358,9 @@ public final class ESAccessors {
                         .build(),
                 100);
 
-        // A sense's config — registered for the BASE type, as a turn generator's is, so an ai_perception's
-        // List<AISenseConfig> keeps whichever kinds it holds: the sense's id and its own fields. ⚠️ Mutable — the
-        // Inspector edits its dials in place — so a copy has to be a new one.
+        // a sense's config, registered for the base type as a turn generator's is, so an ai_perception's
+        // List<AISenseConfig> keeps whichever kinds it holds: the sense's id and its own fields. Mutable: the
+        // Inspector edits its dials in place
         AccessorRegistries.registerAccessor(
                 CustomDirectAccessor.builder(AISenseConfig.class)
                         .codec(AISenseConfigs.CODEC)
@@ -399,7 +384,7 @@ public final class ESAccessors {
                 .build();
     }
 
-    /** The class a file names, or nothing — Unreal's missing class reference loads as null; it does not fail the load. */
+    /** The class a file names, or null, as Unreal's missing class reference loads as null rather than failing. */
     @SuppressWarnings("rawtypes")
     @Nullable
     private static Class classNamed(String name) {

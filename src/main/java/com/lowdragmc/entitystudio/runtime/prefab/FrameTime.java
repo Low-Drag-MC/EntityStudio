@@ -3,17 +3,13 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>How far the frame being drawn is into the current tick</b>, asked from common code.
+ * How far the frame being drawn is into the current tick, asked from common code.
  *
- * <p>Vanilla's partial tick, behind a seam. It exists because the value is the <b>client's</b> —
- * {@code Minecraft.getTimer()} — and {@code runtime/**} is forbidden from naming a client type
- * ({@code ArchitectureGuardTest.runtimeDoesNotDependOnSceneEditorOrRendering}), while the things
- * that need it are components, which live on both sides by design.
- *
- * <p>The same inversion {@code FxPlaybacks} is: the client installs an answer at startup, and a
- * dedicated server never does. <b>{@code 1} is the answer where nothing is installed</b>, and it is
- * the honest one rather than a fallback — one whole tick in is <i>the tick itself</i>, which is
- * exactly what a machine with no frames should say.
+ * <p>Vanilla's partial tick behind a seam: the value is the client's ({@code Minecraft.getTimer()}), {@code runtime}
+ * may not name a client type ({@code ArchitectureGuardTest}), and what needs it are components, which live on both
+ * sides. The same inversion as {@code FxPlaybacks}: the client installs an answer at startup, a dedicated server never
+ * does. {@code 1} where nothing is installed is the honest answer, not a fallback: one whole tick in is the tick
+ * itself, which is what a machine with no frames should say.
  */
 public final class FrameTime {
 
@@ -35,11 +31,9 @@ public final class FrameTime {
     }
 
     /**
-     * How far into the tick the frame being drawn is, or {@code 1} on a machine that draws nothing.
-     *
-     * <p>⚠️ Only meaningful <i>during</i> a frame. Asked from a tick it answers whatever the last
-     * frame happened to be at, which is why anything that must agree with another machine passes
-     * {@code 1} explicitly instead of calling this.
+     * How far into the tick the frame being drawn is, or {@code 1} on a machine that draws nothing. Only meaningful
+     * during a frame: from a tick it answers wherever the last frame was, so anything that must agree with another
+     * machine passes {@code 1} explicitly instead.
      */
     public static float partialTicks() {
         Source installed = source;

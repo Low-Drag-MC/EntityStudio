@@ -7,19 +7,18 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import org.joml.Matrix4f;
 
 /**
- * Where a joint of a posed skeleton is <b>in the world</b> — what a notify that attaches a sound
- * or an effect to a bone asks ({@code MeshComp->GetSocketTransform}).
+ * Where a joint of a posed skeleton is in the world: what a notify that attaches a sound or an effect to a bone asks
+ * ({@code MeshComp->GetSocketTransform}).
  *
- * <p>Two compositions, the same ones the renderer makes. In the tree: {@code rig.world ×
- * modelPose.matrix(joint)}, exactly {@link ESTransform#localToWorld()} for a driven bone. From the
- * tree to the level: {@link ESObject#levelMatrix} — on an entity, the entity's position, then the
- * three operations {@code ESMountRenderer.drawMounts} pushes before it draws, in that order (the
- * body orientation {@link IESEntity#esOrientation}, the half turn Minecraft's models need, the host
- * scale); for a tree put in the level by itself, where it was put. An editor preview's tree is in
- * no level, and its tree space is the scene's world.
+ * <p>Two compositions, the same ones the renderer makes. In the tree: {@code rig.world × modelPose.matrix(joint)},
+ * exactly {@link ESTransform#localToWorld()} for a driven bone. From the tree to the level:
+ * {@link ESObject#levelMatrix}. On an entity that is the entity's position, then the three operations
+ * {@code ESMountRenderer.drawMounts} pushes, in that order (the body orientation {@link IESEntity#esOrientation}, the
+ * half turn Minecraft's models need, the host scale); for a tree put in the level by itself, where it was put. An
+ * editor preview's tree is in no level, and its tree space is the scene's world.
  *
- * <p>Answers off the <b>last evaluated</b> pose. A notify fires after the update that crossed it,
- * so that pose is the one the frame is about to draw; asking mid-update would be asking a worker.
+ * <p>Answers off the last evaluated pose. A notify fires after the update that crossed it, so that pose is the one the
+ * frame is about to draw; asking mid-update would be asking a worker.
  */
 public final class PoseBoneLocator implements BoneLocator {
 
@@ -45,8 +44,8 @@ public final class PoseBoneLocator implements BoneLocator {
     }
 
     /**
-     * Exact: the origin goes into {@link PrefabInstance#hostToWorld} <i>before</i> the host's
-     * double position is narrowed, which is the only place the precision can be kept.
+     * Exact: the origin goes into {@link PrefabInstance#hostToWorld} before the host's double position is narrowed,
+     * the only place the precision can be kept.
      */
     @Override
     public boolean boneWorld(

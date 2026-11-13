@@ -18,41 +18,30 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * Where an {@link ESObject} is — Unity's {@code Transform}, Unreal's {@code USceneComponent}
- * transform face.
+ * Where an {@link ESObject} is — Unity's {@code Transform}, the transform face of Unreal's {@code USceneComponent}.
+ * Its own class so a transform can be handed around, and so {@link #setWorldPosition} can exist: placing an object
+ * needs the local TRS, the parent's basis and the joint binding at once.
  *
- * <p>It exists because "where is this" was six fields and eleven accessors spread across a class
- * that also does identity, hierarchy, components and serialization. Gathering them is not tidying:
- * it is what makes a transform something you can be handed, and it is why there can now be a
- * {@link #setWorldPosition} at all — placing an object in world space needs the local TRS, the
- * parent's basis and the joint binding at once, and no single accessor on {@code ESObject} had all
- * three.
+ * <p>Naming follows LDLib2's {@code com.lowdragmc.lowdraglib2.math.Transform} — {@code localPosition()} to read,
+ * {@code localPosition(v)} to write — but it is not that class: LDLib2's owns a hierarchy (its own parent and children
+ * keyed by uuid), and entity data must not require an editor's scene graph (doc 17 §3'.4). The hierarchy stays on
+ * {@link ESObject}.
  *
- * <p>Naming follows LDLib2's {@code com.lowdragmc.lowdraglib2.math.Transform} — {@code localPosition()}
- * to read, {@code localPosition(v)} to write. It is deliberately <b>not</b> that class: LDLib2's owns
- * the hierarchy (it has its own parent and children keyed by uuid), and entity data must not require
- * an editor's scene graph to exist (doc 17 §3'.4). The hierarchy stays on {@link ESObject}.
+ * <p>The matrices are recomputed, not cached. Unreal caches {@code ComponentToWorld} and pushes invalidation down the
+ * attachment tree ({@code USceneComponent::PropagateTransformUpdate}), as Unity does; we cannot, because of
+ * {@link #bindToJoint}: a bone's world matrix changes every frame because the {@link ModelPose} changed while nothing
+ * touches the object, so a dirty flag would have to be invalidated from the pose side, and a stale one is invisible
+ * (the sword stops following the hand). Trees are only a few objects deep and {@code es_bench} puts 97% of the frame
+ * in graph evaluation, so recomputing is cheaper than being wrong.
  *
- * <h2>The matrices are recomputed, not cached</h2>
+ * <p>So {@link #localMatrix()} and {@link #localToWorld()} return scratch instances, rewritten by the next call on
+ * the same transform: a caller that keeps one must copy it. Should caching ever pay, this class is the only place it
+ * goes. Returned vectors are live too: {@link #localPosition()} and friends hand back the field itself so a per-frame
+ * pose flush allocates nothing.
  *
- * <p>Unreal caches {@code ComponentToWorld} and pushes invalidation down the attachment tree
- * ({@code USceneComponent::PropagateTransformUpdate}); Unity does the equivalent. <b>We cannot</b>,
- * and the reason is {@link #bindToJoint}: a bone's world matrix changes every frame because the
- * {@link ModelPose} changed, and <i>nothing touches the object</i> — so a dirty flag would have to be
- * invalidated from the pose side, and a stale one is invisible (the sword simply stops following the
- * hand). Trees are units of objects deep and {@code es_bench} puts 97% of the frame in graph
- * evaluation, so recomputing is cheaper than being wrong.
- *
- * <p>What that leaves is a discipline: {@link #localMatrix()} and {@link #localToWorld()} return
- * <b>scratch instances</b>, rewritten by the next call on the same transform. A caller that keeps
- * one must copy it. Should caching ever be worth it, this class is the only place it goes.
- *
- * <p><b>Returned vectors are live too.</b> {@link #localPosition()} and friends hand back the field
- * itself so a per-frame pose flush costs no allocation.
- *
- * <p><b>From a script</b> (doc 47) its object's transform is the target: an object, or a component meaning its
- * object, and unwired the script's own ({@code BuiltInMemberTargets}). A script's "world" is the level — see
- * {@link #levelMatrix} — and its rotations are degrees.
+ * <p>From a script (doc 47) its object's transform is the target: an object, or a component meaning its object, and
+ * unwired the script's own ({@code BuiltInMemberTargets}). A script's "world" is the level — see {@link #levelMatrix}
+ * — and its rotations are degrees.
  */
 @ScriptClass(category = "es_script")
 public final class ESTransform implements ITransform, IConfigurable {
@@ -60,12 +49,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     private final ESObject owner;
 
     /**
-     * ⚠️ <b>Annotated, so the Inspector edits <i>this</i> and not a copy.</b>
-     *
-     * <p>The editor used to show the rows of a shadow {@code Transform} on a proxy object and copy
-     * the values back every frame — which meant reconciling two transforms with no change signal, in
-     * both directions, by comparing values. Reusing LDLib2's own lang keys keeps the labels identical
-     * to every other transform panel in the editor.
+     * Annotated so the Inspector edits this, not a copy: the editor used to show a shadow {@code Transform} and copy
+     * values back every frame, reconciling two transforms with no change signal. LDLib2's own lang keys keep the labels
+     * identical to every other transform panel.
      */
     @Configurable(name = "transform.position", tips = "transform.position.tips")
     @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
@@ -87,13 +73,10 @@ public final class ESTransform implements ITransform, IConfigurable {
     private final Matrix4f worldMatrix = new Matrix4f();
 
     /**
-     * Set while an animation is driving this object as a skeleton joint.
-     *
-     * <p>Bone objects are ordinary tree members — an import creates one per joint, you select them,
-     * drag things under them, and their local TRS is the reference pose. What this binding changes
-     * is only where their <i>world matrix</i> comes from while something is animating: the pose,
-     * instead of their own TRS. That is the rule Unity's Animator follows, and it is what lets a
-     * sword parented to {@code hand.R} follow the hand without anything special.
+     * Set while an animation is driving this object as a skeleton joint. Bone objects are ordinary tree members whose
+     * local TRS is the reference pose; the binding only changes where their world matrix comes from while something
+     * animates — the pose, not their TRS. Unity's Animator rule, and what lets a sword parented to {@code hand.R}
+     * follow the hand without anything special.
      */
     @Nullable
     private IPoseSource jointSource;
@@ -106,19 +89,15 @@ public final class ESTransform implements ITransform, IConfigurable {
 
     // ---- local TRS ----
     //
-    // ⚠️ Setters return nothing, including the (x, y, z) forms. They used to be fluent, which stopped
-    // being tenable when the Vector3f forms became ITransform overrides and had to return void: one
-    // method name answering two different conventions is worse than losing a chaining style no call
-    // site was using — all 21 of them assigned nothing.
-    //
-    // There is deliberately no (x, y, z, w) form for the rotation. Nobody types quaternion
-    // components, and it had zero callers.
+    // Setters return nothing, the (x, y, z) forms included: the Vector3f forms override ITransform's void ones, and one
+    // name answering two conventions is worse than losing a chaining style no caller used. No (x, y, z, w) rotation
+    // form: nobody types quaternion components.
 
     /**
      * Where this object is within its parent — the Inspector's Position row.
      *
-     * @implNote <b>By reference</b> — mutated in place by the setters, so a per-frame pose flush costs no
-     * allocation. Callers that keep the value must copy it; a script's pin gets a copy, as a struct is passed.
+     * @implNote By reference — mutated in place by the setters, so a per-frame pose flush costs no allocation. Callers
+     * that keep the value must copy it; a script's pin gets a copy, as a struct is passed.
      */
     @ScriptCallable(name = "getLocalPosition", pure = true, keywords = "relative location")
     public Vector3f localPosition() {
@@ -205,15 +184,15 @@ public final class ESTransform implements ITransform, IConfigurable {
 
     // ---- in the level (doc 47: what a script calls "world") ----
     //
-    // ⚠️ "World" to a script is the LEVEL: this object's place in the tree, then the tree's on its host. The
-    // tree-space answers above (localToWorld, worldPosition, position) stop at the tree's root and do not know the
-    // entity — "spawn it at World Position facing World Rotation" once mixed the two and pointed the wrong way on
-    // any body that had turned. Every level answer here comes off ONE matrix (levelMatrix), so position,
-    // rotation, scale and the three axes cannot describe different spaces.
+    // "World" to a script is the level: this object's place in the tree, then the tree's on its host. The tree-space
+    // answers below (localToWorld, worldPosition, position) stop at the tree's root and do not know the entity; mixing
+    // the two once pointed "spawn it at World Position facing World Rotation" the wrong way on any body that had
+    // turned. Every level answer here comes off one matrix (levelMatrix), so position, rotation, scale and the three
+    // axes cannot describe different spaces.
     //
-    // ⚠️ A level position is a float, and a float's resolution follows its magnitude: a ten-thousandth of a block
-    // near spawn, 6 cm a million blocks out, a whole block at eleven million — PrefabInstance.hostToWorld's limit.
-    // An offset from this object's own reading keeps its precision where a typed-in absolute coordinate does not.
+    // A level position is a float, whose resolution follows its magnitude: a ten-thousandth of a block near spawn,
+    // 6 cm a million blocks out, a whole block at eleven million (PrefabInstance.hostToWorld's limit). An offset from
+    // this object's own reading keeps its precision where a typed-in absolute coordinate does not.
 
     /** This object's matrix in the level — {@link ESObject#levelMatrix}, as of the last tick. A fresh matrix. */
     public Matrix4f levelMatrix() {
@@ -331,9 +310,9 @@ public final class ESTransform implements ITransform, IConfigurable {
      * A rotation as the yaw/pitch/roll degrees the Inspector and the rotation writers use, laid out {@code x} pitch,
      * {@code y} yaw, {@code z} roll — JOML's own order for {@code getEulerAnglesYXZ}.
      *
-     * <p>⚠️ <b>YXZ, and it has to match {@link #fromDegrees} exactly.</b> That builds with {@code rotationYXZ}, so the
-     * only decomposition that round trips is that order's own — any other gives back three numbers that rebuild a
-     * different rotation, and "read it, add five degrees, write it back" then drifts a little every time it runs.
+     * <p>YXZ, matching {@link #fromDegrees} exactly: that builds with {@code rotationYXZ}, so only that order's own
+     * decomposition round trips. Any other gives three numbers that rebuild a different rotation, and "read it, add
+     * five degrees, write it back" drifts a little every time it runs.
      */
     public static Vector3f degrees(Quaternionfc rotation) {
         Vector3f radians = new Quaternionf(rotation).normalize().getEulerAnglesYXZ(new Vector3f());
@@ -351,11 +330,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     // ---- joint binding ----
 
     /**
-     * Binds this object to a joint of a live pose, or clears the binding with a null source.
-     *
-     * <p>Called by whichever component is animating the rig this object belongs to. Nothing else
-     * should: a bone bound to a pose nobody is evaluating would freeze at whatever that pose last
-     * held.
+     * Binds this object to a joint of a live pose, or clears the binding with a null source. Called by whichever
+     * component animates the rig; nothing else should — a bone bound to a pose nobody evaluates freezes at whatever
+     * that pose last held.
      */
     public void bindToJoint(@Nullable IPoseSource source, int jointIndex) {
         this.jointSource = source;
@@ -368,14 +345,12 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * True when this object <b>is a joint</b> of some rig, whether or not anything is posing it.
+     * True when this object is a joint of some rig, whether or not anything is posing it.
      *
-     * <p>The difference from {@link #isDrivenByPose()} is the whole of the question "is this
-     * object's position real right now": a bound joint with no live pose falls back to its reference
-     * pose, which is a perfectly good matrix and completely wrong as a place to be. A collider needs
-     * to tell those apart — a hurt box left at the bind pose is a sword an arrow hits where the
-     * sword is not (doc 28 §5.4) — and {@code isDrivenByPose} alone cannot, because it is also false
-     * for every object that was never a joint at all.
+     * <p>Unlike {@link #isDrivenByPose()}, this answers "is this object's position real right now": a bound joint
+     * with no live pose falls back to its reference pose, a good matrix but the wrong place to be. A collider must tell
+     * those apart — a hurt box left at the bind pose is a sword an arrow hits where the sword is not (doc 28 §5.4) —
+     * and {@code isDrivenByPose} alone cannot, being false for every object that was never a joint too.
      */
     public boolean isBoundToJoint() {
         return jointSource != null && jointIndex >= 0;
@@ -419,25 +394,18 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * This object's matrix in the tree's root space — the entity's origin in the world, the prefab
-     * root in the editor. Valid until the next call on this transform.
+     * This object's matrix in the tree's root space — the entity's origin in the world, the prefab root in the editor.
+     * Valid until the next call on this transform.
      *
-     * <p>Ordinarily {@code parent.world × local}, the usual hierarchy composition: move a parent and
-     * everything under it moves.
+     * <p>Ordinarily {@code parentSpace × local}: move a parent and everything under it moves. A bone driven by an
+     * animation takes its matrix from the pose instead ({@code rigRoot.world × modelPose.matrix(joint)}) — the same
+     * composition, precomputed: {@code ModelPose.computeFrom} already walked the joints in topological order, so
+     * {@code matrix(joint)} contains every ancestor joint, for one array lookup instead of a multiply per level.
+     * Anything parented under the bone composes off it normally. With nothing animating, a bone falls back to its own
+     * TRS, its reference pose, which is editable.
      *
-     * <p>A bone being driven by an animation takes its matrix from the pose instead
-     * ({@code rigRoot.world × modelPose.matrix(joint)}). That is not a hole in the hierarchy — it is
-     * the same composition, precomputed: {@code ModelPose.computeFrom} already walked the joint
-     * hierarchy in topological order, so {@code matrix(joint)} contains every ancestor joint
-     * already. Reading it costs one array lookup where walking the bone chain would cost a matrix
-     * multiply per level, and the value is identical. Anything parented under the bone then composes
-     * off it completely normally.
-     *
-     * <p>With nothing animating, a bone falls back to its own local TRS — which is its reference
-     * pose, and editable.
-     *
-     * <p>⚠️ "World" here is the tree's own, as a scene is Unity's — not the level. Where the object is in the
-     * level is {@link ESObject#levelMatrix} / {@link ESObject#levelPosition}.
+     * <p>"World" here is the tree's own, as a scene is Unity's — not the level. Where the object is in the level is
+     * {@link ESObject#levelMatrix} / {@link ESObject#levelPosition}.
      */
     public Matrix4f localToWorld() {
         ModelPose pose = livePose();
@@ -458,12 +426,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * Inverse of {@link #localToWorld()}, into a fresh matrix.
-     *
-     * <p>Allocates rather than using a third scratch field. The scratch version existed on every
-     * object in the world — 80 bytes each, at four hundred thousand objects in a loaded scene — to
-     * serve <b>zero</b> callers outside a single unit test. Whoever eventually needs the inverse
-     * per frame can pass a destination in; until then, nobody pays for it.
+     * Inverse of {@link #localToWorld()}, into a fresh matrix. Allocates rather than keeping a third scratch field on
+     * every object in the world, which served no caller outside tests; whoever needs it per frame can add a
+     * destination form.
      */
     public Matrix4f worldToLocal() {
         return localToWorld().invert(new Matrix4f());
@@ -478,12 +443,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * Places this object at a point in the tree's root space, leaving its children where they are
-     * relative to it.
-     *
-     * <p>Expressed against {@link #parentSpace}, which for a bone-mounted object is the joint's
-     * basis and not the parent object's world — see {@link ESObject#setParent} for what conflating
-     * the two costs.
+     * Places this object at a point in the tree's root space, leaving its children where they are relative to it.
+     * Expressed against {@link #parentSpace}, which for a bone-mounted object is the joint's basis and not the parent
+     * object's world — see {@link ESObject#setParent} for what conflating the two costs.
      */
     public void setWorldPosition(float x, float y, float z) {
         Vector3f local = new Matrix4f(parentSpace(new Matrix4f())).invert().transformPosition(new Vector3f(x, y, z));
@@ -493,12 +455,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     // ---- ITransform: what a scene editor's gizmo drags ----
 
     /**
-     * The world-space position — <b>a fresh vector</b>, per {@link ITransform}.
-     *
-     * <p>For a bone an animation is driving this is the pose's answer, not the bone's TRS, because
-     * {@link #localToWorld()} already is. That is the whole reason the editor no longer needs to fold
-     * the difference into a shadow transform by hand: the gizmo asks where the object is, and this is
-     * where it is.
+     * The tree-space position, a fresh vector per {@link ITransform}. For a bone an animation is driving this is the
+     * pose's answer, not the bone's TRS, because {@link #localToWorld()} is: the gizmo asks where the object is, and
+     * this is where it is.
      */
     @Override
     public Vector3f position() {
@@ -511,12 +470,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * ⚠️ <b>Refused while an animation is driving this bone</b>, which {@link ITransform} allows for.
-     *
-     * <p>There is nothing to write to: whatever the drag put in the TRS would be overwritten by the
-     * pose on the very next frame, so accepting it would show the object snapping back and say
-     * nothing about why. Stop the transport and the bone is yours again — that is its reference pose,
-     * and it is the same rule Unity applies to a live Animator.
+     * Refused while an animation is driving this bone, which {@link ITransform} allows for: the pose would overwrite
+     * the TRS on the next frame, so the object would snap back with no explanation. Stop the transport and the bone,
+     * its reference pose, is editable again — the rule Unity applies to a live Animator.
      */
     @Override
     public void position(Vector3f position) {
@@ -547,12 +503,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * Writes {@code t}/{@code r}/{@code s} into the object's tag.
-     *
-     * <p>Three packed int arrays rather than annotated fields: NBT has no float array tag, and
-     * {@link FloatPacking} is what {@code ESObject}'s format has always used (doc 03 §4). Moving the
-     * fields here does not move the format — the bytes are identical, which is what lets
-     * {@code PrefabNbtContractTest} be the safety net for this refactor rather than a casualty of it.
+     * Writes {@code t}/{@code r}/{@code s} into the object's tag: three packed int arrays rather than annotated
+     * fields, because NBT has no float array tag and {@link FloatPacking} is {@code ESObject}'s format (doc 03 §4).
+     * {@code PrefabNbtContractTest} holds the bytes to it.
      */
     void writeInto(CompoundTag tag) {
         tag.putIntArray("t", FloatPacking.pack(new float[] {localPosition.x, localPosition.y, localPosition.z}));

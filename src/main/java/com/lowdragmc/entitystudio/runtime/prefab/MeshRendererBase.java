@@ -42,20 +42,16 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * What the two renderer components share: a mesh reference and an explicit per-slot material
- * assignment. Only "where does the geometry sit, and is it deformed" differs between them, and that
- * is exactly what their drawers supply.
+ * What the two renderer components share: a mesh reference and an explicit per-slot material assignment. They differ
+ * only in where the geometry sits and whether it is deformed, which their drawers supply.
  *
- * <p><b>There is no draw here.</b> A renderer is a fact about an object that both sides know — that
- * it carries geometry, which joint it hangs off, how big it is, which is precisely what a hit query
- * will need — and drawing it is a client-only <i>consequence</i>. So the drawing lives in a separate
- * object ({@code client/prefab/MeshDrawer}), registered against this type, and this class mentions
- * no client type at all. That is what lets a dedicated server load it instead of dropping it, and it
- * is why the split is structural rather than an {@code @OnlyIn} on a method.
+ * <p>No draw here. A renderer is a fact both sides know (it carries geometry, which joint it hangs off, how big it is:
+ * what a hit query needs); drawing it is a client-only consequence, done by a separate object
+ * ({@code client/prefab/MeshDrawer}) registered against this type. So this class names no client type and a dedicated
+ * server loads it instead of dropping it, which is why the split is structural rather than an {@code @OnlyIn}.
  *
- * <p>Materials are the only source of truth for rendering (Unity {@code sharedMaterials}
- * semantics): an unassigned slot renders visibly unassigned rather than silently falling back to
- * whatever the mesh file happened to carry.
+ * <p>Materials are the only source of truth for rendering (Unity's {@code sharedMaterials}): an unassigned slot
+ * renders visibly unassigned rather than falling back to whatever the mesh file carried.
  */
 public abstract class MeshRendererBase extends ESComponent implements BoundedRenderer {
 
@@ -72,35 +68,30 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * One reference per material slot, in slot order.
-     *
-     * <p>Persisted but not configured: the rows are generated from the mesh's slot count rather than
-     * from this array, so the inspector builds them itself (see {@link #buildConfigurator}). A
-     * generic array editor would offer add/remove buttons for slots that only the mesh can decide.
+     * One reference per material slot, in slot order. Persisted but not configured: the rows follow the mesh's slot
+     * count, so {@link #buildConfigurator} builds them; a generic array editor would offer add / remove for slots only
+     * the mesh decides.
      */
     @Persisted
     private String[] materials = new String[0];
 
     /**
-     * Materials drawn <b>over</b> every section, after its own — Unreal's {@code OverlayMaterial}
-     * ({@code MeshComponent.h:41}): the same geometry again, casting no shadow (design doc 48 §5.5).
-     * ⚠️ A list where Unreal has one: an enchantment glint and a hit flash can both be on (doc 48 §4
-     * ruling ②). Rows built by {@link #buildConfigurator}, below the slots.
+     * Materials drawn over every section, after its own — Unreal's {@code OverlayMaterial}: the same geometry again,
+     * casting no shadow (doc 48 §5.5). A list where Unreal has one: an enchantment glint and a hit flash can both be
+     * on (a ruling, doc 48 §4). Rows built by {@link #buildConfigurator}, below the slots.
      */
     @Persisted
     private List<String> overlayMaterials = new ArrayList<>();
 
     /**
-     * Overlays for one slot, which replace {@link #overlayMaterials} for that slot's sections when
-     * there are any — Unreal's {@code MaterialSlotsOverlayMaterial} ({@code MeshComponent.h:65-72}).
-     * Tracks the mesh's slot count as {@link #materials} does.
+     * Overlays for one slot, which replace {@link #overlayMaterials} for that slot's sections when there are any —
+     * Unreal's {@code MaterialSlotsOverlayMaterial}. Tracks the mesh's slot count as {@link #materials} does.
      */
     @Persisted
     private List<SlotOverlays> slotOverlays = new ArrayList<>();
 
     /**
-     * How far from the camera overlays are still drawn; 0 for always — Unreal's
-     * {@code OverlayMaterialMaxDrawDistance} ({@code MeshComponent.h:47}).
+     * How far from the camera overlays are still drawn; 0 for always — Unreal's {@code OverlayMaterialMaxDrawDistance}.
      */
     @Persisted
     private float overlayMaxDrawDistance;
@@ -121,27 +112,23 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * Morph target weights by name — doc 31 §3.3. Empty for every renderer that has no shapes or
-     * drives none of them, which is what keeps the whole feature free for them.
+     * Scripted morph target weights by name (doc 31 §3.3); the curve-driven ones are {@link #curveMorphWeights}.
+     * Empty for a renderer that drives no shapes, which keeps the feature free for it.
      *
-     * <p>By <b>name</b> rather than by the mesh's index order: the weights are set by scripts and by
-     * curves, both of which know a name, and a mesh re-exported with its shapes in another order
-     * must not silently move an expression onto a different face.
+     * <p>By name, not the mesh's index order: scripts and curves know a name, and a mesh re-exported with its shapes in
+     * another order must not silently move an expression onto a different face.
      */
     private final Map<String, Float> morphWeights = new LinkedHashMap<>();
     /**
-     * The weights an <b>animation curve</b> is driving — doc 31 §3.4, Unreal's
-     * {@code ApplyAnimationCurvesToComponent} ({@code AnimInstance.cpp:1755}).
+     * The weights an animation curve is driving (doc 31 §3.4) — Unreal's {@code ApplyAnimationCurvesToComponent}.
      *
-     * <p>⚠️⚠️ <b>Separate, and deliberately not replicated.</b> Every copy of the character runs the
-     * same animation, so every copy derives the same numbers — sending them would be per-tick
-     * traffic for something the receiver already knows, and two sources of truth for one face. What
-     * replicates is {@link #morphWeights}, the ones gameplay <i>decided</i>.
+     * <p>Separate, and deliberately not replicated: every copy of the character runs the same animation and derives the
+     * same numbers, so sending them would be per-tick traffic for something the receiver knows, and two sources of
+     * truth for one face. What replicates is {@link #morphWeights}, the ones gameplay decided.
      *
-     * <p>A <b>scripted weight of the same name overrides it</b>, as Unreal's {@code SetMorphTarget} overrides the
-     * animation's morph curves ({@code SkeletalMeshComponent.h:1774-1776}; its overrides are appended after the
-     * animation's, {@code SkeletalMeshComponent.cpp:2016-2023}): a script that sets a face means it, and taking it
-     * back — a weight of 0 set to be removed, or Clear Morph Weights — hands the shape back to the curve.
+     * <p>A scripted weight of the same name overrides it, as Unreal's {@code SetMorphTarget} overrides the animation's
+     * morph curves (its overrides are appended after the animation's): a script that sets a face means it. Taking it
+     * back (a weight of 0 set to be removed, or Clear Morph Weights) hands the shape back to the curve.
      */
     private final transient Map<String, Float> curveMorphWeights = new LinkedHashMap<>();
     /** Bumped on every weight change — what a renderer compares to know its buffer is stale. */
@@ -162,8 +149,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     private final AssetRetry retry = new AssetRetry();
 
     /**
-     * The mesh this renderer draws, as an asset <b>reference</b>: a serialized {@code IResourcePath}
-     * ({@code file(...)}), or a bare display name in a tree written before that was the case.
+     * The mesh this renderer draws, as an asset reference: a serialized {@code IResourcePath} ({@code file(...)}), or a
+     * bare display name in a tree written before that was the case.
      */
     public String meshName() {
         return mesh.ref();
@@ -191,10 +178,9 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * @param weight            how far, 0 to 1
      * @param removeZeroWeight  a weight of 0 takes the override away, handing the shape back to any curve that drives
      *                          it — Unreal's {@code bRemoveZeroWeight}; off, it holds the shape at 0 over the curve
-     * @implNote Unreal's: {@code SkeletalMeshComponent.cpp:4011-4035}. A weight of zero is <b>removed</b> rather than
-     * stored, unless asked to be kept: the map is what the renderer walks to decide whether to take the morph path at
-     * all, and a table of zeroes would keep an entity on the per-entity buffer path for ever after one expression had
-     * faded out.
+     * @implNote A weight of zero is removed rather than stored, unless asked to be kept: the renderer walks the map to
+     * decide whether to take the morph path at all, and a table of zeroes would keep an entity on the per-entity buffer
+     * path for ever after one expression had faded out.
      */
     @ScriptCallable(name = "setMorphWeight", each = true, category = "es_morph")
     public void setMorphWeight(String morph, float weight, @ScriptPin(defaultValue = "true") boolean removeZeroWeight) {
@@ -327,18 +313,17 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * A number that changes whenever the weights do — a renderer keeps the one its vertex buffer was
-     * built from and re-deforms when they differ (doc 31 §3.3). Not the weights themselves, because
-     * "have these changed" is asked every frame per submesh and comparing a map would be the cost
-     * the buffer exists to avoid.
+     * Changes whenever the weights do: a renderer keeps the one its vertex buffer was built from and re-deforms when
+     * they differ (doc 31 §3.3). A counter rather than the weights, because the question is asked every frame per
+     * submesh and comparing a map would be the cost the buffer exists to avoid.
      */
     public int morphVersion() {
         return morphVersion;
     }
 
     /**
-     * This submesh's weights in <b>its own target order</b>, or null when none of them are set —
-     * the form {@link MorphDeformer} takes, and the null is the signal to draw the shared mesh.
+     * This submesh's weights in its own target order, or null when none is set: the form {@link MorphDeformer} takes,
+     * and the null is the signal to draw the shared mesh.
      */
     @Nullable
     public float[] morphWeightsFor(SubMesh submesh) {
@@ -379,8 +364,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * The weights replicate and persist — doc 31 §3.3. A script setting an expression on the server
-     * has to show on every client, and a world that forgets it reloads a character mid-blink.
+     * The scripted weights replicate and persist (doc 31 §3.3): an expression a script sets on the server has to show
+     * on every client, and a world that forgets it reloads a character mid-blink.
      */
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
@@ -405,17 +390,15 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
         this.mesh = next;
         invalidate();
-        // the material rows are one per slot of THIS mesh, so the inspector has to be rebuilt.
-        // It lives here rather than in the row's callback because the row is generated from the
-        // annotation now, and every write path has the same consequence.
+        // the material rows are one per slot of this mesh, so the inspector is rebuilt. Here rather than in the row's
+        // callback: the row is generated from the annotation, and every write path has the same consequence
         InspectorRefresh.request();
     }
 
     /**
-     * @param materials nulls are normalised to {@code ""} on the way in, so no slot is ever null.
-     *                  An unassigned slot has to stay in the array — slot index is positional — and
-     *                  LDLib2's array accessor writes a null element as the literal string
-     *                  {@code "null"}, which would come back as an asset reference by that name.
+     * @param materials nulls become {@code ""}, so no slot is ever null: an unassigned slot has to stay in the array
+     *                  (the index is the slot), and LDLib2's array accessor writes a null element as the string
+     *                  {@code "null"}, which would come back as an asset reference by that name
      */
     @ConfigSetter(field = "materials")
     public void setMaterials(String[] materials) {
@@ -427,12 +410,9 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * The resolved mesh, or null while the reference does not resolve.
-     *
-     * <p>Resolves on demand rather than reporting whatever the last update left behind. The
-     * inspector and {@code rebindByName} both ask for the mesh outside of a draw, and a component
-     * that has not been drawn yet would otherwise answer null — no material rows, no joint names to
-     * bind against.
+     * The resolved mesh, or null while the reference does not resolve. Resolved on demand: the inspector and
+     * {@code rebindByName} ask outside a draw, and a component not yet drawn would otherwise answer null (no material
+     * rows, no joint names to bind against).
      */
     @Nullable
     public Mesh mesh() {
@@ -440,17 +420,15 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         return resolvedMesh;
     }
 
-    // No per-frame hook. Resolution is lazy and every consumer goes through mesh() — the drawer,
-    // the inspector, rebindByName. An updateFrame that only called resolve() did nothing a caller
-    // did not already do, and it put a frame-shaped method on a class the server loads.
+    // No per-frame hook: resolution is lazy and every consumer goes through mesh() (the drawer, the inspector,
+    // rebindByName). An updateFrame that only resolved added nothing, and put a frame-shaped method on a class the
+    // server loads.
 
     /**
-     * The material assigned to one submesh slot, as the asset says it — any kind of material
-     * (doc 48 §5.2) — or null when the slot is unassigned or unresolved. What it draws, and what this
-     * renderer's parameter values do to that, is the drawer's question: see {@link #withParameterValues}.
-     *
-     * <p>Public because the drawer is a separate object in another package — which is the point:
-     * the component holds what a material assignment <i>is</i>, and drawing reads it.
+     * The material assigned to one submesh slot, as the asset says it — any kind of material (doc 48 §5.2) — or null
+     * when the slot is unassigned or unresolved. What it draws, with this renderer's parameter values on it, is the
+     * drawer's question ({@link #withParameterValues}). Public because the drawer is a separate object in another
+     * package: the component holds the assignment, drawing reads it.
      */
     @Nullable
     public Material materialForSlot(int slot) {
@@ -459,9 +437,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * What is drawn over a slot's sections after its own material: the slot's own overlays when it has
-     * any, else this renderer's — Unreal's resolution order ({@code MeshComponent.cpp:342-356}).
-     * Never null; unresolved references are left out.
+     * What is drawn over a slot's sections after its own material: the slot's own overlays when it has any, else this
+     * renderer's — Unreal's resolution order. Never null; unresolved references are left out.
      */
     public List<Material> overlaysForSlot(int slot) {
         resolve();
@@ -483,11 +460,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * What this renderer sets on its materials, by parameter name and kind — Unreal's dynamic material instance
-     * values, which belong to the component and to no material asset: not saved, not sent, gone with the
-     * component. ⚠️ By kind as well as name, as Unreal's {@code ScalarParameterValues} / {@code VectorParameterValues}
-     * / {@code TextureParameterValues} are three lists: a scalar set under a name must not erase a texture set
-     * under the same name — two materials may well use the name for different things.
+     * What this renderer sets on its materials, by parameter name and kind — Unreal's dynamic material instance values,
+     * which belong to the component and to no material asset: not saved, not sent, gone with the component. By kind as
+     * well as name, as Unreal's {@code ScalarParameterValues} / {@code VectorParameterValues} /
+     * {@code TextureParameterValues} are three lists: a scalar set under a name must not erase a texture set under the
+     * same name, since two materials may use the name for different things.
      */
     private final transient Map<String, MaterialParameterValue> materialParameters = new LinkedHashMap<>();
 
@@ -498,11 +475,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     private transient int dynamicVersion = -1;
 
     /**
-     * A pass's material with what {@link #setScalarParameterValueOnMaterials} and its siblings set on
-     * top — made again only when the values changed. A pass that is the slot's own material, an
-     * overlay's, or one an {@code es:equipped_armor} material made for this draw all get the same
-     * values, as Unreal's {@code SetScalarParameterValueOnMaterials} reaches every material the component
-     * draws with, its overlays included.
+     * A pass's material with what {@link #setScalarParameterValueOnMaterials} and its siblings set on top, made again
+     * only when the values changed. The slot's own material, an overlay's, or one an {@code es:equipped_armor} material
+     * made for this draw all get the same values, as Unreal's {@code SetScalarParameterValueOnMaterials} reaches every
+     * material the component draws with, its overlays included.
      */
     public MaterialData withParameterValues(MaterialData pass) {
         if (materialParameters.isEmpty()) {
@@ -539,7 +515,6 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      *
      * @param parameterName  the parameter's name in the shader
      * @param parameterValue its value
-     * @implNote Unreal's: {@code MeshComponent.h:210}.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setScalarParameterValueOnMaterials(String parameterName, float parameterValue) {
@@ -576,10 +551,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * Every texture parameter of that name, on every material this renderer draws with — this renderer's
-     * alone. ⚠️ Unreal's mesh component has no texture variant: a texture is set on a dynamic material
-     * instance ({@code UMaterialInstanceDynamic::SetTextureParameterValue}). We have no instance object to
-     * hand out, so this is that call reaching every material, as its scalar and vector siblings do (doc 48 §7).
+     * Every texture parameter of that name, on every material this renderer draws with — this renderer's alone.
+     * Unreal's mesh component has no texture variant: a texture is set on a dynamic material instance
+     * ({@code UMaterialInstanceDynamic::SetTextureParameterValue}). We have no instance object to hand out, so this is
+     * that call reaching every material, as its scalar and vector siblings do (doc 48 §7).
      *
      * @param parameterName the parameter's name in the shader
      * @param texture       what it samples — a texture file by name, or any {@link TextureSource}
@@ -746,23 +721,20 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * Whether this renderer's deformed vertices should be cached in a buffer — the author's answer,
-     * or {@link DeformCacheUsage#AUTO} to let the renderer decide.
-     *
-     * <p>Always {@code AUTO} here and overridden by the skinned renderer, because rigid geometry is
-     * not deformed by anything: offering the choice on a static mesh would be a row that means
-     * nothing, saved into every prefab that has one.
+     * Whether this renderer's deformed vertices should be cached in a buffer — the author's answer, or
+     * {@link DeformCacheUsage#AUTO} to let the renderer decide. Always {@code AUTO} here and overridden by the skinned
+     * renderer: the cache is only for skinned meshes, so on a static mesh the choice would be a row that means nothing,
+     * saved into every prefab that has one.
      */
     public DeformCacheUsage deformCacheUsage() {
         return DeformCacheUsage.AUTO;
     }
 
     /**
-     * Whether this renderer may join an instanced batch, and whether its triangles are depth-sorted.
-     *
-     * <p>Both are settings of {@link MeshRendererComponent} — the rigid renderer is the one with
-     * translucent props that overlap themselves, and a sorted draw cannot be a shared one. Declared
-     * here so the drawer asks one question of every renderer instead of testing its type.
+     * Whether this renderer may join an instanced batch; {@link #sortMode} whether its triangles are depth-sorted.
+     * Both are settings of {@link MeshRendererComponent}, the renderer with translucent props that overlap themselves
+     * (a sorted draw cannot be a shared one). Declared here so the drawer asks every renderer instead of testing its
+     * type.
      */
     public boolean allowsInstancing() {
         return true;
@@ -781,9 +753,9 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     protected void resolve() {
         boolean same = mesh.ref().equals(resolvedFor);
-        // materialsResolved, not just "the mesh resolved": the library indexes providers on its own
-        // schedule, so a material can still be missing on the pass that first finds the mesh — and
-        // latching it to null there means an unassigned-looking slot that never repairs itself
+        // materialsResolved, not just "the mesh resolved": the library indexes providers on its own schedule, so a
+        // material can still be missing on the pass that first finds the mesh, and latching it to null there leaves an
+        // unassigned-looking slot that never repairs itself
         if (same && ((resolvedMesh != null && materialsResolved) || mesh.isEmpty())) {
             return;
         }
@@ -860,8 +832,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        // the mesh row comes from @Configurable. This call is why: the base class never made it,
-        // so every annotated field on this hierarchy went unrendered.
+        // the @Configurable rows, the mesh's among them: without this call no annotated field here is rendered
         super.buildConfigurator(father);
         // sizes the materials array to the current mesh's slots: a write, done where the component lives
         father.write(this::resolve);
@@ -912,14 +883,12 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * One row per morph target the resolved mesh carries — doc 31 §3.5.
+     * One row per morph target the resolved mesh carries (doc 31 §3.5). From the mesh's shapes, not the weight table,
+     * as the material rows come from its slots: the mesh decides what exists, and a row per stored weight would show
+     * nothing on the neutral face an author wants to start posing.
      *
-     * <p>⚠️ Built from the <b>mesh's</b> shapes rather than from the weight table, for the same
-     * reason the material rows are built from its slots: the mesh decides what exists, and a row per
-     * stored weight would show nothing at all on the neutral face an author wants to start posing.
-     *
-     * <p>⚠️ A shape an animation curve is driving is marked as such, and shows what is drawn: the curve's, until a
-     * value set here overrides it (Unreal's {@code SetMorphTarget}); dragging it back to 0 hands it to the curve.
+     * <p>A shape an animation curve is driving is marked as such and shows what is drawn: the curve's, until a value
+     * set here overrides it (Unreal's {@code SetMorphTarget}); dragging it back to 0 hands it to the curve.
      */
     private void addMorphRows(ConfiguratorGroup father) {
         Mesh resolved = mesh();
@@ -945,8 +914,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * Changing the mesh reference re-sizes {@link #materials}, so the inspector has to be rebuilt
-     * with the new slot count — the rows are derived, not stored.
+     * Drops what was resolved: a load can change the mesh reference, and the next resolve re-sizes {@link #materials}
+     * to its slot count, which the inspector rows are derived from.
      */
     @Override
     public void afterDeserialize() {

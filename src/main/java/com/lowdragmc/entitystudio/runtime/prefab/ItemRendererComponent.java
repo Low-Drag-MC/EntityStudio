@@ -8,9 +8,9 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Draws <b>one item the author chose</b> at its object's transform — a torch on a belt, a lantern on
- * a hook. The stack is part of the prefab, so every entity spawned from it carries the same one,
- * which is the whole difference from {@link InventoryRendererComponent}.
+ * Draws one item the author chose at its object's transform: a torch on a belt, a lantern on a hook. The stack is part
+ * of the prefab, so every entity spawned from it carries the same one; that is the difference from
+ * {@link InventoryRendererComponent}.
  */
 public class ItemRendererComponent extends ItemRendererBase {
 
@@ -21,12 +21,12 @@ public class ItemRendererComponent extends ItemRendererBase {
      * plain one are different pictures. Empty draws nothing. A script reads and writes a copy, so a graph holding it
      * can change it without changing what is drawn.
      */
-    // ⚠️ Persisted with its data components, or an inspector that could only pick an item could not author the glowing
-    // sword. ⚠️ ItemStack.EMPTY rather than null, and never null afterwards: "nothing chosen" is a stack that draws
-    // nothing, so the inspector has something to show and no accessor has a null to guard. The cost is that naming that
-    // constant from a field initialiser loads the item registry as the component is constructed, so this type cannot be
-    // built in a JVM that never bootstrapped Minecraft — see ESComponent's note on field initialisers, and do not
-    // construct the whole shipped set from a plain unit test.
+    // Persisted with its data components, or an inspector that could only pick an item could not author the glowing
+    // sword. ItemStack.EMPTY rather than null, and never null afterwards: "nothing chosen" is a stack that draws
+    // nothing, so the inspector has something to show and no accessor a null to guard. The cost: naming that constant
+    // in a field initialiser loads the item registry on construction, so this type cannot be built in a JVM that
+    // never bootstrapped Minecraft (see ESComponent's note on field initialisers); do not construct the whole shipped
+    // set from a plain unit test.
     @NonNull
     @Configurable(name = "entitystudio.renderer.item", tips = "entitystudio.renderer.item.tips")
     @ScriptProperty(name = "item", getter = "itemCopy", setter = "setItemCopy", category = "es_rendering")
@@ -37,7 +37,7 @@ public class ItemRendererComponent extends ItemRendererBase {
         return TYPE;
     }
 
-    /** What the author chose, empty for "nothing chosen". ⚠️ Not a copy: do not write to it. */
+    /** What the author chose, empty for "nothing chosen". Not a copy: do not write to it. */
     @NonNull
     public ItemStack stack() {
         return stack;
