@@ -11,7 +11,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionF
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where a damage formula begins</b> (doc 33 §4.3). What it reads of the two bodies and what it writes back are
+ * Where a damage formula begins (doc 33 §4.3). What it reads of the two bodies and what it writes back are
  * {@link ExecutionContext}'s and {@link ExecutionOutput}'s script functions (doc 47) — the same Java the executions
  * that ship ({@code es:damage_execution}, {@code es:vanilla_armor_execution}) call.
  *
@@ -27,9 +27,8 @@ public final class EsCalculationNodes {
     public static void init() {}
 
     /**
-     * <b>What one run of a calculation is handed.</b> Put on the run as its {@code extra}, because a
-     * calculation has no owner, no component and no body — {@link ScriptContext#standalone} is the
-     * whole of its world.
+     * What one run of a calculation is handed. Put on the run as its {@code extra}, because a calculation has no owner,
+     * no component and no body — {@link ScriptContext#standalone} is the whole of its world.
      */
     public record Run(ExecutionContext context, ExecutionOutput output) {}
 
@@ -40,12 +39,11 @@ public final class EsCalculationNodes {
     }
 
     /**
-     * <b>Event Calculate</b> — where a formula begins. Unreal's {@code Event Execute}.
+     * Event Calculate — where a formula begins. Unreal's {@code Event Execute}.
      *
-     * <p>⚠️ It runs <b>to completion, now</b>. There is no waiting in a calculation: the engine is
-     * part-way through applying a gameplay effect and is going to read the answer as soon as this
-     * returns. A {@code Delay} dropped in here would return control with nothing written, and the
-     * hit would land for zero.
+     * <p>It runs to completion, now. There is no waiting in a calculation: the engine is part-way through applying a
+     * gameplay effect and reads the answer as soon as this returns. A {@code Delay} dropped in here would return
+     * control with nothing written, and the hit would land for zero.
      */
     @NodeAttribute(name = "es_calculate", group = GROUP, graphTypes = EsCalculationGraph.class)
     public static class OnCalculate extends AnnotatedNode {
@@ -54,7 +52,7 @@ public final class EsCalculationNodes {
         /** The effect's level — the same number every scalable magnitude in it reads. */
         @OutputPort(display = "es.pin.level")
         public int level;
-        /** How many stacks are on the body. ⚠️ The engine scales the output by this unless you say not to. */
+        /** How many stacks are on the body. The engine scales the output by this unless you say not to. */
         @OutputPort
         public int stacks;
 

@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 import java.util.List;
 
 /**
- * <b>One thing a script can reach on a Java class</b> — a function, a property, or a struct to take apart, as the
+ * One thing a script can reach on a Java class — a function, a property, or a struct to take apart, as the
  * build wrote it down ({@code ScriptMemberTable}) with the pin types chosen for it. What the {@code Call Function},
  * {@code Get}, {@code Set} and {@code Break} nodes are built from, and what the node menu lists.
  */

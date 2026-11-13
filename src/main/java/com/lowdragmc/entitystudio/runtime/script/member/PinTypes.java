@@ -51,12 +51,12 @@ import org.joml.Vector4f;
 import org.joml.Vector4fc;
 
 /**
- * <b>Which pin a Java type gets</b>, and the one table of conversions every script member goes through —
- * so a component's API is exposed by its own types, and a {@code GameplayTag} parameter is a tag pin the
- * same way on every member rather than a {@code String} each node parses.
+ * Which pin a Java type gets, and the one table of conversions every script member goes through — so a component's
+ * API is exposed by its own types, and a {@code GameplayTag} parameter is a tag pin the same way on every member
+ * rather than a {@code String} each node parses.
  *
  * <p>Two ways in: by class ({@link #register}) for types that always mean the same thing, and by
- * <b>kind</b> ({@link #registerKind}) for a type that means different things in different places — an
+ * kind ({@link #registerKind}) for a type that means different things in different places — an
  * {@code int} that is a colour, a {@code String} that is a montage. A member names a kind with
  * {@code @ScriptPin(kind = …)}; a field says it with {@code @ConfigColor} or {@code @ESAssetRef}, which
  * the build reads. Both registries are open: a mod adds its own types here and nowhere else.
@@ -135,7 +135,7 @@ public final class PinTypes {
                 (type, argument) -> named(type, NavigationPins.CAPABILITY, "a navigation capability"));
         registerKind("ai_sense", (type, argument) -> named(type, PerceptionPins.SENSE, "a perception sense"));
 
-        // ⚠️ onto the wire as each one's own text — write(), which its parse reads back — and not toString(): a
+        // onto the wire as each one's own text — write(), which its parse reads back — and not toString(): a
         // container's is "[a, b]" for a log, and parsed it loses its first and last tag
         register(
                 GameplayTag.class,
@@ -271,9 +271,8 @@ public final class PinTypes {
      * The pin for a collection of {@code element}s — a {@code List<GameplayTag>}: a list pin as any collection's, each
      * element converted the way a pin of its type converts one, both ways. A tag pin carries the tag's name, so a list
      * of tags goes onto a wire as a list of names, and a list of names wired in is taken as tags — as Unreal's array
-     * pin is typed by its element ({@code FEdGraphPinType} {@code PinCategory} with {@code ContainerType} Array,
-     * {@code EdGraphPin.h:82}, {@code :101}). An element that cannot be read as one is null, as a pin of its type would
-     * give; the rest keep their places.
+     * pin is typed by its element ({@code FEdGraphPinType}'s {@code PinCategory} with {@code ContainerType} Array). An
+     * element that cannot be read as one is null, as a pin of its type would give; the rest keep their places.
      *
      * @throws IllegalArgumentException saying why, when the element cannot be a pin
      */
@@ -345,7 +344,7 @@ public final class PinTypes {
         }
         Class<?> vector = concreteVector(type);
         if (vector != null) {
-            // ⚠️ copied both ways, as Unreal passes a struct by value: a member handing out its live vector (a
+            // copied both ways, as Unreal passes a struct by value: a member handing out its live vector (a
             // transform's own position) must not put that very object on a wire, where the next node could change it.
             // Into a read-only view (Vector3fc) — Unreal's const FVector& — the vector on the wire goes as it is: the
             // member cannot change it through the view, and a per-frame read then allocates nothing
@@ -605,7 +604,7 @@ public final class PinTypes {
     }
 
     /**
-     * Any vector as the width the member takes, <b>always a new one</b> — a wire between widths is allowed
+     * Any vector as the width the member takes, always a new one — a wire between widths is allowed
      * ({@code KGGraphModel}), so the conversion has to be too: a narrower one is zero-filled, a wider one cut, alpha
      * and w default to 1. Text is read as its numbers, {@code "1, 1, 1"} — a {@code @ScriptPin(defaultValue)}.
      */

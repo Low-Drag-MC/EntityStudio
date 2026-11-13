@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>The two things every declaration picker shows</b> — a row of its list, and the window its help icon opens — for
+ * The two things every declaration picker shows — a row of its list, and the window its help icon opens — for
  * the event list ({@link ESEventDocs}), the movement input list ({@link MoveInputDocs}) and the movement mode list
  * ({@link EsMovementTypeHandles}). What each says is theirs; how it is drawn is one thing.
  */

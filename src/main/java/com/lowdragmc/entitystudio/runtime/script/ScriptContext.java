@@ -19,28 +19,26 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What one run of a script is for</b>: the object it runs on, the tree and entity that object
- * belongs to, which side and which copy this is, the time owed to the run, and whatever the host
- * that started the run wants the nodes to reach (doc 24 §5.2).
+ * What one run of a script is for: the object it runs on, the tree and entity that object belongs to, which side and
+ * which copy this is, the time owed to the run, and whatever the host that started the run wants the nodes to reach
+ * (doc 24 §5.2).
  *
- * <p>Unreal has three different {@code self}s for three kinds of blueprint — the AnimInstance, the
- * shared const notify object, the actor component — and each reaches its owner and its role by a
- * different getter. Here every script gets the same context, and the host that started the run says
- * what it is for through {@link #extra(Class)}: a {@code ScriptInputHost} for an input entry, a
- * {@code NotifyContext} for a notify entry, nothing at all for {@code Begin Play}.
+ * <p>Unreal has three different {@code self}s for three kinds of blueprint (the AnimInstance, the shared const notify
+ * object, the actor component), and each reaches its owner and its role by a different getter. Here every script gets
+ * the same context, and the host that started the run says what it is for through {@link #extra(Class)}: a
+ * {@code ScriptInputHost} for an input entry, a {@code NotifyContext} for a notify entry, nothing at all for
+ * {@code Begin Play}.
  *
- * <p><b>Bound for one run and read by nodes</b> through {@link EsScriptEnv#context()}. Everything
- * derived — the tree, the entity, the level, the role — is read off the owner at the moment it is
- * asked for, so a context built before an entity was attached still answers correctly afterwards;
- * nothing here is a snapshot.
+ * <p>Bound for one run and read by nodes through {@link EsScriptEnv#context()}. Everything derived (the tree, the
+ * entity, the level, the role) is read off the owner when asked for, so a context built before an entity was attached
+ * still answers correctly afterwards; nothing here is a snapshot.
  *
- * <p><b>No owner is a legitimate context.</b> A test drives a runner with a stub, and the editor
- * pulls a pin to draw it; both get a context with no tree behind it, which answers as a standalone
- * authority with no entity — every "get" node answers its declared default and every "is" node
- * answers as if this were a single-player world.
+ * <p>No owner is a legitimate context. A test drives a runner with a stub, and the editor pulls a pin to draw it; both
+ * get a context with no tree behind it, which answers as a standalone authority with no entity: every "get" node
+ * answers its declared default and every "is" node answers as if this were a single-player world.
  *
- * <p><b>From a script</b> (doc 47) its queries are the run's own: no target pin, the run supplies it — Unreal's
- * hidden {@code WorldContext} — and a pull with no run behind it asks {@link #STANDALONE} ({@code BuiltInMemberTargets}).
+ * <p>From a script (doc 47) its queries are the run's own: no target pin, the run supplies it (Unreal's hidden
+ * {@code WorldContext}), and a pull with no run behind it asks {@link #STANDALONE} ({@code BuiltInMemberTargets}).
  */
 @ScriptClass(category = "es_script")
 public final class ScriptContext {
@@ -58,19 +56,19 @@ public final class ScriptContext {
 
     @Nullable
     private final Object extra;
-    /** ⚠️ See {@link #latent()} — null means "derive it from the component", which is the old rule. */
+    /** See {@link #latent()}: null means "derive it from the component". */
     @Nullable
     private final LatentHost latentHost;
     /** See {@link #withScope}. */
     @Nullable
     private final RunScope scope;
-    /** See {@link #clocked} — where the time owed comes from when a context outlives one run. */
+    /** See {@link #clocked}: where the time owed comes from when a context outlives one run. */
     @Nullable
     private final Clock clock;
-    /** See {@link #whileLive} — null for a run that is always wanted. */
+    /** See {@link #whileLive}: null for a run that is always wanted. */
     @Nullable
     private final BooleanSupplier live;
-    /** See {@link #inLevel} — the world of a run with no tree to be in one through. */
+    /** See {@link #inLevel}: the world of a run with no tree to be in one through. */
     @Nullable
     private final Level world;
 
@@ -81,7 +79,7 @@ public final class ScriptContext {
     }
 
     /**
-     * What a run is wrapped in: opened as the run starts and closed as it ends — whenever that is, which for a run
+     * What a run is wrapped in: opened as the run starts and closed as it ends, whenever that is, which for a run
      * queued behind another is later than the context was made.
      */
     @FunctionalInterface
@@ -122,7 +120,7 @@ public final class ScriptContext {
     }
 
     /**
-     * A context with no tree but a world — a level's sense written as a graph (doc 50 §6), which belongs to no body and
+     * A context with no tree but a world: a level's sense written as a graph (doc 50 §6), which belongs to no body and
      * still looks at the world round its listeners, as Unreal's Blueprint sense has its {@code GetWorld}.
      */
     public static ScriptContext inLevel(Level level, @Nullable Object extra) {
@@ -130,15 +128,17 @@ public final class ScriptContext {
     }
 
     /**
-     * A context kept from one run to the next — an Animation Blueprint's, made once per entity so a frame allocates
-     * nothing — whose time owed is read from {@code clock} as each run asks, rather than frozen at the first.
+     * A context kept from one run to the next (an Animation Blueprint's, made once per entity so a frame allocates
+     * nothing), whose time owed is read from {@code clock} as each run asks, rather than frozen at the first.
      */
     public static ScriptContext clocked(
             @Nullable ESObject owner, @Nullable ESComponent component, Clock clock, @Nullable Object extra) {
         return new ScriptContext(owner, component, 0f, extra, null, null, clock, null, null);
     }
 
-    /** The same, its waits coming back through {@code latentHost} — an Animation Blueprint's run, Unreal's AnimInstance. */
+    /**
+     * The same, its waits coming back through {@code latentHost}: an Animation Blueprint's run, Unreal's AnimInstance.
+     */
     public static ScriptContext clocked(
             @Nullable ESObject owner,
             @Nullable ESComponent component,
@@ -149,12 +149,11 @@ public final class ScriptContext {
     }
 
     /**
-     * @param owner        the object the script runs on — the component's object, or the animated
-     *                     object for a notify
+     * @param owner        the object the script runs on: the component's object, or the animated object for a notify
      * @param component    the component that started the run, when one did
-     * @param deltaSeconds the time owed to this run: a tick's, a frame's, a notify's step; 0 for an
-     *                     event that has no duration
-     * @param extra        what the starting host lets nodes reach — see the class note
+     * @param deltaSeconds the time owed to this run: a tick's, a frame's, a notify's step; 0 for an event that has no
+     *                     duration
+     * @param extra        what the starting host lets nodes reach (see the class note)
      */
     public static ScriptContext of(
             @Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds, @Nullable Object extra) {
@@ -162,14 +161,11 @@ public final class ScriptContext {
     }
 
     /**
-     * The same, for a run whose latent host is <b>not</b> the component that started it — an
-     * ability activation (doc 33 §4.4).
-     *
-     * <p>⚠️⚠️ Why this had to become its own field. A waiting node comes back through the run's
-     * latent host, and that host used to be read off the component; but an ability's waits have to
-     * come back into the <b>ability's</b> graph and have to be swept up when the ability ends, and
-     * the activation is what knows both. Deriving it from the component would resume an ability's
-     * {@code Wait Delay} in the character's script, where the node it names does not exist.
+     * The same, for a run whose latent host is not the component that started it: an ability activation
+     * (doc 33 §4.4). A waiting node comes back through the run's latent host, and an ability's waits have to come back
+     * into the ability's graph and be swept up when the ability ends, which only the activation knows. Derived from
+     * the component, an ability's {@code Wait Delay} would resume in the character's script, where the node it names
+     * does not exist.
      */
     public static ScriptContext of(
             @Nullable ESObject owner,
@@ -180,21 +176,21 @@ public final class ScriptContext {
         return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, null);
     }
 
-    /** A context with nothing behind it but the extra — what a test's stub host gets. */
+    /** A context with nothing behind it but the extra: what a test's stub host gets. */
     public static ScriptContext standalone(@Nullable Object extra, float deltaSeconds) {
         return new ScriptContext(null, null, deltaSeconds, extra, null, null);
     }
 
     /**
-     * The same context, its run wrapped in {@code scope} — an ability's prediction key, put back around a run that
-     * was asked for inside a window and queued until after it closed.
+     * The same context, its run wrapped in {@code scope}: an ability's prediction key, put back around a run that was
+     * asked for inside a window and queued until after it closed.
      */
     public ScriptContext withScope(RunScope scope) {
         return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock, live, world);
     }
 
     /**
-     * The same context, for a run that is only still wanted while {@code live} answers true — asked as the run starts,
+     * The same context, for a run that is only still wanted while {@code live} answers true, asked as the run starts,
      * which for a run queued behind another is later than the context was made: a Per Actor ability's chain asked for
      * by one of its runs, still queued when its next run has begun, is not run as that one's.
      */
@@ -202,7 +198,7 @@ public final class ScriptContext {
         return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock, live, world);
     }
 
-    /** Whether the run this context is for is still wanted — see {@link #whileLive}. */
+    /** Whether the run this context is for is still wanted ({@link #whileLive}). */
     public boolean isLive() {
         return live == null || live.getAsBoolean();
     }
@@ -234,7 +230,7 @@ public final class ScriptContext {
         return component;
     }
 
-    /** The prefab instance — Unreal's actor slot — or null when the owner is not in one. */
+    /** The prefab instance (Unreal's actor slot), or null when the owner is not in one. */
     @Nullable
     public PrefabInstance tree() {
         return owner == null ? null : owner.tree();
@@ -283,9 +279,9 @@ public final class ScriptContext {
     public NetRole role() {
         Entity host = hostEntity();
         if (host == null) {
-            // ⚠️ One put in a client's level used to answer AUTONOMOUS, so that "am I the server" nodes would
-            // not do a server's work on a client's copy of a server's tree. That was stricter than Unreal, and
-            // such a copy no longer exists: what a server puts in the level for everyone rides an entity.
+            // one put in a client's level used to answer AUTONOMOUS, so that "am I the server" nodes would not do a
+            // server's work on a client's copy of a server's tree. That was stricter than Unreal, and such a copy no
+            // longer exists: what a server puts in the level for everyone rides an entity.
             return NetRole.AUTHORITY;
         }
         return NetRole.of(host.level().isClientSide(), host.isControlledByLocalInstance());
@@ -395,9 +391,9 @@ public final class ScriptContext {
     }
 
     /**
-     * What the starting host lets nodes reach, as the type a node wants, or null. A run started by an event —
-     * at an entry, or back at the {@code Bind Event} that bound it — answers with the firing and its payload
-     * too, so a node reading a hit reads it the same way whichever way the run came in.
+     * What the starting host lets nodes reach, as the type a node wants, or null. A run started by an event (at an
+     * entry, or back at the {@code Bind Event} that bound it) answers with the firing and its payload too, so a node
+     * reading a hit reads it the same way whichever way the run came in.
      */
     @Nullable
     public <T> T extra(Class<T> type) {
@@ -415,16 +411,16 @@ public final class ScriptContext {
     }
 
     /**
-     * Whether this run answers a hit another end decides — a client hearing its own copy of one, on a different tick
-     * from the server's ({@link Hit#authority()}). Whatever moves a body in answer to it — an instant movement
-     * effect — would otherwise land twice, once from each end's copy; hits are the server's.
+     * Whether this run answers a hit another end decides: a client hearing its own copy of one, on a different tick
+     * from the server's ({@link Hit#authority()}). Whatever moves a body in answer to it (an instant movement effect)
+     * would otherwise land twice, once from each end's copy; hits are the server's.
      */
     public boolean answersAHitDecidedElsewhere() {
         Hit hit = extra(Hit.class);
         return hit != null && !hit.authority();
     }
 
-    /** The time a firing carries — an input frame's, a root-motion tick's — owed to the run it starts; 0 for any other. */
+    /** The time a firing carries (an input frame's, a root-motion tick's), owed to the run it starts; else 0. */
     public static float timeOf(@Nullable Object extra) {
         ESEventCall call = firingOf(extra);
         return call != null && call.payload() instanceof ESEvent.Timed timed ? timed.deltaSeconds() : 0f;
@@ -438,9 +434,8 @@ public final class ScriptContext {
     }
 
     /**
-     * The host a latent node waits on and comes back through: the one the run was given, else the
-     * script component this run belongs to, else null for a run nothing can resume (a notify script,
-     * a standalone run).
+     * The host a latent node waits on and comes back through: the one the run was given, else the script component
+     * this run belongs to, else null for a run nothing can resume (a notify script, a standalone run).
      */
     @Nullable
     public LatentHost latent() {

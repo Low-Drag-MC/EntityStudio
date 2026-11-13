@@ -15,19 +15,18 @@ import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the server reads off a script for the debugger</b> — the collecting half of the Script section; the
- * client's {@code ScriptDebugger} draws it beside the same reading taken off its own copy. See
- * {@link ScriptDebugSnapshot} for why a script, unlike a mover, is read on both sides.
+ * What the server reads off a script for the debugger: the collecting half of the Script section; the client's
+ * {@code ScriptDebugger} draws it beside the same reading taken off its own copy. See {@link ScriptDebugSnapshot} for
+ * why a script, unlike a mover, is read on both sides.
  *
- * <p>Unreal's Blueprint debugger shows a debug object's variables by their watch text
- * ({@code KismetDebugUtilities.cpp:1695} {@code GetWatchText}) and its pending latent actions by the node they
- * wait under ({@code SKismetDebugTreeView.cpp:916-930}); this carries both, and what the copy's life stands at.
+ * <p>Unreal's Blueprint debugger shows a debug object's variables by their watch text ({@code GetWatchText}) and its
+ * pending latent actions by the node they wait under; this carries both, and what the copy's life stands at.
  *
- * <p>⚠️ <b>Both copies go through {@link #of}</b> — the server's here, a client's in its debugger — so the
- * two texts of one value are written by the same code and differ only when the values do.
+ * <p>Both copies go through {@link #of} (the server's here, a client's in its debugger), so the two texts of one value
+ * are written by the same code and differ only when the values do.
  *
- * <p>⚠️ <b>Read without resolving</b> ({@link ScriptComponent#resolvedRunner()}): resolving a script that was saved
- * over retires its graph, and looking must not be what changes it.
+ * <p>Read without resolving ({@link ScriptComponent#resolvedRunner()}): resolving a script that was saved over retires
+ * its graph, and looking must not be what changes it.
  */
 public final class ScriptReading implements ComponentReading<ScriptComponent, ScriptDebugSnapshot> {
 
@@ -61,23 +60,22 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
     }
 
     /**
-     * One variable the graph declares, as the debugger needs it — worked out once per graph ({@link #declared}),
-     * which is what lets a client describe its copy every frame without walking the blackboard each time.
+     * One variable the graph declares, as the debugger needs it, worked out once per graph ({@link #declared}), which
+     * lets a client describe its copy every frame without walking the blackboard each time.
      *
-     * <p>⚠️ Text and flags only, no declaration: a client keeps these per component in a weak table, and anything
-     * reaching back to the graph's runner would reach the component too (its retention test is a lambda over it) —
+     * <p>Text and flags only, no declaration: a client keeps these per component in a weak table, and anything
+     * reaching back to the graph's runner would reach the component too (its retention test is a lambda over it), so
      * the key would never be let go, and with it the whole body.
      *
      * @param asset       whether it holds a library reference, written short ({@link DebugText#shortId})
-     * @param defaultText the declaration's default, written out — what it reads while nothing has set it
+     * @param defaultText the declaration's default, written out: what it reads while nothing has set it
      */
     public record Declared(String name, boolean exposed, boolean asset, String defaultText) {}
 
     /** The graph's variables, in blackboard order. */
     public static List<Declared> declared(EsScriptRunner runner) {
         List<Declared> found = new ArrayList<>();
-        // ⚠️ sparse: a deleted variable leaves a null so the indices the nodes hold stay put (ScriptComponent's
-        // exposedVariables says the same)
+        // sparse: a deleted variable leaves a null so the indices the nodes hold stay put
         for (VariableDeclarationModelBase declaration :
                 runner.graph().graphModel.getGraphVariableModels()) {
             if (declaration != null) {
@@ -93,7 +91,7 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
     }
 
     /**
-     * <b>One copy, as a reading</b> — on the thread that copy runs on.
+     * One copy, as a reading, on the thread that copy runs on.
      *
      * @param declared   {@link #declared} of the copy's runner as it is now, or empty when it has none
      * @param maxVariables how many variables to write out; {@link ScriptDebugSnapshot#variableCount} still counts
@@ -148,9 +146,9 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
 
     /**
      * What a variable holds now, written out: the store's value when something set one, else the declaration's
-     * default — what the next node to read it would get, and what {@link ScriptComponent#readVariable} answers.
+     * default; what the next node to read it would get, and what {@link ScriptComponent#readVariable} answers.
      *
-     * <p>⚠️ Not {@code readVariable} itself: it warns, once, for a name that is not exposed, and most of a graph's
+     * <p>Not {@code readVariable} itself: it warns, once, for a name that is not exposed, and most of a graph's
      * variables are not.
      */
     public static String valueText(EsScriptRunner runner, Declared variable) {
@@ -160,7 +158,7 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
     }
 
     /**
-     * A value as the Script section writes it — {@link DebugText#value}, a library reference by its short name, and
+     * A value as the Script section writes it: {@link DebugText#value}, a library reference by its short name, and
      * never longer than {@link ScriptDebugSnapshot#TEXT_CAP}.
      */
     public static String text(@Nullable Object value, boolean asset) {

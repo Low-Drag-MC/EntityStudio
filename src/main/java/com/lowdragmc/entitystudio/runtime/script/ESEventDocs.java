@@ -20,12 +20,12 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What an author reads about a declared event</b> — the list every event node picks from, and the
- * description it opens: who raises the event, where the script finds it, on which machines, what each pin and
- * filter means, and whatever long text its declaration wrote ({@link ESEvent.Builder#description}).
+ * What an author reads about a declared event — the list every event node picks from, and the description it opens:
+ * who raises the event, where the script finds it, on which machines, what each pin and filter means, and whatever
+ * long text its declaration wrote ({@link ESEvent.Builder#description}).
  *
- * <p>All of it is generated from the declaration, so an event another mod registers reads the same way as
- * ours without anything here knowing it.
+ * <p>All of it is generated from the declaration, so an event another mod registers reads the same way as ours
+ * without anything here knowing it.
  */
 public final class ESEventDocs {
 

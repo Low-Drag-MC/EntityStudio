@@ -27,26 +27,25 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>Unreal's shipped layered moves, offered to {@code Queue Layered Move} beside the movement graphs
- * an author drew</b> — the same move {@code BuiltInBlueprints} and {@code BuiltInPrefabs} make: Java in
- * front of the asset library, addressed by an id.
+ * Unreal's shipped layered moves, offered to {@code Queue Layered Move} beside the movement graphs an author drew —
+ * the same move {@code BuiltInBlueprints} and {@code BuiltInPrefabs} make: Java in front of the asset library,
+ * addressed by an id.
  *
- * <p>One implementation per move. The Java class in {@code core/movement/layered} <i>is</i> the move;
- * an entry here only says which of its properties become the node's pins, named as Unreal's struct
- * names them, and fills them in. So picking {@code entitystudio:launch} on the node queues a
- * {@link LaunchMove} — not a graph that imitates one.
+ * <p>One implementation per move: the Java class in {@code core/movement/layered} is the move, and an entry here only
+ * says which of its properties become the node's pins (named as Unreal's struct names them) and fills them in. So
+ * {@code entitystudio:launch} queues a {@link LaunchMove}, not a graph that imitates one.
  *
- * <p>⚠️ <b>No curve pins.</b> The curves (Path Offset, Time Mapping, Distance Falloff, Magnitude Over
- * Time) are left null — a script has no pin type that carries a curve. A move that needs one is a Java
- * move queued by hand, or a graph that draws it.
+ * <p>No curve pins: the curves (Path Offset, Time Mapping, Distance Falloff, Magnitude Over Time) are left null, as a
+ * script has no pin type that carries a curve. A move that needs one is a Java move queued by hand, or a graph that
+ * draws it.
  *
- * <p>⚠️ <b>Where an untouched pin is not Unreal's struct default</b>, Unreal's queues a move that does
- * nothing: Jump Impulse's speed is 0 there (vanilla's jump here), and Jump To's distance and height
- * are −1 over one millisecond. The durations of Linear Velocity and Jump Impulse are our classes' one
- * tick, where Unreal's are "until ended" and a tenth of a second.
+ * <p>Pin defaults differ from Unreal's struct defaults where those queue a move that does nothing: Jump Impulse's
+ * speed is 0 there (vanilla's jump here), and Jump To's distance and height are −1 over one millisecond. The durations
+ * of Linear Velocity and Jump Impulse are our classes' one tick, where Unreal's are "until ended" and a tenth of a
+ * second.
  *
- * <p>⚠️ <b>Registered eagerly on both dists</b> ({@link #bootstrap()}, from common setup): a script
- * names one of these on the client while it is being drawn and on the server when it runs.
+ * <p>Registered eagerly on both dists ({@link #bootstrap()}, from common setup): a script names one of these on the
+ * client while it is being drawn and on the server when it runs.
  */
 public final class BuiltInMoveGraphs {
 
@@ -118,9 +117,8 @@ public final class BuiltInMoveGraphs {
     private BuiltInMoveGraphs() {}
 
     /**
-     * <b>Every one Unreal ships</b> ({@code BasicLayeredMoves.h}, {@code LaunchMove.h},
-     * {@code MultiJumpLayeredMove.h}), bar the montage's root motion, which a montage queues itself.
-     * Idempotent.
+     * Every one Unreal ships ({@code BasicLayeredMoves.h}, {@code LaunchMove.h}, {@code MultiJumpLayeredMove.h}), bar
+     * the montage's root motion, which a montage queues itself. Idempotent.
      */
     public static synchronized void bootstrap() {
         register(
@@ -240,13 +238,13 @@ public final class BuiltInMoveGraphs {
     }
 
     /**
-     * Declares a built-in. Registering twice under one id keeps the first, so a class initialiser that
-     * runs twice cannot leave two different moves under one name.
+     * Declares a built-in. Registering twice under one id keeps the first, so a class initialiser that runs twice
+     * cannot leave two different moves under one name.
      *
-     * <p>⭐ {@code entry} declares the move's own pins; the ones every layered move has — Unreal's
-     * {@code FLayeredMoveBase} properties, which is why every one of its {@code Make} nodes shows them —
-     * are added here, after them, so a built-in somebody else registers has them too. Each starts at
-     * what a fresh move of that kind holds, as a {@code Make} node starts at the struct's constructor.
+     * <p>{@code entry} declares the move's own pins; the ones every layered move has (Unreal's {@code FLayeredMoveBase}
+     * properties, which every one of its {@code Make} nodes shows) are added here, after them, so a built-in somebody
+     * else registers has them too. Each starts at what a fresh move of that kind holds, as a {@code Make} node starts
+     * at the struct's constructor.
      */
     public static synchronized void register(ResourceLocation id, Entry entry) {
         if (!BY_ID.containsKey(id)) {

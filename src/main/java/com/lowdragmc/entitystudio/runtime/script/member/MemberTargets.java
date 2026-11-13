@@ -21,35 +21,33 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a member is called on</b> — the {@code Target} pin of a {@code Call Function}, {@code Get} or
- * {@code Set} node, per class: what the pin is, what it means left unwired, and what a wired value means.
- * Unreal's {@code Target} pin, {@code DefaultToSelf} and {@code WorldContext}
- * ({@code CallFunctionHandler.cpp:711-763}) answered once per class instead of once per function.
+ * What a member is called on — the {@code Target} pin of a {@code Call Function}, {@code Get} or {@code Set} node,
+ * per class: what the pin is, what it means left unwired, and what a wired value means. Unreal's {@code Target} pin,
+ * {@code DefaultToSelf} and {@code WorldContext}, answered once per class instead of once per function.
  *
- * <p>The rules follow the ones every hand-written node here already followed ({@code ScriptTargets}):
- * unwired is the script's own; wired but nothing arrived is <b>not</b> the script's own — the call is
- * dropped and said once — because a reference to a weapon that was never set must not quietly turn into
- * "do it to me".
+ * <p>The rules follow the ones every hand-written node here already followed ({@code ScriptTargets}): unwired is the
+ * script's own; wired but nothing arrived is not the script's own — the call is dropped and said once — because a
+ * reference to a weapon that was never set must not quietly turn into "do it to me".
  *
- * <table>
- *   <tr><th>class</th><th>rule</th></tr>
- *   <tr><td>a component</td><td>{@link #components}: the pin is the component's class and also takes an
- *       object, or any component, of the tree; the answer is the first of the kind at or below the object
- *       (every one of them for an {@code each} function) — {@code GetComponent} on an object, as Unity has
- *       it. Unwired, the script's owner object.</td></tr>
- *   <tr><td>{@code ESObject}</td><td>the object; unwired, the script's owner.</td></tr>
- *   <tr><td>anything else</td><td>{@link #plain}: the pin is the class, and a value of it is the target.
- *       Unwired is nothing.</td></tr>
- * </table>
+ * <p>By default:
  *
- * <p>A class that means something else registers its own ({@link #register}): a target the run supplies with
- * no pin at all ({@link #fromRun} — a tree's timers, Unreal's {@code WorldContext}), one that rides on another
- * type's pin ({@link #adapted} — a body is picked by its entity), what drives a body, found from it on every call
+ * <ul>
+ *   <li>a component, {@link #components}: the pin is the component's class and also takes an object, or any
+ *       component, of the tree; the answer is the first of the kind at or below the object (every one of them for an
+ *       {@code each} function) — {@code GetComponent} on an object, as Unity has it. Unwired, the script's owner
+ *       object;
+ *   <li>{@code ESObject}: the object; unwired, the script's owner;
+ *   <li>anything else, {@link #plain}: the pin is the class, and a value of it is the target. Unwired is nothing.
+ * </ul>
+ *
+ * <p>A class that means something else registers its own ({@link #register}): a target the run supplies with no pin
+ * at all ({@link #fromRun} — a tree's timers, Unreal's {@code WorldContext}), one that rides on another type's pin
+ * ({@link #adapted} — a body is picked by its entity), what drives a body, found from it on every call
  * ({@link #drivingBody} — its mover, its controller), one that is legitimately absent on a server and says nothing
  * when it is ({@link Rule#quiet}).
  *
- * <p>⚠️ Asked on every call, so a rule answers out of the node's {@link TargetCache} where it can: the component
- * under an object is looked for once per change of that object's structure, not once per call.
+ * <p>Asked on every call, so a rule answers out of the node's {@link TargetCache} where it can: the component under
+ * an object is looked for once per change of that object's structure, not once per call.
  */
 public final class MemberTargets {
 
@@ -291,7 +289,7 @@ public final class MemberTargets {
      * public function in that class's own Blueprint: an ability's Get Cooldown Time Remaining in its own graph, aimed at
      * itself unless another ability is wired in.
      *
-     * <p>⚠️ The pin and the reading of a wired value are {@link #plain}'s, but nothing else is: a {@link Forwarding} round
+     * <p>The pin and the reading of a wired value are {@link #plain}'s, but nothing else is: a {@link Forwarding} round
      * it would hand its own {@code inGraph} — the plain rule — to {@link #runFirst}, which would wrap that instead and say
      * the pin means nothing when unwired.
      */
@@ -312,7 +310,7 @@ public final class MemberTargets {
     }
 
     /**
-     * <b>What a node found last time</b>, kept for its next call — one per member node (per node and executor, in a
+     * What a node found last time, kept for its next call — one per member node (per node and executor, in a
      * graph a crowd shares: {@link MemberCallScope}), so a script calling a component's method every tick does not
      * search the tree every tick.
      *
@@ -321,7 +319,7 @@ public final class MemberTargets {
      * reparent below it — the same number the ticking list and the replication slots are rebuilt on. An adapted
      * value stays while its source is the same object.
      *
-     * <p>⚠️ What the node was last aimed at is held until it is aimed elsewhere or its runner goes with its tree —
+     * <p>What the node was last aimed at is held until it is aimed elsewhere or its runner goes with its tree —
      * one of each per node, never more: an entity a script last aimed at stays reachable from here after it is
      * removed, for that long and no longer. A notify's runner is the asset's, not a tree's, and is dropped when the
      * client leaves the world ({@code ScriptNotifyRunner.releaseClientSide}).
@@ -753,7 +751,7 @@ public final class MemberTargets {
                 }
                 if (ESEntityRuntime.of(body) == null) {
                     // a body with no prefab at all — a vanilla zombie a hit struck — has none by nature, and no prefab
-                    // to add one to: answering nothing is the whole answer, as the tag nodes this replaced gave it
+                    // to add one to: answering nothing is the whole answer
                     return;
                 }
                 String where = ScriptTargets.ownerName(context);

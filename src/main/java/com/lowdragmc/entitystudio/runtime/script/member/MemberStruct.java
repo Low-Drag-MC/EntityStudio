@@ -4,9 +4,8 @@ import java.util.List;
 
 /**
  * A {@code @ScriptStruct} — what one {@code Break} node takes apart: every property of the class, an output each,
- * read off the value wired in. Unreal's {@code K2Node_BreakStruct}, which shows a struct's
- * {@code BlueprintVisible} properties ({@code K2Node_BreakStruct.cpp:180}). Its Make, when it has one, is an ordinary
- * static function of the class ({@code make<Name>}).
+ * read off the value wired in. Unreal's {@code K2Node_BreakStruct}, which shows a struct's {@code BlueprintVisible}
+ * properties. Its Make, when it has one, is an ordinary static function of the class ({@code make<Name>}).
  *
  * @param pin    the struct's own pin, the Break node's input
  * @param fields its properties, in declaration order

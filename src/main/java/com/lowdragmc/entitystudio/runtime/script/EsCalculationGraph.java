@@ -9,19 +9,18 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A damage formula as a graph</b> — Unreal's {@code UGameplayEffectExecutionCalculation}
- * Blueprint (doc 33 §4.3 / §15). Unreal's is {@code Blueprintable} with a {@code BlueprintNativeEvent}
- * {@code Execute} ({@code UE_5.8}); this lets a game write its own formula without Java.
+ * A damage formula as a graph — Unreal's {@code UGameplayEffectExecutionCalculation} Blueprint (doc 33 §4.3 / §15).
+ * Unreal's is {@code Blueprintable} with a {@code BlueprintNativeEvent} {@code Execute}; this lets a game write its
+ * own formula without Java.
  *
- * <p>⚠️ A calculation is a pure function: handed the attacker's and victim's numbers, some tags, the
- * level and the stack count, it answers with modifiers and does not act — as in Unreal, it runs in
- * the middle of applying an effect, where changing the world would change what the rest of the
- * application is reading.
+ * <p>A calculation is a pure function: handed the attacker's and victim's numbers, some tags, the level and the stack
+ * count, it answers with modifiers and does not act — as in Unreal, it runs in the middle of applying an effect,
+ * where changing the world would change what the rest of the application is reading.
  *
- * <p>⚠️ The script library is included anyway, a deliberate trade: arithmetic, branching and variables
- * are most of a formula. The cost is that a body-shaped node ({@code Apply Effect}, {@code Play
- * Montage}) can be dropped in and will silently do nothing; only the entries are filtered (below).
- * Narrowing the calls wants a marker interface across every body-scoped node.
+ * <p>The script library is included anyway, a deliberate trade: arithmetic, branching and variables are most of a
+ * formula. The cost is that a body-shaped node ({@code Apply Effect}, {@code Play Montage}) can be dropped in and will
+ * silently do nothing; only the entries are filtered (below). Narrowing the calls wants a marker interface across
+ * every body-scoped node.
  *
  * <p>It extends {@link EsScriptGraph} for the reason {@link EsAbilityGraph} gives.
  */
@@ -38,7 +37,7 @@ public class EsCalculationGraph extends EsScriptGraph implements EsFunctionGraph
     /**
      * The calculation's own nodes, the script's, and KilaGraph's.
      *
-     * <p>⚠️ Also the deserialisation whitelist — see {@link EsAbilityGraph#getSupportNodes()}.
+     * <p>Also the deserialisation whitelist — see {@link EsAbilityGraph#getSupportNodes()}.
      */
     @Override
     public List<Class<? extends Node>> getSupportNodes() {
@@ -56,9 +55,9 @@ public class EsCalculationGraph extends EsScriptGraph implements EsFunctionGraph
     private volatile List<Class<? extends Node>> supportNodes;
 
     /**
-     * ⚠️ Every entry only a {@code ScriptComponent} can run is hidden, as in {@link EsAbilityGraph}.
-     * The ability entries need no filter: they are registered against {@link EsAbilityGraph}, which
-     * this does not extend, so they never appear here.
+     * Every entry only a {@code ScriptComponent} can run is hidden, as in {@link EsAbilityGraph}. The ability entries
+     * need no filter: they are registered against {@link EsAbilityGraph}, which this does not extend, so they never
+     * appear here.
      */
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {

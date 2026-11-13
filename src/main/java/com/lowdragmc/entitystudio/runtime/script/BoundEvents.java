@@ -21,20 +21,16 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a graph bound with {@code Bind Event}</b> — Unreal's dynamic delegate bindings, which go with
- * the object that made them. Held by the graph's latent host: a script's are let go when its graph is,
- * an ability's when the run ends.
+ * What a graph bound with {@code Bind Event} — Unreal's dynamic delegate bindings, which go with the object that made
+ * them. Held by the graph's latent host: a script's are let go when its graph is, an ability's when the run ends.
  *
- * <p>⚠️ An ability's go with its <b>run</b>, which is stricter than Unreal for a Per Actor ability: there the object is
- * the instance, which outlives End Ability — only a Per Execution one becomes garbage as it ends
- * ({@code AbilitySystemComponent_Abilities.cpp:1264-1283}), and a delegate calls only what is not garbage
- * ({@code ScriptDelegates.h:1443}) — so its bindings go on firing in its later runs and between them. Whether to follow
- * that waits on the user's word (doc 33 §35.26).
+ * <p>An ability's going with its run is stricter than Unreal for a Per Actor ability: there the object is the
+ * instance, which outlives End Ability (only a Per Execution one becomes garbage as it ends, and a delegate calls only
+ * what is not garbage), so its bindings go on firing in its later runs and between them. Whether to follow that waits
+ * on the user's word (doc 33 §35.26).
  *
  * <p>A binding is one node listening to one event on one source: a firing runs that node again, at its
- * {@code On Fired} pin.
- *
- * <p>From a script (doc 47) these are the run's own — the graph's bindings, which its host holds — with no target pin
+ * {@code On Fired} pin. From a script these are the run's own (its host holds them), with no target pin
  * ({@code BuiltInMemberTargets}).
  */
 @ScriptClass(category = "es_event")
@@ -93,7 +89,7 @@ public final class BoundEvents {
      * {@code Bind Event} adds a function to a delegate once, however often it runs ({@code AddUnique}).
      * Nothing while {@link #close closed}.
      *
-     * <p>⚠️ The listener must ask the check it is handed before running anything ({@link Held}, {@link Life}): a
+     * <p>The listener must ask the check it is handed before running anything ({@link Held}, {@link Life}): a
      * binding whose graph went, or whose subscribe or unsubscribe threw, may still be on its source.
      *
      * @param subscribe asked only for a binding that is new, with whether its listener may still run the node
@@ -142,9 +138,8 @@ public final class BoundEvents {
     /**
      * One binding off — unsubscribed, and if that threw, no longer held, so a listener left on the source runs nothing.
      * One unsubscribed cleanly stays held, so a broadcast already under way still tells it — as Unreal's dynamic
-     * delegate calls every handle it copied that is still bound to a live object ({@code ScriptDelegates.h:1436-1447}).
-     * (The ability system's own lists skip one taken out, as Unreal's native delegates do; which our delegates should
-     * do waits on the user's word.)
+     * delegate calls every handle it copied that is still bound to a live object. (The ability system's own lists skip
+     * one taken out, as Unreal's native delegates do; which our delegates should do waits on the user's word.)
      */
     private static void release(Binding binding) {
         boolean done = false;
@@ -328,15 +323,15 @@ public final class BoundEvents {
      * Everything off, and nothing more taken until {@link #open}: what the graph's teardown ({@code End Play},
      * {@code On End Ability}) binds would otherwise fire into a graph that is not there.
      *
-     * <p>⚠️ Every binding is released whatever another's unsubscribe throws (said once, with where it threw), so a
-     * throw cannot stop the graph's teardown half-way. Nothing the graph ever bound runs after ({@link Life}), including
-     * a listener a broadcast under way still has. (A firing runs inside its broadcast — {@code LatentHost.resumeNow} — so
+     * <p>Every binding is released whatever another's unsubscribe throws (said once, with where it threw), so a throw
+     * cannot stop the graph's teardown half-way. Nothing the graph ever bound runs after ({@link Life}), including a
+     * listener a broadcast under way still has. (A firing runs inside its broadcast — {@code LatentHost.resumeNow} — so
      * none is left waiting behind a run.)
      */
     public void close() {
         open = false;
         // unlike Unbind Event, nothing it ever bound runs again, a broadcast under way included — as Unreal's ended
-        // task is garbage (GameplayTask.cpp:220); for a Per Actor ability this is stricter than Unreal, see the class
+        // task is garbage; for a Per Actor ability this is stricter than Unreal, see the class
         life.on = false;
         life = new Life();
         // the list emptied first: whatever gets past the catch below (an Error) leaves none of them listed

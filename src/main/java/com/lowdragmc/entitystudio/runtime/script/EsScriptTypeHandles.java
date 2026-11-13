@@ -134,7 +134,7 @@ public final class EsScriptTypeHandles {
     public static final int COMPONENT_COLOR = 0xFF8FD18F;
 
     /**
-     * ⚠️ A label, not a control: a target cannot be typed in, but leaving it alone MEANS something
+     * A label, not a control: a target cannot be typed in, but leaving it alone means something
      * ({@link ScriptTargets}), and a pin whose only editor would be blank said that nowhere but in a tooltip. The
      * {@link #TARGET} type carries it for every hand-written node's target pin; a script member's target pin is typed
      * as its own class, so the member nodes hand it to each pin ({@code MemberNodes}).
@@ -147,9 +147,9 @@ public final class EsScriptTypeHandles {
             TypeHandleHelpers.fromType(WorldUITickMode.class, "World UI Tick Mode");
 
     static {
-        // ⚠️ A default for the enum, or an unwired pin's constant is null: KilaGraph's own note on
-        // DIRECTION — an enum constant with no default shows its first choice in the editor while
-        // emitting null, so a "Set Tick Mode" left at what it displays would set nothing.
+        // a default for the enum, or an unwired pin's constant is null: an enum constant with no default shows its
+        // first choice in the editor while emitting null (KilaGraph's own note on DIRECTION), so a "Set Tick Mode"
+        // left at what it displays would set nothing
         TypeHandleHelpers.setCustomDefaultValue(WORLD_UI_TICK_MODE, () -> WorldUITickMode.AUTOMATIC);
         TypeHandleHelpers.setCustomDefaultValue(
                 TARGETING_CONFIRMATION, () -> WaitTargetDataTask.ConfirmationType.INSTANT);
@@ -162,8 +162,7 @@ public final class EsScriptTypeHandles {
         // Unreal's delegate red
         TypeHandleHelpers.setCustomColor(EVENT_REF, 0xFFFF3838);
         // a colour's handle is LDLib2's own: asked by class — an rpc argument, a variable — an HDRColor is that one,
-        // not
-        // a bare handle no colour pin wires to (doc 49)
+        // not a bare handle no colour pin wires to (doc 49)
         KGTypeHandles.registerOverride(HDRColor.class, TypeHandles.HDR_COLOR);
         TypeHandleHelpers.setCustomColor(HIT_RESULT, 0xFF6FD1C8);
         TypeHandleHelpers.setCustomColor(OVERLAP_RESULT, 0xFF6FC0D1);

@@ -21,18 +21,17 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>A movement mode, as a pin</b> — {@code Suggested Movement Mode}, {@code Queue Next Mode}, {@code Is Movement
- * Mode}, {@code Apply Velocity}'s forced mode.
+ * A movement mode, as a pin — {@code Suggested Movement Mode}, {@code Queue Next Mode}, {@code Is Movement Mode},
+ * {@code Apply Velocity}'s forced mode.
  *
  * <p>A {@code String} underneath, the mode's id, exactly as a tag pin is its name ({@link EsTagTypeHandles}); what
  * the handle adds is the editor. Unwired, the pin is a pick of the modes the movers have — each registered kind of
  * mover's {@code buildModes}, found by {@link MoverClasses} — instead of a text box an author has to know the ids
  * for. A plain {@code String} still wires in, so a mode can be worked out at run time.
  *
- * <p>⚠️ Stricter than Unreal, whose {@code QueueNextMode(FName)} and {@code SuggestedMovementMode} are typed-in names
- * in a Blueprint; only its {@code StartingMovementMode} has a list ({@code GetOptions=GetStartingMovementModeNames},
- * {@code MoverComponent.h:212}). A mode added at run time ({@code addMovementMode}) is in no list and can still be
- * typed into the search box.
+ * <p>Stricter than Unreal, whose {@code QueueNextMode(FName)} and {@code SuggestedMovementMode} are typed-in names in
+ * a Blueprint; only its {@code StartingMovementMode} has a list ({@code GetOptions=GetStartingMovementModeNames}). A
+ * mode added at run time ({@code addMovementMode}) is in no list and can still be typed into the search box.
  */
 public final class EsMovementTypeHandles {
 

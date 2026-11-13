@@ -17,9 +17,9 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where a sense's graph is entered</b> — Unreal's {@code UAISense_Blueprint} events ({@code AISense_Blueprint.h:
- * 33-63}): {@code On Update} with what was reported since, answered by a {@link ReturnNode} with the seconds until the
- * next; and the listener and pawn notifications. What the graph does in them is the sense's script functions
+ * Where a sense's graph is entered — Unreal's {@code UAISense_Blueprint} events: {@code On Update} with what was
+ * reported since, answered by a {@link ReturnNode} with the seconds until the next; and the listener and pawn
+ * notifications. What the graph does in them is the sense's script functions
  * ({@code ScriptSense}): its listeners, and — what Unreal's lacks — telling a listener it perceived something.
  *
  * <p>Declared against {@link EsSenseGraph} only: nothing else runs them.
@@ -34,7 +34,7 @@ public final class EsSenseNodes {
     public static void init() {}
 
     /**
-     * <b>One entry of a sense's graph, run</b> — put on the run as its {@code extra}: the sense, what the entry is told,
+     * One entry of a sense's graph, run — put on the run as its {@code extra}: the sense, what the entry is told,
      * and, for {@code On Update}, the answer its {@link ReturnNode} gives.
      */
     public static final class Run {
@@ -86,7 +86,7 @@ public final class EsSenseNodes {
     }
 
     /**
-     * <b>On Update</b> — Unreal's {@code OnUpdate}: the sense's turn, with every event reported to it since the last.
+     * On Update — Unreal's {@code OnUpdate}: the sense's turn, with every event reported to it since the last.
      * Answer with a {@link ReturnNode}: seconds until the next turn, 0 for every tick; reaching none is 0, as Unreal's
      * function returns its result's default. Reporting an event asks for a turn at once whatever was answered.
      */
@@ -106,15 +106,15 @@ public final class EsSenseNodes {
         }
     }
 
-    /** <b>On Listener Registered</b> — Unreal's {@code OnListenerRegistered}: a perception with this sense came. */
+    /** On Listener Registered — Unreal's {@code OnListenerRegistered}: a perception with this sense came. */
     @NodeAttribute(name = "es_sense_on_listener_registered", group = GROUP, graphTypes = EsSenseGraph.class)
     public static class OnListenerRegistered extends ListenerEntry {}
 
-    /** <b>On Listener Updated</b> — Unreal's {@code OnListenerUpdated}: one changed its team or its senses. */
+    /** On Listener Updated — Unreal's {@code OnListenerUpdated}: one changed its team or its senses. */
     @NodeAttribute(name = "es_sense_on_listener_updated", group = GROUP, graphTypes = EsSenseGraph.class)
     public static class OnListenerUpdated extends ListenerEntry {}
 
-    /** <b>On Listener Unregistered</b> — Unreal's {@code OnListenerUnregistered}: one went, most often with its body. */
+    /** On Listener Unregistered — Unreal's {@code OnListenerUnregistered}: one went, most often with its body. */
     @NodeAttribute(name = "es_sense_on_listener_unregistered", group = GROUP, graphTypes = EsSenseGraph.class)
     public static class OnListenerUnregistered extends ListenerEntry {}
 
@@ -139,7 +139,7 @@ public final class EsSenseNodes {
     }
 
     /**
-     * <b>On New Pawn</b> — Unreal's {@code OnNewPawn}: a living body came into the level, when the sense's settings ask
+     * On New Pawn — Unreal's {@code OnNewPawn}: a living body came into the level, when the sense's settings ask
      * to be told.
      */
     @NodeAttribute(name = "es_sense_on_new_pawn", group = GROUP, graphTypes = EsSenseGraph.class)
@@ -159,7 +159,7 @@ public final class EsSenseNodes {
     }
 
     /**
-     * <b>Return Node</b> — {@code On Update}'s answer: seconds until the sense's next turn. The first one reached
+     * Return Node — {@code On Update}'s answer: seconds until the sense's next turn. The first one reached
      * answers; the flow is not stopped there ({@link ScriptAnswer}'s note). Reached anywhere else, it answers nobody.
      */
     @NodeAttribute(name = "es_sense_return", group = GROUP, graphTypes = EsSenseGraph.class)

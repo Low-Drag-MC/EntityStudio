@@ -14,17 +14,17 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One graph type per kind of asset</b>: a {@code Montage} pin, a {@code Clip} variable, an
- * {@code Input Action} constant — each a reference into that kind's library.
+ * One graph type per kind of asset: a {@code Montage} pin, a {@code Clip} variable, an {@code Input Action} constant
+ * — each a reference into that kind's library.
  *
- * <p>The value behind every one of them is a plain {@code String}, the asset's library path, which
- * is what {@code AssetRef} holds and what {@code ESAssets.get} takes; the handle only says
- * <i>which</i> library, so the pin draws that library's picker and a blackboard variable of the type
- * is edited with it (the handle's custom configurable, the same picker {@link InspectorFields#assetRef}
- * gives a component's field). Unreal's {@code UAnimMontage} object-reference pin, minus the pointer.
+ * <p>The value behind every one of them is a plain {@code String}, the asset's library path, which is what
+ * {@code AssetRef} holds and what {@code ESAssets.get} takes; the handle only says which library, so the pin draws
+ * that library's picker and a blackboard variable of the type is edited with it (the same picker
+ * {@link InspectorFields#assetRef} gives a component's field). Unreal's {@code UAnimMontage} object-reference pin,
+ * minus the pointer.
  *
- * <p>Made on demand from {@link ESAssetKinds}, so an add-on's kind gets a handle the first time
- * anything asks for it; the registered ones are made at {@link #init}.
+ * <p>Made on demand from {@link ESAssetKinds}, so an add-on's kind gets a handle the first time anything asks for it;
+ * the registered ones are made at {@link #init}.
  */
 public final class EsAssetTypeHandles {
 
@@ -39,10 +39,9 @@ public final class EsAssetTypeHandles {
         for (ESAssetKind<?> kind : ESAssetKinds.all()) {
             of(kind);
         }
-        // ⚠️ And a prefab's, which no library lists — nothing named one in a graph until a target actor's
-        // reticle did. Made on first use, it was made too late: a saved graph's constants are read by their
-        // type's id before the node that would have made it runs, so the reticle came back empty on every
-        // machine but the one that had just written the graph.
+        // and a prefab's, which no library lists. Made on first use, it was made too late: a saved graph's constants
+        // are read by their type's id before the node that would make it runs, so a target actor's reticle came back
+        // empty on every machine but the one that had just written the graph
         of(ESAssetKinds.PREFAB);
     }
 
@@ -56,14 +55,10 @@ public final class EsAssetTypeHandles {
                 String.class, ID_PREFIX + kind.id().toUpperCase(Locale.ROOT), kind.displayName());
         TypeHandleHelpers.setCustomColor(handle, 0xFFD9A55B);
         TypeHandleHelpers.setCustomDefaultValue(handle, () -> "");
-        // The library picker, on every pin and blackboard variable of this type.
-        //
-        // ⚠️ Unlabelled, and that is not an omission. This configurable is only ever built as the
-        // inline editor of a port or an option, and the thing it edits is already named right beside
-        // it — the port draws its own id, an option its display name. LDLib2's own fallback path
-        // says the same thing by construction: it creates the row with accessor.create("", …)
-        // (IFieldConstantConfigurable#buildConfigurator), and NodeElement records the assumption in
-        // as many words. Passing kind.nameKey() here drew the name twice on every montage pin.
+        // The library picker, on every pin and blackboard variable of this type. Unlabelled on purpose: it is only
+        // ever the inline editor of a port or an option, which already draws its own name beside it (LDLib2's own
+        // fallback builds the row with an empty label too, IFieldConstantConfigurable#buildConfigurator). Passing
+        // kind.nameKey() here drew the name twice on every montage pin.
         TypeHandleHelpers.setCustomConfigurable(
                 handle,
                 (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(

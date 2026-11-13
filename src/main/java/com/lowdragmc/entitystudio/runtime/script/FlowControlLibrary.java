@@ -7,17 +7,17 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 
 /**
- * <b>The waits a script's flow is built from</b> — Unreal's {@code Delay}, {@code Retriggerable Delay} and
- * {@code Delay Until Next Tick} ({@code UKismetSystemLibrary}, {@code Utilities|FlowControl}): latent functions
- * ({@link LatentInfo}), each a shell over the tree's {@link ESTimers}, which is the Java API — a component written in
+ * The waits a script's flow is built from: Unreal's {@code Delay}, {@code Retriggerable Delay} and
+ * {@code Delay Until Next Tick} ({@code UKismetSystemLibrary}, {@code Utilities|FlowControl}). Latent functions
+ * ({@link LatentInfo}), each a shell over the tree's {@link ESTimers}, which is the Java API: a component written in
  * Java sets a timer, not a delay.
  *
- * <p>Their difference is only what reaching the node again while it waits does, exactly Unreal's
- * ({@code KismetSystemLibrary.cpp:2626-2680}): {@code Delay} and {@code Delay Until Next Tick} find their wait and let
- * it run on; {@code Retriggerable Delay} counts it again from the new duration.
+ * <p>They differ only in what reaching the node again while it waits does, exactly as Unreal's
+ * ({@code KismetSystemLibrary.cpp:2626-2680}): {@code Delay} and {@code Delay Until Next Tick} let their wait run on;
+ * {@code Retriggerable Delay} counts it again from the new duration.
  *
- * <p>⚠️ The clock is the tick, not the frame: a delay started from an input handler on the client's frame still ends
- * on a tick, so the two sides of a replicated entity agree on when.
+ * <p>The clock is the tick, not the frame: a delay started from an input handler on the client's frame still ends on
+ * a tick, so the two sides of a replicated entity agree on when.
  */
 @ScriptClass(category = "es_script")
 public final class FlowControlLibrary {
@@ -73,7 +73,7 @@ public final class FlowControlLibrary {
     }
 
     /**
-     * One wait on the tree's clock — Unreal's {@code FDelayAction}: the timer it is counting, which finishes it. It is
+     * One wait on the tree's clock, Unreal's {@code FDelayAction}: the timer it is counting, which finishes it. It is
      * the timer's callback itself, so counting again allocates only the timer.
      */
     private static final class Wait implements LatentAction, Runnable {

@@ -14,69 +14,59 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Resolves a node's {@code target} pin the way Unreal resolves a {@code Target} pin — and then the
- * one step Unreal does not have to take, because our pin carries a place and the node acts through a
- * <i>component</i> at that place.
+ * Resolves a node's {@code target} pin the way Unreal resolves a {@code Target} pin, and then the one step Unreal does
+ * not have to take, because our pin carries a place and the node acts through a component at that place.
  *
- * <h2>What the pin means</h2>
+ * <p>What the pin means:
  * <ul>
- *   <li><b>Not wired</b>: the script's owner — the object the script component sits on. Unreal's
- *       {@code self} default; a script that only ever acts on its own character never wires it.</li>
- *   <li><b>Wired, and what arrives is null</b>: <b>null</b>. The caller does nothing and says so
- *       once. Not the owner: a reference to a weapon that has not been set must not quietly turn
- *       "play the weapon's montage" into "play mine" (design doc 14 §7.4.3 — the same rule the
- *       animation blueprint's reference variables follow).</li>
- *   <li><b>Wired to a component</b> ({@link ESTarget}): that exact component when it is the kind the
- *       node needs, otherwise the object it sits on, searched like any other. Unity's rule, where
- *       {@code GetComponent} is the same call on a component as on its object.</li>
+ *   <li>Not wired: the script's owner, the object the script component sits on. Unreal's {@code self} default; a
+ *       script that only ever acts on its own character never wires it.</li>
+ *   <li>Wired, and what arrives is null: null. The caller does nothing and says so once. Not the owner: a reference
+ *       to a weapon that has not been set must not quietly turn "play the weapon's montage" into "play mine"
+ *       (design doc 14 §7.4.3, the same rule the animation blueprint's reference variables follow).</li>
+ *   <li>Wired to a component ({@link ESTarget}): that exact component when it is the kind the node needs, otherwise
+ *       the object it sits on, searched like any other. Unity's rule, where {@code GetComponent} is the same call on
+ *       a component as on its object.</li>
  * </ul>
  *
- * Wired-or-not is read off the node model, which is what the graph is; the value alone cannot
- * tell the two apart.
+ * Wired-or-not is read off the node model, which is what the graph is; the value alone cannot tell the two apart.
  *
- * <h2>One search, stated once</h2>
+ * <p>One search for every node: {@link #component} looks at the target object's own components first and then down,
+ * depth-first, nested prefabs included ({@code getComponentInChildren}, doc 42 §7.1). Before this, montage and
+ * animation-variable nodes searched down and the FX nodes looked only at the object's own components, so the answer
+ * depended on which node you had picked up (README §3.0.3).
  *
- * <p>{@link #component} looks at the target object's own components first and then <b>down</b>,
- * depth-first, nested prefabs included ({@code getComponentInChildren}, doc 42 §7.1). That is one
- * decision for every node rather than one per node: before this, montage and animation-variable
- * nodes searched down, the FX nodes looked only at the object's own components, and which you got
- * depended on which node you had picked up — the shape README §3.0.3 names ("five traversals, three
- * boundary rules, which is not four decisions but zero").
+ * <p>Searching up is deliberately not on offer. A node that needs it says so in the graph, by feeding the pin from a
+ * node whose name is the question, which is the only way an author can see which way the answer came.
  *
- * <p>Searching <b>up</b> is deliberately not on offer. A node that needs it says so in the graph, by
- * feeding the pin from a node whose name is the question, which is the only way an author can see
- * which way the answer came.
+ * <p>The script member nodes (doc 47) follow the same rules ({@code MemberTargets}' component rule is this search, and
+ * says what it could not find through the warnings below) and remember what they found, per node, keyed on the tree's
+ * structure epoch ({@code MemberTargets.TargetCache}), since the answer changes when a component is added.
  *
- * <p>The script member nodes (doc 47) follow the same rules — {@code MemberTargets}' component rule is this search,
- * and says what it could not find through the warnings below — and remember what they found, per node, keyed on
- * the tree's structure epoch ({@code MemberTargets.TargetCache}), since the answer changes when a component is added.
- *
- * <p>⚠️ Here it is not cached, and each call is a subtree walk pruned by {@code hasComponentsInSubtree()}. It is
- * the cost of one pin read on one node execution, not of anything per bone; doc 24 §13.2 lists the
- * memo as an open performance item for these nodes.
+ * <p>Here it is not cached, and each call is a subtree walk pruned by {@code hasComponentsInSubtree()}: the cost of
+ * one pin read on one node execution, not of anything per bone. Doc 24 §13.2 lists the memo as an open performance
+ * item for these nodes.
  */
 public final class ScriptTargets {
 
     /**
      * The pin's id on every node that has one.
      *
-     * <p>⚠️⚠️⚠️ <b>Every node that calls anything in this class must declare it.</b>
-     * {@code ExecContext.getInput} <b>throws</b> for a port that is not there rather than answering
-     * the fallback beside it, and the exception is swallowed by the graph executor — so the node
-     * simply stops, mid-graph, with nothing in the log above ground. Three new nodes were written
-     * without it in one afternoon (Play Montage and Wait, Overlap Sphere, Apply Effect To Targets)
-     * and each one presented as "the attack does nothing".
+     * <p>Every node that calls anything in this class must declare it. {@code ExecContext.getInput} throws for a port
+     * that is not there rather than answering the fallback beside it, and the graph executor swallows the exception,
+     * so the node simply stops mid-graph with nothing in the log above ground; each node written without it presented
+     * as "the attack does nothing".
      */
     public static final String PORT = "target";
 
     private ScriptTargets() {}
 
     /**
-     * <b>The body a movement or controller call aimed at nothing means</b>: the one the hit this run answers struck,
-     * else the run's own — so {@code On Take Hit → knock it up} moves what was hit, and a jump pad with no hit to
-     * answer pushes itself. Unreal's {@code self} default, and one step before it: a run answering a hit — the
-     * attacker's, or the struck body's own — means the body that was struck. The movement nodes' rule, and the mover
-     * and controller members' ({@code MemberTargets.drivingBody}).
+     * The body a movement or controller call aimed at nothing means: the one the hit this run answers struck, else the
+     * run's own, so {@code On Take Hit → knock it up} moves what was hit, and a jump pad with no hit to answer pushes
+     * itself. Unreal's {@code self} default, with one step before it: a run answering a hit (the attacker's, or the
+     * struck body's own) means the body that was struck. The movement nodes' rule, and the mover and controller
+     * members' ({@code MemberTargets.drivingBody}).
      */
     @Nullable
     public static Entity bodyOf(@Nullable ScriptContext context) {
@@ -85,8 +75,7 @@ public final class ScriptTargets {
         }
         Hit hit = context.extra(Hit.class);
         if (hit != null) {
-            // ⚠️ a hit on no body — a crate — means nobody: falling back to the run's own, a finisher that struck a
-            // crate
+            // a hit on no body (a crate) means nobody: falling back to the run's own, a finisher that struck a crate
             // launched its own wielder
             return hit.target();
         }
@@ -94,11 +83,10 @@ public final class ScriptTargets {
     }
 
     /**
-     * <b>The primitive</b>: what the pin names, before anything is looked up on it — the object or
-     * component wired in, or, unwired, the script's owner. The four calls below are the named answers
-     * built on it; a node asks for this directly only when its own traversal rule differs from theirs
-     * and it says so where a reader can see it (today: {@code Call Custom Script Event}, whose components an
-     * object may legitimately have several of).
+     * The primitive: what the pin names, before anything is looked up on it (the object or component wired in, or,
+     * unwired, the script's owner). The calls below are the named answers built on it; a node asks for this directly
+     * only when its own traversal rule differs from theirs and it says so where a reader can see it (today:
+     * {@code Call Custom Script Event}, whose components an object may legitimately have several of).
      */
     @Nullable
     public static ESTarget aimedAt(ExecContext ctx, @Nullable ScriptContext context, String node) {
@@ -111,8 +99,8 @@ public final class ScriptTargets {
     }
 
     /**
-     * The object a node was aimed at: the one wired in, the object a wired component sits on, or —
-     * unwired — the script's owner.
+     * The object a node was aimed at: the one wired in, the object a wired component sits on, or, unwired, the
+     * script's owner.
      */
     @Nullable
     public static ESObject of(ExecContext ctx, @Nullable ScriptContext context, String node) {
@@ -125,10 +113,8 @@ public final class ScriptTargets {
     }
 
     /**
-     * The component a node acts through: the target itself when it already is one of that kind, else
-     * the first one at or below the target object. Null — with one warning per node and target — when
-     * there is none, which is the answer every one of these nodes needs and only one of them used to
-     * give.
+     * The component a node acts through: the target itself when it already is one of that kind, else the first one
+     * at or below the target object. Null, with one warning per node and target, when there is none.
      */
     @Nullable
     public static <T> T component(ExecContext ctx, @Nullable ScriptContext context, String node, Class<T> needed) {
@@ -147,8 +133,8 @@ public final class ScriptTargets {
     private static ESTarget aim(
             @Nullable NodeModel node, @Nullable ESTarget arrived, @Nullable ScriptContext context, String what) {
         if (node == null) {
-            // no model to read the wiring off — the one case that is neither "unwired" nor
-            // "wired to nothing". Dropping is the failure the design allows; the owner is not
+            // no model to read the wiring off: the one case that is neither "unwired" nor "wired to nothing".
+            // Dropping is the failure the design allows; the owner is not
             ESRpc.warnOnce(
                     "target-no-model:" + what,
                     "{} ran without a node model, so its target could not be read — the call was dropped",
@@ -199,7 +185,7 @@ public final class ScriptTargets {
     }
 
     /**
-     * No component of the kind at or below the object aimed at. ⚠️ The message names all three things, because every
+     * No component of the kind at or below the object aimed at. The message names all three things, because every
      * pair of them is a different mistake: the wrong node, the wrong object, or a prefab that is missing a component.
      */
     public static void warnNoComponent(String what, Class<?> needed, ESObject object) {
@@ -217,7 +203,7 @@ public final class ScriptTargets {
         if (aimed == null) {
             return null;
         }
-        // aimed straight at it — an exposed ESComponent variable, a Get Component output
+        // aimed straight at it: an exposed ESComponent variable, a Get Component output
         if (needed.isInstance(aimed)) {
             return needed.cast(aimed);
         }
@@ -245,13 +231,12 @@ public final class ScriptTargets {
     }
 
     /**
-     * The target's <b>ability system component</b> — what every tag, attribute, effect and ability
-     * node acts through — with the one warning they all want when it is missing.
+     * The target's ability system component, what every tag, attribute, effect and ability node acts through, with
+     * the one warning they all want when it is missing.
      *
-     * <p>⚠️ Here rather than three private copies. It was written three times (tags, effects,
-     * abilities) before this, and the third was the one that made the point: the answer to "a body
-     * with no ability system" has to be the same sentence everywhere, or an author debugging a
-     * prefab that is missing the component reads three different stories about it.
+     * <p>Here rather than in private copies (tags, effects, abilities each had one): the answer to "a body with no
+     * ability system" has to be the same sentence everywhere, or an author debugging a prefab that is missing the
+     * component reads three different stories about it.
      *
      * @param node the node's display name, for the warning
      */

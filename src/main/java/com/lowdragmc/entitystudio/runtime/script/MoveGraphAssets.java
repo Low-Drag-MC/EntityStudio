@@ -14,28 +14,20 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * <b>What a movement graph declares, readable from a node while the script is being edited.</b>
+ * What a movement graph declares, readable from a node while the script is being edited: the counterpart of
+ * {@link ScriptAssets} for the other kind of graph. {@code Queue Layered Move} offers one pin per parameter of the move
+ * it names, so it has to know their names and types before anything runs.
  *
- * <p>The counterpart of {@link ScriptAssets} for the other kind of graph: {@code Queue Layered Move}
- * offers one pin per parameter of the move it names, so it has to know their names and types before
- * anything runs.
- *
- * <p>⚠️ Answered from the <b>compiled</b> graph rather than by re-reading the asset's NBT, which is
- * what {@link ScriptAssets} has to do. It is safe here for a reason worth stating: a movement graph
- * is compiled to {@code ExprProgram}s with no toolkit graph model in the way, so nothing is being
- * deserialised inside {@code defineNode()} — which is the hazard that forced the other one to parse
- * tags by hand. And it is <i>better</i>, because the compiler is the thing that decides which half
- * of the variable table is parameters.
+ * <p>Answered from the compiled graph rather than by re-reading the asset's NBT as {@link ScriptAssets} does: the
+ * compiler is what decides which half of the variable table is parameters.
  */
 public final class MoveGraphAssets {
 
     private MoveGraphAssets() {}
 
     /**
-     * The compiled move, from whichever side has the library.
-     *
-     * <p>The client first: while a script is being edited there is no server, and while one is
-     * running the editor's library is the authored one.
+     * The compiled move, from whichever side has the library. The client first: while a script is being edited there
+     * is no server, and while one is running the editor's library is the authored one.
      */
     @Nullable
     public static CompiledMoveGraph compiled(@Nullable String ref) {
@@ -51,11 +43,10 @@ public final class MoveGraphAssets {
     /**
      * The parameters a caller may fill in, as pins.
      *
-     * <p>⚠️⚠️ Falls back to {@code mirror} — the packed copy a caller saved — when nothing can
-     * resolve the reference. Without that a script opened before its library loaded, or on a
-     * dedicated server, would define <b>no parameter pins</b>, and a pin that does not exist takes
-     * its wire with it: the graph would come back quietly rewired. {@code CallCustomScriptEvent} carries
-     * the same fallback for the same reason.
+     * <p>Falls back to {@code mirror}, the packed copy a caller saved, when nothing can resolve the reference. Without
+     * it a script opened before its library loaded, or on a dedicated server, would define no parameter pins, and a
+     * pin that does not exist takes its wire with it: the graph would come back quietly rewired.
+     * {@code CallCustomScriptEvent} carries the same fallback for the same reason.
      *
      * @param mirror {@link EventParams#write packed} parameters, or empty
      */
@@ -69,9 +60,8 @@ public final class MoveGraphAssets {
         if (graph == null) {
             return EventParams.parse(mirror);
         }
-        // ⚠️ The declared defaults travel with the names. An untouched pin reads back as zero, not
-        // as null, so a default left behind here is a default no caller can ever receive — see
-        // EventParams.Param, which has the story of the one that was.
+        // the declared defaults travel with the names: an untouched pin reads back as zero, not null, so a default
+        // left behind here is one no caller can ever receive (EventParams.Param)
         float[] defaults = graph.newParameters();
         List<EventParams.Param> params = new ArrayList<>(graph.parameters().size());
         for (CompiledMoveGraph.Parameter parameter : graph.parameters()) {
@@ -82,17 +72,14 @@ public final class MoveGraphAssets {
     }
 
     /**
-     * What the author's declaration put in the slot, <b>as the type of the pin it is going on</b>.
+     * What the author's declaration put in the slot, as the type of the pin it is going on.
      *
-     * <p>⚠️⚠️⚠️ It has to agree with {@link #handleOf}, which is {@code EsTypeHandles.forVarType},
-     * and the two do not agree by construction — this reads a width and that reads a <i>widget</i>.
-     * A {@code BOOL} parameter is width 1 and gets a {@code BOOL} pin, so answering the raw float
-     * for it would put a {@code Float} default on a checkbox. The toolkit takes a mismatched
-     * default <b>quietly</b>, which is the kind of wrong that turns up much later as a pin that
-     * will not edit.
+     * <p>It has to agree with {@link #handleOf} ({@code EsTypeHandles.forVarType}), and the two do not agree by
+     * construction: this reads a width and that reads a widget. A {@code BOOL} parameter is width 1 and gets a
+     * {@code BOOL} pin, so answering the raw float for it would put a {@code Float} default on a checkbox. The toolkit
+     * takes a mismatched default quietly, and it turns up much later as a pin that will not edit.
      *
-     * <p>Null for anything not covered, which is the safe direction: no default simply means the
-     * pin starts at its type's zero, the behaviour before declared defaults existed at all.
+     * <p>Null for anything not covered, the safe direction: the pin starts at its type's zero.
      */
     @Nullable
     private static Object defaultOf(CompiledMoveGraph.Parameter parameter, float[] defaults) {
@@ -115,10 +102,8 @@ public final class MoveGraphAssets {
     }
 
     /**
-     * The pin type for a declared parameter.
-     *
-     * <p>⚠️ An INT parameter gets a FLOAT pin, because the machine underneath has only floats and a
-     * pin that promised an integer would be promising something the move cannot keep.
+     * The pin type for a declared parameter. An INT parameter gets a FLOAT pin: the machine underneath has only floats,
+     * and a pin that promised an integer would promise something the move cannot keep.
      */
     private static TypeHandle handleOf(VarType type) {
         return EsTypeHandles.forVarType(type);

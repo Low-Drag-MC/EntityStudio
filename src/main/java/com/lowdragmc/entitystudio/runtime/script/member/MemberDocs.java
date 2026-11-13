@@ -15,16 +15,15 @@ import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a member's node says</b>, all of it read off the member: the title is its name in words, a pin's
- * label its parameter's name, the description its javadoc — Unreal's display name and tooltip, which UHT
- * reads off the header the same way ({@code FName::NameToDisplayString}; {@code Types/UhtFunction.cs:1226} for
- * a parameter's {@code @param}).
+ * What a member's node says, all of it read off the member: the title is its name in words, a pin's label its
+ * parameter's name, the description its javadoc — Unreal's display name and tooltip, which UHT reads off the header
+ * the same way ({@code FName::NameToDisplayString}, and a parameter's {@code @param}).
  *
- * <p>⭐ <b>Every piece of it has a lang key, and the javadoc is the English it falls back to</b> — Unreal's
+ * <p>Every piece of it has a lang key, and the javadoc is the English it falls back to — Unreal's
  * {@code UField::GetDisplayNameText} / {@code GetToolTipText}, which look the text up under the field's path and fall
- * back to the header's ({@code Class.cpp:303-360}). A language file translates a member by these keys, and the build
- * lists every one of them with its English ({@code META-INF/es-script-members/<owner>.lang.json}, written by the
- * processor beside the table), which is what {@code ./gradlew langReport} checks a translation against:
+ * back to the header's. A language file translates a member by these keys, and the build lists every one of them
+ * with its English ({@code META-INF/es-script-members/<owner>.lang.json}, written by the processor beside the table),
+ * which is what {@code ./gradlew langReport} checks a translation against:
  * <ul>
  *   <li>{@code es.member.<owner>.<name>} — its name: a function's title, a property's in Get/Set and on its pins;
  *   {@code es.member.<owner>} is the class's own, a struct's name on its Break node</li>
@@ -45,7 +44,7 @@ public final class MemberDocs {
      * {@code setCollisionEnabled} → {@code Set Collision Enabled}; {@code setFXRate} → {@code Set FX Rate}. Once per
      * name: every member node asks when it is defined, which is every graph a spawning entity loads.
      *
-     * <p>⚠️ The processor splits names the same way for the English it lists ({@code ScriptMemberProcessor.words});
+     * <p>The processor splits names the same way for the English it lists ({@code ScriptMemberProcessor.words});
      * {@code ScriptMemberProcessorTest} holds the two together.
      */
     public static String words(String name) {
@@ -250,8 +249,7 @@ public final class MemberDocs {
     /** The library's and the inspector's description of a member's node. */
     public static UIElement describe(
             Node node, String group, Member member, @Nullable TypeHandle target, Class<?> graphType) {
-        // the header translates each folder as a key: a class's own folder is its simple name, and its key is the
-        // class's
+        // the header translates each folder as a key: a class's own folder is its simple name, its key the class's
         if (group.equals(ScriptMembers.defaultCategory(member.owner()))) {
             group = MemberNodes.GROUP + "/" + key(member.owner());
         }

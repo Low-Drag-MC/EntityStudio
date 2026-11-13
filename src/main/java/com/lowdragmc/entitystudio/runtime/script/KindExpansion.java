@@ -37,12 +37,12 @@ import org.joml.Vector4f;
 import org.joml.Vector4fc;
 
 /**
- * <b>A parameter whose type is a registry of kinds</b> — a movement modifier, an instant movement effect: Unreal's
+ * A parameter whose type is a registry of kinds, such as a movement modifier or an instant movement effect: Unreal's
  * {@code Queue Movement Modifier} and {@code Queue Instant Movement Effect}, whose one struct pin takes any subtype,
- * made by that subtype's own Make node ({@code MoverComponent.h:376-377}). Here the node picks the kind itself —
- * searched, since a kind is whatever any mod registers — and draws the kind's {@code @ScriptProperty} fields as its
- * pins: its class's, then each superclass's up to the parameter's type, as Unreal's {@code TFieldIterator} walks a
- * struct's. The call is handed a fresh one of the kind, each pin written through its property.
+ * made by that subtype's own Make node. Here the node picks the kind itself (searched, since a kind is whatever any
+ * mod registers) and draws the kind's {@code @ScriptProperty} fields as its pins: its class's, then each superclass's
+ * up to the parameter's type, as Unreal's {@code TFieldIterator} walks a struct's. The call is handed a fresh one of
+ * the kind, each pin written through its property.
  *
  * <p>A kind is described by its own fields and nothing else, so one another mod registers has its pins, their labels
  * and their docs with no edit here; a kind no machine reading the script registered keeps the pins the node was saved
@@ -50,11 +50,11 @@ import org.joml.Vector4fc;
  * as Get and Set nodes of its own ({@link PinExpansions#expands}): a value of it is only ever made by the node that
  * takes it.
  *
- * <p>⭐ As cheap as a function written for one kind: a number is read off the graph's unboxed lane and handed to its
- * setter unboxed, and a vector is copied into the kind's own — Unreal copies a struct member by value — so making one
+ * <p>As cheap as a function written for one kind: a number is read off the graph's unboxed lane and handed to its
+ * setter unboxed, and a vector is copied into the kind's own (Unreal copies a struct member by value), so making one
  * allocates the kind and nothing else.
  *
- * @param <T> the parameter's type — the registry's base class
+ * @param <T> the parameter's type: the registry's base class
  */
 public final class KindExpansion<T> implements PinExpansion<T> {
 
@@ -151,8 +151,8 @@ public final class KindExpansion<T> implements PinExpansion<T> {
     }
 
     /**
-     * ⭐ What a fresh one of the kind holds — its pin's default, so a pin left alone hands over what the kind starts with
-     * rather than its type's zero: a speed scale that started at 0 would stop every body it was queued on.
+     * What a fresh one of the kind holds, as its pin's default, so a pin left alone hands over what the kind starts
+     * with rather than its type's zero: a speed scale that started at 0 would stop every body it was queued on.
      */
     @Nullable
     private static Object readOff(MemberProperty property, Object fresh, Value read) {

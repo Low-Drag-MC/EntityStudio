@@ -7,8 +7,8 @@ import java.util.regex.Pattern;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which montages an entry node wants to hear about.</b> One authored string, three ways of
- * naming a set of montages — and the empty string, which is all of them.
+ * Which montages an entry node wants to hear about: one authored string, three ways of naming a set of montages, and
+ * the empty string, which is all of them.
  *
  * <pre>
  *   ""                      every montage
@@ -17,22 +17,17 @@ import org.jetbrains.annotations.Nullable;
  *   "HfManLight"            a montage whose own name field is that
  * </pre>
  *
- * <h2>Why the reference is the one to prefer, and why the name still works</h2>
+ * <p>The reference is the one to prefer. A montage's {@code name} is a free-text field in its Basic Settings,
+ * decoupled from where the asset lives: two montages in two folders share one readily, and renaming one silently
+ * unhooks every entry that named it. Nothing else calls a montage by it either: replication sends {@code assetRef}, a
+ * {@code Play Montage} pin holds {@code assetRef}. A reference typed into a filter that compared names once left a
+ * chain that never ran. The name form stays because every graph on disk uses it and typing one is the quickest thing
+ * to try; it is the third choice in the editor, not the first.
  *
- * <p>A montage's {@code name} is a free-text field in its Basic Settings, decoupled from where the
- * asset lives — two montages in two folders share one readily, and renaming one silently unhooks
- * every entry that named it. It is also <b>not</b> what anything else in the system calls a montage
- * by: replication sends {@code assetRef}, a {@code Play Montage} pin holds {@code assetRef}. Filtering
- * by name was the one place that disagreed, and it has already cost a chain that never ran once
- * ({@code SwordInputExample}, where the reference was typed into a filter that compares names).
- *
- * <p>The name form stays because every graph on disk uses it and because typing one is still the
- * quickest thing to try. It is the third choice in the editor, not the first.
- *
- * <p>⚠️ <b>The grammar lives in the value, not in a second option.</b> Adding a mode option would
- * mean either a default that reads old files wrongly, or changing the type of an option that
- * already holds authored values — and LDLib2 drops a saved value whose type no longer fits its pin,
- * silently. The shapes are already distinguishable, so nothing has to be migrated at all.
+ * <p>The grammar lives in the value, not in a second option: a mode option would mean either a default that reads old
+ * files wrongly, or changing the type of an option that already holds authored values, and LDLib2 silently drops a
+ * saved value whose type no longer fits its pin. The shapes are already distinguishable, so nothing has to be
+ * migrated.
  */
 public final class MontageFilter {
 
@@ -54,17 +49,15 @@ public final class MontageFilter {
     /**
      * What a serialized library reference looks like: {@code typeName(path)}.
      *
-     * <p>⚠️ A <b>copy</b> of {@code IResourcePath.PATH_WITH_TYPE_PATTERN}, and it has to be one: that
-     * lives in LDLib2's <i>editor</i> package, which the runtime layer may not import
-     * ({@code ArchitectureGuardTest.runtimeDoesNotDependOnSceneEditorOrRendering} — these classes
-     * also run on a dedicated server). {@code MontageFilterPatternTest} asserts the two are the same
-     * string, so the copy cannot drift.
+     * <p>A copy of {@code IResourcePath.PATH_WITH_TYPE_PATTERN}, and it has to be one: that lives in LDLib2's editor
+     * package, which the runtime layer may not import
+     * ({@code ArchitectureGuardTest.runtimeDoesNotDependOnSceneEditorOrRendering}; these classes also run on a
+     * dedicated server). {@code MontageScriptGameTest.theFilterRecognisesAReferenceTheWayLDLib2WritesOne} asserts the
+     * two are the same string, so the copy cannot drift.
      *
-     * <p>⚠️⚠️ A pattern rather than the literal {@code "file("} this used to look for. The provider
-     * types are an open registry — {@code builtin} ships with LDLib2, {@code pack} is read by its
-     * parser, a mod may add its own — so matching one name by hand read every other kind of
-     * reference as a montage <i>name</i>, compared the whole {@code builtin(...)} string against
-     * {@code montage.name()}, and never matched, with nothing said.
+     * <p>A pattern rather than the literal {@code "file("}: the provider types are an open registry ({@code builtin}
+     * ships with LDLib2, {@code pack} is read by its parser, a mod may add its own), and matching one name by hand
+     * read every other kind of reference as a montage name, which silently never matched.
      */
     private static final Pattern REFERENCE = Pattern.compile("^([a-zA-Z0-9-_]+)\\((.+)\\)$");
 
@@ -101,9 +94,8 @@ public final class MontageFilter {
     /**
      * Whether an event about {@code montage} (played from {@code assetRef}) is one this filter wants.
      *
-     * @param montage the montage the event is about, null when the event does not know it — an
-     *                entry filtered to anything in particular then hears nothing, which is the
-     *                honest answer rather than "everything"
+     * @param montage the montage the event is about, null when the event does not know it: an entry filtered to
+     *                anything in particular then hears nothing, the honest answer rather than "everything"
      */
     public static boolean accepts(@Nullable String filter, @Nullable Montage montage, @Nullable String assetRef) {
         return switch (kindOf(filter)) {

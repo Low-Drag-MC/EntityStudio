@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 /**
- * <b>What a latent function is waiting on</b> — Unreal's {@code FPendingLatentAction}: kept by the run's host under the
- * node that started it ({@link LatentInfo#start}), finished by itself ({@link LatentInfo#finish}), which continues the
- * node from its {@code Completed} pin, or let go with the graph.
+ * What a latent function is waiting on, Unreal's {@code FPendingLatentAction}: kept by the run's host under the node
+ * that started it ({@link LatentInfo#start}), finished by itself ({@link LatentInfo#finish}), which continues the node
+ * from its {@code Completed} pin, or let go with the graph.
  */
 public interface LatentAction {
 

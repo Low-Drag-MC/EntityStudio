@@ -44,7 +44,7 @@ public final class BuiltInMemberTargets {
 
     public static void register() {
         // the run's own queries — which copy, which object, which world — are asked of the run itself, Unreal's
-        // hidden WorldContext; with no run behind a pull, of the standalone context, as the nodes answered before
+        // hidden WorldContext; with no run behind a pull, of the standalone context
         MemberTargets.register(ScriptContext.class, MemberTargets.fromRun(context -> context, true));
         // what a graph bound is its host's — the script component's, or an ability activation's — as the run's own
         MemberTargets.register(
@@ -118,16 +118,11 @@ public final class BuiltInMemberTargets {
                         AbilitySystems::of,
                         "add the Ability System component to the prefab whose gameplay state this is meant to touch"));
         // an ability's functions as Unreal's UGameplayAbility has them (doc 52 §4.18.7): each — Get Cooldown Time
-        // Remaining,
-        // Commit Ability, End Ability, Send Gameplay Event alike, as a native function's C++ protected section
-        // restricts
-        // nothing in a Blueprint (EdGraphSchema_K2.cpp:773-778) — is called on any ability wired into its Target pin,
-        // from
-        // any graph, and on the run's own in an ability's graph when the pin is left alone (Unreal's self); the
-        // activation
+        // Remaining, Commit Ability, End Ability, Send Gameplay Event alike, as a native function's C++ protected
+        // section restricts nothing in a Blueprint — is called on any ability wired into its Target pin, from any
+        // graph, and on the run's own in an ability's graph when the pin is left alone (Unreal's self). The activation
         // an ability task waits in is the run's own, with no pin, in an ability's graph alone — quiet with no
-        // activation
-        // behind the run (the editor drawing pins)
+        // activation behind the run (the editor drawing pins)
         Function<ScriptContext, Object> running =
                 context -> context.latent() instanceof AbilityActivation run ? run : null;
         MemberTargets.register(
@@ -139,11 +134,9 @@ public final class BuiltInMemberTargets {
                 MemberTargets.onlyIn(EsAbilityGraph.class, MemberTargets.fromRun(running, true)));
         // what holds a run's tasks — Unreal's IGameplayTaskOwnerInterface — in the graphs whose runs hold them: where a
         // task function is offered at all (ScriptMembers.holdsTasks), and what a task of another mod's takes, hidden,
-        // to
-        // end itself by. An ability's activation, a character script's component, a state tree task's or evaluator's
-        // node
-        // run; not a function graph's run — a calculation's, a state tree condition's or consideration's — which runs
-        // through and is gone, as Unreal offers no latent node in a function
+        // to end itself by. An ability's activation, a character script's component, a state tree task's or
+        // evaluator's node run; not a function graph's run — a calculation's, a state tree condition's or
+        // consideration's — which runs through and is gone, as Unreal offers no latent node in a function
         MemberTargets.register(
                 ScriptTaskHost.class,
                 MemberTargets.onlyIn(

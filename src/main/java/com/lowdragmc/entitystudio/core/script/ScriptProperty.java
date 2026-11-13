@@ -7,16 +7,15 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * <b>A field a script can read, and write unless {@link #readOnly}</b> — Unreal's
- * {@code UPROPERTY(BlueprintReadOnly / BlueprintReadWrite)} ({@code ObjectMacros.h:1175-1185}). The menu
- * gets a {@code Get} entry and, when it is writable, a {@code Set} one.
+ * A field a script can read, and write unless {@link #readOnly} — Unreal's
+ * {@code UPROPERTY(BlueprintReadOnly / BlueprintReadWrite)}. The menu gets a {@code Get} entry and, when it is
+ * writable, a {@code Set} one.
  *
- * <p>⚠️ <b>A write goes through {@link #setter} when there is one</b>, and on a class with behaviour behind
- * its fields there should be: a setter that ends overlaps, bumps a version or marks state dirty is skipped
- * entirely by a raw field write. Unreal routes the same way ({@code BlueprintSetter},
- * {@code K2Node_VariableSet.cpp:501-546}). A field written directly on a component marks the component's
- * state dirty afterwards, which is what Unreal's compiler inserts for a replicated property
- * ({@code VariableSetHandler.cpp:235-256}) — a spurious one costs nothing.
+ * <p>A write goes through {@link #setter} when there is one, and on a class with behaviour behind its fields there
+ * should be: a setter that ends overlaps, bumps a version or marks state dirty is skipped entirely by a raw field
+ * write. Unreal routes the same way ({@code BlueprintSetter}). A field written directly on a component marks the
+ * component's state dirty afterwards, which is what Unreal's Blueprint compiler inserts for a replicated property —
+ * a spurious one costs nothing.
  *
  * <p>A private field is fine as long as the reads and writes go through {@link #getter} and
  * {@link #setter}; the build refuses one it would have to reach into.

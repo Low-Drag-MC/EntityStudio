@@ -11,14 +11,13 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>The parts of Unreal's {@code UKismetMathLibrary} KilaGraph's own math nodes leave out</b>, filed beside them:
+ * The parts of Unreal's {@code UKismetMathLibrary} KilaGraph's own math nodes leave out, filed beside them:
  * <ul>
- *   <li>the angle maths an author works in degrees — every angle an animation or a script touches, a yaw, a lean, an
- *   aim, is in degrees, and a node that silently wanted radians is a bug report that reads "my character turns the
- *   wrong amount";</li>
- *   <li>the Interp To family ({@code Math|Interpolation}): one step toward a target, from where the caller keeps the
- *   value — stateless, as Unreal's are, so the value lives in a variable the script owns. The ABP's
- *   {@code Interp To} node keeps its own instead (doc 47 §13.5).</li>
+ *   <li>angle maths in degrees: every angle an animation or a script touches (a yaw, a lean, an aim) is in degrees,
+ *   and a node that silently wanted radians is a bug report that reads "my character turns the wrong amount";</li>
+ *   <li>the Interp To family ({@code Math|Interpolation}): one step toward a target, stateless as Unreal's are, so the
+ *   value lives in a variable the script owns. The ABP's {@code Interp To} node keeps its own instead
+ *   (doc 47 §13.5).</li>
  * </ul>
  *
  * <p>The Interp To's target is {@code targetValue}, labelled Target: {@code target} is the pin a member's object comes
@@ -149,7 +148,7 @@ public final class MathLibrary {
         return folded < 0f ? folded + 360f : folded;
     }
 
-    // ---- Interp To: KismetMathLibrary.h:4074-4110, :1161-1174, :1748-1761, :3174 over FMath, UnrealMath.cpp:2562-2722
+    // ---- Interp To: Unreal's Kismet nodes over FMath's InterpTo functions ----
 
     /**
      * One step of a number toward a target, a part of the way that is left — Unreal's {@code FInterp To}: it starts
@@ -310,7 +309,7 @@ public final class MathLibrary {
             return new Vector3f(targetValue);
         }
         Vector3f delta = shortWay(current, targetValue);
-        // FRotator::IsNearlyZero (Rotator.h:618-630): each axis within KINDA_SMALL_NUMBER
+        // FRotator::IsNearlyZero: each axis within KINDA_SMALL_NUMBER
         if (Math.abs(delta.x) <= IkMath.KINDA_SMALL
                 && Math.abs(delta.y) <= IkMath.KINDA_SMALL
                 && Math.abs(delta.z) <= IkMath.KINDA_SMALL) {
@@ -353,7 +352,7 @@ public final class MathLibrary {
      * One step of a colour toward a target, a part of the way that is left — Unreal's {@code Interpolate
      * (LinearColor)}, alpha included. A speed at or below zero jumps to the target.
      *
-     * @implNote {@code FMath::CInterpTo}, {@code UnrealMath.cpp:2701-2722}.
+     * @implNote As Unreal's {@code FMath::CInterpTo}.
      *
      * @param current     the colour now
      * @param targetValue the colour it is heading for
@@ -369,7 +368,7 @@ public final class MathLibrary {
             HDRColor current, @ScriptPin(name = "Target") HDRColor targetValue, float deltaTime, float interpSpeed) {
         float[] from = ColorLibrary.channels(current);
         float[] to = ColorLibrary.channels(targetValue);
-        // FLinearColor::Dist (Color.h:377-380): all four channels
+        // FLinearColor::Dist: all four channels
         float dr = to[0] - from[0], dg = to[1] - from[1], db = to[2] - from[2], da = to[3] - from[3];
         if (interpSpeed <= 0f || Math.sqrt(dr * dr + dg * dg + db * db + da * da) < IkMath.KINDA_SMALL) {
             return new HDRColor(targetValue);

@@ -14,10 +14,10 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>The colour maths</b> — Unreal's {@code Math|Color} ({@code KismetMathLibrary.h:3000-3230}, bodies in
- * {@code KismetMathLibrary.inl:3431-3780} and {@code Color.cpp}) and its colour conversions, on the colour pin a script
- * carries: an {@code HDRColor}, read and made as Unreal's {@code FLinearColor} — four floats, red green blue past 1
- * where the colour is brighter than white (doc 49).
+ * The colour maths — Unreal's {@code Math|Color} ({@code KismetMathLibrary.h}, bodies in
+ * {@code KismetMathLibrary.inl} and {@code Color.cpp}) and its colour conversions, on the colour pin a script carries:
+ * an {@code HDRColor}, read and made as Unreal's {@code FLinearColor} — four floats, red green blue past 1 where the
+ * colour is brighter than white (doc 49).
  *
  * <p>Not here: the seven {@code LinearColor_Set…} — each changes a colour variable in place ({@code UPARAM(ref)}), which
  * a script's pins cannot yet name; and whatever takes or makes an 8-bit {@code FColor} ({@code To RGBE},
@@ -456,7 +456,7 @@ public final class ColorLibrary {
         float[] toHsv = toHsv(to);
         float fromHue = fromHsv[0];
         float toHue = toHsv[0];
-        // the shortest way to the new hue (Color.cpp:445-480)
+        // the shortest way to the new hue, as FLinearColor::LerpUsingHSV
         if (Math.abs(fromHue - toHue) > 180f) {
             if (toHue > fromHue) {
                 fromHue += 360f;
@@ -619,7 +619,7 @@ public final class ColorLibrary {
 
     // ---- the maths, on FLinearColor's four floats ----
 
-    /** Unreal's working-colour-space luminance factors, sRGB primaries ({@code Color.cpp:301-306}). */
+    /** Unreal's working-colour-space luminance factors, sRGB primaries ({@code FLinearColor::GetLuminance}). */
     private static final float LUMINANCE_R = 0.2126390059f;
 
     private static final float LUMINANCE_G = 0.7151686788f;
@@ -644,7 +644,7 @@ public final class ColorLibrary {
         return a + (b - a) * alpha;
     }
 
-    /** {@code FLinearColor::LinearRGBToHSV} ({@code Color.cpp:383-408}): hue, saturation, value, alpha. */
+    /** {@code FLinearColor::LinearRGBToHSV}: hue, saturation, value, alpha. */
     private static float[] toHsv(float[] c) {
         float min = Math.min(Math.min(c[0], c[1]), c[2]);
         float max = Math.max(Math.max(c[0], c[1]), c[2]);
@@ -667,7 +667,7 @@ public final class ColorLibrary {
         return make(rgb[0], rgb[1], rgb[2], a);
     }
 
-    /** {@code FLinearColor::HSVToLinearRGB} ({@code Color.cpp:411-443}): the hue wrapped, saturation clamped, value as it is. */
+    /** {@code FLinearColor::HSVToLinearRGB}: the hue wrapped, saturation clamped, value as it is. */
     private static float[] hsvToRgbChannels(float h, float s, float v) {
         float hue = h % 360f;
         if (hue < 0f) {

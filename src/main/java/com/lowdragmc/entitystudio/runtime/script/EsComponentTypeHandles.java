@@ -12,7 +12,7 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A variable type for each kind of component</b> — what a variable of one kind of component is, as Unreal's object
+ * A variable type for each kind of component — what a variable of one kind of component is, as Unreal's object
  * reference variable is of one class: a state tree node graph's Context variable of a kind is found on its tree's owner
  * (doc 52 §4.1.1, ruling 1), where one of any component has to be bound. Named as the Add Component menu names the kind;
  * made once, from the kinds registered by then.

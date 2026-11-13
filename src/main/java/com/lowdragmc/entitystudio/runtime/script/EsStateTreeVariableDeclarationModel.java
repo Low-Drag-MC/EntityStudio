@@ -12,11 +12,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * A state tree node graph's variable, <b>plus what it is to the tree</b> — Input, Output, Context or Parameter: what Unreal
- * reads from a Blueprint variable's {@code Category} text ({@code StateTreePropertyBindings.cpp:35-68}, doc 52 §4.1). Kept
- * as a setting of the variable rather than its category's words; the tree shows it as a node property, binds to it and
- * from it ({@code StateTreeGraphNodes}). Whether a Parameter is shown in the tree is the variable's being exposed — Unreal's
- * "Instance Editable".
+ * A state tree node graph's variable, plus what it is to the tree — Input, Output, Context or Parameter: what Unreal
+ * reads from a Blueprint variable's {@code Category} text (doc 52 §4.1). Kept as a setting of the variable rather than
+ * its category's words; the tree shows it as a node property, binds to it and from it ({@code StateTreeGraphNodes}).
+ * Whether a Parameter is shown in the tree is the variable's being exposed — Unreal's "Instance Editable".
  *
  * <p>Persisted by {@code PersistedParser} with the rest of the declaration, as the Event Graph's
  * {@code EsVariableDeclarationModel} keeps its {@code replicated}.

@@ -6,7 +6,7 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>How one Java type rides on a pin</b>: the pin's type, and the two conversions between what a pin
+ * How one Java type rides on a pin: the pin's type, and the two conversions between what a pin
  * carries and what the Java member takes or gives. A tag is a {@code String} on a wire and a
  * {@code GameplayTag} in Java; a colour is a 0..1 vector on a wire and packed ARGB in a field.
  *

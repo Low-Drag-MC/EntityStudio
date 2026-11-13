@@ -5,7 +5,7 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The member calls of one run of a graph a crowd shares</b> — an Animation Blueprint's Event Graph, one graph object
+ * The member calls of one run of a graph a crowd shares — an Animation Blueprint's Event Graph, one graph object
  * per blueprint and one executor per entity ({@code SharedEventGraphs}).
  *
  * <p>A member node keeps what its calls need — the binding while it runs, what it was aimed at, which pins are wired

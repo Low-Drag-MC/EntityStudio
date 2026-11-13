@@ -43,25 +43,21 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The nodes every script gets, whoever hosts it</b>: where it is running (doc 24 §5.2), the
- * entries a {@link ScriptComponent} fires (§5.3), and the entries a notify script is entered from
- * (§3.2, {@code es:script}).
+ * The nodes every script gets, whoever hosts it: where it is running (doc 24 §5.2), the entries a
+ * {@link ScriptComponent} fires (§5.3), and the entries a notify script is entered from (§3.2, {@code es:script}).
  *
- * <p>Everything here reads the run's {@link ScriptContext} and nothing else. The input nodes in
- * {@code EsInputNodes} read the context's extra as a {@code ScriptInputHost}; these read the parts
- * every run has. A node asked outside a run — the editor drawing a pin — answers its declared
- * default rather than throwing, the same tolerance every node in this project extends.
+ * <p>Everything here reads the run's {@link ScriptContext} and nothing else. The input nodes in {@code EsInputNodes}
+ * read the context's extra as a {@code ScriptInputHost}; these read the parts every run has. A node asked outside a
+ * run — the editor drawing a pin — answers its declared default rather than throwing, the same tolerance every node in
+ * this project extends.
  *
- * <h2>Two kinds of reference pin</h2>
- *
- * <p>{@code Get Host Entity} publishes a KilaGraph {@link Entity}, which is the type its whole
- * {@code mc/entity}, {@code mc/action} and {@code mc/world} libraries take: position, health,
- * damage, effects, sounds, particles, commands. The prefab side has its own pair (doc 24 §12.3):
- * an {@code ESObject} of the tree — what every {@code target} pin takes, published by
- * {@code Get Owner} / {@code Get ESObject} and by an exposed ESObject variable — and an
- * {@code ESComponent} of one, published by {@code Get ESComponent} and consumed by
- * {@code Set ESComponent Enabled}. A pin nothing can be wired to is a dead pin (doc 24 §9), which
- * is why each type arrived together with its first consumer.
+ * <p>Two kinds of reference pin. {@code Get Host Entity} publishes a KilaGraph {@link Entity}, the type its whole
+ * {@code mc/entity}, {@code mc/action} and {@code mc/world} libraries take: position, health, damage, effects, sounds,
+ * particles, commands. The prefab side has its own pair (doc 24 §12.3): an {@code ESObject} of the tree — what every
+ * {@code target} pin takes, published by {@code Get Owner} / {@code Find Object} and by an exposed ESObject variable —
+ * and an {@code ESComponent} of one, published by {@code Get Component} and consumed by
+ * {@code Set Component Enabled}. A pin nothing can be wired to is a dead pin (doc 24 §9), which is why each type
+ * arrived together with its first consumer.
  */
 public final class EsScriptNodes {
 
@@ -76,11 +72,11 @@ public final class EsScriptNodes {
     // ---- lifecycle entries: what a ScriptComponent fires ----
 
     /**
-     * Runs once when the component starts running — Unreal's {@code BeginPlay}, on the actor
-     * blueprint. On both sides: a server copy and every client copy each get one.
+     * Runs once when the component starts running — Unreal's {@code BeginPlay}, on the actor blueprint. On both
+     * sides: a server copy and every client copy each get one.
      *
-     * <p>Fires on every activation, not only the first, because that is what {@code onEnable}
-     * means here: a component switched off and on again has begun play again.
+     * <p>Fires on every activation, not only the first, because that is what {@code onEnable} means here: a component
+     * switched off and on again has begun play again.
      */
     @NodeAttribute(name = "es_begin_play", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class BeginPlay extends AnnotatedNode implements ScriptHostedEntry {
@@ -108,8 +104,8 @@ public final class EsScriptNodes {
     }
 
     /**
-     * Runs every simulation tick, on both sides — Unreal's {@code Event Tick}, on the 20 Hz clock
-     * rather than the frame. A graph with none of these costs its component nothing per tick.
+     * Runs every simulation tick, on both sides — Unreal's {@code Event Tick}, on the 20 Hz clock rather than the
+     * frame. A graph with none of these costs its component nothing per tick.
      */
     @NodeAttribute(name = "es_tick", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class Tick extends AnnotatedNode implements ScriptHostedEntry {
@@ -141,11 +137,10 @@ public final class EsScriptNodes {
     public static final String VARIABLE_OPTION = "name";
 
     /**
-     * Unreal's {@code Cast To BP_X} folded into the node: the {@code script} option names the
-     * asset, the {@code name} option is then a list of that script's exposed variables (a free
-     * text field while the asset cannot be read), and the value pin takes the declaration's type
-     * — see {@link #variablePinType}. Left empty, the node stays untyped and matches by name
-     * alone, which is the dynamic case Unreal has no equivalent for.
+     * Unreal's {@code Cast To BP_X} folded into the node: the {@code script} option names the asset, the {@code name}
+     * option is then a list of that script's exposed variables (a free text field while the asset cannot be read), and
+     * the value pin takes the declaration's type — see {@link #variablePinType}. Left empty, the node stays untyped and
+     * matches by name alone, the dynamic case Unreal has no equivalent for.
      */
     static void defineScriptVariableOptions(IOptionDefinitionContext ctx, Supplier<String> scriptRef) {
         ctx.addOption(SCRIPT_OPTION, TypeHandles.STRING)
@@ -191,12 +186,11 @@ public final class EsScriptNodes {
     }
 
     /**
-     * Reads an <b>exposed</b> variable of a script on the target object (unwired: this script's
-     * own) — the value its running script sees, which is the instance's value when one was given
-     * and the declaration's default otherwise. Unreal's {@code Get <Var>} on another actor's
-     * reference, the cast included: with a script asset chosen the value pin has the variable's
-     * type and only a component running that script answers. {@code ok} is false, and
-     * {@code value} null, when nothing on the target matches; a private variable is private.
+     * Reads an exposed variable of a script on the target object (unwired: this script's own) — the value its running
+     * script sees, which is the instance's value when one was given and the declaration's default otherwise. Unreal's
+     * {@code Get <Var>} on another actor's reference, the cast included: with a script asset chosen the value pin has
+     * the variable's type and only a component running that script answers. {@code ok} is false, and {@code value}
+     * null, when nothing on the target matches; a private variable is private.
      */
     @NodeAttribute(name = "es_get_script_variable", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetScriptVariable extends AnnotatedNode {
@@ -237,11 +231,10 @@ public final class EsScriptNodes {
     }
 
     /**
-     * Writes an <b>exposed</b> variable of a script on the target object (unwired: this script's
-     * own) — Unreal's {@code Set <Var>} on another actor's reference, the cast included (see
-     * {@link GetScriptVariable}). The running script reads the new value on its next node; the
-     * write is for the game, not the asset — it is not saved with the component the way a value
-     * typed into the Inspector is. An Object variable takes an object of the target's tree.
+     * Writes an exposed variable of a script on the target object (unwired: this script's own) — Unreal's
+     * {@code Set <Var>} on another actor's reference, the cast included (see {@link GetScriptVariable}). The running
+     * script reads the new value on its next node; the write is for the game, not the asset — it is not saved with the
+     * component the way a value typed into the Inspector is. An Object variable takes an object of the target's tree.
      * {@code ok} is false when nothing on the target matches.
      */
     @NodeAttribute(name = "es_set_script_variable", group = GROUP, graphTypes = EsScriptGraph.class)
@@ -266,8 +259,8 @@ public final class EsScriptNodes {
 
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            // no build(): an input builder is registered as it is made — KilaGraph's own Set Var
-            // and Print declare theirs this way, and building it again leaves the node without it
+            // no build(): an input builder is registered as it is made — KilaGraph's own Set Var and Print declare
+            // theirs this way, and building it again leaves the node without it
             ctx.addInputPort(
                             "value",
                             variablePinType(
@@ -290,11 +283,10 @@ public final class EsScriptNodes {
     }
 
     /**
-     * The script component the target names that exposes the variable <b>and runs the chosen
-     * script</b> when one is chosen — the cast. Aimed straight at a script component, that one and no
-     * other; aimed at an object, its own components first and then below it, with the <i>running</i>
-     * script's component ahead of both when the object is its owner, so a script with a sibling
-     * script on the same object reads its own {@code speed} and not the sibling's. Null when none
+     * The script component the target names that exposes the variable and runs the chosen script when one is chosen —
+     * the cast. Aimed straight at a script component, that one and no other; aimed at an object, its own components
+     * first and then below it, with the running script's component ahead of both when the object is its owner, so a
+     * script with a sibling script on the same object reads its own {@code speed} and not the sibling's. Null when none
      * matches.
      */
     @Nullable
@@ -335,9 +327,9 @@ public final class EsScriptNodes {
     // run's own queries: ScriptContext's script functions (doc 47)
 
     /**
-     * Unreal's {@code Switch Has Authority} macro: one wire in, and the run continues down
-     * {@code authority} on the server and down {@code remote} on a client. The node an attack graph
-     * splits on, so that the same script decides on the server and merely shows on a client.
+     * Unreal's {@code Switch Has Authority} macro: one wire in, and the run continues down {@code authority} on the
+     * server and down {@code remote} on a client. The node an attack graph splits on, so that the same script decides
+     * on the server and merely shows on a client.
      */
     @NodeAttribute(name = "es_switch_has_authority", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SwitchHasAuthority extends AnnotatedNode {
@@ -378,15 +370,13 @@ public final class EsScriptNodes {
      * Runs when an {@code es:script} notify whose script asset is this one fires — Unreal's
      * {@code UAnimNotify::Notify}, as the event node of a notify blueprint.
      *
-     * <p>Unreal's notify blueprint is a shared {@code const} object with the mesh component as a
-     * parameter; ours is a shared runner entered here, with the animated entity on the pin. ⚠️ The
-     * consequence is the same as Unreal's: <b>the graph has no memory per entity</b>. A node that
-     * keeps state across runs ({@code Interp To}, a counter in a variable) shares it between every
+     * <p>Unreal's notify blueprint is a shared {@code const} object with the mesh component as a parameter; ours is a
+     * shared runner entered here, with the animated entity on the pin. So, as in Unreal, the graph has no memory per
+     * entity: a node that keeps state across runs ({@code Interp To}, a counter in a variable) shares it between every
      * entity that plays the clip.
      *
-     * <p>An empty {@code notify} matches every notify this script is attached to, which is what
-     * {@code name} is for; a non-empty one is compared exactly. A script attached to one notify
-     * normally leaves it empty.
+     * <p>An empty {@code notify} matches every notify this script is attached to, which is what {@code name} is for; a
+     * non-empty one is compared exactly. A script attached to one notify normally leaves it empty.
      */
     @NodeAttribute(name = "es_script_anim_notify", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class AnimNotify extends AnnotatedNode implements EsEventNodes.NotifyEntry {
@@ -498,8 +488,8 @@ public final class EsScriptNodes {
     }
 
     /**
-     * Runs when the window closes — {@code UAnimNotifyState::NotifyEnd}. {@code reachedEnd} is
-     * false when the window was cut short: the animation stopped, blended out, or was reset.
+     * Runs when the window closes — {@code UAnimNotifyState::NotifyEnd}. {@code reachedEnd} is false when the window
+     * was cut short: the animation stopped, blended out, or was reset.
      */
     @NodeAttribute(name = "es_script_anim_notify_state_end", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class AnimNotifyStateEnd extends AnnotatedNode implements EsEventNodes.NotifyEntry {
@@ -547,17 +537,17 @@ public final class EsScriptNodes {
         RpcKind rpcKind();
 
         /**
-         * The parameters this entry declares, by name and type — what its output pins are, what the
-         * caller's input pins mirror, and what the wire's {@code RpcArgs} is built from. Empty for
-         * an entry that declares none, which carries nothing.
+         * The parameters this entry declares, by name and type — what its output pins are, what the caller's input
+         * pins mirror, and what the wire's {@code RpcArgs} is built from. Empty for an entry that declares none, which
+         * carries nothing.
          */
         List<EventParams.Param> rpcParams();
     }
 
     /**
-     * What the three call nodes have in common: which entry they name. A caller has to be findable
-     * from the entry, not only the other way round — when the declaration changes, every node
-     * drawing pins that mirror it has to be re-defined, or it goes on drawing the old ones.
+     * What the three call nodes have in common: which entry they name. A caller has to be findable from the entry, not
+     * only the other way round — when the declaration changes, every node drawing pins that mirror it has to be
+     * re-defined, or it goes on drawing the old ones.
      */
     public interface RpcCaller {
         String rpcName();
@@ -571,14 +561,11 @@ public final class EsScriptNodes {
     /**
      * Storage only, never shown: the declaration a call node's pins mirror, written before the save.
      *
-     * <p>⚠️ Without it the pins depend on <b>load order</b>. A load builds one node at a time and
-     * each defines itself as it arrives, so a call node saved before its entry reads a declaration
-     * that is not there yet, comes back with no argument pins, and the wires and embedded constants
-     * on them are dropped — silently, every load. Which node is first is the order the author made
-     * them in, and dropping the Call and then writing the entry is the order that follows the
-     * execution flow. Custom events answered this the same way ({@code EventParams.mirrorCallers});
-     * rpc inherited the parameter list from them but not the mirror, and three built-in blueprints
-     * had a "declare the entry first" comment standing in for it.
+     * <p>Without it the pins depend on load order. A load builds one node at a time and each defines itself as it
+     * arrives, so a call node saved before its entry reads a declaration that is not there yet, comes back with no
+     * argument pins, and the wires and embedded constants on them are dropped — silently, every load. Which node is
+     * first is the order the author made them in, and dropping the Call and then writing the entry is the order that
+     * follows the execution flow. Custom events answer this the same way ({@code EventParams.mirrorCallers}).
      */
     public static final String MIRROR_OPTION = "mirror";
 
@@ -592,8 +579,8 @@ public final class EsScriptNodes {
     }
 
     /**
-     * Writes onto every call node in {@code model} the declaration it mirrors, before the graph is
-     * written out. A caller whose entry cannot be found keeps what it last wrote.
+     * Writes onto every call node in {@code model} the declaration it mirrors, before the graph is written out. A
+     * caller whose entry cannot be found keeps what it last wrote.
      */
     public static void mirrorRpcCallers(@Nullable GraphModel model) {
         if (model == null) {
@@ -658,13 +645,12 @@ public final class EsScriptNodes {
     }
 
     /**
-     * The parameters an rpc entry declares, in the same rows and the same packed option a custom
-     * event's use ({@link EventParams}) — one mechanism for "this entry takes these, by name and
-     * type", not two.
+     * The parameters an rpc entry declares, in the same rows and the same packed option a custom event's use
+     * ({@link EventParams}) — one mechanism for "this entry takes these, by name and type", not two.
      *
-     * <p>⚠️ The types on offer are narrower: a custom event's call is a method call in this process
-     * and may pass anything, an rpc's arguments are bytes. {@link RpcArgHandles#pickable()} is that
-     * subset, derived from the registry rather than listed a second time.
+     * <p>The types on offer are narrower: a custom event's call is a method call in this process and may pass
+     * anything, an rpc's arguments are bytes. {@link RpcArgHandles#pickable()} is that subset, derived from the
+     * registry rather than listed a second time.
      */
     static void defineRpcParams(IOptionDefinitionContext ctx, AnnotatedNode node) {
         ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
@@ -680,12 +666,10 @@ public final class EsScriptNodes {
     /**
      * An edit to an rpc entry's parameter list, through the same path a custom event's takes.
      *
-     * <p>⚠️ <b>{@link EventParams#redeclare}, never {@code setOption} on its own.</b> Writing the
-     * option re-defines the entry and nothing else, so its own pins would follow while every
-     * {@code Call} node naming it went on drawing the pins of the old declaration — for an entry
-     * that had declared nothing, the single {@code args} compound. That is what this did for one
-     * commit, and it is invisible to any test that builds a graph and loads it, because a load
-     * defines both ends from the same declaration.
+     * <p>{@link EventParams#redeclare}, never {@code setOption} on its own: writing the option re-defines the entry and
+     * nothing else, so its own pins would follow while every {@code Call} node naming it went on drawing the pins of
+     * the old declaration. No test that builds a graph and loads it can see that, because a load defines both ends
+     * from the same declaration.
      */
     private static void commitRpcParams(AnnotatedNode node, List<EventParams.Param> after) {
         if (!(node.getNodeModel() instanceof NodeModel model) || !(node instanceof RpcEntry entry)) {
@@ -707,16 +691,14 @@ public final class EsScriptNodes {
     }
 
     /**
-     * <b>The wire types an rpc entry's declaration comes to.</b> An entry that declares nothing
-     * carries nothing — {@link RpcArgs#NONE} — exactly as an Unreal event with no inputs does.
+     * The wire types an rpc entry's declaration comes to. An entry that declares nothing carries nothing —
+     * {@link RpcArgs#NONE} — exactly as an Unreal event with no inputs does.
      *
-     * <p>⚠️ There is deliberately <b>no untyped fallback</b>. Every rpc used to carry one
-     * {@code CompoundTag} that the caller built with the {@code mc/nbt} nodes and the receiver took
-     * apart with them; the keys agreed only because one author typed both, and the types agreed with
-     * nothing at all. Keeping that as the shape of an <i>undeclared</i> entry would have left it as
-     * the default an author meets first — the very thing declarations replaced — so a compound is
-     * now something you <b>declare</b> ({@code nbt} is a registered argument type like any other)
-     * rather than something you get for not declaring.
+     * <p>Deliberately no untyped fallback. Every rpc used to carry one {@code CompoundTag} the caller built and the
+     * receiver took apart, whose keys agreed only because one author typed both. Keeping that as the shape of an
+     * undeclared entry would have left it as the default an author meets first, so a compound is now something you
+     * declare ({@code nbt} is a registered argument type like any other) rather than something you get for not
+     * declaring.
      */
     public static RpcArgs rpcArgsOf(NodeModel node) {
         List<EventParams.Param> params = rpcParamsOf(node);
@@ -727,8 +709,8 @@ public final class EsScriptNodes {
         for (int i = 0; i < types.length; i++) {
             RpcArgType type = RpcArgHandles.typeOf(params.get(i).type());
             if (type == null) {
-                // a declaration naming a type this side does not have: the whole schema would
-                // disagree with the other end, so say so rather than guessing a width
+                // a declaration naming a type this side does not have: the whole schema would disagree with the
+                // other end, so say so rather than guessing a width
                 ESRpc.warnOnce(
                         "rpc-arg-type:" + params.get(i).type(),
                         "an rpc parameter is declared as '{}', which no registered argument type "
@@ -758,22 +740,21 @@ public final class EsScriptNodes {
     }
 
     /**
-     * <b>An address that crossed the wire becomes the thing it names, here.</b> The counterpart of
-     * the conversion {@code EsRpcArgTypes} does on the way out: the pin is an {@code Entity}, an
-     * {@code ESObject} or an {@code ESComponent}, so that is what the entry hands the graph.
+     * An address that crossed the wire becomes the thing it names, here — the counterpart of the conversion
+     * {@code EsRpcArgTypes} does on the way out: the pin is an {@code Entity}, an {@code ESObject} or an
+     * {@code ESComponent}, so that is what the entry hands the graph.
      *
-     * <p>⚠️ <b>Against the receiver's own tree</b>: every copy of a prefab shares ids, so the id names
-     * "the hand" and the receiver's tree decides whose.
+     * <p>Resolved against the receiver's own tree: every copy of a prefab shares ids, so the id names "the hand" and
+     * the receiver's tree decides whose.
      *
-     * <p>Null is a legitimate answer and always was: the entity may have died or never have been
-     * sent to this client, and a reference may name a part of the tree this copy does not have. A
-     * handler reads an unwired-looking pin, which is what every other reference in this codebase
-     * does on the same question.
+     * <p>Null is a legitimate answer: the entity may have died or never have been sent to this client, and a reference
+     * may name a part of the tree this copy does not have. A handler reads an unwired-looking pin, as every other
+     * reference in this codebase does on the same question.
      *
-     * <p>Which types those are is the types' own to say — {@link RpcArgPins}, declared beside the
-     * registration that already says how they go the other way. A chain of {@code instanceof} here
-     * was the third of three places that had to agree about one pair, and the one whose omission is
-     * silent: the handler is simply handed the address and the graph does nothing with it.
+     * <p>Which types those are is the types' own to say — {@link RpcArgPins}, declared beside the registration that
+     * says how they go the other way. A chain of {@code instanceof} here would be a third place that has to agree
+     * about one pair, and the one whose omission is silent: the handler is handed the address and does nothing with
+     * it.
      */
     @Nullable
     private static Object arrived(ExecContext ctx, @Nullable Object value) {
@@ -785,13 +766,13 @@ public final class EsScriptNodes {
     }
 
     /**
-     * Runs on the <b>server</b> when a client that owns this entity called it — Unreal's
-     * {@code Server} RPC as an event node. A call from a copy that does not own the entity never
-     * arrives: it is absorbed on the caller's side, and the server drops anything else.
+     * Runs on the server when a client that owns this entity called it — Unreal's {@code Server} RPC as an event node.
+     * A call from a copy that does not own the entity never arrives: it is absorbed on the caller's side, and the
+     * server drops anything else.
      *
-     * <p>{@code args} is the compound the caller built; {@code sender} is the player who called,
-     * or null when the server called it on itself. ⚠️ No validate entry in this version (§9):
-     * check the arguments in the graph and do nothing when they are wrong.
+     * <p>Its outputs are the parameters it declares; {@code sender} is the player who called, or null when the server
+     * called it on itself. No validate entry, as Unreal's Blueprint events have none (doc 24 §6.2): check the arguments in
+     * the graph and do nothing when they are wrong.
      */
     @NodeAttribute(name = "es_server_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class ServerRpc extends AnnotatedNode implements RpcEntry {
@@ -843,7 +824,7 @@ public final class EsScriptNodes {
         }
     }
 
-    /** Runs on the <b>client that owns</b> this entity when the server called it — Unreal's {@code Client} RPC. */
+    /** Runs on the client that owns this entity when the server called it — Unreal's {@code Client} RPC. */
     @NodeAttribute(name = "es_client_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class ClientRpc extends AnnotatedNode implements RpcEntry {
 
@@ -889,9 +870,8 @@ public final class EsScriptNodes {
     }
 
     /**
-     * Runs on the server <b>and</b> on every client told about this entity when the server called
-     * it — Unreal's {@code NetMulticast} RPC. The node an attack's effects hang off: the server
-     * decides, everybody sees.
+     * Runs on the server and on every client told about this entity when the server called it — Unreal's
+     * {@code NetMulticast} RPC. The node an attack's effects hang off: the server decides, everybody sees.
      */
     @NodeAttribute(name = "es_multicast_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class MulticastRpc extends AnnotatedNode implements RpcEntry {
@@ -938,9 +918,9 @@ public final class EsScriptNodes {
     }
 
     /**
-     * A call node's inputs: the entry's parameters when it declares any, mirrored the way a custom
-     * event's caller mirrors its event's — the entry is in this same graph, so the declaration is
-     * read from it rather than kept in two places.
+     * A call node's inputs: the entry's parameters when it declares any, mirrored the way a custom event's caller
+     * mirrors its event's — the entry is in this same graph, so the declaration is read from it rather than kept in
+     * two places.
      */
     private static void defineRpcInputs(IPortDefinitionContext ctx, AnnotatedNode node, RpcKind kind, String name) {
         List<EventParams.Param> params = rpcEntryParams(node, kind, name);
@@ -952,9 +932,9 @@ public final class EsScriptNodes {
     }
 
     /**
-     * The declaration a call node's pins mirror: the entry's where it can be found in this graph,
-     * and otherwise what the caller last wrote down ({@link #MIRROR_OPTION}) — so a load that builds
-     * the caller before its entry costs no pins and nothing wired to them.
+     * The declaration a call node's pins mirror: the entry's where it can be found in this graph, and otherwise what
+     * the caller last wrote down ({@link #MIRROR_OPTION}) — so a load that builds the caller before its entry costs no
+     * pins and nothing wired to them.
      */
     private static List<EventParams.Param> rpcEntryParams(AnnotatedNode node, RpcKind kind, String name) {
         var model = node.getNodeModel();
@@ -979,9 +959,9 @@ public final class EsScriptNodes {
             }
             sent = script.callRpc(name, kind, args);
         } else if (context != null && !name.isEmpty()) {
-            // a notify script, most likely: it is entered for an animated object, not for a
-            // component, and a call has nothing to be addressed to. Said once, like every other
-            // misuse in this layer, rather than a pin that silently reads false
+            // a notify script, most likely: it is entered for an animated object, not for a component, and a call
+            // has nothing to be addressed to. Said once, like every other misuse in this layer, rather than a pin
+            // that silently reads false
             ESRpc.warnOnce(
                     "rpc-call-no-component:" + name,
                     "Call RPC '{}' ran in a script no component owns (a notify script?); there is "
@@ -993,9 +973,8 @@ public final class EsScriptNodes {
     }
 
     /**
-     * Calls this script's {@code Server RPC} of that name — sent to the server from the client that
-     * owns the entity, run at once on the server, <b>absorbed</b> on any other copy. {@code sent}
-     * says which of the three happened.
+     * Calls this script's {@code Server RPC} of that name — sent to the server from the client that owns the entity,
+     * run at once on the server, absorbed on any other copy. {@code sent} says which of the three happened.
      */
     @NodeAttribute(name = "es_call_server_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class CallServerRpc extends AnnotatedNode implements RpcCaller {

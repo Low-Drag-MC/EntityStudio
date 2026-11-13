@@ -19,17 +19,16 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The parameters a {@code Custom Script Event} declares — Unreal's user-defined pins on a
- * {@code UK2Node_CustomEvent}</b> (design doc 24 §14.6).
+ * The parameters a {@code Custom Script Event} declares: Unreal's user-defined pins on a
+ * {@code UK2Node_CustomEvent} (design doc 24 §14.6).
  *
- * <p>A declaration is a list of (name, type). It lives in one option on the event node, packed
- * as {@code name=typeId;name=typeId}, so a saved script carries it and a caller can read it from
- * the script it names ({@link ScriptAssets#customScriptEvents}). The event publishes one output per
- * parameter and a caller offers one input per parameter, <b>addressed by position</b>
- * ({@link #portId}: {@code p0, p1, …}) with the name as the pin's label. Renaming a parameter
- * therefore changes what its pin says, not which pin it is, and the wires into it stay — Unreal
- * keeps them through {@code ReconstructNode} by matching old pins to new; positional ids need no
- * matching. Removing or reordering parameters moves pins, as it does there.
+ * <p>A declaration is a list of (name, type), packed as {@code name=typeId;name=typeId} into one option on the event
+ * node, so a saved script carries it and a caller can read it from the script it names
+ * ({@link ScriptAssets#customScriptEvents}). The event has one output per parameter and a caller one input,
+ * addressed by position ({@link #portId}: {@code p0, p1, …}) with the name as the label. Renaming a parameter
+ * therefore changes what its pin says, not which pin it is, and its wires stay (Unreal keeps them through
+ * {@code ReconstructNode} by matching old pins to new; positional ids need no matching). Removing or reordering
+ * parameters moves pins, as it does there.
  *
  * <p>Values travel by name, as a {@code Map<String, Object>}: what Java hands to
  * {@code ScriptComponent.callCustomScriptEvent}, what {@code Call Custom Script Event} builds from its pins, what a
@@ -38,24 +37,15 @@ import org.jetbrains.annotations.Nullable;
 public final class EventParams {
 
     /**
-     * One parameter: its name, as the pin is labelled, the type the pin takes, and what the pin
-     * starts out holding.
+     * One parameter: its name (the pin's label), the type the pin takes, and what the pin starts out holding.
      *
-     * <h2>⚠️⚠️⚠️ Why {@code declaredDefault} exists</h2>
+     * <p>{@code declaredDefault} has to go on the pin: an input pin nothing is wired to reads back as its type's zero,
+     * not null, so there is no later moment at which "the author did not touch this" can be told from "the author
+     * typed 0". Without it, {@code KnockUpExample}'s hang dial (default 1) got 0 from every caller that left the pin
+     * alone, and the arc silently came out in the wrong shape.
      *
-     * <p>An input pin nothing is wired to does <b>not</b> read back as null — it reads back as its
-     * type's zero. So a declaration that carries a default of its own has to put that default
-     * <i>on the pin</i>, because there is no later moment at which "the author did not touch this"
-     * can still be told apart from "the author typed 0".
-     *
-     * <p>It was missing, and what that cost is worth writing down: {@code KnockUpExample} declared
-     * a hang dial defaulting to 1, every caller that did not set the pin sent 0 instead, and the
-     * arc quietly came out as half the height it was asked for in a different shape. Nothing threw,
-     * nothing logged, and the handler's own comment said the untouched case would fall through to
-     * "the author's default" — a branch that could never be reached.
-     *
-     * <p>Null means the declaration has none, which is the ordinary case: a script's custom event
-     * parameters are named and typed but not given values.
+     * <p>Null means the declaration has none, the ordinary case: a script's custom event parameters are named and
+     * typed but not given values.
      */
     public record Param(String name, TypeHandle type, @Nullable Object declaredDefault) {
 
@@ -176,21 +166,20 @@ public final class EventParams {
     }
 
     /**
-     * <b>Writes onto every caller in {@code model} the declaration it mirrors</b>, so that a load
-     * which builds the caller before its event — the order nodes come back in is not promised —
-     * or before the other script it names can be read, still gives it its parameter pins, and the
-     * wires and constants on them survive the round trip. Unreal's call node saves its own pins
-     * for the same reason. Called before a script graph is written out
-     * ({@code EsScriptGraph}); a caller whose event cannot be found keeps what it last wrote.
+     * Writes onto every caller in {@code model} the declaration it mirrors, so that a load which builds the caller
+     * before its event (node order on load is not promised), or before the other script it names can be read, still
+     * gives it its parameter pins, and the wires and constants on them survive. Unreal's call node saves its own pins
+     * for the same reason. Called before a script graph is written out ({@code EsScriptGraph}); a caller whose event
+     * cannot be found keeps what it last wrote.
      *
-     * <p>Writing the option re-defines the caller (LDLib2 does that for any option change), which
-     * is harmless here: the declaration it then reads is the one it already mirrors.
+     * <p>Writing the option re-defines the caller (LDLib2 does that for any option change), which is harmless: the
+     * declaration it then reads is the one it already mirrors.
      */
     public static void mirrorCallers(@Nullable GraphModel model) {
         if (model == null) {
             return;
         }
-        // ⚠️ a plain copy, not List.copyOf: the node list keeps a null hole where a deleted node
+        // a plain copy, not List.copyOf: the node list keeps a null hole where a deleted node
         // was, and the first undo snapshot after deleting a node serialises the graph through here
         for (var node : new ArrayList<>(model.getNodeModels())) {
             if (node instanceof ICustomNodeModel custom
@@ -212,18 +201,16 @@ public final class EventParams {
     // ---- changing a declaration under wires ----
 
     /**
-     * <b>Replaces the declaration on {@code event} with {@code after}, moving the wires and
-     * constants on its pins and on every caller's with the parameters they belong to</b> —
-     * Unreal's {@code ReconstructNode}, which keeps a wire on the pin of the same name; here the
-     * pins are positional, so what a rename leaves alone, a removal or a re-order has to carry.
+     * Replaces the declaration on {@code event} with {@code after}, moving the wires and constants on its pins and on
+     * every caller's with the parameters they belong to: Unreal's {@code ReconstructNode}, which keeps a wire on the
+     * pin of the same name. Here pins are positional, so what a rename leaves alone, a removal or a re-order has to
+     * carry.
      *
-     * <p>Each parameter of {@code before} is looked for in {@code after} (same name and type; a
-     * parameter changed in place keeps its index), which says where its pin went. Every wire and
-     * embedded constant on the old pins is taken off first — a pin that vanishes under a wire is
-     * kept by the graph model as a <i>missing port</i> placeholder rather than deleted — then the
-     * option is written, the event and its callers are re-defined, and what was captured is put
-     * back on the pins the parameters now occupy. A parameter that is gone takes its wires with
-     * it, as in Unreal.
+     * <p>Each parameter of {@code before} is looked for in {@code after} (same name and type; a parameter changed in
+     * place keeps its index), which says where its pin went. Every wire and embedded constant on the old pins is taken
+     * off first (a pin that vanishes under a wire is kept by the graph model as a missing-port placeholder rather than
+     * deleted), then the option is written, the event and its callers are re-defined, and what was captured is put
+     * back on the pins the parameters now occupy. A parameter that is gone takes its wires with it, as in Unreal.
      */
     public static void redeclare(
             @Nullable GraphModel model,
@@ -235,16 +222,14 @@ public final class EventParams {
     }
 
     /**
-     * The same, for a declaration whose callers are found some other way — an rpc entry's, whose
-     * call nodes are matched by kind as well as by name ({@code EsScriptNodes.RpcCaller}).
+     * The same, for a declaration whose callers are found some other way: an rpc entry's, whose call nodes are
+     * matched by kind as well as by name ({@code EsScriptNodes.RpcCaller}).
      *
-     * <p>⚠️ <b>Every list of parameters has to come through here, not through
-     * {@code setOption(OPTION, …)}.</b> Writing the option re-defines the node that owns it and
-     * <i>nothing else</i>, so an entry edited that way grows its pins while every caller of it goes
-     * on drawing the pins of the old declaration — the single {@code args} compound, for a
-     * declaration that had none — until something else happens to re-define them. That was the state
-     * of the rpc list for one commit, and no test that built a graph and loaded it could see it:
-     * a load defines every node once, from the declaration, so both ends agree.
+     * <p>Every list of parameters has to come through here, not through {@code setOption(OPTION, …)}. Writing the
+     * option re-defines only the node that owns it, so an entry edited that way grows its pins while every caller goes
+     * on drawing the old declaration's (the single {@code args} compound, for one that had none) until something else
+     * re-defines them. A test that builds a graph and loads it cannot see this: a load defines every node once, from
+     * the declaration, so both ends agree.
      */
     public static void redeclare(
             @Nullable GraphModel model,
@@ -432,14 +417,12 @@ public final class EventParams {
     }
 
     /**
-     * One parameter: a foldable group titled with the parameter's own name, holding its name and
-     * type.
+     * One parameter: a foldable group titled with the parameter's name, holding its name and type.
      *
-     * <p>⚠️ The title is re-set when the name is committed, and not only built from it. The array
-     * group only rebuilds a row when the value it holds stops matching the list
-     * ({@code ArrayConfiguratorGroup.screenTick}), and typing goes through the row's own setter,
-     * which updates that value in place — deliberately, so the field is not replaced under the
-     * cursor. So nothing would relabel the group on a rename unless this does.
+     * <p>The title is re-set when the name is committed, not only built from it. The array group rebuilds a row only
+     * when the value it holds stops matching the list ({@code ArrayConfiguratorGroup.screenTick}), and typing goes
+     * through the row's own setter, which updates that value in place (so the field is not replaced under the
+     * cursor). Nothing else would relabel the group on a rename.
      */
     private static Configurator row(Supplier<Param> get, Consumer<Param> set, Supplier<Collection<TypeHandle>> types) {
         ConfiguratorGroup row = new ConfiguratorGroup(get.get().name(), false);

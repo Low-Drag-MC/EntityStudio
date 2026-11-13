@@ -5,16 +5,16 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which node a latent function was called from, on which run</b> — Unreal's {@code FLatentActionInfo}, handed to a
- * {@code @ScriptCallable} that takes one, which is what makes it latent: its node has one way on, {@code Completed},
+ * Which node a latent function was called from, on which run: Unreal's {@code FLatentActionInfo}, handed to a
+ * {@code @ScriptCallable} that takes one, which is what makes it latent. Its node has one way on, {@code Completed},
  * taken when the action the function started finishes. Its pin is never drawn; the call fills it in.
  *
  * <p>The function decides what a second call while one is pending means, as Unreal's do with
- * {@code FindExistingAction} ({@code KismetSystemLibrary.cpp:2626-2680}): {@code Delay} lets the one it has run on,
- * {@code Retriggerable Delay} starts it over. One action per node and run.
+ * {@code FindExistingAction}: {@code Delay} lets the one it has run on, {@code Retriggerable Delay} starts it over. One
+ * action per node and run.
  *
  * @param node the node to continue
- * @param host what keeps the action and the clock — the script component's, or the ability's run
+ * @param host what keeps the action and the clock: the script component's, or the ability's run
  */
 public record LatentInfo(NodeModel node, LatentHost host) {
 
@@ -26,9 +26,9 @@ public record LatentInfo(NodeModel node, LatentHost host) {
     }
 
     /**
-     * Makes {@code action} what this node waits on — Unreal's {@code AddNewAction}; one it waited on before is let go.
-     * ⚠️ So may this one be, at once ({@link LatentAction#cancel}): a host past its sweep — an ability that has ended, a
-     * graph being retired — keeps nothing more. Arm what it waits on first, so the cancel finds it.
+     * Makes {@code action} what this node waits on, Unreal's {@code AddNewAction}; one it waited on before is let go.
+     * So may this one be, at once ({@link LatentAction#cancel}): a host past its sweep (an ability that has ended, a
+     * graph being retired) keeps nothing more. Arm what it waits on first, so the cancel finds it.
      */
     public void start(LatentAction action) {
         LatentAction pending = host.latentAction(node.getUid());
@@ -39,10 +39,10 @@ public record LatentInfo(NodeModel node, LatentHost host) {
     }
 
     /**
-     * {@code action} is done: the node goes on from {@code Completed} — unless something has taken its place. It stays
-     * the node's until the node has gone on, as Unreal's stays in its manager until the manager runs the response: a run
-     * under way queues the resume, and the node reached again before it finds the wait still there rather than starting
-     * another — which would come back a second time.
+     * {@code action} is done: the node goes on from {@code Completed}, unless something has taken its place. It stays
+     * the node's until the node has gone on, as Unreal's stays in its manager until the manager runs the response: a
+     * run under way queues the resume, and the node reached again before it finds the wait still there rather than
+     * starting another, which would come back a second time.
      */
     public void finish(LatentAction action) {
         if (host.latentAction(node.getUid()) == action) {

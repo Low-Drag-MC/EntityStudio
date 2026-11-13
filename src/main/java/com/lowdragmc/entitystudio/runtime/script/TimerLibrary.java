@@ -12,10 +12,10 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Timers that run a script's event</b> — Unreal's {@code Set Timer by Event} and {@code Set Timer by Function Name}
- * and their next-tick forms ({@code UKismetSystemLibrary}, {@code Utilities|Time}), over the tree's {@link ESTimers},
- * the Java API. What they hand back is what the timer functions on {@link ESTimers} take — Clear, Pause, Unpause, Is
- * Timer Active.
+ * Timers that run a script's event: Unreal's {@code Set Timer by Event} and {@code Set Timer by Function Name} and
+ * their next-tick forms ({@code UKismetSystemLibrary}, {@code Utilities|Time}), over the tree's {@link ESTimers}, the
+ * Java API. What they hand back is what the timer functions on {@link ESTimers} take (Clear, Pause, Unpause, Is Timer
+ * Active).
  *
  * <p>The timer is the event's tree's and is set under its script, so it goes with that script: a timer set on another
  * object's event ends when that object does.
@@ -37,9 +37,9 @@ public final class TimerLibrary {
      * @param initialStartDelay         seconds added to Time before the first firing
      * @param initialStartDelayVariance at most this many seconds more or less, at random, added to the first firing
      * @return the timer, for the timer functions; none when nothing was set
-     * @implNote {@code KismetSystemLibrary.cpp:735-764}: the first firing waits Time + Initial Start Delay, the delay
-     * moved by a random amount within the variance; the event's existing timer is found and set again
-     * ({@code K2_FindDynamicTimerHandle}). Time on the tick clock, as every timer here.
+     * @implNote As Unreal's: the first firing waits Time + Initial Start Delay, the delay moved by a random amount
+     * within the variance; the event's existing timer is found and set again ({@code K2_FindDynamicTimerHandle}). Time
+     * on the tick clock, as every timer here.
      */
     @ScriptCallable(
             displayName = "Set Timer by Event",
@@ -107,8 +107,8 @@ public final class TimerLibrary {
      * @param initialStartDelay         seconds added to Time before the first firing
      * @param initialStartDelayVariance at most this many seconds more or less, at random, added to the first firing
      * @return the timer, for the timer functions; none when nothing was set
-     * @implNote {@code KismetSystemLibrary.cpp:691-711}, which refuses a function with parameters. Unreal leaves the
-     * variance out on its way to Set Timer by Event (its own bug); it is passed on here.
+     * @implNote As Unreal's, which refuses a function with parameters. Unreal leaves the variance out on its way to Set
+     * Timer by Event (its own bug); it is passed on here.
      */
     @ScriptCallable(
             displayName = "Set Timer by Function Name",
@@ -145,7 +145,7 @@ public final class TimerLibrary {
         return event == null ? ESTimers.Handle.NONE : setTimerForNextTickByEvent(run, event);
     }
 
-    /** The timers an event's script counts on, or null — said once — when it names nothing or its script is on no tree. */
+    /** The timers an event's script counts on; null, said once, when it names nothing or its script is on no tree. */
     @Nullable
     private static ESTimers timersOf(@Nullable ScriptEventRef event, String what) {
         if (event == null || !event.isBound()) {
@@ -164,7 +164,10 @@ public final class TimerLibrary {
         return timers;
     }
 
-    /** The first of {@code object}'s scripts that declares {@code name} with no parameters, as an event; null, said once, for none. */
+    /**
+     * The first of {@code object}'s scripts that declares {@code name} with no parameters, as an event; null, said
+     * once, for none.
+     */
     @Nullable
     private static ScriptEventRef byName(@Nullable ESObject object, @Nullable String name, String what) {
         if (object == null || name == null || name.isBlank()) {

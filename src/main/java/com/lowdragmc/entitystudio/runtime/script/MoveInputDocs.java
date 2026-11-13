@@ -26,13 +26,13 @@ import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What an author reads about the movement inputs</b> — the list {@code Set Movement Input} picks a block from,
- * narrowed to the inputs one kind of mover reads; the checklist of that block's fields; and the description each
- * opens: what the field means, what its pins carry, how two writes of it combine, and which movers read it.
+ * What an author reads about the movement inputs: the list {@code Set Movement Input} picks a block from, narrowed to
+ * the inputs one kind of mover reads; the checklist of that block's fields; and the description each opens (what the
+ * field means, what its pins carry, how two writes of it combine, and which movers read it).
  *
- * <p>All of it is generated from the declarations — {@link MoveIntentBlockType#fields()} and the movers'
- * {@code inputBlocks()} — so a block another mod registers with its fields declared reads exactly as ours does,
- * with nothing here knowing it. The same arrangement {@link ESEventDocs} has with declared events.
+ * <p>All of it is generated from the declarations ({@link MoveIntentBlockType#fields()} and the movers'
+ * {@code inputBlocks()}), so a block another mod registers with its fields declared reads exactly as ours does, with
+ * nothing here knowing it. The same arrangement {@link ESEventDocs} has with declared events.
  */
 public final class MoveInputDocs {
 
@@ -47,9 +47,9 @@ public final class MoveInputDocs {
     // ---- the block picker ----
 
     /**
-     * <b>Which input block</b>: a mover filter — every kind of mover, or one — over the list of blocks it reads,
-     * searchable by name, id, a field's name or the mover's; at the end of the row, the help icon that opens the
-     * picked block's description.
+     * Which input block: a mover filter (every kind of mover, or one) over the list of blocks it reads, searchable by
+     * name, id, a field's name or the mover's; at the end of the row, the help icon that opens the picked block's
+     * description.
      *
      * <p>The filter is only a way of looking: what the node keeps is the block, which is what it writes, so a node
      * picked through "Character Movement" still does the same thing on a body whose mover is something else that
@@ -160,8 +160,8 @@ public final class MoveInputDocs {
     // ---- the field checklist ----
 
     /**
-     * <b>Which of the block's fields to set</b> — Unreal's {@code Set Members in} checklist. One row per field, each
-     * with its description as the tip; ticked is written, unticked is left alone.
+     * Which of the block's fields to set: Unreal's {@code Set Members in} checklist. One row per field, each with its
+     * description as the tip; ticked is written, unticked is left alone.
      *
      * <p>Rebuilds itself when the block changes under it: the Inspector keeps an option's rows while the set of
      * options stays the same, and the block is a value, not a different option.
@@ -220,7 +220,7 @@ public final class MoveInputDocs {
     }
 
     /**
-     * <b>Which fields to hold back</b> — an Input Lock Window's checklist: every {@linkplain MoveInputField#lockable()
+     * Which fields to hold back: an Input Lock Window's checklist. Every {@linkplain MoveInputField#lockable()
      * lockable} field of every block a graph is offered, a fold per block when there is more than one, so another
      * mod's button is listed beside Jump.
      *

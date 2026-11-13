@@ -17,16 +17,15 @@ import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
 /**
- * <b>Which montages, as a pin</b> — the value a montage event's filter takes: a dropdown of the four ways to name
- * a set of them ({@link MontageFilter}) and under it the one row that way needs — the library picker for a
- * montage, the tag picker for a tag, a text box for a name, nothing for "any". The value is the filter's one
- * string, in {@link MontageFilter}'s grammar, so it can be wired from anything that makes one.
+ * Which montages, as a pin: the value a montage event's filter takes. A dropdown of the four ways to name a set of
+ * them ({@link MontageFilter}, through LDLib2's {@link ConfiguratorSelectorConfigurator}) and under it the one row that
+ * way needs: the library picker for a montage, the tag picker for a tag, a text box for a name, nothing for "any". The
+ * value is the filter's one string, in {@link MontageFilter}'s grammar, so it can be wired from anything that makes
+ * one.
  *
- * <p>{@link ConfiguratorSelectorConfigurator} is LDLib2's control for exactly this shape.
- *
- * <p>⚠️ Choosing a way before filling it in leaves an empty value, which reads as "any", and the dropdown would
- * spring back under the author's hand. So the chosen way is remembered while the value is empty — by the pin, for
- * as long as it exists; an empty value <i>is</i> "any", and nothing else needs the choice.
+ * <p>Choosing a way before filling it in leaves an empty value, which reads as "any", and the dropdown would spring
+ * back under the author's hand. So the chosen way is remembered by the pin while the value is empty; an empty value is
+ * "any", and nothing else needs the choice.
  */
 public final class MontageFilterPin {
 
@@ -54,9 +53,8 @@ public final class MontageFilterPin {
 
     /** The two rows, unlabelled as every inline editor here is: the pin draws its own name beside them. */
     private static ConfiguratorSelectorConfigurator<MontageFilter.Kind> editor(IFieldValueConfigurable value) {
-        // ⚠️⚠️⚠️ A LIVE supplier: the control is built with forceUpdate, so it calls this every screen tick and
-        // resets itself to whatever it answers — a kind captured once would un-pick the author's choice on the
-        // next frame.
+        // a live supplier: the control is built with forceUpdate, so it calls this every screen tick and resets
+        // itself to whatever it answers; a kind captured once would un-pick the author's choice on the next frame
         Supplier<MontageFilter.Kind> live = () -> {
             String current = valueOf(value);
             MontageFilter.Kind chosen = CHOSEN.get(value);
@@ -67,9 +65,8 @@ public final class MontageFilterPin {
                 live,
                 picked -> {
                     CHOSEN.put(value, picked);
-                    // only when the shape changes: switching Tag → Name on "#attack" would otherwise keep a value the
-                    // new
-                    // way reads as a name of "#attack"
+                    // only when the shape changes: switching Tag to Name on "#attack" would otherwise keep a value
+                    // the new way reads as a name of "#attack"
                     String current = valueOf(value);
                     if (!current.isEmpty() && MontageFilter.kindOf(current) != picked) {
                         value.setValue("");

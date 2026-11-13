@@ -4,20 +4,20 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A run that is asked a question and has to answer it</b> — what Unreal's function overrides with a return
- * value are, {@code K2_ShouldAbilityRespondToEvent} and {@code K2_CanActivateAbility} among them: Java runs an entry with
- * one of these as the run's {@code extra}, the entry reads the question off it, and a {@code Return Node} on the way out
+ * A run that is asked a question and has to answer it: what Unreal's function overrides with a return value are,
+ * {@code K2_ShouldAbilityRespondToEvent} and {@code K2_CanActivateAbility} among them. Java runs an entry with one of
+ * these as the run's {@code extra}, the entry reads the question off it, and a {@code Return Node} on the way out
  * writes the answer.
  *
  * <p>The extra rather than a pin, as {@code Hit} and a montage's callback are: the run is the frame, and nothing in
  * KilaGraph has to know a graph can give anything back (design doc 44 §3.2).
  *
- * <p>⚠️ <b>The first {@code Return Node} reached answers</b>, as Unreal's function ends there. Unlike Unreal's, the
- * flow does not stop: a Sequence's later pins and a loop's later rounds still run, and only their Return Nodes are
- * ignored — so nothing with an effect belongs after one.
+ * <p>The first {@code Return Node} reached answers, as Unreal's function ends there. Unlike Unreal's, the flow does
+ * not stop: a Sequence's later pins and a loop's later rounds still run, and only their Return Nodes are ignored, so
+ * nothing with an effect belongs after one.
  *
- * <p>⚠️ A run that never reaches a {@code Return Node} has not answered, and the asker decides what that means —
- * Unreal's function returns its result pin's default, so a refusal for a yes/no.
+ * <p>A run that never reaches a {@code Return Node} has not answered, and the asker decides what that means (Unreal's
+ * function returns its result pin's default, so a refusal for a yes/no).
  */
 public final class ScriptAnswer {
 

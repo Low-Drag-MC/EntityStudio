@@ -15,37 +15,37 @@ import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A script's event entries, subscribed</b> — Unreal's {@code BindDynamicDelegates} for one Blueprint:
- * every {@link BoundEventEntry} of the graph is added to the event it names, on whatever the event's locator finds
- * for the script, and a firing runs the entries whose fixed filters let it through — a filter that is a pin is
- * the entry's own to read when it runs.
+ * A script's event entries, subscribed: Unreal's {@code BindDynamicDelegates} for one Blueprint. Every
+ * {@link BoundEventEntry} of the graph is added to the event it names, on whatever the event's locator finds for the
+ * script, and a firing runs the entries whose fixed filters let it through; a filter that is a pin is the entry's own
+ * to read when it runs.
  *
- * <p>The entries are grouped by what they subscribe to — event and object — so ten entries on one volume are
- * one subscription. The sources are looked for again when the locator's memo moves (the tree changed shape,
- * the entity got another mount) and not otherwise.
+ * <p>The entries are grouped by what they subscribe to (event and object), so ten entries on one volume are one
+ * subscription. The sources are looked for again when the locator's memo moves (the tree changed shape, the entity got
+ * another mount) and not otherwise.
  *
- * <p>⚠️ A run is started through the {@link Host}, which owns every gate — a switched-off script, a copy that
- * does not run scripts, a graph being replaced — so nothing here decides whether a script may run.
+ * <p>A run is started through the {@link Host}, which owns every gate (a switched-off script, a copy that does not run
+ * scripts, a graph being replaced), so nothing here decides whether a script may run.
  */
 public final class ScriptEventBindings {
 
     /** Whoever runs the entries. */
     public interface Host {
         /**
-         * Brings the graph up to date before a firing is run — which may index another graph: the asset was
-         * saved over since the last tick, and the first firing after a save runs the saved graph.
+         * Brings the graph up to date before a firing is run, which may index another graph: the asset was saved over
+         * since the last tick, and the first firing after a save runs the saved graph.
          */
         void resolve();
 
         void runEventEntries(List<NodeModel> entries, ESEventCall call);
 
-        /** Which machine the script runs on — "server" or "client" — for what is said of it. */
+        /** Which machine the script runs on ("server" or "client"), for what is said of it. */
         String side();
     }
 
     private record Entry(NodeModel node, Map<String, String> options) {}
 
-    /** What a group subscribes to — the same key in a re-indexed graph is the same subscription. */
+    /** What a group subscribes to: the same key in a re-indexed graph is the same subscription. */
     private record Key(ESEvent<?, ?> event, String objectName) {}
 
     private record Group(Key key, List<Entry> entries) {
@@ -54,10 +54,10 @@ public final class ScriptEventBindings {
         }
     }
 
-    /** A firing owed to a group once it has begun — see {@link ESEvent.Replay}. */
+    /** A firing owed to a group once it has begun ({@link ESEvent.Replay}). */
     private record Owed(Group group, Object source, Object payload) {}
 
-    /** One group listening on one source — {@code held} until it is let go of, which its listener asks first. */
+    /** One group listening on one source, {@code held} until it is let go of, which its listener asks first. */
     private record Bound(Group group, Object source, Subscription subscription, Held held) {}
 
     /** Whether a subscription is still held. */
@@ -81,7 +81,7 @@ public final class ScriptEventBindings {
         this.host = host;
     }
 
-    /** The entries of a newly resolved graph — or none — replacing whatever was subscribed. */
+    /** The entries of a newly resolved graph, or none, replacing whatever was subscribed. */
     public void index(@Nullable EsScriptGraph graph) {
         unbind();
         generation++;
@@ -105,13 +105,12 @@ public final class ScriptEventBindings {
     }
 
     /**
-     * Subscribes, or looks for the sources again when what they are found from has moved — from the moment the
-     * script is switched on and on every tick after, so a source that arrives late, a mount added afterwards, is
-     * heard.
+     * Subscribes, or looks for the sources again when what they are found from has moved, from the moment the script
+     * is switched on and on every tick after, so a source that arrives late (a mount added afterwards) is heard.
      *
-     * <p>⚠️ Looking again keeps what is still there. A source found again is not subscribed again, so what was
-     * under way on it is not owed a second time: the tree changing shape under an open overlap must not tell
-     * the script it began twice.
+     * <p>Looking again keeps what is still there. A source found again is not subscribed again, so what was under way
+     * on it is not owed a second time: the tree changing shape under an open overlap must not tell the script it began
+     * twice.
      */
     public void refresh(@Nullable ESObject owner) {
         if (owner == null || groups.isEmpty()) {
@@ -136,8 +135,7 @@ public final class ScriptEventBindings {
                     kept.add(had);
                     continue;
                 }
-                // ⚠️ a subscription let go of runs nothing — one whose unsubscribe threw may still be on its source,
-                // and
+                // a subscription let go of runs nothing: one whose unsubscribe threw may still be on its source, and
                 // would run the old graph's entries on the new one, or run them twice once subscribed again
                 Held held = new Held();
                 kept.add(new Bound(
@@ -185,8 +183,8 @@ public final class ScriptEventBindings {
     }
 
     /**
-     * Tells the entries what was already under way when they subscribed — after {@code Begin Play}, and only
-     * what still is.
+     * Tells the entries what was already under way when they subscribed: after {@code Begin Play}, and only what
+     * still is.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public void tellOwed() {
@@ -213,12 +211,12 @@ public final class ScriptEventBindings {
     }
 
     /**
-     * One subscription off — no longer held first, so its listener runs nothing whatever follows — ⚠️ whatever its
-     * unsubscribe throws (its event's code, another mod's too: an event may bring its own subscriber), said once for this
-     * side, the event and where it threw, as Bind Event's are ({@code BoundEvents.close}). One that threw used to leave
-     * the rest subscribed and stop what was letting them go half-way: the script switching off (its tasks, waits and
-     * bindings kept, its End Play never run), a graph being indexed anew, the sources being looked for again (what was
-     * just subscribed, lost).
+     * One subscription off: no longer held first, so its listener runs nothing whatever follows; whatever its
+     * unsubscribe throws (its event's code, or another mod's, as an event may bring its own subscriber) is caught and
+     * said once for this side, the event and where it threw, as Bind Event's are ({@code BoundEvents.close}). A throw
+     * used to leave the rest subscribed and stop half-way whatever was letting them go: the script switching off (its
+     * tasks, waits and bindings kept, its End Play never run), a graph being indexed anew, the sources being looked
+     * for again (what was just subscribed, lost).
      */
     private void close(Bound one) {
         one.held().on = false;
@@ -244,8 +242,8 @@ public final class ScriptEventBindings {
     }
 
     /**
-     * Whether {@code payload} ends a firing still owed — then it is struck off and its end is not told either:
-     * the entries never heard it begin, and an end of nothing takes a count below zero.
+     * Whether {@code payload} ends a firing still owed; then it is struck off and its end is not told either: the
+     * entries never heard it begin, and an end of nothing takes a count below zero.
      */
     private boolean forgiveOwed(ESEvent<?, ?> event, Object payload) {
         ESEvent<?, ?> begins = event.closes();
@@ -269,8 +267,8 @@ public final class ScriptEventBindings {
         host.resolve();
         Group current = group;
         if (generation != indexed) {
-            // ⚠️ The graph was saved over since this was subscribed, and resolving indexed the new one: its
-            // entries for the same subscription run, not the old graph's nodes on the new runner
+            // the graph was saved over since this was subscribed, and resolving indexed the new one: its entries for
+            // the same subscription run, not the old graph's nodes on the new runner
             current = null;
             for (Group candidate : groups) {
                 if (candidate.key().equals(group.key())) {

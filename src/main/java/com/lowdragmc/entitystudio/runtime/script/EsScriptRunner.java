@@ -16,15 +16,14 @@ import org.jetbrains.annotations.Nullable;
 /**
  * One script: a KilaGraph executor over a deserialised graph, run once per call.
  *
- * <p><b>Executor per holder, not shared across threads.</b> KilaGraph's executor is explicitly not
- * thread-safe and holds the run's value slots, its memo generation and its per-node cross-run
- * state. A {@code ScriptComponent} therefore owns one; a script notify holds one per side
- * ({@code ScriptNotifyRunner}), which is safe because notifies are delivered on one thread
- * per side. None of the sealing and worker machinery {@code EventGraphExecution} needs
- * applies: no script runs on a worker.
+ * <p>Executor per holder, not shared across threads: KilaGraph's executor is not thread-safe and holds the run's value
+ * slots, its memo generation and its per-node cross-run state. A {@code ScriptComponent} therefore owns one; a script
+ * notify holds one per side ({@code ScriptNotifyRunner}), which is safe because notifies are delivered on one thread
+ * per side. None of the sealing and worker machinery {@code EventGraphExecution} needs applies: no script runs on a
+ * worker.
  *
- * <p>Deserialised privately rather than through a shared cache for the same reason: one holder, and
- * an editor that may be saving over the asset while it runs.
+ * <p>Deserialised privately rather than through a shared cache for the same reason: one holder, and an editor that
+ * may be saving over the asset while it runs.
  */
 public final class EsScriptRunner {
 
@@ -56,29 +55,28 @@ public final class EsScriptRunner {
     /**
      * Whether a run is in progress, and the runs asked for while it was.
      *
-     * <p>⚠️ <b>The executor is not re-entrant</b>, and a run can ask for another on the same runner:
-     * a {@code Call Server RPC} node whose call runs locally — on the server, in the editor — enters
-     * the rpc entry of the very graph that is running. Nesting that would let the inner run's
-     * {@code clearCache} and its final {@code bind(null)} wipe the outer run's memo and context, so
-     * every node after the call node answered its no-run default. The inner run is queued instead
-     * and runs when the outer one has finished, as its own run — unless it asks to run now
-     * ({@link #executeNow}), which nests it inside the running one without either of those: what Unreal
-     * runs inside the call that set it off does that — a custom event called, an event's or a bound
-     * event's broadcast, an rpc run locally, an ability task's delegate, an ability's end. What is still
-     * queued is a wait coming back, which Unreal runs on a tick of its own.
+     * <p>The executor is not re-entrant, and a run can ask for another on the same runner: a {@code Call Server RPC}
+     * node whose call runs locally — on the server, in the editor — enters the rpc entry of the very graph that is
+     * running. Nesting that would let the inner run's {@code clearCache} and its final {@code bind(null)} wipe the
+     * outer run's memo and context, so every node after the call node answered its no-run default. The inner run is
+     * queued instead and runs when the outer one has finished, as its own run — unless it asks to run now
+     * ({@link #executeNow}), which nests it inside the running one without either of those. That is for what Unreal
+     * runs inside the call that set it off: a custom event called, an event's or a bound event's broadcast, an rpc run
+     * locally, an ability task's delegate, an ability's end. What is still queued is a wait coming back, which Unreal
+     * runs on a tick of its own.
      */
     private boolean running;
 
     private final ArrayDeque<Object[]> deferred = new ArrayDeque<>();
     /**
      * How deep runs may be in one another on one thread, whichever runners they are on — Unreal's
-     * {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:79}) — see {@link #deeper}.
+     * {@code GScriptRecurseLimit}, the same number — see {@link #deeper}.
      */
     public static final int RECURSE_LIMIT = 120;
     /**
      * How deep runs are in one another on this thread now, and whether the limit was reached — Unreal's
-     * {@code FBlueprintContextTracker}, a thread's, not a script's ({@code ScriptCore.cpp:306}): a chain that goes
-     * through several scripts shares one budget.
+     * {@code FBlueprintContextTracker}, a thread's, not a script's: a chain that goes through several scripts shares
+     * one budget.
      */
     private static final ThreadLocal<int[]> DEPTH = ThreadLocal.withInitial(() -> new int[2]);
 
@@ -108,13 +106,12 @@ public final class EsScriptRunner {
     /**
      * Builds a runner from a saved graph, or null when there is nothing runnable in it.
      *
-     * <p>Null is not an error and is the common case: a component with no script assigned, or an
-     * asset this side cannot resolve. Both mean the component contributes nothing, which is what it
-     * did before anybody assigned a script.
+     * <p>Null is not an error and is the common case: a component with no script assigned, or an asset this side cannot
+     * resolve. Both mean the component contributes nothing, which is what it did before anybody assigned a script.
      *
-     * <p>⚠️ A graph with <b>no entry nodes</b> is still a valid runner. It simply never runs — which
-     * is exactly what an author who has not added an entry yet has built, and refusing to load it
-     * would make "I added a node and it started working" impossible to reach by adding a node.
+     * <p>A graph with no entry nodes is still a valid runner. It simply never runs — which is exactly what an author
+     * who has not added an entry yet has built, and refusing to load it would make "I added a node and it started
+     * working" impossible to reach by adding a node.
      */
     @Nullable
     public static EsScriptRunner of(@Nullable CompoundTag graphTag) {
@@ -122,12 +119,11 @@ public final class EsScriptRunner {
     }
 
     /**
-     * The same, for a graph type that is not a plain script — today {@code EsAbilityGraph}, whose
-     * library is the script's plus the ability's.
+     * The same, for a graph type that is not a plain script — an ability's, a calculation's, a sense's, a state tree
+     * node's — whose library is the script's plus its own.
      *
-     * <p>⚠️ The factory rather than a class: a graph's constructor is what loads its node families
-     * into the registry, so "which type" has to be decided by calling one, not by reflection over a
-     * class that may never have been touched.
+     * <p>The factory rather than a class: a graph's constructor is what loads its node families into the registry, so
+     * "which type" has to be decided by calling one, not by reflection over a class that may never have been touched.
      */
     @Nullable
     public static EsScriptRunner of(@Nullable CompoundTag graphTag, Supplier<? extends EsScriptGraph> factory) {
@@ -135,9 +131,8 @@ public final class EsScriptRunner {
             return null;
         }
         try {
-            // Straight to the graph model rather than through GraphResource: the resource API's
-            // signatures name editor GUI types, and a prefab carrying a script has to load on a
-            // dedicated server too — where it now runs as well.
+            // straight to the graph model rather than through GraphResource: the resource API's signatures name
+            // editor GUI types, and a prefab carrying a script has to load (and run) on a dedicated server too
             EsScriptGraph graph = factory.get();
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
             return new EsScriptRunner(graph, new EsScriptEnv(), "a prefab script");
@@ -157,20 +152,19 @@ public final class EsScriptRunner {
     }
 
     /**
-     * <b>Runs the graph from each of {@code entries}, in order, as one run.</b>
+     * Runs the graph from each of {@code entries}, in order, as one run.
      *
-     * <p>One bind and one memo generation for the whole batch, because it is one moment: what one
-     * entry's exec nodes published stays readable to the next, and clearing between them would make
-     * that depend on which event happened to fire first. (A pure node is worked out again for each exec
-     * node that reads it either way — KilaGraph's rule, as Unreal's.)
+     * <p>One bind and one memo generation for the whole batch, because it is one moment: what one entry's exec nodes
+     * published stays readable to the next, and clearing between them would make that depend on which event happened
+     * to fire first. (A pure node is worked out again for each exec node that reads it either way — KilaGraph's rule,
+     * as Unreal's.)
      *
-     * <p>⚠️ <b>An empty list does nothing at all — not even the bind.</b> That is the point of the
-     * design it replaced: a tick on which nothing was pressed costs one {@code isEmpty()} rather
-     * than a walk of the whole graph.
+     * <p>An empty list does nothing at all, not even the bind: a tick on which nothing was pressed costs one
+     * {@code isEmpty()} rather than a walk of the whole graph.
      *
      * @param context what this run is for — see {@link ScriptContext}
-     * @param entries which entry nodes to run; the caller decides what an entry is and which ones
-     *                are live this moment
+     * @param entries which entry nodes to run; the caller decides what an entry is and which ones are live this
+     *                moment
      */
     public void execute(ScriptContext context, List<NodeModel> entries) {
         executeFlow(context, entries, null);
@@ -225,15 +219,15 @@ public final class EsScriptRunner {
     }
 
     /**
-     * <b>One run deeper on this thread</b>, {@link #shallower} after it — not at all past {@link #RECURSE_LIMIT} runs in
-     * one another, whichever runners they are on (an event that calls itself, scripts that call each other), as Unreal's
-     * VM stops at {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:1241-1262}): said once, and nothing more runs on the
-     * thread until its outermost run ends, as Unreal's runaway flag returns every later call at once. A pair rather than
-     * a wrapper taking the run: a run makes nothing for it (doc 50 §5.15 — a lambda here was every run's allocation).
+     * One run deeper on this thread, {@link #shallower} after it — not at all past {@link #RECURSE_LIMIT} runs in one
+     * another, whichever runners they are on (an event that calls itself, scripts that call each other), as Unreal's VM
+     * stops at {@code GScriptRecurseLimit}: said once, and nothing more runs on the thread until its outermost run
+     * ends, as Unreal's runaway flag returns every later call at once. A pair rather than a wrapper taking the run, so
+     * a run allocates nothing for it (doc 50 §5.15: a lambda here was every run's allocation).
      *
-     * <p>⚠️ Not quite Unreal's: it counts script frames — a custom event called from a script is two, its stub and the
-     * ubergraph — so a self-calling event stops there at about 60; and its flag is reset on the next world tick
-     * ({@code LevelTick.cpp:1563}), ours when the outermost run ends. Its shipping builds have no limit at all.
+     * <p>Not quite Unreal's: it counts script frames — a custom event called from a script is two, its stub and the
+     * ubergraph — so a self-calling event stops there at about 60; and its flag is reset on the next world tick, ours
+     * when the outermost run ends. Its shipping builds have no limit at all.
      *
      * @return whether to run — false, and nothing to undo, when not
      */
@@ -266,10 +260,9 @@ public final class EsScriptRunner {
     }
 
     /**
-     * <b>Runs {@code entries} before returning, even from inside a run of this graph</b> — an event called in the
-     * middle of another, as Unreal's VM calls {@code K2_OnEndAbility} from inside the {@code End Ability} node that
-     * ended the ability ({@code GameplayAbility.cpp:819}): the event's chain has run, whole, by the time the node that
-     * asked for it goes on.
+     * Runs {@code entries} before returning, even from inside a run of this graph — an event called in the middle of
+     * another, as Unreal's VM calls {@code K2_OnEndAbility} from inside the {@code End Ability} node that ended the
+     * ability: the event's chain has run, whole, by the time the node that asked for it goes on.
      *
      * <p>With no run under way it is {@link #execute}. Inside one it is nested on the running frame rather than
      * queued behind it: no {@code clearCache} — what the outer run published stays readable to the inner, as one
@@ -279,7 +272,7 @@ public final class EsScriptRunner {
      * <p>Whether its context is still wanted is the caller's to know: it asks this of something going on right now. A
      * run queued instead is asked again as its turn comes ({@link ScriptContext#whileLive}).
      *
-     * <p>⚠️ No deeper than {@link #RECURSE_LIMIT} runs in one another on the thread ({@link #deeper}).
+     * <p>No deeper than {@link #RECURSE_LIMIT} runs in one another on the thread ({@link #deeper}).
      *
      * @return whether that flow threw
      */
@@ -315,19 +308,19 @@ public final class EsScriptRunner {
     }
 
     /**
-     * <b>A node that throws loses only the flow it was in</b> — for a host whose graph lives as long as something that
-     * goes on running entries on it: an ability's instance, whose On End, waits and next runs still run after one of
-     * its flows broke. Said once, with its stack, for each kind of failure and place it threw from — the source line,
-     * not the graph's node: two broken nodes of one kind are one place — and for each definition of the ability, however
-     * many instances of it run: saved again, it is a new definition, and what still throws is said again.
+     * A node that throws loses only the flow it was in — for a host whose graph lives as long as something that goes on
+     * running entries on it: an ability's instance, whose On End, waits and next runs still run after one of its flows
+     * broke. Said once, with its stack, for each kind of failure and place it threw from — the source line, not the
+     * graph's node: two broken nodes of one kind are one place — and for each definition of the ability, however many
+     * instances of it run: saved again, it is a new definition, and what still throws is said again.
      *
-     * <p>⚠️ Still not Unreal's: its Blueprint VM goes on past a runtime error — an Accessed None reads a default, is
-     * logged, and the same flow carries on — and halts a flow only for an abort ({@code ScriptCore.cpp:225-274}). A
-     * KilaGraph node that throws cannot be gone past, so here the flow ends where it broke: a broken node early in
-     * {@code On Activate} leaves the ability running, where Unreal's would likely still reach its {@code End Ability}.
+     * <p>Still not Unreal's: its Blueprint VM goes on past a runtime error — an Accessed None reads a default, is
+     * logged, and the same flow carries on — and halts a flow only for an abort. A KilaGraph node that throws cannot be
+     * gone past, so here the flow ends where it broke: a broken node early in {@code On Activate} leaves the ability
+     * running, where Unreal's would likely still reach its {@code End Ability}.
      *
-     * <p>⚠️ Not for a character's script, ticked twenty times a second, whose one complaint and retirement are the
-     * point: a graph that throws there does it on every pull.
+     * <p>Not for a character's script, ticked twenty times a second, whose one complaint and retirement are the point:
+     * a graph that throws there does it on every pull.
      *
      * @param sayAs      what its failures are said under — the ability's id
      * @param definition which definition of it this is — the ability's, kept as long as that is not saved again
@@ -341,7 +334,7 @@ public final class EsScriptRunner {
     }
 
     /**
-     * ⚠️ What a flow throws, kept: an exception, or a {@link LinkageError} — a node reaching a class that is not there
+     * What a flow throws, kept: an exception, or a {@link LinkageError} — a node reaching a class that is not there
      * (an optional mod missing) is that node broken and nothing else, as a member's call keeps it ({@code MemberCall}).
      * Any other {@code Error} goes on out.
      */
@@ -363,17 +356,15 @@ public final class EsScriptRunner {
     }
 
     /**
-     * <b>While {@code pending} answers true, what the entries published stays readable to a run
-     * that resumes the graph mid-chain</b> — Unreal's ubergraph frame, for exactly as long as it is
-     * needed (design doc 24 §14.4).
+     * While {@code pending} answers true, what the entries published stays readable to a run that resumes the graph
+     * mid-chain — Unreal's ubergraph frame, for exactly as long as it is needed (design doc 24 §14.4).
      *
-     * <p>Asked at the end of every run. A {@code Delay} coming back on a later tick, or a
-     * {@code Play Montage} pin firing when the montage ends, re-enters the graph at that node as
-     * a run of its own, and the nodes after it pull the entry's outputs — the notify's name, the
-     * event's arguments — from an entry that does not run again. Retained, they read what it
-     * published, the latest time it ran. Once nothing is pending the memo is released at once,
-     * references included, rather than at the next run: a script that fires rarely would
-     * otherwise hold what it last saw for as long as it stays quiet.</p>
+     * <p>Asked at the end of every run. A {@code Delay} coming back on a later tick, or a {@code Play Montage} pin
+     * firing when the montage ends, re-enters the graph at that node as a run of its own, and the nodes after it pull
+     * the entry's outputs — the notify's name, the event's arguments — from an entry that does not run again. Retained,
+     * they read what it published, the latest time it ran. Once nothing is pending the memo is released at once,
+     * references included, rather than at the next run: a script that fires rarely would otherwise hold what it last
+     * saw for as long as it stays quiet.
      */
     public void retainExecOutputsWhile(BooleanSupplier pending) {
         this.retainExecOutputs = pending == null ? () -> false : pending;
@@ -418,8 +409,8 @@ public final class EsScriptRunner {
         Runnable closeScope = context.openScope();
         binding.bind(context);
         try {
-            // Every input changed since the last run, so the last run's memo is all stale. One
-            // generation bump, not a table walk.
+            // every input changed since the last run, so the last run's memo is all stale: one generation bump, not a
+            // table walk
             executor.clearCache();
             for (int i = 0; i < entries.size(); i++) {
                 executor.executeFrom(entries.get(i));
@@ -432,9 +423,9 @@ public final class EsScriptRunner {
             threw(e);
             return true;
         } finally {
-            // ⚠️ Unbound afterwards, always. The host is the thing a script is allowed to write to,
-            // and leaving it bound would let the editor's pin-preview evaluation — which runs the
-            // same nodes with no run in progress — write into a request nobody is building.
+            // unbound afterwards, always: the host is the thing a script is allowed to write to, and leaving it bound
+            // would let the editor's pin-preview evaluation (the same nodes, no run in progress) write into a request
+            // nobody is building
             binding.bind(null);
             closeScope.run();
         }

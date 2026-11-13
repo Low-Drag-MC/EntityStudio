@@ -7,15 +7,14 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * <b>A method a script can call</b> — Unreal's {@code UFUNCTION(BlueprintCallable)}
- * ({@code ObjectMacros.h:1028-1029}). The node menu gets one entry for it and placing that entry makes a
- * {@code Call Function} node whose pins are this method's parameters and return value; nothing else is
- * written for it (design doc 47).
+ * A method a script can call — Unreal's {@code UFUNCTION(BlueprintCallable)}. The node menu gets one entry for it
+ * and placing that entry makes a {@code Call Function} node whose pins are this method's parameters and return
+ * value; nothing else is written for it (design doc 47).
  *
- * <p>Opt-in, member by member, as Unreal's is: an unannotated method is invisible to scripts however
- * public it is ({@code EdGraphSchema_K2.cpp:899-903}). The annotation is the author of the class saying
- * "calling this from a running game is safe" — which is exactly what {@code @Configurable} does NOT say,
- * so the two are separate, as {@code EditAnywhere} and {@code BlueprintReadWrite} are.
+ * <p>Opt-in, member by member, as Unreal's is: an unannotated method is invisible to scripts however public it is.
+ * The annotation is the author of the class saying "calling this from a running game is safe" — which is exactly
+ * what {@code @Configurable} does NOT say, so the two are separate, as {@code EditAnywhere} and
+ * {@code BlueprintReadWrite} are.
  *
  * <p>What the node shows is read from the method itself: its name, split into words, is the title; its
  * parameters' names are the pins'; its javadoc is the description, and each {@code @param} the pin's. The

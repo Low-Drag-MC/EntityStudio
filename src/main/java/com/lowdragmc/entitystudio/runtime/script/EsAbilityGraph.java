@@ -9,17 +9,17 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An ability's own graph</b> — Unreal's {@code UGameplayAbility} Blueprint (doc 33 §4.4).
+ * An ability's own graph — Unreal's {@code UGameplayAbility} Blueprint (doc 33 §4.4).
  *
- * <p>A separate graph type, not an entry in the character's script, because an ability is a different
- * asset with its own lifetime — an activation that starts, waits, can be cancelled and ends. The type
- * gives it its own library ({@code Commit Ability}, {@code End Ability} and the ability tasks stay out of
- * a character script, where they would do nothing), its own entries (run by the activation, not a
- * component) and its own variables (the blackboard belongs to the activation).
+ * <p>A separate graph type, not an entry in the character's script, because an ability is a different asset with its
+ * own lifetime — an activation that starts, waits, can be cancelled and ends. The type gives it its own library
+ * ({@code Commit Ability}, {@code End Ability} and the ability tasks stay out of a character script, where they would
+ * do nothing), its own entries (run by the activation, not a component) and its own variables (the blackboard belongs
+ * to the activation).
  *
- * <p>It extends {@link EsScriptGraph} to inherit the graph model, where KilaGraph's wire rules live.
- * The registry is matched by exact class identity ({@code GraphNodeRegistry.create}), so inheriting
- * brings no nodes with it — {@link #getSupportNodes()} has to add them.
+ * <p>It extends {@link EsScriptGraph} to inherit the graph model, where KilaGraph's wire rules live. The registry is
+ * matched by exact class identity ({@code GraphNodeRegistry.create}), so inheriting brings no nodes with it —
+ * {@link #getSupportNodes()} has to add them.
  */
 public class EsAbilityGraph extends EsScriptGraph {
 
@@ -34,9 +34,8 @@ public class EsAbilityGraph extends EsScriptGraph {
     /**
      * The ability's own nodes, the script's, and KilaGraph's.
      *
-     * <p>⚠️ Also the deserialisation whitelist — LDLib2 resolves a saved node by fully-qualified
-     * class name against this list and silently drops anything missing, so the script library is
-     * included whole rather than filtered.
+     * <p>Also the deserialisation whitelist — LDLib2 resolves a saved node by fully-qualified class name against this
+     * list and silently drops anything missing, so the script library is included whole rather than filtered.
      */
     @Override
     public List<Class<? extends Node>> getSupportNodes() {
@@ -54,10 +53,9 @@ public class EsAbilityGraph extends EsScriptGraph {
     private volatile List<Class<? extends Node>> supportNodes;
 
     /**
-     * ⚠️ Every entry only a {@code ScriptComponent} can run ({@code On Begin Play}, {@code On Tick},
-     * an input action, a notify, …) is hidden here: nothing indexes them out of an ability's graph,
-     * so they would look like working entries and never fire. Which entries those are is
-     * {@link ScriptHostedEntry}, which each implements.
+     * Every entry only a {@code ScriptComponent} can run ({@code On Begin Play}, {@code On Tick}, an input action, a
+     * notify, …) is hidden here: nothing indexes them out of an ability's graph, so they would look like working
+     * entries and never fire. Each implements {@link ScriptHostedEntry}.
      */
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {

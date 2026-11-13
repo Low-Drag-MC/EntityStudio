@@ -36,9 +36,8 @@ import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Type;
 
 /**
- * <b>Every class's script members</b> — the runtime's side of the tables the build writes (doc 47): Unreal's
- * {@code UClass} function and property lists, which its Blueprint editor walks
- * ({@code BlueprintActionDatabase.cpp:654-781}) and its VM calls into.
+ * Every class's script members — the runtime's side of the tables the build writes (doc 47): Unreal's {@code UClass}
+ * function and property lists, which its Blueprint action database walks and its VM calls into.
  *
  * <p>A class's table is found by name the first time the class is asked about, so a node that names a
  * member costs one class load and nothing else; {@link #all} lists every table in every mod's scan data,
@@ -231,7 +230,7 @@ public final class ScriptMembers {
     }
 
     /**
-     * The table the build wrote beside {@code owner}, read. ⚠️ Any failure leaves the class with no members — said
+     * The table the build wrote beside {@code owner}, read. Any failure leaves the class with no members — said
      * once, and remembered like a table, so a node naming the class does not fail again on every lookup: a table can
      * name a class this side cannot load (a client-only one on a dedicated server), which surfaces as a linkage error
      * inside {@code declare}.
@@ -314,7 +313,7 @@ public final class ScriptMembers {
         return !function.latent() || holdsTasks(graphType);
     }
 
-    // ---- tasks: what a latent node starts ----
+    // ---- tasks: what a task node starts ----
 
     /**
      * Every {@code @ScriptDelegate} of {@code type} and of the classes it extends, the class's own first — the outputs a
@@ -334,7 +333,7 @@ public final class ScriptMembers {
     private static final Map<Class<?>, List<MemberDelegate>> DELEGATES = new ConcurrentHashMap<>();
 
     /**
-     * Whether a node calling {@code function} is a latent one — Unreal's async task node: it returns a
+     * Whether a node calling {@code function} is a task node — Unreal's async task node: it returns a
      * {@link com.lowdragmc.entitystudio.runtime.script.ScriptTask} with delegates to wait on.
      */
     public static boolean isTask(MemberFunction function) {
@@ -348,7 +347,7 @@ public final class ScriptMembers {
     }
 
     /**
-     * <b>What makes {@code function} one no node can place</b>, or null — what the build cannot refuse, because it
+     * What makes {@code function} one no node can place, or null — what the build cannot refuse, because it
      * spans classes (a task's delegates, what they hand over) or turns on the target rules registered as the game
      * starts. Worked out the first time it is asked, said once, and listed in {@link #rejected}: the function is left
      * out of every menu, and a node naming it is a missing one.
@@ -357,7 +356,7 @@ public final class ScriptMembers {
      *   <li>a hidden parameter whose class's rule does not give it from the run — it would arrive as nothing;</li>
      *   <li>a function that returns a task with no {@code @ScriptDelegate} — a node would start it and have nothing to
      *       wait on (declare the factory as returning the class that declares them);</li>
-     *   <li>a task declared pure — its node goes on by {@code Then}, as every latent one does;</li>
+     *   <li>a task declared pure — its node goes on by {@code Then}, as every task node does;</li>
      *   <li>a task whose delegates hand over different things — its node has one set of outputs, the first
      *       delegate's, as Unreal's async node does ({@code UK2Node_BaseAsyncTask});</li>
      *   <li>two of a task node's outputs with one name — {@code Then}, {@code Async Task}, a delegate, a property of
@@ -511,7 +510,7 @@ public final class ScriptMembers {
     }
 
     /**
-     * ⚠️ The one way the annotations fail silently: a class annotated for scripts whose mod was built without the
+     * The one way the annotations fail silently: a class annotated for scripts whose mod was built without the
      * processor has no table, and its members simply are not there. Said once per class, with the fix — for every
      * such class when the menu is first built, and for one a saved node names when it is looked up.
      */

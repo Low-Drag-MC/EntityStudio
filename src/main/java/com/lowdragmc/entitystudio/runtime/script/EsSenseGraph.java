@@ -9,7 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A sense as a graph</b> — Unreal's {@code UAISense_Blueprint} (doc 50 §6): a sense a game writes instead of a Java
+ * A sense as a graph — Unreal's {@code UAISense_Blueprint} (doc 50 §6): a sense a game writes instead of a Java
  * class, as an ability or a damage formula is written. Its own asset with its own entries — {@code On Update} and the
  * listener and pawn notifications ({@link EsSenseNodes}) — run by the level's {@code ScriptSense} made of it; its own
  * functions, the sense's ({@code ScriptSense}), found only in its graph.
@@ -44,7 +44,7 @@ public class EsSenseGraph extends EsScriptGraph {
     @Nullable
     private volatile List<Class<? extends Node>> supportNodes;
 
-    /** ⚠️ Every entry only a {@code ScriptComponent} runs is hidden, as in {@link EsAbilityGraph}: nothing runs it here. */
+    /** Every entry only a {@code ScriptComponent} runs is hidden, as in {@link EsAbilityGraph}: nothing runs it here. */
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {
         return super.getLibrarySupportNodes().stream()

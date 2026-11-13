@@ -49,23 +49,23 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector4f;
 
 /**
- * <b>The nodes every script member is placed as</b> — Unreal's {@code UK2Node_CallFunction},
- * {@code UK2Node_VariableGet}, {@code UK2Node_VariableSet} and {@code UK2Node_BreakStruct}: one class each, whatever
- * the member, which store the member's name ({@code FMemberReference}, {@code K2Node_CallFunction.h:69-71}) and
- * build their pins from it every time they are defined. The node menu offers one entry per member
- * ({@code BlueprintActionDatabase.cpp:696-709, 775-778}), which is why these four are not in it themselves.
+ * The nodes every script member is placed as — Unreal's {@code UK2Node_CallFunction}, {@code UK2Node_VariableGet},
+ * {@code UK2Node_VariableSet} and {@code UK2Node_BreakStruct}, plus a task's node and a latent function's: one class
+ * each, whatever the member, which store the member's name (Unreal's {@code FMemberReference}) and build their pins
+ * from it every time they are defined. The node menu offers one entry per member, as Unreal's action database does,
+ * which is why these classes are not in it themselves ({@link #CLASSES}).
  *
- * <p>⚠️ <b>A member that is gone keeps its node's pins.</b> Every node writes down the pins it was drawn with
+ * <p>A member that is gone keeps its node's pins. Every node writes down the pins it was drawn with
  * ({@link #mirror}, as a spawn node and a move-graph caller do), and draws those when the member no longer
- * resolves — a class moved, a mod removed — so its wires and typed-in values survive to be re-pointed.
- * Unreal keeps orphaned pins the same way and says "Could not find a function named …"
- * ({@code K2Node_CallFunction.cpp:2099-2115}); here the title says it, and running it says so once.
+ * resolves — a class moved, a mod removed — so its wires and typed-in values survive to be re-pointed. Unreal keeps
+ * orphaned pins the same way and says "Could not find a function named …"; here the title says it, and running it
+ * says so once.
  */
 public final class MemberNodes {
 
     /**
-     * The four nodes' group, and the menu folder of every member whose class names none of its own —
-     * {@code es_members/<class>}. The four themselves are not in the menu: each member is, as its own entry.
+     * The member nodes' group, and the menu folder of every member whose class names none of its own —
+     * {@code es_members/<class>}. The nodes themselves are not in the menu: each member is, as its own entry.
      */
     public static final String GROUP = "es_members";
     /** The member, as {@link Member#ref}. */
@@ -82,9 +82,9 @@ public final class MemberNodes {
     /** A property's value — the Get node's output, and the Set node's input. */
     public static final String VALUE = "value";
     /**
-     * The Set node's output: what the property holds after the write — Unreal's {@code Output_Get}
-     * ({@code K2Node_VariableSet.cpp:400-402}). ⚠️ Not {@link #VALUE} again: LDLib2's paste finds a wire's ends by
-     * id alone, inputs first, so an output sharing its input's id is pasted as a wire from the input.
+     * The Set node's output: what the property holds after the write — Unreal's {@code Output_Get}. Not {@link #VALUE}
+     * again: LDLib2's paste finds a wire's ends by id alone, inputs first, so an output sharing its input's id is
+     * pasted as a wire from the input.
      */
     public static final String OUTPUT = "output";
     /** A Break node's input: the value it takes apart. */
@@ -341,7 +341,7 @@ public final class MemberNodes {
         };
     }
 
-    // ---- what the four share ----
+    // ---- what the nodes share ----
 
     /** A node standing for one member. */
     public abstract static class MemberNode<M extends Member> extends AnnotatedNode {
@@ -385,8 +385,8 @@ public final class MemberNodes {
 
         /**
          * The member, or null when this build does not have it. Found when the node is defined — which it is again
-         * whenever its member option changes — so a running node reads a field: reading the option costs an
-         * allocation (KilaGraph measured 32 bytes a read), and this is asked on every call.
+         * whenever its member option changes — so a running node reads a field: reading the option allocates, and
+         * this is asked on every call.
          */
         @Nullable
         public M member() {
@@ -778,16 +778,16 @@ public final class MemberNodes {
     /**
      * What an argument's pin starts with: its {@code @ScriptPin(defaultValue)} — Unreal's C++ default argument —
      * read as the parameter's type and then carried through its pin's conversion; a colour's is read as a colour
-     * whatever its parameter keeps it as ({@code Colors#parse}). Without one, an enum starts on its first entry, as Unreal's enum pins do
-     * ({@code EdGraphSchema_K2.cpp:5227-5235}); anything else on its type's own default. Null for that, or for a
-     * value that cannot be read.
+     * whatever its parameter keeps it as ({@code Colors#parse}). Without one, an enum starts on its first entry, as
+     * Unreal's enum pins do; anything else on its type's own default. Null for that, or for a value that cannot be
+     * read.
      */
     @Nullable
     static Object defaultOf(MemberParam param) {
         String text = param.defaultValue();
         if (text.isEmpty()) {
-            // ⚠️ an enum pin with no default shows its first choice and hands over null (KilaGraph's note on
-            // DIRECTION), so it is given that choice — here, on this pin, not on the type every node shares
+            // an enum pin with no default shows its first choice and hands over null (KilaGraph's note on DIRECTION in
+            // KGTypeHandles), so it is given that choice — here, on this pin, not on the type every node shares
             return param.type().isEnum() && param.pin().handle().getDefaultValue() == null
                     ? PinTypes.zero(param.type())
                     : null;
@@ -842,10 +842,10 @@ public final class MemberNodes {
         return param.pin().pin(value);
     }
 
-    // ---- the four ----
+    // ---- the nodes ----
 
     /**
-     * <b>Call Function</b> — one {@code @ScriptCallable} method: its parameters as pins, its result as
+     * Call Function — one {@code @ScriptCallable} method: its parameters as pins, its result as
      * {@code Return Value}, and a {@code Target} for what it is called on unless it is static. A pure one has
      * no execution pins and is called when its result is read.
      */
@@ -859,10 +859,9 @@ public final class MemberNodes {
         @Nullable
         protected MemberFunction lookUp(String ref) {
             MemberFunction function = ScriptMembers.function(ref);
-            // ⚠️ Not one that hands back a task: called as a plain function it would start the task and drop it, with
+            // not one that hands back a task: called as a plain function it would start the task and drop it, with
             // nothing waiting and nothing said — a node saved before the function's class had delegates is a missing
-            // one.
-            // Nor a latent one, which would start its wait and go on at once, then again when the wait was over
+            // one. Nor a latent one, which would start its wait and go on at once, then again when the wait was over
             return function == null
                             || ScriptMembers.returnsTask(function)
                             || function.latent()
@@ -948,14 +947,14 @@ public final class MemberNodes {
     }
 
     /**
-     * <b>A task's node</b> — Unreal's {@code UK2Node_BaseAsyncTask}, which an ability task's factory is placed as
+     * A task's node — Unreal's {@code UK2Node_BaseAsyncTask}, which an ability task's factory is placed as
      * ({@code UK2Node_LatentAbilityCall}): one {@code @ScriptCallable} function returning a {@link ScriptTask} with
      * {@code @ScriptDelegate}s. Its parameters are pins as a call's are; it starts the task, hands it to the run to hold
      * and activates it, and goes on by {@code Then} — and then fires the output of whichever delegate the task
      * broadcasts, each time it does, with the payload's properties on the outputs after them. {@code Async Task} is the
      * task itself (Unreal's {@code ExposedAsyncProxy}, which every gameplay task has).
      *
-     * <p>A delegate's chain runs <b>inside the broadcast</b>, as Unreal's VM runs the event bound to it
+     * <p>A delegate's chain runs inside the broadcast, as Unreal's VM runs the event bound to it
      * ({@link ScriptTaskHost#fireTask}): one the task broadcasts from inside its own activation — an invalid handle,
      * answered at once — runs before {@code Then}, and one broadcast while the ability's graph is running is done
      * before that run goes on, not queued behind it (where it used to run after the {@code End Ability} that followed).
@@ -1059,8 +1058,7 @@ public final class MemberNodes {
                 warnMissing();
                 return;
             }
-            // what the node handed over when it last ran, served to a pull after the run's cache was cleared while
-            // the task it started is still waiting (KilaGraph CONVENTIONS §10) — until its runner lets go
+            // what the node handed over when it last ran, for a pull while its task waits — as CallFunction's result
             callFor(ctx.getExecutor()).republishTask(function, payloadOf(function), ctx);
         }
 
@@ -1098,12 +1096,12 @@ public final class MemberNodes {
             if (made instanceof ScriptTask task) {
                 NodeModel node = ctx.getNode();
                 // each delegate comes back into this node, there and then — Unreal's AddDynamic of a custom event per
-                // delegate, before the task is activated. ⚠️ Only while its host still holds it: a task let go of —
-                // ended, or swept with the run — can still be called by a broadcast that was under way as it went
-                // and does not skip what left it (a MulticastDelegate reads what was subscribed when it began), and
-                // its chain would run in whatever the host runs next — a Per Actor ability's next run. Unreal's ended
-                // task is garbage, and nothing reaches it any more. What it says as it is let go of is still heard, as
-                // Unreal's OnDestroy broadcasts are (Start Ability State's)
+                // delegate, before the task is activated. Only while its host still holds it: a broadcast under way
+                // as the task was let go of (ended, or swept with the run) still calls this listener, since a
+                // MulticastDelegate reads what was subscribed when it began, and the chain would run in whatever the
+                // host runs next — a Per Actor ability's next run; Unreal's ended task is garbage that nothing
+                // reaches. What it says as it is let go of is still heard, as Unreal's OnDestroy broadcasts are
+                // (Start Ability State's)
                 for (MemberDelegate delegate :
                         ScriptMembers.delegatesOf(function.result().type())) {
                     String pin = delegate.name();
@@ -1123,7 +1121,7 @@ public final class MemberNodes {
             ctx.flow(NEXT);
         }
 
-        /** How deep delegate chains run inside one another — Unreal's {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:79}). */
+        /** How deep delegate chains run inside one another — Unreal's {@code GScriptRecurseLimit}, the same number. */
         public static final int RECURSE_LIMIT = 120;
 
         private static final ThreadLocal<int[]> DEPTH = ThreadLocal.withInitial(() -> new int[1]);
@@ -1155,12 +1153,11 @@ public final class MemberNodes {
     }
 
     /**
-     * <b>A latent function's node</b> — Unreal's {@code UK2Node_CallFunction} for a {@code meta=(Latent)} function
+     * A latent function's node — Unreal's {@code UK2Node_CallFunction} for a {@code meta=(Latent)} function
      * ({@code Delay}, {@code Move Component To}): one {@code @ScriptCallable} taking a {@link LatentInfo}. Its parameters
      * are pins as a call's are, and its one way on is {@code Completed}: the call starts what it waits on and the run
      * stops here; when that finishes ({@link LatentInfo#finish}) the run's host runs this node again, which goes on from
-     * {@code Completed} — Unreal's {@code FinishAndTriggerIf} ({@code LatentActions.h:58}), which re-enters the
-     * blueprint at the node's output link.
+     * {@code Completed} — Unreal's {@code FinishAndTriggerIf}, which re-enters the blueprint at the node's output link.
      *
      * <p>Reached again while it waits, it calls the function again, which decides: {@code Delay} lets its wait run on,
      * {@code Retriggerable Delay} starts it over. A run with no host to wait under — a notify script — says so once
@@ -1215,7 +1212,7 @@ public final class MemberNodes {
             }
             MemberFunction function = member();
             if (function == null) {
-                // ⚠️ Stops, where a missing plain call goes on: Completed means later, and a Delay whose Completed
+                // stops, where a missing plain call goes on: Completed means later, and a Delay whose Completed
                 // leads back into it — the every-N-seconds loop — would go round at once, for ever
                 warnMissing();
                 return;
@@ -1233,7 +1230,7 @@ public final class MemberNodes {
         }
     }
 
-    /** <b>Get</b> — one {@code @ScriptProperty}'s value, read when the pin is. */
+    /** Get — one {@code @ScriptProperty}'s value, read when the pin is. */
     @NodeAttribute(
             name = "es_get_property",
             group = GROUP,
@@ -1285,7 +1282,7 @@ public final class MemberNodes {
     }
 
     /**
-     * <b>Set</b> — one writable {@code @ScriptProperty}, through its setter when it has one; hands back the
+     * Set — one writable {@code @ScriptProperty}, through its setter when it has one; hands back the
      * value it holds afterwards, which is what Unreal's Set node does, and which shows a setter's clamp.
      */
     @NodeAttribute(
@@ -1327,8 +1324,7 @@ public final class MemberNodes {
         public void evaluate(EvalContext ctx) {
             MemberProperty property = member();
             if (property != null) {
-                // what the write left, served to a pull after the run's cache was cleared while something the run
-                // started is still pending (KilaGraph CONVENTIONS §10) — until its runner lets go
+                // what the write left, for a pull after the run — as CallFunction's result
                 callFor(ctx.getExecutor()).republish(ctx, OUTPUT, property.pin(), property.type());
             }
         }
@@ -1346,7 +1342,7 @@ public final class MemberNodes {
     }
 
     /**
-     * <b>Break</b> — one {@code @ScriptStruct} taken apart: the value in, each of its properties out. Unreal's
+     * Break — one {@code @ScriptStruct} taken apart: the value in, each of its properties out. Unreal's
      * {@code K2Node_BreakStruct}; the struct's Make, where it has one, is a function of its own.
      */
     @NodeAttribute(

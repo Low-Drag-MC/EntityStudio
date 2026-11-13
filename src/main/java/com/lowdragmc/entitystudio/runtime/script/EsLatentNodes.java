@@ -79,14 +79,13 @@ public final class EsLatentNodes {
     // ---- custom script events (Unreal's Custom Event / Call Function on a script) ----
 
     /**
-     * An entry the script itself names — Unreal's {@code Custom Event}, called {@code Custom Script
-     * Event} here so it is not taken for the {@code Event} node, whose events a class declares
-     * ({@code ESEvent}). Entered by {@code Call Custom Script Event}, by a timer set by event, or
-     * from Java through {@code ScriptComponent.callCustomScriptEvent}. {@code args} is whatever the
-     * caller sent.
+     * An entry the script itself names — Unreal's {@code Custom Event}, called {@code Custom Script Event} here so it
+     * is not taken for the {@code Event} node, whose events a class declares ({@code ESEvent}). Entered by
+     * {@code Call Custom Script Event}, by a timer set by event, or from Java through
+     * {@code ScriptComponent.callCustomScriptEvent}. {@code args} is whatever the caller sent.
      *
-     * <p>⚠️ Only ever called by name: it has no delegate pin to bind, as Unreal's has — a declared
-     * event is heard by {@code Bind Event} itself, at its own {@code On Fired} pin.
+     * <p>Only ever called by name: it has no delegate pin to bind, as Unreal's has — a declared event is heard by
+     * {@code Bind Event} itself, at its own {@code On Fired} pin.
      */
     @NodeAttribute(name = "es_custom_script_event", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class CustomScriptEvent extends AnnotatedNode implements CustomScriptEventEntry {
@@ -332,9 +331,8 @@ public final class EsLatentNodes {
             EventParams.Param param = params.get(i);
             var port = ctx.addInputPort(EventParams.portId(i), param.type())
                     .withDisplayName(Component.literal(param.name()));
-            // ⭐ The declaration's own default, so the pin an author has not touched sends what the
-            // author said rather than zero — and so the box shows it, which is the only way anybody
-            // finds out a parameter has a default at all.
+            // the declaration's own default, so an untouched pin sends what the author said rather than zero, and the
+            // box shows it (the only way anybody finds out a parameter has a default at all)
             if (param.declaredDefault() != null) {
                 port.withDefaultValue(param.declaredDefault());
             }
@@ -363,7 +361,7 @@ public final class EsLatentNodes {
     // ---- an event as a value (Unreal's Create Event) ----
 
     /**
-     * <b>Create Event</b> — one of this script's {@code Custom Script Event}s as a value, for a function that runs it
+     * Create Event — one of this script's {@code Custom Script Event}s as a value, for a function that runs it
      * later: Unreal's {@code Create Event} ({@code K2Node_CreateDelegate}), whose red pin feeds {@code Set Timer by
      * Event}'s. Graph language, as Unreal's is: what it names is declared in this graph.
      *

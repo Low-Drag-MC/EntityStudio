@@ -17,25 +17,21 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a script asset declares, readable from a node while the graph is being edited.</b>
+ * What a script asset declares, readable from a node while the graph is being edited.
  *
- * <p>This is how {@code Get Script Variable} / {@code Set Script Variable} know the type of the
- * variable they name before anything runs — Unreal's {@code Cast To BP_Weapon} followed by a typed
- * {@code Get Health}: the author names the script asset, the node reads that asset's blackboard,
- * offers its exposed variables by name and types its value pin from the declaration. The same
- * shape an input action's declared value type gives the input nodes' value pin.
+ * <p>This is how {@code Get Script Variable} / {@code Set Script Variable} know the type of the variable they name
+ * before anything runs, as Unreal's {@code Cast To BP_Weapon} followed by a typed {@code Get Health}: the author names
+ * the script asset, the node reads that asset's blackboard, offers its exposed variables by name and types its value
+ * pin from the declaration. The same shape an input action's declared value type gives the input nodes' value pin.
  *
- * <p>⚠️ <b>Read off the NBT, not by loading the graph.</b> A node's ports are defined inside
- * {@code NodeModel.defineNode()}, and deserialising another graph model from inside that call
- * leaves the defining node without its ports (LDLib2 keeps definition state that a nested
- * deserialisation clobbers — found the hard way: the value pin vanished the moment the script
- * option was set). The blackboard's declarations are a plain list in the saved model
- * ({@code _additional.variables[]}: {@code name}, {@code scope}, {@code _additional.dataTypeId}),
- * so nothing needs loading.
+ * <p>Variables are read off the NBT, not by loading the graph: the blackboard's declarations are a plain list in the
+ * saved model ({@code _additional.variables[]}: {@code name}, {@code scope}, {@code _additional.dataTypeId}), so nothing
+ * needs loading. That also kept clear of a nested deserialisation inside {@code NodeModel.defineNode()} stripping the
+ * defining node's ports, which LDLib2 fixed in 2.2.41; {@code customScriptEvents} does load a graph from there and
+ * relies on that fix.
  *
- * <p>Answered from whichever side has the library — the client's while editing, the server's on a
- * dedicated server — and cached by the tag's identity, the way {@link ScriptComponent} notices an
- * edit.
+ * <p>Answered from whichever side has the library (the client's while editing, the server's on a dedicated server)
+ * and cached by the tag's identity, the way {@link ScriptComponent} notices an edit.
  */
 public final class ScriptAssets {
 
@@ -96,10 +92,9 @@ public final class ScriptAssets {
         if (cached != null && cached.tag == tag) {
             return cached.events;
         }
-        // ⚠️⚠️ Re-entrancy. Loading the graph defines its nodes, and a Call Custom Script Event in it whose
-        // script option names THIS script — or another that names this one back — asks here again
-        // for the very read that is under way, before the cache has anything: a real session
-        // overflowed the stack on the first save after an author pointed a call at its own script.
+        // Re-entrancy: loading the graph defines its nodes, and a Call Custom Script Event in it whose script
+        // option names this script (or another that names this one back) asks here again for the read under way,
+        // before the cache has anything; the stack overflowed once an author pointed a call at its own script.
         // The inner ask answers nothing, and that caller falls back to the declaration it mirrors.
         Set<String> reading = READING.get();
         if (!reading.add(ref)) {

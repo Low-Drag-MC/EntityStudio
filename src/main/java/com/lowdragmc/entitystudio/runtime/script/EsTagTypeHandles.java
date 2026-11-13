@@ -7,18 +7,16 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import java.util.List;
 
 /**
- * <b>The three tag types a graph passes around</b>: one tag, a set of them, a query over a set.
+ * The three tag types a graph passes around: one tag, a set of them, a query over a set.
  *
- * <p>Each is a {@code String} underneath — a tag's name, a container's comma-separated names, a
- * query's text — exactly as an asset pin is its library path ({@link EsAssetTypeHandles}). What
- * the handle adds is the editor: an unwired tag pin draws the tag picker, a container pin the list,
- * a query pin the validated text row; and the colour, so a tag wire reads as one. A plain
- * {@code String} still wires into any of them (the connection rule is Java assignability), which is
- * what lets a {@code Format String} build a tag name at runtime.
+ * <p>Each is a {@code String} underneath — a tag's name, a container's comma-separated names, a query's text —
+ * exactly as an asset pin is its library path ({@link EsAssetTypeHandles}). What the handle adds is the editor: an
+ * unwired tag pin draws the tag picker, a container pin the list, a query pin the validated text row; and the colour,
+ * so a tag wire reads as one. A plain {@code String} still wires into any of them (the connection rule is Java
+ * assignability), which is what lets a {@code Format String} build a tag name at runtime.
  *
- * <p>⚠️ Everything about a handle is set in the static initialiser that mints it: LDLib2 memoises
- * colour, default and configurable per handle on first use, so a property set later is ignored
- * (see {@code EsTypeHandles}).
+ * <p>Everything about a handle is set in the static initialiser that mints it: LDLib2 memoises colour, default and
+ * configurable per handle on first use, so a property set later is ignored (see {@code EsTypeHandles}).
  */
 public final class EsTagTypeHandles {
 

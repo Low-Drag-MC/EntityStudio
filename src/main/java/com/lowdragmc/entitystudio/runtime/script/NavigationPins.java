@@ -11,11 +11,11 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import java.util.List;
 
 /**
- * <b>A navigation name, as a pin of its own type</b> (doc 50 §5.11) — what Unreal passes as a class, a filter's
- * {@code TSubclassOf<UNavigationQueryFilter>}, and we register by id: a query filter ({@link NavQueryFilters}), a
+ * A navigation name, as a pin of its own type (doc 50 §5.11): what Unreal passes as a class (a filter's
+ * {@code TSubclassOf<UNavigationQueryFilter>}) and we register by id, a query filter ({@link NavQueryFilters}) or a
  * capability ({@link NavCapabilities}). A member says which with {@code @ScriptPin(kind = "nav_filter" |
- * "nav_capability")} on a {@code String}, so the pin offers the ones registered — searched, as an add-on registers
- * more — rather than a text box to spell an id into.
+ * "nav_capability")} on a {@code String}, so the pin offers the ones registered (searched, as an add-on registers
+ * more) rather than a text box to spell an id into.
  *
  * <p>Both carry a string, so a wire from anything that makes one still works. A filter left blank is the default one
  * where it is used: the controller's, or the navigation's.
@@ -36,9 +36,8 @@ public final class NavigationPins {
             TypeHandleHelpers.setCustomColor(handle, 0xFF5FB8A8);
             TypeHandleHelpers.setCustomDefaultValue(handle, () -> "");
         }
-        // Unlabelled, as every inline editor here is: the pin draws its own name beside it
-        // blank first, named as the field's dropdown names it: the default where it is used, put back once a filter
-        // was picked (G3c review M4)
+        // unlabelled, as every inline editor here is: the pin draws its own name beside it. Blank first, named as
+        // the field's dropdown names it, so the default where it is used can be put back once a filter was picked
         TypeHandleHelpers.setCustomConfigurable(
                 FILTER,
                 (value, type) -> IConfigurable.create(group -> group.addConfigurator(CollisionFilterPins.search(

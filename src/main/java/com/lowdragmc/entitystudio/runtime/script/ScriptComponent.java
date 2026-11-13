@@ -42,10 +42,10 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A script on a prefab — Unreal's Actor Blueprint, as a component.</b> Runs on both sides.
+ * A script on a prefab: Unreal's Actor Blueprint, as a component. Runs on both sides.
  *
- * <p>It holds one script asset and enters it from whichever of the script's entry nodes the moment
- * calls for (doc 24 §5.3):
+ * <p>It holds one script asset and enters it from whichever of the script's entry nodes the moment calls for
+ * (doc 24 §5.3):
  *
  * <table>
  *   <tr><th>entry</th><th>when</th><th>where</th></tr>
@@ -56,25 +56,20 @@ import org.jetbrains.annotations.Nullable;
  *   <tr><td>every other entry</td><td>the event it names fires</td><td>where it fires</td></tr>
  * </table>
  *
- * <p><b>Every other entry is an event some class declared</b> ({@code ESEvent}) — a hit, an overlap, a
- * montage, a tag, a reticle, an input action — and this class knows none of them by name:
- * {@link ScriptEventBindings} subscribes each entry on whatever its event finds for this script, which is
- * Unreal's component-bound events, and {@code Bind Event} adds more at run time.
+ * <p>Every other entry is an event some class declared ({@code ESEvent}): a hit, an overlap, a montage, a tag, a
+ * reticle, an input action. This class knows none of them by name: {@link ScriptEventBindings} subscribes each entry on
+ * whatever its event finds for this script, which is Unreal's component-bound events, and {@code Bind Event} adds more
+ * at run time.
  *
- * <h2>Why a second component rather than a script on the input component</h2>
+ * <p>A component of its own rather than a script on the input component, where it once lived and ran on the client
+ * frame only: an attack needs the server to run an RPC entry and both sides to run notify and montage callbacks, none
+ * of which is input, and a boss with a script and no keyboard would have had to carry a component called player
+ * input. Unreal has a Character BP and an EnhancedInputComponent as two things, and so does this.
  *
- * <p>The script used to live on {@code PlayerInputComponent}, which ran it on the client frame and
- * nowhere else. An attack needs the <b>server</b> to run an RPC entry and <b>both</b> sides to run
- * notify and montage callbacks, none of which is "input". A boss with a script and no keyboard
- * would have had to carry a component called player input; Unreal has a Character BP and an
- * EnhancedInputComponent as two things, and so does this.
- *
- * <h2>Nothing runs in the editor</h2>
- *
- * <p>A document open in the prefab editor is a tree with no entity, and Unreal runs neither
- * {@code BeginPlay} nor {@code Tick} on an actor that is being edited. {@link #runsHere} says no
- * for it; the notify handler path is separate and does fire in the clip editor's preview, because
- * lighting a notify up is what that preview is for.
+ * <p>Nothing runs in the editor: a document open in the prefab editor is a tree with no entity, and Unreal runs
+ * neither {@code BeginPlay} nor {@code Tick} on an actor being edited ({@link #runsHere} says no for it). The notify
+ * handler path is separate and does fire in the clip editor's preview, because lighting a notify up is what that
+ * preview is for.
  */
 public class ScriptComponent extends ESComponent implements LatentHost, ScriptTaskHost {
 
@@ -89,22 +84,21 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private AssetRef script = AssetRef.EMPTY;
 
     /**
-     * This instance's values for the script's <b>exposed</b> variables (the blackboard's Exposed
-     * scope — Unreal's Instance Editable), by name, each as LDLib2 serialises a constant of the
-     * declared type. What the Details rows edit and what {@link #setVariable} writes; applied to
-     * the runner's variable store whenever a runner is built, so the graph reads them where an
-     * unset variable would read its declaration's default (design doc 24 §12.3 item 5).
+     * This instance's values for the script's exposed variables (the blackboard's Exposed scope, Unreal's Instance
+     * Editable), by name, each as LDLib2 serialises a constant of the declared type. What the Details rows edit and
+     * what {@link #setVariable} writes; applied to the runner's variable store whenever a runner is built, so the
+     * graph reads them where an unset variable would read its declaration's default (design doc 24 §12.3 item 5).
      *
-     * <p>Kept serialised rather than as values because the declared type — needed to serialise a
-     * value — lives in the script, and the script is not always resolvable when the component is
-     * saved (no tree, a library that has not loaded it yet).
+     * <p>Kept serialised rather than as values because the declared type, needed to serialise a value, lives in the
+     * script, and the script is not always resolvable when the component is saved (no tree, a library that has not
+     * loaded it yet).
      */
     private final Map<String, CompoundTag> variableOverrides = new LinkedHashMap<>();
 
     /**
-     * Values given through {@link #setVariable} before the script could be resolved — a prefab
-     * built in code sets them before the component is on a tree — applied, and turned into
-     * overrides, the moment a runner exists. Null means "clear".
+     * Values given through {@link #setVariable} before the script could be resolved (a prefab built in code sets them
+     * before the component is on a tree), applied and turned into overrides the moment a runner exists. Null means
+     * "clear".
      */
     private final Map<String, Object> pendingVariables = new LinkedHashMap<>();
 
@@ -129,9 +123,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private Map<String, List<NodeModel>> customScriptEvents = Map.of();
 
     /**
-     * <b>Every event entry of the graph, subscribed</b> — whatever class declared the event ({@code ESEvent}).
-     * Nothing about any one event lives in this class: an entry names its event, the event says where to find
-     * what raises it, and a firing runs the entry.
+     * Every event entry of the graph, subscribed, whatever class declared the event ({@code ESEvent}). Nothing about
+     * any one event lives in this class: an entry names its event, the event says where to find what raises it, and a
+     * firing runs the entry.
      */
     private final ScriptEventBindings events = new ScriptEventBindings(new ScriptEventBindings.Host() {
         @Override
@@ -140,8 +134,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
 
         /**
-         * There and then — fired from inside a run of this script too (a tag its flow added, a montage it played),
-         * before the node that set it off goes on, as Unreal's delegate runs a Blueprint event inside its broadcast.
+         * There and then, from inside a run of this script too (a tag its flow added, a montage it played), before
+         * the node that set it off goes on, as Unreal's delegate runs a Blueprint event inside its broadcast.
          */
         @Override
         public void runEventEntries(List<NodeModel> entries, ESEventCall call) {
@@ -162,8 +156,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private final BoundEvents boundEvents = new BoundEvents(this::side);
 
     /**
-     * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
-     * number them alike. Empty until the asset resolves; rebuilt with the runner.
+     * The remote calls this script declares, one per rpc entry node, by name, sorted so both ends number them alike.
+     * Empty until the asset resolves; rebuilt with the runner.
      */
     private ESRpcSchema<ESComponent> rpcSchema = ESRpcSchema.empty();
 
@@ -197,23 +191,22 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     // ---- exposed variables (design doc 24 §12.3 item 5) ----
 
     /**
-     * Sets this instance's value of an exposed variable, or clears it back to the declaration's
-     * default with {@code null}. Takes effect at once on a running script — the next node that
-     * reads the variable sees it — and is saved with the component.
+     * Sets this instance's value of an exposed variable, or clears it back to the declaration's default with
+     * {@code null}. Takes effect at once on a running script (the next node that reads the variable sees it) and is
+     * saved with the component.
      *
-     * <p>What a value <i>is</i> for a given variable — an object becomes a uuid reference, a
-     * montage a library path, a number the declared width — is the variable's kind's business
-     * ({@link ScriptVariableKinds}); nothing here branches on a type.
+     * <p>What a value is for a given variable (an object becomes a uuid reference, a montage a library path, a number
+     * the declared width) is the variable's kind's business ({@link ScriptVariableKinds}); nothing here branches on a
+     * type.
      *
-     * <p>Needs the script resolvable, for the variable's declaration; before that the value is
-     * kept and applied when a runner appears. A name the script does not declare as exposed is
-     * refused and said so once.
+     * <p>Needs the script resolvable, for the variable's declaration; before that the value is kept and applied when
+     * a runner appears. A name the script does not declare as exposed is refused and said so once.
      */
     public void setVariable(String name, @Nullable Object value) {
         EsScriptRunner active = runner();
         if (active == null) {
-            // not resolvable yet — no tree, or a library that has not loaded the script. Kept,
-            // not dropped: a prefab built in code sets its values before it is anywhere
+            // not resolvable yet (no tree, or a library that has not loaded the script). Kept, not dropped: a prefab
+            // built in code sets its values before it is anywhere
             pendingVariables.put(name, value);
             return;
         }
@@ -238,10 +231,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * This instance's value of an exposed variable in its <b>stored</b> form, or null when it has
-     * none of its own: the number, the {@link ESObjectRef} (not the object), the
-     * {@link ESComponentRef}, the asset's path. What the component saves and what a row shows;
-     * readable off any tree, since the saved value carries its kind.
+     * This instance's value of an exposed variable in its stored form, or null when it has none of its own: the
+     * number, the {@link ESObjectRef} (not the object), the {@code ESComponentRef}, the asset's path. What the
+     * component saves and what a row shows; readable off any tree, since the saved value carries its kind.
      */
     @Nullable
     public Object variableOverride(String name) {
@@ -275,9 +267,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * An exposed variable as the running script reads it: the store's value when one has been
-     * given, else the declaration's default. Null, and a warning, for a name the script does not
-     * expose — what {@code Get Script Variable} answers.
+     * An exposed variable as the running script reads it: the store's value when one has been given, else the
+     * declaration's default. Null, and a warning, for a name the script does not expose. What
+     * {@code Get Script Variable} answers.
      */
     @Nullable
     public Object readVariable(String name) {
@@ -295,11 +287,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Writes an exposed variable of the running script — what {@code Set Script Variable} does,
-     * from this script or another object's. For the game, not the asset: unlike
-     * {@link #setVariable} it is not saved with the component. Takes whatever the kind takes: an
-     * object or a reference for an ESObject variable, a component for an ESComponent one, a path
-     * for an asset. False, and a warning, for a name the script does not expose.
+     * Writes an exposed variable of the running script: what {@code Set Script Variable} does, from this script or
+     * another object's. For the game, not the asset: unlike {@link #setVariable} it is not saved with the component.
+     * Takes whatever the kind takes: an object or a reference for an ESObject variable, a component for an ESComponent
+     * one, a path for an asset. False, and a warning, for a name the script does not expose.
      */
     public boolean writeVariable(String name, @Nullable Object value) {
         EsScriptRunner active = runner();
@@ -319,18 +310,16 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * The saved values into a runner's store, from the declarations' defaults up: every exposed
-     * variable is cleared first, so a value no longer overridden reads its default again after an
-     * undo or a reload rather than what the store held before.
+     * The saved values into a runner's store, from the declarations' defaults up: every exposed variable is cleared
+     * first, so a value no longer overridden reads its default again after an undo or a reload rather than what the
+     * store held before.
      *
-     * <p>Only what the script <b>still</b> exposes, and only under the kind it declares now.
-     * Overrides outlive scripts. A value for a variable the script no longer exposes (made private,
-     * or left over from another script this component pointed at) is dropped from the map, and so
-     * from the next save. A value that is still declared but cannot be read the way it was saved —
-     * a kind this build does not know, or a type the declaration has since changed away from — is
-     * <b>kept and not applied</b>: the bytes may read again under the add-on that wrote them or
-     * after the author changes the type back, and a store that would have read it as null is no
-     * worse for being left at the declaration's default.
+     * <p>Only what the script still exposes, and only under the kind it declares now; overrides outlive scripts. A
+     * value for a variable the script no longer exposes (made private, or left over from another script this component
+     * pointed at) is dropped from the map, and so from the next save. A value still declared but unreadable the way it
+     * was saved (a kind this build does not know, or a type the declaration has since changed away from) is kept and
+     * not applied: the bytes may read again under the add-on that wrote them or after the author changes the type
+     * back, and a store that would have read it as null is no worse for being left at the declaration's default.
      */
     private void applyOverrides(EsScriptRunner runner) {
         List<VariableDeclarationModelBase> exposed = exposedVariables(runner);
@@ -376,10 +365,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Re-resolves the references when the tree changed shape since they were resolved: an object
-     * a reference names may have arrived (added in the editor after the script resolved, a nested
-     * prefab attached later) or gone, and the store must not go on handing the script an object
-     * that is no longer in the tree.
+     * Re-resolves the references when the tree changed shape since they were resolved: an object a reference names
+     * may have arrived (added in the editor after the script resolved, a nested prefab attached later) or gone, and the
+     * store must not go on handing the script an object that is no longer in the tree.
      */
     private void followTreeChanges(EsScriptRunner runner) {
         ESObject root = root();
@@ -407,8 +395,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     /** The script's exposed variables, in blackboard order. */
     static List<VariableDeclarationModelBase> exposedVariables(EsScriptRunner runner) {
         List<VariableDeclarationModelBase> exposed = new ArrayList<>();
-        // ⚠️ The model's list is sparse — a deleted variable leaves a null so the indices the nodes
-        // hold stay put. Without the guard, deleting one crashed this on the next Inspector rebuild.
+        // the model's list is sparse: a deleted variable leaves a null so the indices the nodes hold stay put.
+        // Without the guard, deleting one crashed this on the next Inspector rebuild.
         for (VariableDeclarationModelBase declaration :
                 runner.graph().graphModel.getGraphVariableModels()) {
             if (declaration != null && declaration.getScope() == VariableScope.EXPOSED) {
@@ -430,20 +418,19 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     @Nullable
     private static Object declaredDefault(VariableDeclarationModelBase declaration) {
-        // moved to ScriptVariableKinds when the animation blueprint's component grew the same
-        // rows; kept as a private forwarder so this file still reads the way it did
+        // ScriptVariableKinds' rule, shared with the animation blueprint's component, which has the same rows
         return ScriptVariableKinds.declaredDefault(declaration);
     }
 
     /**
      * The exposed variables as Details rows under the script row, each drawn by its kind
-     * ({@link ScriptVariableKinds#row}): a number row, a Hierarchy-drop row for an ESObject, a
-     * component-drop row for an ESComponent, the library picker for an asset.
+     * ({@link ScriptVariableKinds#row}): a number row, a Hierarchy-drop row for an ESObject, a component-drop row for
+     * an ESComponent, the library picker for an asset.
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         super.buildConfigurator(father);
-        // ⚠️ resolving may retire the runner and build another: a write, done where the component lives
+        // resolving may retire the runner and build another: a write, done where the component lives
         father.write(this::runner);
         EsScriptRunner active = runner;
         if (active == null) {
@@ -479,9 +466,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * The overrides go before the fields are read, not in {@link #deserializeAdditionalNBT}: the
-     * parser only calls that when the key is present, and a save with no values has none — an
-     * undo back to "nothing overridden" must still clear what is there.
+     * The overrides go before the fields are read, not in {@link #deserializeAdditionalNBT}: the parser only calls
+     * that when the key is present, and a save with no values has none, yet an undo back to "nothing overridden" must
+     * still clear what is there.
      */
     @Override
     public void beforeDeserialize() {
@@ -490,13 +477,12 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * ⚠️ Applied to the running graph only when it is still the graph {@code script} names. The
-     * parser has just read the fields, so {@code script} may now name another graph while
-     * {@link #runner} is still the one before; checking the restored values against that one
-     * dropped them as "no longer exposed" (an undo across a script change did exactly that). Then
-     * the resolution is invalidated instead and the next {@link #runner()} applies them to the
-     * graph they belong to. Same graph, the runner keeps its identity and its state, and the
-     * values land in it at once — which is also what an undo back to "no values" needs.
+     * Applied to the running graph only when it is still the graph {@code script} names. The parser has just read the
+     * fields, so {@code script} may now name another graph while {@link #runner} is still the one before, and checking
+     * the restored values against that one drops them as "no longer exposed" (an undo across a script change did).
+     * Then the resolution is invalidated instead and the next {@link #runner()} applies them to the graph they belong
+     * to. Same graph, the runner keeps its identity and its state, and the values land in it at once, which is also
+     * what an undo back to "no values" needs.
      */
     @Override
     public void deserializeAdditionalNBT(Tag tag, HolderLookup.Provider provider) {
@@ -523,17 +509,15 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     // ---- lifecycle ----
 
     /**
-     * Subscribes the event entries — Unreal binds a Blueprint's component-bound events as the actor is
-     * constructed, before anything can fire them. The mover ticks ahead of the script in the tree's first
-     * tick, and the landing it reports there is an impact the script hears; switched back on, a script hears
-     * the very next input.
+     * Subscribes the event entries, as Unreal binds a Blueprint's component-bound events as the actor is constructed,
+     * before anything can fire them. The mover ticks ahead of the script in the tree's first tick, and the landing it
+     * reports there is an impact the script hears; switched back on, a script hears the very next input.
      *
-     * <p>⚠️ <b>{@code Begin Play} is NOT delivered from here</b> but from the first {@link #updateTick}
-     * after the component started running. {@code onEnable} fires while the entity's runtime is
-     * still building the tree — before the runtime has registered it — so a remote call made from
-     * {@code Begin Play} at this moment has no rpc slot to be addressed by and is dropped on the
-     * client (the multi-client rpc scenario found exactly that). Unreal orders it the same way:
-     * {@code BeginPlay} runs after the actor's components are registered, not during.
+     * <p>{@code Begin Play} is not delivered from here but from the first {@link #updateTick} after the component
+     * started running. {@code onEnable} fires while the entity's runtime is still building the tree, before the
+     * runtime has registered it, so a remote call made from {@code Begin Play} at this moment has no rpc slot to be
+     * addressed by and is dropped on the client. Unreal orders it the same way: {@code BeginPlay} runs after the
+     * actor's components are registered, not during.
      */
     @Override
     public void onEnable() {
@@ -546,19 +530,18 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     @Override
     public void onDisable() {
-        // ⚠️ Unbinding forgets what the subscriptions were made against too: switching a component off
-        // and on again changes no tree's shape, so a memo left standing would match on the way back and
-        // nothing would ever be subscribed again
+        // unbinding forgets what the subscriptions were made against too: switching a component off and on again
+        // changes no tree's shape, so a memo left standing would match on the way back and nothing would ever be
+        // subscribed again
         events.unbind();
         retireRunner();
     }
 
     /**
-     * The graph on its way out — the component switched off, the script re-assigned or saved
-     * over, the reference cleared: its {@code End Play} runs if its {@code Begin Play} did, its
-     * latent plays are forgotten (their nodes belong to it, and executing them on the next graph
-     * would at best do nothing and at worst disable the script), and {@code Begin Play} is owed
-     * again to whatever graph comes next.
+     * The graph on its way out (the component switched off, the script re-assigned or saved over, the reference
+     * cleared): its {@code End Play} runs if its {@code Begin Play} did, its latent plays are forgotten (their nodes
+     * belong to it, and executing them on the next graph would at best do nothing and at worst disable the script),
+     * and {@code Begin Play} is owed again to whatever graph comes next.
      */
     private void retireRunner() {
         forgetTasks();
@@ -569,8 +552,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             begun = false;
             EsScriptRunner outgoing = runner;
             if (outgoing != null && !endPlay.isEmpty()) {
-                // ⚠️ and what End Play starts is let go as it starts: it is past the sweep above, and nothing would
-                // be left to take it back
+                // and what End Play starts is let go as it starts: it is past the sweep above, and nothing would be
+                // left to take it back
                 retiring = true;
                 try {
                     outgoing.execute(context(0f, null), endPlay);
@@ -582,14 +565,14 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * The exposed-variable rows follow the script: saved over — with a new exposed variable, say —
-     * the library hands out a new tag, {@link #runner()} resolves anew and the epoch moves, and the
-     * editor polling this rebuilds the pane. Resolving in here is what lets a component with no
-     * rows yet notice at all; nothing else in the editor asks for the runner.
+     * The exposed-variable rows follow the script: saved over (with a new exposed variable, say), the library hands
+     * out a new tag, {@link #runner()} resolves anew and the epoch moves, and the editor polling this rebuilds the
+     * pane. Resolving in here is what lets a component with no rows yet notice at all; nothing else in the editor asks
+     * for the runner.
      *
-     * <p>⚠️ An epoch, not "did the runner change since the frame last looked": the Inspector's own
-     * rows read the variables every tick and that read re-resolves the runner first, so a
-     * before/after comparison at any one call site sees nothing move.
+     * <p>An epoch, not "did the runner change since the frame last looked": the Inspector's own rows read the
+     * variables every tick and that read re-resolves the runner first, so a before/after comparison at any one call
+     * site sees nothing move.
      */
     @Override
     public int detailsEpoch() {
@@ -598,10 +581,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Every simulation tick, on both sides. {@code Begin Play} is delivered from here, on the first
-     * tick the component runs on — see {@link #onEnable} for why not earlier — and on the first
-     * tick the asset resolves when it resolved late; a script with no {@code Tick} entry then costs
-     * one empty check per tick.
+     * Every simulation tick, on both sides. {@code Begin Play} is delivered from here, on the first tick the component
+     * runs on ({@link #onEnable} says why not earlier), or on the first tick the asset resolves when it resolved late;
+     * a script with no {@code Tick} entry then costs one empty check per tick.
      */
     @Override
     public void updateTick(float deltaSeconds) {
@@ -620,9 +602,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Ticks the tasks its graph holds that tick ({@link ScriptTask#tickTask}) — over a copy, as Unreal's tasks component:
-     * one started by another's tick is ticked from the next, one another's tick ended is not. ⚠️ One that throws is said
-     * once for this side, the script and where it threw, and ended: it would throw again every tick.
+     * Ticks the tasks its graph holds that tick ({@link ScriptTask#tickTask}), over a copy, as Unreal's tasks
+     * component: one started by another's tick is ticked from the next, one another's tick ended is not. One that
+     * throws is said once for this side, the script and where it threw, and ended: it would throw again every tick.
      */
     private void tickTasks(float deltaSeconds) {
         if (tasks.isEmpty()) {
@@ -648,8 +630,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * A spawned prefab begins the moment it is spawned — Unreal's actor, whose {@code BeginPlay} runs inside
-     * {@code SpawnActor} — so it is listening before whatever spawned it tells it anything: one put in the level by
+     * A spawned prefab begins the moment it is spawned, as Unreal's actor, whose {@code BeginPlay} runs inside
+     * {@code SpawnActor}, so it is listening before whatever spawned it tells it anything: one put in the level by
      * itself, and one a spawn put on a body of its own, whose slots the spawn builds first
      * ({@code StudioEntities.spawn}). Any other tree on an entity begins on its first tick ({@link #onEnable} says
      * why).
@@ -679,7 +661,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private final List<ScriptTask> tasks = new ArrayList<>(0);
 
     /**
-     * Holds a task and starts it. ⚠️ Refused, and the task cancelled, while the component runs no graph: nothing would
+     * Holds a task and starts it. Refused, and the task cancelled, while the component runs no graph: nothing would
      * take it back.
      */
     @Override
@@ -697,8 +679,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * A task ending itself — ⚠️ only one still held, as Unreal's {@code EndTask} does nothing to a task already finished
-     * ({@code GameplayTask.cpp:171}): one the graph's going let go of that ends itself after is not cancelled again.
+     * A task ending itself; only one still held, as Unreal's {@code EndTask} does nothing to a task already finished:
+     * one the graph's going let go of that ends itself after is not cancelled again.
      */
     @Override
     public void endTask(ScriptTask task) {
@@ -708,7 +690,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         task.cancel();
         EsScriptRunner active = runner;
         if (active != null) {
-            // a task ends after its last chain ran — a montage's On Completed — and that run kept what the entries
+            // a task ends after its last chain ran (a montage's On Completed), and that run kept what the entries
             // published for it
             active.settle();
         }
@@ -725,8 +707,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Runs the node's delegate chain there and then — see {@link ScriptTaskHost#fireTask}. Nothing when the component
-     * runs no graph any more, or a node of another graph: one saved over since the task was started.
+     * Runs the node's delegate chain there and then ({@link ScriptTaskHost#fireTask}). Nothing when the component runs
+     * no graph any more, or for a node of another graph: one saved over since the task was started.
      */
     @Override
     public void fireTask(NodeModel node, Object extra) {
@@ -737,8 +719,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * The graph is going: its tasks are given back. Copied first — a task's cancel may end another. ⚠️ Each whatever
-     * another's cancel throws ({@link #letGo}).
+     * The graph is going: its tasks are given back. Copied first, as a task's cancel may end another. Each is let go
+     * whatever another's cancel throws ({@link #letGo}).
      */
     private void forgetTasks() {
         if (!tasks.isEmpty()) {
@@ -751,12 +733,12 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * One thing of the outgoing graph's let go of — a task's cancel, a latent wait's: what it throws (a mod's task, a
-     * class it reaches that is not there) said once for this side, the script going and where it threw, and the rest
-     * let go all the same, as an ability's run lets go of its own. It used to stop the graph's going there: the rest
-     * left waiting into the next graph, its bindings open, its End Play never run.
+     * One thing of the outgoing graph's let go of (a task's cancel, a latent wait's): what it throws (a mod's task, a
+     * class it reaches that is not there) is said once for this side, the script going and where it threw, and the
+     * rest let go all the same, as an ability's run lets go of its own. A throw used to stop the graph's going there,
+     * leaving the rest waiting into the next graph, its bindings open, its End Play never run.
      *
-     * <p>⚠️ The script going is the one resolved ({@code resolvedScript}), not the reference: re-resolving retires the
+     * <p>The script going is the one resolved ({@code resolvedScript}), not the reference: re-resolving retires the
      * old graph after the reference already names the next one, and dropping it after it is cleared.
      */
     private void letGo(Runnable step) {
@@ -774,7 +756,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
     }
 
-    /** Which machine this copy is, for what it says — its level's side; the server's when it has no level. */
+    /** Which machine this copy is, for what it says: its level's side, the server's when it has no level. */
     private String side() {
         Level level = level();
         return level != null && level.isClientSide() ? "client" : "server";
@@ -782,11 +764,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     // ---- the latent calls' host (doc 24 §14): Delay and the timer nodes wait on the tree's timers ----
 
-    /** The action each latent node waits on, by node — Unreal's FLatentActionManager, for this graph. */
+    /** The action each latent node waits on, by node: Unreal's FLatentActionManager, for this graph. */
     private final Map<UUID, LatentAction> latentActions = new HashMap<>();
     /**
      * True while the outgoing graph's End Play runs: a wait or a task it starts is past the sweep, with nothing left to
-     * take it back — so it is let go as it is started, as an ended ability lets its own go.
+     * take it back, so it is let go as it is started, as an ended ability lets its own go.
      */
     private boolean retiring;
 
@@ -796,14 +778,13 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Back into the graph at {@code node} with {@code extra} — a wait finishing; a bound event's
-     * firing runs there and then instead ({@link #resumeNow}), as does a task's delegate
-     * ({@link #fireTask}). Nothing when the component has stopped running scripts:
-     * a timer that fires after the graph was retired was cleared with it, and one that fires on a
-     * disabled component is dropped rather than run on a graph that was told it stopped.
+     * Back into the graph at {@code node} with {@code extra}: a wait finishing (a bound event's firing runs there and
+     * then instead, {@link #resumeNow}, as does a task's delegate, {@link #fireTask}). Nothing when the component has
+     * stopped running scripts: a timer that fires after the graph was retired was cleared with it, and one that fires
+     * on a disabled component is dropped rather than run on a graph that was told it stopped.
      *
-     * <p>⚠️ And nothing for a node of another graph: a wait started by a graph that has since been saved
-     * over comes back to a node the running one does not have.
+     * <p>And nothing for a node of another graph: a wait started by a graph that has since been saved over comes back
+     * to a node the running one does not have.
      */
     @Override
     public void resume(NodeModel node, Object extra) {
@@ -815,7 +796,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
     }
 
-    /** {@link #resume} there and then, under the same conditions — a bound event's firing. */
+    /** {@link #resume} there and then, under the same conditions: a bound event's firing. */
     @Override
     public void resumeNow(NodeModel node, Object extra) {
         EsScriptRunner active = runner;
@@ -842,11 +823,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Runs the script's {@code Custom Script Event} entries named {@code name} with {@code args} by
-     * parameter name — Unreal's custom event called from Java, from {@code Call Custom Script Event}
-     * or from a timer set by event. A parameter not in {@code args} reads its type's default. There
-     * and then, inside a run of the script under way too — its chain has run before the calling node
-     * goes on, as Unreal's call — and dropped while the component is switched off.
+     * Runs the script's {@code Custom Script Event} entries named {@code name} with {@code args} by parameter name:
+     * Unreal's custom event called from Java, from {@code Call Custom Script Event} or from a timer set by event. A
+     * parameter not in {@code args} reads its type's default. There and then, inside a run of the script under way
+     * too (its chain has run before the calling node goes on, as Unreal's call), and dropped while the component is
+     * switched off.
      *
      * @return whether the script declares such an event, whatever became of the run
      */
@@ -866,20 +847,20 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * {@link #callCustomScriptEvent(String, Map)} with the values in the order the event declares its
-     * parameters — {@code callCustomScriptEvent("hit", 3f, attacker)}; none for an event without any.
+     * {@link #callCustomScriptEvent(String, Map)} with the values in the order the event declares its parameters,
+     * {@code callCustomScriptEvent("hit", 3f, attacker)}; none for an event without any.
      */
     public boolean callCustomScriptEvent(String name, Object... values) {
         return callCustomScriptEvent(name, EventParams.byPosition(customScriptEventParams(name), values));
     }
 
     /**
-     * Runs the custom script event {@code name} on a target — that exact script, or every script of an object
-     * (unwired, the caller's own owner is what the node passes) — what {@code Call Custom Script Event} does.
+     * Runs the custom script event {@code name} on a target, that exact script or every script of an object (unwired,
+     * the node passes the caller's own owner): what {@code Call Custom Script Event} does.
      *
-     * <p>⚠️ An object's OWN scripts, not its subtree's: a component an object may have several of is not the same
-     * question as "the one blueprint under here", and fanning an event down into a child prefab's scripts is not
-     * what naming the parent means.
+     * <p>An object's own scripts, not its subtree's: a component an object may have several of is not the same
+     * question as "the one blueprint under here", and fanning an event down into a child prefab's scripts is not what
+     * naming the parent means.
      *
      * @return whether any of them declares it
      */
@@ -913,9 +894,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * The parameters the script's {@code Custom Script Event} {@code name} declares, in pin order —
-     * what {@link #callCustomScriptEvent(String, Object...)} matches values to. Empty for an event the
-     * script does not declare, or declares without parameters.
+     * The parameters the script's {@code Custom Script Event} {@code name} declares, in pin order: what
+     * {@link #callCustomScriptEvent(String, Object...)} matches values to. Empty for an event the script does not
+     * declare, or declares without parameters.
      */
     public List<EventParams.Param> customScriptEventParams(String name) {
         runner();
@@ -934,7 +915,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         return boundEvents;
     }
 
-    /** The graph is going: whatever its latent nodes were waiting for is off — each whatever another's throws. */
+    /** The graph is going: whatever its latent nodes were waiting for is off, each whatever another's cancel throws. */
     private void forgetLatentActions() {
         if (latentActions.isEmpty()) {
             return;
@@ -962,9 +943,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Whether this copy runs its script: a tree in the world — on an entity, or placed by itself — not a
-     * document. Every copy of an entity runs it — the server's, the driver's and every watcher's — as an
-     * actor blueprint does on every machine that has the actor.
+     * Whether this copy runs its script: a tree in the world (on an entity, or placed by itself), not a document.
+     * Every copy of an entity runs it (the server's, the driver's and every watcher's), as an actor blueprint does on
+     * every machine that has the actor.
      */
     private boolean runsHere() {
         PrefabInstance tree = owner == null ? null : owner.tree();
@@ -978,9 +959,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     // ---- remote calls (doc 24 §6.2): the table is the graph's entry nodes ----
 
     /**
-     * The graph's rpc entries as this component's calls. Passive: it answers what the last resolve
-     * indexed and does not resolve, because the entity runtime asks this while rebuilding its slot
-     * tables, and resolving there would rebuild them from inside the rebuild.
+     * The graph's rpc entries as this component's calls. Passive: it answers what the last resolve indexed and does
+     * not resolve, because the entity runtime asks this while rebuilding its slot tables, and resolving there would
+     * rebuild them from inside the rebuild.
      */
     @Override
     public ESRpcSchema<ESComponent> rpcSchema() {
@@ -991,7 +972,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      * What the three Call RPC nodes do: the named call, checked against the kind the node promised,
      * with the values its entry declared, in order.
      *
-     * @return whether the call ran or was sent — false when absorbed, dropped, or of another kind
+     * @return whether the call ran or was sent; false when absorbed, dropped, or of another kind
      */
     public boolean callRpc(String name, RpcKind kind, Object... args) {
         ESRpcSchema.Definition<ESComponent> definition = rpcSchema.byName(name);
@@ -1013,9 +994,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Runs one rpc entry with the decoded call — what every definition in {@link #rpcSchema} does. There and then: a call
-     * that runs on this machine, made from inside a run of this script, has run its entry before the calling node goes
-     * on, as Unreal's RPC executed locally is a plain call.
+     * Runs one rpc entry with the decoded call: what every definition in {@link #rpcSchema} does. There and then: a
+     * call that runs on this machine, made from inside a run of this script, has run its entry before the calling node
+     * goes on, as Unreal's RPC executed locally is a plain call.
      */
     private void runRpc(NodeModel entry, RpcKind kind, Object[] args, RpcInvocation invocation) {
         EsScriptRunner active = runner;
@@ -1055,9 +1036,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             last = name;
             ESRpcSchema.RpcHandler<ESComponent> handler =
                     (component, args, invocation) -> ((ScriptComponent) component).runRpc(node, kind, args, invocation);
-            // What the entry declares, and nothing at all for one that declares none. Both ends read
-            // the declaration out of the same asset, so the digest agrees without anything about it
-            // travelling.
+            // what the entry declares, and nothing at all for one that declares none. Both ends read the declaration
+            // out of the same asset, so the digest agrees without anything about it travelling
             RpcArgs args = EsScriptNodes.rpcArgsOf(node);
             switch (kind) {
                 case SERVER -> builder.server(name, args, handler);
@@ -1083,9 +1063,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     // ---- what the debugger reads (doc 51): ScriptReading on the server, ScriptDebugger on a client ----
     //
-    // ⚠️ Passive, every one: none of them resolves. runner() re-resolves when the asset was saved over, and that
-    // retires the graph — End Play, its waits, its tasks — so a debugger that only looks must not be what changes
-    // what it is looking at. Field reads; nothing here costs a tick anything.
+    // Passive, every one: none of them resolves. runner() re-resolves when the asset was saved over, and that retires
+    // the graph (End Play, its waits, its tasks), so a debugger that only looks must not be what changes what it is
+    // looking at. Field reads; nothing here costs a tick anything.
 
     /** The runner as last resolved, without resolving again — null when there is none. */
     @Nullable
@@ -1134,9 +1114,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             return runner; // not on a tree yet: whatever was last resolved, or nothing
         }
         CompoundTag tag = assets().get(ESAssetKinds.SCRIPT, ref);
-        // Identity, not equality: the library hands out a new tag when an asset is saved over, which
-        // is how a component notices an edit without diffing anything. Same trick
-        // AnimationBlueprintComponent uses on the blueprint's IR.
+        // identity, not equality: the library hands out a new tag when an asset is saved over, which is how a
+        // component notices an edit without diffing anything (AnimationBlueprintComponent does the same on its IR)
         if (!ref.equals(resolvedScript) || tag != resolvedTag) {
             retireRunner();
             resolvedScript = ref;
@@ -1196,15 +1175,15 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             }
         }
         customScriptEvents = named.isEmpty() ? Map.of() : named;
-        // ⚠️ Indexing lets go of what the previous graph subscribed to — re-indexing is not a shape change,
-        // and a graph whose last entry of an event was just deleted must not stay subscribed to it
+        // indexing lets go of what the previous graph subscribed to: re-indexing is not a shape change, and a graph
+        // whose last entry of an event was just deleted must not stay subscribed to it
         events.index(graph);
     }
 
     /**
-     * The entity runtime numbers rpc slots from what components declare; a table that appeared or
-     * changed when the asset resolved is a change the tree's structure epoch has to carry, or the
-     * slot the other end is talking about is not the one this side has.
+     * The entity runtime numbers rpc slots from what components declare; a table that appeared or changed when the
+     * asset resolved is a change the tree's structure epoch has to carry, or the slot the other end is talking about
+     * is not the one this side has.
      */
     private void noteRpcTableChanged(int before) {
         if (rpcSchema.digest() != before && owner != null) {

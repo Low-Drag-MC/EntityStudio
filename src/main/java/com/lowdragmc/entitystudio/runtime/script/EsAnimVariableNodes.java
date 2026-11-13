@@ -20,23 +20,20 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The animation blueprint's variables, from a script</b> — the half of Unreal's
- * {@code Cast To AnimBP → Set Var} that a character script uses to tell its animation what state
- * the character is in: a weapon drawn, a stance taken, anything the pose graph should switch on
- * that no movement reader can answer.
+ * The animation blueprint's variables, from a script — the half of Unreal's {@code Cast To AnimBP → Set Var} that a
+ * character script uses to tell its animation what state the character is in: a weapon drawn, a stance taken,
+ * anything the pose graph should switch on that no movement reader can answer.
  *
- * <p>Why a variable of the <i>blueprint</i> and not of the script: the blueprint's variable block
- * is already replicated ({@code AnimationBlueprintComponent}'s {@code vars}, NET and SAVE), so a
- * value written here on the server reaches every copy, arrives whole for a client that joins late,
- * and comes back from a save — none of which a script variable does. The owning client writes it
- * too, ahead of the server, for the same reason it predicts a montage: the pose should not wait a
- * round trip. The server's block overwrites the client's on the next update, which for a value the
- * server is about to set the same way is invisible, and for one it disagrees with is a correction.
+ * <p>A variable of the blueprint, not of the script, because the blueprint's variable block is already replicated
+ * ({@code AnimationBlueprintComponent}'s {@code vars}, NET and SAVE): a value written here on the server reaches every
+ * copy, arrives whole for a client that joins late, and comes back from a save — none of which a script variable
+ * does. The owning client writes it too, ahead of the server, for the same reason it predicts a montage: the pose
+ * should not wait a round trip. The server's block overwrites the client's on the next update, which is invisible
+ * for a value the server sets the same way and a correction for one it disagrees with.
  *
- * <p>The event graph's own writes ({@code Set Variable} in the blueprint) go to the running graph;
- * these go to the context the graph is fed from every tick, so a name both write is the event
- * graph's — a script should not fight an event graph over a variable, and does not need to: the
- * event graph reads the mover, and this is for what the mover does not know.
+ * <p>The event graph's own writes ({@code Set Variable} in the blueprint) go to the running graph; these go to the
+ * context the graph is fed from every tick, so a name both write is the event graph's. A script need not fight an
+ * event graph over a variable: the event graph reads the mover, and this is for what the mover does not know.
  */
 public final class EsAnimVariableNodes {
 
@@ -78,15 +75,13 @@ public final class EsAnimVariableNodes {
     }
 
     /**
-     * Writes a variable of the target's animation blueprint by name — the value its pose graph and
-     * transition rules read from the next tick, on this copy at once and on every other copy when
-     * the server's block arrives. {@code ok} is false when the target has no blueprint component
-     * under it, or the name is empty.
+     * Writes a variable of the target's animation blueprint by name — the value its pose graph and transition rules
+     * read from the next tick, on this copy at once and on every other copy when the server's block arrives.
+     * {@code ok} is false when the target has no blueprint component under it, or the name is empty.
      *
-     * <p>⚠️ A copy that is not the authority writes a <b>prediction</b>: the server's block
-     * overwrites it on the next update, and only for the names the server writes — a name the
-     * server never sets stays as the client left it. So a script that writes on the owning client
-     * writes the same name on the server (the sword example chains this node after the montage on
+     * <p>A copy that is not the authority writes a prediction: the server's block overwrites it on the next update,
+     * and only for the names the server writes — a name the server never sets stays as the client left it. So a
+     * script that writes on the owning client writes the same name on the server (e.g. this node after the montage on
      * both sides), or writes on the authority alone and accepts a round trip for the pose.
      */
     @NodeAttribute(name = "es_set_anim_variable", group = GROUP, graphTypes = EsScriptGraph.class)
@@ -150,11 +145,10 @@ public final class EsAnimVariableNodes {
     }
 
     /**
-     * Reads a variable of the target's animation blueprint by name — what {@link SetAnimVariable}
-     * wrote, on this copy or on the server, which makes it the way a script asks about a state
-     * that is decided elsewhere: a proxy's script reading whether the weapon is drawn. A name
-     * nothing has written answers the type's zero with {@code ok} true; {@code ok} is false only
-     * when there is no blueprint component to ask.
+     * Reads a variable of the target's animation blueprint by name — what {@link SetAnimVariable} wrote, on this copy
+     * or on the server, which makes it the way a script asks about a state that is decided elsewhere: a proxy's script
+     * reading whether the weapon is drawn. A name nothing has written answers the type's zero with {@code ok} true;
+     * {@code ok} is false only when there is no blueprint component to ask.
      */
     @NodeAttribute(name = "es_get_anim_variable", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetAnimVariable extends AnnotatedNode {

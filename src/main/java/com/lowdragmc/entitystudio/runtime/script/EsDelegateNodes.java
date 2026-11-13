@@ -29,31 +29,30 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Events a script hears</b> — one node for every event any class declares ({@link ESEvent}), and the
- * three that bind one at run time.
+ * Events a script hears — one node for every event any class declares ({@link ESEvent}), and the three that bind one
+ * at run time:
  *
- * <table>
- *   <tr><th>node</th><th>Unreal</th></tr>
- *   <tr><td>{@code Event}</td><td>a component-bound event ({@code UK2Node_ComponentBoundEvent}) and an
- *       overridden actor event: the script's own sources, heard from the moment it starts</td></tr>
- *   <tr><td>{@code Bind Event}</td><td>an ability task / async action ({@code AbilityTask_WaitGameplayEvent},
- *       {@code UBlueprintAsyncActionBase}): heard from when it runs, on a source picked then, continuing at its
- *       own {@code On Fired} pin with the event's values on it</td></tr>
- *   <tr><td>{@code Unbind Event}</td><td>{@code Unbind Event from …} — by the handle {@code Bind Event} gave</td></tr>
- *   <tr><td>{@code Unbind All Events}</td><td>{@code Unbind all Events from …} ({@code UK2Node_ClearDelegate})</td></tr>
- * </table>
+ * <ul>
+ *   <li>{@code Event}: a component-bound event ({@code UK2Node_ComponentBoundEvent}) and an overridden actor event —
+ *       the script's own sources, heard from the moment it starts;
+ *   <li>{@code Bind Event}: an ability task / async action ({@code AbilityTask_WaitGameplayEvent},
+ *       {@code UBlueprintAsyncActionBase}) — heard from when it runs, on a source picked then, continuing at its own
+ *       {@code On Fired} pin with the event's values on it;
+ *   <li>{@code Unbind Event}: {@code Unbind Event from …}, by the handle {@code Bind Event} gave;
+ *   <li>{@code Unbind All Events}: {@code Unbind all Events from …} ({@code UK2Node_ClearDelegate}).
+ * </ul>
  *
- * <p>⚠️ <b>Not Unreal's {@code Bind Event to}</b>, whose red pin takes a separate custom event to run: the
- * binding and what it does sat in two places joined by a wire, and the custom event became two things at
- * once — a function to call and a handler to bind. Here the binding node is where the handling goes on, the
- * way Unreal's own latent listeners are, and a {@code Custom Script Event} is only ever called by name.
+ * <p>Not Unreal's {@code Bind Event to}, whose red pin takes a separate custom event to run: that puts the binding
+ * and what it does in two places joined by a wire, and makes the custom event two things at once — a function to call
+ * and a handler to bind. Here the binding node is where the handling goes on, the way Unreal's own latent listeners
+ * are, and a {@code Custom Script Event} is only ever called by name.
  *
- * <p>What stays an option here is what has to be known before anything runs — which event (it decides the
- * pins) and, for an entry, which object it is subscribed on. Everything else is a pin: an event's filters
- * are read when the firing arrives, so they can be wired.
+ * <p>What stays an option here is what has to be known before anything runs — which event (it decides the pins) and,
+ * for an entry, which object it is subscribed on. Everything else is a pin: an event's filters are read when the
+ * firing arrives, so they can be wired.
  *
- * <p>Nothing about any one event is written here, nor in {@code ScriptComponent}: a class that declares an
- * event and registers it is heard.
+ * <p>Nothing about any one event is written here, nor in {@code ScriptComponent}: a class that declares an event and
+ * registers it is heard.
  */
 public final class EsDelegateNodes {
 
@@ -163,10 +162,9 @@ public final class EsDelegateNodes {
     // ---- the entry ----
 
     /**
-     * <b>Event</b> — the entry for any declared event: pick it, and the node's pins are what it hands over.
-     * Subscribed on whatever the event's locator finds for this script — its own object's component, or the
-     * named object's; the tree's; the entity the tree rides — and run for every firing its filter pins let
-     * through.
+     * Event — the entry for any declared event: pick it, and the node's pins are what it hands over. Subscribed on
+     * whatever the event's locator finds for this script — its own object's component, or the named object's; the
+     * tree's; the entity the tree rides — and run for every firing its filter pins let through.
      */
     @NodeAttribute(name = "es_on_event", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnEvent extends AnnotatedNode implements BoundEventEntry, ScriptHostedEntry {
@@ -314,11 +312,10 @@ public final class EsDelegateNodes {
     }
 
     /**
-     * <b>Bind Event</b> — from now on, every firing of the event on the target runs this node again at
-     * {@code On Fired}, with the event's values on its pins; {@code Then} goes on at once. The shape of Unreal's
-     * ability tasks and async actions, for any declared event. Bound once per source however often this runs, as
-     * Unreal's {@code Bind Event} adds a function once; let go with the graph, or by {@code Unbind Event} on the
-     * {@code Binding} it hands back.
+     * Bind Event — from now on, every firing of the event on the target runs this node again at {@code On Fired}, with
+     * the event's values on its pins; {@code Then} goes on at once. The shape of Unreal's ability tasks and async
+     * actions, for any declared event. Bound once per source however often this runs, as Unreal's {@code Bind Event}
+     * adds a function once; let go with the graph, or by {@code Unbind Event} on the {@code Binding} it hands back.
      *
      * <p>The filter pins are read on every firing, as an {@code Event} entry reads its own.
      */
@@ -417,13 +414,11 @@ public final class EsDelegateNodes {
                                 source,
                                 node,
                                 held -> event.listenUnchecked(source, Map.of(), payload -> {
-                                    // nothing a graph that went ever bound runs, nor a binding whose unsubscribe or
-                                    // subscribe threw, even
-                                    // if it is still on the source; one Unbind Event took off cleanly, in a graph still
-                                    // running, is told a
-                                    // broadcast already under way (BoundEvents). Run inside the broadcast, as Unreal's
-                                    // delegate runs its
-                                    // bound event — fired from inside the graph's own flow, before that flow goes on
+                                    // nothing a graph that went ever bound runs, nor a binding whose unsubscribe
+                                    // or subscribe threw, even if it is still on the source; one Unbind Event took
+                                    // off cleanly, in a graph still running, is told a broadcast already under way
+                                    // (BoundEvents). Run inside the broadcast, as Unreal's delegate runs its bound
+                                    // event — fired from inside the graph's own flow, before that flow goes on
                                     if (held.getAsBoolean()) {
                                         host.resumeNow(
                                                 node,

@@ -23,31 +23,31 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A member node's calls</b> — one per node (per node and executor, in a graph a crowd shares:
- * {@link MemberCallScope}), bound to each call as it is made: the {@link ScriptCall} a generated
- * invoker reads its arguments from and hands its result to, what the call is made on, and the result kept for pulls
- * after the run. The shape a hand-written node has, with nothing copied in between.
+ * A member node's calls — one per node (per node and executor, in a graph a crowd shares: {@link MemberCallScope}),
+ * bound to each call as it is made: the {@link ScriptCall} a generated invoker reads its arguments from and hands its
+ * result to, what the call is made on, and the result kept for pulls after the run. The shape a hand-written node
+ * has, with nothing copied in between.
  *
- * <p>⚠️ <b>Nothing is allocated per call.</b> Every call of every member node comes through here, so an argument is
- * read off its pin when the invoker asks for it — a number through the graph's unboxed lane — the result goes back
- * the same way, a component found below an object is kept while the tree does not change
- * ({@link MemberTargets.TargetCache}), and no text is built unless something is actually said. The scripts' own
- * benchmark holds this to zero bytes ({@code ScriptMembersBenchGameTest}).
+ * <p>Nothing is allocated per call. Every call of every member node comes through here, so an argument is read off
+ * its pin when the invoker asks for it — a number through the graph's unboxed lane — the result goes back the same
+ * way, a component found below an object is kept while the tree does not change ({@link MemberTargets.TargetCache}),
+ * and no text is built unless something is actually said. {@code ScriptMembersBenchGameTest} holds this to zero
+ * bytes.
  *
- * <p>⚠️ <b>Re-entrant.</b> A member may run a script that runs this same node — a switch that ends an overlap whose
- * event this graph hears — and reading an argument may pull this node again, in a pure function that calls itself.
- * Each call binds itself for as long as it runs and puts back what it found ({@link #call}), and the result is
- * read the moment the invoker hands it over, so a nested call leaves nothing the outer one still needs.
+ * <p>Re-entrant. A member may run a script that runs this same node — a switch that ends an overlap whose event this
+ * graph hears — and reading an argument may pull this node again, in a pure function that calls itself. Each call
+ * binds itself for as long as it runs and puts back what it found ({@link #call}), and the result is read the moment
+ * the invoker hands it over, so a nested call leaves nothing the outer one still needs.
  *
- * <p>⚠️ <b>What it keeps between calls, and for how long.</b> A call's binding is put back when it returns, and a
- * pull's result once it is published — neither is anything the node remembers. What an exec call handed back is kept
- * for a pull after it, as Unreal's ubergraph frame keeps an impure node's outputs, and what the node was aimed at is
- * kept to find it again: both go with the runner, which goes with its tree — or, for a notify's, which the asset
- * holds, when the client leaves the world ({@code ScriptNotifyRunner.releaseClientSide}).
+ * <p>What it keeps between calls: a call's binding is put back when it returns, and a pull's result let go once it is
+ * published — neither is anything the node remembers. What an exec call handed back is kept for a pull after it, as
+ * Unreal's ubergraph frame keeps an impure node's outputs, and what the node was aimed at is kept to find it again:
+ * both go with the runner, which goes with its tree — or, for a notify's, which the asset holds, when the client
+ * leaves the world ({@code ScriptNotifyRunner.releaseClientSide}).
  *
- * <p>⚠️ <b>A member that throws drops that one call and says so once</b> — the node goes on. Every other node lets an
- * exception out and the runner switches the whole script off for its host; a script author cannot fix a Java
- * method's exception, and one bad call silencing everything else the script does is the harder failure to find.
+ * <p>A member that throws drops that one call and says so once; the node goes on. Every other node lets an exception
+ * out and the runner switches the whole script off for its host; a script author cannot fix a Java method's
+ * exception, and one bad call silencing everything else the script does is the harder failure to find.
  */
 final class MemberCall implements ScriptCall {
 
@@ -146,7 +146,7 @@ final class MemberCall implements ScriptCall {
 
     /**
      * The target rule of the member's class, and — once — whether the node has a target pin and a wire into it.
-     * ⚠️ Once is enough: a graph that runs is never rewired, because an edit is a new asset and a new runner.
+     * Once is enough: a graph that runs is never rewired, because an edit is a new asset and a new runner.
      */
     private MemberTargets.Rule rule(Class<?> owner, @Nullable ExecContext exec, @Nullable EvalContext eval) {
         MemberTargets.Rule known = rule;
@@ -494,8 +494,8 @@ final class MemberCall implements ScriptCall {
             bind(ctx, null, run, property, property.argument());
             try {
                 property.setter().set(target, this);
-                // Unreal's compiler marks a replicated property it sets from a Blueprint (VariableSetHandler.cpp:
-                // 235-256); a setter method is responsible for its own
+                // as Unreal's Blueprint compiler marks a replicated property it sets; a setter method is responsible
+                // for its own
                 if (property.directWrite() && target instanceof ESComponent component) {
                     component.markStateDirty();
                 }
@@ -655,7 +655,7 @@ final class MemberCall implements ScriptCall {
 
     // ---- the arguments ----
 
-    /** Binds a call for as long as it runs. ⚠️ A binding is put back, never left: see {@link #call}. */
+    /** Binds a call for as long as it runs. A binding is put back, never left: see {@link #call}. */
     private void bind(
             @Nullable ExecContext exec,
             @Nullable EvalContext eval,
@@ -696,7 +696,7 @@ final class MemberCall implements ScriptCall {
 
     /**
      * Argument {@code index} as the member takes it. Its pin's value, converted; the script's self for a
-     * {@code DefaultToSelf} parameter whose pin is <b>unwired</b> — wired, what arrived is what is passed, null
+     * {@code DefaultToSelf} parameter whose pin is unwired — wired, what arrived is what is passed, null
      * included, as Unreal fills in self only for a pin with no link; and its type's zero for nothing at all — but
      * null for an enum, whose first constant would pass for a choice.
      */
@@ -711,9 +711,8 @@ final class MemberCall implements ScriptCall {
             if (param.type() == LatentInfo.class) {
                 return latentInfo();
             }
-            // a hidden parameter is what its class's own-target rule gives from the run, as this kind of graph aims it
-            // —
-            // the activation, in an ability's; ScriptMembers.problemOf refuses one whose rule would want a pin
+            // a hidden parameter is what its class's own-target rule gives from the run, as this kind of graph aims
+            // it — the activation, in an ability's; ScriptMembers.problemOf refuses one whose rule would want a pin
             return MemberTargets.ownRuleFor(param.type())
                     .inGraph(MemberNodes.graphTypeOf(node(exec, eval).getGraphModel()))
                     .target(null, context, param.type(), cache);
@@ -741,8 +740,8 @@ final class MemberCall implements ScriptCall {
             warnUnreadable(param, raw);
         }
         if (converted == null && param.type().isEnum()) {
-            // an enum that cannot be read — a saved name no constant has any more reads as nothing — is nothing, not
-            // its first constant: the member can tell, and a first constant it cannot tell from a choice would lie
+            // an enum that cannot be read is null, not its first constant: the member can tell null from a choice,
+            // but not a first constant
             return null;
         }
         return converted != null ? converted : PinTypes.zero(param.type());
@@ -918,7 +917,7 @@ final class MemberCall implements ScriptCall {
 
     // ---- saying what went wrong, once ----
 
-    /** Where a call runs at all — Unreal absorbs the others silently ({@code Actor.cpp:5486-5487, :5533-5538}). */
+    /** Where a call runs at all — Unreal absorbs the others silently ({@code AActor::GetFunctionCallspace}). */
     static boolean sideAllows(ScriptSide side, @Nullable ScriptContext context) {
         if (context == null) {
             return side == ScriptSide.BOTH;

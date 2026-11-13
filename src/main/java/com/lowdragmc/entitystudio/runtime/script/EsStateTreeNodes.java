@@ -32,7 +32,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where a state tree node graph is entered</b> — Unreal's Blueprint StateTree node events
+ * Where a state tree node graph is entered — Unreal's Blueprint StateTree node events
  * ({@code 52-research/ue-blueprint-nodes.md} §2): a task's Enter State, Exit State, State Completed and Tick; a condition's
  * Test Condition and an evaluator's Tree Start, Tree Stop and Tick; a consideration's Get Score — the two questions answered
  * by a Return node. Each is declared against its own kind of graph ({@link EsStateTreeNodeGraph}), as each Blueprint base
@@ -93,20 +93,20 @@ public final class EsStateTreeNodes {
     // ---- a task's ----
 
     /**
-     * <b>Enter State</b> — Unreal's {@code ReceiveLatentEnterState}: the task's state was entered (or selected again,
+     * Enter State — Unreal's {@code ReceiveLatentEnterState}: the task's state was entered (or selected again,
      * if the task asks for that). Waits may follow; the task runs until {@code Finish Task}.
      */
     @NodeAttribute(name = "es_st_enter_state", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
     public static class EnterState extends TransitionEntry {}
 
     /**
-     * <b>Exit State</b> — Unreal's {@code ReceiveExitState}: the state is left. Its waits and timers go after this, and what
-     * it bound (⚠️ not Unreal's, doc 52 §4.4.1 deviation 9).
+     * Exit State — Unreal's {@code ReceiveExitState}: the state is left. Its waits and timers go after this, and what
+     * it bound (not Unreal's: doc 52 §4.4.1 deviation 9).
      */
     @NodeAttribute(name = "es_st_exit_state", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
     public static class ExitState extends TransitionEntry {}
 
-    /** <b>State Completed</b> — Unreal's {@code ReceiveStateCompleted}: the active states completed with this status. */
+    /** State Completed — Unreal's {@code ReceiveStateCompleted}: the active states completed with this status. */
     @NodeAttribute(name = "es_st_state_completed", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
     public static class StateCompleted extends AnnotatedNode {
         @ExecOutputPort
@@ -142,7 +142,7 @@ public final class EsStateTreeNodes {
     }
 
     /**
-     * <b>Tick</b> — Unreal's {@code ReceiveLatentTick}: the task's state ticked. A task whose graph has one is ticked
+     * Tick — Unreal's {@code ReceiveLatentTick}: the task's state ticked. A task whose graph has one is ticked
      * every time its tree is, whatever "tick only on events" says.
      */
     @NodeAttribute(name = "es_st_task_tick", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
@@ -150,31 +150,31 @@ public final class EsStateTreeNodes {
 
     // ---- an evaluator's ----
 
-    /** <b>Tree Start</b> — Unreal's evaluator {@code ReceiveTreeStart}: the tree started. */
+    /** Tree Start — Unreal's evaluator {@code ReceiveTreeStart}: the tree started. */
     @NodeAttribute(name = "es_st_tree_start", group = GROUP, graphTypes = EsStateTreeNodeGraph.Evaluator.class)
     public static class TreeStart extends PlainEntry {}
 
     /**
-     * <b>Tree Stop</b> — Unreal's evaluator {@code ReceiveTreeStop}: the tree stopped. Its waits, timers and bindings go
-     * after this (⚠️ not Unreal's, doc 52 §4.4.1 deviation 8).
+     * Tree Stop — Unreal's evaluator {@code ReceiveTreeStop}: the tree stopped. Its waits, timers and bindings go after
+     * this (not Unreal's: doc 52 §4.4.1 deviation 8).
      */
     @NodeAttribute(name = "es_st_tree_stop", group = GROUP, graphTypes = EsStateTreeNodeGraph.Evaluator.class)
     public static class TreeStop extends PlainEntry {}
 
-    /** <b>Tick</b> — Unreal's evaluator {@code ReceiveTick}. */
+    /** Tick — Unreal's evaluator {@code ReceiveTick}. */
     @NodeAttribute(name = "es_st_evaluator_tick", group = GROUP, graphTypes = EsStateTreeNodeGraph.Evaluator.class)
     public static class EvaluatorTick extends TickEntry {}
 
     // ---- the questions ----
 
     /**
-     * <b>Test Condition</b> — Unreal's {@code ReceiveTestCondition}: answer with a {@link ConditionReturn}. Reaching none
+     * Test Condition — Unreal's {@code ReceiveTestCondition}: answer with a {@link ConditionReturn}. Reaching none
      * is false; nothing may wait here (a function, as Unreal's).
      */
     @NodeAttribute(name = "es_st_test_condition", group = GROUP, graphTypes = EsStateTreeNodeGraph.Condition.class)
     public static class TestCondition extends PlainEntry {}
 
-    /** <b>Return Node</b> — Test Condition's answer. The first one reached answers; the flow is not stopped there. */
+    /** Return Node — Test Condition's answer. The first one reached answers; the flow is not stopped there. */
     @NodeAttribute(name = "es_st_condition_return", group = GROUP, graphTypes = EsStateTreeNodeGraph.Condition.class)
     public static class ConditionReturn extends AnnotatedNode {
         @ExecInputPort
@@ -198,13 +198,13 @@ public final class EsStateTreeNodes {
     }
 
     /**
-     * <b>Get Score</b> — Unreal's {@code ReceiveGetScore}: answer with a {@link ScoreReturn}; the tree holds the score to
+     * Get Score — Unreal's {@code ReceiveGetScore}: answer with a {@link ScoreReturn}; the tree holds the score to
      * 0–1. Reaching none is 0.
      */
     @NodeAttribute(name = "es_st_get_score", group = GROUP, graphTypes = EsStateTreeNodeGraph.Consideration.class)
     public static class GetScore extends PlainEntry {}
 
-    /** <b>Return Node</b> — Get Score's answer. The first one reached answers. */
+    /** Return Node — Get Score's answer. The first one reached answers. */
     @NodeAttribute(name = "es_st_score_return", group = GROUP, graphTypes = EsStateTreeNodeGraph.Consideration.class)
     public static class ScoreReturn extends AnnotatedNode {
         @ExecInputPort
@@ -230,10 +230,10 @@ public final class EsStateTreeNodes {
     // ---- every node's ----
 
     /**
-     * <b>Get Description</b> — Unreal's {@code ReceiveGetDescription} ({@code StateTreeNodeBlueprintBase.h:82-84}): what a
-     * node of the graph says it does in the tree editor, when its graph's Description is blank; answered by its Return Node.
-     * Asked in the editor alone, on the node's properties as edited; {@code Formatting} says whether the answer may be marked
-     * up — always Rich Text in our editor, which draws every part in its style.
+     * Get Description — Unreal's {@code ReceiveGetDescription}: what a node of the graph says it does in the tree
+     * editor, when its graph's Description is blank; answered by its Return Node. Asked in the editor alone, on the
+     * node's properties as edited; {@code Formatting} says whether the answer may be marked up — always Rich Text in
+     * our editor, which draws every part in its style.
      */
     @NodeAttribute(
             name = "es_st_get_description",
@@ -259,7 +259,7 @@ public final class EsStateTreeNodes {
         }
     }
 
-    /** <b>Return Node</b> — Get Description's answer. The first one reached answers. */
+    /** Return Node — Get Description's answer. The first one reached answers. */
     @NodeAttribute(
             name = "es_st_description_return",
             group = GROUP,
@@ -291,12 +291,12 @@ public final class EsStateTreeNodes {
     }
 
     /**
-     * <b>Get Description for</b> a variable — Unreal's {@code UK2Node_StateTreeNodeGetPropertyDescription}
-     * ({@code K2Node_StateTreeNodeGetPropertyDescription.cpp:16-93}): pure, its variable picked on the node as Unreal's
-     * {@code Variable} member reference is and followed through a rename by its id ({@link SetVarNode}'s two options), its
-     * title naming it. It gives where the node's property is bound from in the tree, else the property's value as text —
-     * inside Get Description; nothing anywhere else ({@link StateTreeGraphNodeRun#getPropertyDescriptionByPropertyName}).
-     * ⚠️ A variable that is not there gives nothing, where Unreal's Blueprint will not compile.
+     * Get Description for a variable — Unreal's {@code UK2Node_StateTreeNodeGetPropertyDescription}: pure, its variable
+     * picked on the node as Unreal's {@code Variable} member reference is and followed through a rename by its id
+     * ({@link SetVarNode}'s two options), its title naming it. It gives where the node's property is bound from in the
+     * tree, else the property's value as text — inside Get Description; nothing anywhere else
+     * ({@link StateTreeGraphNodeRun#getPropertyDescriptionByPropertyName}). A variable that is not there gives nothing,
+     * where Unreal's Blueprint will not compile.
      */
     @NodeAttribute(
             name = "es_st_get_property_description",

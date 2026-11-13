@@ -7,16 +7,15 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * <b>An event of a task a script waits on</b> — Unreal's {@code UPROPERTY(BlueprintAssignable)} on an async proxy:
- * a {@code MulticastDelegate<P>} field of a class a {@link ScriptCallable} function returns. The node that calls that
- * function is a latent one — Unreal's {@code UK2Node_BaseAsyncTask}: it starts the task, goes on by {@code Then}, and
- * has one execution output per such field, which fires each time the delegate is broadcast, with the payload's
- * properties on the node's outputs.
+ * An event of a task a script waits on — Unreal's {@code UPROPERTY(BlueprintAssignable)} on an async proxy: a
+ * {@code MulticastDelegate<P>} field of a class a {@link ScriptCallable} function returns. The node that calls that
+ * function is an async task node — Unreal's {@code UK2Node_BaseAsyncTask}: it starts the task, goes on by
+ * {@code Then}, and has one execution output per such field, which fires each time the delegate is broadcast, with
+ * the payload's properties on the node's outputs.
  *
  * <p>The payload is one object per firing, as every event here hands over: a {@link ScriptStruct}, whose properties
  * are the outputs, or {@code Void} for a delegate that says nothing but that it happened. Every delegate of a class
- * hands over the same one — Unreal's node reads the first delegate's signature for all of them
- * ({@code K2Node_BaseAsyncTask.cpp:150-178}).
+ * hands over the same one — Unreal's async task node reads the first delegate's signature for all of them.
  *
  * <p>The field's javadoc is the output's description. The rules the build enforces: not static, reachable from beside
  * the class, a {@code MulticastDelegate} of a {@code ScriptStruct} or of {@code Void}, one struct for every delegate of

@@ -5,7 +5,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which parameter types are drawn as more than one pin</b> — by Java type, as {@link PinTypes} keeps which pin a type
+ * Which parameter types are drawn as more than one pin — by Java type, as {@link PinTypes} keeps which pin a type
  * rides on. A mod registers its own types here and nowhere else.
  */
 public final class PinExpansions {
@@ -40,7 +40,7 @@ public final class PinExpansions {
     }
 
     /**
-     * What one of {@code param}'s pins is saved under — so two expanded parameters never share a pin. ⚠️ Not a dot:
+     * What one of {@code param}'s pins is saved under — so two expanded parameters never share a pin. Not a dot:
      * LDLib2 names a sub-port {@code parent.child}.
      */
     public static String pinId(String param, String pin) {

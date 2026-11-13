@@ -20,19 +20,19 @@ public final class CalculationExecution implements Executions.Execution {
 
     private final String ref;
     /**
-     * ⚠️ Kept so that an edit is noticed: a library hands back the same payload instance for the same
-     * reference until the file changes (the {@code AssetSource} contract), so a different instance
-     * means the runner has to be rebuilt. The cache compares this whole payload, not the graph inside it.
+     * Kept so that an edit is noticed: a library hands back the same payload instance for the same reference until
+     * the file changes (the {@code AssetSource} contract), so a different instance means the runner has to be
+     * rebuilt. The cache compares this whole payload, not the graph inside it.
      */
     private final CompoundTag payload;
     /** The class defaults beside the graph — see {@link CalculationSettings}. */
     private final CalculationSettings settings;
 
     /**
-     * ⚠️ One runner, reused, and a flag saying it is busy. Building one deserialises the whole graph
-     * and a calculation runs on every hit, so it is not built per run; but KilaGraph's executor is not
-     * re-entrant and executions nest (a conditional effect applied inside a hit may run the same
-     * calculation). So the runner is lent out, and a nested run while it is lent builds a throwaway.
+     * One runner, reused, and a flag saying it is busy. Building one deserialises the whole graph and a calculation
+     * runs on every hit, so it is not built per run; but KilaGraph's executor is not re-entrant and executions nest (a
+     * conditional effect applied inside a hit may run the same calculation). So the runner is lent out, and a nested
+     * run while it is lent builds a throwaway.
      */
     @Nullable
     private EsScriptRunner runner;

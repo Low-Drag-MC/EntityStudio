@@ -15,11 +15,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Playing a montage from a script</b> (doc 24 §4.8, §4.9.3) — the one play every script-facing way of playing goes
- * through: {@code Montage Play}, {@code Play Montage}, and the ability system's {@code playMontage} that
- * {@code Play Montage And Wait} plays through (doc 33 §35.31). What it adds over
- * {@link MontagePlayer#play}: the montage named through the tree's library, starting <b>at</b> a section rather than
- * jumping to it, the prediction key a play is filed under, and a predicted play taken back when the server refuses it.
+ * Playing a montage from a script (doc 24 §4.8, §4.9.3): the one play every script-facing way of playing goes
+ * through, {@code Montage Play}, {@code Play Montage}, and the ability system's {@code playMontage} that
+ * {@code Play Montage And Wait} plays through (doc 33 §35.31). What it adds over {@link MontagePlayer#play}: the
+ * montage named through the tree's library, starting at a section rather than jumping to it, the prediction key a play
+ * is filed under, and a predicted play taken back when the server refuses it.
  */
 public final class MontagePlays {
 
@@ -139,7 +139,7 @@ public final class MontagePlays {
         }
         int key = predictionKey;
         if (key == 0 && run != null) {
-            // ⚠️ an ability runs on both copies, so both file the play under the key they share — the window's, or the
+            // an ability runs on both copies, so both file the play under the key they share: the window's, or the
             // run's own (AbilityActivation.montagePredictionKey)
             key = run.montagePredictionKey();
         }
@@ -151,7 +151,7 @@ public final class MontagePlays {
         boolean sectionNamed = section != null && !section.isEmpty();
         int sectionIndex = sectionNamed ? montage.sectionIndex(section) : -1;
         if (sectionIndex >= 0) {
-            // ⚠️ start THERE, rather than at 0 and jump: the root-motion move is anchored where the play starts, and a
+            // start there rather than at 0 and jump: the root-motion move is anchored where the play starts, and a
             // play that began at the first section for one instant carried that section's travel
             from = montage.sectionStart(sectionIndex);
         } else if (sectionNamed) {
@@ -167,8 +167,7 @@ public final class MontagePlays {
                 && run != null
                 && !run.system().isAuthority()
                 && run.system().predictionKeyForNewAction().isValidKey()) {
-            // Unreal's OnPredictiveMontageRejected (AbilitySystemComponent_Abilities.cpp:3129–3134): what this client
-            // predicted is taken back if the server says no
+            // Unreal's OnPredictiveMontageRejected: what this client predicted is taken back if the server says no
             int played = id;
             PredictionKeyDelegates.newRejectedDelegate(
                     run.system().predictionKeyForNewAction().current(), () -> {

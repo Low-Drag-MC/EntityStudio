@@ -19,7 +19,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A collision name, as a pin of its own type</b> — Unreal's filter pins: a channel ({@code ETraceTypeQuery},
+ * A collision name, as a pin of its own type — Unreal's filter pins: a channel ({@code ETraceTypeQuery},
  * {@code ECollisionChannel}), an object type ({@code EObjectTypeQuery}), object types
  * ({@code TArray<EObjectTypeQuery>}), a profile ({@code FName}). A member says which with
  * {@code @ScriptPin(kind = "collision_channel" | "collision_object_type" | "collision_object_types" |

@@ -15,7 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A state tree node written as a graph</b> — Unreal's Blueprint StateTree nodes (doc 52 §4.1,
+ * A state tree node written as a graph — Unreal's Blueprint StateTree nodes (doc 52 §4.1,
  * {@code 52-research/ue-blueprint-nodes.md}): a task, a condition, an evaluator or a consideration, each a kind of graph of
  * its own with its own entries ({@link EsStateTreeNodes}), as Unreal's four Blueprint bases each have their own events.
  * Its variables say what they are to the tree ({@link EsStateTreeVariableDeclarationModel}); the node's own functions —
@@ -66,7 +66,7 @@ public abstract class EsStateTreeNodeGraph extends EsScriptGraph {
     @Nullable
     private volatile List<Class<? extends Node>> supportNodes;
 
-    /** ⚠️ Every entry only a {@code ScriptComponent} runs is hidden, as in {@link EsAbilityGraph}: nothing runs it here. */
+    /** Every entry only a {@code ScriptComponent} runs is hidden, as in {@link EsAbilityGraph}: nothing runs it here. */
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {
         return super.getLibrarySupportNodes().stream()

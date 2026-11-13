@@ -27,28 +27,28 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>How each kind of exposed variable is stored, resolved and edited</b> — an open registry, so
- * an add-on that brings its own reference type (a hit-box, a socket, a resource of its own) plugs
- * it in the same way the built-in ones are, and {@link ScriptComponent} never branches on a type.
+ * How each kind of exposed variable is stored, resolved and edited: an open registry, so an add-on that brings its own
+ * reference type (a hit-box, a socket, a resource of its own) plugs it in the same way the built-in ones are, and
+ * {@link ScriptComponent} never branches on a type.
  *
  * <p>A kind owns four translations of one variable:
  * <ul>
  *   <li>a value handed in from outside (the Inspector row, a Java caller, another script's
- *       {@code Set Script Variable}) → its <b>stored</b> form ({@link Kind#stored}): an object
- *       becomes a uuid reference, a number is coerced to the declared width;</li>
- *   <li>stored form ↔ NBT ({@link Kind#save} / {@link Kind#load}), which is what the component
- *       saves in the prefab;</li>
- *   <li>stored form → what the <b>running script reads</b> ({@link Kind#resolve}): a reference
- *       becomes the live object of this tree;</li>
+ *       {@code Set Script Variable}) → its stored form ({@link Kind#stored}): an object becomes a uuid reference, a
+ *       number is coerced to the declared width;</li>
+ *   <li>stored form ↔ NBT ({@link Kind#save} / {@link Kind#load}), which is what the component saves in the
+ *       prefab;</li>
+ *   <li>stored form → what the running script reads ({@link Kind#resolve}): a reference becomes the live object of
+ *       this tree;</li>
  *   <li>stored form → the Details row ({@link Kind#row}).</li>
  * </ul>
- * A reference kind ({@link Kind#isReference}) is re-resolved when the tree changes shape; new ids
- * re-point its saved form via {@code ESReferences}.
+ * A reference kind ({@link Kind#isReference}) is re-resolved when the tree changes shape; new ids re-point its saved
+ * form via {@code ESReferences}.
  *
- * <p>Built in: an {@code ESObject} ({@link ESObjectRef}), an {@code ESComponent}
- * ({@link ESComponentRef}), every asset kind ({@code EsAssetTypeHandles}: the library path, a
- * string), and everything else through LDLib2's typed constants. Kinds registered later are asked
- * first, so an add-on can also take over a type.
+ * <p>Built in: an {@code ESObject} ({@link ESObjectRef}), an {@code ESComponent} ({@link ESComponentRef}), every asset
+ * kind ({@code EsAssetTypeHandles}: the library path, a string), a gameplay tag, tag set or query (a string), and
+ * everything else through LDLib2's typed constants. Kinds registered later are asked first, so an add-on can also take
+ * over a type.
  */
 public final class ScriptVariableKinds {
 
@@ -60,7 +60,7 @@ public final class ScriptVariableKinds {
         /** Whether this kind handles variables declared like that. */
         boolean handles(VariableDeclarationModelBase declaration);
 
-        /** The stored form of a value given from outside; null means "clear — read the declaration's default". */
+        /** The stored form of a value given from outside; null means "clear: read the declaration's default". */
         @Nullable
         Object stored(@Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration);
 
@@ -101,7 +101,7 @@ public final class ScriptVariableKinds {
         KINDS.add(0, kind);
     }
 
-    /** The kind for a declaration — always one; the last resort is the typed constant. */
+    /** The kind for a declaration: always one; the last resort is the typed constant. */
     public static synchronized Kind forDeclaration(VariableDeclarationModelBase declaration) {
         for (Kind kind : KINDS) {
             if (kind.handles(declaration)) {
@@ -145,9 +145,9 @@ public final class ScriptVariableKinds {
     }
 
     /**
-     * The stored form back from a saved value, checked against the declaration when one is given
-     * (the script is resolvable) and taken on the kind's word alone when it is not — what lets a
-     * component off any tree still say what it holds.
+     * The stored form back from a saved value, checked against the declaration when one is given (the script is
+     * resolvable) and taken on the kind's word alone when it is not, which lets a component off any tree still say
+     * what it holds.
      */
     @Nullable
     public static Object unwrap(@Nullable CompoundTag saved, @Nullable VariableDeclarationModelBase declaration) {
@@ -327,10 +327,10 @@ public final class ScriptVariableKinds {
     };
 
     /**
-     * A gameplay tag, a set of them or a query — the name, the names, the text — under one of
-     * {@link EsTagTypeHandles}' handles. A string, like an asset reference, and edited like one:
-     * the Details row is the picker, the rows of pickers, or the validated text
-     * (see {@link #row(Kind, String, Supplier, Consumer, Supplier, Object, VariableDeclarationModelBase)}).
+     * A gameplay tag, a set of them or a query (the name, the names, the text) under one of {@link EsTagTypeHandles}'
+     * handles. A string, like an asset reference, and edited like one: the Details row is the picker, the rows of
+     * pickers, or the validated text
+     * ({@link #row(Kind, String, Supplier, Consumer, Supplier, Object, VariableDeclarationModelBase)}).
      */
     public static final Kind TAG = new Kind() {
         @Override
@@ -442,11 +442,11 @@ public final class ScriptVariableKinds {
     // ---- the two operations that need the declaration beside the stored form ----
 
     /**
-     * What a variable is worth when nothing has overridden it — the declaration's own initial value.
+     * What a variable is worth when nothing has overridden it: the declaration's own initial value.
      *
-     * <p>Null for a declaration with no initialization model, which LDLib2 creates only for the
-     * types it considers to {@code requiresInitialization}. Callers hand this to
-     * {@link #row} as the fallback, so a cleared row shows what clearing it gave back.
+     * <p>Null for a declaration with no initialization model, which LDLib2 creates only for the types it considers to
+     * {@code requiresInitialization}. Callers hand this to {@link #row} as the fallback, so a cleared row shows what
+     * clearing it gave back.
      */
     @Nullable
     public static Object declaredDefault(VariableDeclarationModelBase declaration) {
@@ -469,10 +469,10 @@ public final class ScriptVariableKinds {
     }
 
     /**
-     * The Details row for a variable, or null for a type nothing can edit. The asset row needs
-     * the declaration's handle to know which library; the default row needs its Java type to find
-     * LDLib2's accessor and skips types LDLib2 has no editor for (an entity, a compound), which the
-     * fallback accessor would draw as an empty labelled row.
+     * The Details row for a variable, or null for a type nothing can edit. The asset row needs the declaration's
+     * handle to know which library; the default row needs its Java type to find LDLib2's accessor and skips types
+     * LDLib2 has no editor for (an entity, a compound), which the fallback accessor would draw as an empty labelled
+     * row.
      */
     @Nullable
     @SuppressWarnings("unchecked")
@@ -511,11 +511,9 @@ public final class ScriptVariableKinds {
         if (accessor == IConfiguratorAccessor.DEFAULT) {
             return null;
         }
-        // ⚠️⚠️ The declared TYPE travels with the call. There is no Java field behind a graph
-        // variable, and an accessor that needs the type to build its editor — an enum, whose
-        // constants can only be listed from the class — got nothing and returned a bare row: an
-        // override that showed the variable's name with no control beside it. Reported as "enum 在
-        // blueprint overrides 还是没有 configurator，只有个 name".
+        // the declared type travels with the call: there is no Java field behind a graph variable, and an accessor
+        // that needs the type to build its editor (an enum, whose constants can only be listed from the class)
+        // otherwise returns a bare row, the variable's name with no control beside it
         Configurator row = ((IConfiguratorAccessor<Object>) accessor)
                 .create(
                         name,
@@ -529,8 +527,8 @@ public final class ScriptVariableKinds {
                         null,
                         null);
         if (row instanceof ValueConfigurator<?> value && fallback != null) {
-            // the declaration's default, not the accessor's own zero — what the row shows when the
-            // value is cleared and what a reset returns to
+            // the declaration's default, not the accessor's own zero: what the row shows when the value is cleared
+            // and what a reset returns to
             setDefault(value, fallback);
         }
         return row;
@@ -542,9 +540,9 @@ public final class ScriptVariableKinds {
     }
 
     /**
-     * A number in the declared numeric type. A row hands over whatever it parsed, a Java caller
-     * whatever it had; LDLib2's constant would refuse to encode an {@code Integer} under a
-     * {@code float} declaration and the override would save without its value.
+     * A number in the declared numeric type. A row hands over whatever it parsed, a Java caller whatever it had;
+     * LDLib2's constant would refuse to encode an {@code Integer} under a {@code float} declaration and the override
+     * would save without its value.
      */
     static Object coerced(Type declared, Object value) {
         if (!(value instanceof Number number)) {

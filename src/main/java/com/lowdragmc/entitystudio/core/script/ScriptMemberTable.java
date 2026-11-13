@@ -6,10 +6,9 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * <b>One class's script members, as the build wrote them down</b> — the generated half of doc 47, and what
- * Unreal's UHT writes into a {@code .gen.cpp}: every {@link ScriptCallable} and {@link ScriptProperty} of
- * the class, each with a call that reaches it directly. Nothing about a member is looked up by reflection
- * when a script runs.
+ * One class's script members, as the build wrote them down — the generated half of doc 47, and what Unreal's UHT
+ * writes into a {@code .gen.cpp}: every {@link ScriptCallable} and {@link ScriptProperty} of the class, each with a
+ * call that reaches it directly. Nothing about a member is looked up by reflection when a script runs.
  *
  * <p>Generated, never written by hand, by the {@code script-processor} project, as a class next to its
  * owner named {@link #nameFor}. The runtime finds one table by that name when it meets the class, and all
@@ -47,9 +46,9 @@ public interface ScriptMemberTable {
     void declare(ScriptMemberSink sink);
 
     /**
-     * The name of the table generated for {@code owner}'s binary name. ⚠️ The processor writes the same rule down
-     * again ({@code ScriptMemberProcessor}'s {@code SUFFIX} and {@code tableName}) — it runs before this class can be
-     * loaded — so the two change together.
+     * The name of the table generated for {@code owner}'s binary name. The processor writes the same rule down again
+     * ({@code ScriptMemberProcessor}'s {@code SUFFIX} and {@code tableName}) — it runs before this class can be loaded
+     * — so the two must change together.
      */
     static String nameFor(String ownerBinaryName) {
         return ownerBinaryName.replace('$', '_') + SUFFIX;

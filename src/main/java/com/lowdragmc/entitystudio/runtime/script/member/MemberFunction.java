@@ -53,8 +53,8 @@ public record MemberFunction(
 
         /**
          * A parameter the run hands over and no pin is drawn for: a {@code ScriptContext} — the run itself, Unreal's
-         * {@code WorldContext} pin, hidden and filled with self ({@code K2Node_CallFunction.cpp:1247-1250},
-         * {@code :2452-2484}); a pull with no run behind it gets {@code ScriptContext.STANDALONE} — a
+         * {@code WorldContext} pin, which its call node hides and fills with self; a pull with no run behind it gets
+         * {@code ScriptContext.STANDALONE} — a
          * {@code LatentInfo}, the node the call is made from, Unreal's {@code FLatentActionInfo}; or one marked
          * {@code @ScriptPin(hidden = true)}, Unreal's {@code HidePin} + {@code DefaultToSelf}, which its type's target
          * rule gives from the run ({@link MemberTargets}): the ability activation a graph runs as.

@@ -10,8 +10,8 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A parameter type drawn as more than one pin</b> (doc 47 §13.3) — what a choice made on the node decides: Unreal's
- * class pin and the {@code ExposeOnSpawn} pins it puts under itself ({@code K2Node_LatentGameplayTaskCall.cpp:197}).
+ * A parameter type drawn as more than one pin (doc 47 §13.3) — what a choice made on the node decides: Unreal's
+ * class pin and the {@code ExposeOnSpawn} pins it puts under itself ({@code K2Node_LatentGameplayTaskCall}).
  *
  * <p>Registered against the parameter's Java type ({@link PinExpansions#register}); nothing else in the member nodes knows
  * about it. A parameter of the type puts one option on its node, saved under the parameter's name — it decides the pins,
@@ -73,13 +73,13 @@ public interface PinExpansion<T> {
         /** Whether the node has the pin — it may not, for what the choice gained since the node was drawn. */
         boolean has(String name);
 
-        /** The value on the pin, as it arrived. ⚠️ Only for a pin the node {@link #has}. */
+        /** The value on the pin, as it arrived. Only for a pin the node {@link #has}. */
         @Nullable
         Object get(String name);
 
         /**
          * The value on a number or boolean pin as the graph's unboxed lane holds it — a primitive's pin
-         * ({@link PinType#unboxed}) read without a box made for it, as a call's own arguments are. ⚠️ Only for a pin the
+         * ({@link PinType#unboxed}) read without a box made for it, as a call's own arguments are. Only for a pin the
          * node {@link #has}.
          */
         default float getFloat(String name) {

@@ -12,15 +12,14 @@ import org.jetbrains.annotations.Nullable;
  * What one run of a prefab script can see: its {@link ScriptContext}.
  *
  * <p>Nodes reach the context through {@link #context()} and the host that started the run through
- * {@link #host(Class)} — the latter is the context's {@link ScriptContext#extra(Class) extra}, kept
- * under its old name because every input node reads it and none of them care what else a context
- * carries. Each node casts to the type it needs and answers its declared default when the cast
- * fails, which is the same tolerance {@code EsEvalEnvironment} already requires: the editor pulls
- * a pin to draw it long before anything is running.
+ * {@link #host(Class)} — the latter is the context's {@link ScriptContext#extra(Class) extra}, kept under its old name
+ * because every input node reads it and none of them care what else a context carries. Each node casts to the type it
+ * needs and answers its declared default when the cast fails, the same tolerance {@code EsEvalEnvironment} requires:
+ * the editor pulls a pin to draw it long before anything is running.
  *
- * <p><b>It survives into a subgraph</b>, so a function an author factors out still reaches the
- * context. Without that seam every node one level down would answer zero, silently — the lesson
- * {@code EsEvalEnvironment} records from the Event Graph.
+ * <p>It survives into a subgraph, so a function an author factors out still reaches the context. Without that every
+ * node one level down would answer zero, silently — the lesson {@code EsEvalEnvironment} records from the Event
+ * Graph.
  */
 public final class EsScriptEnv extends EvaluationEnvironment implements BindableRunEnvironment {
 

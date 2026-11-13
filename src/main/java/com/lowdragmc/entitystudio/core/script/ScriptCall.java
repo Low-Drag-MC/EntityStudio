@@ -3,13 +3,13 @@ package com.lowdragmc.entitystudio.core.script;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One call a script makes into a member</b>: its arguments by position, and where its result goes — what a
- * generated table's invokers, getters and setters read and write.
+ * One call a script makes into a member: its arguments by position, and where its result goes — what a generated
+ * table's invokers, getters and setters read and write.
  *
  * <p>Typed both ways, so a number is never an object on the way through: the script graph carries numbers unboxed,
  * and a {@code float} read with {@link #getFloat} and handed back through {@link #returnFloat} stays a {@code float}
  * from pin to pin. Unreal's generated thunks read the VM's frame and write its result slot the same way
- * ({@code P_GET_PROPERTY}, {@code ScriptMacros.h:55}; {@code RESULT_PARAM}, {@code Script.h:92}).
+ * ({@code P_GET_PROPERTY}, {@code RESULT_PARAM}).
  *
  * <p>The getters never fail: an argument nobody gave is the parameter's zero.
  */

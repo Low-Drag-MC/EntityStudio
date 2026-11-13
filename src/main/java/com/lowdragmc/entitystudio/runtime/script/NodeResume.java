@@ -3,13 +3,13 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 
 /**
- * <b>A run's extra that brings the graph back to one node</b> — a wait that ended, a task that answered, a
- * montage calling back, a bound event firing: the host runs the node again with this as the extra, and the node
- * sees it is being resumed rather than asked to start (see {@link LatentHost}).
+ * A run's extra that brings the graph back to one node (a wait that ended, a task that answered, a montage calling
+ * back, a bound event firing): the host runs the node again with this as the extra, and the node sees it is being
+ * resumed rather than asked to start (see {@link LatentHost}).
  *
- * <p>⚠️ <b>Taken once.</b> The run goes on from the node, and a wire that leads back into the same node — Unreal's
- * {@code Delay} loop, a montage played again when it completes, a binding made again from what a firing found —
- * reaches it with this still in the context. Taken a second time it fires the same pin again, at once, for ever.
+ * <p>Taken once. The run goes on from the node, and a wire that leads back into the same node (Unreal's {@code Delay}
+ * loop, a montage played again when it completes, a binding made again from what a firing found) reaches it with this
+ * still in the context. Taken a second time it would fire the same pin again, at once, for ever.
  */
 public abstract class NodeResume {
 

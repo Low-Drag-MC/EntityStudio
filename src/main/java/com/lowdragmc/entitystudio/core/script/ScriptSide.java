@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.script;
 
 /**
- * Where a script call runs at all. A script runs on every copy of its entity; these say which copies skip
- * the call — silently, as Unreal absorbs them ({@code Actor.cpp:5486-5487}, {@code :5533-5538}).
+ * Where a script call runs at all. A script runs on every copy of its entity; these say which copies skip the call
+ * — silently, as Unreal's {@code AActor::GetFunctionCallspace} absorbs them.
  */
 public enum ScriptSide {
 

@@ -22,23 +22,16 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * Building a graph in code, through the same model the editor's own mouse goes through.
+ * Building a graph in code, through the same model the editor's own mouse goes through: adding a node, setting an
+ * option, setting an unwired port's constant and joining two ports all route into {@code CustomGraphModelImpl}. That
+ * matters more than it looks: options define ports, so a node whose option was written around the model has ports
+ * that do not exist yet, and the wire that should have failed loudly lands on a stale port and is dropped at save
+ * time.
  *
- * <p>Four operations — add a node, set an option, set an unwired port's constant, join two ports —
- * and every one of them routes into {@code CustomGraphModelImpl} rather than constructing anything
- * directly. That matters more than it looks: options define ports, so a node whose option was
- * written around the model has ports that do not exist yet, and the wire that should have failed
- * loudly instead lands on a stale port and is dropped at save time.
- *
- * <p>Lifted out of the GameTest helpers, which had it first. It is production code now because
- * {@code gui.editor.example} authors a shipping asset with it — and the test helpers delegate here,
- * so what a test builds and what the example builds cannot drift apart.
- *
- * <p>⚠️ <b>Moved out of {@code gui/editor/animgraph} and into {@code runtime}</b>, and the move is
- * the point: a prefab script is authored in code by the example <i>and</i> by a GameTest, and a
- * GameTest runs on a dedicated server where nothing under {@code gui} may be loaded. Everything here
- * touches only the graph <b>model</b> — no view, no editor — so the package it sat in was where it
- * grew up rather than where it belongs.
+ * <p>Production code because {@code gui.editor.example} authors shipping assets with it, and the GameTest helpers
+ * delegate here, so what a test builds and what an example builds cannot drift apart. In {@code runtime}, not under
+ * {@code gui}, because a GameTest runs on a dedicated server where nothing under {@code gui} may be loaded; everything
+ * here touches only the graph model, no view or editor.
  */
 public final class GraphAuthoring {
 
@@ -49,10 +42,8 @@ public final class GraphAuthoring {
     }
 
     /**
-     * Same, at a chosen position.
-     *
-     * <p>Worth having even when nothing looks at it: everything spawned at the origin overlaps into
-     * an unreadable pile, and an example asset is meant to be opened and read.
+     * Same, at a chosen position: everything spawned at the origin overlaps into an unreadable pile, and an example
+     * asset is meant to be opened and read.
      */
     public static NodeModel addNode(CustomGraphModelImpl model, Class<? extends Node> nodeClass, Vector2f position) {
         var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
@@ -188,13 +179,12 @@ public final class GraphAuthoring {
     }
 
     /**
-     * A property block inside a context node — KilaGraph's {@code Entity Info} holds the entity once
-     * and stacks a block per property read off it.
+     * A property block inside a context node: KilaGraph's {@code Entity Info} holds the entity once and stacks a block
+     * per property read off it.
      *
-     * <p>The block is made through the same three steps the editor's item library takes (a fresh
-     * block model, its parent set <b>before</b> {@code onCreateNode}, then inserted), because a
-     * block's port types come from the parent it is created under: created loose and attached
-     * afterwards it would carry the untyped ports of a block with no context.
+     * <p>Made through the same three steps the editor's item library takes (a fresh block model, its parent set
+     * before {@code onCreateNode}, then inserted), because a block's port types come from the parent it is created
+     * under: created loose and attached afterwards it would carry the untyped ports of a block with no context.
      */
     public static NodeModel addBlock(
             CustomGraphModelImpl model, NodeModel context, Class<? extends BlockNode> blockClass) {
@@ -218,11 +208,9 @@ public final class GraphAuthoring {
     }
 
     /**
-     * Sets a node option's embedded value and re-defines the node.
-     *
-     * <p>⚠️ <b>The redefine is not optional.</b> Options define ports, so a node whose option was
-     * written without one has ports describing the option it used to have — and the wire that should
-     * have failed loudly instead lands on a stale port and is dropped at save time.
+     * Sets a node option's embedded value and re-defines the node. The redefine is not optional: without it the
+     * node's ports describe the option it used to have, and a wire that should have failed loudly lands on a stale
+     * port and is dropped at save time.
      */
     public static void setOption(NodeModel node, String optionId, Object value) {
         for (NodeOption option : node.getNodeOptions()) {
@@ -233,15 +221,13 @@ public final class GraphAuthoring {
             if (constant == null) {
                 throw new IllegalStateException("No constant for option " + optionId);
             }
-            // ⚠️⚠️ A setting an author may promote to a pin stores its value wrapped — the value AND
-            // the mode — so writing a bare one here stores something the option's codec cannot
-            // encode, and the setting is gone on the next load. This is the authoring entry point
-            // every fixture, example and test writes through, so the shape is honoured once, here.
+            // A setting an author may promote to a pin stores its value wrapped (the value and the mode), so a
+            // bare one written here is something the option's codec cannot encode, and the setting is gone on the
+            // next load. Every fixture, example and test writes through here, so the shape is honoured once, here.
             //
-            // ⚠️ Asked of the DEFAULT rather than of the current value: the default is what the node
-            // declared and never changes, while the current value is whatever was written last — so
-            // reading it would make "is this pinnable" depend on whether anyone had written to it
-            // correctly before.
+            // Asked of the default rather than the current value: the default is what the node declared and never
+            // changes, while the current value would make "is this pinnable" depend on whether anyone had written
+            // to it correctly before.
             boolean pinned = false;
             if (constant.getDefaultValue() instanceof PinnableValue<?> declared
                     && !(value instanceof PinnableValue<?>)) {
@@ -254,11 +240,9 @@ public final class GraphAuthoring {
             }
             node.defineNode();
             if (pinned) {
-                // ⚠️⚠️ And the pin's own value, while nothing is wired into it: a pinned setting reads its PORT, and
-                // the
-                // port was made with the value the setting held then — a redefine keeps a port's constant. A setting
-                // pinned by default (a blend list's blend times) written here once compiled the old number: the sword
-                // example said 0.15 s and played 0.1
+                // and the pin's own value, read while nothing is wired into it: a pinned setting reads its port, which
+                // was made with the value the setting held then (a redefine keeps a port's constant). Without this a
+                // setting pinned by default (a blend list's blend times) written here compiled the old number
                 for (var port : node.getInputPorts()) {
                     if (optionId.equals(port.getPortId())) {
                         var portConstant = node.getInputConstantsById().get(port.getUniqueName());
@@ -276,9 +260,9 @@ public final class GraphAuthoring {
     /**
      * Sets an unconnected input port's embedded constant.
      *
-     * <p>⚠️ Refuses a value of another type than the pin's rather than keeping it: a constant is saved by its pin's
-     * type, so an {@code Integer} on a {@code float} pin fails to save and quietly comes back as the default — a
-     * generated asset or a test fixture then runs on a number nobody wrote, and nothing says so.
+     * <p>Refuses a value of another type than the pin's rather than keeping it: a constant is saved by its pin's type,
+     * so an {@code Integer} on a {@code float} pin fails to save and quietly comes back as the default, and a
+     * generated asset or test fixture runs on a number nobody wrote.
      */
     public static void setInputConstant(NodeModel node, String portId, Object value) {
         var constant = node.getInputConstantsById().get(portId);
@@ -315,9 +299,9 @@ public final class GraphAuthoring {
     /**
      * The same, handing back the wire.
      *
-     * <p>A state machine's transition <i>is</i> a wire, and everything about it — the rule graph, the
-     * blend duration, the priority — hangs off that wire's uid. Fishing it back out of the model
-     * afterwards works only while there is one, which is exactly not the case in a locomotion graph.
+     * <p>A state machine's transition is a wire, and everything about it (the rule graph, the blend duration, the
+     * priority) hangs off that wire's uid. Fishing it back out of the model afterwards works only while there is one,
+     * which is exactly not the case in a locomotion graph.
      */
     public static WireModel connect(
             CustomGraphModelImpl model, NodeModel from, String fromPort, NodeModel to, String toPort) {
