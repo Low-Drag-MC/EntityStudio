@@ -15,53 +15,39 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * A set of key-to-action bindings that can be pushed and popped as a unit — Unreal's
- * {@code UInputMappingContext} ({@code InputMappingContext.h:87}).
+ * A set of key-to-action bindings pushed and popped as a unit — Unreal's {@code UInputMappingContext}.
  *
- * <p><b>The layer the first draft of this design did not have, and the reason it is here:</b> "which
- * key means what" is not a property of an action. "Space" is jump on foot, dismount on a horse, and
- * detach while ziplining, and the action ("Jump") is the same object throughout. Putting the key on
- * the action — which is what Unreal 4's action mappings did, and what Epic replaced Enhanced Input
- * to get away from — makes that inexpressible without three actions and a pile of enable flags.
+ * <p>Which key means what is not a property of an action: Space is jump on foot, dismount on a horse, detach while
+ * ziplining, and the action is the same throughout. Keys on the action (Unreal 4's action mappings, which Enhanced
+ * Input replaced) would need three actions and a pile of enable flags.
  *
- * <p>Pushed with a {@link #priority}: when two active contexts bind the same key, the higher
- * priority wins and the lower one does not see it at all. That is what makes "while mounted" work as
- * an overlay rather than as a rewrite.
+ * <p>When two active contexts bind the same key, the higher {@link #priority} wins and the lower does not see it at
+ * all, so "while mounted" is an overlay rather than a rewrite.
  *
- * <p>⚠️ <b>Contexts are reference counted where they are pushed, not here.</b> Two prefabs on one
- * entity may both want the same context and neither may take it away from the other; the runtime
- * that owns the stack counts, exactly as Unreal's {@code CountRegistrations} tracking mode does.
+ * <p>Reference counted where pushed, not here: two prefabs on one entity may want the same context and neither may
+ * take it from the other. The runtime owning the stack counts, as Unreal's {@code CountRegistrations} mode does.
  *
- * <p><b>Editing one is double-clicking it in the Resources panel</b>, which puts these fields in the
- * Inspector — and the bindings list is where a key is chosen at all: each row picks a
- * {@linkplain KeyKind kind}, then a key of that kind, then the action it feeds. There is nowhere
- * else, because a key is not a property of an action.
+ * <p>The bindings list is the only place a key is chosen: each row picks a {@linkplain KeyKind kind}, a key of that
+ * kind, then the action it feeds.
  */
 public final class InputContextDef implements IConfigurable {
 
     /**
-     * Higher takes a contested key outright.
-     *
-     * <p>Not "higher wins ties": the loser <b>does not see the key at all</b>, which is the property
-     * that makes an overlay context work — see {@code ESInputRuntime}.
+     * Higher takes a contested key outright: the loser does not see the key at all, not merely loses ties. That makes
+     * an overlay context work (see {@code ESInputRuntime}).
      */
     @Configurable(name = "es.input.priority", tips = "es.input.priority.tip")
     public int priority;
 
     /**
-     * <b>Which perspectives this context is live in</b> — and it is one concept doing two jobs, which
-     * is the whole reason it is here rather than in two places.
+     * Which perspectives this context is live in. One setting for two jobs: a context that is not live binds nothing
+     * (its keys fall back to a lower-priority context, or to vanilla) and suppresses nothing ({@link #suppress}).
+     * "Light attack on the left button in third person; in first person it breaks blocks as always" is one context
+     * filtered to {@link PerspectiveFilter#THIRD_PERSON} that binds the attack and suppresses
+     * {@link VanillaInteraction#BREAK_BLOCK}, not two filters that can disagree.
      *
-     * <p>A context that is not live binds nothing (so its keys fall back to a lower-priority context,
-     * or to vanilla) <b>and</b> suppresses nothing ({@link #suppress}). So "the light attack is on the
-     * left button, but only in third person; in first person the left button breaks blocks like it
-     * always did" is <i>one</i> context filtered to {@link PerspectiveFilter#THIRD_PERSON} that binds
-     * the attack and suppresses {@link VanillaInteraction#BREAK_BLOCK} — not a binding filter plus a
-     * separate suppression filter that can disagree with each other.
-     *
-     * <p>Unreal has no equivalent because a perspective there is a camera actor an author switched to
-     * deliberately; Minecraft has one global option with three states, so the filter belongs on the
-     * mapping context, which is the thing that is already pushed and popped.
+     * <p>Unreal has no equivalent (a perspective there is a camera actor switched to deliberately); Minecraft has one
+     * global option, so the filter belongs on the context, which is already what is pushed and popped.
      */
     @Configurable(name = "es.input.perspective", tips = "es.input.perspective.tip")
     public PerspectiveFilter perspective = PerspectiveFilter.ANY;
@@ -71,14 +57,8 @@ public final class InputContextDef implements IConfigurable {
     public final List<InputBinding> bindings = new ArrayList<>();
 
     /**
-     * <b>The vanilla interactions this context turns off while it is live.</b>
-     *
-     * <p>Empty by default, because every context authored before this existed means "leave vanilla
-     * alone" and a framework that started suppressing things on its own would be the fourth time this
-     * project took a feature away to get at one line of it.
-     *
-     * <p>⚠️ A {@link Set}, not a list: "suppress break block twice" is not a thing, and a list would
-     * let an inspector row exist twice and look like it meant something.
+     * The vanilla interactions this context turns off while it is live. Empty by default: the framework does not take
+     * vanilla behaviour away on its own. A {@link Set}, since suppressing one twice means nothing.
      */
     public final Set<VanillaInteraction> suppress = EnumSet.noneOf(VanillaInteraction.class);
 
@@ -126,12 +106,9 @@ public final class InputContextDef implements IConfigurable {
     }
 
     /**
-     * The fields, then a checkbox per vanilla interaction.
-     *
-     * <p>Drawn in code rather than as a {@code @ConfigList} of enum rows on purpose: an author wants
-     * to <b>see</b> which interactions are off, and a list shows only the ones somebody added. It is
-     * still data-driven — the rows are {@link VanillaInteraction#values()}, so a new interaction
-     * appears here by existing — which is what a hand-written list of seven booleans would not be.
+     * The fields, then a checkbox per vanilla interaction — not a {@code @ConfigList} of enum rows, which would show
+     * only the ones somebody added. The rows are {@link VanillaInteraction#values()}, so a new interaction appears by
+     * existing.
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
@@ -161,11 +138,8 @@ public final class InputContextDef implements IConfigurable {
     }
 
     /**
-     * A fresh row: no key and no action.
-     *
-     * <p>⚠️ Not pre-filled with {@code key.jump}, which is what it used to be. A row that arrives
-     * already naming a real key is one an author can leave half-finished and not notice — it binds
-     * Space to nothing, silently masks Space in every lower-priority context, and looks deliberate.
+     * A fresh row: no key and no action. A row pre-filled with a real key, left half-finished, would bind it to
+     * nothing, silently mask it in every lower-priority context, and look deliberate.
      */
     private InputBinding newBinding() {
         return new InputBinding(KeySpec.NONE, new InputMappingDef(""));

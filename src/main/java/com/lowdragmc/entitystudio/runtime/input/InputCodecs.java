@@ -13,21 +13,16 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The two input assets on disk.
  *
- * <p>NBT and named, unlike the movement wire formats next door, and for the opposite reason: these
- * are <b>documents</b>. They are written once by an editor and read once at load; nothing sends one
- * per tick, so the bytes are worth nothing and the ability to add a field without invalidating every
- * file anybody has authored is worth a lot.
+ * <p>Named NBT, unlike the movement wire formats next door, because these are documents: written by an editor, read
+ * at load, never sent per tick. Adding a field without invalidating authored files matters; bytes do not.
  *
- * <p><b>A trigger writes its own id and lets LDLib2 write its fields.</b> That is the whole
- * polymorphism story: {@link PersistedParser} walks whatever carries {@code @Configurable} or
- * {@code @Persisted}, so a third-party trigger needs no codec — it needs a registration and
- * annotated fields, which it needs anyway to have an inspector.
+ * <p>A trigger or modifier writes its own id and lets LDLib2 write its fields: {@link PersistedParser} walks whatever
+ * carries {@code @Configurable} or {@code @Persisted}, so a third-party one needs no codec, only a registration and
+ * the annotated fields it needs for an inspector anyway.
  *
- * <p>⚠️ <b>An unknown id is dropped with a warning, not an exception.</b> A context authored against
- * a mod that is no longer installed must still load: the rest of its bindings are still meaningful,
- * and refusing the whole asset would take a character's movement with it. What is <i>not</i>
- * tolerated is silence — a trigger that vanishes changes when an action fires, and that has to be
- * findable in a log.
+ * <p>An unknown id is dropped with a warning, not an exception: a context authored against a mod no longer installed
+ * must still load, or the character loses its movement with it. But not silently — a vanished trigger changes when an
+ * action fires, and that has to be findable in the log.
  */
 public final class InputCodecs {
 
@@ -73,9 +68,7 @@ public final class InputCodecs {
         CompoundTag tag = new CompoundTag();
         tag.putInt(PRIORITY, context.priority());
         tag.putString(PERSPECTIVE, context.perspective().name());
-        // ⚠️ Written even when empty. A context that suppressed something and then stopped has to be
-        // distinguishable from one that never said anything, and the reader below builds from
-        // whatever is in the file rather than adding to what the object already holds.
+        // written even when empty, so a context that stopped suppressing is distinguishable from one that never did
         ListTag suppress = new ListTag();
         for (VanillaInteraction interaction : context.suppressed()) {
             suppress.add(StringTag.valueOf(interaction.name()));
@@ -84,9 +77,7 @@ public final class InputCodecs {
         ListTag bindings = new ListTag();
         for (InputBinding binding : context.bindings()) {
             CompoundTag entry = new CompoundTag();
-            // two fields, because a key is two things. It was one string with the kind glued to the
-            // front, which meant the file format had a grammar — and a mapping whose own name
-            // contains a colon parsed as a kind nothing samples.
+            // two fields, not "kind:id": a key name containing a colon would parse as a kind nothing samples
             entry.putString(KEY_KIND, binding.key().kind().name());
             entry.putString(KEY, binding.key().id());
             entry.putString(ACTION, binding.actionId());
@@ -104,9 +95,7 @@ public final class InputCodecs {
                 .perspective(enumOf(PerspectiveFilter.class, tag.getString(PERSPECTIVE), PerspectiveFilter.ANY));
         ListTag suppress = tag.getList(SUPPRESS, Tag.TAG_STRING);
         for (int i = 0; i < suppress.size(); i++) {
-            // ⚠️ null rather than a fallback: there is no sensible default interaction to suppress,
-            // and guessing one would turn a name this build does not know into vanilla behaviour
-            // disappearing somewhere the author never asked for it
+            // no fallback: guessing one would make vanilla behaviour disappear where the author never asked
             VanillaInteraction interaction = enumOf(VanillaInteraction.class, suppress.getString(i), null);
             if (interaction != null) {
                 context.suppress.add(interaction);
@@ -181,10 +170,8 @@ public final class InputCodecs {
     }
 
     /**
-     * An enum by name, falling back rather than throwing — an asset may predate a value.
-     *
-     * <p>A null {@code fallback} means "drop it", which is what a member of a set wants: there is no
-     * such thing as a default element.
+     * An enum by name, falling back rather than throwing — an asset may predate a value. A null {@code fallback}
+     * means "drop it", for set members, which have no default.
      */
     private static <E extends Enum<E>> E enumOf(Class<E> type, String name, @Nullable E fallback) {
         if (name == null || name.isEmpty()) {

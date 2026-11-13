@@ -1,16 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 /**
- * How far along a trigger is this tick — Unreal's {@code ETriggerState}
- * ({@code InputTriggers.h:18}).
+ * How far along a trigger is this tick — Unreal's {@code ETriggerState}.
  *
- * <p>Three values and no more, which is the whole reason triggers compose: every trigger, however
- * complicated, reduces to one of these, and {@link TriggerGroup} combines them by a fixed rule
- * rather than by knowing what any of them are.
+ * <p>Three values is why triggers compose: every trigger reduces to one of these, and {@link TriggerGroup} combines
+ * them by a fixed rule without knowing what any of them are.
  *
- * <p><b>Ordered</b>, and the order is used: a group takes the minimum of two states in one place
- * ({@code FMath::Min(TriggerState, PrevState)} in {@code UEnhancedPlayerInput}), which only means
- * anything if "less far along" is a thing you can say.
+ * <p>The declaration order is used: a group takes the minimum of two states (Unreal's
+ * {@code FMath::Min(TriggerState, PrevState)} in {@code UEnhancedPlayerInput}).
  */
 public enum TriggerState {
 
@@ -18,10 +15,8 @@ public enum TriggerState {
     NONE,
 
     /**
-     * Being watched, not yet met — a hold that has not reached its threshold.
-     *
-     * <p>This is the state that makes a UI able to draw a charge bar without the action having
-     * fired, and it is why a hold is one action rather than two.
+     * Being watched, not yet met — a hold that has not reached its threshold. Lets a UI draw a charge bar before the
+     * action fires, and is why a hold is one action rather than two.
      */
     ONGOING,
 

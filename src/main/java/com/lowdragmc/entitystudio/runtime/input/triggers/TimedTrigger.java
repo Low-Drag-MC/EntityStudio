@@ -7,14 +7,10 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import java.util.Locale;
 
 /**
- * Base for triggers that care how long something has been held — Unreal's
- * {@code UInputTriggerTimedBase}.
+ * Base for triggers that care how long something has been held — Unreal's {@code UInputTriggerTimedBase}.
  *
- * <p>Goes {@code Ongoing} on actuation and counts; never fires by itself. Subclasses decide what the
- * duration means.
- *
- * <p><b>Held duration, not a tick count.</b> Seconds are what an author types and what stays right
- * if the tick rate ever changes; a count of ticks is neither.
+ * <p>Goes {@code Ongoing} on actuation and counts; never fires by itself. Subclasses decide what the duration means.
+ * Counted in seconds, which is what an author types and stays right at any frame rate, unlike a count of updates.
  */
 public abstract class TimedTrigger extends InputTrigger {
 
@@ -38,8 +34,8 @@ public abstract class TimedTrigger extends InputTrigger {
     }
 
     /**
-     * How long it has been held, while it is — Unreal's {@code UInputTriggerTimedBase::GetDebugState}
-     * ({@code InputTriggers.h:247}), which a tap and a hold-and-release say too, having nothing of their own.
+     * How long it has been held, while it is — Unreal's {@code UInputTriggerTimedBase::GetDebugState}, which a tap and
+     * a hold-and-release inherit, having nothing of their own.
      */
     @Override
     public String debugState() {

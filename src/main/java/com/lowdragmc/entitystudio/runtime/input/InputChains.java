@@ -11,29 +11,24 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One row of a trigger or modifier list: which kind it is, and that kind's own fields.</b>
+ * One row of a trigger or modifier list: which kind it is, and that kind's own fields.
  *
- * <p>Four lists in this package need exactly this — an action's two chains and every binding's two —
- * and all four are polymorphic over a registry, so the row has to ask "which kind" before it can ask
- * anything else. {@link ConfiguratorSelectorConfigurator} is LDLib2's answer to precisely that
- * shape: a selector that rebuilds the rows beneath it when the selection changes.
+ * <p>An action's two chains and every binding's two are polymorphic over a registry, so the row asks "which kind"
+ * first. {@link ConfiguratorSelectorConfigurator} is LDLib2's selector that rebuilds the rows beneath it when the
+ * selection changes.
  *
- * <p>The fields come from {@link ConfiguratorParser}, so a trigger is editable because it declared
- * {@code @Configurable} fields — the same declaration that gave it serialisation. <b>A third-party
- * trigger needs no code here at all</b>, which is the whole reason the chain is a registry rather
- * than an enum.
+ * <p>The fields come from {@link ConfiguratorParser}, so a trigger is editable through the same {@code @Configurable}
+ * fields that give it serialisation. A third-party trigger needs no code here, which is why the chain is a registry
+ * rather than an enum.
  *
- * <p>⚠️ Both entry points are called from a {@code @ConfigList} method, which LDLib2 finds
- * reflectively <b>on the class that declares the field</b>. That is why {@link InputActionDef} and
- * {@link InputMappingDef} each carry four one-line methods rather than pointing at this directly.
+ * <p>Both entry points are called from {@code @ConfigList} methods, which LDLib2 finds reflectively on the class that
+ * declares the field. That is why {@link InputActionDef} and {@link InputMappingDef} each carry four one-line methods.
  */
 final class InputChains {
 
     private InputChains() {}
 
     /**
-     * The row.
-     *
      * @param registered what the kind menu offers, by registry id
      * @param factory    turns a chosen id into a fresh instance
      * @param idOf       an instance's registry id, so the menu can show which one this is
@@ -72,7 +67,7 @@ final class InputChains {
                 });
     }
 
-    /** What the {@code +} button adds: the first registered kind, or nothing if none is. */
+    /** What the {@code +} button adds: the first kind by id, or nothing if none is registered. */
     @Nullable
     static <T> T first(Set<String> registered, Function<String, T> factory) {
         List<String> ids = sorted(registered);

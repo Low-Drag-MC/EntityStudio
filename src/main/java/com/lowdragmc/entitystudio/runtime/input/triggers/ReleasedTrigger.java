@@ -8,9 +8,8 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 /**
  * Ongoing while held, fires once on release — Unreal's {@code UInputTriggerReleased}.
  *
- * <p>The {@code Ongoing} half is not decoration: it is what makes the action report
- * {@link com.lowdragmc.entitystudio.runtime.input.TriggerEvent#STARTED} when the key goes down, so a UI
- * can show "release to throw" for the whole time it is held.
+ * <p>The {@code Ongoing} makes the action report {@link com.lowdragmc.entitystudio.runtime.input.TriggerEvent#STARTED}
+ * when the key goes down, so a UI can show "release to throw" while it is held.
  */
 public final class ReleasedTrigger extends InputTrigger {
 
@@ -26,14 +25,14 @@ public final class ReleasedTrigger extends InputTrigger {
         if (isActuated(value)) {
             return TriggerState.ONGOING;
         }
-        // …or it was held a moment ago, including a press and a release inside one tick
+        // …or it was held a moment ago, including a press and a release between two evaluations
         if (isActuated(lastValue) || context.releases() > 0) {
             return TriggerState.TRIGGERED;
         }
         return TriggerState.NONE;
     }
 
-    /** That it is held, waiting to be let go — Unreal's {@code UInputTriggerReleased::GetDebugState} ({@code InputTriggers.h:308}). */
+    /** That it is held, waiting to be let go — Unreal's {@code UInputTriggerReleased::GetDebugState}. */
     @Override
     public String debugState() {
         return isActuated(lastValue) ? "Released:Held" : "";

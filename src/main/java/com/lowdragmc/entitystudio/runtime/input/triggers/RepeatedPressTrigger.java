@@ -9,15 +9,13 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Locale;
 
 /**
- * Fires on the Nth <b>press</b> in a row, the moment it goes down — Minecraft's double tap
- * ({@code LocalPlayer.aiStep}: {@code jumpTriggerTime} for flight on space, {@code sprintTriggerTime}
- * for sprinting on W), which counts presses and does not care how long any of them is held.
+ * Fires on the Nth press in a row, the moment it goes down — Minecraft's double tap ({@code LocalPlayer.aiStep}:
+ * {@code jumpTriggerTime} for flight, {@code sprintTriggerTime} for sprinting), which counts presses regardless of how
+ * long each is held.
  *
- * <p>⚠️ <b>Ours; Unreal has no trigger that does this.</b> Its {@link RepeatedTapTrigger} counts
- * <i>taps</i>: a press let go within its release time, fired on the last release. That is a
- * different gesture — a double tap whose second press is held, which is how a Minecraft player flies
- * up, never releases in time and never fires. Its Combo trigger could chain two presses, but Unreal
- * 5.8 deprecates it.
+ * <p>Ours; Unreal has no such trigger. Its repeated tap ({@link RepeatedTapTrigger}) counts presses let go within a
+ * release time and fires on the last release, so a double tap whose second press is held — how a Minecraft player
+ * flies up — never fires. Its Combo trigger could chain two presses, but Unreal 5.8 deprecates it.
  *
  * <p>Stays {@code Ongoing} between presses, for the reason {@link RepeatedTapTrigger} gives.
  */

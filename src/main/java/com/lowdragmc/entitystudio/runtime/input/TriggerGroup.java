@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.runtime.input;
 import java.util.List;
 
 /**
- * Folds a set of triggers into one answer — Unreal's {@code FTriggerStateTracker}
- * ({@code InputAction.h:157}, implementation at {@code InputAction.cpp:73}).
+ * Folds a set of triggers into one answer — Unreal's {@code FTriggerStateTracker}.
  *
- * <p>The rules, transcribed from Epic's own comment and from {@code GetState()}:
+ * <p>The rules, transcribed from Unreal's comment and {@code GetState()}:
  *
  * <pre>
  *   no triggers at all        → whatever the caller says a bare value means
@@ -17,9 +16,8 @@ import java.util.List;
  *   otherwise, anything alive → Ongoing
  * </pre>
  *
- * <p>Reused across the mappings of one action, because an action's answer is the fold over
- * <b>every</b> mapping's triggers plus its own — that is what makes "jump on Space or on gamepad A,
- * either of which may have its own hold time" one action with one answer.
+ * <p>{@link ActionRuntime} folds each mapping into its own group, keeps the one furthest along
+ * ({@link #atLeastAsFarAs}), and folds the action's own triggers on top of that.
  */
 public final class TriggerGroup {
 
@@ -32,7 +30,7 @@ public final class TriggerGroup {
     private boolean foundActive;
     private boolean blocking;
 
-    /** Back to knowing nothing — called once per action per tick, before the mappings are folded. */
+    /** Back to knowing nothing, before a fold starts. */
     public void reset() {
         noTriggerState = TriggerState.NONE;
         evaluatedAny = false;
@@ -46,23 +44,19 @@ public final class TriggerGroup {
     }
 
     /**
-     * What an action with no triggers at all is worth.
+     * What an action with no triggers at all is worth — Unreal's {@code SetStateForNoTriggers}.
      *
-     * <p>Set from the modified value: a non-zero value with nothing qualifying it <b>is</b> the
-     * trigger, which is why "map a key to an action and bind Triggered" works with no configuration.
-     * Unreal calls this {@code SetStateForNoTriggers} and its own comment calls it hacky; it is kept
-     * because the alternative — an implicit {@code Down} nobody declared — makes "this action has no
-     * triggers" a lie the editor would then have to show.
+     * <p>Set from the modified value: a non-zero value with nothing qualifying it is the trigger, so "map a key and
+     * bind Triggered" works with no configuration. Unreal's comment calls this hacky; kept because the alternative,
+     * an implicit {@code Down} nobody declared, makes "this action has no triggers" a lie the editor would show.
      */
     public void setStateForNoTriggers(TriggerState state) {
         noTriggerState = state;
     }
 
     /**
-     * Runs one list of triggers and folds their answers in.
-     *
-     * <p>⚠️ <b>Every trigger is updated, even once something is blocking.</b> Skipping is what makes
-     * a hold stop accumulating while a menu is open and then complete instantly when it closes.
+     * Runs one list of triggers and folds their answers in. Every trigger is updated even once something is blocking
+     * (see {@link InputTrigger#update}).
      */
     public TriggerState evaluate(
             TriggerContext context, List<InputTrigger> triggers, InputValue value, float deltaSeconds) {
@@ -84,8 +78,7 @@ public final class TriggerGroup {
                     foundActive |= state != TriggerState.NONE;
                 }
                 case BLOCKER -> {
-                    // deliberately contributes nothing to the positive case; blocks() below is its
-                    // whole effect
+                    // nothing for the positive case; blocks() below is its whole effect
                 }
             }
             blocking |= trigger.blocks(state);
@@ -94,20 +87,15 @@ public final class TriggerGroup {
     }
 
     /**
-     * The fold so far — {@code FTriggerStateTracker::GetState}, with one correction.
+     * The fold so far — {@code FTriggerStateTracker::GetState}, with one correction for a list of only blockers.
      *
-     * <p>⚠️ <b>The correction is the "only blockers ran" case.</b> Unreal reaches
-     * {@code bTriggered = (!bFoundExplicit || bAnyExplictTriggered) && bAllImplicitsTriggered},
-     * which for a list containing nothing but blockers is {@code true && true} — so an action whose
-     * only trigger is a chord blocker fires <b>whenever the blocked condition is absent</b>,
-     * including when nothing is pressed at all. Unreal never notices because it skips mappings whose
-     * key produced no event this frame; this runtime evaluates every active mapping every tick
-     * (there are few, and a repeated tap has to keep counting while nothing is held), so the case is
-     * reachable here and would present as an action that fires forever.
-     *
-     * <p>The fix is Epic's own documented rule rather than a new one: <i>"Implicits == 0,
-     * Explicits == 0 — always fire, unless value is 0"</i> ({@code InputAction.h:160}). Blockers are
-     * neither, so a list of only blockers falls back to what a bare value means.
+     * <p>Unreal's {@code (!bFoundExplicit || bAnyExplictTriggered) && bAllImplicitsTriggered} is true for such a list,
+     * so an action whose only trigger is a chord blocker fires whenever the blocked condition is absent, even with
+     * nothing pressed. Unreal never sees it because it skips mappings whose key produced no event; this runtime
+     * evaluates every active mapping every time (a repeated tap must keep counting while nothing is held), so here it
+     * would be an action that fires forever. The fix is Unreal's own documented rule, "Implicits == 0, Explicits == 0
+     * — always fire, unless value is 0": blockers are neither, so a list of only blockers falls back to what a bare
+     * value means.
      */
     public TriggerState state() {
         if (!evaluatedAny) {
@@ -127,11 +115,8 @@ public final class TriggerGroup {
     }
 
     /**
-     * Whether any of the triggers folded in belonged to a <b>mapping</b> rather than to the action.
-     *
-     * <p>Load-bearing in one place: when a mapping had its own triggers, the action's triggers may
-     * not raise the answer above what the mapping decided — see {@link ActionRuntime}. Without it,
-     * "Space, but only after a hold" plus a plain {@code Down} on the action would fire instantly.
+     * Whether any of the triggers folded in belonged to a mapping rather than to the action. When one did, the
+     * action's triggers may not raise the answer above the mapping's (see {@link ActionRuntime}).
      */
     public void setMappingTriggersApplied(boolean applied) {
         mappingTriggersApplied = applied;
@@ -145,11 +130,9 @@ public final class TriggerGroup {
 
     /**
      * Whether this group is at least as far along as {@code other} — Unreal's
-     * {@code FTriggerStateTracker::operator>=}, which ties the state to whether anything was
-     * evaluated.
-     *
-     * <p>Used to keep the "most interesting" mapping when several feed one action: a key that is
-     * triggering beats one that is merely ongoing, and either beats one whose triggers never ran.
+     * {@code FTriggerStateTracker::operator>=}, which ties the state to whether anything was evaluated. Keeps the most
+     * interesting mapping when several feed one action: triggering beats ongoing, and either beats a mapping whose
+     * triggers never ran.
      */
     public boolean atLeastAsFarAs(TriggerGroup other) {
         int mine = state().ordinal() * 2 + (evaluatedAny ? 1 : 0);

@@ -6,11 +6,10 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 
 /**
- * Fires every tick the value is actuated — Unreal's {@code UInputTriggerDown}.
+ * Fires every evaluation the value is actuated — Unreal's {@code UInputTriggerDown}.
  *
- * <p>What "walk forward" wants, and what an action with no triggers behaves like anyway. Declaring
- * it explicitly is still worth doing when the threshold matters: a stick that should only count past
- * 30% is this trigger with {@code actuationThreshold = 0.3}.
+ * <p>What "walk forward" wants, and how an action with no triggers behaves anyway. Worth declaring when the threshold
+ * matters: a stick that should only count past 30% is this with {@code actuationThreshold = 0.3}.
  */
 public final class DownTrigger extends InputTrigger {
 

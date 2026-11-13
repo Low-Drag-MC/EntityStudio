@@ -10,17 +10,13 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * One key bound to one action, with whatever is special about <i>that</i> binding — Unreal's
- * {@code FEnhancedActionKeyMapping} ({@code EnhancedActionKeyMapping.h:37}).
+ * What is special about one key's binding to one action — Unreal's {@code FEnhancedActionKeyMapping} without the
+ * key, which {@link InputBinding} pairs with this. The arithmetic needs only the action and the two chains.
  *
- * <p><b>The key is not here.</b> A key is a Minecraft concept — a {@code KeyMapping} the player can
- * rebind in the controls screen, a mouse axis, a raw GLFW code — and this layer may not name one. A
- * mapping in an asset carries a key source alongside a definition like this; what the arithmetic
- * needs is only the action it feeds and the two chains that shape it on the way.
- *
- * <p>Per-binding triggers and modifiers are what make one action serve four keys sensibly: W maps
- * with no modifier, S maps with a {@link com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier},
- * A and D map with a negate and a swizzle. All four feed "Move", which knows nothing about any of it.
+ * <p>Per-binding chains are what let one action serve four keys: W maps with no modifier, S with a
+ * {@link com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier}, A and D with a swizzle (D also negated).
+ * All four feed "Move", which knows nothing about it. Chains on the action alone apply to every key, so S and A could
+ * not differ and each direction would need its own action — the design Enhanced Input replaced.
  */
 public final class InputMappingDef implements IConfigurable {
 

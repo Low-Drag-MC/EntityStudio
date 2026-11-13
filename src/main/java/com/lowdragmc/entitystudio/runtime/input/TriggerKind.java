@@ -1,21 +1,19 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 /**
- * How a trigger contributes to the action it is on — Unreal's {@code ETriggerType}
- * ({@code InputTriggers.h:69}).
+ * How a trigger contributes to the action it is on — Unreal's {@code ETriggerType}.
  *
- * <p>Three kinds and one combination rule ({@link TriggerGroup}) is what lets "hold for half a
- * second <i>while</i> crouching, <i>unless</i> the menu is open" be three independent objects rather
- * than one condition somebody has to write out.
+ * <p>Three kinds and one combination rule ({@link TriggerGroup}) let "hold for half a second while crouching, unless
+ * the menu is open" be three independent objects rather than one hand-written condition.
  */
 public enum TriggerKind {
 
-    /** <b>Any</b> explicit trigger being met is enough. The default, and the common case. */
+    /** Any explicit trigger being met is enough. The default. */
     EXPLICIT,
 
-    /** <b>All</b> implicit triggers must be met. A qualifier: "…while crouching". */
+    /** All implicit triggers must be met. A qualifier: "…while crouching". */
     IMPLICIT,
 
-    /** Being met <b>forbids</b> the action, whatever anything else says. A veto. */
+    /** Being met forbids the action, whatever anything else says. */
     BLOCKER
 }

@@ -16,10 +16,9 @@ import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 /**
- * One line of an {@link InputContextDef}: this key, feeding this action, shaped like this.
- *
- * <p>Unreal's {@code FEnhancedActionKeyMapping} in full — the {@link KeySpec} is the {@code FKey},
- * the {@link InputMappingDef} is everything else.
+ * One line of an {@link InputContextDef}: this key, feeding this action, shaped like this. Unreal's
+ * {@code FEnhancedActionKeyMapping} in full — the {@link KeySpec} is the {@code FKey}, the {@link InputMappingDef}
+ * everything else.
  */
 public record InputBinding(KeySpec key, InputMappingDef mapping) {
 
@@ -28,23 +27,17 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
     }
 
     /**
-     * <b>The editable row: which kind of key, which key, which action, and this binding's own two
-     * chains.</b> This is the only place in the project where a key is chosen.
+     * The editable row: kind of key, key, action, and this binding's two chains (see {@link InputMappingDef} for why
+     * chains are per binding). The only place in the project where a key is chosen.
      *
-     * <p>⚠️ <b>The per-binding chains are not decoration.</b> Negate on S and swizzle on A is
-     * <i>how</i> four keys become one two-dimensional Move. Chains on the action alone would apply
-     * to every key feeding it, so S and A could not differ, and one action per direction would be
-     * the only arrangement left — which is the design Enhanced Input exists to replace.
-     *
-     * <p>A record, so the key and the action are changed by building a new one; the chains are
-     * mutable lists inside the mapping and are edited in place.
+     * <p>A record, so the key and the action are changed by building a new one; the chains are mutable lists inside
+     * the mapping and are edited in place.
      */
     static Configurator configurator(Supplier<InputBinding> getter, Consumer<InputBinding> setter) {
         ConfiguratorGroup row = new ConfiguratorGroup("es.input.binding", false);
 
-        // Which kind of key, carrying that kind's candidates beneath it. Changing "key binding" to
-        // "raw key" has to replace the candidate list too: a value left over from the other kind
-        // resolves to nothing and reports no error anywhere.
+        // Changing the kind replaces the key too: a value left over from the other kind resolves to nothing and reports
+        // no error.
         row.addConfigurators(new ConfiguratorSelectorConfigurator<>(
                 "es.input.key_kind",
                 () -> getter.get().key().kind(),
@@ -61,17 +54,12 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
                                         new KeySpec(kind, id), getter.get().mapping())),
                                 keySearch(kind),
                                 true)
-                        // ⚠️ The mouse axes are the one choice in this row with a consequence
-                        // beyond themselves: binding one takes the camera away from the game, and
-                        // an author who does that without also turning it gets a camera that does
-                        // not move. That is worth a sentence where the choice is made.
+                        // binding a mouse axis takes the camera from the game; without a script turning it, the
+                        // camera stops moving, so the tip says so where the choice is made
                         .setTips("es.input.key.tip"))));
 
-        // ⚠️ The same asset-reference row every other reference in the project uses — selector
-        // dialog, preview, drag a tile from the Resources panel onto it. It was a plain string
-        // selector filled from a global list of every action id in existence, which is the shape
-        // the rest of this refactor exists to remove: a reference to an asset is a reference to an
-        // asset, whether it is held by a component, a node option or a row in a list.
+        // the same asset-reference row as every other asset reference (selector dialog, preview, drag from the
+        // Resources panel), not a string list of action ids
         row.addConfigurators(InspectorFields.assetRef(
                 "es.input.action",
                 ESAssetKinds.INPUT_ACTION,
@@ -84,10 +72,8 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
     }
 
     /**
-     * Repoints a key at another action, <b>keeping the chains</b>.
-     *
-     * <p>They belong to the binding, not to whichever action it happened to name: silently dropping
-     * a negate because somebody changed the action is an edit nobody asked for.
+     * Repoints a key at another action, keeping the chains: they belong to the binding, and dropping a negate because
+     * the action changed is an edit nobody asked for.
      */
     private static InputMappingDef remap(Supplier<InputBinding> getter, String action) {
         InputMappingDef replacement = new InputMappingDef(action);
@@ -97,19 +83,11 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
     }
 
     /**
-     * <b>Typing to find a key, rather than scrolling a list of four hundred.</b>
+     * Search rather than a dropdown: {@code raw} offers several hundred keys and {@code vanilla} every
+     * {@code KeyMapping} of every installed mod.
      *
-     * <p>⚠️ <b>A dropdown is unusable at this size and that is not a matter of taste.</b>
-     * {@code raw} offers every key {@code InputConstants} can name — several hundred — and
-     * {@code vanilla} offers every {@code KeyMapping} every installed mod registered. Picking "the
-     * one for C" out of that by scrolling is the difference between a field an author uses and one
-     * they give up on.
-     *
-     * <p>⚠️ <b>Matched on the label as well as the id.</b> An author looking for the jump key types
-     * "jump", and the mapping's id happens to contain it — but they may equally type "walk" for
-     * {@code key.forward}, whose id says "forward" and whose label says "Walk Forwards". Searching
-     * only the id would answer nothing for a perfectly reasonable word, and the id is the half the
-     * author never sees.
+     * <p>Matched on the label as well as the id: an author types "walk" for {@code key.forward}, whose label is "Walk
+     * Forwards".
      */
     private static SearchComponentConfigurator.ISearchConfigurator<String> keySearch(KeyKind kind) {
         Function<String, String> label = KeyCatalogue.labeller();
@@ -144,11 +122,8 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
     }
 
     /**
-     * The first key of a kind, which is what switching kinds lands on.
-     *
-     * <p>Empty when the machine offers none — a server, or a client whose catalogue is not installed
-     * yet. Empty is a spec that samples as silence, which is the honest reading of "this kind has no
-     * keys here".
+     * The first key of a kind, which is what switching kinds lands on. Empty (samples as silence) when the machine
+     * offers none — a server, or a client whose catalogue is not installed yet.
      */
     private static KeySpec firstOf(KeyKind kind) {
         List<String> candidates = KeyCatalogue.candidates(kind);

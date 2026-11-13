@@ -46,24 +46,19 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The nodes that turn input into a movement request.</b>
- *
- * <p>Two families, and the split is structural rather than a naming convention:
+ * The nodes that turn input into a movement request.
  *
  * <ul>
- *   <li><b>Readers</b> ask what an action is worth. Pure, no exec pin, safe anywhere.</li>
- *   <li><b>Writers</b> put something into the request. Exec pins, and every one of them ends up in
- *       the {@link MoveIntentBuilder} — which is the only output of a script that crosses the wire
- *       and survives a rollback.</li>
+ *   <li>Readers ask what an action is worth: pure, no exec pin, safe anywhere.
+ *   <li>Writers put something into the request: exec pins, and everything ends up in the {@link MoveIntentBuilder},
+ *       the only output of a script that crosses the wire and survives a rollback.
  * </ul>
  *
- * <p>There is deliberately no node here that <i>does</i> anything: no "jump", no "play montage", no
- * "set velocity". A script runs on the driving client alone and is never re-run during a replay, so
- * anything it did rather than asked for would happen on one machine and nowhere else. What the
- * author wants is expressed as a field of the request, and something on both ends reads it — a
- * movement mode, a transition, a blueprint. That is Unreal's arrangement too: {@code OnProduceInput}
- * fills in an input struct and the comment above it says, in as many words, that the code does not
- * run on the server and is not re-run during reconcile.
+ * <p>Deliberately no node here does anything — no "jump", "play montage" or "set velocity". A script runs on the
+ * driving client alone and is never re-run during a replay, so anything it did rather than asked for would happen on
+ * one machine only. The author's wish is a field of the request, read on both ends by a movement mode, a transition, a
+ * graph. Unreal's {@code OnProduceInput} is the same: it fills an input struct, and does not run on the server or
+ * during reconcile.
  */
 public final class EsInputNodes {
 
@@ -71,26 +66,19 @@ public final class EsInputNodes {
     private static final String GROUP = "es_input";
 
     /**
-     * <b>The pin type a perspective travels on</b> — one output instead of a handful of booleans.
+     * The pin type a perspective travels on — Unreal's enum pin, which {@link SwitchOnViewPerspective} switches on.
      *
-     * <p>⚠️ <b>Minted here, in the class whose nodes declare it</b>, and that is not decoration: a
-     * port of a custom type resolves its handle from the class the first time a node is <i>defined</i>,
-     * so the registration has to have happened by then. What makes "before" true is {@link #init()} —
-     * a <i>call into this class</i>, which is what runs the static block below, made by
-     * {@code EsScriptGraph}'s constructor before the graph it is building can define a node. Loading one
-     * of the nested node classes would not do it: initialising a member class does not initialise the
-     * class enclosing it, so the trigger has to be a call rather than a mention.
-     *
-     * <p>Unreal's equivalent is an enum pin with a Switch on it, which is exactly the pair here:
-     * {@link SwitchOnViewPerspective} is what an author wires this into.
+     * <p>Minted here, in the class whose nodes declare it: a custom-typed port resolves its handle the first time a
+     * node is defined, so registration must come first. {@link #init()}, called by {@code EsScriptGraph}'s
+     * constructor, runs the static block below. It has to be a call into this class: initialising a nested node class
+     * does not initialise the enclosing one.
      */
     public static final TypeHandle VIEW_PERSPECTIVE;
 
     static {
         VIEW_PERSPECTIVE = TypeHandleHelpers.customType(ViewPerspective.class, "ES_VIEW_PERSPECTIVE", "Perspective");
-        // ⚠️ Everything about a handle has to be registered in the same breath as minting it: LDLib2
-        // caches colour and default per handle instance, lazily, so a property attached after
-        // something has already asked is silently dropped (EsTypeHandles carries the same warning).
+        // colour and default must be set right after minting: LDLib2 caches them per handle lazily, so a property
+        // attached after something asked is silently dropped (as EsTypeHandles warns too)
         TypeHandleHelpers.setCustomColor(VIEW_PERSPECTIVE, 0xFF7FD1FF);
         TypeHandleHelpers.setCustomDefaultValue(VIEW_PERSPECTIVE, () -> ViewPerspective.NONE);
     }
@@ -115,16 +103,14 @@ public final class EsInputNodes {
     // ---- the target pin: whose input this node reads or writes (doc 24 §12.3) ----
 
     /**
-     * <b>Where a node's request lands</b>: the host it writes through, and whether that host is
-     * running this node's handlers right now ({@code own}) or is being written to from outside.
+     * Where a node's request lands: the host it writes through, and whether that host is running this node's handlers
+     * right now ({@code own}) or is written to from outside.
      *
-     * <p>The distinction picks the cache. A node inside one of the host's own frame handlers
-     * writes the frame cache, which the host resets every frame and takes every tick — the
-     * arrangement {@code PlayerInputComponent.updateFrame} describes. Anything else — another
-     * object's script, this script's own {@code Tick} or {@code Begin Play}, a server-side script
-     * steering an entity nobody rides — writes the {@linkplain ScriptInputHost#externalIntent()
-     * external cache}, which only a tick empties, so the write cannot be lost to a frame that ran
-     * in the wrong order.
+     * <p>That picks the cache. Inside one of the host's own frame handlers, the frame cache (reset every frame, taken
+     * every tick; see {@code PlayerInputComponent.updateFrame}). Anything else — another object's script, this
+     * script's {@code Tick} or {@code Begin Play}, a server-side script steering an unridden entity — writes the
+     * {@linkplain ScriptInputHost#externalIntent() external cache}, which only a tick empties, so a frame running in
+     * the wrong order cannot lose the write.
      */
     record Aim(ScriptInputHost host, boolean own) {
 
@@ -135,11 +121,9 @@ public final class EsInputNodes {
     }
 
     /**
-     * Resolves a node's {@code target} pin to the input host it means. Unwired, the pin is the
-     * script's owner ({@link ScriptTargets}): the host whose handlers are running when there is
-     * one, else the owner object's own input component. Wired, it is the input component of the
-     * object that arrived — its own, else the first below it — and a null arrival, or an object
-     * with no input component under it, means nothing happens (said once).
+     * Resolves a node's {@code target} pin to its input host. Unwired, the script's owner ({@link ScriptTargets}):
+     * the host whose handlers are running, else the owner object's input component. Wired, the arriving object's
+     * input component, its own or else the first below it; a null arrival, or none found, does nothing (said once).
      */
     @Nullable
     private static Aim aimOf(ExecContext ctx, String node) {
@@ -160,12 +144,8 @@ public final class EsInputNodes {
     }
 
     /**
-     * The host a wired pin arrived at, and whether it is the one whose handlers are running.
-     *
-     * <p>⚠️ One line, shared, because the two overloads above differ only in the context type they
-     * resolve through — and the answer to "is this our own host" is the whole meaning of the second
-     * field. Written out twice it is two places for that answer to drift, and one of them would go
-     * on being right while the other stopped.
+     * The host a wired pin arrived at, and whether it is the one whose handlers are running. Shared by both overloads
+     * above so "is this our own host" has one answer.
      */
     @Nullable
     private static Aim aim(@Nullable ScriptInputHost running, @Nullable ScriptInputHost host) {
@@ -175,32 +155,24 @@ public final class EsInputNodes {
     // ---- the entry: one node per action, five events ----
 
     /**
-     * <b>An input action happened.</b> Unreal's {@code K2Node_EnhancedInputAction}, which is an
-     * <i>entry point</i> — the graph runs <b>from</b> here when the action fires, and not otherwise.
+     * An input action happened — Unreal's {@code K2Node_EnhancedInputAction}, an entry point: the graph runs from here
+     * when the action fires, and not otherwise.
      *
-     * <p>Five exec outputs, one per {@link TriggerEvent}, plus the action's value typed by the
-     * asset. That is the whole difference from what this replaced: there was a
-     * {@code ProduceInputEntry} that ran every tick regardless, and beside it a pure node called
-     * {@code es_action_event} that returned a <i>boolean</i>. A node with no exec pin cannot be an
-     * event — it is a value being pulled — so "the blueprint responds to input" was a poll wearing
-     * an event's name, the whole graph ran twenty times a second whether or not anything was
-     * pressed, and there was no way to tell a press from a release from a hold reaching its time.
-     *
-     * <h2>Which pins fire</h2>
+     * <p>Five exec outputs, one per {@link TriggerEvent}, plus the action's value typed by the asset. It replaced a
+     * per-tick entry and a pure node returning a boolean: a poll under an event's name, which ran the whole graph
+     * whether or not anything was pressed and could not tell a press from a release from a hold reaching its time.
      *
      * <ul>
-     *   <li><b>Started</b> — the action began being evaluated. A press.</li>
-     *   <li><b>Triggered</b> — the condition is met. <b>Fires every tick while it stays met</b>,
-     *       which is what makes "hold W to walk" a request that is restated every tick without any
-     *       per-tick machinery.</li>
-     *   <li><b>Ongoing</b> — being evaluated, not yet met. A hold on its way.</li>
-     *   <li><b>Canceled</b> — given up before it was met. Released a hold too early.</li>
-     *   <li><b>Completed</b> — was met, and has stopped.</li>
+     *   <li>Started: the action began being evaluated. A press.
+     *   <li>Triggered: the condition is met. Fires every evaluation while it stays met, so "hold W to walk" restates
+     *       the request without any per-tick machinery.
+     *   <li>Ongoing: being evaluated, not yet met. A hold on its way.
+     *   <li>Canceled: given up before it was met. A hold released too early.
+     *   <li>Completed: was met, and has stopped.
      * </ul>
      *
-     * <p>⚠️ A press that both starts and triggers on the same tick fires <b>both</b> pins, in that
-     * order, each chain run to completion before the next — see {@link TriggerEvent.Internal}.
-     * Without it, a plain button bound to {@code Started} would never fire at all.
+     * <p>A press that starts and triggers at once fires both pins, in that order, each chain run to completion before
+     * the next ({@link TriggerEvent.Internal}).
      */
     @NodeAttribute(name = "es_input_action", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class InputActionEvent extends AnnotatedNode implements ScriptHostedEntry, BoundEventEntry {
@@ -255,23 +227,15 @@ public final class EsInputNodes {
         public float triggeredSeconds;
 
         /**
-         * <b>Which perspective the action fired in</b> — one pin carrying the perspective itself, which
-         * {@link SwitchOnViewPerspective} branches on.
+         * Which perspective the action fired in, for {@link SwitchOnViewPerspective}. Here as well as on the
+         * {@code View Perspective} reader because "a skill from behind the shoulder, vanilla's click in first person"
+         * is one handler with a switch at the top. The value is the frame's, which is the frame the action fired in.
          *
-         * <p>Here as well as on the {@code View Perspective} reader because this is where an author is
-         * standing when the question comes up: "this key is a skill from behind the shoulder and
-         * vanilla's click inside the head" is one handler with a switch at the top of it, and having to
-         * drag a second node in to ask made the common case the longer one. The value is the frame's,
-         * which is the frame the action fired in — there is no second clock between the two.
+         * <p>One value rather than three booleans, which could disagree and cost three pins on the busiest node.
          *
-         * <p>⚠️ <b>Three booleans for one round</b>, and one value is better: the three could disagree
-         * with each other in a way the perspective cannot, they cost three pins on the busiest node in
-         * the library, and "what is it" is a different question from "is it this". A switch answers both.
-         *
-         * <p>⚠️ <b>Gating a whole binding on the perspective is better said on the context</b>
-         * ({@code InputContextDef}'s Live In): a context that is not live does not bind the key at all,
-         * so vanilla keeps it. This pin is for a handler that has to do <i>different</i> things, not for
-         * one that should not run.
+         * <p>To gate a whole binding on the perspective, filter the context instead ({@code InputContextDef}'s
+         * perspective): a context that is not live does not bind the key, so vanilla keeps it. This pin is for a
+         * handler that does different things, not one that should not run.
          */
         @OutputPort
         public ViewPerspective perspective;
@@ -282,12 +246,9 @@ public final class EsInputNodes {
         }
 
         /**
-         * The value pin follows the <b>referenced asset's</b> declared type, exactly as Unreal's does
-         * ({@code UInputAction::ValueType} → {@code K2Node_EnhancedInputAction}'s value pin).
-         *
-         * <p>So a 2D Move action publishes a vector an author can wire straight into a vector input,
-         * and a button publishes a bool. Fixing the pin at one type is what forced the node this
-         * replaced to hand out a boolean and made a second "get the value" node necessary beside it.
+         * The value pin follows the referenced asset's declared type, as Unreal's follows
+         * {@code UInputAction::ValueType}: a 2D Move publishes a vector that wires straight into a vector input, a
+         * button a bool.
          */
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
@@ -306,13 +267,10 @@ public final class EsInputNodes {
             ctx.setOutput("triggeredSeconds", instance.triggeredSeconds());
             publishPerspective(ctx::setOutput);
 
-            // This frame's transition, and there is no other question to ask: the handler runs on
-            // the frame the action does something, so there is no gap for it to summarise. What
-            // survives to the simulation tick is decided one layer up, by what the handler wrote
-            // into the frame cache — see IntentFrames.
+            // this frame's transition: the handler runs on the frame the action does something. What survives to the
+            // simulation tick is decided by what the handler wrote into the frame cache (IntentFrames)
             List<String> fired = new ArrayList<>(2);
-            // Unreal's order, and it is the useful one: whatever a press sets up runs before
-            // whatever the held state does with it
+            // Unreal's order: whatever a press sets up runs before whatever the held state does with it
             for (TriggerEvent event : PIN_ORDER) {
                 if (instance.fires(event)) {
                     fired.add(PIN_NAMES.get(event));
@@ -328,7 +286,7 @@ public final class EsInputNodes {
         }
     }
 
-    /** The exec pins, in the order a tick that saw several transitions should run them. */
+    /** The exec pins, in the order to run them when several fire at once. */
     private static final List<TriggerEvent> PIN_ORDER = List.of(
             TriggerEvent.STARTED,
             TriggerEvent.TRIGGERED,
@@ -344,24 +302,18 @@ public final class EsInputNodes {
             TriggerEvent.COMPLETED, "completed");
 
     /**
-     * Publishes an action's value on the {@code value} pin in the shape the pin was defined with.
-     *
-     * <p>Takes the sink as a function because the two nodes that do this sit on opposite sides of
-     * KilaGraph's exec/eval split ({@code ExecContext} and {@code EvalContext} share no supertype),
-     * and the alternative is the same five lines twice — which is where a bool published as a float
-     * comes from, on one of the two paths only.
-     */
-    /**
-     * The perspective pin, on whichever node asked for it.
-     *
-     * <p>⚠️ One place, because two would be two answers: the event node and {@link SwitchOnViewPerspective}'s
-     * unwired case publish the measurement {@code Get View Perspective} ({@link ActionSource#viewPerspective}) reads,
-     * so a graph that reads one and branches on another cannot disagree with itself.
+     * The perspective pin. The event node, {@link SwitchOnViewPerspective}'s unwired case and
+     * {@link ActionSource#viewPerspective} all read the same measurement, so a graph cannot disagree with itself.
      */
     private static void publishPerspective(BiConsumer<String, Object> sink) {
         sink.accept("perspective", ActionSource.Holder.get().perspective());
     }
 
+    /**
+     * Publishes an action's value on the {@code value} pin in the shape the pin was defined with. Takes the sink as a
+     * function because the two callers sit on opposite sides of KilaGraph's exec/eval split ({@code ExecContext} and
+     * {@code EvalContext} share no supertype); two copies could drift, publishing a bool as a float on one path.
+     */
     private static void publishValue(BiConsumer<String, Object> sink, ActionInstance instance) {
         InputValue value = instance.value();
         switch (value.type()) {
@@ -374,27 +326,16 @@ public final class EsInputNodes {
 
     // ---- the action reference, shared by every node that names one ----
 
-    /** Option id. One constant, because three nodes and one host all have to spell it the same. */
+    /** Option id, spelled once for every node and host that reads it. */
     public static final String ACTION_OPTION = "action";
 
     /**
-     * <b>The "which Input Action" row: an asset reference, drawn by the same picker as every other
-     * reference in the project.</b>
+     * The "which Input Action" row: {@code InspectorFields.assetRef}, the same picker as a component's
+     * {@code @ESAssetRef} field (selector dialog, preview, drag from the Resources panel). It stores the asset's
+     * library path, not a typed-in id, where a typo was indistinguishable from an action that never fires.
      *
-     * <p>Selector dialog, preview, and a tile dragged out of the Resources panel drops onto it —
-     * because it is literally {@code InspectorFields.assetRef}, the row a component's
-     * {@code @ESAssetRef} field gets. The stored value is the asset's library path, which is what
-     * makes it survive a rename and what makes two actions with the same display name distinct.
-     *
-     * <p>⚠️ <b>It was a bare {@code @Option String} — a text box.</b> An author had to know an
-     * action's id and type it correctly, a typo was indistinguishable from an action that never
-     * fires, and the "how does the node know the value type" question had no visible answer because
-     * there was nothing on screen connecting the node to an asset. There is now: the row shows the
-     * asset, and the value pin is that asset's declared type.
-     *
-     * <p>Declared here rather than as an annotation because an annotation cannot carry a custom
-     * configurator — KilaGraph's own convention (§1: "annotations are sugar, code is the API"), and
-     * the same hook {@code CastNode} uses for its type picker.
+     * <p>Defined in code because an annotation cannot carry a custom configurator — KilaGraph's convention
+     * ("annotations are sugar, code is the API"), and the hook {@code CastNode} uses for its type picker.
      */
     static void defineActionOption(IOptionDefinitionContext ctx) {
         ctx.addOption(ACTION_OPTION, TypeHandles.STRING)
@@ -410,11 +351,8 @@ public final class EsInputNodes {
     }
 
     /**
-     * The pin type an action's value arrives on, read from the asset.
-     *
-     * <p>Answers {@code FLOAT} for a reference this side cannot resolve — a dedicated server, or an
-     * asset an author has not assigned yet. The pin is redefined when the option changes, so picking
-     * the action is what gives it its real type.
+     * The pin type an action's value arrives on, read from the asset. {@code FLOAT} for a reference this side cannot
+     * resolve (a dedicated server, an unassigned asset); the pin is redefined when the option changes.
      */
     private static TypeHandle valuePinFor(String actionRef) {
         InputValueType type = actionValueType(actionRef);
@@ -437,16 +375,12 @@ public final class EsInputNodes {
     // ---- readers ----
 
     /**
-     * What <b>another</b> action is worth right now — Unreal's {@code GetInputActionValue}.
+     * What another action is worth right now — Unreal's {@code GetInputActionValue}. For asking about a different
+     * action from inside a handler ("on Jump triggered, if Sprint is held, jump further"); a pull, because that
+     * question has no event of its own. Typed from the asset ({@link #valuePinFor}).
      *
-     * <p>The event node already publishes its own action's value, so this is for asking about a
-     * <i>different</i> one from inside a handler: "on Jump triggered, if Sprint is held, jump
-     * further". A pull, deliberately, because that question has no event of its own.
-     *
-     * <p>Typed from the asset, exactly as the event node's value pin is — see {@link #valuePinFor}.
-     *
-     * <p>⚠️ <b>The value is reported whatever the action is doing</b>: a hold that is halfway
-     * through has a value. Whether it <i>fired</i> is which exec pin ran.
+     * <p>Reported whatever the action is doing: a hold halfway through has a value. Whether it fired is which exec pin
+     * ran.
      */
     @NodeAttribute(name = "es_get_action_value", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetActionValue extends AnnotatedNode {
@@ -481,32 +415,20 @@ public final class EsInputNodes {
         }
     }
 
-    // Get Control Rotation — where the view is aimed, the frame everything else is measured in — is the controller's
-    // (doc 47): ControllerComponent's script function, reached from any graph, as Unreal's is on AController; and so is
-    // turning it, Add Control Rotation (Unreal's AddYawInput / AddPitchInput)
-
-    // How long an action has been going or firing, asked of another action than an event's own, is the input
-    // component's: Get Action Elapsed / Triggered Seconds
-
-    // Get View Perspective is the machine's: ActionSource's script function (doc 47) — no target pin, since the
-    // perspective is not a property of a body, and so it reads correctly from a Tick handler too
+    // Elsewhere, as script functions: Get / Add Control Rotation on ControllerComponent (doc 47), as Unreal's
+    // GetControlRotation / AddYawInput are on the controller; Get Action Elapsed / Triggered Seconds for another action
+    // on the input component; Get View Perspective on ActionSource (doc 47), with no target pin because the perspective
+    // is the machine's, not a body's
 
     /**
-     * <b>One exec output per perspective</b> — Unreal's {@code Switch on Enum}, and the thing an author
-     * wires a perspective into.
+     * One exec output per perspective — Unreal's {@code Switch on Enum}. A switch rather than a boolean and a Branch:
+     * the answers are exhaustive and named, and "either detached view" is two outputs into one chain, as Unreal's
+     * graphs say it.
      *
-     * <p>Why a switch rather than a boolean and a Branch: the question is "which of these", the answers
-     * are exhaustive and named, and a switch cannot be wired up to test two of them at once by mistake.
-     * "Either detached view" is two outputs into one chain, which is how Unreal's own graphs say it and
-     * is visibly the thing it says.
+     * <p>Unwired, it reads the perspective itself (the event node's measurement), so a Tick handler needs one node.
      *
-     * <p>⚠️ <b>The pin may be left unwired</b>, and then this reads the perspective itself — the same
-     * measurement the event node publishes. So a Tick handler needs one node rather than two, and a
-     * handler that has the event's pin right there can wire it and see where the value came from.
-     *
-     * <p>⚠️ {@code none} is not padding: a server-side graph, a fixture and a document open in the
-     * editor all have no camera, and a switch that quietly took the first branch there would put
-     * first-person behaviour on a dedicated server.
+     * <p>{@code none} is not padding: a server-side graph, a fixture and an editor document have no camera, and taking
+     * the first branch there would put first-person behaviour on a dedicated server.
      */
     @NodeAttribute(name = "es_switch_view_perspective", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SwitchOnViewPerspective extends AnnotatedNode {
@@ -549,31 +471,24 @@ public final class EsInputNodes {
     // ---- writers ----
 
     /**
-     * <b>Set Movement Input</b> — writes fields of one input block into this tick's request. Unreal's
-     * {@code Set Members in <input struct>} followed by {@code Add Data To Collection}
-     * ({@code MoverTypes.h:485-486}), inside a pawn's {@code OnProduceInputInBlueprint}.
+     * Set Movement Input — writes fields of one input block into the request. Unreal's
+     * {@code Set Members in <input struct>} then {@code Add Data To Collection}, inside a pawn's
+     * {@code OnProduceInputInBlueprint}.
      *
-     * <p>Two choices, both options because both decide which pins there are:
+     * <p>Two options, because both decide which pins there are:
+     *
      * <ul>
-     *   <li><b>{@code input}</b> — which block ({@link MoveIntentBlockType}): the character's, or one another
-     *       feature declared. Picked from a list the movers' own declarations narrow — see
-     *       {@link MoveInputDocs#blockPicker}.</li>
-     *   <li><b>{@code fields}</b> — which of its fields ({@link MoveInputField}), ticked in the Inspector as
-     *       Unreal's Set Members is, and kept by qualified id ({@link MoveIntentBlockType#fieldsNamed}). Each
-     *       ticked field is a typed pin ({@link #pinId}); ticked is written, zero included, and unticked is left
-     *       alone.</li>
+     *   <li>{@code input}: which block ({@link MoveIntentBlockType}) — the character's, or one another feature
+     *       declared, from a list the movers' declarations narrow ({@link MoveInputDocs#blockPicker}).
+     *   <li>{@code fields}: which of its fields ({@link MoveInputField}), ticked in the Inspector as in Unreal's Set
+     *       Members and kept by qualified id ({@link MoveIntentBlockType#fieldsNamed}). Each ticked field is a typed
+     *       pin ({@link #pinId}); ticked is written, zero included, unticked is left alone.
      * </ul>
      *
-     * <p>⭐ <b>Nothing about any one input is written here.</b> The pins, their names, what they mean and how two
-     * writes of them combine are the block's declaration — so a block another mod registers with its fields
-     * declared is on this node with no node written for it, the way an event is on the Event node.
-     *
-     * <p>This replaced seven nodes, three of which took a name an author had to know: {@code Set Flag}
-     * ({@code "JUMP"}), {@code Set Custom Flag} ({@code "es:prone"}) and {@code Suggest Movement Mode}
-     * ({@code "es:flying"}) — a typo in any of them did nothing, silently. The other four ({@code Set Move
-     * Input}, {@code Set Velocity Input}, {@code Orient To}, {@code Set Move Reference}) are the character
-     * block's Move, Velocity, Orientation Intent and Control Rotation fields, each writing through the builder
-     * call it always wrote through.
+     * <p>Nothing about any one input is written here: pins, names, meaning and how two writes combine are the block's
+     * declaration, so a block another mod registers is on this node with no node written for it. It replaced seven
+     * nodes, three of which took a name as a string ({@code "JUMP"}, {@code "es:prone"}, {@code "es:flying"}) where a
+     * typo silently did nothing.
      */
     @NodeAttribute(name = "es_set_movement_input", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetMovementInput extends AnnotatedNode {
@@ -607,9 +522,9 @@ public final class EsInputNodes {
         }
 
         /**
-         * What {@code fields} ticks of {@code type} — {@link MoveIntentBlockType#fieldsNamed}. Kept by qualified id, so
-         * after the input is changed a field of the block it wrote before is left out rather than ticking a field of
-         * the new one that shares its name; a field the block no longer declares drops off rather than breaking the node.
+         * What {@code fields} ticks of {@code type} — {@link MoveIntentBlockType#fieldsNamed}. By qualified id, so
+         * after the input changes, the old block's fields are left out rather than ticking same-named fields of the
+         * new one; a field the block no longer declares drops off rather than breaking the node.
          */
         static List<MoveInputField> fieldsOf(@Nullable MoveIntentBlockType<?> type, String fields) {
             return type == null ? List.of() : type.fieldsNamed(fields);
@@ -624,9 +539,9 @@ public final class EsInputNodes {
                             IConfigurable.create(group -> group.addConfigurator(MoveInputDocs.blockPicker(
                                     () -> value.getValue() instanceof String id ? id : "", value::setValue))))
                     .build();
-            // the checklist reads the block live and rebuilds itself when it changes: picking another block
-            // changes a value, not the set of options, so the Inspector would keep the old rows. ⚠️ Named: the
-            // Inspector labels an option's rows with the option's name, and an empty one erased the checklist's
+            // the checklist reads the block live and rebuilds itself: picking another block changes a value, not the
+            // set of options, so the Inspector would keep the old rows. Named, because the Inspector labels an
+            // option's rows with its name, and an empty one erased the checklist's
             ctx.addOption(FIELDS_OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.translatable("es.move_input.picker.fields"))
                     .withDefaultValue("")
@@ -734,9 +649,9 @@ public final class EsInputNodes {
         }
 
         /**
-         * Says once that the saved node names a block nothing here registers, or a field of its block the block no
-         * longer declares — a graph saved against a mod or a version this is not. Either writes nothing, and silence
-         * would make it look like the input was read and ignored.
+         * Says once that the saved node names a block nothing registers, or a field its block no longer declares — a
+         * graph saved against another mod set or version. Either writes nothing; silence would look like the input was
+         * read and ignored.
          */
         private static void warnIfUnknown(
                 String input, @Nullable MoveIntentBlockType<?> type, String ticked, List<MoveInputField> picked) {
@@ -782,7 +697,7 @@ public final class EsInputNodes {
 
         /**
          * Says once that the body this wrote to has no mover that reads the block — the write still goes into the
-         * request, but nothing there acts on it. ⚠️ Ours: Unreal's modes declare nothing, so it cannot tell.
+         * request, but nothing there acts on it. Not in Unreal, whose modes declare nothing, so it cannot tell.
          */
         private static void warnIfUnread(ScriptInputHost host, MoveIntentBlockType<?> type) {
             String key = unreadKey(type);

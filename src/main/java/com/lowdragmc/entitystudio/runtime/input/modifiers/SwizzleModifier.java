@@ -5,11 +5,8 @@ import com.lowdragmc.entitystudio.runtime.input.InputValue;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Reorders the components — Unreal's {@code UInputModifierSwizzleAxis}.
- *
- * <p>The other half of authoring WASD as one 2D action: W and S map straight onto X, A and D map
- * onto X too and are then swizzled onto Y. Without it every 1D key mapping would land on the same
- * axis and the four keys would fight over one number.
+ * Reorders the components — Unreal's {@code UInputModifierSwizzleAxis}. The other half of WASD as one 2D action:
+ * every key's value lands on X, and A and D are swizzled onto Y; otherwise all four would fight over one number.
  */
 public final class SwizzleModifier extends InputModifier {
 

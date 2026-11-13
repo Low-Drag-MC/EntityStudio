@@ -1,20 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 /**
- * <b>Which perspectives a context is live in.</b>
+ * Which perspectives a context is live in.
  *
- * <p>Coarse on purpose: the question an author asks is "third person only", not "third person from
- * behind but not from in front". A graph that genuinely needs the finer answer reads the exact
- * {@link ViewPerspective} instead (the {@code View Perspective} node), and there is no third place
- * to look.
+ * <p>Coarse on purpose: authors ask "third person only", not "third person from behind but not from in front". A
+ * graph that needs the finer answer reads the exact {@link ViewPerspective} (the {@code View Perspective} node).
  *
- * <p>⚠️ <b>{@link ViewPerspective#NONE} matches only {@link #ANY}.</b> A context filtered to a
- * perspective is not live where there is no camera — which is a server, a fixture, or a client whose
- * window has not come up yet. The alternative is a filter that silently means nothing off-screen.
+ * <p>{@link ViewPerspective#NONE} matches only {@link #ANY}: a context filtered to a perspective is not live where
+ * there is no camera (a server, a fixture, a client whose window is not up yet). Otherwise the filter would silently
+ * mean nothing off-screen.
  */
 public enum PerspectiveFilter {
 
-    /** However the player is looking. What every context authored before this field existed means. */
+    /** However the player is looking. The default. */
     ANY,
 
     FIRST_PERSON,

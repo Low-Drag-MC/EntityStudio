@@ -5,32 +5,24 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 /**
  * How a component asks what an input action is worth, without knowing where the answer comes from.
  *
- * <p>The same inversion {@code ESAssets} makes, for the same reason and with the same shape:
- * the thing that evaluates input is {@code client/input/ESInputRuntime}, and a component in
- * {@code runtime} may not name {@code net.minecraft.client}. So the client installs an answerer and
- * the component asks through this.
+ * <p>Inverted like {@code ESAssets}: input is evaluated by {@code client/input/ESInputRuntime}, and {@code runtime} may
+ * not name {@code net.minecraft.client}, so the client installs an answerer.
  *
- * <p><b>Answering nothing is correct, not a failure.</b> A dedicated server has no keyboard, a
- * headless fixture has no runtime, and a component on a prefab that is not the local player's is
- * asking about an action nobody is pressing. All three get a silent instance, which is what a
- * blueprint reading it should see.
+ * <p>Answering nothing is correct, not a failure: a dedicated server has no keyboard, a headless fixture no runtime,
+ * and a prefab that is not the local player's asks about an action nobody is pressing. All get a silent instance.
  */
 public interface ActionSource {
 
-    /** Never null: see the class note on why "nothing" is an answer rather than an absence. */
+    /** Never null: "nothing" is an answer (see the class note). */
     ActionInstance state(String actionId);
 
     /**
-     * <b>Which perspective the person at this machine is looking through.</b>
+     * Which perspective the person at this machine is looking through. A fact about the machine, as the keyboard
+     * is: one camera, which a prefab riding somebody else's body has no business reading.
+     * {@link ViewPerspective#NONE} where there is no camera.
      *
-     * <p>Here rather than on a component because it is a fact about the <i>machine</i>, exactly as the
-     * keyboard is: there is one camera, and a prefab riding somebody else's body has no business
-     * reading it. {@link ViewPerspective#NONE} where there is no camera at all — a server, a fixture —
-     * and that is an answer rather than a default (see the enum).
-     *
-     * <p>⚠️ <b>Not a default method</b>, deliberately: a lambda implementing this interface would
-     * silently inherit whatever "no camera" answer was written here, and the one implementation that
-     * genuinely knows the answer is the one that would have been quietly wrong.
+     * <p>Not a default method on purpose: an implementation would silently inherit a "no camera" answer, and the
+     * one that knows the real answer could be quietly wrong.
      */
     ViewPerspective perspective();
 
@@ -50,11 +42,8 @@ public interface ActionSource {
     }
 
     /**
-     * A shared instance that is not doing anything.
-     *
-     * <p><b>Read only.</b> Nothing writes to an {@link ActionInstance} except the runtime that owns
-     * it, so handing this one out is safe — but it is one object for the whole process, and a node
-     * that decided to keep a reference to it would be keeping a reference to everybody's.
+     * A shared instance that is not doing anything. Safe to hand out because only the owning runtime writes an
+     * {@link ActionInstance}, but it is one object for the whole process: do not keep a reference to it.
      */
     ActionInstance SILENT = new ActionInstance();
 

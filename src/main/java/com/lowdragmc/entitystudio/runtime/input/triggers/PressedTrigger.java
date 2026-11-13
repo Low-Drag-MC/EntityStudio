@@ -6,13 +6,11 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 
 /**
- * Fires once, on the tick the value becomes actuated — Unreal's {@code UInputTriggerPressed}.
+ * Fires once, when the value becomes actuated — Unreal's {@code UInputTriggerPressed}.
  *
- * <p>⚠️ <b>The edge is not only the level change.</b> This runtime samples once per simulation tick,
- * so a key that goes down and up inside 50 ms has the same level at both ends of the tick as one
- * nobody touched — and 50 ms is well within a human tap. So the condition is "actuated now and not
- * before, <b>or</b> {@link TriggerContext#presses()} counted one". Unreal has no equivalent because
- * it evaluates per frame; we do not, because the request this feeds is per tick.
+ * <p>The edge is not only the level change: a key that goes down and up between two evaluations has the same level
+ * at both ends, as if untouched. So the condition is "actuated now and not before, or {@link TriggerContext#presses()}
+ * counted one".
  */
 public final class PressedTrigger extends InputTrigger {
 
@@ -30,8 +28,8 @@ public final class PressedTrigger extends InputTrigger {
     }
 
     /**
-     * That the key is still down — so a press that will not fire again until it comes up says why. Unreal's
-     * {@code UInputTriggerPressed::GetDebugState} ({@code InputTriggers.h:289}).
+     * That the key is still down, so a press that will not fire again until it comes up says why — Unreal's
+     * {@code UInputTriggerPressed::GetDebugState}.
      */
     @Override
     public String debugState() {

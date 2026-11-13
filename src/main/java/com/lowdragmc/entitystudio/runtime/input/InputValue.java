@@ -1,23 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 /**
- * What an action is worth this tick — Unreal's {@code FInputActionValue}
- * ({@code InputActionValue.h:23}).
+ * What an action is worth this tick — Unreal's {@code FInputActionValue}.
  *
- * <p>Three floats and a type, always. A boolean action is a value whose {@code x} is 0 or 1, which
- * is what lets one modifier chain and one trigger implementation serve buttons and sticks alike:
- * {@code Pressed} is "the magnitude crossed the actuation threshold", and that sentence is true of a
- * key and of a trigger pedal at 60%.
+ * <p>Three floats and a type, always. A boolean action is a value whose {@code x} is 0 or 1, so one modifier chain
+ * and one trigger implementation serve buttons and sticks alike: "the magnitude crossed the actuation threshold" is
+ * true of a key and of a trigger pedal at 60%.
  *
- * <p><b>Immutable.</b> A modifier chain is a fold — each step takes the previous value and returns a
- * new one — and the alternative, a mutable buffer passed down the chain, makes "what was the raw
- * value" unanswerable the moment anything writes to it. That question is asked: a trigger reads the
- * previous tick's value to find an edge.
+ * <p>Immutable: a modifier chain is a fold, and a mutable buffer passed down it would lose the raw value, which a
+ * trigger needs (it reads the previous evaluation's value to find an edge).
  *
- * <p><b>Converting narrows rather than reinterprets.</b> {@link #as} zeroes the components the
- * target type does not have, which is what Unreal's constructor does, and it matters because a
- * consumer reading {@code y} off a value that was promoted from 1D must get zero rather than
- * whatever was there before.
+ * <p>{@link #as} zeroes the components the target type does not have, as Unreal's constructor does: reading {@code y}
+ * off a value promoted from 1D must give zero.
  */
 public record InputValue(float x, float y, float z, InputValueType type) {
 
@@ -40,19 +34,12 @@ public record InputValue(float x, float y, float z, InputValueType type) {
     }
 
     /**
-     * The same components as a well-formed value of {@code target} — everything that type does not
-     * have becomes zero.
+     * The same components as a well-formed value of {@code target} — everything that type does not have becomes zero.
      *
-     * <p>⚠️ <b>No short-circuit when the type already matches, and that is the whole point.</b>
-     * {@link #withComponents} keeps the type, so a modifier that writes into a component its type
-     * does not have — which is exactly what a swizzle does — produces a value that <i>claims</i> to
-     * be 1D while carrying something in Y. Returning it unchanged because "it is already AXIS1"
-     * leaves the rubbish in place, and the narrowing the modifier chain performs after every step
-     * becomes a no-op. Unreal has the same requirement and meets it the same way: {@code
-     * ApplyModifiers} rebuilds through {@code FInputActionValue(RawValue.GetValueType(), …)}, whose
-     * constructor always clears, rather than through {@code ConvertToType}, which does short-circuit.
-     *
-     * <p>Cost is one small record per step. It bought a silent bug the first time it was skipped.
+     * <p>No short-circuit when the type already matches: {@link #withComponents} keeps the type, so a swizzle on a 1D
+     * value leaves something in Y, and only rebuilding clears it — otherwise the narrowing after each modifier step
+     * would be a no-op. Unreal's {@code ApplyModifiers} likewise rebuilds through the {@code FInputActionValue}
+     * constructor, which always clears, not through {@code ConvertToType}, which short-circuits.
      */
     public InputValue as(InputValueType target) {
         return switch (target) {
@@ -67,11 +54,8 @@ public record InputValue(float x, float y, float z, InputValueType type) {
     }
 
     /**
-     * Length, counting only the components this type has.
-     *
-     * <p>⚠️ Type-sensitive on purpose ({@code FInputActionValue::GetMagnitudeSq}). A 1D value whose
-     * {@code y} is stale rubbish must not read as actuated because of it — and stale components are
-     * possible, since a modifier may write a component the type does not use.
+     * Length, counting only the components this type has, as Unreal's {@code GetMagnitudeSq}: a modifier may leave
+     * a stale {@code y} on a 1D value, which must not make it read as actuated.
      */
     public float magnitudeSquared() {
         return switch (type) {

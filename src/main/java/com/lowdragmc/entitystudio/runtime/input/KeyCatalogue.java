@@ -5,18 +5,14 @@ import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>What keys exist to be picked from, asked of the machine that has a keyboard.</b>
+ * What keys exist to be picked from, asked of the machine that has a keyboard.
  *
- * <p>Editing a binding means choosing between the player's own key bindings and a raw key, and both
- * lists come from the running game: {@code Options.keyMappings} is the registry <b>every mod</b>
- * appends to, so reading it is what makes another mod's binding offerable without this file knowing
- * it exists. It is also the exact registry {@code ClientKeys} resolves a spec against — a
- * hand-written list would start out equal to it and drift, and a name that no longer resolves is a
- * binding that silently never fires.
+ * <p>Both lists come from the running game. {@code Options.keyMappings} is the registry every mod appends to, so
+ * another mod's binding is offered without this file knowing it, and it is the registry {@code ClientKeys} resolves a
+ * spec against: a hand-written list would drift, and a name that no longer resolves never fires.
  *
- * <p>The same inversion {@link ActionSource} makes, for the same reason: {@code runtime} may not
- * name {@code net.minecraft.client}, and a dedicated server holding a prefab has no keyboard to ask.
- * Answering an empty list there is correct — nothing on a server is editing a binding.
+ * <p>Inverted like {@link ActionSource}: {@code runtime} may not name {@code net.minecraft.client}. A dedicated server
+ * answers empty lists, which is correct — nothing there edits a binding.
  */
 public final class KeyCatalogue {
 
@@ -52,10 +48,8 @@ public final class KeyCatalogue {
     }
 
     /**
-     * The candidates for one kind.
-     *
-     * <p>The axis list is here rather than behind the interface because it is not a device question:
-     * there are exactly two axes and they are named by this package.
+     * The candidates for one kind. The axis list is here rather than behind the interface because it is not a device
+     * question: the axes are a fixed list named by this package.
      */
     public static List<String> candidates(KeyKind kind) {
         return switch (kind) {
@@ -66,11 +60,10 @@ public final class KeyCatalogue {
     }
 
     /**
-     * <b>The mouse, as the game filtered it, before anything turned anybody.</b>
+     * The mouse, as the game filtered it, before anything turned anybody.
      *
-     * <p>Bind these to take the camera over: while an active context mentions one, the mouse stops
-     * turning the player by itself and whatever the script does with the value is what happens. See
-     * {@code ClientMouse} for why these are vanilla's units rather than degrees, and
+     * <p>Bind these to take the camera over: while an active context mentions one, the mouse stops turning the player
+     * by itself and the script decides. In vanilla's units, not degrees (see {@code ClientMouse}); see
      * {@code MouseHandlerMixin} for how little is taken.
      */
     public static final String MOUSE_X = "mouse.x";
@@ -78,23 +71,13 @@ public final class KeyCatalogue {
     public static final String MOUSE_Y = "mouse.y";
 
     /**
-     * <b>How far the view actually turned this frame</b> — a result, not a request.
+     * How far the view actually turned this frame — a result, not a request.
      *
-     * <p>⚠️ Different question from {@link #MOUSE_X}, and both are worth having. A script that wants
-     * to <i>react</i> to the view moving — a lean, a flick-to-dodge — reads these and leaves the
-     * camera alone; one that wants to <i>be</i> the camera reads the mouse. Reading these while also
-     * driving the camera is reading your own output.
+     * <p>A script that reacts to the view moving (a lean, a flick-to-dodge) reads these; one that is the camera reads
+     * the mouse. Reading these while driving the camera feeds its output back into it, which shows up as "the
+     * sensitivity feels high". Named "view turned", not "look", because these are a delta, not where you look.
      *
-     * <p>⚠️ <b>These were called {@code look.yaw}/{@code look.pitch}, and the name was the problem.</b>
-     * "Look" reads as "where you are looking" — an absolute angle — and these are a <b>delta</b>. It
-     * put three unrelated things one word apart: this pair, the {@code es_look} action, and a node
-     * then called Set Look that takes an absolute angle. Somebody reasoning from the names wired the
-     * camera's own output back into it, which is a positive feedback loop that presents as "the
-     * sensitivity feels high".
-     *
-     * <p>⚠️ Not the same as {@link #MOUSE_Y} scaled, either, and the difference is instructive:
-     * hold the mouse up against the pitch clamp and the mouse still asks every frame while these
-     * report zero, because the view really did stop moving.
+     * <p>Not the mouse scaled: against the pitch clamp the mouse still asks every frame while these report zero.
      */
     public static final String VIEW_TURNED_YAW = "view.turned_yaw";
 
@@ -108,11 +91,8 @@ public final class KeyCatalogue {
     }
 
     /**
-     * How to show a candidate.
-     *
-     * <p>A key mapping's id is {@code key.forward}; what the player calls it is "Walk Forwards",
-     * which is what the controls screen shows and therefore what they will look for. Falling back to
-     * the id keeps a mapping whose language file is missing pickable rather than blank.
+     * How to show a candidate: the controls screen's name ("Walk Forwards") with the id ({@code key.forward}). Falls
+     * back to the id alone when there is no translation, so the entry is never blank.
      */
     public static Function<String, String> labeller() {
         return value -> {

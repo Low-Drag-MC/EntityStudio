@@ -9,11 +9,10 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * Fires when the value is released after being held at least {@link #holdSeconds} — Unreal's
- * {@code UInputTriggerHoldAndRelease}.
+ * {@code UInputTriggerHoldAndRelease}. A charged shot.
  *
- * <p>A charged shot. Note the ordering below, which Unreal comments on and is easy to get wrong:
- * the duration for <b>this</b> tick is computed before the base class resets it, or a release that
- * lands exactly on the threshold tick would compare against a duration of zero and never fire.
+ * <p>The duration including this update is taken before the base class resets it on release, as Unreal's comment
+ * warns: otherwise the release would compare against zero and never fire.
  */
 public final class HoldAndReleaseTrigger extends TimedTrigger {
 

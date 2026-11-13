@@ -5,11 +5,8 @@ import com.lowdragmc.entitystudio.runtime.input.InputValue;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Flips the sign of the chosen axes — Unreal's {@code UInputModifierNegate}.
- *
- * <p>The most-used modifier there is, and it is why one action can serve both W and S: two mappings
- * to the same action, one of them negated. That is how a 1D "move forward" axis is authored without
- * a second action for backwards.
+ * Flips the sign of the chosen axes — Unreal's {@code UInputModifierNegate}. Why one action serves both W and S: two
+ * mappings to it, one negated.
  */
 public final class NegateModifier extends InputModifier {
 

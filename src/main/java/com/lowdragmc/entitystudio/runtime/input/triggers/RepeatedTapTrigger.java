@@ -9,16 +9,14 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Locale;
 
 /**
- * Fires on N taps in a row — Unreal's {@code UInputTriggerRepeatedTap}. Set {@link #taps} to 2 and
- * this is a double tap: dash, dodge-roll, sprint-toggle.
+ * Fires on N taps in a row — Unreal's {@code UInputTriggerRepeatedTap}. With {@link #taps} at 2 it is a double tap:
+ * dash, dodge-roll, sprint-toggle.
  *
- * <p><b>Needs an absolute clock, not an accumulated duration</b>, because the gap it measures is the
- * time when <i>nothing</i> is held — there is no "held" to accumulate. {@link TriggerContext#now()}
- * supplies it, rather than a system clock, so a test can drive the gap without sleeping.
+ * <p>Needs an absolute clock ({@link TriggerContext#now()}), not an accumulated duration: the gap it measures is time
+ * when nothing is held.
  *
- * <p>Stays {@code Ongoing} between taps: without that, the first tap would report
- * {@code Started → Canceled} and a consumer watching for a cancel would see one every time somebody
- * merely started a double tap.
+ * <p>Stays {@code Ongoing} between taps: otherwise the first tap would report {@code Started → Canceled}, and a
+ * consumer watching for a cancel would see one whenever somebody merely started a double tap.
  */
 public final class RepeatedTapTrigger extends TimedTrigger {
 
@@ -92,9 +90,8 @@ public final class RepeatedTapTrigger extends TimedTrigger {
     }
 
     /**
-     * How many taps of the sequence are in — Unreal's {@code UInputTriggerRepeatedTap::GetDebugState}
-     * ({@code InputTriggers.cpp:331}), which says it always, idle or not; its held time, which the timed base
-     * would say, it leaves out as Unreal's does.
+     * How many taps of the sequence are in — Unreal's {@code UInputTriggerRepeatedTap::GetDebugState}: always, idle
+     * or not, and without the held time the timed base would add.
      */
     @Override
     public String debugState() {

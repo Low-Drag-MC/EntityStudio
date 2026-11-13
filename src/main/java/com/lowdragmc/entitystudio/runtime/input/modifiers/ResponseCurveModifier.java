@@ -6,12 +6,10 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Bends the value by an exponent, sign preserved — Unreal's
- * {@code UInputModifierResponseCurveExponential}.
+ * Bends the value by an exponent, sign preserved — Unreal's {@code UInputModifierResponseCurveExponential}.
  *
- * <p>An exponent above 1 gives fine control near the centre and speed at the edge, which is what
- * aiming with a stick wants. Exactly 1 is the identity, and it is the default so that adding this
- * and not configuring it changes nothing.
+ * <p>Above 1 gives fine control near the centre and speed at the edge, as stick aiming wants. The default, 1, is the
+ * identity, so an unconfigured one changes nothing.
  */
 public final class ResponseCurveModifier extends InputModifier {
 
@@ -45,7 +43,7 @@ public final class ResponseCurveModifier extends InputModifier {
         return value.withComponents(curve(value.x(), x), curve(value.y(), y), curve(value.z(), z));
     }
 
-    /** Sign out, magnitude bent, sign back. Raising a negative to a fractional power is NaN. */
+    /** Sign out, magnitude bent, sign back: a negative raised to a fractional power is NaN. */
     private static float curve(float component, float exponent) {
         if (exponent == 1f) {
             return component;

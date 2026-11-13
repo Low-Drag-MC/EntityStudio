@@ -1,15 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 /**
- * What an action <b>did</b> this tick — Unreal's {@code ETriggerEvent}
- * ({@code InputTriggers.h:34}).
+ * What an action did this tick — Unreal's {@code ETriggerEvent}.
  *
- * <p>A {@link TriggerState} is a level; this is the edge. Consumers bind to one of these, and which
- * one they pick is the whole difference between "fires once when you press" and "fires every tick
- * you hold": {@link #STARTED} against {@link #TRIGGERED} on the same action with the same key.
+ * <p>A {@link TriggerState} is a level; this is the edge. Which one a consumer binds to is the difference between
+ * "fires once when you press" ({@link #STARTED}) and "fires every tick you hold" ({@link #TRIGGERED}).
  *
- * <p>⚠️ <b>An action reports exactly one of these per tick, not a set</b> — with one exception,
- * which is why {@link Internal} exists below.
+ * <p>An action reports exactly one of these per tick, with one exception — hence {@link Internal}.
  */
 public enum TriggerEvent {
 
@@ -22,10 +19,9 @@ public enum TriggerEvent {
     /**
      * Evaluation began. Fires once, on the way in.
      *
-     * <p>⚠️ Also fires on a tick that goes straight from nothing to triggered — see
-     * {@link Internal#STARTED_AND_TRIGGERED}. Without that, a plain "press to jump" bound to
-     * {@code Started} would never fire, because a {@code Down} trigger reaches {@code TRIGGERED} on
-     * the first tick and never passes through {@code ONGOING}.
+     * <p>Also fires on a tick that goes straight from nothing to triggered ({@link Internal#STARTED_AND_TRIGGERED}):
+     * otherwise "press to jump" bound to {@code Started} would never fire, since a {@code Down} trigger reaches
+     * {@code TRIGGERED} on the first tick without passing through {@code ONGOING}.
      */
     STARTED,
 
@@ -38,21 +34,16 @@ public enum TriggerEvent {
     /**
      * It was met, and now it is not — a held button released.
      *
-     * <p>⚠️ Epic's own warning, kept because it is a real trap: an action with several triggers can
-     * have one reporting {@code Ongoing} on the tick another stops triggering, and then only
-     * {@code Ongoing} is raised. Two actions with one trigger each are more predictable than one
-     * action with two.
+     * <p>Unreal's own warning: with several triggers on an action, one may report {@code Ongoing} on the tick another
+     * stops triggering, and then only {@code Ongoing} is raised. Two actions with one trigger each are more
+     * predictable than one with two.
      */
     COMPLETED;
 
     /**
-     * The transition itself, before it is collapsed into a single reportable event.
-     *
-     * <p>Unreal keeps this distinction too ({@code ETriggerEventInternal}, {@code
-     * EnhancedPlayerInput.cpp:109}) and it exists for one case: a tick where an action goes from
-     * nothing to triggered has to fire <b>both</b> {@link TriggerEvent#STARTED} and
-     * {@link TriggerEvent#TRIGGERED}, and a single enum value cannot say that. Everything else maps
-     * one to one.
+     * The transition itself, before it is collapsed into one reportable event — Unreal's
+     * {@code ETriggerEventInternal}. It exists for one case: a tick going from nothing to triggered fires both
+     * {@link TriggerEvent#STARTED} and {@link TriggerEvent#TRIGGERED}. Everything else maps one to one.
      */
     public enum Internal {
         NONE,
@@ -60,7 +51,7 @@ public enum TriggerEvent {
         STARTED,
         ONGOING,
         CANCELED,
-        /** Nothing → triggered in one tick. Raises {@code Started} <i>and</i> {@code Triggered}. */
+        /** Nothing → triggered in one tick. Raises {@code Started} and {@code Triggered}. */
         STARTED_AND_TRIGGERED,
         TRIGGERED;
 
@@ -77,10 +68,8 @@ public enum TriggerEvent {
         }
 
         /**
-         * Whether a consumer bound to {@code bound} should fire.
-         *
-         * <p>{@code EnhancedPlayerInput.cpp:795} verbatim: the reported event, <b>plus</b> the
-         * started half of a same-tick start-and-trigger.
+         * Whether a consumer bound to {@code bound} should fire: the reported event, plus the started half of a
+         * same-tick start-and-trigger. Unreal's rule verbatim ({@code EnhancedPlayerInput.cpp:795}).
          */
         public boolean fires(TriggerEvent bound) {
             return bound == reported() || (bound == TriggerEvent.STARTED && this == STARTED_AND_TRIGGERED);
@@ -88,8 +77,8 @@ public enum TriggerEvent {
     }
 
     /**
-     * The transition from one state to the next — {@code UEnhancedPlayerInput::
-     * GetTriggerStateChangeEvent} ({@code EnhancedPlayerInput.cpp:120}), transcribed.
+     * The transition from one state to the next — {@code UEnhancedPlayerInput::GetTriggerStateChangeEvent}
+     * ({@code EnhancedPlayerInput.cpp:120}), transcribed.
      *
      * <pre>
      *   None      → Ongoing    = Started

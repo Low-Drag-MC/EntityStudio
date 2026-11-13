@@ -5,15 +5,15 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 
 /**
- * <b>Input contexts asked for at run time</b> — Unreal's {@code UEnhancedInputLocalPlayerSubsystem::AddMappingContext}
- * and {@code RemoveMappingContext}, which a Blueprint calls to change what the keys mean for a while: an ability
- * that aims adds a context in which the mouse buttons confirm and cancel, and removes it when it ends.
+ * Input contexts asked for at run time — Unreal's {@code UEnhancedInputLocalPlayerSubsystem::AddMappingContext} and
+ * {@code RemoveMappingContext}: an ability that aims adds a context in which the mouse buttons confirm and cancel,
+ * and removes it when it ends.
  *
- * <p>Beside {@link InputContextComponent}, which asks for one for as long as a prefab runs; the client adds both to
- * the same stack ({@code ESClientInput}). Counted as that stack is: a context added twice is removed twice.
+ * <p>Beside {@link InputContextComponent}, which asks for one while a prefab runs; the client adds both to the same
+ * stack ({@code ESClientInput}). Counted like that stack: a context added twice is removed twice.
  *
- * <p>⚠️ The local player's alone, on the machine with the keyboard — a request made anywhere else is not one, and
- * the node says as much by doing nothing there. Cleared when the client leaves its world, as the stack is.
+ * <p>The local player's alone, on the machine with the keyboard; the node does nothing anywhere else. Cleared when the
+ * client leaves its world, as the stack is.
  */
 public final class MappingContexts {
 

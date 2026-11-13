@@ -4,35 +4,30 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One action being evaluated, tick by tick — the arithmetic half of Unreal's
- * {@code UEnhancedPlayerInput}, with the device and the subsystem left out.
+ * One action being evaluated — the arithmetic half of Unreal's {@code UEnhancedPlayerInput}, without the device and
+ * the subsystem.
  *
- * <p>The whole evaluation, in the order Unreal does it
- * ({@code ProcessActionMappingEvent} plus the post-tick loop, {@code EnhancedPlayerInput.cpp}):
+ * <p>One evaluation, in Unreal's order ({@code ProcessActionMappingEvent} plus the post-tick loop):
  *
  * <ol>
- *   <li>{@link #beginEvaluation} — forget the last evaluation's value and fold.</li>
- *   <li>{@link #feed} once per mapping: the mapping's modifiers, then the mapping's triggers into a
- *       <b>fresh</b> fold, then the value accumulated into the action's.</li>
- *   <li>{@link #endEvaluation} — the action's modifiers, then the action's triggers, then the state
- *       becomes an event.</li>
+ *   <li>{@link #beginEvaluation}: forget the last value and fold.
+ *   <li>{@link #feed} once per mapping: the mapping's modifiers, its triggers into a fresh fold, then the value
+ *       accumulated into the action's.
+ *   <li>{@link #endEvaluation}: the action's modifiers, its triggers, then the state becomes an event.
  * </ol>
  *
- * <p>Two details in there are not obvious and both are copied deliberately:
+ * <p>Two details copied from Unreal on purpose:
  *
  * <ul>
- *   <li><b>Each mapping folds into its own group, and the "most interesting" one is kept.</b> Two
- *       keys bound to one action are alternatives, not a conjunction — a hold on the gamepad must
- *       not be held back by the idle keyboard.</li>
- *   <li><b>The action's own triggers cannot raise the answer above the mapping's.</b> If a mapping
- *       brought triggers, the final state is the <i>lesser</i> of the two. Without it, an action
- *       carrying a plain {@code Down} would fire immediately however the key was qualified, which
- *       makes per-mapping triggers decorative.</li>
+ *   <li>Each mapping folds into its own group and the most interesting is kept: two keys on one action are
+ *       alternatives, so a hold on the gamepad is not held back by the idle keyboard.
+ *   <li>The action's own triggers cannot raise the answer above the mapping's: if a mapping brought triggers, the
+ *       final state is the lesser of the two. Otherwise a plain {@code Down} on the action would fire however the key
+ *       was qualified.
  * </ul>
  *
- * <p>Instanced per action per runtime, and it <b>owns copies</b> of the triggers and modifiers from
- * the definitions: they hold timers, and two runtimes sharing one hold timer is a hold that
- * completes when somebody else's finger does.
+ * <p>Owns copies of the definition's triggers and modifiers: they hold timers, and a timer shared between runtimes
+ * completes a hold when somebody else's finger does.
  */
 public final class ActionRuntime {
 
@@ -64,21 +59,16 @@ public final class ActionRuntime {
     }
 
     /**
-     * What the action's own triggers — the instanced copies, which hold the timers — say of themselves: the
-     * end of the action's line in Unreal's {@code showdebug EnhancedInput}
-     * ({@code EnhancedInputSubsystemInterfaceDebug.cpp:395}). For the debugger; formats, changes nothing.
+     * What the action's own (instanced) triggers say of themselves: the end of the action's line in Unreal's
+     * {@code showdebug EnhancedInput}. For the debugger; changes nothing.
      */
     public String triggerDebugState() {
         return InputTrigger.debugStates(triggers);
     }
 
     /**
-     * Forgets the last evaluation's fold. Called once per <b>frame</b>, before any mapping is fed.
-     *
-     * <p>⚠️ Named for the tick once, and that was accurate then: evaluation ran on the simulation
-     * clock. It runs on the frame clock now, the way Unreal's does, and a method called
-     * {@code beginTick} that runs two hundred times a second is the kind of name somebody reasons
-     * from and gets wrong.
+     * Forgets the last evaluation's fold. Called before any mapping is fed, once per rendered frame as in Unreal —
+     * not per simulation tick.
      */
     public void beginEvaluation() {
         accumulated = new InputValue(0f, 0f, 0f, def.valueType());
@@ -89,7 +79,7 @@ public final class ActionRuntime {
     /**
      * Folds in one mapping's contribution.
      *
-     * @param boundTriggers  the binding's own trigger chain — <b>instanced</b>, not the definition's
+     * @param boundTriggers  the binding's own trigger chain — instanced, not the definition's
      * @param boundModifiers likewise
      * @param raw            what the device said, before anything is applied to it
      */
@@ -126,17 +116,14 @@ public final class ActionRuntime {
     }
 
     /**
-     * The same, and with {@code withheld} the game does not have the input — a screen has it — so
-     * nothing triggers: the triggers are still evaluated, so their own state stays true to the keys,
-     * and the answer is then none. Unreal's rule for a paused game
-     * ({@code EnhancedPlayerInput.cpp:697-701}, "We must always call EvaluateTriggers to update any
-     * internal state, even when paused"), for the thing that pauses a game here.
+     * The same; with {@code withheld} a screen has the input, so nothing triggers. The triggers are still evaluated,
+     * so their own state stays true to the keys — Unreal's rule for a paused game ("We must always call
+     * EvaluateTriggers to update any internal state, even when paused").
      *
-     * <p>⚠️ Stricter than Unreal on purpose: Unreal lets an action in progress when the viewport loses
-     * focus fire Triggered once more ({@code bSendTriggeredEventsWhenInputIsFlushed}, on by default,
-     * {@code EnhancedInputDeveloperSettings.cpp:16}) — a tap begun just before a menu opened would go
-     * off as it opened. Vanilla never attacks because a screen came up, and neither does this. An action
-     * that was triggering ends; one that was on its way is cancelled.
+     * <p>Stricter than Unreal on purpose: Unreal lets an action in progress fire Triggered once more when the viewport
+     * loses focus ({@code bSendTriggeredEventsWhenInputIsFlushed}, on by default), so a tap begun just before a menu
+     * opened would go off. Vanilla never attacks because a screen came up, and neither does this: a triggering action
+     * completes, one on its way is cancelled.
      */
     public ActionInstance endEvaluation(TriggerContext context, float deltaSeconds, boolean withheld) {
         TriggerState state = TriggerState.NONE;
@@ -144,14 +131,10 @@ public final class ActionRuntime {
 
         if (fedThisTick) {
             value = applyModifiers(modifiers, accumulated, deltaSeconds);
-            // ⚠️ Unconditionally, and this is a deliberate deviation. Unreal only re-derives the
-            // no-trigger state when the ACTION's modifiers changed the value
-            // (EnhancedPlayerInput.cpp: `if(ActionData.Value != RawValue)`), which leaves the
-            // per-mapping answer standing when they did not — so an action with no triggers anywhere
-            // reports Triggered whenever ANY mapping was non-zero, even if they cancelled out. Hold
-            // W and S on a WASD action and the value is (0,0) while the action fires every tick;
-            // anything bound to "on Move triggered" then runs while the character stands still.
-            // The documented rule is "always fire, unless value is 0", and this is that rule.
+            // Unconditionally, deviating from Unreal on purpose. Unreal re-derives the no-trigger state only when the
+            // action's modifiers changed the value, so an action with no triggers anywhere reports Triggered whenever
+            // any mapping was non-zero, even if they cancelled: W and S held on Move give (0,0) while "on Move
+            // triggered" runs every frame. Unreal's documented rule is "always fire, unless value is 0"; this is it.
             best.setStateForNoTriggers(value.isNonZero() ? TriggerState.TRIGGERED : TriggerState.NONE);
             TriggerState fromMappings = best.state();
             state = best.evaluate(context, triggers, value, deltaSeconds);
@@ -193,13 +176,7 @@ public final class ActionRuntime {
         return new InputValue(out[0], out[1], out[2], def.valueType());
     }
 
-    /**
-     * Folds a chain, converting back to the action's type after every step.
-     *
-     * <p>The conversion is Unreal's rule and it is not cosmetic: a swizzle on a 1D action would
-     * otherwise leave a value in a component nothing downstream reads, and the next modifier in the
-     * chain would work on it.
-     */
+    /** Folds a chain, converting back to the action's type after every step (see {@link InputModifier#modify}). */
     private InputValue applyModifiers(List<InputModifier> chain, InputValue value, float deltaSeconds) {
         InputValue current = value;
         for (int i = 0; i < chain.size(); i++) {

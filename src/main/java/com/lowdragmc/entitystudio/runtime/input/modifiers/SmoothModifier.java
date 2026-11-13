@@ -6,16 +6,15 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * Eases the value towards its target instead of snapping — Unreal's
- * {@code UInputModifierSmoothDelta} with the lerp method.
+ * Eases the value towards its target instead of snapping — Unreal's {@code UInputModifierSmoothDelta} with the lerp
+ * method.
  *
- * <p>What makes a keyboard feel like a stick: W produces 0 or 1 with nothing in between, and a
- * locomotion blend space driven straight off that pops between idle and run. Smoothing it here
- * rather than in the blend space is the right place because it is a property of <i>this input on
- * this device</i>, not of the animation.
+ * <p>Makes a keyboard feel like a stick: W gives 0 or 1, and a locomotion blend space driven straight off that pops
+ * between idle and run. Smoothed here rather than in the blend space because it is a property of this input on this
+ * device, not of the animation.
  *
- * <p><b>Holds state</b>, which is allowed and is why {@link #copy()} does not carry it: a fresh
- * binding starts from where the input is, not from where some other binding was.
+ * <p>Holds state, which {@link #copy()} does not carry: a fresh binding starts from where the input is, not from where
+ * another binding was.
  */
 public final class SmoothModifier extends InputModifier {
 
@@ -24,10 +23,8 @@ public final class SmoothModifier extends InputModifier {
     /**
      * How fast it chases, per second. Zero jumps straight to the target.
      *
-     * <p>Frame-rate independent: the step is {@code 1 - exp(-speed·dt)} rather than {@code speed·dt},
-     * so the same number feels the same at any tick length. The naive form is the one everybody
-     * writes first and it makes the smoothing depend on the tick rate — which here would mean the
-     * client and a differently-configured server disagreeing about what was asked for.
+     * <p>The step is {@code 1 - exp(-speed·dt)}, not {@code speed·dt}, so the same number feels the same at any frame
+     * rate.
      */
     @Configurable(name = "es.input.smooth_speed", tips = "es.input.smooth_speed.tip")
     @ConfigNumber(

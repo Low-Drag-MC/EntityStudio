@@ -16,7 +16,7 @@ public final class PulseTrigger extends TimedTrigger {
 
     public static final String ID = "es:pulse";
 
-    /** Fire immediately on the first tick, or wait out one interval first. */
+    /** Fire as soon as it is actuated, or wait out one interval first. */
     @Configurable(name = "es.input.trigger_on_start", tips = "es.input.trigger_on_start.tip")
     public boolean triggerOnStart = true;
 
@@ -48,11 +48,8 @@ public final class PulseTrigger extends TimedTrigger {
         if (limit > 0 && fired >= limit) {
             return TriggerState.NONE;
         }
-        // How many intervals have elapsed; the first one is free when triggerOnStart.
-        // ⚠️ Strictly greater, matching Unreal: with >= and an interval that is an exact multiple of
-        // the tick length, whether a pulse lands on a given tick depends on float accumulation error
-        // rather than on the numbers — so the same configuration would fire at different times on
-        // different machines, which for an input this feeds is a desync.
+        // the first interval is free when triggerOnStart. Strictly greater, matching Unreal: with >=, an interval that
+        // is an exact multiple of the update length would land a pulse or not by float accumulation error
         float due = triggerOnStart ? fired * intervalSeconds : (fired + 1) * intervalSeconds;
         if (heldSeconds > due) {
             fired++;
@@ -68,9 +65,9 @@ public final class PulseTrigger extends TimedTrigger {
     }
 
     /**
-     * How many pulses of how many, and the interval — Unreal's {@code UInputTriggerPulse::GetDebugState}
-     * ({@code InputTriggers.h:483}), its numbers as it writes them: the first after "Interval" is the held time
-     * over (pulses so far + 1) intervals. ⚠️ A zero interval writes zero there, where Unreal divides by it.
+     * How many pulses of how many, and the interval — Unreal's {@code UInputTriggerPulse::GetDebugState}, numbers as
+     * it writes them: the first after "Interval" is the held time over (pulses so far + 1) intervals. A zero interval
+     * writes zero there, where Unreal divides by it.
      */
     @Override
     public String debugState() {

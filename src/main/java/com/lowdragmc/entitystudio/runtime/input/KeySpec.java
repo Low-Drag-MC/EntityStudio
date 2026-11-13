@@ -3,23 +3,16 @@ package com.lowdragmc.entitystudio.runtime.input;
 import java.util.Locale;
 
 /**
- * Which physical thing feeds a mapping — Unreal's {@code FKey}, adapted to a game that already has a
- * controls screen.
+ * Which physical thing feeds a mapping — Unreal's {@code FKey}, adapted to a game that already has a controls
+ * screen.
  *
- * <p><b>A {@linkplain KeyKind kind} and an id.</b> The kind says which registry the id is looked up
- * in; the id is that registry's own name for the thing — {@code key.jump} for a vanilla mapping,
- * {@code key.keyboard.c} for a physical key, {@code mouse.x} for an axis.
+ * <p>A {@linkplain KeyKind kind} and an id: the kind says which registry the id is looked up in, the id is that
+ * registry's own name — {@code key.jump} for a vanilla mapping, {@code key.keyboard.c} for a physical key,
+ * {@code mouse.x} for an axis. Two fields rather than one {@code "vanilla:key.jump"} string, whose mistyped prefix
+ * sampled as silence instead of failing.
  *
- * <p>⚠️ <b>It was one string with the kind glued on the front</b>, {@code "vanilla:key.jump"}, and
- * every use of it began by taking that apart. Two accessors scanned for the colon; the sampler's
- * {@code switch} compared strings and needed a {@code default} arm for a prefix that had been
- * mistyped; a spec built by hand could carry a kind nothing would ever match, and it would sample as
- * silence rather than as an error. Splitting it is not tidiness — it is the difference between a
- * malformed spec being a value the type system permits and one it does not.
- *
- * <p>Sampling one needs {@code net.minecraft.client}, which this layer may not name; the samplers
- * live in {@code client/input} and switch on {@link #kind()}. That is the same split the rest of the
- * project makes between a component and its drawer.
+ * <p>Sampling needs {@code net.minecraft.client}, which this layer may not name; the samplers live in
+ * {@code client/input} and switch on {@link #kind()}.
  */
 public record KeySpec(KeyKind kind, String id) {
 

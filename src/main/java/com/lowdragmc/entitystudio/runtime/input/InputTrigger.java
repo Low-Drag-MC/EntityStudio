@@ -5,34 +5,27 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
 
 /**
- * A condition on when an action fires — Unreal's {@code UInputTrigger} ({@code InputTriggers.h:113}).
+ * A condition on when an action fires — Unreal's {@code UInputTrigger}.
  *
- * <p>An object in a registry, not a flag on the action, for the same reason a
- * {@code MovementMode} is: "press", "hold for 0.4s", "double tap", "while crouching" and whatever a
- * third party wants are the same shape, and the shape is <i>this</i>. Adding one is a class and a
- * registration; nothing in this package is touched.
+ * <p>An object in a registry, not a flag on the action, as a {@code MovementMode} is: "press", "hold for 0.4 s",
+ * "double tap", "while crouching" and a third party's own are the same shape. Adding one is a class and a
+ * registration.
  *
- * <h2>An instance is per binding, and it holds state</h2>
+ * <p>Unlike {@code MovementMode}, which may not hold simulation state because a rollback would not restore it, a
+ * trigger may: it runs once, on the machine with the keyboard, before the request is recorded, and a replay replays
+ * the request rather than the trigger. So a hold remembers how long it has been held, as Unreal's
+ * {@code UInputTriggerTimedBase::HeldDuration} does.
  *
- * <p><b>Deliberately unlike {@code MovementMode}</b>, which is forbidden from holding simulation
- * state because a rollback would not restore it. A trigger is on the other side of that line: it
- * runs once, on the one machine with the keyboard, <i>before</i> the request is recorded — and a
- * replay replays the recorded request rather than re-running the trigger. So a hold may remember how
- * long it has been held, exactly as {@code UInputTriggerTimedBase::HeldDuration} does.
- *
- * <p>What that costs is instancing: the asset holds the authored numbers and the runtime
- * {@linkplain #copy() copies} one per binding, because two contexts mapping the same action to two
- * keys must not share a hold timer. Unreal does the same — {@code FInputActionInstance} owns its own
- * {@code Triggers} array.
+ * <p>The cost is instancing: the asset holds the authored numbers and the runtime {@linkplain #copy() copies} one per
+ * binding, so two bindings never share a hold timer. Unreal's {@code FInputActionInstance} likewise owns its own
+ * {@code Triggers}.
  */
 public abstract class InputTrigger {
 
     /**
-     * How much value counts as "pressed" — {@code UInputTrigger::ActuationThreshold}.
-     *
-     * <p>Compared against the <b>magnitude</b>, so it means the same thing for a key (1 or 0) and
-     * for a stick pushed a third of the way. Epic's default is 0.5 and so is this: a stick resting
-     * against its dead zone must not read as held.
+     * How much value counts as "pressed" — {@code UInputTrigger::ActuationThreshold}. Compared against the
+     * magnitude, so it means the same for a key and for a stick. Unreal's default, 0.5: a stick resting against its
+     * dead zone must not read as held.
      */
     @Configurable(name = "es.input.actuation_threshold", tips = "es.input.actuation_threshold.tip")
     @ConfigNumber(
@@ -41,10 +34,8 @@ public abstract class InputTrigger {
     public float actuationThreshold = 0.5f;
 
     /**
-     * The value this trigger was given last tick.
-     *
-     * <p>Maintained by {@link TriggerGroup} after every update, so an edge-detecting trigger does
-     * not have to keep its own copy — {@code UInputTrigger::LastValue}, same job, same owner.
+     * The value this trigger was given at the previous evaluation — {@code UInputTrigger::LastValue}. Maintained by
+     * {@link TriggerGroup} after every update, so an edge-detecting trigger keeps no copy of its own.
      */
     protected InputValue lastValue = InputValue.ZERO;
 
@@ -57,22 +48,19 @@ public abstract class InputTrigger {
     }
 
     /**
-     * Where this trigger stands, given this tick's value.
+     * Where this trigger stands, given this evaluation's value.
      *
-     * <p>Called once per tick per binding, <b>always</b>, even when the group already knows the
-     * action cannot fire: a trigger that is skipped stops accumulating time, and a hold that pauses
-     * whenever something else blocks it is a hold that never completes. Unreal's implementation
-     * carries the same comment ("No early outs permitted").
+     * <p>Called once per evaluation per binding, always, even when the group knows the action cannot fire: a skipped
+     * trigger stops accumulating time, and a hold paused whenever something else blocks it never completes. Unreal
+     * says the same ("No early outs permitted").
      */
     public abstract TriggerState update(TriggerContext context, InputValue value, float deltaSeconds);
 
     /**
      * Whether this trigger being in {@code state} forbids the action outright.
      *
-     * <p>Separate from {@link TriggerKind#BLOCKER} because the two answer different questions: the
-     * kind says how a trigger's <i>own</i> state is folded in, this says whether it vetoes everybody
-     * else's. A chord uses both — implicit so the action needs it, and blocking so a key that is
-     * only meaningful as part of the chord does not also fire the unchorded action.
+     * <p>Separate from {@link TriggerKind#BLOCKER}: the kind says how this trigger's own state is folded in, this
+     * says whether it vetoes everybody else's. A chord uses both (see {@code ChordTrigger}).
      */
     public boolean blocks(TriggerState state) {
         return false;
@@ -83,7 +71,7 @@ public abstract class InputTrigger {
         return value.magnitudeSquared() >= actuationThreshold * actuationThreshold;
     }
 
-    /** Records the value for the next tick's edge detection. Called by {@link TriggerGroup}. */
+    /** Records the value for the next evaluation's edge detection. Called by {@link TriggerGroup}. */
     final void rememberValue(InputValue value) {
         lastValue = value;
     }
@@ -94,22 +82,17 @@ public abstract class InputTrigger {
     }
 
     /**
-     * <b>What this instance would tell somebody debugging it</b>, or empty for nothing worth saying —
-     * Unreal's {@code UInputTrigger::GetDebugState} ({@code InputTriggers.h:202}), which
-     * {@code showdebug EnhancedInput} prints after each mapping and after each action. Asked of the
-     * instanced copy a binding owns ({@link #copy}): the asset's own never runs, so it has nothing to say.
+     * What this instance would tell somebody debugging it, or empty — Unreal's {@code UInputTrigger::GetDebugState},
+     * which {@code showdebug EnhancedInput} prints after each mapping and action. Asked of a binding's instanced copy
+     * ({@link #copy}); the asset's own never runs.
      *
-     * <p>⚠️ Called while a debugger draws, every frame it is open: format what is already here, change
-     * nothing.
+     * <p>Called every frame a debugger is open: format what is here, change nothing.
      */
     public String debugState() {
         return "";
     }
 
-    /**
-     * The non-empty {@link #debugState}s of a chain, joined as Unreal joins them
-     * ({@code EnhancedInputSubsystemInterfaceDebug.cpp:296-310}) — empty when none has anything to say.
-     */
+    /** The non-empty {@link #debugState}s of a chain, comma-joined as Unreal does — empty when none has any. */
     public static String debugStates(List<? extends InputTrigger> chain) {
         StringBuilder joined = null;
         for (int i = 0; i < chain.size(); i++) {
@@ -127,11 +110,8 @@ public abstract class InputTrigger {
     }
 
     /**
-     * An independent instance with the same authored numbers.
-     *
-     * <p>Every trigger has to implement it, and the reason is the state above: two bindings sharing
-     * one hold timer means pressing either key advances both, which reads as a hold that sometimes
-     * completes early and cannot be reproduced.
+     * An independent instance with the same authored numbers. Two bindings sharing one hold timer would advance it
+     * from either key: a hold that sometimes completes early and cannot be reproduced.
      */
     public abstract InputTrigger copy();
 }

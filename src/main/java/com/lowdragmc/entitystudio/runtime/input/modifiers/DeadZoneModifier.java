@@ -8,12 +8,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 /**
  * Ignores small input and rescales the rest — Unreal's {@code UInputModifierDeadZone}.
  *
- * <p>Values between {@link #lower} and {@link #upper} are remapped onto 0..1, so the first
- * perceptible movement of a stick produces the smallest non-zero value rather than a jump to 0.2.
+ * <p>Values between {@link #lower} and {@link #upper} are remapped onto 0..1, so a stick's first perceptible movement
+ * gives the smallest non-zero value rather than a jump to 0.2.
  *
- * <p>{@link Shape#RADIAL} is Epic's default and the right one for a stick: applying the dead zone to
- * each axis separately chamfers the corners, so a stick pushed exactly diagonally reads shorter than
- * one pushed along an axis.
+ * <p>{@link Shape#RADIAL} is Unreal's default and right for a stick: a per-axis dead zone chamfers the corners, so a
+ * stick pushed diagonally reads shorter than one pushed along an axis.
  */
 public final class DeadZoneModifier extends InputModifier {
 

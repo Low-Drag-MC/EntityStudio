@@ -1,15 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 /**
- * What shape an action's value is — Unreal's {@code EInputActionValueType}
- * ({@code InputActionValue.h:10}).
+ * What shape an action's value is — Unreal's {@code EInputActionValueType}.
  *
- * <p><b>Declared in increasing width.</b> Unreal uses that order to widen when two mappings feed one
- * action ({@code FInputActionValue::operator+=} does {@code FMath::Max(ValueType, Rhs.ValueType)});
- * here the action's declared type wins instead — {@link ActionRuntime} converts every contribution
- * to it on the way in, so a mapping cannot silently widen the action an author configured. The order
- * is therefore documentation rather than arithmetic, and the {@code widest} helper that went with it
- * is gone along with its one caller.
+ * <p>Declared in increasing width. Unreal widens by that order when two mappings feed one action; here the action's
+ * declared type wins instead ({@link ActionRuntime} converts every contribution to it), so a mapping cannot silently
+ * widen the action an author configured. The order is documentation, not arithmetic.
  */
 public enum InputValueType {
 
@@ -32,8 +28,8 @@ public enum InputValueType {
     }
 
     /**
-     * How many components are meaningful. {@link #BOOL} has one, like {@link #AXIS1}: the difference
-     * between them is what the editor shows and what a consumer expects, not how much room it takes.
+     * How many components are meaningful. {@link #BOOL} has one, like {@link #AXIS1}: they differ in what the editor
+     * shows and what a consumer expects, not in size.
      */
     public int components() {
         return components;

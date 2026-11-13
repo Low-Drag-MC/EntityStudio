@@ -1,15 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 /**
- * What one action is worth right now, and what it just did — Unreal's {@code FInputActionInstance}
- * ({@code InputAction.h:207}).
+ * What one action is worth right now, and what it just did — Unreal's {@code FInputActionInstance}.
  *
- * <p><b>Per player, not per asset.</b> The asset says what an action means; this is one runtime's
- * answer about it. Two prefabs on two entities on one client would have two of these.
+ * <p>One per action on a client: {@code ESInputRuntime} keeps one runtime per action, fed by the local player's input
+ * contexts.
  *
- * <p>This is what a producer reads. Note that it answers more than "is it down": the elapsed times
- * are what lets a charged attack be authored without the blueprint keeping its own timer, and
- * keeping the timer here rather than there is what makes it survive the blueprint being reloaded.
+ * <p>What a producer reads. The elapsed times let a charged attack be authored without the graph keeping its own
+ * timer, and kept here the timer survives the graph being reloaded.
  */
 public final class ActionInstance {
 
@@ -22,12 +20,9 @@ public final class ActionInstance {
     /**
      * The modified, accumulated value.
      *
-     * <p>⚠️ <b>Reported even when the action is not triggering</b>, unlike Unreal's
-     * {@code GetValue()}, which zeroes it unless the event is {@code Triggered}. The difference
-     * matters for the {@code Ongoing} case this project cares about: a hold that is halfway to prone
-     * wants to draw a progress bar from the same value it will act on, and an author who has to
-     * remember which accessor zeroes it will pick wrong. Whether the action <i>fired</i> is
-     * {@link #event()}, and it says so unambiguously.
+     * <p>Reported even when the action is not triggering, unlike Unreal's {@code GetValue()}, which zeroes it unless
+     * the event is {@code Triggered}: a hold halfway to firing draws its progress bar from the value it will act on.
+     * Whether the action fired is {@link #event()}.
      */
     public InputValue value() {
         return value;
@@ -64,9 +59,8 @@ public final class ActionInstance {
         elapsedProcessedSeconds += state != TriggerState.NONE ? deltaSeconds : 0f;
         elapsedTriggeredSeconds += event.reported() == TriggerEvent.TRIGGERED ? deltaSeconds : 0f;
         if (state == TriggerState.NONE) {
-            // back to nothing: the clocks are about this attempt, not about the session. Leaving
-            // them running would make "how long has this been held" answer with a number from the
-            // last time it was held, which is worse than zero because it looks plausible
+            // the clocks are per attempt: left running, "how long has this been held" would answer with a
+            // plausible-looking number from the last hold
             elapsedProcessedSeconds = 0f;
             elapsedTriggeredSeconds = 0f;
         }
