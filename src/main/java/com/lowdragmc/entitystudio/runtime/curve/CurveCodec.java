@@ -5,12 +5,12 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Library curves on disk</b> — a curve in the curve library is {@code <name>.es_curve.nbt}: its curve in the one form a
- * curve is saved in ({@link RichCurveCodec}), and Unreal's event-curve flag.
+ * Library curves on disk: a curve in the curve library is {@code <name>.es_curve.nbt}, holding its curve in the one
+ * form curves are saved in ({@link RichCurveCodec}) and Unreal's event-curve flag.
  */
 public final class CurveCodec {
 
-    /** The file type — what the library's file provider names the file after. */
+    /** The file type; the library's file provider names files after it. */
     public static final String TYPE = "es_curve";
 
     private CurveCodec() {}

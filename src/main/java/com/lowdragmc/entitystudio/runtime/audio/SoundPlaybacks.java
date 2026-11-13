@@ -4,8 +4,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Where the side's {@link SoundPlayback} is kept: the client installs one at client setup, a dedicated server never
- * does. ⚠️ Process-wide, as {@code FxPlaybacks} is: in a single-player world the integrated server finds the client's,
- * so whoever plays asks first whether its copy is a drawn one.
+ * does. Process-wide, as {@code FxPlaybacks} is: in single player the integrated server finds the client's, so
+ * {@code ClientSoundPlayback} checks which side the tree is on before it plays anything.
  */
 public final class SoundPlaybacks {
 

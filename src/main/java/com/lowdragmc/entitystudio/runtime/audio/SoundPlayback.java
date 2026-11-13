@@ -5,9 +5,9 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a side that hears offers common code about sounds</b> — playing one at a body, at a bone of it, or at a place,
- * once or until stopped. Installed by the client ({@link SoundPlaybacks#install}); absent on a dedicated server,
- * where {@link SoundPlaybacks#current()} is null and nothing plays — the arrangement {@code FxPlaybacks} has for FX.
+ * What a side that hears offers common code about sounds: playing one at a body, at a bone of it, or at a place, once
+ * or until stopped. Installed by the client ({@link SoundPlaybacks#install}); absent on a dedicated server, where
+ * {@link SoundPlaybacks#current()} is null and nothing plays. The same arrangement as {@code FxPlaybacks}.
  */
 public interface SoundPlayback {
 

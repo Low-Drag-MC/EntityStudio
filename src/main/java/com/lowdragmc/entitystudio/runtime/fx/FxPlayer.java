@@ -6,22 +6,17 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A component that plays one FX at its object</b> — what a script's Play / Stop FX nodes drive.
+ * A component that plays one FX at its object; what a script's Play / Stop FX nodes drive.
  *
- * <p>Implemented by the client's {@code PhotonFxPlayerComponent}. A server tree carries an
- * {@code UnknownComponent} in its place, which is not one of these, so a node that asks
- * {@code instanceof FxPlayer} does nothing there — the server neither knows the runtime nor
- * pretends to, and a server-side script that wants an effect asks a client through
- * {@code es_client_rpc}.
+ * <p>Implemented by the client's {@code PhotonFxPlayerComponent}. A server tree carries an {@code UnknownComponent}
+ * in its place, so a node that asks {@code instanceof FxPlayer} does nothing there, and a script call aimed at a
+ * server's tree is a deliberate, silent no-op ({@code BuiltInMemberTargets}). A server-side script that wants an
+ * effect asks a client through {@code es_client_rpc}.
  *
- * <p>⚠️ <b>Registering it on the client alone is not what does that.</b> An integrated server
- * shares the client's process and the client's component registry. The stand-in comes from the
- * type's {@code ESComponentType.clientOnly()} flag and the swap
- * {@code PrefabInstance.demoteClientOnly} / {@code ESObject.addComponent} make when the tree's host
- * is on a server level — a decision taken from the level, not from which classes are loaded.
- *
- * <p>From a script (doc 47) a call aimed at a server's tree is a deliberate no-op, and says nothing
- * ({@code BuiltInMemberTargets}).
+ * <p>Registering the type on the client alone does not get the stand-in, because an integrated server shares the client's
+ * process and component registry. The stand-in comes from the type's {@code ESComponentType.clientOnly()} flag and the
+ * swap {@code PrefabInstance.demoteClientOnly} and {@code ESObject.addComponent} make when the tree's host is on a
+ * server level: decided from the level, not from which classes are loaded.
  */
 @ScriptClass(category = "es_fx")
 public interface FxPlayer {
@@ -61,8 +56,8 @@ public interface FxPlayer {
      * nothing.
      *
      * @param fx the FX's id, {@code photon:test} say; empty plays nothing
-     * @implNote {@code UNiagaraComponent::SetAsset}, {@code NiagaraComponent.cpp:4620-4694}: same asset returns,
-     * the instance is destroyed, and {@code bAutoActivate || bWasActive} activates the new one.
+     * @implNote As {@code UNiagaraComponent::SetAsset}: the same asset returns, the instance is destroyed, and
+     * {@code bAutoActivate || bWasActive} activates the new one.
      */
     @ScriptCallable(name = "setFXAsset", keywords = "set niagara system asset")
     void setFx(@ScriptPin(kind = "fx") String fx);

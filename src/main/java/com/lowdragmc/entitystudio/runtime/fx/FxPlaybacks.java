@@ -10,21 +10,18 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * Where the side's {@link FxPlayback} is kept: the client installs one at client setup, a
- * dedicated server never does. Common code asks {@link #current()} and treats null as "nothing
- * here draws".
+ * Where the side's {@link FxPlayback} is kept: the client installs one at client setup, a dedicated server never
+ * does. Common code asks {@link #current()} and treats null as "nothing here draws".
  *
- * <p>⚠️ <b>This is process-wide, and {@code ClientNotifies.deliversHere} is per delivery</b> — they
- * are not the same shape and must not be read as one. In a single-player world the client installs
- * a playback that the integrated server's scripts then find, because there is one JVM and one
- * static field. That is exactly why {@code ClientFxPlayback} asks the <i>tree</i> which side it is
- * on before it touches Photon: the answer this class gives is "somebody here draws", not "you do".
+ * <p>Process-wide, unlike {@code ClientNotifies.deliversHere}, which is per delivery; do not read one as the other.
+ * In single player the integrated server's scripts find the client's playback (one JVM, one static field), so this
+ * answers "somebody here draws", not "you do". That is why {@code ClientFxPlayback} asks the tree which side it is
+ * on before it touches Photon.
  *
- * <p>And what a script does with FX beyond a component's own — spawning one, finding the ones a body is playing,
- * stopping them all — as static functions over whichever playback is installed, the way Unreal's
- * {@code UNiagaraFunctionLibrary} is (doc 47). Every one of them does <b>nothing on a server</b>: a script that runs
- * on both sides gets nothing back on the authority and the real thing on a client, and a server that wants an effect
- * on a body asks a client through {@code es_client_rpc}. Nothing here replicates.
+ * <p>Also the script functions for FX beyond a component's own, as statics over the installed playback, like
+ * Unreal's {@code UNiagaraFunctionLibrary}. They do nothing on a server: a script that runs on both sides gets
+ * nothing back on the authority and the real thing on a client. A server that wants an effect on a body asks a
+ * client through {@code es_client_rpc}; nothing here replicates.
  */
 @ScriptClass(category = "es_fx")
 public final class FxPlaybacks {

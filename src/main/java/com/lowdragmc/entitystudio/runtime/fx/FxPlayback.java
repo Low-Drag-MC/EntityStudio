@@ -8,13 +8,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>What a side that draws offers scripts about FX</b> — spawning one, finding the ones a body is
- * playing, stopping them all. Installed by the client ({@link FxPlaybacks#install}); absent on a
- * dedicated server, where {@link FxPlaybacks#current()} is null and every FX node does nothing.
+ * What a side that draws offers scripts about FX: spawning one, finding the ones a body is playing, stopping them
+ * all. Installed by the client ({@link FxPlaybacks#install}); absent on a dedicated server, where
+ * {@link FxPlaybacks#current()} is null and every FX node does nothing.
  *
- * <p>An interface in common code so that the nodes can be common code too: a script graph is one
- * asset that runs on the server and on every client, and the nodes in it must load everywhere. The
- * client's implementation is {@code ClientFxPlayback}, over {@code LivePhotonFx}.
+ * <p>An interface in common code because the nodes must be: a script graph is one asset that runs on the server and
+ * every client, so its nodes must load everywhere. The client's implementation is {@code ClientFxPlayback}, over
+ * {@code LivePhotonFx}.
  */
 public interface FxPlayback {
 
