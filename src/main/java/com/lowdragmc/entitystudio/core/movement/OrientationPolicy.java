@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.core.movement;
 import org.joml.Vector3f;
 
 /**
- * Turns "what was asked for" into "which way the body should face" — <b>a producer's code</b>.
- *
- * <p>This is {@code AMoverExamplesCharacter::ProduceInput}'s orientation block
- * ({@code MoverExamplesCharacter.cpp:221-246}), line for line:
+ * Turns "what was asked for" into "which way the body should face": a producer's code. This is
+ * {@code AMoverExamplesCharacter::ProduceInput}'s orientation block ({@code MoverExamplesCharacter.cpp:221-246}),
+ * line for line:
  *
  * <pre>{@code
  * CharacterInputs.OrientationIntent = FVector::ZeroVector;
@@ -19,51 +18,41 @@ import org.joml.Vector3f;
  * }
  * }</pre>
  *
- * <p>⚠️⚠️⚠️ <b>It used to run inside the mover</b>, on whatever every producer had gathered, and read
- * its two flags off the shared settings. Both halves were ours. In Unreal the flags are fields on the
- * example <i>character</i> ({@code MoverExamplesCharacter.h:95, 102}) — the thing producing input —
- * and nothing in the Mover plugin reads them; the mover only ever sees the answer, the
- * {@code OrientationIntent}. So this is now called by {@code PlayerInputComponent}, which owns the
- * two flags and the memory, and a mover pushed by anything else faces wherever that thing says.
+ * <p>Not the mover's. In Unreal the two flags are fields on the example character, the thing producing input, and
+ * nothing in the Mover plugin reads them; the mover only sees the answer, the {@code OrientationIntent}. So
+ * {@code PlayerInputComponent}, which owns the flags and the memory, calls this, and a mover pushed by anything else
+ * faces wherever that thing says. (It once ran inside the mover on what every producer had gathered, reading the flags
+ * off the shared settings; both halves were ours.)
  *
- * <p>⚠️ The control rotation's pitch goes into the intent, as it does there: facing the camera means
- * facing <i>all</i> of it. Whether a body may then leave the vertical is the settings' call
- * ({@code CharacterMovementSettings.shouldRemainVertical}), applied by the solver — which is how
- * Unreal splits it too ({@code WalkingMode.cpp:74}).
+ * <p>The control rotation's pitch goes into the intent, as there: facing the camera means facing all of it. Whether a
+ * body may then leave the vertical is the settings' call ({@code CharacterMovementSettings.shouldRemainVertical}),
+ * applied by the solver, which is how Unreal splits it too.
  *
- * <p><b>Its answer is recorded, which is what lets it remember anything.</b> A replay replays saved
- * {@link MoveIntent}s and never re-runs this, so the memory below cannot desynchronise the two ends.
+ * <p>Its answer is recorded, which is what lets it remember anything: a replay replays saved {@link MoveIntent}s and
+ * never re-runs this, so the memory below cannot desynchronise the two ends.
  */
 public final class OrientationPolicy {
 
-    /**
-     * Unreal's {@code RotationMagMin}: a push shorter than this is not "affirmative". Squared.
-     */
+    /** Unreal's {@code RotationMagMin}, squared: a push shorter than this is not "affirmative". */
     private static final float AFFIRMATIVE_SQUARED = 1e-3f * 1e-3f;
 
     /**
-     * The last direction that was actually asked for — {@code LastAffirmativeOrientationIntent}.
-     * Zero until there has been one, which is exactly what maintaining it then asks for.
-     *
-     * <p>Not restored by a rollback, and that is correct: it belongs to the thing producing input,
-     * which lives in the present. A replay is re-running the past through the solver, and the past
-     * already has its orientation written into the request being replayed.
+     * The last direction actually asked for — {@code LastAffirmativeOrientationIntent}. Zero until there has been one,
+     * which is what maintaining it then asks for. Not restored by a rollback, correctly: it belongs to the producer,
+     * which lives in the present, and a replayed request already has its orientation written in.
      */
     private final Vector3f lastAffirmative = new Vector3f();
 
     private final Vector3f scratch = new Vector3f();
 
     /**
-     * Writes the orientation into {@code out}, given what has been gathered into it so far.
+     * Writes the orientation into {@code out}, given what has been gathered into it so far. Does nothing when
+     * something already {@linkplain MoveIntentBuilder#orientationDecided() decided}: a script that turned the body to
+     * watch something, or held it still, is the more specific opinion.
      *
-     * <p>Does nothing when something already {@linkplain MoveIntentBuilder#orientationDecided()
-     * decided} — a script that turned the body to watch something, or deliberately held it still,
-     * is the more specific opinion.
-     *
-     * @param orientToMovement Unreal's {@code bOrientRotationToMovement}: face the push, or the
-     *                         control rotation
-     * @param maintainLast     Unreal's {@code bMaintainLastInputOrientation}: keep turning toward the
-     *                         last direction after the push stops
+     * @param orientToMovement Unreal's {@code bOrientRotationToMovement}: face the push, or the control rotation
+     * @param maintainLast Unreal's {@code bMaintainLastInputOrientation}: keep turning toward the last direction after
+     *     the push stops
      */
     public void apply(MoveIntentBuilder out, boolean orientToMovement, boolean maintainLast) {
         if (out.orientationDecided()) {
@@ -77,10 +66,9 @@ public final class OrientationPolicy {
                         ? scratch.set(asked.velocity)
                         : asked.worldPush(scratch);
         if (push.lengthSquared() >= AFFIRMATIVE_SQUARED) {
-            // ⚠️ With no controller there is no camera to face, so this faces the push whatever the
-            // flag says. That is what lets one prefab be a player's body and a mob's. Unreal never
-            // has to write it: its ControlRotation is a zero rotator without a controller, and its
-            // example character always has one.
+            // With no controller there is no camera to face, so this faces the push whatever the flag says, which
+            // lets one prefab be a player's body and a mob's. Unreal never has to: its ControlRotation is a zero
+            // rotator without a controller, and its example character always has one.
             boolean looking = (out.flags() & MoveFlags.LOOK) != 0;
             if (!orientToMovement && looking) {
                 Orientation.forward(out.yaw(), out.pitch(), push);

@@ -12,11 +12,10 @@ import java.util.function.Supplier;
 /**
  * Every kind of {@link MovementModifier} anyone has declared.
  *
- * <p>The third registry of this shape, after {@code LayeredMoves} and {@code InstantMoveEffects},
- * and it needs {@link #bootstrap()} for the same reason both of those do: a modifier travels as an
- * <b>index into the registered list</b>, registration is a side effect of class-loading, and a
- * decoder runs before anything has done anything. Without it the two ends can order the list
- * differently and a slow becomes a mode remap, silently.
+ * <p>The third registry of this shape, after {@code LayeredMoves} and {@code InstantMoveEffects}, and it needs
+ * {@link #bootstrap()} for the same reason: a modifier travels as an index into the registered list, registration is
+ * a side effect of class-loading, and a decoder runs before anything has done anything. Without it the two ends can
+ * order the list differently and a slow becomes a speed cap, silently.
  */
 public final class MovementModifiers {
 
@@ -50,8 +49,8 @@ public final class MovementModifiers {
     }
 
     /**
-     * The ids {@link #bootstrap()} itself listed — <b>not</b> everything that happens to be
-     * registered. The distinction is the whole value of the completeness guard.
+     * The ids {@link #bootstrap()} itself listed, not everything that happens to be registered. The distinction is the
+     * whole value of the completeness guard.
      */
     public static synchronized Set<String> bootstrapped() {
         return Set.copyOf(bootstrapped);

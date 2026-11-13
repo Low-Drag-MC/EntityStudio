@@ -1,18 +1,15 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
 /**
- * <b>Moves a turned body through the blocks</b> (doc 43, R9.4) — what {@code Entity.move} does for a
- * body standing the world's way up, for a body standing any other way.
+ * Moves a turned body through the blocks (doc 43): what {@code Entity.move} does for a body standing the world's way
+ * up, for a body standing any other way.
  *
- * <h2>The contract is vanilla's; the machinery is Unreal's</h2>
- *
- * <p>The modes are vanilla's integrators and read what {@code Entity.move} reports, so this reports
- * the same three things, with the same meanings, measured against the body's up instead of the
- * world's: {@link Result#verticalCollision} when the part of the move along up was not all made,
- * {@link Result#onGround} when that part was going down ({@code verticalCollisionBelow}), and
- * {@link Result#horizontalCollision} when the part across up was not all made. It steps up when
- * vanilla would — blocked sideways while on the ground or landing — as far as the body's step
- * height.
+ * <p>The contract is vanilla's; the machinery is Unreal's. The modes are vanilla's integrators and read what
+ * {@code Entity.move} reports, so this reports the same three things with the same meanings, measured against the
+ * body's up instead of the world's: {@link Result#verticalCollision} when the part of the move along up was not all
+ * made, {@link Result#onGround} when that part was going down ({@code verticalCollisionBelow}), and
+ * {@link Result#horizontalCollision} when the part across up was not all made. It steps up when vanilla would (blocked
+ * sideways while on the ground or landing), as far as the body's step height.
  *
  * <p>How it gets there is Unreal Mover's ({@code MovementUtils}, {@code GroundMovementUtils}):
  * <ul>
@@ -26,11 +23,10 @@ package com.lowdragmc.entitystudio.core.movement.sweep;
  *       on something walkable and got further than not stepping did.</li>
  * </ul>
  *
- * <p>⚠️ <b>No pull-back.</b> Unreal leaves a gap of a centimetre or so after every blocked sweep and
- * keeps its walking body hovering two above the floor, then finds the floor again with a separate
- * query; that is its walking mode's arrangement, and ours has none of it — it presses into the
- * ground every tick and reads the contact, as vanilla does. The sweep here is exact
- * ({@link BoxCast}), so the box ends touching and the next sweep starts from touching.
+ * <p>No pull-back. Unreal leaves a gap of a centimetre or so after every blocked sweep and keeps its walking body
+ * hovering two above the floor, then finds the floor again with a separate query; that is its walking mode's
+ * arrangement, and ours has none of it: it presses into the ground every tick and reads the contact, as vanilla does.
+ * The sweep here is exact ({@link BoxCast}), so the box ends touching and the next sweep starts from touching.
  *
  * <p>Everything is relative to wherever the caller measures from, in doubles.
  */
@@ -112,9 +108,8 @@ public final class OrientedMover {
         double madeUp = (box.x - startX) * ux + (box.y - startY) * uy + (box.z - startZ) * uz;
         boolean blockedAlongUp = Math.abs(askedUp - madeUp) > MADE;
 
-        // step up — when vanilla would: blocked across up, while on the ground or landing; not onto what stopped the
-        // move
-        // if that may not be stepped onto (Unreal's TryMoveToStepUp asks it of the move's hit first)
+        // step up when vanilla would (blocked across up, while on the ground or landing), but not onto what stopped
+        // the move if that may not be stepped onto (Unreal's TryMoveToStepUp asks it of the move's hit first)
         if (stepHeight > 0.0
                 && (wasOnGround || (blockedAlongUp && askedUp < 0.0))
                 && !madeAcross(box, startX, startY, startZ, dx, dy, dz)
@@ -392,11 +387,10 @@ public final class OrientedMover {
     }
 
     /**
-     * <b>The face of the block that was hit</b> — Unreal's {@code ImpactNormal}, as Chaos picks it for
-     * a box ({@code FindGeometryOpposingNormal}, {@code AABB.h:249-281}): of the block's faces the
-     * contact touches, the one most against the direction of the sweep. A box swept sideways into the
-     * top edge of a step touches the step's front face, not its top; swept down onto the same edge,
-     * its top.
+     * The face of the block that was hit — Unreal's {@code ImpactNormal}, as Chaos picks it for a box
+     * ({@code FindGeometryOpposingNormal}): of the block's faces the contact touches, the one most against the
+     * direction of the sweep. A box swept sideways into the top edge of a step touches the step's front face, not its
+     * top; swept down onto the same edge, its top.
      */
     static void impactNormal(SweepHit hit, double dx, double dy, double dz, double[] out) {
         double best = Double.POSITIVE_INFINITY;

@@ -7,16 +7,16 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
 /**
- * <b>Starts or stops a body's sprint</b> — vanilla's {@code Entity.setSprinting}, which gameplay calls
- * past the sprint rules: {@code Player.attack} stops a sprint on the hit that spent its knockback.
+ * Starts or stops a body's sprint — vanilla's {@code Entity.setSprinting}, which gameplay calls past the sprint rules:
+ * {@code Player.attack} stops a sprint on the hit that spent its knockback.
  *
  * <p>An effect rather than a setter because the sprint is state the simulation holds
- * ({@code CharacterMoveBlock.sprinting}): written from outside, the next tick's rules would never
- * hear of it and a replay would undo it. Queued, it lands on the next frame of the copy it was queued
- * on, as {@link ChangeModeEffect} does.
+ * ({@code CharacterMoveBlock.sprinting}): written from outside, the next tick's rules would never hear of it and a
+ * replay would undo it. Queued, it lands on the next frame of the copy it was queued on, as {@link ChangeModeEffect}
+ * does.
  *
- * <p>A start is not held against the rules: the next tick asks them as it always does, and a body
- * with nothing pushing it forward stops again — as vanilla's does.
+ * <p>A start is not held against the rules: the next tick asks them as always, and a body with nothing pushing it
+ * forward stops again, as vanilla's does.
  */
 public final class SetSprintingEffect extends InstantMoveEffect {
 

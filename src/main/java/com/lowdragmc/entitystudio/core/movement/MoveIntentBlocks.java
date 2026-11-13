@@ -10,13 +10,10 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Every kind of {@link MoveIntentBlock} anyone has declared.
  *
- * <p>Global and append-only: a block type is a static fact about a feature's shape. Registering
- * twice under one id returns the first registration rather than creating a second, so a class
- * initialiser that runs twice cannot split one feature's request into two slices.
- *
- * <p>Small enough to be an array lookup at runtime, which matters because
- * {@link MoveIntent#block(MoveIntentBlockType)} is on the per-driven-mover per-tick path and is
- * walked again for every tick a rollback replays.
+ * <p>Global and append-only: a block type is a static fact about a feature's shape. Registering twice under one id
+ * returns the first registration, so a class initialiser that runs twice cannot split one feature's request into two
+ * slices. An array lookup at runtime, since {@link MoveIntent#block(MoveIntentBlockType)} is on the per-driven-mover
+ * per-tick path and is walked again for every tick a rollback replays.
  */
 public final class MoveIntentBlocks {
 
@@ -55,20 +52,16 @@ public final class MoveIntentBlocks {
     }
 
     /**
-     * <b>Makes {@code target} carry exactly what {@code source} carries</b>, reusing the block
-     * objects it already has.
+     * Makes {@code target} carry exactly what {@code source} carries, reusing the block objects it already has.
      *
-     * <p>⚠️ <b>One implementation because there were three, and one of them was subtly wrong.</b>
-     * {@link MoveIntent#copyFrom}, {@link MoveInput#copyFrom} and
-     * {@link MoveInput#copyIntentBlocksFrom} each grew their own copy of this loop. Every one of them
-     * has to get the same two things right — grow before indexing, and <b>empty a slot the source
-     * does not carry</b> — and the second is the one that matters: a block left standing is a button
-     * that was pressed once and is held for ever, on the machine that saw the press and nowhere
-     * else. That reads as a network fault and is not one.
+     * <p>One implementation for {@link MoveIntent#copyFrom}, {@link MoveInput#copyFrom} and
+     * {@link MoveInput#copyIntentBlocksFrom}, which each had their own copy of this loop and one got it subtly wrong.
+     * All have to grow before indexing and empty a slot the source does not carry; the second matters: a block left
+     * standing is a button pressed once and held for ever on the machine that saw the press, which reads as a network
+     * fault and is not one.
      *
-     * <p>Allocates only for a slot that is newly occupied. The steady state — the same feature
-     * asking every tick — copies field by field into blocks that are already there, which is what
-     * keeps this off the allocation profile on the per-driven-mover path.
+     * <p>Allocates only for a newly occupied slot; the steady state (the same feature asking every tick) copies field
+     * by field into blocks already there.
      *
      * @return the array to keep, which is {@code target} unless it had to grow
      */
@@ -110,12 +103,9 @@ public final class MoveIntentBlocks {
     }
 
     /**
-     * Every block type, ordered by id.
-     *
-     * <p><b>Registration order is not portable and this is.</b> Two installations with the same mods
-     * can load them in different orders, so anything that addresses blocks by position — which is
-     * what {@link MoveIntent#schema()} does, to get a mask bit per field rather than an id string per
-     * block — has to agree on the ordering some other way. Sorting by id is that way.
+     * Every block type, ordered by id. Registration order is not portable and this is: two installations with the
+     * same mods can load them in different orders, so anything addressing blocks by position — as
+     * {@link MoveIntent#schema()} does, for a mask bit per field rather than an id string per block — uses this.
      */
     public static synchronized List<MoveIntentBlockType<?>> sorted() {
         return sorted;
@@ -141,27 +131,20 @@ public final class MoveIntentBlocks {
     }
 
     /**
-     * <b>Registers every built-in block type, on both dists, before a packet can arrive.</b>
+     * Registers every built-in block type, on both dists, before a packet can arrive.
      *
-     * <p>⚠️ <b>This exists because the state side already paid for not having it.</b> A block
-     * registers as a side effect of its declaring class being loaded, so a copy of the game that has
-     * not touched that class yet builds a <b>shorter schema</b> than one that has, and the field
-     * indices of everything after the missing block do not line up. On the state side that produced
-     * a walking character decoded against a schema with no room for its legs on every watching
-     * client — {@code isGrounded()} answered false for ever, every blueprint animated the in-air
-     * state, and nothing threw or logged. The fix there was
-     * {@link MoveStateBlocks#bootstrap()}; this is the same fix made before the same bug.
+     * <p>A block registers when its declaring class loads, so a copy of the game that has not touched that class
+     * builds a shorter schema, and the field indices of everything after the missing block do not line up — the bug
+     * {@link MoveStateBlocks#bootstrap()} fixed on the state side, fixed here before it happens. The exposure is worse
+     * here: a request is decoded by the server, which never runs a producer and has no reason to have touched a block's
+     * class at all.
      *
-     * <p>The exposure here is worse, not better: a request is decoded by the <b>server</b>, which
-     * never runs a producer and has no reason to have touched a block's class at all.
-     *
-     * <p>Called from {@code EntityStudio}'s common setup. Idempotent, so a second call — a test, a
-     * reload — costs a map probe per kind.
+     * <p>Called from {@code EntityStudio}'s common setup. Idempotent, so a second call (a test, a reload) costs a map
+     * probe per kind.
      */
     public static synchronized void bootstrap() {
-        // Named rather than scanned, for the reason MoveStateBlocks.bootstrap gives: a pure-core
-        // class cannot have the mod list, and the hand-written list is checked by
-        // MoveIntentBlocksBootstrapTest against the compiled classes.
+        // Named rather than scanned: a pure-core class cannot have the mod list. MoveIntentBlocksBootstrapTest
+        // checks the hand-written list against the compiled classes.
         touch(CharacterIntentBlock.TYPE);
         touch(MontageMoveIntentBlock.TYPE);
         touch(MotionWarpingIntentBlock.TYPE);

@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
 /**
- * <b>Something else in a body's way</b> besides the boxes a {@link BoxList} holds — a physics mod's rigid bodies — swept
- * the way the boxes are ({@link BoxCast}): stopping where the box touches, touching no hit unless it moves in, one the box
+ * Something else in a body's way besides the boxes a {@link BoxList} holds (a physics mod's rigid bodies), swept the
+ * way the boxes are ({@link BoxCast}): stopping where the box touches, touching no hit unless it moves in, one the box
  * starts inside told the least way out. Its normals are the surfaces' own ({@link SweepHit#exactNormal}), not a block
  * face's.
  *

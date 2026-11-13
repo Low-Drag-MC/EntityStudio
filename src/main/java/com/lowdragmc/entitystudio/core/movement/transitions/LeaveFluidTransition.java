@@ -11,19 +11,17 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Out of the swim before it swims</b>, when there is no fluid around the body at all.
+ * Out of the swim before it swims, when there is no fluid around the body at all.
  *
- * <p>Brought by {@link com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode} itself, first
- * among its rules, for the reason {@link LeaveFlightTransition} gives: a client that suggested
- * swimming every tick in the open air swam upward through it. Asked before the mode moves, the tick
- * is the air mode's — vanilla's order, where {@code travel} picks the fluid branch from
- * {@code isInWater()} before it moves.
+ * <p>Brought by {@link com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode} itself, first among its rules, for
+ * the reason {@link LeaveFlightTransition} gives: a client that suggested swimming every tick in the open air swam
+ * upward through it. Asked before the mode moves, the tick is the air mode's: vanilla's order, where {@code travel}
+ * picks the fluid branch from {@code isInWater()} before it moves.
  *
- * <p>Any fluid at all keeps the body swimming, as the mode's own check always has; getting in takes
- * {@link EnterFluidTransition}'s depth. The two thresholds differing is what stops a body at the
- * surface flipping between the two every tick.
+ * <p>Any fluid at all keeps the body swimming; getting in takes {@link EnterFluidTransition}'s depth. The two
+ * thresholds differing is what stops a body at the surface flipping between the two every tick.
  *
- * <p>⚠️ Stricter than Unreal, whose suggestions are obeyed.
+ * <p>Stricter than Unreal, whose suggestions are obeyed.
  */
 public class LeaveFluidTransition extends MoveTransition {
 

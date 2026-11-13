@@ -15,140 +15,86 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * Everything about a mover that survives from one tick to the next.
+ * Everything about a mover that survives from one tick to the next — Unreal's {@code FMoverSyncState}: a small
+ * universal core plus typed blocks that features bring with them.
  *
- * <p><b>All of it, with nothing left outside.</b> That is not tidiness — it is the requirement that
- * makes rollback possible: a correction restores one of these and replays the inputs since, so any
- * state living somewhere else (a field on a mode, a counter on the component) would survive the
- * rollback and desynchronise silently. It is why {@link MovementMode} implementations are stateless
- * singletons and keep their memory in a {@link MoveStateBlock} here instead.
+ * <p>All of it, with nothing left outside: a correction restores one of these and replays the inputs since, so state
+ * living anywhere else (a field on a mode, a counter on the component) would survive the rollback and desynchronise
+ * silently. That is why {@link MovementMode}s are stateless singletons that keep their memory in a
+ * {@link MoveStateBlock} here.
  *
- * <p><b>Only what every mover has is a field.</b> A velocity, which mode is running, and the tick
- * this is the result of — a flying sword, a lift and a walking character all have exactly those.
- * Anything narrower is a block: standing on a floor and having a jump budget are facts about
- * things with legs, and a projectile carrying a jump count is how a struct starts collecting
- * everybody's special cases.
+ * <p>Only what every mover has is a field (a velocity, the running mode, where the body is and which way it faces);
+ * anything narrower is a block. Standing on a floor and a jump budget are facts about things with legs, and a
+ * projectile carrying a jump count is how a struct starts collecting everybody's special cases. Unreal's predecessor,
+ * {@code FSavedMove_Character}, a fixed struct mirroring {@code UCharacterMovementComponent}'s fields, is why adding
+ * one predicted variable there means editing four places, and why almost nobody adds a movement mode.
  *
- * <p>This is Unreal's {@code FMoverSyncState}: a small universal core plus a collection of typed
- * blocks that features bring with them. Its predecessor — {@code FSavedMove_Character}, a fixed
- * struct hand-mirroring {@code UCharacterMovementComponent}'s fields — is why adding one predicted
- * variable in Unreal means editing four places and why almost nobody adds a movement mode.
+ * <p>The location is here. It is not a second copy of the world's: it is re-read from the entity at the start of
+ * every tick and advanced by what each sweep achieved, so the world still establishes it. Having it here lets the
+ * solver pull a body back onto its plane (without it a plane constraint was two halves, one of which could only run
+ * where there was an entity), lets a rollback restore one state rather than a state plus a position kept beside it,
+ * and lets it be relative to what the body stands on.
  *
- * <h2>⭐⭐⭐ Where the body is, is here</h2>
+ * <p>Relative to the movement base if there is one, world space otherwise, as on every field of Unreal's
+ * {@code FMoverDefaultSyncState}: a body on a moving platform has a stable location while the platform travels, so a
+ * correction that arrives three ticks late still says something true ("0.3 blocks forward of entity 57's middle,
+ * which was there at the time") rather than naming a world point the platform has left.
+ * {@link #updateCurrentMovementBase()} is the carry: re-capture where the platform is now, keep the offset, and the
+ * world location moves by what the platform did, rotation included.
  *
- * <p>It was not, and the argument for leaving it out was that the world owns a position and a
- * second copy could disagree with the first. That is true of a <i>duplicate</i> and this is not
- * one: the location here is re-read from the entity at the start of every tick and advanced by
- * exactly what each sweep achieved, so there is one number and the world is still what establishes
- * it. What having it here buys is everything the absence cost —
- *
- * <ul>
- *   <li>the solver can say "you have drifted off your plane, come back", which it could not, so a
- *       plane constraint had to be <b>two halves</b> in two files, one of which could only run
- *       where there was an entity;</li>
- *   <li>a rollback restores a state and is done, instead of a state plus a position kept beside it
- *       in {@code MoveSnapshot} and a third copy on the wire in {@code MoveCorrection};</li>
- *   <li>and it can be <b>relative to what the body is standing on</b>, which is the whole of the
- *       next paragraph.</li>
- * </ul>
- *
- * <h2>⭐ Relative to the movement base if there is one, world space otherwise</h2>
- *
- * <p>Every comment on {@code FMoverDefaultSyncState}'s fields says exactly this, and the reason is
- * not tidiness: a body standing on a moving platform has a <b>stable</b> location while the
- * platform travels, so a correction that arrives three ticks late still says something true. Told
- * "you were at world (12.5, 64, 8.1)" the client would put the body where the platform no longer
- * is; told "you were 0.3 blocks forward of the middle of entity 57, whose middle was there at the
- * time" it can reconstruct both the moment and the present. {@link #updateCurrentMovementBase()} is
- * what turns the second into motion: re-capture where the platform is now, keep the base-relative
- * offset, and the world location has moved by exactly what the platform did — rotation included.
- *
- * <p>Nor is a sequence number. There was one — "the anchor a correction refers to" — and it was
- * never written by anything that simulates, so it travelled in every correction as a zero and
- * {@link #matches} compared it as though it meant something. The anchor is the backend's own frame
- * number ({@code ReplayBackend}); a second copy of it here could only ever disagree with the first.
+ * <p>No sequence number: the frame a correction refers to is the backend's ({@code ReplayBackend}), and a copy here
+ * could only disagree with it. (One that was here was never written by anything that simulates and travelled as a
+ * zero.)
  */
 public final class MoveState {
 
     /**
-     * <b>The one description of a mover's state on any wire.</b>
+     * The one description of a mover's state on any wire: a rollback correction asks for
+     * {@link ESStateSchema#allMask()}, a broadcast to watchers for {@link ESStateSchema#netMask()}. When there were two
+     * encoders ({@code MoveStateCodec} walking the block registry into NBT for corrections, a hand-written pair on the
+     * component for the broadcast), a block registered by another mod travelled in a correction and was silently
+     * invisible in the broadcast.
      *
-     * <p>A rollback correction asks for {@link ESStateSchema#allMask()}; a broadcast to watchers
-     * asks for {@link ESStateSchema#netMask()}; both go through this. There used to be two encoders
-     * — {@code MoveStateCodec} walking the block registry into NBT for corrections, and a hand-
-     * written pair of {@code writeState}/{@code readState} on the component for the broadcast — and
-     * the consequence was not merely duplication: a block registered by another mod travelled
-     * perfectly in a correction and was <b>invisible</b> in the broadcast, silently, because only
-     * one of the two was written to walk the registry.
+     * <p>Where the body is, how fast it goes and which way it points all carry {@code NET}: a watching client draws the
+     * body as the server had it at one frame of its timeline ({@code ProxyTimeline}), and all of that has to be the
+     * same frame's. Vanilla's position and motion packets cannot be: they leave before the entity ticks, every few
+     * ticks, with no frame on them.
      *
-     * <p><b>Where the body is, how fast it goes and which way it points all carry {@code NET}</b>: a
-     * watching client draws the body as the server had it at one frame of its timeline
-     * ({@code ProxyTimeline}), and all of that has to be the same frame's. Vanilla's position and
-     * motion packets cannot be: they leave before the entity ticks, every few ticks, with no frame
-     * on them.
+     * <p>The orientation has no vanilla channel at all. Vanilla broadcasts {@code yRot}, where an entity is looking,
+     * which is what every vanilla system means by facing (ray casts, aggro, {@code getLookAngle}). The body angle,
+     * {@code yBodyRot}, is not replicated: each client re-derives it from the direction it sees the entity travel. The
+     * point of this field is that the body may point away from its travel, so a receiver re-deriving it would rebuild
+     * the behaviour being replaced; it travels instead, with pitch and roll, because an orientation replicated in one
+     * axis is not an orientation. {@code SAVE} for the same reason: vanilla
+     * rebuilds {@code yBodyRot} from the head angle on load, so a dragon that logged out banked would come back level.
      *
-     * <p>The orientation never had a vanilla donor at all. Vanilla broadcasts {@code yRot} — <b>where an entity is
-     * looking</b>, which is a different quantity from where its body points, and the one every
-     * vanilla system means by "facing" (ray casts, aggro, {@code getLookAngle}). The body angle is
-     * {@code yBodyRot}, it is <b>not replicated at all</b>, and each client re-derives it locally
-     * from the direction it observes the entity travelling in. That is fine for a cow and useless
-     * here: the whole reason this field exists is that the body may deliberately point somewhere
-     * other than the travel direction, and a receiver re-deriving it would reconstruct precisely the
-     * behaviour we are replacing. So it travels, and both ends agree by being told rather than by
-     * both guessing well. Pitch and roll travel with it, because an orientation replicated in one
-     * axis is not an orientation.
+     * <p>Per mover kind, not one global schema: a mover declares what it keeps ({@code MovementComponent.stateBlocks},
+     * the union over its modes), so a dragon that cannot jump has no jump budget in memory, on the wire, on disk or
+     * against the {@link ESStateSchema#MAX_FIELDS} ceiling. (A global schema folded in every registered block, so
+     * every mover wrote a character's floor and jump count everywhere, and every feature shared one ceiling of 64.)
+     * That does not make the ends easier to desync: both build the same component class from the same prefab, as
+     * every other component relies on, and {@code ESStateWire} sends the field count and a shape digest with every
+     * full snapshot, so a disagreement is caught rather than decoded into the wrong fields.
      *
-     * <p>{@code SAVE} for the same reason: a dragon that logs out banked and rolls back to level on
-     * load has lost simulation state, and vanilla will not restore it — it rebuilds {@code yBodyRot}
-     * from the head angle.
+     * <p>Blocks are folded in {@linkplain MoveStateBlocks#sorted() id order}, not the caller's: the mask addresses
+     * fields by position, and two installations that agree on every block can have loaded them in different orders.
      *
-     * <p>⚠️ <b>Per mover kind, not one global schema, and that is the whole point.</b> It used to
-     * fold in <i>every</i> block anybody had registered, so a dragon's state carried a character's
-     * grounded flag, floor normal and jump count — written as defaults on every correction, every
-     * snapshot and every save, and counted against a {@link ESStateSchema#MAX_FIELDS} ceiling of 64
-     * that every feature in the game shared. A mover now declares what it keeps
-     * ({@code MovementComponent.stateBlocks}, the union over its modes), so a dragon that cannot
-     * jump has no jump budget anywhere: not in memory, not on the wire, not on disk, and not in
-     * anybody's field budget.
-     *
-     * <p><b>This does not make the two ends easier to desync.</b> A component's schema is built once
-     * per component <i>class</i> ({@code ESComponent.stateSchema}), and both ends build the same
-     * class for the same entity because both built it from the same prefab. That is the agreement
-     * every other component already relies on, and {@code ESStateWire} sends the field count and a
-     * shape digest with every full snapshot, so a disagreement is caught rather than decoded into
-     * the wrong fields.
-     *
-     * <p>Blocks are folded in {@linkplain MoveStateBlocks#sorted() by id}, not in the order the
-     * caller listed them: the mask addresses fields by position, and two installations that agree on
-     * every block can still have loaded them in different orders.
-     *
-     * <p>⚠️ <b>Builds every time; the caching belongs to the caller and there must be exactly one
-     * of it.</b> There was a second cache here, keyed by block set. Two caches meant two answers to
-     * "has the registry moved since this was built": {@code MovementComponent} holds the schema it
-     * was handed and re-asks only when <i>its</i> generation check fires, so an entry replaced here
-     * changed nothing for a mover already holding the old one — and the two ends of a connection
-     * could then be writing different shapes. It cost a whole multi-client scenario's remote pose to
-     * find, because that is what a mover reading somebody else's field looks like from outside.
+     * <p>Builds every time; the caching belongs to the caller and there must be only one. A second cache here, keyed by
+     * block set, answered "has the registry moved" separately from {@code MovementComponent}'s generation check, so a
+     * mover kept the old schema after an entry here was replaced and the two ends could write different shapes.
      */
     public static ESStateSchema<MoveState> schema(List<MoveStateBlockType<?>> blocks) {
         List<MoveStateBlockType<?>> ordered =
                 MoveStateBlocks.sorted().stream().filter(blocks::contains).toList();
         int orientation = ESStateField.NET | ESStateField.SAVE;
         var builder = ESStateSchema.<MoveState>builder()
-                // ⭐ NET, with the location and the base below: a watching client draws this body as
-                // the server had it at a frame of the timeline (ProxyTimeline), and what it draws has
-                // to be one frame's — where it was, how fast it was going, in which mode — rather than
-                // vanilla's position packet, which leaves before the entity ticks and so is a frame
-                // older than everything else said here, every second or third tick, with no frame on
-                // it. Unreal's sync state carries location and velocity together for the same reason
-                // (FMoverDefaultSyncState). Not SAVE: vanilla saves an entity's position and motion.
+                // NET with the location, the base and the mode: what a watcher draws must be one frame's (see
+                // above), as Unreal's FMoverDefaultSyncState carries location and velocity together. Not SAVE:
+                // vanilla saves an entity's position and motion.
                 .vec3f("velocity", ESStateField.NET, state -> state.velocity)
-                // ⚠️⚠️⚠️ DOUBLES, and that is why this is a custom field rather than three f32s.
-                // A Minecraft coordinate runs to 30,000,000 and a float has 24 bits of mantissa:
-                // out there one float step is two blocks, so a correction written in floats would
-                // not only be imprecise, it would be a correction that moves a body that was
-                // already right. The plane constraint learned this the expensive way — see
-                // MovementUtils.offPlane.
+                // Doubles, hence a custom field rather than three f32s: a coordinate runs to 30,000,000, where one
+                // float step is two blocks, so a correction written in floats would move a body that was already
+                // right (see MovementUtils.offPlane).
                 .custom(
                         "location",
                         ESStateField.NET,
@@ -162,11 +108,10 @@ public final class MoveState {
                             state.y = in.f64();
                             state.z = in.f64();
                         })
-                // What the body is standing on, and where that was when this location was measured.
-                // ⚠️ Without the captured transform the location above means nothing: it is an
-                // offset from a platform, and a receiver that read it against the platform's
-                // CURRENT position would apply the platform's travel twice. NET with the location,
-                // which it is half of.
+                // What the body is standing on, and where that was when the location was measured. Without the
+                // captured transform the location means nothing: it is an offset from a platform, and read against
+                // the platform's current position it would apply the platform's travel twice. NET with the
+                // location, which it is half of.
                 .custom(
                         "movementBase",
                         ESStateField.NET,
@@ -218,20 +163,18 @@ public final class MoveState {
                                     state.setBaseRotation(0, 0, 0, 1); // not a rotation: from no capture of ours
                                 }
                             }
-                            // ⚠️ The live object is NOT the reference, and a decoded state has only the
-                            // reference. Dropping it here is what forces resolveMovementBase() to look the
-                            // platform up again; keeping the one we happened to be holding would have a
-                            // corrected client carried by whatever it was standing on before the correction.
+                            // a decoded state has only the reference. Dropping the live object makes
+                            // resolveMovementBase() look the platform up again; keeping the one held would have a
+                            // corrected client carried by whatever it stood on before the correction
                             state.base = null;
                         })
-                // ⚠️⚠️ NET: nothing anywhere broadcasts what a body is TRYING to do. A watcher's
-                // animation graph and its orientation warping both want this, and without it they
-                // read the velocity — which is zero for a character pushing against a wall.
+                // NET: nothing else broadcasts what a body is trying to do. A watcher's animation graph and
+                // orientation warping want it; without it they read the velocity, which is zero for a character
+                // pushing against a wall.
                 .vec3f("moveIntent", ESStateField.NET, state -> state.moveDirectionIntent)
-                // ⚠️ NET: no vanilla channel carries how fast a body is TURNING. A watcher blending a
-                // turn in place, and orientation warping deciding how far to counter-rotate the feet,
-                // both want the rate rather than a difference of two replicated angles — which is the
-                // same number divided by however long the packets happened to be apart.
+                // NET: no vanilla channel carries the turn rate. A watcher blending a turn in place, and orientation
+                // warping counter-rotating the feet, want the rate, not a difference of two replicated angles
+                // divided by however long the packets happened to be apart.
                 .vec3f("angularVelocity", ESStateField.NET, state -> state.angularVelocityDegrees)
                 .f32("yaw", orientation, state -> state.yaw, (state, value) -> state.yaw = value)
                 .f32("pitch", orientation, state -> state.pitch, (state, value) -> state.pitch = value)
@@ -243,28 +186,24 @@ public final class MoveState {
                         ESStateField.NET,
                         state -> state.modeRequested,
                         (state, value) -> state.modeRequested = value)
-                // A list of instances, so it cannot be fields — this is what custom() is for.
-                // NET because a watcher blending a hit reaction has to know the body was shoved
-                // rather than that it merely started moving; SAVE because a body logging out
-                // mid-dash should not land having never dashed.
+                // A list of instances, so custom(). NET because a watcher blending a hit reaction has to know the
+                // body was shoved rather than that it started moving; SAVE because a body logging out mid-dash
+                // should not land having never dashed.
                 .custom(
                         "layered",
                         ESStateField.NET | ESStateField.SAVE,
                         (state, out) -> state.layered.write(out),
                         (state, in) -> state.layered.read(in))
-                // ⚠️ The same flags and the same reasoning, one channel over. NET because a
-                // modifier changes what a watcher should expect the body to do — a slowed body
-                // that replicated as unslowed is a proxy predicting the wrong speed for as long
-                // as it lasts; SAVE because a debuff should survive a relog exactly as a dash does.
+                // The same flags and reasons: a slowed body replicated as unslowed is a proxy predicting the wrong
+                // speed for as long as the slow lasts, and a debuff should survive a relog as a dash does.
                 .custom(
                         "modifiers",
                         ESStateField.NET | ESStateField.SAVE,
                         (state, out) -> state.modifiers.write(out),
                         (state, in) -> state.modifiers.read(in))
-                // NET because a watcher has to draw a body standing on a wall the right way up, and
-                // cannot derive which way that is; SAVE because a body in a flipped room should not
-                // fall out of the ceiling when the chunk reloads. See GravityOverrides for why this
-                // is state at all, which Unreal's is not.
+                // NET because a watcher has to draw a body standing on a wall the right way up and cannot derive
+                // which way that is; SAVE so a body in a flipped room does not fall out of the ceiling when the
+                // chunk reloads. GravityOverrides says why this is state at all, which Unreal's is not.
                 .custom(
                         "gravity",
                         ESStateField.NET | ESStateField.SAVE,
@@ -281,9 +220,8 @@ public final class MoveState {
         builder.embed(
                 type.id(), type.schema(), ESStateField.NET | ESStateField.SAVE, state -> state.block(type), state -> {
                     T block = state.peek(type);
-                    // a mover that never needed this block answers with the block's defaults, which
-                    // is exactly what matches() already means by a null slot. Handing over a live
-                    // one instead would give it a floor it never stood on
+                    // a mover that never needed this block answers with its defaults, which is what matches() means
+                    // by a null slot. Creating a live one would give it a floor it never stood on
                     return block == null ? type.defaults() : block;
                 });
     }
@@ -300,21 +238,15 @@ public final class MoveState {
 
     /**
      * How fast the body is turning, degrees per second, as (pitch, yaw, roll) — Unreal's
-     * {@code AngularVelocityDegrees}.
-     *
-     * <p>Written from the turn the tick actually applied, so it is the rate the body <i>did</i>
-     * turn at rather than the one anything asked for. A mode that hands half its tick away turned
-     * for half a tick and this says so.
+     * {@code AngularVelocityDegrees}. Written from the turn the tick applied, so it is the rate the body did turn at,
+     * not the one asked for: a mode that hands half its tick away turned for half a tick.
      */
     public final Vector3f angularVelocityDegrees = new Vector3f();
 
     /**
-     * Where the body is: <b>relative to the movement base if there is one, world space
-     * otherwise</b>. See the class javadoc for why it is here at all.
-     *
-     * <p>Private, and reached through {@link #locationX()} / {@link #setLocationWorld}, because the
-     * two spaces are the entire point: a caller that read the field would get a platform-relative
-     * offset roughly half the time and would be right about it roughly half the time.
+     * Where the body is: relative to the movement base if there is one, world space otherwise (see the class
+     * comment). Private, reached through {@link #locationX()} / {@link #setLocationWorld}: a caller reading the field
+     * would get a platform-relative offset whenever there is a base.
      */
     private double x;
 
@@ -322,8 +254,8 @@ public final class MoveState {
     private double z;
 
     /**
-     * The live base, or null. <b>Not serialised</b> — the reference ({@link #baseKind}, {@link #baseKey},
-     * {@link #basePart}) is what travels, and {@link #resolveMovementBase} is what turns it back into this.
+     * The live base, or null. Not serialised: the reference ({@link #baseKind}, {@link #baseKey}, {@link #basePart})
+     * travels, and {@link #resolveMovementBase} turns it back into this.
      */
     @Nullable
     private transient MovementBase base;
@@ -333,11 +265,12 @@ public final class MoveState {
     private int basePart = BaseRef.NO_PART;
 
     /**
-     * Whether the base carries the body, or is only what its location is measured against: <b>the base it left into
-     * the air</b>, until it comes down ({@link #leaveMovementBase}). The air is not carried (Unreal lets go of the base
-     * off the ground) — but the two ends of a connection see a moving deck apart, and a body each put in the air off
-     * its own deck is where the other's is only in the deck's frame: kept there, a jump on a moving deck that comes down
-     * on it again is never corrected, and a correction made mid-air puts the body back off the deck as this end sees it.
+     * Whether the base carries the body, or is only what its location is measured against: the base it left into the
+     * air, until it comes down ({@link #leaveMovementBase}). The air is not carried, but the base is kept, where Unreal
+     * lets go of it off the ground: the two ends of a connection see a moving deck in different places, and bodies
+     * each put in the air off its own deck agree only in the deck's frame. Measured there, a jump on a moving deck
+     * that comes down on it again is never corrected, and a mid-air correction puts the body back off the deck as this
+     * end sees it.
      */
     private boolean carriedByBase = true;
     /** Where on the base it left into the air, in the base's frame — what "still off its deck" is measured from. */
@@ -347,12 +280,10 @@ public final class MoveState {
     private double leftZ;
 
     /**
-     * Where the base was, and how it was turned, <b>when this location was measured against it</b> — Unreal's
-     * {@code MovementBasePos} / {@code MovementBaseQuat}.
-     *
-     * <p>⚠️ Not "where the base is": the difference between the two is precisely one tick of the
-     * platform's travel, which is the carry. {@link #updateCurrentMovementBase()} is the moment
-     * the second becomes the first.
+     * Where the base was, and how it was turned, when this location was measured against it — Unreal's
+     * {@code MovementBasePos} / {@code MovementBaseQuat}. Not where the base is: the difference is one tick of the
+     * platform's travel, which is the carry, and {@link #updateCurrentMovementBase()} is where the one becomes the
+     * other.
      */
     private double baseX;
 
@@ -378,23 +309,16 @@ public final class MoveState {
     /**
      * Which way the body faces, in degrees, Minecraft's convention — 0 is +Z, 90 is −X.
      *
-     * <p>⚠️ <b>Relative to the body's up</b> (doc 43): about {@link #up} rather than about the
-     * world's, and in the frame {@link #worldToGravity} names. With the world's up the two are the
-     * same, which is every body whose gravity has never been touched. {@link #orientation} is the
-     * world orientation.
+     * <p>Relative to the body's up (doc 43): about {@link #up}, in the frame {@link #worldToGravity} names; with the
+     * world's up, every body whose gravity was never touched, the two are the same. {@link #orientation} is the world
+     * orientation.
      *
-     * <p><b>Here and not left to the entity, which is the opposite of what was done with position</b>,
-     * so the reason is worth writing down. Position is read back out of the world after every move
-     * because the world can disagree with the request — a wall, a step, a shove. Rotation has no such
-     * conversation: {@code setRotation} always succeeds, so there is no second answer to reconcile
-     * with. What there <i>is</i> instead is a solver that may not read the world at all, so a facing
-     * it has to turn gradually toward a target has nowhere else to come from.
-     *
-     * <p>Being state rather than a field on the entity is also what makes it survive a rollback and
-     * travel in a correction, both for free — and a mispredicted facing that could never be corrected
-     * is a body that drifts a little further from the server's every time it turns, silently, because
-     * position keeps agreeing the whole time. This is Unreal's {@code FMoverDefaultSyncState}, which
-     * holds {@code Orientation} for exactly these reasons.
+     * <p>Owned here rather than read back from the entity as the position is. Position is re-read after every move
+     * because the world can disagree with the request (a wall, a step, a shove); {@code setRotation} always succeeds,
+     * so there is no second answer to reconcile, and a solver that may not read the world needs somewhere to keep a
+     * facing it turns gradually. Being state also makes it roll back and travel in a correction: a mispredicted facing
+     * that could never be corrected drifts further from the server's with every turn while position keeps agreeing.
+     * Unreal's {@code FMoverDefaultSyncState} holds {@code Orientation} for the same reasons.
      */
     public float yaw;
 
@@ -402,104 +326,85 @@ public final class MoveState {
      * Body pitch, degrees, positive nose-down — {@link Orientation}'s convention, which is
      * {@code Entity.getXRot}'s.
      *
-     * <p>Nothing in Minecraft pitches a walking body, so walking leaves it alone; the glide tips it
-     * toward the view ({@code GlidingMode}), and a turn generator or a movement graph can propose an
-     * angular pitch like any other turn. It is state rather than a field on the entity for the
-     * reasons {@link #yaw} gives: {@code MoveStateCodec} is what a correction is made of.
+     * <p>Nothing in Minecraft pitches a walking body, so walking leaves it alone; the glide tips it toward the view
+     * ({@code GlidingMode}), and a turn generator or a movement graph can propose an angular pitch like any other turn.
+     * State rather than a field on the entity for the reasons {@link #yaw} gives.
      */
     public float pitch;
 
     /**
-     * Body roll, degrees, positive banking <b>right side down</b> — see {@link Orientation}.
+     * Body roll, degrees, positive banking right side down — see {@link Orientation}.
      *
-     * <p><b>The axis Minecraft does not have.</b> An {@code Entity} carries two angles and there is
-     * no third to write this into, so this field is the only place a banked body exists: our own
-     * renderers read it from here and a vanilla-rendered body cannot show it at all. That makes the
-     * entity's pair a <i>projection</i> of the orientation rather than the orientation, which is
-     * worth saying out loud because it is the thing that would otherwise be discovered late.
+     * <p>The axis Minecraft does not have: an {@code Entity} carries two angles, so this field is the only place a
+     * banked body exists. Our renderers read it from here and a vanilla-rendered body cannot show it, which makes the
+     * entity's pair a projection of the orientation rather than the orientation.
      *
-     * <p>No shipped mode banks a body — the glide levels it on the way out — so it moves only when a turn
-     * generator or a movement graph proposes an angular roll. It is in {@link #schema()} anyway,
-     * because that is the shape a correction is encoded against and every watching client decodes:
-     * four bytes now rather than a protocol break the day something banks.
+     * <p>No shipped mode banks a body (the glide levels it on the way out), so it moves only when a turn generator or a
+     * movement graph proposes an angular roll. It is in {@link #schema} anyway, the shape corrections and watchers
+     * decode against: four bytes now rather than a protocol break the day something banks.
      */
     public float roll;
 
     /**
      * The mode currently simulating this mover, by registry id.
      *
-     * <p>Starts as {@link MovementModes#NONE}: which mode a mover starts in is a property of its
-     * {@link ModeTable}, not of this struct, and a mover whose table has no {@code es:falling} would
-     * otherwise begin life pointing at a mode it does not have.
+     * <p>Starts as {@link MovementModes#NONE}: the starting mode is a property of the {@link ModeTable}, and a mover
+     * whose table has no {@code es:falling} would otherwise begin pointing at a mode it does not have.
      */
     public String modeId = MovementModes.NONE;
 
     /**
-     * <b>Whether {@link #modeId} was entered at the simulation's own request</b> — a queued mode
-     * change ({@code ChangeModeEffect}, Unreal's {@code QueueNextMode}), a mode an instant effect
-     * forced, or a layered move's preferred mode — rather than by one of the modes' own rules or by
-     * a client's suggestion. Every write of the mode says which.
+     * Whether {@link #modeId} was entered at the simulation's own request — a queued mode change
+     * ({@code ChangeModeEffect}, Unreal's {@code QueueNextMode}), a mode an instant effect forced, or a layered move's
+     * preferred mode — rather than by a mode's own rules or a client's suggestion. Every write of the mode says which.
      *
-     * <p>⚠️ <b>Ours, and it exists for the rules that are ours.</b> A request may suggest a mode
-     * (Unreal's {@code SuggestedMovementMode}, queued unchecked there), so here every shipped mode
-     * brings a rule for leaving itself that a suggestion is put to first. Most of those describe the
-     * world — walking's floor, swimming's water — and hold whoever entered. Flying's is a
-     * permission and nothing else, and a body the game put in flight for an ability or a montage
-     * has none of the creative kind; this is what lets that rule tell it from a client asking. A
-     * request is never on the wire from a client — each end queues its own instant effects, and the
-     * server's own decide the server's state — so a client cannot make one for the server.
+     * <p>Ours, for rules that are ours. A request may suggest a mode (Unreal's {@code SuggestedMovementMode}, queued
+     * unchecked there); here every shipped mode brings a rule for leaving itself that a suggestion is put to first.
+     * Most describe the world (walking's floor, swimming's water) and hold whoever entered; flying's is only a
+     * permission, and a body the game put in flight for an ability or a montage has no creative flight. This lets that
+     * rule tell it from a client asking. A client cannot make a request for the server: each end queues its own
+     * instant effects, and the server's decide the server's state.
      *
-     * <p>⚠️ <b>Broadcast</b>, and rolled back and corrected with the rest: the mode a watcher draws
-     * comes with it. Not saved: a body reloaded mid-montage has no montage, so it comes back not
-     * requested and leaves by its rules.
+     * <p>Broadcast, rolled back and corrected with the rest, so a watcher draws the right mode. Not saved: a body
+     * reloaded mid-montage has no montage, so it comes back not requested and leaves by its rules.
      */
     public boolean modeRequested;
 
     /**
-     * Feature state, indexed by {@link MoveStateBlockType#index()}.
-     *
-     * <p>Created on first access rather than up front, so a mover that only ever flies never
-     * allocates the block that describes standing on a floor.
+     * Feature state, indexed by {@link MoveStateBlockType#index()}. Created on first access, so a mover that only ever
+     * flies never allocates the block that describes standing on a floor.
      */
     private MoveStateBlock[] blocks = new MoveStateBlock[0];
 
     /**
-     * <b>Which way the body is trying to go</b>, world space, length 1 at full speed — Unreal's
-     * {@code FMoverDefaultSyncState::MoveDirectionIntent}.
-     *
-     * <p>Written from the tick's final proposal, so it is what the body <i>decided</i> rather than
-     * what any one input said. See {@link ProposedMove#directionIntent} for why it is not the same
-     * thing as a normalised velocity.
+     * Which way the body is trying to go, world space, length 1 at full speed — Unreal's
+     * {@code FMoverDefaultSyncState::MoveDirectionIntent}. Written from the tick's final proposal, so it is what the
+     * body decided rather than what any one input said; {@link ProposedMove#directionIntent} says why it is not a
+     * normalised velocity.
      */
     public final Vector3f moveDirectionIntent = new Vector3f();
 
     /**
      * The temporary contributions running on this mover — knockback, a dash, a montage's root motion.
      *
-     * <p><b>Here, in the state, and that is the whole design.</b> It is what makes a shove survive a
-     * rollback: a correction restores a {@code MoveState}, so it restores the group, and the replay
-     * re-runs the moves rather than losing them. The predecessor was an {@code addImpulse} that
-     * added to {@link #velocity} directly, which is in none of the three things a replayed tick is
-     * reproduced from and therefore vanished on the first correction after every shove.
+     * <p>In the state so a shove survives a rollback: a correction restores the group and the replay re-runs the
+     * moves. The {@code addImpulse} this replaced added to {@link #velocity} directly, a call in none of the things a
+     * replayed tick is reproduced from, so every shove vanished on the first correction after it.
      */
     public final LayeredMoveGroup layered = new LayeredMoveGroup();
 
     /**
-     * What is changing the terms this body moves under — see {@code MovementModifier}.
-     *
-     * <p>State rather than a field on the mover, for the reason {@link #layered} is: a correction
-     * rewinds it and a replay re-runs with it, and a modifier that lived outside the state would
-     * be applied during the original tick and not during the replay of it.
+     * What is changing the terms this body moves under — see {@code MovementModifier}. State for the reason
+     * {@link #layered} is: a modifier kept outside it would apply in the original tick and not in its replay.
      */
     public final MovementModifierGroup modifiers = new MovementModifierGroup();
 
     /**
      * This mover's slice of the named kind, created if it does not have one yet.
      *
-     * <p>Typed, and reached through a registered type rather than an index the caller picked, so
-     * two independently written modes cannot claim the same storage. That collision was possible
-     * with the fixed {@code float[8]} this replaced, and it had no symptom beyond a value quietly
-     * resetting.
+     * <p>Reached through a registered type rather than a caller-picked index, so two independently written modes
+     * cannot claim the same storage, as they could in the fixed {@code float[8]} this replaced, with no symptom but a
+     * value quietly resetting.
      */
     @SuppressWarnings("unchecked")
     public <T extends MoveStateBlock> T block(MoveStateBlockType<T> type) {
@@ -517,14 +422,6 @@ public final class MoveState {
         return (T) block;
     }
 
-    /**
-     * Lets every block this mover has fold in what was asked for this tick — see
-     * {@link MoveStateBlock#observeInput}.
-     *
-     * <p>Only blocks that already exist. Creating one here would give every mover in the world a
-     * character block on its first tick, which is the allocation the whole block mechanism exists to
-     * avoid: a flying sword has no legs and should not carry a jump budget.
-     */
     /** Once a tick, before {@link #observeInput} — see {@link MoveStateBlock#beginTick}. The same blocks. */
     public void beginTick(MoveInput input, MoveEnv env) {
         for (int i = 0; i < blocks.length; i++) {
@@ -534,6 +431,11 @@ public final class MoveState {
         }
     }
 
+    /**
+     * Lets every block this mover has fold in what was asked for this tick — see {@link MoveStateBlock#observeInput}.
+     * Only blocks that already exist: creating them here would give every mover a character block on its first tick,
+     * a jump budget for a flying sword.
+     */
     public void observeInput(MoveInput input, MoveEnv env) {
         for (int i = 0; i < blocks.length; i++) {
             if (blocks[i] != null) {
@@ -552,12 +454,12 @@ public final class MoveState {
     }
 
     /**
-     * The slice, or null when this mover has never needed one. Avoids creating it just to look.
+     * The slice, or null when this mover has never needed one.
      *
-     * <p>⚠️ Use this, not {@link #block}, for a reader that wants to <b>know</b> rather than to use:
-     * asking the creating way makes the answer true. A mover with no legs deliberately allocates no
-     * {@link CharacterMoveBlock} and {@code MovementBackendGameTest} asserts it, so "was this body
-     * standing" has to be a question that can be answered "it has no legs".
+     * <p>Use this, not {@link #block}, for a reader that wants to know rather than to use: asking the creating way
+     * makes the answer true. A mover with no legs deliberately allocates no {@link CharacterMoveBlock}
+     * ({@code MovementGameTest} asserts it of a hovering mover; {@code MoveGraphContextTest} that reading does not
+     * create one), so "was this body standing" must be answerable with "it has no legs".
      */
     @Nullable
     @SuppressWarnings("unchecked")
@@ -586,12 +488,9 @@ public final class MoveState {
     }
 
     /**
-     * Says where the body is, in world space.
-     *
-     * <p>Called at the start of every tick with whatever the entity's position actually is, which
-     * is what keeps this one number rather than a second one: vanilla's collision, another entity's
-     * shove, a piston and a teleport all move a body without asking, and the next thing that reads
-     * a location should see where it really went.
+     * Says where the body is, in world space. Called at the start of every tick with the entity's actual position,
+     * which keeps this one number rather than a second: vanilla's collision, another entity's shove, a piston and a
+     * teleport all move a body without asking.
      */
     public void setLocationWorld(double worldX, double worldY, double worldZ) {
         if (baseKind == BaseRef.NO_KIND) {
@@ -610,20 +509,16 @@ public final class MoveState {
     }
 
     /**
-     * Advances the location by a world-space displacement — what a sweep achieved.
-     *
-     * <p>⚠️ Through world space rather than added to the stored numbers, because on a rotated base
-     * those are not the same axes. A body facing along a boat that has turned 90° would have its
-     * step applied sideways.
+     * Advances the location by a world-space displacement — what a sweep achieved. Through world space, not added to
+     * the stored numbers: on a rotated base those are other axes, and a step along a boat turned 90° would go sideways.
      */
     public void moveByWorld(float dx, float dy, float dz) {
         setLocationWorld(locationX() + dx, locationY() + dy, locationZ() + dz);
     }
 
     /**
-     * Where the body is <b>as stored</b>: in the base's frame, measured from where the base was captured, when there
-     * is one — what two ends standing on the same base compare, however differently they see the base — and world
-     * space when there is none.
+     * Where the body is as stored: in the base's frame, measured from where the base was captured, when there is one
+     * (what two ends on the same base compare, however differently they see the base); world space when there is none.
      */
     public double relativeX() {
         return x;
@@ -691,12 +586,9 @@ public final class MoveState {
     }
 
     /**
-     * Starts (or stops) measuring this body's position relative to {@code newBase}.
-     *
-     * <p><b>The world location is preserved across the change.</b> Standing on a boat and stepping
-     * off it is not a teleport, and Unreal's {@code SetTransforms_WorldSpace} takes a base for
-     * exactly this reason: the caller says where the body is in the world and which base to express
-     * that against, never both separately.
+     * Starts (or stops) measuring this body's position relative to {@code newBase}, keeping the world location:
+     * stepping off a boat is not a teleport. Unreal's {@code SetTransforms_WorldSpace} takes a base for the same
+     * reason: the caller says where the body is in the world and which base to express that against, never separately.
      *
      * @return whether the base's transform could be captured — false when there is no base, or when
      *         the one offered has already gone away
@@ -730,8 +622,8 @@ public final class MoveState {
     }
 
     /**
-     * <b>Off the base into the air</b>: still measured against it, no longer carried by it — see
-     * {@link #carriedByBase}. Landing, the body is put on what it lands on ({@link #setMovementBase}).
+     * Off the base into the air: still measured against it, no longer carried by it — see {@link #carriedByBase}.
+     * Landing, the body is put on what it lands on ({@link #setMovementBase}).
      */
     public void leaveMovementBase() {
         if (baseKind != BaseRef.NO_KIND && carriedByBase) {
@@ -757,19 +649,16 @@ public final class MoveState {
     }
 
     /**
-     * <b>Re-captures where the base is now, keeping the same base-relative position</b> — Unreal's
-     * {@code UpdateCurrentMovementBase}, but for the one departure below.
+     * Re-captures where the base is now, keeping the same base-relative position — Unreal's
+     * {@code UpdateCurrentMovementBase}, but for the departure below.
      *
-     * <p>Which is what carrying a rider <i>is</i>: the offset from the platform does not change, the
-     * platform's own transform does, and {@link #locationX()} therefore answers somewhere else
-     * afterwards. Rotation comes with it for free — a boat that turns swings its passenger around
-     * the same arc it travels — and that is the whole difference from adding a platform's velocity
-     * to a rider's step, which cannot express turning at all.
+     * <p>That is what carrying a rider is: the offset from the platform stays, the platform's transform moves, and
+     * {@link #locationX()} answers somewhere else afterwards. Rotation comes for free (a turning boat swings its
+     * passenger round the same arc), which adding a platform's velocity to a rider's step cannot express.
      *
-     * <p>⚠️ A base that has gone away is <b>dropped with the world location preserved</b>, not
-     * simply forgotten. Unreal clears the fields and leaves the (now base-relative) location
-     * meaning something else entirely; here that would teleport the body to within a few blocks of
-     * the world origin the instant a platform was destroyed under it.
+     * <p>A base that has gone away is dropped with the world location preserved. Unreal clears the fields and leaves
+     * the base-relative location meaning something else; here that would teleport the body to near the world origin
+     * the instant a platform was destroyed under it.
      *
      * <p>A base the body only left into the air does not carry it: re-captured, the body keeps its place in the world
      * and its place on the base follows ({@link #carriedByBase}).
@@ -796,9 +685,9 @@ public final class MoveState {
     }
 
     /**
-     * Re-captures the base keeping the body's place on it, carried by it or not — <b>a state measured against the base
-     * as another end saw it</b>, put where this end sees the base: a correction (the server's capture of a deck this
-     * client draws elsewhere), a watched body's frame.
+     * Re-captures the base keeping the body's place on it, carried by it or not: a state measured against the base as
+     * another end saw it, put where this end sees the base — a correction (the server's capture of a deck this client
+     * draws elsewhere), a watched body's frame.
      *
      * @return whether there is still a base
      */
@@ -807,10 +696,10 @@ public final class MoveState {
     }
 
     /**
-     * <b>The same place on the same base, as {@code seen} saw the base</b>: this state's place on its base kept, its
-     * capture of the base replaced by {@code seen}'s — a server's state put the way this client saw the deck at the same
-     * frame, so a correction lands the body on (or off) the deck this client draws. Nothing when the two are not
-     * measured against the same base.
+     * The same place on the same base, as {@code seen} saw the base: this state's place on its base kept, its capture
+     * of the base replaced by {@code seen}'s — a server's state put the way this client saw the deck at the same frame,
+     * so a correction lands the body on (or off) the deck this client draws. Nothing when the two are not measured
+     * against the same base.
      */
     public void measureAgainstCaptureOf(MoveState seen) {
         if (baseKind == BaseRef.NO_KIND
@@ -819,8 +708,8 @@ public final class MoveState {
                 || basePart != seen.basePart) {
             return;
         }
-        // and the facing with it: turned against the deck as the other end had it turned, it is turned by the two ends'
-        // disagreement here — as the carry that used to follow the restore turned it
+        // and the facing with it: set against the deck as the other end had it turned, so it turns by the two ends'
+        // disagreement, as the carry that used to follow the restore turned it
         Quaterniond turn = new Quaterniond(seen.baseQx, seen.baseQy, seen.baseQz, seen.baseQw)
                 .mul(new Quaterniond(baseQx, baseQy, baseQz, baseQw).conjugate());
         yaw = MovementUtils.wrapDegrees(yaw
@@ -843,14 +732,10 @@ public final class MoveState {
     }
 
     /**
-     * Re-attaches a decoded state to the live base it names.
-     *
-     * <p>Only ever does anything after a correction or a load — the reference arrived over the wire
-     * and {@link #base} did not, because a live object is not a thing bytes can carry — or once the
-     * handle held has gone invalid. A base that
-     * cannot be found — unloaded, dead, out of range — is dropped, with the world location
-     * preserved (the captured pose that came with the state), so the body stands where it was rather
-     * than where an offset from a platform nobody has says.
+     * Re-attaches a decoded state to the live base it names: after a correction or a load (the reference arrived, the
+     * live {@link #base} cannot), or once the handle held has gone invalid. A base that cannot be found (unloaded,
+     * dead, out of range) is dropped with the world location preserved from the captured pose that came with the
+     * state, so the body stands where it was rather than at an offset from a platform nobody has.
      */
     public void resolveMovementBase(MovementBaseResolver resolver) {
         if (baseKind == BaseRef.NO_KIND || base != null && base.isValidBase()) {
@@ -863,9 +748,8 @@ public final class MoveState {
             setMovementBase(null);
             return;
         }
-        // ⚠️ NOT setMovementBase: that preserves the world location, and the world location we hold
-        // is the one computed from the captured transform that came WITH this state. Attaching is
-        // recognising the base we were already measured against, not moving onto a new one.
+        // not setMovementBase, which would re-measure: the world location held is computed from the captured
+        // transform that came with this state. Attaching recognises the base already measured against.
         base = found;
     }
 
@@ -960,8 +844,8 @@ public final class MoveState {
         yaw = other.yaw;
         pitch = other.pitch;
         roll = other.roll;
-        // deep, never by reference: a snapshot sharing move objects with the live state would have
-        // the replay advance the very elapsed times it might need to restore from again
+        // deep, never by reference: a snapshot sharing move objects with the live state would have the replay
+        // advance the elapsed times it may need to restore from again
         moveDirectionIntent.set(other.moveDirectionIntent);
         layered.copyFrom(other.layered);
         modifiers.copyFrom(other.modifiers);
@@ -999,9 +883,9 @@ public final class MoveState {
     }
 
     /**
-     * <b>The body's orientation in the world</b>: the three angles, which are relative to the body's
-     * up (doc 43), turned by {@link #worldToGravity}. With the world's up — no override — that turn
-     * is nothing and this is the three angles as one rotation, as {@link Orientation} composes them.
+     * The body's orientation in the world: the three angles, relative to the body's up (doc 43), turned by
+     * {@link #worldToGravity}. With no override that turn is nothing and this is the three angles as
+     * {@link Orientation} composes them.
      */
     public Quaternionf orientation(Quaternionf dest) {
         Orientation.toQuaternion(yaw, pitch, roll, dest);
@@ -1012,22 +896,21 @@ public final class MoveState {
     }
 
     /**
-     * <b>This body's up</b> — Unreal's {@code GetUpDirection}, from the state alone: how strongly the
-     * world pulls does not change which way it pulls, which is always down.
+     * This body's up — Unreal's {@code GetUpDirection}, from the state alone: how strongly the world pulls does not
+     * change which way it pulls, which is always down.
      */
     public Vector3f up(Vector3f dest) {
         return gravity.upDirection(dest);
     }
 
     /**
-     * <b>The frame the three angles are measured in</b> — Unreal's {@code GetWorldToGravityTransform}.
+     * The frame the three angles are measured in — Unreal's {@code GetWorldToGravityTransform}.
      *
-     * <p>⚠️ {@link #yaw}, {@link #pitch} and {@link #roll} are <b>relative to the body's up</b>: yaw
-     * turns about it, pitch and roll tip away from it. Unreal keeps a world orientation and levels it
-     * into this frame on every use ({@code ApplyGravityToOrientationIntent}); keeping it in this
-     * frame means every mode, turn generator and policy that reasons in yaw, pitch and roll keeps
-     * doing so whichever way is up, and only what leaves the simulation — a drawn body, a world
-     * direction — turns by this.
+     * <p>{@link #yaw}, {@link #pitch} and {@link #roll} are relative to the body's up: yaw turns about it, pitch and
+     * roll tip away from it. Unreal keeps a world orientation and levels it into this frame on every use
+     * ({@code ApplyGravityToOrientationIntent}); keeping it in this frame lets every mode, turn generator and policy
+     * reason in yaw, pitch and roll whichever way is up, and only what leaves the simulation (a drawn body, a world
+     * direction) turns by this.
      */
     public Quaternionf worldToGravity(Quaternionf dest) {
         if (!gravity.hasUp() && !gravity.hasGravity()) {
@@ -1037,20 +920,17 @@ public final class MoveState {
     }
 
     /**
-     * <b>Changes the gravity or up, and turns the body with it</b> — by the shortest arc from the
-     * old up to the new one, the way a body stepping off the floor onto the wall ahead tips forward
-     * onto it and ends up facing up the wall. The three angles, being measured against the up,
-     * therefore stay what they were, but for the turn about the new up that
+     * Changes the gravity or up, and turns the body with it by the shortest arc from the old up to the new one, the
+     * way a body stepping off the floor onto the wall ahead tips forward and ends up facing up the wall. The three
+     * angles, measured against the up, stay what they were but for the turn about the new up that
      * {@link MovementUtils#twistDegrees} works out.
      *
-     * <p>⚠️ <b>Not Unreal's rule, and the difference is deliberate.</b> Unreal leaves a world
-     * orientation where it was and then stands it up against the new up on the next tick
-     * ({@code WalkingMode.cpp:185-189}, {@code MakeFromZX(UpDirection, Forward)}): the forward is kept
-     * and projected. For a small change the two agree to first order; for the change a wall-walker
-     * makes most — stepping onto the wall it is facing — the kept forward points straight along the
-     * new up, the projection has nothing left to keep, and {@code MakeFromZX} picks an axis of its
-     * own. Turning with the arc never runs out of direction. A flip onto the ceiling turns about the
-     * body's own level forward, which is exactly what Unreal's projection does there too.
+     * <p>Deliberately not Unreal's rule. Unreal leaves a world orientation where it was and stands it up against the
+     * new up on the next walking tick ({@code MakeFromZX(UpDirection, Forward)}): the forward is kept and projected.
+     * For a small change the two agree to first order; for the change a wall-walker makes most, stepping onto the wall
+     * it faces, the kept forward points along the new up, the projection has nothing left, and {@code MakeFromZX}
+     * picks an axis of its own. The arc never runs out of direction. A flip onto the ceiling turns about the body's
+     * own level forward, which is what Unreal's projection does there too.
      *
      * @return what {@code change} returned — whether anything changed
      */
@@ -1071,16 +951,13 @@ public final class MoveState {
     }
 
     /**
-     * Exact equality, for asserting that a replay reproduced a state.
+     * Exact equality, for asserting that a replay reproduced a state. Exact on purpose: replay divergence starts small
+     * and compounds, and a tolerance would hide the first tick where it went wrong, the only one that explains
+     * anything.
      *
-     * <p>Exact and not approximate on purpose: replay divergence starts small and compounds, so a
-     * tolerance here would hide the first tick where it went wrong, which is the only tick that
-     * explains anything.
-     *
-     * <p><b>Everything {@link #copyFrom} copies, including {@link #layered}.</b> The two have to
-     * agree on what a state <i>is</i>: a snapshot deep-copies the running moves "elapsed included",
-     * so a comparison that skipped them would call a replay identical while one side was still
-     * being pushed by a knockback the other had never started.
+     * <p>Everything {@link #copyFrom} copies, including {@link #layered}: the two must agree on what a state is. A
+     * snapshot deep-copies the running moves, elapsed included, so a comparison that skipped them would call a replay
+     * identical while one side was still being pushed by a knockback the other never started.
      */
     public boolean matches(MoveState other) {
         if (!modeId.equals(other.modeId)
@@ -1093,12 +970,9 @@ public final class MoveState {
                 || !angularVelocityDegrees.equals(other.angularVelocityDegrees, 0f)) {
             return false;
         }
-        // ⭐ And where the body is, which is the whole reason a replay can now be checked by
-        // comparing two states instead of comparing two states AND two positions kept elsewhere.
-        // ⚠️ The stored numbers and the captured base together, not the world location: two states
-        // measured against the same platform at different moments of its travel can name the same
-        // world position and mean different things, and it is the platform-relative one a
-        // correction is about.
+        // where the body is: the stored numbers and the captured base, not the world location. Two states measured
+        // against the same platform at different moments of its travel can name the same world position and mean
+        // different things, and a correction is about the platform-relative one
         if (x != other.x
                 || y != other.y
                 || z != other.z
@@ -1119,12 +993,9 @@ public final class MoveState {
         if (!sameLayered(layered, other.layered)) {
             return false;
         }
-        // ⚠️⚠️⚠️ And the modifiers, for the reason stated above about layered moves — the two
-        // lists have exactly the same standing. Left out, a client carrying a slow the server does
-        // not (or the other way round) compares as IDENTICAL, so the correction that would fix it
-        // is never sent and the body runs at the wrong speed for as long as the modifier lasts.
-        // It was left out once: `copyFrom` was updated and this was not, which is precisely the
-        // disagreement about "what a state is" that this javadoc warns against.
+        // and the modifiers, which stand exactly where the layered moves do. Left out (it once was, when copyFrom was
+        // updated and this was not), a client carrying a slow the server does not compares as identical, the
+        // correction is never sent, and the body runs at the wrong speed for as long as the modifier lasts
         if (!modifiers.matches(other.modifiers)) {
             return false;
         }
@@ -1136,8 +1007,7 @@ public final class MoveState {
             MoveStateBlock mine = i < blocks.length ? blocks[i] : null;
             MoveStateBlock theirs = i < other.blocks.length ? other.blocks[i] : null;
             if (mine == null || theirs == null) {
-                // one of them never needed this block. That is only a difference if the other one
-                // holds something other than its starting value.
+                // one never needed this block: a difference only if the other holds something but its defaults
                 MoveStateBlock present = mine == null ? theirs : mine;
                 if (present != null
                         && !present.matches(MoveStateBlocks.byIndex(i).create())) {
@@ -1155,14 +1025,11 @@ public final class MoveState {
     /**
      * Whether two groups are running the same moves, at the same point in each.
      *
-     * <p>Through each move's own {@link LayeredMove#write} rather than a hand-written field list:
-     * that method is contractually "everything this move needs to be reconstructed, elapsed
-     * included", so it is the one description that a new kind of move cannot forget to extend. The
-     * type is checked by identity first, because two kinds are free to serialise to the same bytes.
-     *
-     * <p>Not the group's own {@code write}: that one puts the registry index on the wire, and this
-     * comparison must work in a unit test that never bootstrapped the registry. It allocates, which
-     * is fine — the only callers are assertions.
+     * <p>Through each move's own {@link LayeredMove#write}, which by contract is everything needed to reconstruct the
+     * move, elapsed included, so a new kind of move cannot forget to extend it. The type is compared by identity first:
+     * two kinds may serialise to the same bytes. Not the group's own {@code write}, which puts the registry index on
+     * the wire: this must work in a unit test that never bootstrapped the registry. It allocates; the only callers are
+     * assertions.
      */
     private static boolean sameLayered(LayeredMoveGroup mine, LayeredMoveGroup theirs) {
         List<LayeredMove> ours = mine.moves();

@@ -6,45 +6,34 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A blackboard that rolls back with the simulation</b> — Unreal's {@code URollbackBlackboard}
- * ({@code RollbackBlackboard.h}, {@code RollbackBlackboard.cpp}): "a generic map that stores any type
- * of data for local-only access … when movement simulations roll back during a correction, this
- * blackboard also rolls back to previous values."
+ * A blackboard that rolls back with the simulation — Unreal's {@code URollbackBlackboard}: "a generic map that stores
+ * any type of data for local-only access … when movement simulations roll back during a correction, this blackboard
+ * also rolls back to previous values."
  *
- * <p>The other board, {@link MoverBlackboard}, forgets everything on a correction. This one keeps a
- * short history per entry, stamped with the frame each value was written on, so a correction that
- * rewinds to frame {@code N} leaves every value written before {@code N} readable and erases the
- * rest — the replay then writes them again. Nothing here is replicated or saved: it is still this
- * copy's own bookkeeping, only bookkeeping that survives being corrected.
+ * <p>The other board, {@link MoverBlackboard}, forgets everything on a correction. This one keeps a short history per
+ * entry, stamped with the frame each value was written on, so a correction that rewinds to frame {@code N} leaves
+ * every value written before {@code N} readable and erases the rest, which the replay writes again. Nothing here is
+ * replicated or saved: it is this copy's own bookkeeping, only bookkeeping that survives being corrected.
  *
- * <h2>Entries are declared, with policies</h2>
- *
- * <p>A value can only be written to an entry {@linkplain #createEntry created} for it — Unreal's
- * {@code CreateEntry} — and the entry says how much history to keep ({@link SizingPolicy}), how long
- * a value stays readable ({@link PersistencePolicy}) and what a rollback does to it
- * ({@link RollbackPolicy}). The policies Unreal declares and has not implemented
- * ({@code FixedBackendBufferSize}, {@code LimitedTime}, {@code WritableDuringResimulation},
+ * <p>A value can only be written to an entry {@linkplain #createEntry created} for it (Unreal's {@code CreateEntry}),
+ * and the entry says how much history to keep ({@link SizingPolicy}), how long a value stays readable
+ * ({@link PersistencePolicy}) and what a rollback does to it ({@link RollbackPolicy}). The policies Unreal declares
+ * and has not implemented ({@code FixedBackendBufferSize}, {@code LimitedTime}, {@code WritableDuringResimulation},
  * {@code LockedDuringResimulation}) are not here either.
  *
- * <h2>Three ways in, chosen by what is running</h2>
- *
- * <p>Unreal hands a simulation, a prediction and the game thread three different wrappers over the
- * same board. There is one thread here, so {@link #tryGet} and {@link #trySet} ask the board what it
- * is in the middle of instead:
+ * <p>Unreal hands a simulation, a prediction and the game thread three wrappers over the same board. There is one
+ * thread here, so {@link #tryGet} and {@link #trySet} ask the board what it is in the middle of instead:
  * <ul>
- *   <li><b>A simulation frame</b> ({@link #beginSimulationFrame}…{@link #endSimulationFrame}): writes
- *       go one slot ahead of what the rest of the world can see, and become visible when the frame
- *       ends — Unreal's {@code _Internal}.</li>
- *   <li><b>A prediction</b> ({@link #beginPredictionFrame}…{@link #endPrediction}): writes go to a
- *       shadow slot per entry that is thrown away when the prediction ends, and reads see it or,
- *       failing that, the committed value — Unreal's {@code _Predictive}.</li>
- *   <li><b>Neither</b>: the committed values, at the last frame that finished — Unreal's
- *       {@code _External}.</li>
+ *   <li>a simulation frame ({@link #beginSimulationFrame}…{@link #endSimulationFrame}): writes go one slot ahead of
+ *       what the rest of the world can see, and become visible when the frame ends — Unreal's {@code _Internal};
+ *   <li>a prediction ({@link #beginPredictionFrame}…{@link #endPrediction}): writes go to a shadow slot per entry,
+ *       thrown away when the prediction ends, and reads see it or else the committed value — Unreal's
+ *       {@code _Predictive};
+ *   <li>neither: the committed values, at the last frame that finished — Unreal's {@code _External}.
  * </ul>
  *
- * <p>⚠️ Values are kept by reference — Unreal copies them in and out. A history of values is only a
- * history if nobody changes them after the fact, so <b>store values that are not changed once
- * set</b>: a record, a fresh copy.
+ * <p>Values are kept by reference, where Unreal copies them in and out. A history is only a history if nobody changes
+ * the values after the fact, so store values that are not changed once set: a record, a fresh copy.
  */
 public final class RollbackBlackboard {
 
@@ -79,7 +68,7 @@ public final class RollbackBlackboard {
 
     /**
      * Unreal's {@code URollbackBlackboard::EntrySettings}, with the three presets of its
-     * {@code URollbackBlackboardLibrary} ({@code RollbackBlackboardLibrary.cpp:8-37}).
+     * {@code URollbackBlackboardLibrary}.
      */
     public record EntrySettings(
             SizingPolicy sizing, int fixedSize, PersistencePolicy persistence, RollbackPolicy rollback) {
@@ -395,10 +384,9 @@ public final class RollbackBlackboard {
      * Forgets every value and every frame, keeping the entries — for a simulation whose frame
      * numbers are starting again.
      *
-     * <p>⚠️ Ours, not Unreal's: Unreal's frames are the network's and only ever count up. Ours are
-     * the backend's, and a fresh {@code ReplayBackend} counts from zero where the backend before it
-     * counted game ticks. A value stamped with frame 5000 is then "in the future" of every frame for
-     * the next four minutes — unreadable, by the rule that a reader in the past cannot see it — and a
+     * <p>Ours, not Unreal's: Unreal's frames are the network's and only count up. Ours are the backend's, and a fresh
+     * {@code ReplayBackend} counts from zero where the backend before it counted game ticks. A value stamped 5000 is
+     * then "in the future" of every frame for minutes, unreadable since a reader in the past cannot see it, and a
      * correction to frame 12 would erase it anyway. Forgetting it is the honest version of both.
      */
     public void restart() {

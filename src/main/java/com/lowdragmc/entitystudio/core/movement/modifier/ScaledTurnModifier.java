@@ -8,30 +8,25 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
 /**
- * <b>Slows or stops the body turning, without stopping it moving.</b> A stun that leaves you
- * running the way you already were, a heavy weapon that swings the body round slowly.
+ * Slows or stops the body turning without stopping it moving: a stun that leaves you running the way you already
+ * were, a heavy weapon that swings the body round slowly. It scales {@code CharacterMovementSettings.turningRate}
+ * (Unreal's {@code TurningRate}) for as long as it runs, the way {@code FStanceModifier} scales the speed: a rule with
+ * a duration, said by queueing it and unsaid when it ends, with nothing to put back.
  *
- * <p>It scales {@code CharacterMovementSettings.turningRate} — Unreal's {@code TurningRate} — for as
- * long as it runs, the way {@code FStanceModifier} scales the speed: a rule with a duration, said by
- * queueing it and unsaid when it ends, with nothing to put back.
- *
- * <h2>⚠️⚠️ There was a "Lock Facing" here, and it is gone</h2>
- *
- * <p>It switched off {@code turnBody}, a settings flag that gated every turn the solver would
- * propose — turn generators included. Both were ours: Unreal has no flag that stops a mover
- * turning, and nothing a modifier can reach that stops a turn generator. What it has instead:
+ * <p>There was a "Lock Facing" here, removed. It switched off {@code turnBody}, a settings flag gating every turn the
+ * solver would propose, turn generators included. Both were ours: Unreal has no flag that stops a mover turning, and
+ * nothing a modifier can reach that stops a turn generator. What it has instead:
  * <ul>
- *   <li>the producer <b>asks for no facing</b> (a zero {@code OrientationIntent}) — an attack that
- *       must hold its facing is a script that says so with {@code Set Movement Input}'s Orientation
- *       Intent and a zero direction;</li>
- *   <li>the turn rate at zero — this modifier with a scale of 0 — for a mode that turns by rate;</li>
- *   <li>a root-motion montage owning the facing outright, which is the layered move's override.</li>
+ *   <li>the producer asks for no facing (a zero {@code OrientationIntent}): an attack that must hold its facing says
+ *       so with {@code Set Movement Input}'s Orientation Intent and a zero direction;
+ *   <li>a turn rate of zero (this modifier at scale 0), for a mode that turns by rate;
+ *   <li>a root-motion montage owning the facing outright, the layered move's override.
  * </ul>
- * <p>What none of those does is stop a {@code LeashedTurnGenerator} dragging the body after the
- * camera, and that is the leash working: it is the rule for where the body is allowed to be.
+ * <p>None of those stops a {@code LeashedTurnGenerator} dragging the body after the camera, and that is the leash
+ * working: it is the rule for where the body is allowed to be.
  *
- * <p>⚠️ It is not {@code allowTurnDuringRootMotion}: that decides whether an animation's own
- * rotation composes with the mode's, and it is the <i>author's</i> standing answer.
+ * <p>Not {@code allowTurnDuringRootMotion}, which decides whether an animation's own rotation composes with the mode's
+ * and is the author's standing answer.
  */
 public final class ScaledTurnModifier extends MovementModifier {
 
@@ -44,7 +39,7 @@ public final class ScaledTurnModifier extends MovementModifier {
      * replaces the rate outright. To hold the facing, ask for none: Set Movement Input's Orientation Intent with a zero
      * direction (a leashed turn generator still keeps the body within its leash of the camera).
      *
-     * @implNote ⚠️⚠️ Both cases it does not reach are because it scales that one setting, and that setting is not
+     * @implNote Both cases it does not reach are because it scales that one setting, and that setting is not
      * always what turns the body ({@code CharacterMovementSettings.turningRate} says why).
      */
     @ScriptProperty

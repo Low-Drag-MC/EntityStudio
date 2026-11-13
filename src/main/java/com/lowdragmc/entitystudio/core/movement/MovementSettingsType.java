@@ -7,29 +7,23 @@ import org.jetbrains.annotations.Nullable;
  * The identity of a {@link MovementSettings} kind — what a mode declares it reads and what
  * {@link SharedSettings#get(MovementSettingsType)} is asked with.
  *
- * <p>Obtained once, from {@link MovementSettingsTypes#register}, and held in a static field on the
- * settings class itself. This is Unreal's {@code TSubclassOf<UObject>}, which it can use because a
- * {@code UClass} is a runtime object with a name; a Java {@code Class} has no registry and no
- * stable id across installations, so the type is the registered thing and the class is what it
- * makes.
+ * <p>Obtained once from {@link MovementSettingsTypes#register} and held in a static field on the settings class. This
+ * is Unreal's {@code TSubclassOf<UObject>}, which works there because a {@code UClass} is a runtime object with a
+ * name; a Java {@code Class} has no registry and no stable id across installations, so the type is the registered
+ * thing and the class is what it makes.
  *
- * <h2>⭐ A type can extend another, and that is how a bundle is extended</h2>
+ * <p>A type can extend another, and that is how a bundle is extended. Unreal finds a bundle with {@code IsA}, so a
+ * subclass instance answers a lookup for its base: a project wanting more numbers beside the character ones
+ * subclasses the character bundle, and every shipped mode asking for the base is handed the project's instance and
+ * reads the base fields off it. {@link #parent()} is that relation, worked out at registration from the Java class
+ * hierarchy (the nearest registered superclass), so declaring {@code class MySettings extends
+ * CharacterMovementSettings} is all it takes, as there.
  *
- * <p>Unreal finds a bundle with {@code IsA} ({@code MoverComponent.cpp:2590}), so a subclass
- * instance answers a lookup for its base: a project that wants more numbers beside the character
- * ones subclasses the character bundle, and every shipped mode that asks for the base is handed
- * the project's instance and reads the base fields off it. {@link #parent()} is that relation,
- * worked out at registration from the Java class hierarchy — the nearest superclass that is itself
- * registered — so declaring {@code class MySettings extends CharacterMovementSettings} is all it
- * takes, as it is there.
+ * <p>{@link #root()} is the slot a mover keeps the bundle in: every type descended from one root shares its slot,
+ * which makes "one character bundle per mover, of whichever class is most derived" an array index, not a search.
  *
- * <p>{@link #root()} is the slot a mover keeps the bundle in: every type descended from one root
- * shares that root's slot, which is what makes "one character bundle per mover, of whichever class
- * is most derived" a question of array index rather than a search.
- *
- * <p><b>The index is never persisted.</b> It depends on registration order and so on mod load
- * order, which two installations need not agree on; {@link #id()} — the <i>root's</i> id, for a
- * bundle's saved numbers — is what is written to disk.
+ * <p>The index is never persisted: it follows registration and so mod load order, which two installations need not
+ * share. {@link #id()} — the root's, for a bundle's saved numbers — is what is written to disk.
  */
 public final class MovementSettingsType<T extends MovementSettings> {
 
@@ -74,8 +68,8 @@ public final class MovementSettingsType<T extends MovementSettings> {
     }
 
     /**
-     * The type at the top of this one's line — the slot a mover keeps the bundle in, and the id its
-     * numbers are saved under. A root is its own.
+     * The type at the top of this one's line: the slot a mover keeps the bundle in, and the id its numbers are saved
+     * under. A root is its own.
      */
     public MovementSettingsType<?> root() {
         return root;

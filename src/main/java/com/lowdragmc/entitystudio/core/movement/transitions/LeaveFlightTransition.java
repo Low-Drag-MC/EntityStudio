@@ -12,26 +12,23 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Out of flight before it flies</b>, when the game does not allow it or the body never switched
- * it on — the two things {@link EnterFlightTransition} asks for, asked again every slice.
+ * Out of flight before it flies, when the game does not allow it or the body never switched it on: the two things
+ * {@link EnterFlightTransition} asks for, asked again every slice.
  *
- * <p>{@link com.lowdragmc.entitystudio.core.movement.modes.FlyingMode} brings it itself, first among
- * its rules, so it holds wherever the mode is put. That is what it is for: a request may
- * <i>suggest</i> a mode (Unreal's {@code SuggestedMovementMode}), the server simulates from the
- * request, and Unreal queues the suggestion unchecked — so a client that named flying every tick
- * got a tick of flight every tick, found wrong only after it had moved. Asked before the mode
- * moves, the tick is the ground's or the air's from its first slice.
+ * <p>{@link com.lowdragmc.entitystudio.core.movement.modes.FlyingMode} brings it itself, first among its rules, so it
+ * holds wherever the mode is put. That is what it is for: a request may suggest a mode (Unreal's
+ * {@code SuggestedMovementMode}), the server simulates from the request, and Unreal queues the suggestion unchecked, so
+ * a client that named flying every tick got a tick of flight every tick, found wrong only after it had moved. Asked
+ * before the mode moves, the tick is the ground's or the air's from its first slice. Stricter than Unreal, whose modes
+ * have no leave to fly and whose suggestions are obeyed.
  *
- * <p>⚠️ Stricter than Unreal, whose modes have no leave to fly and whose suggestions are obeyed.
- *
- * <p>⭐ <b>Except for a body the game put there.</b> Flight entered at the simulation's own request
- * ({@link MoveState#modeRequested}: {@code Queue Next Mode}, a forced mode, a layered move's
- * preferred mode) stays until something asks for another mode — which is Unreal's flying exactly,
- * a mode with no way out of its own, and what a montage that rises is played in (Unreal's answer to
- * root motion's height, since walking puts a body back on its floor and falling leaves the height
- * to gravity). The permission here was only ever meant for the <i>suggestion</i>, and a suggestion
- * cannot pass for a request: a client never sends one (the flag goes out with the server's state,
- * never in), and {@code MoveSolver.wouldLeave} asks this as a body that entered by suggestion would.
+ * <p>Except for a body the game put there. Flight entered at the simulation's own request
+ * ({@link MoveState#modeRequested}: {@code Queue Next Mode}, a forced mode, a layered move's preferred mode) stays
+ * until something asks for another mode — Unreal's flying exactly, a mode with no way out of its own, and what a
+ * montage that rises is played in (Unreal's answer to root motion's height, since walking puts a body back on its
+ * floor and falling leaves the height to gravity). The permission was only ever meant for the suggestion, and a
+ * suggestion cannot pass for a request: a client never sends the flag (it goes out with the server's state, never
+ * in), and {@code MoveSolver.wouldLeave} asks this as a body that entered by suggestion would.
  */
 public class LeaveFlightTransition extends MoveTransition {
 

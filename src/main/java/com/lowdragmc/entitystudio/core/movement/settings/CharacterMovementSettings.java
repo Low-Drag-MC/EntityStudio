@@ -11,66 +11,48 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>The numbers the character modes share</b> — walking, falling, climbing, gliding, swimming and
- * flying, the set {@code CharacterMovementComponent} builds. Unreal's
- * {@code UCommonLegacyMovementSettings}, field for field where the field means anything here.
+ * The numbers the character modes share — walking, falling, climbing, gliding, swimming and flying, the set
+ * {@code CharacterMovementComponent} builds. Unreal's {@code UCommonLegacyMovementSettings}, field for field where the
+ * field means anything here.
  *
- * <h2>⭐ Shared by one set of modes, not common to all movement</h2>
+ * <p>Shared by one set of modes, not common to all movement: a mover built from other modes need not carry it, and
+ * {@link #TYPE} is present only on a mover something declared it for (see {@code SharedSettings}). Unreal's name says
+ * the same, "shared between several of the legacy movement modes", legacy meaning the set that reproduces the old
+ * character movement component; we have no older set, so the word would say nothing here. Unreal's newer examples show
+ * what does not belong: ChaosMover's modes bring their own bundle ({@code USharedChaosCharacterMovementSettings}), and
+ * {@code USmoothWalkingMode} takes only the speed from here and keeps its own acceleration and turning on the mode. A
+ * number only one mode reads belongs on that mode; a new set of modes brings a new bundle.
  *
- * <p>This is not "the settings every mover has". It is what <i>these</i> modes read in common, and
- * a mover built from other modes need not carry it at all — {@link #TYPE} is only present on a mover
- * something declared it for (see {@code SharedSettings}). Unreal's name says the same thing in its
- * own terms: <i>"shared between several of the <b>legacy</b> movement modes"</i>, legacy meaning the
- * set that reproduces the old character movement component. We have no older set to tell apart
- * from a newer one, so the word would say nothing here; the set's own name says what the word did.
+ * <p>Not {@code final}, on purpose: a bundle is found by {@code IsA}, so a project wanting more numbers writes
+ * {@code class MySettings extends CharacterMovementSettings}, registers a type for it and declares that type from its
+ * own mode. The mover then carries one bundle, of the project's class, and every shipped mode asking for this type is
+ * handed it. See {@code MovementSettings.copyFrom} for the one rule a subclass has to follow.
  *
- * <p>Unreal's two newer examples show what does not belong: ChaosMover's modes bring a bundle of
- * their own ({@code USharedChaosCharacterMovementSettings}) rather than adding to this one, and
- * {@code USmoothWalkingMode} takes only the speed from here and keeps its own acceleration and
- * turning on the mode. A number only one mode reads belongs on that mode; a new set of modes brings
- * a new bundle.
+ * <p>Defaults are vanilla Minecraft's, converted from per-tick to per-second, so an entity using this out of the box
+ * moves like a Minecraft entity rather than a placeholder.
  *
- * <h2>⭐ Extended by subclassing</h2>
+ * <p>{@code turnBody}, {@code orientToMovement} and {@code maintainLastOrientation} left: a policy for which way to
+ * face, which Unreal keeps on the input ({@code FCharacterDefaultInputs::OrientationIntent}) and decides in the
+ * producer. The two flags are {@code PlayerInputComponent}'s now; "movement does not turn the body" is a zero intent.
+ * {@link #allowTurnDuringRootMotion} stayed: a rule of the mixer that combines layered moves with a mode's own
+ * proposal, read for every mode alike, and {@code MovementMixer} reads it from here because an authored number belongs
+ * where an author edits it.
  *
- * <p>Not {@code final}, on purpose. A bundle is found by {@code IsA}, so a project that wants more
- * numbers beside these writes {@code class MySettings extends CharacterMovementSettings}, registers
- * a type for it, and declares that type from its own mode: the mover then carries <b>one</b> bundle,
- * of the project's class, and every shipped mode that asks for this type is handed it. See
- * {@code MovementSettings.copyFrom} for the one rule a subclass has to follow.
- *
- * <p>Defaults are vanilla Minecraft's own, converted from per-tick to per-second, so an entity using
- * this out of the box moves like a Minecraft entity rather than like a placeholder.
- *
- * <h2>⚠️ Fields that left, and one that stayed</h2>
- *
+ * <p>What Unreal has here that we do not:
  * <ul>
- *   <li><b>{@code turnBody}, {@code orientToMovement}, {@code maintainLastOrientation} — gone.</b>
- *       A policy for which way to face, which Unreal keeps on the <b>input</b>
- *       ({@code FCharacterDefaultInputs::OrientationIntent}) and decides in the producer. The two
- *       flags are {@code PlayerInputComponent}'s now; "movement does not turn the body" is a zero
- *       intent, which is what a producer that does not ask for a facing sends.</li>
- *   <li>{@link #allowTurnDuringRootMotion} stayed — a rule of the mixer that combines layered
- *       moves with a mode's own proposal, read for every mode alike. {@code MovementMixer} reads it
- *       from here, since an authored number belongs where an author edits it.</li>
- * </ul>
- *
- * <h2>⚠️ What Unreal has here that we do not, and why</h2>
- *
- * <ul>
- *   <li><b>{@code MaxWalkSlopeCosine}, {@code FloorSweepDistance}, {@code PerchRadiusThreshold},
- *       {@code bUseFlatBaseForFloorChecks}, {@code MaxStepHeight}</b> — all inputs to Unreal's own
- *       floor query and collision resolution ({@code UFloorQueryUtils}). We do not own a collider:
- *       the sweep is {@code Entity.move}, so slope, step height and ledge perching are vanilla's
- *       decisions, and the step height a body has is the entity's own attribute (sampled into
- *       {@code MoveEnv.stepHeight}). Adding settings nothing reads would read like a feature.</li>
- *   <li><b>{@code GroundFriction}, {@code BrakingFriction}, {@code BrakingFrictionFactor},
- *       {@code bUseSeparateBrakingFriction}</b> — friction here is a property of the <i>block</i>
- *       under the feet, not of the body: vanilla's slipperiness, sampled into
- *       {@code MoveEnv.groundFriction}. An authored friction would be a second answer that disagreed
- *       with the ice you are standing on.</li>
- *   <li><b>{@code TurningBoost}</b> — Unreal speeds direction changes while turning to reduce
- *       sliding. Not done, and honestly because nothing has asked for it; it would be a field on
- *       this class and a multiply in {@code MovementUtils.accelerateHorizontal}.</li>
+ *   <li>{@code MaxWalkSlopeCosine}, {@code PerchRadiusThreshold}, {@code bUseFlatBaseForFloorChecks},
+ *       {@code MaxStepHeight}: inputs to Unreal's own floor query and collision resolution ({@code UFloorQueryUtils}).
+ *       We do not own a collider: for an upright body the sweep is {@code Entity.move}, so slope, step height and
+ *       ledge perching are vanilla's decisions, and the step height is the entity's own attribute (sampled into
+ *       {@code MoveEnv.stepHeight}). Settings nothing reads would look like a feature. ({@link #floorSweepDistance}
+ *       is here: a walking body is put back on a floor within it.)
+ *   <li>{@code GroundFriction}, {@code BrakingFriction}, {@code BrakingFrictionFactor},
+ *       {@code bUseSeparateBrakingFriction}: friction here is a property of the block under the feet (vanilla's
+ *       slipperiness, sampled into {@code MoveEnv.groundFriction}); an authored friction would disagree with the ice
+ *       you are standing on.
+ *   <li>{@code TurningBoost}, which speeds direction changes while turning to reduce sliding: not done only because
+ *       nothing has asked for it; it would be a field here and a multiply in
+ *       {@code MovementUtils.accelerateHorizontal}.
  * </ul>
  */
 @ScriptClass(category = "es.movement.settings.character_movement")
@@ -102,10 +84,9 @@ public class CharacterMovementSettings implements MovementSettings {
 
     // ---- which mode is which ----
     //
-    // ⭐ Unreal's GroundMovementModeName / AirMovementModeName / SwimmingMovementModeName. A mode
-    // that decides "I should not be running any more" has to name its successor, and naming it with
-    // a literal is what makes a mode unusable by any mover that spells its walk differently. Ours
-    // were literals.
+    // Unreal's GroundMovementModeName / AirMovementModeName / SwimmingMovementModeName. A mode that decides "I should
+    // not be running any more" has to name its successor, and a literal makes it unusable by any mover that spells
+    // its walk differently.
 
     /** The mode to hand over to on landing. */
     @Configurable(name = "es.movement.ground_mode", tips = "es.movement.ground_mode.tips")

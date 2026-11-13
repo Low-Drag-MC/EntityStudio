@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 /**
- * <b>What a mover tells navigation it does</b> (doc 59 §9.4): how fast it goes each way it moves and how high it gets
- * up — what a search plans with, answered by the mover that does the moving, whatever kind of mover it is. Unreal asks
+ * What a mover tells navigation it does (doc 59 §9.4): how fast it goes each way it moves and how high it gets up —
+ * what a search plans with, answered by the mover that does the moving, whatever kind of mover it is. Unreal asks
  * its mover for a speed alone ({@code UNavMoverComponent::GetMaxSpeedForNavMovement}); a voxel world's jumps and climbs
  * out of water need the rest. 0 for a way it does not move.
  *

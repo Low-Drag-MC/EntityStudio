@@ -10,8 +10,8 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>How the body turns this tick, when a turn override is on</b> — the half of a {@link TurnOverride} the simulation
- * needs, on the request. A request that carries it is one a Turn Window was open for; one that does not turns the body
+ * How the body turns this tick, when a turn override is on — the half of a {@link TurnOverride} the simulation needs,
+ * on the request. A request that carries it is one a Turn Window was open for; one that does not turns the body
  * as the mover always does.
  *
  * <p>Where to face is not in here: the override writes that into the request's own orientation intent as it is

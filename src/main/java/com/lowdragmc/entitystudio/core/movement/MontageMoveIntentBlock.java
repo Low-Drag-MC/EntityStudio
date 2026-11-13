@@ -8,47 +8,36 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
 /**
- * <b>"Start (or stop) carrying this montage's root motion, from this tick"</b> — a montage's
- * travel entering the simulation the way a jump does: as part of the request, so both ends of the
- * connection queue the same {@link com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove}
- * on the same tick.
+ * "Start (or stop) carrying this montage's root motion, from this tick" — a montage's travel entering the simulation
+ * the way a jump does, as part of the request, so both ends of the connection queue the same
+ * {@link com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove} on the same tick.
  *
- * <h2>Why the move is not simply queued where the montage starts</h2>
+ * <p>Not queued where the montage starts, as it once was: the owner's predicting client queued its move the frame its
+ * montage started, the server when the {@code Play Montage} RPC arrived k ticks later, so the server's body ran k
+ * ticks of the clip behind the owner's for the whole montage. A fast section put that past the correction tolerance,
+ * and the correction dragged the owner back. Unreal's CharacterMovementComponent has the same skew and answers it
+ * after the fact ({@code ClientAdjustRootMotionPosition_Implementation}: "not much we can do there unfortunately, just
+ * jump to server's track position"), hiding the jump under network smoothing.
  *
- * <p>It was. The owner's predicting client queued its move the frame its montage started; the
- * server queued its own when the {@code Play Montage} RPC arrived, which is k ticks later. Both
- * moves read the same asset from the same position, so the server's body ran k ticks behind the
- * owner's for the whole montage — by k ticks' worth of the clip's speed at that moment. A fast
- * section put that past the correction tolerance, and the correction dragged the owner back:
- * measured at 0.3–0.8 blocks on a forward dodge, intermittently, once every second or third try.
- * Unreal's CharacterMovementComponent has the same skew and answers it after the fact
- * ({@code ClientAdjustRootMotionPosition_Implementation}: "not much we can do there unfortunately,
- * just jump to server's track position"), hiding the jump under network smoothing.
+ * <p>Mover 2.0's shape has no skew to hide: a layered move the owner decides on is part of the input command
+ * ({@code FMoverInputCmdContext}'s collection, beside the jump bits), and the server queues it when it simulates that
+ * input, the same simulation tick the owner queued it on. This block is that. The montage itself still plays through
+ * its RPC (notifies, replication and section corrections unchanged); only the travel rides the request.
  *
- * <p>Mover 2.0's shape has no skew to hide: a layered move that the owner decides on is part of the
- * input command ({@code FMoverInputCmdContext}'s collection, beside the jump bits), and the server
- * queues it when it simulates <b>that</b> input, which is the same simulation tick the owner queued
- * it on. This block is that. The montage itself still plays through its RPC — notifies, replication
- * and section corrections are unchanged — only the <i>travel</i> rides the request.
+ * <p>It carries everything a mover needs to build the move without asking the montage player: the asset by reference,
+ * where in it the travel starts and how fast it plays (the asset's length and the model scale are looked up on
+ * arrival: both ends hold the same asset and tree). And the {@link #predictionKey} of its play, which a server holds a
+ * START to: its own play under that key, not the client's word, says which montage, how fast and from where. An
+ * {@link #op} of {@link #START} replaces whatever montage move is running (a section jump re-anchors by sending another
+ * START at the new position); {@link #CANCEL} ends it, which is what a montage ending sends, interrupted or run out
+ * (it ends where its section chain ends, not where the asset does).
  *
- * <h2>What it carries</h2>
+ * <p>One request carries at most one of these: two decisions in one tick resolve last-writer-wins, right for the one
+ * sequence that happens (a montage interrupted by the next one's play sends CANCEL then START, and START cancels first
+ * anyway).
  *
- * <p>Everything a mover needs to build the move without asking the montage player: the asset by
- * reference, where in it the travel starts and how fast it plays. The asset's length and the model
- * scale are looked up on arrival — both ends hold the same asset and the same tree. And the
- * {@link #predictionKey} of the play it belongs to, which a server holds a START to: its own play
- * under that key, not the client's word, says which montage, how fast and from where. An {@link #op}
- * of {@link #START} replaces whatever montage move is running (a section jump re-anchors by sending
- * another START at the new position); {@link #CANCEL} ends it, which is what a montage ending —
- * interrupted or run out, since a montage ends where its section chain ends, not where the asset
- * does — sends.
- *
- * <p>One request carries at most one of these: two decisions in one tick resolve last-writer-wins,
- * which is right for the one sequence that happens (a montage interrupted by the next one's play
- * sends CANCEL then START, and START cancels first anyway).
- *
- * <p>A block is what was asked for, not what happened: this holds no instance id and no elapsed
- * time, because a replay has to reproduce the tick from the request alone.
+ * <p>What was asked for, not what happened: no instance id and no elapsed time, because a replay has to reproduce the
+ * tick from the request alone.
  */
 public final class MontageMoveIntentBlock implements MoveIntentBlock {
 
@@ -70,8 +59,8 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
     public static final int MAX_REF_LENGTH = 512;
 
     /**
-     * <b>All of it travels</b>, for the reason {@link CharacterIntentBlock#SCHEMA} gives: a request
-     * has one channel and the server has to reproduce a simulation the client already ran.
+     * All of it travels, for the reason {@link CharacterIntentBlock#SCHEMA} gives: a request has one channel and the
+     * server has to reproduce a simulation the client already ran.
      */
     public static final ESStateSchema<MontageMoveIntentBlock> SCHEMA = ESStateSchema.<MontageMoveIntentBlock>builder()
             .varInt("op", ESStateField.NET, b -> b.op, (b, v) -> b.op = v)
@@ -100,8 +89,8 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
             MoveIntentBlocks.register("es:montage_move", MontageMoveIntentBlock::new, SCHEMA);
 
     /**
-     * This request's slice, or the shared defaults when it carries none — <b>read only</b>, as
-     * {@link CharacterIntentBlock#of} says.
+     * This request's slice, or the shared defaults when it carries none — read only, as {@link CharacterIntentBlock#of}
+     * says.
      */
     public static MontageMoveIntentBlock of(MoveIntent intent) {
         MontageMoveIntentBlock block = intent.peek(TYPE);
@@ -118,36 +107,31 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
     public float playRate = 1f;
 
     /**
-     * ⭐⭐⭐ <b>How long a cancelled montage's travel takes to fade</b>, seconds — the blend-out the
-     * cut itself named, not the asset's.
+     * How long a cancelled montage's travel takes to fade, seconds — the blend-out the cut itself named, not the
+     * asset's.
      *
-     * <p>A cut montage does not stop moving the body; it stops moving it <b>as it fades</b>. That is
-     * Unreal's arrangement and it is load-bearing in two directions at once:
-     * {@code PhysWalking} skips {@code CalcVelocity} while {@code HasAnimRootMotion()}, which stays
-     * true for as long as a blending-out montage still has weight, so the attack keeps owning the
-     * body instead of the movement keys grabbing it mid-animation; and because the contribution is
-     * scaled by that weight, what the body receives fades out with the picture rather than stopping
-     * dead under it.
+     * <p>A cut montage stops moving the body as it fades, as in Unreal, and that matters both ways: {@code PhysWalking}
+     * skips {@code CalcVelocity} while {@code HasAnimRootMotion()}, true while a blending-out montage still has weight,
+     * so the attack keeps owning the body instead of the movement keys grabbing it mid-animation; and the contribution
+     * is scaled by that weight, so the travel fades with the picture rather than stopping dead under it. Both failures
+     * were seen: at full strength through the blend, the tail of a dodge snapped back into a body already walking;
+     * ended at the cut, the animation jumped to walking without interpolation and the walking keys took the body while
+     * the attack was still on screen.
      *
-     * <p>⚠️⚠️ Both failures were seen. Carrying the travel at full strength through the blend gave
-     * "翻滚完会往回闪现一小段" — the tail of a dodge played into a body whose player was already
-     * walking. Ending it at the cut instead gave "闪身取消后的动画直接跳到走路,没有插值" and,
-     * worse, handed the body to the walking keys while the attack was still on screen.
-     *
-     * <p>⚠️ It travels because it is the <b>cut's</b> number and a different caller may use a
-     * different one; and because the move fades on its own replicated clock rather than by asking
-     * the mesh how much weight is left, which is a question the two ends answer differently.
+     * <p>It travels because it is the cut's number and another caller may use another, and because the move fades on
+     * its own replicated clock rather than by asking the mesh how much weight is left, which the two ends answer
+     * differently.
      */
     public float fadeOut;
 
     /**
-     * <b>The play this travel belongs to</b> — the montage's prediction key, the one its
-     * {@code Play Montage} made and its Server RPC carried up, so the server's own play of the same
-     * montage has it too ({@code MontagePlayer.instanceByPredictionKey}).
+     * The play this travel belongs to — the montage's prediction key, the one its {@code Play Montage} made and its
+     * Server RPC carried up, so the server's own play of the same montage has it too
+     * ({@code MontagePlayer.instanceByPredictionKey}).
      *
-     * <p>What lets the server check a START against what it is playing itself rather than take the
-     * client's word for it: the montage, how fast, and from where (see {@code MontageClaims}). 0 on a
-     * START is a play nobody predicted — which a client never sends travel for.
+     * <p>Lets the server check a START against what it is playing itself rather than take the client's word: the
+     * montage, how fast and from where ({@code MontageClaims}). 0 on a START is a play nobody predicted, which a client
+     * never sends travel for.
      */
     public int predictionKey;
 
@@ -209,16 +193,13 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
     }
 
     /**
-     * Fills this in as a CANCEL of <b>one named montage's</b> travel.
+     * Fills this in as a CANCEL of one named montage's travel.
      *
-     * <p>⚠️⚠️⚠️ A cancel that names nothing ends whatever is running, and what is running is very
-     * often no longer the thing the sender meant. A montage cut short by its own cancel window
-     * reports that it ended one or more ticks <i>after</i> the montage that cut it has started, so
-     * the dodge's exit ended the attack's travel — on both ends, identically, which is why it
-     * produced no correction to notice it by and simply left the player walking through their own
-     * attack. Naming it makes an exit that arrives late a no-op instead.
-     *
-     * <p>{@code ""} still means "whatever is running", for a caller that genuinely means that.
+     * <p>A cancel naming nothing ends whatever is running, often no longer what the sender meant: a montage cut short
+     * by its own cancel window reports its end a tick or more after the montage that cut it started, so the dodge's
+     * exit ended the attack's travel. It did so identically on both ends, so no correction showed it: the player just
+     * walked through their own attack. Named, a late exit is a no-op. {@code ""} still means "whatever is running",
+     * for a caller that means that.
      */
     public MontageMoveIntentBlock cancel(String ref) {
         op = CANCEL;
@@ -276,10 +257,10 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
     }
 
     /**
-     * An op that is not one of the three asks for nothing; a reference that cannot be one drops the
-     * START with it (a move with no asset is a move that never binds, and a START that binds
-     * nothing would still cancel what was running); the numbers are clamped and a NaN is discarded
-     * rather than clamped, for the reason {@link CharacterIntentBlock#sanitise} gives.
+     * An op that is not one of the three asks for nothing; a reference that cannot be one drops the START with it (a
+     * move with no asset never binds, and a START that binds nothing would still cancel what was running); the numbers
+     * are clamped, and a NaN is discarded rather than clamped, for the reason {@link CharacterIntentBlock#sanitise}
+     * gives.
      */
     @Override
     public void sanitise() {

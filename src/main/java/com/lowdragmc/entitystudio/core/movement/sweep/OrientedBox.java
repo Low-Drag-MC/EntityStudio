@@ -4,16 +4,15 @@ import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
 /**
- * <b>A body's box, standing the body's way up</b> (doc 43, R9.4): the box vanilla gives an entity —
- * as wide as it is deep, as tall as it is — turned by the frame the body's angles are measured in,
- * so that it stands along the body's up.
+ * A body's box, standing the body's way up (doc 43): the box vanilla gives an entity (as wide as it is deep, as tall as
+ * it is) turned by the frame the body's angles are measured in, so that it stands along the body's up.
  *
- * <p>⚠️ <b>Not turned by the body's yaw</b>, exactly as vanilla's is not: an entity's box is the same
- * box whichever way it faces, and a body that turned its collision with its facing would catch on
- * doorways it walks through side-on. Only the frame turns it.
+ * <p>Not turned by the body's yaw, exactly as vanilla's is not: an entity's box is the same whichever way it faces,
+ * and a body whose collision turned with its facing would catch on doorways it walks through side-on. Only the frame
+ * turns it.
  *
- * <p>Doubles, and centred on wherever the caller measures from — a sweep works relative to where the
- * body starts, so the numbers stay small wherever in the world it is.
+ * <p>Doubles, centred on wherever the caller measures from: a sweep works relative to where the body starts, so the
+ * numbers stay small wherever in the world it is.
  */
 public final class OrientedBox {
 

@@ -7,26 +7,20 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import org.joml.Vector3f;
 
 /**
- * <b>An upward speed, held for a while</b> — Unreal's {@code FLayeredMove_JumpImpulseOverDuration}
- * ({@code BasicLayeredMoves.cpp}).
+ * An upward speed, held for a while — Unreal's {@code FLayeredMove_JumpImpulseOverDuration}.
  *
- * <p>The vertical is <i>replaced</i> every tick of the duration and the horizontal is kept, so the
- * body rises at a fixed rate for that long however hard gravity is pulling, and then falls. That is
- * what separates it from a one-tick shove: {@code duration = 0} with a
- * {@link LinearVelocityMove} gives an impulse that gravity starts eating immediately, this holds the
- * climb. A launch that should <b>hang</b> at the top wants {@link JumpToMove}, whose time-mapping
- * curve can flatten the middle of the arc.
+ * <p>The vertical is replaced every tick of the duration and the horizontal kept, so the body rises at a fixed rate
+ * however hard gravity pulls, then falls. A zero-duration {@link LinearVelocityMove} is an impulse gravity starts
+ * eating at once; this holds the climb. A launch that should hang at the top wants {@link JumpToMove}, whose
+ * time-mapping curve can flatten the middle of the arc.
  *
- * <p>⚠️ <b>{@link MoveMixMode#OVERRIDE_VELOCITY} only.</b> Adding an upward speed to whatever the
- * mode proposed is a different move (that is {@code LinearVelocityMove}), and a body whose vertical
- * is being both integrated by gravity and added to by this would climb at a rate nobody chose.
- * Unreal refuses the same way; it {@code ensureMsgf}s, which is a dev-build crash — this says so
- * once and contributes nothing, because a bad mix mode on a knockback is not worth killing a tick
- * over.
+ * <p>{@link MoveMixMode#OVERRIDE_VELOCITY} only: adding an upward speed to the mode's proposal is a different move
+ * ({@code LinearVelocityMove}), and a vertical both integrated by gravity and added to by this climbs at a rate nobody
+ * chose. Unreal refuses too, with an {@code ensureMsgf} (a dev-build crash); this warns once and contributes nothing,
+ * because a bad mix mode on a knockback is not worth killing a tick over.
  *
- * <p>And it folds in the velocity of the platform being left, as Unreal's does
- * ({@code BasicLayeredMoves.cpp:199-204}): a body jumping off a moving deck keeps the deck's speed.
- * See {@code MoveEnv.baseVelocity}.
+ * <p>Folds in the velocity of the platform being left, as Unreal's does: a body jumping off a moving deck keeps the
+ * deck's speed ({@code MoveEnv.baseVelocity}).
  */
 public final class JumpImpulseMove extends LayeredMove {
 
@@ -64,8 +58,8 @@ public final class JumpImpulseMove extends LayeredMove {
                     mixMode);
             return false;
         }
-        // the horizontal survives, which is what makes a jump taken at a run go somewhere — in the
-        // body's frame, as a move is asked inside the solver (doc 43)
+        // the horizontal survives, so a jump taken at a run goes somewhere; in the body's frame, as a move is asked
+        // inside the solver (doc 43)
         out.velocity.set(state.velocity.x, upwardsSpeed, state.velocity.z);
         if (env.baseVelocity.lengthSquared() > 0f) {
             out.velocity.add(MovementUtils.worldToLocal(env.up, new Vector3f(env.baseVelocity)));

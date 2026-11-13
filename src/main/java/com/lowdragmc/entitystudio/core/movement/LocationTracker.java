@@ -5,18 +5,13 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Keeps {@link MoveState}'s location true while the tick is still running.</b>
+ * Keeps {@link MoveState}'s location true while the tick is still running. It is read from the world at the start of
+ * a tick and would otherwise be out of date for anything inside the tick that reads it — the plane constraint asks
+ * how far off its plane the body is after a mode has already swept, on a tick the solver sliced in two.
  *
- * <p>The state's location is established from the world at the start of a tick and would otherwise
- * be a tick out of date by the time anything inside the tick read it — which matters because
- * something does: the plane constraint asks "how far off your plane are you" <i>after</i> a mode has
- * already swept, on a tick the solver sliced in two.
- *
- * <p>⚠️ It adds what the sweep <b>achieved</b>, not what was asked for, and the difference is the
- * whole value of doing it here rather than in the solver's arithmetic: a body stopped by a wall, a
- * body stepped up onto a slab and a body shoved out of a block it was standing inside all moved by
- * something other than the delta they were handed. That answer only exists on the far side of the
- * executor.
+ * <p>It adds what the sweep achieved, not what was asked for, which is why it is here and not in the solver's
+ * arithmetic: a body stopped by a wall, stepped up onto a slab or shoved out of a block it stood inside moved by
+ * something other than the delta it was handed, and that answer only exists on the far side of the executor.
  */
 final class LocationTracker implements MoveExecutor {
 

@@ -9,12 +9,11 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The wing is open — <b>whatever the body was doing</b>, unless it is in water.
+ * The wing is open: glide, whatever the body was doing, unless it is in water.
  *
- * <p>Ordered <b>after</b> {@link EnterFluidTransition} on purpose, and the reason is in vanilla's
- * {@code travel}: its branches are water, then lava, then {@code isFallFlying()}, then everything
- * else. A body that glides into the ocean swims, even though the flag is still set — and it is
- * still set, so surfacing puts it straight back into a glide, which is exactly what happens in
+ * <p>Ordered after {@link EnterFluidTransition} on purpose, following vanilla's {@code travel}, whose branches are
+ * water, then lava, then {@code isFallFlying()}, then everything else. A body that glides into the ocean swims though
+ * the flag is still set, and because it is still set, surfacing puts it straight back into a glide, exactly as in
  * Minecraft.
  *
  * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.GlidingMode}'s own rule,

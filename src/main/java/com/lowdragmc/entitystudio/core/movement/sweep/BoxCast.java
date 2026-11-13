@@ -1,26 +1,25 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
 /**
- * <b>A turned box swept along a straight line against a box that is not turned</b> — a body standing
- * on a wall against the blocks around it (doc 43, R9.4). Exact, not iterated: the separating-axis
- * test extended to time (Eberly, <i>Dynamic Collision Detection using Oriented Bounding Boxes</i>).
+ * A turned box swept along a straight line against a box that is not turned: a body standing on a wall against the
+ * blocks around it (doc 43). Exact, not iterated: the separating-axis test extended to time (Eberly, <i>Dynamic
+ * Collision Detection using Oriented Bounding Boxes</i>).
  *
- * <p>Two convex boxes are apart exactly when some axis separates their projections, and for a pair
- * of boxes fifteen axes are enough to look at — the three face normals of each, and the nine cross
- * products of an edge of one with an edge of the other. Along any one axis, a box moving at constant
- * velocity overlaps the other for one interval of time; the boxes overlap when every axis does, so
- * the first touch is the latest of the intervals' starts, provided it comes before the earliest end.
- * The axis that set it is the contact normal. And a box already overlapping at the start is pushed
- * out along the axis it overlaps least on — the minimum translation, which is what Unreal's
+ * <p>Two convex boxes are apart exactly when some axis separates their projections, and for two boxes fifteen axes are
+ * enough: the three face normals of each, and the nine cross products of an edge of one with an edge of the other.
+ * Along any one axis a box moving at constant velocity overlaps the other for one interval of time; the boxes overlap
+ * when every axis does, so the first touch is the latest of the intervals' starts, provided it comes before the
+ * earliest end, and the axis that set it is the contact normal. A box already overlapping at the start is pushed out
+ * along the axis it overlaps least on: the minimum translation, which is what Unreal's
  * {@code ComputePenetrationAdjustment} is handed.
  *
- * <p>⚠️ <b>Touching is not overlapping.</b> A sweep stops where the faces meet, and two boxes no
- * deeper into each other than {@link #SKIN} are touching: a body resting on a floor slides along it,
- * and leaves it, without being reported as inside it — vanilla's collider draws the line in the same
- * place, with the same epsilon ({@code Shapes.collide}). Only closing on a touching box is a touch.
+ * <p>Touching is not overlapping. A sweep stops where the faces meet, and two boxes no deeper into each other than
+ * {@link #SKIN} are touching: a body resting on a floor slides along it, and leaves it, without being reported as
+ * inside it. Vanilla's collider draws the line in the same place with the same epsilon ({@code Shapes.collide}). Only
+ * closing on a touching box is a touch.
  *
- * <p>Pure arithmetic in doubles; the caller measures from wherever it likes, and small numbers are
- * the caller's to arrange (a sweep measures from where the body starts).
+ * <p>Pure arithmetic in doubles; the caller measures from wherever it likes and keeps the numbers small (a sweep
+ * measures from where the body starts).
  */
 public final class BoxCast {
 
@@ -146,16 +145,14 @@ public final class BoxCast {
         }
 
         /**
-         * One axis: when the two boxes touch along it. False when they never do within the sweep,
-         * which settles the whole question.
+         * One axis: when the two boxes touch along it. False when they never do within the sweep, which settles the
+         * whole question.
          *
-         * <p>⚠️⚠️ The touch is <b>exact</b> — the two faces meeting, gap zero — and the skin is only
-         * what decides whether boxes already that close count as inside each other. The touch used
-         * to be where they overlapped by the skin, so a body came to rest a skin deep in what it
-         * landed on and the next move began inside it: pushed out first, it made more than it was
-         * asked along its up, which read as meeting something, and the solver dropped the upward
-         * velocity of every jump and bounce off a surface the body had landed on. Measured: a body
-         * bounced off a slime wall rose half a block and stopped dead.
+         * <p>The touch is exact (the two faces meeting, gap zero); the skin only decides whether boxes already that
+         * close count as inside each other. With the touch where they overlapped by the skin, a body came to rest a
+         * skin deep in what it landed on and began its next move inside it: pushed out first, it moved more than asked
+         * along its up, which read as meeting something, and the solver dropped the upward velocity of every jump and
+         * bounce off a surface the body had landed on.
          */
         boolean test(double lx, double ly, double lz) {
             double[] a = box.axes;

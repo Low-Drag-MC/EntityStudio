@@ -5,31 +5,22 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
 
 /**
- * <b>What a {@link LayeredMove} leaves behind when it ends.</b>
- *
- * <p>Unreal's {@code FLayeredMoveFinishVelocitySettings}, and the reason it is a setting rather than
- * an implicit rule is that the three sensible answers are genuinely different games:
+ * What a {@link LayeredMove} leaves behind when it ends — Unreal's {@code FLayeredMoveFinishVelocitySettings}. A
+ * setting rather than an implicit rule because the three sensible answers are genuinely different games:
  *
  * <ul>
- *   <li><b>{@link Mode#MAINTAIN}</b> — keep whatever velocity the move was producing and let the
- *       mode take it from there. A dash that ends by handing a fast body back to walking, which
- *       decelerates it. The default, and Unreal's.</li>
- *   <li><b>{@link Mode#SET}</b> — the body's velocity becomes this. {@code stop()} is the common
- *       case and it is what animation root motion normally wants: a montage that threw the body
- *       across the room should not also leave it sprinting when it lands.</li>
- *   <li><b>{@link Mode#CLAMP}</b> — keep the direction, cap the speed. For a move whose own speed is
- *       only appropriate while it is running.</li>
+ *   <li>{@link Mode#MAINTAIN} — keep the velocity the move was producing and let the mode take it from there: a dash
+ *       handing a fast body back to walking, which decelerates it. The default, and Unreal's.
+ *   <li>{@link Mode#SET} — the body's velocity becomes this. {@code stop()} is what root motion normally wants: a
+ *       montage that threw the body across the room should not also leave it sprinting.
+ *   <li>{@link Mode#CLAMP} — keep the direction, cap the speed, for a move whose speed suits only while it runs.
  * </ul>
  *
- * <p><b>It is consumed on the tick the move ends</b>, after the mode has proposed its own move and
- * before anything is executed — {@link LayeredMoveGroup#applyFinishVelocity}. Which means it is the
- * one part of a layered move that has an effect <i>after</i> the move is gone, and the one part that
- * can overrule a mode that had no idea a move was ever running.
+ * <p>Applied on the tick the move ends, after the mode has proposed and before anything is executed
+ * ({@link LayeredMoveGroup#applyFinishVelocity}): the one part of a layered move with an effect after it is gone, and
+ * the one part that can overrule a mode that never knew a move was running.
  *
- * <p>⚠️ <b>Not replicated unless it is set.</b> {@link LayeredMove#writeBase} writes one bit for
- * "this move has finish settings" and the rest only when it does, because the overwhelmingly common
- * move — a knockback — has none, and seventeen bytes per move on a change-driven channel is a real
- * cost for a field almost nothing uses.
+ * <p>Written only when set, behind a presence bit ({@link LayeredMove#writeBase}).
  */
 public final class FinishVelocity {
 
@@ -80,7 +71,7 @@ public final class FinishVelocity {
         return this;
     }
 
-    /** Whether this says anything at all — the test that decides if it is worth sending. */
+    /** Whether this says nothing — the test that decides if it is worth sending. */
     public boolean isDefault() {
         return mode == Mode.MAINTAIN;
     }
@@ -102,9 +93,7 @@ public final class FinishVelocity {
     public void read(ESStateIn in) {
         int ordinal = in.varInt();
         Mode[] values = Mode.values();
-        // clamped rather than trusted, for the reason LayeredMove.readBase gives about its own
-        // enum: this comes off a wire, and an ordinal from a build with more modes has to degrade
-        // to "leave the velocity alone" rather than throw inside a packet decode
+        // clamped, not trusted, as in LayeredMove.readBase: an unknown ordinal degrades to MAINTAIN rather than throw
         mode = ordinal >= 0 && ordinal < values.length ? values[ordinal] : Mode.MAINTAIN;
         velocity.set(in.f32(), in.f32(), in.f32());
         clamp = in.f32();

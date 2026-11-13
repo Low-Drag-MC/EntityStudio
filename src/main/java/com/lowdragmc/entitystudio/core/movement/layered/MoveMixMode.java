@@ -1,56 +1,43 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
 /**
- * How a {@link LayeredMove}'s contribution combines with the movement mode's.
+ * How a {@link LayeredMove}'s contribution combines with the movement mode's — Unreal's {@code EMoveMixMode}, names
+ * included: a knockback wants to be added to whatever walking decided, a dash to replace the velocity while leaving
+ * the turn alone, and root motion to replace the whole answer including the facing.
  *
- * <p>Transcribed from Unreal's {@code EMoveMixMode}, and the names are theirs because the concept is
- * theirs: a knockback wants to be <i>added</i> to whatever walking decided, a dash wants to
- * <i>replace</i> the velocity while leaving the turn alone, and animation root motion wants to
- * replace the whole answer including the facing.
- *
- * <p>Declared per move rather than per type, because the same kind of move legitimately wants
- * different mixing in different games — Unreal's {@code FLayeredMoveBase::MixMode} is a field on the
- * instance for the same reason.
+ * <p>Per move rather than per type, because the same kind of move wants different mixing in different games, as
+ * Unreal's {@code FLayeredMoveBase::MixMode} is a field on the instance.
  */
 public enum MoveMixMode {
 
-    /**
-     * Added to whatever the mode proposed. The knockback case: a body shoved while running should
-     * end up running <i>and</i> shoved.
-     */
+    /** Added to whatever the mode proposed: a body shoved while running ends up running and shoved. */
     ADDITIVE_VELOCITY,
 
     /**
-     * Replaces the proposed velocity — Unreal's "Velocity (linear and angular) should override
-     * others": a turn the move proposes replaces the mode's too, and a move that proposes none leaves
-     * the mode's alone (see {@code MovementMixer}). A dash or a launch.
+     * Replaces the proposed velocity — Unreal's "Velocity (linear and angular) should override others": a turn the
+     * move proposes replaces the mode's too, and a move that proposes none leaves the mode's alone (see
+     * {@code MovementMixer}). A dash or a launch.
      */
     OVERRIDE_VELOCITY,
 
     /**
-     * Replaces the whole proposal — velocity, turn, everything. What animation root motion needs,
-     * because a montage that moves a body is also the thing that turns it — a montage's root motion
-     * move is this, as Unreal's is ({@code AnimRootMotionLayeredMove.cpp:37}).
-     *
-     * <p>The fourth mode below is Unreal's answer to one interaction this one has: root motion
-     * playing while the falling mode wants to keep applying gravity.
+     * Replaces the whole proposal — velocity, turn, everything. What root motion needs, because a montage that moves a
+     * body also turns it; a montage's root motion move is this, as Unreal's is.
+     * {@link #OVERRIDE_EXCEPT_VERTICAL_VELOCITY} is Unreal's answer to root motion playing while the falling mode wants
+     * to keep applying gravity.
      */
     OVERRIDE_ALL,
 
     /**
-     * Replaces the horizontal velocity and <b>leaves the vertical alone</b>, so gravity, a jump
-     * still rising and a lift still carrying all survive the override.
+     * Replaces the horizontal velocity and leaves the vertical alone, so gravity, a jump still rising and a lift still
+     * carrying survive the override.
      *
-     * <p>Unreal's, twice over. {@code UCharacterMovementComponent::ConstrainAnimRootMotionVelocity}
-     * applies it conditionally — <i>"Do not override Velocity.Z if in falling physics, we want to
-     * keep the effect of gravity"</i> ({@code CharacterMovementComponent.cpp:2170-2188}) — and
-     * Mover 2.0 gives it a name of its own, {@code EMoveMixMode::OverrideAllExceptVerticalVelocity},
-     * which a root-motion move switches to while it blends out
-     * ({@code AnimRootMotionLayeredMove.cpp:411}).
+     * <p>Unreal's twice over: {@code UCharacterMovementComponent::ConstrainAnimRootMotionVelocity} applies it when
+     * falling ("Do not override Velocity.Z if in falling physics, we want to keep the effect of gravity"), and Mover
+     * names it {@code OverrideAllExceptVerticalVelocity}, which a root-motion move switches to while it blends out.
      *
-     * <p>A montage's root motion is {@link #OVERRIDE_ALL} and is handed down to this the same two
-     * ways: in a mode that carries {@code Mover.SkipVerticalAnimRootMotion} (falling), and while the
-     * montage blends itself out.
+     * <p>A montage's root motion is {@link #OVERRIDE_ALL} and is handed down to this the same two ways: in a mode
+     * carrying {@code Mover.SkipVerticalAnimRootMotion} (falling), and while the montage blends out.
      */
     OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
 

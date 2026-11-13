@@ -10,22 +10,17 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
 /**
- * <b>A ceiling on how fast a body may walk.</b> Wading, deep snow, carrying something heavy, a
- * bridge nothing crosses faster than a walk.
+ * A ceiling on how fast a body may walk: wading, deep snow, carrying something heavy, a bridge nothing crosses faster
+ * than a walk.
  *
- * <h2>⚠️ Why this is not {@link ScaledSpeedModifier} with a small number</h2>
+ * <p>Not {@link ScaledSpeedModifier} with a small number. A scale is relative, so the same slow leaves a fast body fast
+ * (half a sprinter is still faster than a walker); a cap is absolute, which is what a rule about the world wants: the
+ * mud does not care how fast you were. They also compose differently, which is why both exist: two caps give the lower
+ * of the two, as two ceilings should; two scales multiply, so two slows of a half make a quarter — right for debuffs,
+ * wrong for terrain.
  *
- * <p>A scale is relative, so the same "slow" leaves a fast body fast — half of a sprinter is still
- * faster than a walker. A cap is absolute, and absolute is what a rule about the <i>world</i> wants
- * to say: the mud does not care how fast you were.
- *
- * <p>⭐ They also compose differently, and the difference is the reason both exist. Two caps give
- * the lower of the two, which is what anyone would expect of two ceilings. Two scales multiply, so
- * two independent slows of a half make a quarter — right for debuffs, wrong for terrain.
- *
- * <p>⚠️ Only the top speed. Acceleration and braking are left alone deliberately: a cap answers
- * "how fast", not "how quickly you get there", and a body that reaches a lower ceiling at its usual
- * acceleration is the one that reads as terrain rather than as a debuff.
+ * <p>Only the top speed, deliberately: a cap answers "how fast", not "how quickly you get there", and a body reaching a
+ * lower ceiling at its usual acceleration reads as terrain rather than as a debuff.
  */
 public final class SpeedCapModifier extends MovementModifier {
 
@@ -61,8 +56,8 @@ public final class SpeedCapModifier extends MovementModifier {
         if (character != null) {
             character.maxSpeed = Math.min(character.maxSpeed, cap);
         }
-        // ⭐ The same cap in water and in the air, for the reason ScaledSpeedModifier gives: a cap
-        // that only held on the ground is a cap a player can step out of.
+        // the same cap in water and in the air, for ScaledSpeedModifier's reason: a cap that only held on the ground
+        // is one a player can step out of
         SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
         if (water != null) {
             water.swimSpeed = Math.min(water.swimSpeed, cap);

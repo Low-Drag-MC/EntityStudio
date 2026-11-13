@@ -11,13 +11,12 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
 
 /**
- * <b>A velocity, after putting the body in a mode first</b> — Unreal's {@code FLayeredMove_Launch}
- * ({@code LaunchMove.h}, {@code LaunchMove.cpp}): "provides an impulse velocity to the actor after
- * (optionally) forcing them into a particular movement mode".
+ * A velocity, after putting the body in a mode first — Unreal's {@code FLayeredMove_Launch}: "provides an impulse
+ * velocity to the actor after (optionally) forcing them into a particular movement mode".
  *
- * <p>One tick, overriding, by default — a launch pad. The mode is the move's preferred mode, taken up
- * before the mode is asked, so a body launched from the ground is launched from the air mode rather
- * than braked by the ground's friction on the same tick.
+ * <p>One tick, overriding, by default: a launch pad. The mode is the move's preferred mode, taken up before the mode
+ * is asked, so a body launched from the ground is launched from the air mode rather than braked by the ground's
+ * friction on the same tick.
  */
 public final class LaunchMove extends LayeredMove {
 

@@ -5,20 +5,16 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The tags a body holds</b> — Unreal's {@code UMoverComponent::HasGameplayTagInState}
- * ({@code MoverComponent.cpp:693-742}) and its collector ({@code :3010-3032}), in the one place the
- * solver, the modes and the component all ask.
+ * The tags a body holds — Unreal's {@code UMoverComponent::HasGameplayTagInState} and its collector, in the one place
+ * the solver, the modes and the component all ask. Unreal's order: the loose tags added from outside, the mode the
+ * state names, the running modifiers, the running layered moves; a queued feature holds nothing until it runs, as
+ * there. Then the legs' stance, which Unreal gets from its stance modifier and this project keeps on the legs.
  *
- * <p>Unreal's order: the loose tags added from outside, the mode the state names, the running
- * modifiers, the running layered moves. A queued feature holds nothing until it runs, as there. Then
- * the legs' stance, which Unreal gets from its stance modifier and this project keeps on the legs.
- *
- * <p>⚠️ Two differences, both deliberate. A cancelled feature holds nothing from the moment it is
- * cancelled — Unreal's keeps its tags until the flush that ends it ({@code MovementModifier.cpp:
- * 145-152} only zeroes the duration). And a kind's own tags are one list that both questions read
- * ({@code LayeredMove.kindGameplayTags}): Unreal asks two virtuals that have to agree, and its
- * montage move overrides only {@code HasGameplayTag} ({@code AnimRootMotionLayeredMove.cpp:126-132}),
- * so its tag is found by asking and missing from {@code GetGameplayTags} and every tag event.
+ * <p>Two differences, both deliberate. A cancelled feature holds nothing from the moment it is cancelled; Unreal's
+ * keeps its tags until the flush that ends it (cancelling only zeroes the duration). And a kind's own tags are one
+ * list both questions read ({@code LayeredMove.kindGameplayTags}): Unreal asks two virtuals that have to agree, and
+ * its montage move overrides only {@code HasGameplayTag}, so its tag is found by asking and missing from
+ * {@code GetGameplayTags} and every tag event.
  */
 public final class StateTags {
 
@@ -33,8 +29,8 @@ public final class StateTags {
     }
 
     /**
-     * The tags added from outside the simulation — Unreal's {@code ExternalGameplayTags}. Held by
-     * reference, so the component's own container is read as it changes.
+     * The tags added from outside the simulation — Unreal's {@code ExternalGameplayTags}. Held by reference, so the
+     * component's own container is read as it changes.
      */
     public void external(GameplayTagContainer external) {
         this.external = external == null ? GameplayTagContainer.EMPTY : external;
@@ -56,14 +52,12 @@ public final class StateTags {
     }
 
     /**
-     * {@link #has} without the tags added from outside — what the <b>simulation</b> gives the body:
-     * ChaosMover's {@code UChaosMoverSimulation::HasGameplayTag} ({@code ChaosMoverSimulation.cpp:
-     * 1431-1463}).
+     * {@link #has} without the tags added from outside: what the simulation gives the body, ChaosMover's
+     * {@code UChaosMoverSimulation::HasGameplayTag}.
      *
-     * <p>⚠️ What a rule that changes where the body goes must ask. Every source here is in the state,
-     * so it is replicated and rolled back with it; the outside tags are this copy's alone and are not,
-     * so a replay would re-run the past with today's — and a server that holds one and a client that
-     * does not simulate two different bodies.
+     * <p>What a rule that changes where the body goes must ask. Every source here is in the state, replicated and
+     * rolled back with it; the outside tags are this copy's alone, so a replay would re-run the past with today's, and
+     * a server that holds one and a client that does not would simulate two different bodies.
      */
     public boolean heldBySimulation(MoveState state, @Nullable GameplayTag tag, boolean exact) {
         if (tag == null || tag.isNone()) {

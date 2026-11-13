@@ -1,17 +1,17 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 /**
- * <b>What the frames since the last simulation tick asked for</b>, held until a tick takes it — Unreal's example
+ * What the frames since the last simulation tick asked for, held until a tick takes it — Unreal's example
  * character's cached inputs ({@code CachedMoveInputIntent}, {@code bIsJumpPressed}), which its input handlers write
- * every frame and its {@code OnProduceInput} spends once per tick ({@code MoverExamplesCharacter.cpp:304-340}).
+ * every frame and its {@code OnProduceInput} spends once per tick.
  *
  * <p>Handlers write into {@link #current()}; each field's writes combine within a frame by its own
  * {@link MoveInputField.Merge}, and across frames {@link #drainInto} hands on:
  * <ul>
- *   <li><b>the levels of the last frame</b> — a push, a facing, a mode: what the stick says at the moment the tick is
- *       taken, not a sum over however many frames the tick happened to span;</li>
- *   <li><b>the buttons of every frame</b> since the last tick — a tap shorter than a tick happened on some frame in
- *       the middle — and those of the last frame again on a tick no frame fell in, because a key nobody has let go of
+ *   <li>the levels of the last frame (a push, a facing, a mode): what the stick says when the tick is taken, not a
+ *       sum over however many frames the tick spanned;</li>
+ *   <li>the buttons of every frame since the last tick, since a tap shorter than a tick happened on some frame in
+ *       the middle; and those of the last frame again on a tick no frame fell in, because a key nobody has let go of
  *       is still held.</li>
  * </ul>
  *

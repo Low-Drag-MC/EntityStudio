@@ -9,34 +9,27 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>How much a stance changes what the body can do</b> — Unreal's {@code UStanceSettings}, which
- * ships beside {@code UCommonLegacyMovementSettings} as the second of exactly two settings classes.
+ * How much a stance changes what the body can do — Unreal's {@code UStanceSettings}, which ships beside
+ * {@code UCommonLegacyMovementSettings} as the second of exactly two settings classes.
  *
- * <h2>⚠️ Multipliers where Unreal has absolutes, and that is the whole point of this refactor</h2>
- *
- * <p>Unreal's are absolute: {@code CrouchingMaxSpeed = 200}, written over
- * {@code UCommonLegacyMovementSettings::MaxSpeed} by {@code FStanceModifier::ApplyMovementSettings} and put
- * back from the class default when the modifier ends. That has two consequences here, and both are
- * why ours are ratios:
+ * <p>Multipliers where Unreal has absolutes. Unreal's {@code CrouchingMaxSpeed = 200} is written over
+ * {@code UCommonLegacyMovementSettings::MaxSpeed} by {@code FStanceModifier::ApplyMovementSettings} and put back from
+ * the class default when the modifier ends. Ours are ratios because:
  *
  * <ul>
- *   <li><b>An absolute crouch speed stops tracking a modified base.</b> Slow a body by 40% and then
- *       crouch it, and Unreal's crouch overwrites the slow outright — the debuff silently stops
- *       applying for as long as you hold crouch. A ratio composes.</li>
- *   <li><b>Vanilla's own numbers are ratios.</b> Sneaking is 0.3 of the walk speed and sprinting is
- *       1.3 of it, not 1.3 blocks a second. Writing them as absolutes here would mean re-deriving
- *       them every time an author changed the walk speed.</li>
+ *   <li>an absolute crouch speed stops tracking a modified base: slow a body by 40% and then crouch it, and Unreal's
+ *       crouch overwrites the slow for as long as you hold crouch. A ratio composes;
+ *   <li>vanilla's own numbers are ratios: sneaking is 0.3 of the walk speed and sprinting 1.3 of it, so absolutes would
+ *       need re-deriving every time an author changed the walk speed.
  * </ul>
  *
- * <p>The other half — putting the settings back when the modifier ends — is not a problem we have:
- * a tick's settings are <b>derived</b> from the authored ones rather than written over them, so
- * there is nothing to restore and a rollback into the middle of a crouch reproduces exactly the
- * numbers that tick ran under. Unreal's restore reads the class default object, which is why a
- * crouch that started before a correction is restored to the <i>wrong</i> speed there.
+ * <p>Putting the settings back when the modifier ends is not a problem we have: a tick's settings are derived from the
+ * authored ones rather than written over them, so there is nothing to restore and a rollback into the middle of a
+ * crouch reproduces exactly the numbers that tick ran under. Unreal's restore reads the class default object, which is
+ * why a crouch that started before a correction is restored to the wrong speed there.
  *
- * <p>The capsule half height and eye height Unreal keeps here are ours too, but they belong to the
- * body's shape rather than to movement — {@code BodyShapes} resolves a shape per stance, and a
- * second copy of the number here could disagree with the collider actually in use.
+ * <p>The capsule half height and eye height Unreal keeps here are ours too, but belong to the body's shape:
+ * {@code BodyShapes} resolves a shape per stance, and a second copy here could disagree with the collider in use.
  */
 @ScriptClass(category = "es.movement.settings.stance")
 public class StanceSettings implements MovementSettings {

@@ -9,16 +9,15 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>How a body flies under its own power</b> — creative flight, and anything modelled on it.
+ * How a body flies under its own power: creative flight, and anything modelled on it.
  *
- * <p>Settings rather than fields on {@code FlyingMode} for the reason {@link SwimmingSettings}
- * spells out: a speed a modifier cannot reach is a speed no debuff applies to, and the symptom is a
- * slow effect that silently stops working the moment the body leaves the ground.
+ * <p>Settings rather than fields on {@code FlyingMode} for the reason {@link SwimmingSettings} gives: a speed a
+ * modifier cannot reach is one no debuff applies to, and a slow silently stops working the moment the body leaves the
+ * ground.
  *
- * <p>Expressed as a target speed and a drag rather than as an impulse and a friction because that
- * is the model swimming already uses, and because it keeps the authored numbers meaning what they
- * say: {@link #flySpeed} is the speed a body flies at, not an acceleration whose fixed point
- * somebody has to work out.
+ * <p>A target speed and a drag rather than an impulse and a friction, because swimming already uses that model and it
+ * keeps the authored numbers meaning what they say: {@link #flySpeed} is the speed a body flies at, not an
+ * acceleration whose fixed point somebody has to work out.
  */
 @ScriptClass(category = "es.movement.settings.flight")
 public class FlightSettings implements MovementSettings {

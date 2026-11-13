@@ -10,54 +10,33 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 
 /**
- * <b>Something that changes how a body moves without moving it</b> — Unreal's
- * {@code FMovementModifierBase}.
+ * Something that changes how a body moves without moving it — Unreal's {@code FMovementModifierBase}.
  *
- * <h2>The third channel, and what makes it different from the other two</h2>
+ * <p>The third channel. A {@code LayeredMove} proposes motion, which the solver integrates; an
+ * {@code InstantMoveEffect} writes state once and is gone; a modifier changes the terms the mode works under, for as
+ * long as it lasts (Unreal: "apply changes that indirectly influence the movement simulation, without proposing or
+ * executing any movement"). Using the wrong one fails quietly: a slow written as a layered move must propose a
+ * velocity, so it fights the mode instead of scaling it and the body stutters; written as an instant effect it lasts
+ * one tick.
  *
- * <p>A {@code LayeredMove} <b>proposes motion</b>: it answers "what should be added to this body's
- * movement this tick" and the solver integrates the answer. An {@code InstantMoveEffect}
- * <b>writes state once</b> and is gone. A modifier does neither — it <b>changes the terms</b> the
- * mode is working under, for as long as it lasts. Unreal's own summary: "apply changes that
- * indirectly influence the movement simulation, without proposing or executing any movement".
+ * <p>Settings are derived, not overwritten — a deliberate deviation from Unreal. Unreal's modifiers write the mover's
+ * shared settings in {@code OnStart} and put them back in {@code OnEnd}, reading the class default object to know what
+ * "back" was. Those settings are not synced state, so a rollback has to pair the writes up again by hand: its state
+ * machine fires {@code OnEnd} for a modifier the rollback removed and {@code OnStart} for one it brought in
+ * ({@code RollbackModifiers}), which this group does too ({@link MovementModifierGroup#rolledBack}). But nothing here
+ * depends on that pairing: {@link #applyTo} runs every tick on a fresh copy of the authored settings, so nothing is put
+ * back because nothing was written, and a modifier that stops existing stops being applied. The same reason a movement
+ * graph answers its state rather than writing it.
  *
- * <p>The three are not interchangeable and the failure of using the wrong one is quiet. A slow
- * effect written as a layered move has to propose a velocity, which means it has to know what the
- * body was going to do — so it fights the mode instead of scaling it, and the body stutters when
- * both have an opinion. A slow effect written as an instant effect lasts one tick.
- *
- * <h2>⭐ Settings are DERIVED, not overwritten — a deviation from Unreal, and on purpose</h2>
- *
- * <p>Unreal's modifiers write the mover's shared settings in {@code OnStart} and put them back in
- * {@code OnEnd}, reading the class default object to know what "back" was
- * ({@code StanceModifier.cpp:241-274}). The settings are not part of the synced state, so a
- * rollback has to pair those writes up again by hand: its state machine fires {@code OnEnd} for a
- * modifier the rollback removed and {@code OnStart} for one it brought in
- * ({@code RollbackModifiers}, {@code MovementModeStateMachine.cpp:981-1030}) — which this group does
- * too, see {@link MovementModifierGroup#rolledBack}.
- *
- * <p>But nothing here depends on that pairing. {@link #applyTo} is called <b>every tick, on a
- * fresh copy of the authored settings</b>,
- * and nothing is ever put back because nothing was ever written. A modifier that stops existing
- * stops being applied, which is the whole of its cleanup. This is the same reason a movement graph
- * answers its state rather than writing it.
- *
- * <h2>The four hooks are Unreal's, and run inside the simulation</h2>
- *
- * <p>{@link #onStart} and {@link #onEnd} when it becomes active and stops being;
- * {@link #onPreMovement} and {@link #onPostMovement} around every slice of every tick it is active
- * for — {@code FMovementModifierBase}'s {@code OnStart}/{@code OnEnd}/{@code OnPreMovement}/
- * {@code OnPostMovement} ({@code MovementModifier.h:119-130}).
- *
- * <p>⚠️ <b>Inside</b> the simulation means a correction runs them again, from the snapshot it
- * rewound to. That decides what they may touch:
+ * <p>The four hooks are Unreal's {@code OnStart}/{@code OnEnd}/{@code OnPreMovement}/{@code OnPostMovement}:
+ * {@link #onStart} and {@link #onEnd} when it becomes active and stops being; {@link #onPreMovement} and
+ * {@link #onPostMovement} around every slice of every tick it is active for. They run inside the simulation, so a
+ * correction runs them again from the snapshot it rewound to. That decides what they may touch:
  * <ul>
- *   <li><b>The {@link MoveState}</b> — yes, as a mode does. A write here is replayed with everything
- *       else, so it comes out the same on every run of the tick.</li>
- *   <li><b>The settings</b> — no. They are not state; see above. That is {@link #applyTo}.</li>
- *   <li><b>Anything outside</b> — a sound, a particle, an animation flag — only when
- *       {@link Context#resimulating()} is false, or it happens again on every replayed tick.
- *       Unreal's {@code FMoverEventContext::bIsDuringResimulation} is the same question.</li>
+ *   <li>the {@link MoveState}: yes, as a mode does; a write is replayed with everything else;
+ *   <li>the settings: no, they are not state; that is {@link #applyTo};
+ *   <li>anything outside (a sound, a particle, an animation flag): only when {@link Context#resimulating()} is false,
+ *       or it happens again on every replayed tick. Unreal asks {@code FMoverEventContext::bIsDuringResimulation}.
  * </ul>
  */
 public abstract class MovementModifier {
@@ -84,33 +63,31 @@ public abstract class MovementModifier {
      * tags both apply; two with the same tags do not stack, and the second is dropped. Leave it empty to be cancellable
      * only by the handle the queue node handed back.
      *
-     * @implNote ⚠️ Authored on each modifier, where Unreal's come from the kind: its
-     * {@code FMovementModifierBase::HasGameplayTag} answers false unless a C++ subclass overrides it
-     * ({@code MovementModifier.h:195-201}), so a modifier a designer queues can never be cancelled by a tag. A kind that
-     * always means something may still add its own ({@link #kindGameplayTags}). ⭐ It also decides {@link #matches}, and
-     * travels in the group's header rather than in each kind's payload, so a kind cannot forget to write it.
+     * @implNote Authored on each modifier, where Unreal's come from the kind: its
+     * {@code FMovementModifierBase::HasGameplayTag} answers false unless a C++ subclass overrides it, so a modifier a
+     * designer queues can never be cancelled by a tag. A kind that always means something may still add its own
+     * ({@link #kindGameplayTags}). It also decides {@link #matches}, and travels in the group's header rather than each
+     * kind's payload, so a kind cannot forget to write it.
      */
     @ScriptProperty
     public GameplayTagContainer gameplayTags = new GameplayTagContainer();
 
     /**
-     * ⚠️⚠️ <b>Local to one machine.</b> A handle is minted by whoever queued the modifier and is
-     * used to cancel it later; it is <b>not</b> replicated, because a client and a server minting
-     * handles independently would collide. Unreal says the same thing in
-     * {@code LocalModifierHandle} and has {@code OverwriteHandleIfInvalid} for the rollback case,
-     * which is {@link #adoptHandleIfUnset}.
+     * Local to one machine: minted by whoever queued the modifier, to cancel it later, and not replicated, because a
+     * client and a server minting handles independently would collide. Unreal's {@code LocalModifierHandle} says the
+     * same, with {@code OverwriteHandleIfInvalid} for the rollback case ({@link #adoptHandleIfUnset}).
      */
     private int handle = NO_HANDLE;
 
     public abstract MovementModifierType<?> type();
 
     /**
-     * <b>Changes the terms this tick runs under.</b> Called every tick this modifier is active, on
-     * a copy of the authored settings that is thrown away afterwards.
+     * Changes the terms this tick runs under. Called every tick this modifier is active, on a copy of the authored
+     * settings that is thrown away afterwards.
      *
-     * <p>⚠️ Must be a pure function of this modifier and {@code settings}. Anything it remembers is
-     * state that does not replicate, which presents as a client and a server disagreeing about how
-     * fast a body is — a correction every tick, with nothing in any log.
+     * <p>Must be a pure function of this modifier and {@code settings}. Anything it remembers is state that does not
+     * replicate, which shows up as a client and a server disagreeing about how fast a body is: a correction every tick,
+     * with nothing in any log.
      */
     public abstract void applyTo(SharedSettings settings, MoveState state);
 
@@ -124,26 +101,23 @@ public abstract class MovementModifier {
     public void onEnd(Context context) {}
 
     /**
-     * <b>Just before each slice of a tick it is active for</b> — Unreal's {@code OnPreMovement},
-     * "fired just before a movement Substep".
+     * Just before each slice of a tick it is active for — Unreal's {@code OnPreMovement}, "fired just before a
+     * movement Substep".
      *
-     * <p>After the tick's request has been folded into the state ({@code MoveState.observeInput})
-     * and before the transition rules, the layered moves and the mode — so a stance forced here is
-     * the stance the mode moves in. A tick the mode hands on part-way through has more than one
-     * slice, and this runs for each.
+     * <p>After the tick's request has been folded into the state ({@code MoveState.observeInput}) and before the
+     * transition rules, the layered moves and the mode, so a stance forced here is the stance the mode moves in. A tick
+     * the mode hands on part-way through has more than one slice, and this runs for each.
      *
      * @param slice the part of the tick about to run; {@code slice.dt} is how long it is
      */
     public void onPreMovement(Context context, MoveInput slice) {}
 
     /**
-     * <b>Just after each slice</b> — Unreal's {@code OnPostMovement}. The body has moved and turned
-     * by then, and a mode it asked for <b>has</b> been entered — Unreal advances to the next mode and
-     * then fires this ({@code MovementModeStateMachine.cpp:516-523}).
+     * Just after each slice — Unreal's {@code OnPostMovement}. The body has moved and turned by then, and a mode it
+     * asked for has been entered: Unreal advances to the next mode and then fires this.
      *
-     * <p>Also after a slice a transition rule took before the mode ran: Unreal fires both hooks for
-     * every sub-step whatever happened in it, and a modifier that pairs them — counting, say — is
-     * entitled to have them pair.
+     * <p>Also after a slice a transition rule took before the mode ran: Unreal fires both hooks for every sub-step
+     * whatever happened in it, and a modifier that pairs them (counting, say) is entitled to have them pair.
      */
     public void onPostMovement(Context context, MoveInput slice) {}
 
@@ -155,19 +129,17 @@ public abstract class MovementModifier {
         if (duration < 0f) {
             return false;
         }
-        // ⚠️ `>=` rather than `>`, and it matters at zero: Unreal's "0 means tick exactly once"
-        // falls out of this only if a modifier that has run for no time at all is already finished
-        // once it HAS ticked. `elapsed` is advanced after the tick, so the first tick sees 0.
+        // `>=` rather than `>`, which matters at zero: Unreal's "0 means tick exactly once" falls out of this only
+        // if a zero-duration modifier is finished once it has ticked. `elapsed` is advanced after the tick, so the
+        // first tick sees 0.
         return elapsed >= duration && elapsed > 0f;
     }
 
     /**
-     * Whether {@code other} is the same modifier for the purpose of "do not stack two of these".
-     *
-     * <p>Unreal's default compares the type and nothing else, and its own note admits the
-     * limitation: "Mover expects to only have one type of modifier active at a time". Ours narrows
-     * it by {@link #gameplayTags}, so two slows from two different sources both apply while two
-     * copies of the same one do not stack — an untagged pair falls back to Unreal's rule exactly.
+     * Whether {@code other} is the same modifier for the purpose of "do not stack two of these". Unreal's default
+     * compares the type only and admits the limitation ("Mover expects to only have one type of modifier active at a
+     * time"). Ours narrows it by {@link #gameplayTags}, so two slows from different sources both apply while two copies
+     * of the same one do not stack; an untagged pair falls back to Unreal's rule exactly.
      */
     public boolean matches(MovementModifier other) {
         return other != null && other.type() == type() && other.gameplayTags.equals(gameplayTags);
@@ -183,13 +155,12 @@ public abstract class MovementModifier {
     }
 
     /**
-     * Whether it carries {@code tag} — Unreal's {@code FMovementModifierBase::HasGameplayTag};
-     * {@code exact} wants that very tag rather than it or a child of it.
+     * Whether it carries {@code tag} — Unreal's {@code FMovementModifierBase::HasGameplayTag}; {@code exact} wants that
+     * very tag rather than it or a child of it.
      *
-     * <p>⚠️ Asked the right way round. Unreal's stance modifier has it backwards
-     * ({@code T.MatchesTag(Crouch)} where the rest ask {@code Own.MatchesTag(T)},
-     * {@code StanceModifier.cpp:23-38}), so asking it for {@code Mover.Stance} finds nothing and
-     * cancelling {@code Mover.Stance} leaves the crouch standing.
+     * <p>Asked the right way round. Unreal's stance modifier has it backwards ({@code T.MatchesTag(Crouch)} where the
+     * rest ask {@code Own.MatchesTag(T)}), so asking it for {@code Mover.Stance} finds nothing and cancelling
+     * {@code Mover.Stance} leaves the crouch standing.
      */
     public final boolean hasGameplayTag(GameplayTag tag, boolean exact) {
         GameplayTagContainer kind = kindGameplayTags();
@@ -221,12 +192,9 @@ public abstract class MovementModifier {
     }
 
     /**
-     * ⚠️ Gives a handle to a modifier that came back from a rollback without one.
-     *
-     * <p>Unreal's {@code OverwriteHandleIfInvalid}, and its reason is worth copying out: a
-     * replayed tick restores a modifier from a snapshot, and the snapshot did not carry the local
-     * handle. Without this, the client cannot recognise the modifier it already queued and queues
-     * a second one.
+     * Gives a handle to a modifier that came back from a rollback without one — Unreal's
+     * {@code OverwriteHandleIfInvalid}. A replayed tick restores a modifier from a snapshot that did not carry the
+     * local handle; without this the client cannot recognise the modifier it already queued, and queues a second.
      */
     public void adoptHandleIfUnset(int candidate) {
         if (handle == NO_HANDLE) {
@@ -235,8 +203,8 @@ public abstract class MovementModifier {
     }
 
     /**
-     * ⚠️ <b>Only this kind's own fields.</b> Duration, clock and tags travel in the group's header;
-     * writing them again here would decode as somebody else's field.
+     * Only this kind's own fields: duration, clock and tags travel in the group's header, and writing them again here
+     * would decode as somebody else's field.
      */
     public abstract void write(ESStateOut out);
 
@@ -245,12 +213,9 @@ public abstract class MovementModifier {
     public abstract MovementModifier copy();
 
     /**
-     * Carries duration, clock, tags and handle onto a fresh modifier, so a kind's own {@link #copy}
-     * only has to say what is its own.
-     *
-     * <p>⚠️ It exists because the field-by-field alternative has already cost a bug: the layered
-     * move group's copy dropped a field added after it was written, and nothing failed until a
-     * rollback produced a body that turned when the original had not.
+     * Carries duration, clock, tags and handle onto a fresh modifier, so a kind's own {@link #copy} only has to say
+     * what is its own. Field-by-field copying already cost a bug: the layered move group's copy dropped a field added
+     * later, and nothing failed until a rollback produced a body that turned when the original had not.
      */
     protected final <T extends MovementModifier> T copyBaseTo(T copy) {
         copy.duration = duration;
@@ -265,10 +230,9 @@ public abstract class MovementModifier {
         MoveState state();
 
         /**
-         * Whether this tick is being run again rather than lived for the first time — a
-         * correction's replay, or a trajectory being predicted. Unreal's
-         * {@code bIsDuringResimulation}: the thing a hook asks before doing anything the world would
-         * notice twice.
+         * Whether this tick is being run again rather than lived for the first time: a correction's replay, or a
+         * trajectory being predicted. Unreal's {@code bIsDuringResimulation}, what a hook asks before doing anything
+         * the world would notice twice.
          */
         default boolean resimulating() {
             return false;

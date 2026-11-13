@@ -15,30 +15,20 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A layered move somebody authored as a graph</b> — the runtime side of
- * {@link CompiledMoveGraph}.
+ * A layered move authored as a graph: the runtime side of {@link CompiledMoveGraph}.
  *
- * <p>Unreal's pairing, transcribed: the graph is the shared logic
- * ({@code ULayeredMoveLogic}) and this is one activation of it
- * ({@code FLayeredMoveInstancedData}) — a reference, a parameter block and a state block. Everything
- * else about it is an ordinary {@link LayeredMove}: it lives in {@code MoveState.layered}, so it is
- * snapshotted, replicated, rolled back, saved, and mixed against the mode exactly as a hand-written
- * one is. Nothing downstream knows the difference.
+ * <p>Unreal's pairing: the graph is the shared logic ({@code ULayeredMoveLogic}) and this is one activation of it
+ * ({@code FLayeredMoveInstancedData}) — a reference, a parameter block and a state block. Otherwise it is an ordinary
+ * {@link LayeredMove} in {@code MoveState.layered}: snapshotted, replicated, rolled back, saved and mixed exactly as a
+ * hand-written one, and nothing downstream knows the difference.
  *
- * <h2>⚠️⚠️⚠️ One registered kind for all of them</h2>
+ * <p>{@link #TYPE} is registered once and every authored graph travels inside it, told apart by {@link #graphRef}. A
+ * kind per asset would fold the asset library into the wire index, and the two ends deliberately hold different
+ * libraries, so a move would decode as a different move (see {@code CompiledMoveGraph.ref}).
  *
- * <p>{@link #TYPE} is registered once and every authored graph travels inside it, distinguished by
- * {@link #graphRef} in the payload. Registering a kind per asset would fold the asset library into
- * the wire index — and the two ends deliberately hold different libraries, so the indices would
- * disagree and a move would decode as a different move. See {@code CompiledMoveGraph.ref}.
- *
- * <h2>⚠️ A graph this side does not have is inert, not fatal</h2>
- *
- * <p>{@link #bind} answers null when the reference resolves to nothing, and then this contributes
- * nothing and reports itself finished. That is the same call {@code MontageRootMotionMove} makes,
- * and it is the only safe one: this is decoded inside a packet handler and run inside a solver
- * halfway through a tick, neither of which is a place to throw over an asset a server happens not
- * to ship.
+ * <p>A graph this side does not have is inert, not fatal: {@link #bind} answers null, and the move contributes nothing
+ * and reports itself finished, as {@code MontageRootMotionMove} does. This is decoded in a packet handler and run in a
+ * solver halfway through a tick, neither a place to throw over an asset a server happens not to ship.
  */
 public final class GraphLayeredMove extends LayeredMove {
 
@@ -61,11 +51,10 @@ public final class GraphLayeredMove extends LayeredMove {
     /**
      * An activation of {@code graph}, with its authored defaults applied.
      *
-     * <p>⚠️ The settings are <b>copied onto the instance</b> rather than read through the graph
-     * every tick. They are ordinary {@link LayeredMove} fields, which means a caller may override
-     * one for a particular activation — a heavier knockback that overrides where the light one adds
-     * — and it means the wire form is unchanged. Unreal does the same: the logic class carries
-     * defaults and the activation carries the values.
+     * <p>The settings are copied onto the instance rather than read through the graph every tick: they are ordinary
+     * {@link LayeredMove} fields, so a caller may override one per activation (a heavier knockback that overrides
+     * where the light one adds) and the wire form is unchanged. Unreal's logic class likewise carries defaults and the
+     * activation the values.
      */
     public static GraphLayeredMove of(CompiledMoveGraph graph) {
         GraphLayeredMove move = new GraphLayeredMove();
@@ -89,8 +78,8 @@ public final class GraphLayeredMove extends LayeredMove {
     }
 
     /**
-     * Fills in one of the graph's exposed parameters <b>by name</b> — what a caller who queued the
-     * move by reference has.
+     * Fills in one of the graph's exposed parameters by name, which is what a caller that queued the move by
+     * reference has.
      *
      * @return whether the graph declares one by that name
      */
@@ -110,18 +99,15 @@ public final class GraphLayeredMove extends LayeredMove {
         if (graph == null || !(input.dt > 0f)) {
             return false;
         }
-        // ⚠️ Filled here rather than once per mover and shared. It is two trigonometry calls, and a
-        // mover under several graph moves at once pays them per move — which is the cost of the
-        // group's `generateMove` contract not carrying a scratch. Worth revisiting only if a profile
-        // says so: the ordinary body is under nought or one of these.
+        // Filled per move rather than once per mover and shared, because the group's `generateMove` contract
+        // carries no scratch. Two trigonometry calls per move; an ordinary body runs none or one of these, so worth
+        // revisiting only if a profile says so.
         MoveGraphContext.fillFrame(ctx, state, input, env, settings, forward);
         MoveGraphContext.patchMove(ctx, elapsed, duration, remaining(input.dt));
 
-        // ⚠️⚠️ OnStart runs on the first tick rather than when the move was queued, so that it sees a
-        // real frame — Unreal hands its own a time step for the same reason. The gate is `elapsed`,
-        // which needs no extra field and is exactly right under replay: the group advances it after
-        // generating, so a replay resuming from a snapshot taken mid-move arrives here with elapsed
-        // already past zero and does not start the move over.
+        // OnStart runs on the first tick rather than when queued, so it sees a real frame (Unreal hands its own a
+        // time step for the same reason). Gated on `elapsed`, which the group advances after generating, so a replay
+        // resuming from a snapshot taken mid-move does not start the move over.
         if (elapsed == 0f && graph.hasStartRule()) {
             graph.runStart(withState(), ctx, regs, carried);
         }
@@ -134,12 +120,10 @@ public final class GraphLayeredMove extends LayeredMove {
     }
 
     /**
-     * The block the program reads as parameters: what was queued, then what the move is carrying.
-     *
-     * <p>One block rather than two because {@code ExprProgram} has one {@code OP_LOAD_PARAM} space —
-     * and because the distinction is the author's, not the machine's: a parameter is a slot nothing
-     * writes and a state variable is one {@code GenerateMove} answers with. The compiler knows which
-     * is which and emits the right index; at run time they are the same array.
+     * The block the program reads as parameters: what was queued, then what the move is carrying. One block because
+     * {@code ExprProgram} has one {@code OP_LOAD_PARAM} space, and the difference (a parameter is a slot nothing
+     * writes, a state variable one {@code GenerateMove} answers with) is the author's: the compiler emits the right
+     * index.
      */
     private float[] withState() {
         if (combined.length != parameters.length + carried.length) {
@@ -151,12 +135,8 @@ public final class GraphLayeredMove extends LayeredMove {
     }
 
     /**
-     * ⚠️ Three ways to be done, and the order matters.
-     *
-     * <p>A move whose graph this side does not have goes first: it can never contribute, so leaving
-     * it in the group would be a slot of {@code MAX_MOVES} held for ever by something inert. A move
-     * that has not been asked to run yet falls through to the ordinary duration rule rather than
-     * being dropped — it has not failed, it simply has not started.
+     * Three ways to be done, in order: a graph this side does not have (it can never contribute, and would hold a
+     * {@code MAX_MOVES} slot for ever); the graph's own IsFinished, on a freshly filled frame; the duration.
      */
     @Override
     public boolean isFinished(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
@@ -165,10 +145,8 @@ public final class GraphLayeredMove extends LayeredMove {
             return true;
         }
         if (graph != null && graph.hasFinishedRule()) {
-            // ⚠️ The frame is filled HERE rather than reused from the last generate: the group asks
-            // this before anything has run this tick, so the cached one would be a tick old — and
-            // the clock it is nearly always about (`elapsed`) would answer one tick short, which is
-            // an off-by-one in when a move ends.
+            // Filled here, not reused from the last generate: the group asks this before anything has run this tick,
+            // so the cached frame would be a tick old and `elapsed` one tick short, an off-by-one in when a move ends.
             MoveGraphContext.fillFrame(ctx, state, input, env, settings, forward);
             MoveGraphContext.patchMove(ctx, elapsed, duration, remaining(input.dt));
             if (graph.runFinished(withState(), ctx, regs)) {
@@ -268,9 +246,8 @@ public final class GraphLayeredMove extends LayeredMove {
         copy.parameters = parameters.clone();
         copy.carried = carried.clone();
         copy.combined = combined.clone();
-        // ⚠️ The binding is carried but the scratch is not shared: a snapshot and the live move must
-        // not write into each other's registers, which is the same rule LayeredMove.copy states
-        // about elapsed.
+        // The binding is carried but the scratch is not shared: a snapshot and the live move must not write into
+        // each other's registers (LayeredMove.copy states the same rule about elapsed).
         copy.bound = bound;
         copy.boundTo = boundTo;
         copy.failedToBind = failedToBind;

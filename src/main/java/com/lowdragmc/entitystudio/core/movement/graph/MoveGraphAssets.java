@@ -5,15 +5,12 @@ import org.jetbrains.annotations.Nullable;
 /**
  * How the solver finds a compiled movement graph by reference — {@code MontageAssets} for movement.
  *
- * <p>An interface handed in through {@link com.lowdragmc.entitystudio.core.movement.MoveEnv} rather
- * than a lookup reached for from here, for the reason {@code ESAssets} gives: the two
- * sides of a single-player world deliberately answer differently, and a static resolver cannot
- * express that. It also keeps {@code core} free of the editor's library, which is what the
- * architecture guard enforces.
+ * <p>Handed in through {@link com.lowdragmc.entitystudio.core.movement.MoveEnv} rather than looked up from here: the
+ * two sides of a single-player world deliberately answer differently ({@code ESAssets}), which a static resolver
+ * cannot express, and it keeps {@code core} free of the editor's library, as the architecture guard enforces.
  *
- * <p>Answering null is ordinary, not an error: a body may be running a move whose asset this side
- * does not have, and the right behaviour is for that move to contribute nothing and end — not to
- * throw inside a solver that is halfway through a tick.
+ * <p>Null is ordinary, not an error: a body may run a move whose asset this side does not have, and that move should
+ * contribute nothing and end rather than throw inside a solver halfway through a tick.
  */
 public interface MoveGraphAssets {
 

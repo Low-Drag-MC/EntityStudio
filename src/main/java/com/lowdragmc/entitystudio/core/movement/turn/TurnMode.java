@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
 /**
- * <b>What turns the body while a turn override is on</b> — a Turn Window's choice ({@link TurnOverride}).
+ * What turns the body while a turn override is on — a Turn Window's choice ({@link TurnOverride}).
  *
  * <p>Ours: Unreal has no such switch. A project there flips its character's rotation settings in a notify state of
  * its own ({@code bOrientRotationToMovement}, {@code bUseControllerDesiredRotation}) and back at its end; this is the

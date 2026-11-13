@@ -15,19 +15,18 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
 /**
- * <b>A push away from a point, or a pull toward it, on whatever is close enough</b> — Unreal's
- * {@code FLayeredMove_RadialImpulse} ({@code BasicLayeredMoves.h:351-412}, {@code .cpp:575-691}): an
- * explosion, a vortex, a gravity well.
+ * A push away from a point, or a pull toward it, on whatever is close enough — Unreal's
+ * {@code FLayeredMove_RadialImpulse}, term for term: an explosion, a vortex, a gravity well.
  *
- * <p>Term for term. Within {@link #radius} of the centre the body is given {@link #magnitude} blocks a
- * second along the line from it, less what {@link #distanceFalloff} and {@link #magnitudeOverTime} take
- * off; outside it the move contributes <b>nothing</b> — not a stop, which the mixer would weigh against
- * everything else moving the body. Additive, and one tick long, unless told otherwise.
+ * <p>Within {@link #radius} of the centre the body is given {@link #magnitude} blocks a second along the line from it,
+ * less what {@link #distanceFalloff} and {@link #magnitudeOverTime} take off; outside it the move contributes nothing
+ * — not a stop, which the mixer would weigh against everything else moving the body. Additive and one tick long
+ * unless told otherwise.
  *
- * <p>⚠️ Both curves are read at an x of their own, not across their keys: the falloff at
- * {@code distance / radius} and the time curve at {@code elapsed / duration}, each clamped to
- * {@code [0, 1]} — Unreal's {@code GetFloatValue} of those, so a curve keyed across zero to one means
- * what it looks like. Each takes off {@code 1 − value}, and what is left is clamped to {@code [0, 1]}.
+ * <p>Both curves are read at an x of their own, not across their keys: the falloff at {@code distance / radius} and
+ * the time curve at {@code elapsed / duration}, each clamped to {@code [0, 1]} (Unreal's {@code GetFloatValue} of
+ * those), so a curve keyed across zero to one means what it looks like. Each takes off {@code 1 − value}, and what is
+ * left is clamped to {@code [0, 1]}.
  */
 public final class RadialImpulseMove extends LayeredMove {
 
@@ -58,8 +57,8 @@ public final class RadialImpulseMove extends LayeredMove {
     /**
      * Strength by {@code distance / radius}. None is full strength everywhere inside.
      *
-     * <p>⚠️ This and {@link #magnitudeOverTime} are shared with the move's copies, as Unreal's curve asset pointers are: set a
-     * new curve rather than editing one already queued.
+     * <p>This and {@link #magnitudeOverTime} are shared with the move's copies, as Unreal's curve asset pointers are:
+     * set a new curve rather than editing one already queued.
      */
     @Nullable
     public RichCurve distanceFalloff;
@@ -138,7 +137,7 @@ public final class RadialImpulseMove extends LayeredMove {
         return value < 0f ? 0f : value > 1f ? 1f : value;
     }
 
-    /** Filled before it is read — per instance so a tick allocates nothing. */
+    /** Scratch, filled before read; per instance so a tick allocates nothing. */
     private final Vector3d centre = new Vector3d();
 
     @Override

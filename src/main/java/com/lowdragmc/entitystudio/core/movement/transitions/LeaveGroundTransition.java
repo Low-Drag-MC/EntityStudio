@@ -12,20 +12,19 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Into the air before walking moves a body that is standing on nothing.</b>
+ * Into the air before walking moves a body that is standing on nothing.
  *
- * <p>Walking never starts a tick in that state on its own: it hands the body to the air mode the
- * tick it finds nothing underfoot. The one way in is being put there — a request's suggested mode
- * (Unreal's {@code SuggestedMovementMode}), which the server simulates from and Unreal queues
- * unchecked. Walking has no gravity, only a small downward bias, so a client that named it every
- * tick in mid-air sank at a tenth of a block per second more each tick and steered at walking speed.
- * Asked before the mode moves, the tick is the air mode's.
+ * <p>Walking never starts a tick in that state on its own: it hands the body to the air mode the tick it finds nothing
+ * underfoot. The one way in is being put there by a request's suggested mode (Unreal's {@code SuggestedMovementMode}),
+ * which the server simulates from and Unreal queues unchecked. Walking has no gravity, only a small downward bias, so a
+ * client that named it every tick in mid-air sank at a tenth of a block per second more each tick and steered at
+ * walking speed. Asked before the mode moves, the tick is the air mode's.
  *
- * <p>Brought by {@link com.lowdragmc.entitystudio.core.movement.modes.WalkingMode} itself, first
- * among its rules. {@code grounded} is the server's own answer from the tick before — state, which a
- * request cannot write and a correction restores.
+ * <p>Brought by {@link com.lowdragmc.entitystudio.core.movement.modes.WalkingMode} itself, first among its rules.
+ * {@code grounded} is the server's own answer from the tick before: state, which a request cannot write and a
+ * correction restores.
  *
- * <p>⚠️ Stricter than Unreal, whose walking finds out it is over nothing only after its move.
+ * <p>Stricter than Unreal, whose walking finds out it is over nothing only after its move.
  */
 public class LeaveGroundTransition extends MoveTransition {
 
@@ -42,8 +41,8 @@ public class LeaveGroundTransition extends MoveTransition {
     }
 
     /**
-     * ⚠️ A body with no legged block at all is left alone: it has never been simulated, so "not
-     * grounded" would only mean "not yet asked", and its first walk finds out for itself.
+     * A body with no legged block at all is left alone: it has never been simulated, so "not grounded" would only mean
+     * "not yet asked", and its first walk finds out for itself.
      */
     @Nullable
     @Override

@@ -9,26 +9,17 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
 
 /**
- * <b>Locks a body to a plane for as long as it runs</b> — the runtime way into
- * {@link PlanarConstraintSettings}.
+ * Locks a body to a plane for as long as it runs: the runtime way into {@link PlanarConstraintSettings}.
  *
- * <h2>⭐ Why a modifier and not a setting a script writes</h2>
+ * <p>A modifier, not a setting a script writes. {@code SharedSettings} is what an author set and the simulation may
+ * not touch it: replaying past ticks against a newly written plane is wrong, and snapshotting the plane so a rollback
+ * restores it would forget that it was ever set. A modifier lives in {@link MoveState}, so it replicates and rolls
+ * back; it derives the tick's settings rather than writing the author's; and it ends by ceasing to exist, with nothing
+ * to put back. A cutscene pinning a body to a rail for four seconds is a four-second modifier, and a correction that
+ * rewinds into its middle reproduces exactly the plane that tick ran under.
  *
- * <p>{@code SharedSettings} is what an author set and the simulation may not touch it — a script that
- * wrote a plane into it would break replay in the way that class spells out: replaying past ticks
- * against the new plane is wrong, and snapshotting the plane so a rollback restores it would forget
- * that the plane was ever set.
- *
- * <p>A modifier is the mechanism that already solves this. It lives in {@link MoveState}, so it
- * replicates and rolls back; it derives the tick's settings rather than writing the author's; and
- * it ends by ceasing to exist, with nothing to put back. A cutscene that pins a body to a rail for
- * four seconds is a four-second modifier, and a correction that rewinds into the middle of it
- * reproduces exactly the plane that tick ran under.
- *
- * <p>⚠️ Both halves of the constraint follow from the derived settings, so queueing this gets the
- * direction rule and the location rule together — they are the two halves of
- * {@code MoveSolver.constrainToPlane}. Neither is reachable on its own and neither means much
- * without the other.
+ * <p>Queueing it gets both halves of the constraint together, the direction rule and the location rule of
+ * {@code MoveSolver.constrainToPlane}: neither is reachable on its own, and neither means much without the other.
  */
 public final class PlaneConstraintModifier extends MovementModifier {
 
@@ -81,7 +72,7 @@ public final class PlaneConstraintModifier extends MovementModifier {
         plane.planeConstraintOffset = offset;
     }
 
-    /** ⚠️ {@code f64} for the offset. It is a world coordinate; see the field. */
+    /** {@code f64} for the offset: it is a world coordinate (see the field). */
     @Override
     public void write(ESStateOut out) {
         out.f32(normal.x);
@@ -90,7 +81,7 @@ public final class PlaneConstraintModifier extends MovementModifier {
         out.f64(offset);
     }
 
-    /** ⚠️ One read per line. Java evaluates arguments left to right, but a decoder is not the place to lean on that. */
+    /** One read per line: Java evaluates arguments left to right, but a decoder is not the place to lean on that. */
     @Override
     public void read(ESStateIn in) {
         float nx = in.f32();

@@ -6,41 +6,32 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * The mutable thing several producers write into before it becomes one {@link MoveIntent}.
+ * The mutable thing several producers write into before it becomes one {@link MoveIntent} — Unreal's
+ * {@code FMoverInputCmdContext&} out-parameter, which is one for the same reason: {@code UMoverComponent} gathers from
+ * {@code InputProducers[]} when {@code bGatherInputFromAllInputProducerComponents} is set, so more than one thing gets
+ * a say and none may simply overwrite the others.
  *
- * <p>Unreal's {@code FMoverInputCmdContext&} out-parameter, and it is an out-parameter there for the
- * same reason it is a class here: {@code UMoverComponent} gathers from
- * {@code InputProducers[]} when {@code bGatherInputFromAllInputProducerComponents} is set, so more
- * than one thing gets a say and none of them may simply overwrite the others.
+ * <p>How several producers combine:
  *
- * <h2>How several producers combine</h2>
+ * <ul>
+ *   <li>{@code forward} / {@code strafe}: added, then clamped to the unit disc once at {@link #build} — the
+ *       accumulator rule of {@code MovementComponent.addInputVector}: two systems each pushing half means half, each
+ *       pushing fully means full, not double;
+ *   <li>flags: or — "anything wants to jump" is a jump;
+ *   <li>{@code yaw} / {@code pitch} / {@code orientationIntent}: last writer wins. An angle has no meaningful
+ *       addition, and two producers with an opinion about where to look is an authoring mistake, not a case to blend;
+ *   <li>anything in a {@linkplain #block custom block}: its field's own rule ({@link MoveInputField}), written through
+ *       {@link #set}. Written directly through {@link #block}, last writer wins (Unreal's producers likewise call
+ *       {@code FindOrAddMutableDataByType} and write in turn), but only into this gather: see {@link #block}.
+ * </ul>
  *
- * <table>
- *   <tr><th>field</th><th>rule</th><th>why</th></tr>
- *   <tr><td>{@code forward} / {@code strafe}</td><td><b>added</b>, then clamped to the unit disc
- *       once at {@link #build}</td><td>the same accumulator rule as
- *       {@code MovementComponent.addInputVector}: two systems each pushing half means half, two
- *       each pushing fully means full and not double</td></tr>
- *   <tr><td>flags</td><td><b>or</b></td><td>"anything wants to jump" is a jump</td></tr>
- *   <tr><td>{@code yaw} / {@code pitch} / {@code orientationIntent}</td><td><b>last writer wins</b>
- *       </td><td>an angle has no addition that means anything. Two producers with an opinion about
- *       where to look is an authoring mistake, not a case to blend</td></tr>
- *   <tr><td>anything in a {@linkplain #block custom block}</td><td><b>its field's own rule</b></td>
- *       <td>a block declares its fields ({@link MoveInputField}) and each says how it combines;
- *       written through {@link #set}. Written directly through {@link #block}, last writer wins —
- *       Unreal's producers likewise call {@code FindOrAddMutableDataByType} and write in turn — but
- *       only into this gather: see {@link #block}</td></tr>
- * </table>
+ * <p>The first three are the character block's fields' rules ({@link CharacterIntentBlock#MOVE} adds, its buttons or),
+ * stated where the Java calls are too, so the two cannot disagree.
  *
- * <p>The rows above are the character block's fields' rules ({@link CharacterIntentBlock#MOVE} adds,
- * its buttons or), stated where the Java calls are too, so the two cannot disagree.
+ * <p>Reused across ticks and {@link #reset} before each gather: it runs once per driven mover per tick.
  *
- * <p>Reused across ticks and {@link #reset} before each gather, because this runs once per driven
- * mover per tick and a per-tick allocation at a thousand movers is the kind of garbage that only
- * shows up in a profile.
- *
- * <p>No Minecraft in here: turning a key into a number is arithmetic that can be wrong, and
- * arithmetic that can be wrong should be provable without a server.
+ * <p>No Minecraft here: turning a key into a number is arithmetic that can be wrong, and should be provable without a
+ * server.
  */
 public final class MoveIntentBuilder {
 
@@ -59,12 +50,10 @@ public final class MoveIntentBuilder {
     private int contributions;
 
     /**
-     * <b>Which fields this gather wrote</b>, a {@code long} per block type (by {@link MoveIntentBlockType#index()}),
-     * a bit per field (by {@link MoveInputField#index()}).
-     *
-     * <p>What lets a cache that several frames wrote be handed on field by field under each field's own rule
-     * ({@code PlayerInputComponent}), instead of guessing from the values — a push of zero and a push nobody
-     * made, a facing of zero and a facing nobody asked for, are different statements.
+     * Which fields this gather wrote, a {@code long} per block type (by {@link MoveIntentBlockType#index()}), a bit per
+     * field (by {@link MoveInputField#index()}). Lets a cache several frames wrote be handed on field by field under
+     * each field's own rule ({@code PlayerInputComponent}) instead of guessing from the values: a push of zero and a
+     * push nobody made, a facing of zero and a facing nobody asked for, are different statements.
      */
     private long[] written = new long[0];
 
@@ -72,17 +61,15 @@ public final class MoveIntentBuilder {
     private final Vector3f stickScratch = new Vector3f();
 
     /**
-     * Empties this and remembers the body's facing, <b>without</b> counting as a contribution.
+     * Empties this and remembers the body's facing, without counting as a contribution.
      *
-     * <p>The seed matters because {@code forward}/{@code strafe} are relative to {@link #yaw()}: a
-     * producer that only says "walk forward" — an AI, a conveyor — means forward along the body, not
-     * along world +Z. Leaving the seed at zero made the same component walk north on a body facing
-     * south, which looks like a movement bug and is an input one. A producer with an opinion about
-     * where to look overwrites it with {@link #look}.
+     * <p>The seed matters because {@code forward}/{@code strafe} are relative to {@link #yaw()}: a producer that only
+     * says "walk forward" (an AI, a conveyor) means along the body, not world +Z. Left at zero, the same component
+     * walked north on a body facing south. A producer with an opinion about where to look overwrites it with
+     * {@link #look}.
      *
-     * <p><b>The character block is not created here.</b> It is minted by the first thing that writes
-     * something character-shaped, so a mover whose producers only speak in blocks of their own never
-     * puts a strafe axis and a crouch bit on the wire.
+     * <p>The character block is not created here but by the first character-shaped write, so a mover whose producers
+     * only speak in blocks of their own never puts a strafe axis and a crouch bit on the wire.
      */
     public void reset(float bodyYaw, float bodyPitch) {
         staging.clear(0);
@@ -95,9 +82,8 @@ public final class MoveIntentBuilder {
     // ---- fields: what an author writes ----
 
     /**
-     * <b>Writes one field</b> — the way every graph node writes a request, and the one way in that records
-     * which fields were written. The field's own rule decides how it combines with what is already here
-     * ({@link MoveInputField.Merge}).
+     * Writes one field — how every graph node writes a request, and the one way in that records which fields were
+     * written. The field's own rule decides how it combines with what is already here ({@link MoveInputField.Merge}).
      *
      * @param values one per {@link MoveInputField#pins()}; a missing or mistyped one is the pin's default
      */
@@ -108,9 +94,9 @@ public final class MoveIntentBuilder {
     }
 
     /**
-     * <b>Takes a field back out</b> of what has been gathered — whatever the producers wrote into it, under whatever
-     * rule — and forgets that it was written. What a lock on the field does ({@link MoveInputLocks}). Not a
-     * contribution, and nothing is minted: a block nobody wrote has nothing to take out.
+     * Takes a field back out of what has been gathered, whatever the producers wrote into it, and forgets that it was
+     * written: what a lock on the field does ({@link MoveInputLocks}). Not a contribution, and nothing is minted: a
+     * block nobody wrote has nothing to take out.
      */
     public MoveIntentBuilder clear(MoveInputField field) {
         MoveIntentBlock block = staging.peek(field.block());
@@ -162,41 +148,34 @@ public final class MoveIntentBuilder {
     }
 
     /**
-     * Whether any producer contributed.
-     *
-     * <p>The distinction that matters is "nobody is steering this" versus "somebody is steering it
-     * and asked for nothing" — a released key. The first must leave a mover's other drivers alone;
-     * the second must actively mean stop. A zeroed intent cannot tell them apart, so the flag does.
+     * Whether any producer contributed: "nobody is steering this", which must leave a mover's other drivers alone,
+     * versus "somebody is and asked for nothing" (a released key), which must mean stop. A zeroed intent cannot tell
+     * them apart.
      */
     public boolean touched() {
         return contributions > 0;
     }
 
     /**
-     * How many writes this gather has had so far, from every producer.
-     *
-     * <p>For a producer that needs to know whether <i>it</i> said anything — compare before and
-     * after its own turn. {@link #touched()} cannot answer that once an earlier producer has
-     * written. {@code PlayerInputComponent} is the reader: a tick it had nothing to say is steering
-     * that was interrupted.
+     * How many writes this gather has had so far, from every producer — for one that needs to know whether it said
+     * anything (compare before and after its turn), which {@link #touched()} cannot answer once an earlier producer
+     * wrote. {@code PlayerInputComponent} reads it: a tick it had nothing to say is interrupted steering.
      */
     public int contributions() {
         return contributions;
     }
 
     /**
-     * A feature's own slice of this request, to write into. <b>The extension point.</b>
+     * A feature's own slice of this request, to write into: the extension point.
      *
-     * <p>Writing to it counts as a contribution, because a producer that only sets its own block is
-     * still steering: without that, a prefab whose whole input is one button of its own block would be treated
-     * as unsteered and its request never applied. Every other write here goes through this, which
-     * is what makes {@link #contributions()} a count of all of them.
+     * <p>Writing to it is a contribution, since a producer that only sets its own block is still steering; otherwise a
+     * prefab whose whole input is one button of its own block would be treated as unsteered. Every other write here
+     * goes through this, so {@link #contributions()} counts them all.
      *
-     * <p>⚠️ <b>A direct write reaches the request only when this is the gather itself</b> — the builder handed to a
-     * producer's {@code produceInput}. A builder that frames of input write into and a tick takes later
-     * ({@link IntentFrames}: an input host's {@code intent()} and {@code externalIntent()}) hands on the fields that
-     * were written through {@link #set} or the field methods below, field by field under each one's rule, and
-     * nothing else.
+     * <p>A direct write reaches the request only when this is the gather itself, the builder handed to a producer's
+     * {@code produceInput}. A builder that frames of input write into and a tick takes later ({@link IntentFrames}: an
+     * input host's {@code intent()} and {@code externalIntent()}) hands on only the fields written through
+     * {@link #set} or the field methods below, field by field under each one's rule.
      */
     public <T extends MoveIntentBlock> T block(MoveIntentBlockType<T> type) {
         contributions++;
@@ -204,11 +183,9 @@ public final class MoveIntentBuilder {
     }
 
     /**
-     * The character slice, minted and seeded with the body's facing on first use.
-     *
-     * <p>Public for a producer with something to say that the field methods do not cover, which should reach
-     * the same block they write to rather than inventing a second one — into its own gather only, as
-     * {@link #block} says.
+     * The character slice, minted and seeded with the body's facing on first use. Public for a producer with something
+     * the field methods do not cover, to reach the block they write to — into its own gather only, as {@link #block}
+     * says.
      */
     public CharacterIntentBlock character() {
         boolean fresh = staging.peek(CharacterIntentBlock.TYPE) == null;
@@ -230,13 +207,11 @@ public final class MoveIntentBuilder {
     }
 
     /**
-     * Where the controller is looking. Also the frame {@code forward}/{@code strafe} are relative to.
+     * Where the controller is looking, and the frame {@code forward}/{@code strafe} are relative to.
      *
-     * <p><b>Calling this is what makes the look direction real</b> — it raises {@link MoveFlags#LOOK},
-     * and everything downstream that treats the two as different quantities (the aim offset,
-     * {@code LeashedTurnGenerator}) is gated on that bit. A producer that only says "walk forward" leaves the
-     * seed from {@link #reset} standing, which is the body's own facing, and the request that comes
-     * out says so.
+     * <p>Calling this is what makes the look real: it raises {@link MoveFlags#LOOK}, which everything that treats look
+     * and facing as different (the aim offset, {@code LeashedTurnGenerator}) is gated on. A producer that only says
+     * "walk forward" leaves the seed from {@link #reset}, the body's own facing, and the request says so.
      */
     public MoveIntentBuilder look(float yaw, float pitch) {
         CharacterIntentBlock block = character();
@@ -268,8 +243,8 @@ public final class MoveIntentBuilder {
     public MoveIntentBuilder orientTo(float x, float y, float z) {
         CharacterIntentBlock block = character();
         block.orientationIntent.set(x, y, z);
-        // here and not only on receipt, so what the client simulates is bit-for-bit what the server
-        // will: see sanitiseDirection for why running it twice is safe
+        // here as well as on receipt, so the client simulates bit for bit what the server will (sanitiseDirection is
+        // idempotent)
         CharacterIntentBlock.sanitiseDirection(block.orientationIntent);
         markWritten(CharacterIntentBlock.ORIENTATION_INTENT);
         return this;
@@ -292,15 +267,13 @@ public final class MoveIntentBuilder {
     }
 
     /**
-     * <b>Asks for a velocity rather than a direction</b>, world space, blocks per second — Unreal's
-     * {@code SetVelocityInput} ({@code MoverDataModelTypes.h:282}). For a producer that already knows
-     * where it wants the body to be going and how fast: a path follower, a script steering to a
-     * point.
+     * Asks for a velocity rather than a direction, world space, blocks per second — Unreal's {@code SetVelocityInput}.
+     * For a producer that already knows where the body should be going and how fast: a path follower, a script
+     * steering to a point.
      *
-     * <p>Last writer wins, and it wins over {@link #move}: a request carries one kind of move input,
-     * as Unreal's does, and a producer asking for a velocity has said more than one asking for a
-     * direction. A zero velocity is not "nothing": it is "stop", which the mode honours at once
-     * unless the settings say to brake to it.
+     * <p>Last writer wins, and it wins over {@link #move}: a request carries one kind of move input, as Unreal's does,
+     * and a velocity says more than a direction. A zero velocity is not "nothing" but "stop", which the mode honours at
+     * once unless the settings say to brake to it.
      */
     public MoveIntentBuilder moveVelocity(float x, float y, float z) {
         CharacterIntentBlock block = character();
@@ -322,18 +295,16 @@ public final class MoveIntentBuilder {
     }
 
     /**
-     * <b>Re-expresses what has been gathered relative to a movement base</b>, so that it means the
-     * same thing whenever it is simulated — Unreal's example producer's {@code bUseBaseRelativeMovement}
-     * block ({@code MoverExamplesCharacter.cpp:271-290}). {@code baseYaw} is how far the base is turned about the
-     * body's up now ({@code MoveTarget.movementBaseYaw}).
+     * Re-expresses what has been gathered relative to a movement base, so it means the same whenever it is simulated —
+     * the {@code bUseBaseRelativeMovement} block of Unreal's example producer. {@code baseYaw} is how far the base is
+     * turned about the body's up now ({@code MoveTarget.movementBaseYaw}).
      *
-     * <p>Turns the stick, the velocity and the facing by {@code -baseYaw}; leaves the look alone,
-     * which is world space in Unreal's input as it is here. Undone by {@code MoveIntent.applyTo}
-     * against where the base faces when the tick is simulated.
+     * <p>Turns the stick, the velocity and the facing by {@code -baseYaw}; leaves the look alone, world space in
+     * Unreal's input as here. Undone by {@code MoveIntent.applyTo} against where the base faces when the tick is
+     * simulated.
      *
-     * <p>⚠️ <b>Call it last.</b> Anything written after it is read in the base's frame too, and a
-     * later producer pushing in world space would be pushing in the wrong direction by however far
-     * the base has turned.
+     * <p>Call it last: anything written after it is read in the base's frame too, so a later producer pushing in world
+     * space would push wrong by however far the base has turned.
      */
     public MoveIntentBuilder relativeToBase(int baseKind, long baseKey, int basePart, float baseYaw) {
         CharacterIntentBlock block = character();
@@ -351,13 +322,11 @@ public final class MoveIntentBuilder {
     }
 
     /**
-     * Whether a producer said anything about the facing, either way.
-     *
-     * <p>Three states, not two: "turn to face this", "deliberately do not turn", and "no opinion,
-     * let the producer's policy decide" — {@code PlayerInputComponent}'s orientation settings, which
-     * it applies after its script has run. Collapsing the last two would make a script that wants
-     * the body to hold still indistinguishable from one that never thought about it, and the policy
-     * would silently turn the body away. The request itself only has two: a direction or zero.
+     * Whether a producer said anything about the facing, either way. Three states, not two: "turn to face this",
+     * "deliberately do not turn", and "no opinion, let the producer's policy decide" ({@code PlayerInputComponent}'s
+     * orientation settings, applied after its script). Collapsing the last two, a script that wants the body held
+     * still would look like one that never thought about it, and the policy would turn the body away. The request
+     * itself has only two: a direction or zero.
      */
     public boolean orientationDecided() {
         return wrote(CharacterIntentBlock.ORIENTATION_INTENT);
@@ -384,10 +353,8 @@ public final class MoveIntentBuilder {
 
     // ---- readers ----
     //
-    // ⚠️ These must NOT go through character(): minting the block is a contribution, so a reader
-    // that did would turn "has anybody steered this" true merely by being asked. The answer when no
-    // producer has written anything character-shaped is the seed, which is what the block would have
-    // been created holding.
+    // Not through character(): minting the block is a contribution, so a reader would make "has anybody steered
+    // this" true by asking. With no character-shaped write the answer is the seed, which the block would have held.
 
     public float forward() {
         CharacterIntentBlock block = staging.peek(CharacterIntentBlock.TYPE);
@@ -415,16 +382,10 @@ public final class MoveIntentBuilder {
     }
 
     /**
-     * The character slice as it stands, or null if nothing character-shaped was written.
-     *
-     * <p>For a producer that <b>accumulates into one of these across frames</b> and hands the result
-     * to the request builder at simulation time — see {@code PlayerInputComponent}. The readers above
-     * cover one field each and that caller needs all of them together, including the two
-     * ({@code orientationIntent}, and the flags) that have no reader because nothing else has ever
-     * needed to read them back.
-     *
-     * <p>⚠️ {@link #peek}, not {@link #character()}: minting the block is a contribution, so asking
-     * must not be able to turn {@link #touched()} true.
+     * The character slice as it stands, or null if nothing character-shaped was written — for a producer that
+     * accumulates into one of these across frames and hands the result on at simulation time
+     * ({@code PlayerInputComponent}), which needs every field at once, {@code orientationIntent} included. A peek, not
+     * {@link #character()}: asking must not turn {@link #touched()} true.
      */
     @Nullable
     public CharacterIntentBlock peekCharacter() {
@@ -438,16 +399,12 @@ public final class MoveIntentBuilder {
     }
 
     /**
-     * Freezes what was gathered into the request that will be sent, applied and — if this is a
-     * predicting client — replayed.
+     * Freezes what was gathered into the request that will be sent, applied and, on a predicting client, replayed.
+     * Always an independent copy: it is kept for a rollback window, and the staging object would let the next tick's
+     * gather rewrite a request already sent.
      *
-     * <p>An independent copy, always: what comes out is kept for the length of a rollback window,
-     * and handing back the staging object would let the next tick's gather rewrite a request that
-     * has already been sent.
-     *
-     * <p>The push is clamped <b>here</b> and once. Clamping in {@link #move} would make the result
-     * depend on the order producers ran in, since two contributions of 0.8 would become 1.0 + 0.8
-     * rather than 1.6 normalised.
+     * <p>The push is clamped here, once; clamping in {@link #move} would make the result depend on the order producers
+     * ran in.
      */
     public MoveIntent build(int seq) {
         MoveIntent built = staging.withSeq(seq);

@@ -17,33 +17,24 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A turn generator an author drew</b> — Unreal's {@code UBlueprintableTurnGenerator}
- * ({@code ModularMovement.h:88-92}), whose entire reason for existing its own comment gives: "Base
- * class for blueprint-implemented turn generators."
+ * A turn generator an author drew — Unreal's {@code UBlueprintableTurnGenerator}. {@link TurnGenerator} is the Java
+ * half; Unreal ships both so that a project wanting "snap to the nearest enemy while this attack plays" does not need
+ * a compiler to say so.
  *
- * <p>The Java half of this feature is {@link TurnGenerator}: subclass it, and a mode can be handed
- * one. This is the other half, and Unreal ships both for the same reason — a project that wants
- * "snap to the nearest enemy while this attack plays" should not need a compiler to say so.
- *
- * <h2>How the graph is asked</h2>
- *
- * <p>It is an ordinary move graph, run once per tick, and the arrangement is
- * {@code GraphLayeredMove}'s exactly — the same {@code CompiledMoveGraph}, the same frame, the same
- * result block. Only two things are particular to this caller:
+ * <p>An ordinary move graph run once per tick, arranged exactly as {@code GraphLayeredMove} (the same
+ * {@code CompiledMoveGraph}, frame and result block), except:
  *
  * <ul>
- *   <li>the <b>target orientation</b> arrives in the frame, as {@code target_yaw} /
- *       {@code target_pitch} / {@code target_roll} — {@link MoveGraphContext#patchTurn}, which is
- *       the {@code TargetOrientation} argument of Unreal's {@code GetTurn};</li>
- *   <li>only the <b>angular</b> thirds of the result are read. A graph here that sets a velocity is
- *       not wrong so much as unheard: this seam answers "how fast to turn", and the linear half of
- *       a proposal belongs to the mode or to a layered move.</li>
+ *   <li>the target orientation arrives in the frame as {@code target_yaw} / {@code target_pitch} /
+ *       {@code target_roll} ({@link MoveGraphContext#patchTurn}), the {@code TargetOrientation} argument of Unreal's
+ *       {@code GetTurn};
+ *   <li>only the angular parts of the result are read. A velocity set here is unheard rather than wrong: this answers
+ *       "how fast to turn", and the linear half belongs to the mode or a layered move.
  * </ul>
  *
- * <p>⚠️ <b>No state between ticks.</b> {@link TurnGenerator} forbids it for the reason every mode
- * does — the solver is a pure function and a field written during a tick would survive a rollback —
- * and a graph is held to the same rule here by being given a fresh state block it never reads back.
- * A rule that needs memory is a layered move, which has a replicated place to put it.
+ * <p>No state between ticks. {@link TurnGenerator} forbids it as every mode does (the solver is pure, and a field
+ * written during a tick would survive a rollback), and a graph is held to it by getting a zeroed state block every
+ * tick that is never copied back. A rule that needs memory is a layered move, which has a replicated place for it.
  */
 public class GraphTurnGenerator extends TurnGenerator {
 
@@ -52,37 +43,31 @@ public class GraphTurnGenerator extends TurnGenerator {
     /**
      * Which graph, by the reference its side's library resolves.
      *
-     * <p>⚠️ <b>A plain string, and the Inspector must not draw it as one.</b> An asset picker lives
-     * in {@code runtime}, and {@code ArchitectureGuardTest.theReplayedSimulationIsPure} forbids
-     * {@code core/movement} from naming anything outside itself — so the row is drawn on the other
-     * side of that line ({@code TurnGeneratorRows}), the same split every other drawing of a
-     * replayed type makes. It was a bare text box for one commit, which meant an author had to type
-     * {@code file(./ldlib2/…/Turn.es_move_graph.nbt)} from memory.
+     * <p>A plain string, which the Inspector must not draw as a text box (an author would type
+     * {@code file(./ldlib2/…/Turn.es_move_graph.nbt)} from memory). The asset picker lives in {@code runtime}, and
+     * {@code ArchitectureGuardTest.theReplayedSimulationIsPure} forbids {@code core/movement} from naming anything
+     * outside itself, so the row is drawn on the other side of that line ({@code TurnGeneratorRows}), as every replayed
+     * type's is.
      */
     @Configurable(name = "es.movement.turn.graph", tips = "es.movement.turn.graph.tip")
     public String graphRef = "";
 
     /**
-     * <b>What the author filled in for the graph's declared variables</b>, by name.
-     *
-     * <p>A graph declares its parameters ({@code MoveGraphDocument.Var}) and every activation gets a
-     * block of them. A layered move's come from the {@code Queue Layered Move} node's pins; a turn
-     * generator has no caller to ask, so they come from here — and without them the graph runs on
-     * its authored defaults forever, which makes "a leash of 50" a number only its author can
+     * What the author filled in for the graph's declared variables ({@code MoveGraphDocument.Var}), by name. A layered
+     * move's come from the {@code Queue Layered Move} node's pins; a turn generator has no caller, so they come from
+     * here — without them the graph runs on its defaults forever, and "a leash of 50" is a number only its author can
      * change.
      *
-     * <p>⚠️ <b>By name, not by slot.</b> Slots move when a graph gains or loses a variable, and this
-     * value is persisted in a prefab that outlives the graph's editing. A name that no longer exists
-     * is dropped on bind, which is the same forgiving rule the readings follow.
+     * <p>By name, not slot: slots move when a graph gains or loses a variable, and this is persisted in a prefab that
+     * outlives the graph's editing. A name that no longer exists is ignored on bind, the forgiving rule the readings
+     * follow.
      *
-     * <p>⚠️⚠️ Not {@code @Configurable}: the rows are one per declared variable of whichever graph
-     * is referenced, which no annotation can describe. {@code TurnGeneratorRows} builds them from
-     * {@code VarTypeRows}, which is the same builder the animation blueprint's variables use.
+     * <p>Not {@code @Configurable}: the rows are one per declared variable of whichever graph is referenced, which no
+     * annotation can describe. {@code TurnGeneratorRows} builds them with {@code VarTypeRows}, the builder the
+     * animation blueprint's variables use.
      *
-     * <p>⚠️⚠️⚠️ <b>A value is an array, not a float.</b> A graph variable is a {@code VarType} and
-     * a vector one is three consecutive slots — held as a single float this was editable in its
-     * first component and unreachable in the other two, which is the exact failure {@code VarTypeRows}
-     * was written to stop happening a fourth time.
+     * <p>A value is an array, not a float: a vector variable is three consecutive slots, and held as one float only
+     * its first component was reachable.
      */
     private final LinkedHashMap<String, float[]> values = new LinkedHashMap<>();
 
@@ -95,10 +80,9 @@ public class GraphTurnGenerator extends TurnGenerator {
     /**
      * Sets one component, growing the entry to {@code width} the first time.
      *
-     * <p>⚠️ There is no "clear it back to the graph's default": the rows that write this are a
-     * number box and a checkbox, which always have a value to write, and an overload nothing could
-     * call would be an escape hatch that only reads like one. A value equal to the graph's own
-     * default has the same effect as never having set it.
+     * <p>No "clear it back to the graph's default": the rows that write this (a number box, a checkbox) always have a
+     * value, and an overload nothing could call would only read like an escape hatch. A value equal to the graph's
+     * default has the same effect as none.
      */
     public void setValue(String name, int component, int width, float authored) {
         if (component < 0 || component >= width) {
@@ -115,8 +99,8 @@ public class GraphTurnGenerator extends TurnGenerator {
 
     private static final float[] EMPTY = new float[0];
 
-    // the compiled drawing this generator last saw — not a cache of it, a comparison: the blocks
-    // below are sized from it, so they are rebuilt when it is a different object. See bind().
+    // the compiled drawing this generator last saw: not a cache but a comparison, since the blocks below are sized
+    // from it and rebuilt when it is a different object. See bind().
     @Nullable
     private transient CompiledMoveGraph bound;
     /** An authored value changed, so the parameter block has to be refilled once. */
@@ -148,10 +132,8 @@ public class GraphTurnGenerator extends TurnGenerator {
         out.zero();
         CompiledMoveGraph graph = bind(env);
         if (graph == null || dt <= 0f) {
-            // ⚠️ Zero rather than the default rule. A mode that has been given a generator has said
-            // what it wants to turn by; quietly turning at the turning rate instead, because
-            // the asset happened not to load, is the kind of "nearly right" that is found months
-            // later by somebody wondering why one character ignores its dial.
+            // Zero rather than the default rule: a mode given a generator has said what it turns by, and quietly
+            // turning at the turning rate because the asset did not load is a "nearly right" nobody notices.
             return out;
         }
         MoveGraphContext.fillFrame(ctx, state, input, env, settings, scratchForward);
@@ -170,8 +152,7 @@ public class GraphTurnGenerator extends TurnGenerator {
             combined = new float[parameters.length + carried.length];
         }
         System.arraycopy(parameters, 0, combined, 0, parameters.length);
-        // ⚠️ Deliberately NOT copied back out afterwards. See the class note: a generator that
-        // remembered something would be state the rollback does not restore.
+        // never copied back out: a generator that remembered something would be state the rollback does not restore
         Arrays.fill(combined, parameters.length, combined.length, 0f);
         return combined;
     }
@@ -180,19 +161,13 @@ public class GraphTurnGenerator extends TurnGenerator {
     private final transient Vector3f scratchForward = new Vector3f();
 
     /**
-     * The compiled drawing, re-asked every tick.
+     * The compiled drawing, asked for every tick rather than cached by reference: a cache keyed on the library and the
+     * reference string (both stable for a mover's life) meant an edited graph never reached an existing body. The
+     * layer below is already the cache and follows the asset ({@code ESAssetKinds.COMPILED_MOVE_GRAPH} compiles once
+     * per saved asset, so a re-save is a new program).
      *
-     * <p>⚠️⚠️⚠️ <b>Asked, not cached by reference.</b> This held on to whatever it first resolved,
-     * keyed on the library object and the reference string — and both of those are stable for a
-     * mover's whole life, so <b>editing the graph never reached a body that already existed</b>:
-     * re-spawn or re-mount, or watch your change do nothing. The layer below is already the cache
-     * and it follows the asset itself <i>precisely</i> to avoid that ({@code ESAssetKinds
-     * .COMPILED_MOVE_GRAPH} is compiled once per saved asset, so a re-save is a new program), so a
-     * second cache keyed by name on top of it put the problem straight back.
-     *
-     * <p>The blocks are still only rebuilt when the compiled graph actually changes — a different
-     * object means a different program, different register counts and a different layout — and the
-     * authored values are refilled then and whenever one of them is edited.
+     * <p>The blocks are rebuilt only when the compiled graph is a different object (a different program, register
+     * count and layout); the authored values are refilled then and whenever one is edited.
      */
     @Nullable
     private CompiledMoveGraph bind(MoveEnv env) {
@@ -208,9 +183,8 @@ public class GraphTurnGenerator extends TurnGenerator {
                 carried = resolved.newState();
                 results = new float[MoveGraphResult.SIZE + carried.length];
             }
-            // ⚠️ Over the graph's own defaults, and only where an author actually said something —
-            // so a variable added to the graph after this was authored takes the value its author
-            // gave it, rather than a zero from a block nobody filled.
+            // over the graph's own defaults, and only where an author set something, so a variable added to the
+            // graph after this was authored takes its declared default rather than a zero
             parameters = resolved.newParameters();
             for (CompiledMoveGraph.Parameter parameter : resolved.parameters()) {
                 float[] authored = values.get(parameter.name());
@@ -231,15 +205,10 @@ public class GraphTurnGenerator extends TurnGenerator {
     /**
      * {@code <count> (<name> <width> <value>…)* <ref>}.
      *
-     * <p>⚠️ <b>The reference is written LAST and read whole</b>, because an asset reference is an
-     * arbitrary string — {@code file(./ldlib2/.../Turn.es_move_graph.nbt)} — and splitting it on
-     * spaces would cut a path that happened to contain one. Everything of known length therefore
-     * has to come before it, which is what the count and the per-entry width are for.
-     *
-     * <p>⚠️⚠️ And the <b>names are escaped</b>, because nothing stops an author calling a graph
-     * variable {@code hang time}. One space in a name misaligns every field after it and the
-     * reference silently absorbs the remainder — a generator that points at nothing, from renaming
-     * a variable. {@link #escape} is total, so the question does not have to be asked.
+     * <p>The reference is written last and read whole: an asset reference is an arbitrary string that may contain
+     * spaces, so everything of known length comes before it, hence the count and the per-entry width. Names are
+     * escaped ({@link #escape}) because nothing stops a variable called {@code hang time}: one space would misalign
+     * every field after it and the reference would absorb the rest, a generator pointing at nothing.
      */
     @Override
     protected String writeFields() {
@@ -274,17 +243,15 @@ public class GraphTurnGenerator extends TurnGenerator {
         try {
             count = Integer.parseInt(fields[0]);
         } catch (NumberFormatException malformed) {
-            // ⚠️ Written before the count existed: the whole thing was the reference. Reading it
-            // that way keeps every prefab authored in that window working, and costs one branch.
+            // written before the count existed, when the whole thing was the reference
             graphRef = String.join(" ", fields);
             return;
         }
         int read = 1;
         for (int i = 0; i < count && read + 1 < fields.length; i++) {
             String name = unescape(fields[read]);
-            // ⚠️ A width that will not parse, or one that runs off the end, stops the loop rather
-            // than reading the reference as numbers: a malformed entry loses the values, and losing
-            // the reference as well would lose the graph.
+            // a width that will not parse or runs off the end stops the loop rather than reading the reference as
+            // numbers: a malformed entry loses the values, not the graph
             int width = (int) floatAt(fields, read + 1, -1f);
             if (width < 0 || read + 2 + width > fields.length) {
                 break;

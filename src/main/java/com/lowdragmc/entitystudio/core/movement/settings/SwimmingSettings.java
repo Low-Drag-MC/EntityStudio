@@ -9,25 +9,17 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>How a body moves in fluid</b> — the numbers the swimming mode and the transition into it share.
+ * How a body moves in fluid: the numbers the swimming mode and the transition into it share.
  *
- * <h2>⭐ Why these are settings and not fields on the mode</h2>
+ * <p>Settings, not fields on the mode. As fields on {@code SwimmingMode}, kept off the shared settings by an invented
+ * rule ("at least two modes have to read it"), they were out of reach of a slow or haste, which works by deriving the
+ * tick's settings: every movement debuff stopped applying the moment the body stepped into water. Unreal has no such
+ * rule: {@code UCommonLegacyMovementSettings} holds {@code SwimmingStartImmersionDepth} and its two siblings, which
+ * only the swimming mode reads. A settings class is what a feature brings with it, however many modes read it.
  *
- * <p>They were fields on {@code SwimmingMode}, kept off the shared struct by a rule I invented ("at
- * least two modes have to read it"). The cost was a real, silent defect: a slow or haste effect
- * works by <b>deriving this tick's settings</b>, so a speed that lived on a mode was out of its
- * reach — <b>every movement debuff in the game stopped applying the moment the body stepped into
- * water</b>, and went back to applying when it climbed out.
- *
- * <p>Unreal does not have that rule: {@code UCommonLegacyMovementSettings} holds
- * {@code SwimmingStartImmersionDepth} and its two siblings, which only the swimming mode ever
- * reads. A settings <i>class</i> is what a feature brings with it; how many modes happen to read it
- * is not the question.
- *
- * <p>⚠️ Ours is a class of its own rather than more fields on {@link CharacterMovementSettings} — which
- * is where Unreal puts the immersion depths — because a mover with no swim mode should not carry
- * swimming numbers in its Inspector or on disk. That is the one thing the collection buys that
- * Unreal's arrangement does not.
+ * <p>A class of its own rather than more fields on {@link CharacterMovementSettings}, where Unreal puts the immersion
+ * depths, because a mover with no swim mode should not carry swimming numbers in its Inspector or on disk: the one
+ * thing the collection buys that Unreal's arrangement does not.
  */
 @ScriptClass(category = "es.movement.settings.swimming")
 public class SwimmingSettings implements MovementSettings {

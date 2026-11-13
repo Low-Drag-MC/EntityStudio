@@ -7,17 +7,15 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
 
 /**
- * <b>Overrides a body's gravity, or stops overriding it</b> — Unreal's {@code SetGravityOverride}
- * ({@code MoverComponent.h:432-435}), as an instant effect.
+ * Overrides a body's gravity, or stops overriding it — Unreal's {@code SetGravityOverride}, as an instant effect.
  *
- * <p>An effect rather than a setter so it lands where the frame is: queued, it happens on the next
- * frame of the copy it was queued on; scheduled by the server as the authority
- * ({@code scheduleInstantEffectAsAuthority}), on the same frame on the server and on the client
- * predicting it — which is the way to flip a player's gravity without correcting them. Unreal's is a
- * setter because its gravity is not simulation state; ours is (see {@code GravityOverrides}).
+ * <p>An effect rather than a setter so it lands where the frame is: queued, on the next frame of the copy it was
+ * queued on; scheduled by the server as the authority ({@code scheduleInstantEffectAsAuthority}), on the same frame on
+ * the server and on the client predicting it, which is how to flip a player's gravity without correcting them.
+ * Unreal's is a setter because its gravity is not simulation state; ours is (see {@code GravityOverrides}).
  *
- * <p>Gravity alone also turns the body's up, unless an up override says otherwise — Unreal's rule:
- * up is away from gravity.
+ * <p>Gravity alone also turns the body's up, unless an up override says otherwise — Unreal's rule: up is away from
+ * gravity.
  */
 public final class SetGravityEffect extends InstantMoveEffect {
 

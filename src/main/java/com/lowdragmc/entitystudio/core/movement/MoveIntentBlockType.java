@@ -13,18 +13,15 @@ import org.jetbrains.annotations.Nullable;
  * The identity of a {@link MoveIntentBlock} kind — what a producer passes to
  * {@link MoveIntent#block(MoveIntentBlockType)} to get its own slice back.
  *
- * <p>Obtained once, from {@link MoveIntentBlocks#register}, and held in a static field. The
- * {@link #index()} is an array position assigned at registration, which makes lookup a single array
- * read rather than a map probe — this is on the per-driven-mover per-tick path, and on the replay
- * path it is walked once per replayed tick.
+ * <p>Obtained once from {@link MoveIntentBlocks#register} and held in a static field. The {@link #index()} is an
+ * array position assigned at registration, so lookup is one array read rather than a map probe, on the
+ * per-driven-mover per-tick path and once per replayed tick.
  *
- * <p><b>The index is never persisted or sent.</b> It depends on registration order and so on mod
- * load order, which is not guaranteed to match between two installations; the {@link #id()} is what
- * would travel, and where a block's fields are addressed positionally the order used is
- * {@linkplain MoveIntentBlocks#sorted() the id ordering}, which two installations with the same mods
- * agree on however they loaded them. This is the same rule {@link MoveStateBlockType} states, and it
- * is stated twice on purpose: getting it backwards means a client's jump is decoded as somebody
- * else's aim flag with nothing to indicate why.
+ * <p>The index is never persisted or sent: it follows registration and so mod load order, which two installations
+ * need not share. The {@link #id()} is what would travel, and where fields are addressed positionally the order is
+ * {@linkplain MoveIntentBlocks#sorted() the id ordering}, which installations with the same mods agree on. The same
+ * rule as {@link MoveStateBlockType}'s; backwards, a client's jump is decoded as somebody else's aim flag with nothing
+ * to say why.
  */
 public final class MoveIntentBlockType<T extends MoveIntentBlock> {
 
@@ -72,25 +69,21 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
     }
 
     /**
-     * What this block puts on the wire, declared once.
-     *
-     * <p>A request has only one channel — client to server, {@link MoveIntent#schema()} asking for
-     * {@link ESStateSchema#allMask()} — so unlike {@link MoveStateBlockType#schema()} there is no
-     * {@code NET}/{@code SAVE} distinction to draw here. Every field travels, because the server has
-     * to reproduce the simulation the client already ran and a field it was not told about is a
-     * field the two ends disagree about.
+     * What this block puts on the wire, declared once. A request has one channel, client to server
+     * ({@link MoveIntent#schema()} asking for {@link ESStateSchema#allMask()}), so unlike
+     * {@link MoveStateBlockType#schema()} there is no {@code NET}/{@code SAVE} distinction. Every field travels: the
+     * server has to reproduce the simulation the client ran, and a field it was not told about is one the ends disagree
+     * about.
      */
     public ESStateSchema<T> schema() {
         return schema;
     }
 
     /**
-     * A shared instance holding the values a fresh block has. <b>Read only.</b>
-     *
-     * <p>It exists so that "this request never carried this block" can be answered with the block's
-     * defaults instead of a null — which is what {@link MoveIntent#matches} already means by an empty
-     * slot, and what lets a mode read its own block unconditionally rather than null-checking on the
-     * simulation path. Mutating it would give every request in the game somebody else's aim point.
+     * A shared instance holding the values a fresh block has. Read only. Answers "this request never carried this
+     * block" with defaults instead of a null — what {@link MoveIntent#matches} already means by an empty slot, and what
+     * lets a mode read its own block without null checks on the simulation path. Mutated, it would give every request
+     * in the game somebody else's aim point.
      */
     public T defaults() {
         return defaults;
@@ -99,9 +92,8 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
     // ---- what an author sees of it ----
 
     /**
-     * <b>What an author can say through this block</b>, in declaration order — see {@link MoveInputField}.
-     * Empty for a block nothing but code writes ({@code es:montage_move}), which is therefore not offered to a
-     * graph at all.
+     * What an author can say through this block, in declaration order — see {@link MoveInputField}. Empty for a block
+     * only code writes ({@code es:montage_move}), which is therefore not offered to a graph at all.
      */
     public List<MoveInputField> fields() {
         return fields;
@@ -143,12 +135,10 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
     }
 
     /**
-     * <b>Declares one of this block's fields.</b> Called from static initialisers, in the order the fields
-     * should be listed — once per field, as a {@code static final} holds the answer. The shapes a block
-     * usually needs are one line each: {@link MoveInputField#button} and {@link MoveInputField#value}.
-     *
-     * <p>The same declaration made again returns the field made the first time, as {@link MoveIntentBlocks#register}
-     * returns the first registration.
+     * Declares one of this block's fields. Called from static initialisers in the order the fields should be listed,
+     * once per field, a {@code static final} holding the answer. The usual shapes are one line each:
+     * {@link MoveInputField#button} and {@link MoveInputField#value}. The same declaration made again returns the
+     * field made the first time, as {@link MoveIntentBlocks#register} returns the first registration.
      *
      * @throws IllegalStateException loudly, for anything that would otherwise be a pin writing the wrong thing or
      *                               nothing: a second, different field under one id; an id that is not lower snake

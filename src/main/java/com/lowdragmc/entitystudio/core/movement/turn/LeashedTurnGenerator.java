@@ -12,42 +12,30 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
 /**
- * <b>Minecraft's own feel: the body may lag behind the camera, but only so far.</b>
+ * Minecraft's own feel: the body may lag behind the camera, but only so far. Turns toward the target at a rate like
+ * {@link LinearTurnGenerator}, then clamps the result to within {@link #leashDegrees} of where the controller is
+ * looking. Spin the camera slowly and the body stays put; spin it past the leash and the body is dragged along,
+ * standing still or not. At 50° that is vanilla, to the degree.
  *
- * <p>Turns toward the target at a rate like {@link LinearTurnGenerator}, and then <b>clamps the
- * result to within {@link #leashDegrees} of where the controller is looking</b>. Spin the camera
- * slowly and the body stays put; spin it past the leash and the body is dragged along, standing
- * still or not. At 50° that is vanilla, to the degree.
+ * <p>Not Unreal's, which is why it is a generator. Unreal has {@code bOrientRotationToMovement} (face where you are
+ * going) and its opposite (face where the camera looks, while moving); neither turns a standing body because the
+ * camera turned. This used to be a float on the shared settings ({@code bodyLookLeash}) applied by the solver after
+ * all other turning, removed because a number reaching into everybody's turning is not a seam the engine has.
+ * {@code ITurnGeneratorInterface} is that seam — how a body gets from the facing it has to the one it wants — and
+ * "…never more than 50° from the camera" is a legitimate answer. So it is one pickable kind, affecting one mode,
+ * chosen by an author, not a dial every prefab had.
  *
- * <h2>⚠️⚠️⚠️ Not Unreal's, and that is the whole reason it is a generator</h2>
- *
- * <p>Unreal has two settings and neither is this: {@code bOrientRotationToMovement} (face where you
- * are going) and its opposite (face where the camera looks, <b>while moving</b>). A body that turns
- * because the camera turned while it stands still is not expressible by either.
- *
- * <p>This used to be a float on the shared settings — {@code bodyLookLeash} — applied by the solver
- * <i>after</i> whatever turning had been decided, and it was removed because a number that reaches
- * into everybody's turning is not a seam the engine has. The seam the engine does have is exactly
- * this one: {@code ITurnGeneratorInterface} is "how a body gets from the facing it has to the facing
- * it wants", and "…without ever being more than 50° from the camera" is a legitimate answer to that
- * question. So the rule is back, as one pickable kind, affecting one mode, chosen by an author —
- * instead of a dial every prefab in the world had whether it wanted one or not.
- *
- * <p>⭐ Which is also the general answer to "how do I make turning work some other way": subclass
- * {@link TurnGenerator} in Java, or draw one ({@link GraphTurnGenerator}). This class is the worked
- * example of the first.
+ * <p>Also the worked example of the general answer to "how do I make turning work some other way": subclass
+ * {@link TurnGenerator} in Java, or draw one ({@link GraphTurnGenerator}).
  */
 public class LeashedTurnGenerator extends TurnGenerator {
 
     public static final String ID = "es:leashed";
 
     /**
-     * How far the body may lag behind the look direction, degrees.
-     *
-     * <p><b>50 is vanilla</b> ({@code LivingEntity.turnBody}). 0 pins the body to the camera —
-     * every camera movement turns the body at once, which is what a strafing shooter wants. 180
-     * disables the leash and leaves the rate alone, which is this generator behaving exactly like
-     * {@link LinearTurnGenerator}.
+     * How far the body may lag behind the look direction, degrees. 50 is vanilla ({@code LivingEntity.turnBody}); 0
+     * pins the body to the camera, as a strafing shooter wants; 180 disables the leash, leaving the rate alone and this
+     * generator behaving exactly like {@link LinearTurnGenerator}.
      */
     @Configurable(name = "es.movement.turn.leash", tips = "es.movement.turn.leash.tip")
     @ConfigNumber(
@@ -56,11 +44,9 @@ public class LeashedTurnGenerator extends TurnGenerator {
     public float leashDegrees = 50f;
 
     /**
-     * Degrees per second toward the target, before the leash. Unreal's {@code HeadingRate}.
-     *
-     * <p>⚠️ The leash outranks it, and has to: a rate governs the <i>approach</i> to a target, the
-     * leash governs where the body is allowed to <i>be</i> at all. A camera spun faster than the
-     * rate would otherwise outrun the body for as long as it kept spinning.
+     * Degrees per second toward the target, before the leash. Unreal's {@code HeadingRate}. The leash outranks it: the
+     * rate governs the approach, the leash where the body may be at all; otherwise a camera spun faster than the rate
+     * would outrun the body for as long as it kept spinning.
      */
     @Configurable(name = "es.movement.turn.heading_rate", tips = "es.movement.turn.heading_rate.tip")
     public float headingRate = 500f;
@@ -90,17 +76,14 @@ public class LeashedTurnGenerator extends TurnGenerator {
         out.z = MovementUtils.turnToward(state.roll, targetRoll, -1f, dt);
         out.y = MovementUtils.turnToward(state.yaw, targetYaw, headingRate, dt);
 
-        // ⚠️ Only when somebody is actually looking. Without a controller the request's yaw is the
-        // body's own facing standing in for one (see MoveFlags.LOOK), and leashing a body to itself
-        // is a clamp that can never fire — but it would also silently make the rate above the only
-        // rule, which is a different generator wearing this one's name.
+        // only when somebody is looking: without a controller the request's yaw is the body's own facing standing
+        // in for one (see MoveFlags.LOOK), and leashing a body to itself is a clamp that can never fire
         if ((input.flags & MoveFlags.LOOK) == 0) {
             return out;
         }
-        // ⚠️ Clamped at zero, and not only for tidiness: the annotation's range is the Inspector's,
-        // the field is public and a saved value goes through readFields unchecked. A negative leash
-        // makes the test below never fire and pins the body to the FAR side of the camera — a body
-        // that spins, from a number somebody typed. The rule this replaced clamped it too.
+        // Clamped at zero: the annotation's range is only the Inspector's, and a saved value comes through
+        // readFields unchecked. A negative leash never passes the test below and pins the body to the far side of
+        // the camera, so it spins.
         float leash = Math.max(0f, leashDegrees);
         float after = MovementUtils.wrapDegrees(state.yaw + out.y * dt);
         float slack = MovementUtils.wrapDegrees(input.controlYaw - after);

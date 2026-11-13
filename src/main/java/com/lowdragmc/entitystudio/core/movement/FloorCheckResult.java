@@ -4,18 +4,15 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>What a look for the floor found</b> — Unreal's {@code FFloorCheckResult}
- * ({@code FloorQueryUtils.h:46-76}), as much of it as a Minecraft floor has.
+ * What a look for the floor found — Unreal's {@code FFloorCheckResult}, as much of it as a Minecraft floor has.
+ * Unreal sweeps a capsule, then traces a line when that is inconclusive, and keeps both distances and the full hit.
+ * Here the floor is whatever {@code Entity.move} stood the body on (a block's top face), so there is whether
+ * something was there, whether it can be walked on, which way it faces and where the body stood; the trace-only
+ * fields ({@code bLineTrace}, {@code LineDist}) have nothing to describe.
  *
- * <p>Unreal sweeps a capsule and then, when that is inconclusive, traces a line, and keeps both
- * distances and the full hit. Here the floor is whatever {@code Entity.move} stood the body on — a
- * block's top face — so what there is to report is whether something was there, whether it can be
- * walked on, which way it faces and where the body stood on it. The two trace-specific fields
- * ({@code bLineTrace}, {@code LineDist}) have nothing to describe and are not here.
- *
- * <p>⚠️ <b>Updated in place</b> on the blackboard every tick the body walks, rather than replaced —
- * a thousand walking bodies allocating one each twenty times a second is the garbage the solver is
- * written to avoid. Read it when you need it; {@link #copyFrom copy} it to keep it.
+ * <p>Updated in place on the blackboard every tick the body walks, not replaced: a thousand walking bodies
+ * allocating one each per tick is the garbage the solver avoids. Read it when you need it; {@link #copyFrom copy}
+ * it to keep it.
  */
 public final class FloorCheckResult {
 

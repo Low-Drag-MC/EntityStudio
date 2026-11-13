@@ -5,14 +5,11 @@ import java.util.*;
 import java.util.function.Supplier;
 
 /**
- * Every kind of {@link LayeredMove} anyone has declared.
+ * Every kind of {@link LayeredMove} anyone has declared. Global and append-only, like {@code MoveStateBlocks}: a move
+ * kind is a static fact about a feature, and registering an id twice returns the first registration so a class
+ * initialiser running twice cannot split one feature in two.
  *
- * <p>Global and append-only, like {@code MoveStateBlocks} and for the same reasons: a move kind is a
- * static fact about a feature, and registering twice under one id returns the first registration so
- * that a class initialiser running twice cannot split one feature in two.
- *
- * <p>{@link #sorted()} is the id ordering, which is what anything positional must use — see
- * {@link LayeredMoveType}.
+ * <p>{@link #sorted()} is the id ordering, which anything positional must use ({@link LayeredMoveType}).
  */
 public final class LayeredMoves {
 
@@ -22,30 +19,20 @@ public final class LayeredMoves {
     private LayeredMoves() {}
 
     /**
-     * <b>Registers every built-in kind, so that both ends of a connection have the same list.</b>
+     * Registers every built-in kind, so both ends of a connection have the same list.
      *
-     * <p>⚠️ Without this the wire index means different things on the two sides — and the failure is
-     * silent in the worst way. Measured: a server pushing a player sent corrections carrying
-     * {@code layered=1} for two seconds, and the client decoded every one of them as
-     * {@code layered=0}, because the client had never <i>class-loaded</i> {@code LinearVelocityMove}
-     * and so its registry was empty. {@link #byIndex} answered null, {@link LayeredMoveGroup#read}
-     * took that to mean "a kind this build does not have", and dropped the move. Nothing threw; the
-     * shove simply never reached the person being shoved.
+     * <p>Registration is a side effect of class-loading, and which classes a side has loaded depends on what it has
+     * happened to do, while a decoder runs before anything has. Without this the wire index meant different things on
+     * the two sides, silently: a client that had never loaded {@code LinearVelocityMove} had an empty registry,
+     * {@link #byIndex} answered null, {@link LayeredMoveGroup#read} took it for a kind this build lacks and dropped the
+     * move, and a server's shove never reached the person shoved. {@code MoveStateBlocks} has the same shape and
+     * bootstraps the same way.
      *
-     * <p>Registration by class-load is what caused it, and it cannot be relied on: which classes a
-     * side has touched depends on what that side has happened to <i>do</i>, and a decoder runs before
-     * anything has done anything. {@code MoveStateBlocks} has the same shape and this javadoc used to
-     * say it was "protected only by accident — the schema digest catches a block-count mismatch".
-     * ⚠️ It was not: the digest is only written on a <i>full</i> message, so a delta decoded against a
-     * short schema silently dropped a walking character's legs. It bootstraps too now.
-     *
-     * <p>Called from {@code EntityStudio}'s common setup, on both dists, before a packet can arrive.
-     * Idempotent, so a second call — a test, a reload — costs a map probe per kind.
+     * <p>Called from {@code EntityStudio}'s common setup, on both dists, before a packet can arrive. Idempotent.
      */
     public static synchronized void bootstrap() {
-        // Named rather than scanned: an annotation scan needs the mod list, which a pure-core class
-        // cannot have, and a list somebody has to edit is a list that fails loudly when they forget
-        // — LayeredMovesBootstrapTest reads the compiled classes and compares them against exactly
+        // Named rather than scanned: an annotation scan needs the mod list, which a pure-core class cannot have, and
+        // a forgotten entry fails loudly — LayeredMovesBootstrapTest compares the compiled classes against exactly
         // what this method touched.
         touch(LinearVelocityMove.TYPE);
         touch(MontageRootMotionMove.TYPE);
@@ -56,9 +43,8 @@ public final class LayeredMoves {
         touch(RadialImpulseMove.TYPE);
         touch(LaunchMove.TYPE);
         touch(MultiJumpMove.TYPE);
-        // ⚠️ ONE kind for every graph an author writes — see GraphLayeredMove's class note. A kind
-        // per asset would put the library into the wire index, and the two ends deliberately hold
-        // different libraries.
+        // One kind for every graph an author writes (GraphLayeredMove's class note): a kind per asset would put the
+        // library into the wire index, and the two ends deliberately hold different libraries.
         touch(GraphLayeredMove.TYPE);
     }
 
@@ -71,13 +57,9 @@ public final class LayeredMoves {
     }
 
     /**
-     * The ids {@link #bootstrap()} itself listed — <b>not</b> everything that happens to be
-     * registered.
-     *
-     * <p>The distinction is the whole value of the completeness guard. Registration is a side effect
-     * of class-loading, so by the time a test looks, the global registry contains whatever any other
-     * test happened to touch; asking it "is this kind registered?" would answer yes for a kind
-     * nobody had listed, and the guard would pass while the bug it exists for was still there.
+     * The ids {@link #bootstrap()} itself listed, not everything registered. That is the completeness guard's whole
+     * value: by the time a test looks, the registry holds whatever any other test class-loaded, so "is this kind
+     * registered?" would pass for a kind nobody listed.
      */
     public static synchronized Set<String> bootstrapped() {
         return Set.copyOf(bootstrapped);
@@ -109,13 +91,9 @@ public final class LayeredMoves {
     }
 
     /**
-     * The type at a wire index, or null when this installation does not have it.
-     *
-     * <p>⚠️ Null used to be an ordinary answer meaning "a kind from a newer build". It is now almost
-     * always a <b>bug</b>: {@link #bootstrap} guarantees both ends of a connection registered the
-     * same list, so an index that does not resolve means either the bootstrap did not run or
-     * somebody added a kind without adding it there. {@link LayeredMoveGroup#read} says so out loud
-     * rather than dropping the move quietly, which is how this cost two hours once.
+     * The type at a wire index, or null when this installation does not have it — almost always a bug, since
+     * {@link #bootstrap} registers the same list on both ends: either it did not run or a kind was added without being
+     * listed there. {@link LayeredMoveGroup#read} logs it rather than dropping the move quietly.
      */
     public static synchronized LayeredMoveType<?> byIndex(int index) {
         List<LayeredMoveType<?>> list = sorted;

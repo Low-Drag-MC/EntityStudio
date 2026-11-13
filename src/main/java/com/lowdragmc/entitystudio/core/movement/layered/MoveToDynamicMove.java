@@ -10,16 +10,14 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
 /**
- * <b>A {@link MoveToMove} whose target moves</b> — Unreal's {@code FLayeredMove_MoveToDynamic}
- * ({@code BasicLayeredMoves.h:312-339}, {@code .cpp:521-569}).
+ * A {@link MoveToMove} whose target moves — Unreal's {@code FLayeredMove_MoveToDynamic}.
  *
- * <p>Either follow an entity, whose position becomes {@link #target} at the start of every tick, or
- * leave {@link #locationEntity} at {@link EntityLocator#NONE} and move {@link #target} yourself. The
- * line still starts at {@link #start}, so a target that runs away makes the line longer and the body
- * faster — Unreal's, exactly.
+ * <p>Either follow an entity, whose position becomes {@link #target} at the start of every tick, or leave
+ * {@link #locationEntity} at {@link EntityLocator#NONE} and move {@link #target} yourself. The line still starts at
+ * {@link #start}, so a target that runs away makes the line longer and the body faster, exactly as Unreal's.
  *
- * <p>⚠️ An entity this side cannot find — gone, unloaded — leaves the target where it last was, as
- * Unreal's null {@code LocationActor} does.
+ * <p>An entity this side cannot find (gone, unloaded) leaves the target where it last was, as Unreal's null
+ * {@code LocationActor} does.
  */
 public final class MoveToDynamicMove extends MoveToMove {
 

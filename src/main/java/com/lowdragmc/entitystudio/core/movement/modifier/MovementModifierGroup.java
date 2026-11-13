@@ -18,15 +18,11 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The modifiers on one body — Unreal's {@code FMovementModifierGroup}.
  *
- * <h2>⚠️ Two lists, and the second one is not an optimisation</h2>
- *
- * <p>A modifier queued during a tick becomes active at the <b>start of the next one</b>, never
- * part-way through the tick that queued it. ⚠️ That timing is ours: Unreal keeps
- * {@code QueuedModifiers} too but flushes them at the top of every sub-step
- * ({@code MovementModeStateMachine.cpp:271}). Here it is a correctness rule rather than a
- * scheduling nicety: the settings for a tick are derived once, before the mode runs, so a modifier
- * that joined half-way through would apply to some substeps and not others — and which ones would
- * depend on how many substeps a mode happened to take.
+ * <p>Two lists, and the queue is not an optimisation: a modifier queued during a tick becomes active at the start of
+ * the next, never part-way through the tick that queued it. That timing is ours (Unreal keeps {@code QueuedModifiers}
+ * too but flushes them at the top of every sub-step), and here it is a correctness rule: a tick's settings are derived
+ * once, before the mode runs, so a modifier joining half-way would apply to some sub-steps and not others, depending
+ * on how many a mode happened to take.
  */
 public final class MovementModifierGroup {
 
@@ -38,15 +34,15 @@ public final class MovementModifierGroup {
     private final ESStateBytes payload = new ESStateBytes(32);
 
     /**
-     * Handles are minted here and are <b>local to this copy</b> — see
-     * {@link MovementModifier#adoptHandleIfUnset}. Starts at 1 because 0 means "none".
+     * Handles are minted here and are local to this copy (see {@link MovementModifier#adoptHandleIfUnset}). Starts at
+     * 1 because 0 means "none".
      */
     private int nextHandle = 1;
 
     /**
-     * ⚠️ Nothing active, nothing queued, <b>and nothing waiting to be told it ended</b>. Cancelling
-     * the only modifier left one waiting, and the tick then skipped the flush that fires it — its
-     * {@code onEnd} came whenever the next modifier happened to be queued, if ever.
+     * Nothing active, nothing queued, and nothing waiting to be told it ended. Without the last, cancelling the only
+     * modifier left one waiting, the tick skipped the flush that fires it, and its {@code onEnd} came whenever the next
+     * modifier happened to be queued, if ever.
      */
     public boolean isEmpty() {
         return active.isEmpty() && queued.isEmpty() && departed.isEmpty();
@@ -95,10 +91,9 @@ public final class MovementModifierGroup {
     }
 
     /**
-     * Ends every modifier carrying {@code tag}, running or queued — Unreal's
-     * {@code CancelModifiersByTag} ({@code MovementModifier.cpp:145-160}): a running one leaves at
-     * once and is told at the next flush ({@code onEnd}); a queued one never starts. ⚠️ Unreal's
-     * only zeroes the running one's duration, so it runs — and holds its tags — until that flush.
+     * Ends every modifier carrying {@code tag}, running or queued — Unreal's {@code CancelModifiersByTag}: a running
+     * one leaves at once and is told at the next flush ({@code onEnd}); a queued one never starts. Unreal's only zeroes
+     * the running one's duration, so it runs, and holds its tags, until that flush.
      */
     public boolean cancelByTag(GameplayTag tag, boolean exact) {
         if (tag == null || tag.isNone()) {
@@ -112,7 +107,7 @@ public final class MovementModifierGroup {
         return activeHasTag(tag, exact) || anyHas(queued, tag, exact);
     }
 
-    /** Whether a <b>running</b> modifier carries {@code tag} — what a body holding it means. */
+    /** Whether a running modifier carries {@code tag} — what a body holding it means. */
     public boolean activeHasTag(GameplayTag tag, boolean exact) {
         return anyHas(active, tag, exact);
     }
@@ -139,10 +134,9 @@ public final class MovementModifierGroup {
     }
 
     private boolean removeIf(Predicate<MovementModifier> doomed) {
-        // ⚠️ Cancelled modifiers do NOT get onEnd here. The events belong to whoever is driving
-        // the tick — it is the only place that has a context to hand them — so this reports what
-        // left and `flush` fires for it. Firing from here would mean a cancel called from outside
-        // a tick ran presentation code with no frame around it.
+        // No onEnd here: the events belong to whoever drives the tick, the only place with a context to hand them,
+        // so this records what left and `flush` fires for it. Firing here, a cancel called from outside a tick
+        // would run presentation code with no frame around it.
         boolean removed = active.removeIf(m -> {
             if (doomed.test(m)) {
                 departed.add(m);
@@ -159,8 +153,8 @@ public final class MovementModifierGroup {
     private final List<MovementModifier> departed = new ArrayList<>(1);
 
     /**
-     * <b>Starts what was queued, ends what is finished, and advances the clock.</b> Once per tick,
-     * before the settings for that tick are derived.
+     * Starts what was queued, ends what is finished, and advances the clock. Once per tick, before the settings for
+     * that tick are derived.
      *
      * @param dt seconds this tick covers
      */
@@ -179,23 +173,19 @@ public final class MovementModifierGroup {
 
         for (int i = 0; i < queued.size(); i++) {
             MovementModifier modifier = queued.get(i);
-            // ⚠️⚠️ Unreal's note, kept: only one of a kind at a time. A second is dropped rather
-            // than stacked, because two modifiers scaling the same setting compose in an order
-            // nobody declared — and the order a list happens to be in is not a design.
+            // Unreal's rule: only one of a kind at a time. A second is dropped rather than stacked, because two
+            // modifiers scaling the same setting compose in an order nobody declared.
             MovementModifier running = matching(modifier);
             if (running == null) {
                 active.add(modifier);
                 modifier.onStart(context);
                 continue;
             }
-            // ⚠️⚠️⚠️ THE HANDLE HAS TO CHANGE HANDS, which Unreal does right here
-            // (`ActiveModifier->OverwriteHandleIfInvalid(QueuedModifier->GetHandle())`) and which
-            // this did not, despite carrying that comment. The case is a rollback: a replay
-            // restores a modifier from a snapshot, and a snapshot does not carry the local handle
-            // — so the running copy has none. The client then re-queues its own, finds the
-            // restored one already active, and used to throw its own away handle and all. The
-            // caller's handle then matched nothing, `cancelModifier` returned false for ever, and
-            // the debuff could not be removed by anything.
+            // The handle has to change hands, as Unreal's
+            // `ActiveModifier->OverwriteHandleIfInvalid(QueuedModifier->GetHandle())` does here. After a rollback the
+            // running copy, restored from a snapshot, has no handle; the client re-queues its own and finds it
+            // already active. Dropping the queued one handle and all left the caller's handle matching nothing, and
+            // the modifier could never be cancelled.
             running.adoptHandleIfUnset(modifier.handle());
         }
         queued.clear();
@@ -216,10 +206,8 @@ public final class MovementModifierGroup {
     }
 
     /**
-     * Derives this tick's settings: {@code into} is overwritten with {@code authored} and then
-     * every active modifier gets to change it.
-     *
-     * <p>⭐ The whole reason a modifier needs no cleanup — see {@link MovementModifier}.
+     * Derives this tick's settings: {@code into} is overwritten with {@code authored} and then every active modifier
+     * gets to change it. The whole reason a modifier needs no cleanup — see {@link MovementModifier}.
      */
     public void deriveSettings(SharedSettings authored, SharedSettings into, MoveState state) {
         into.copyFrom(authored);
@@ -243,11 +231,10 @@ public final class MovementModifierGroup {
     /**
      * Every {@link MovementModifier#onPostMovement} for the slice {@link #preMovement} opened.
      *
-     * <p>⚠️ <b>The same modifiers, cancelled or not.</b> Unreal takes the active list once per
-     * sub-step and hands both hooks that list ({@code MovementModeStateMachine.cpp:290, 520-523}),
-     * and a cancel there only marks the modifier finished — so one cancelled part-way through a slice,
-     * by its own hook or another's, still closes the slice it opened. Taken again here, it had its
-     * pre hook and never the post, which {@link MovementModifier#onPostMovement} promises it.
+     * <p>The same modifiers, cancelled or not. Unreal takes the active list once per sub-step and hands both hooks that
+     * list, and a cancel there only marks the modifier finished, so one cancelled part-way through a slice (by its own
+     * hook or another's) still closes the slice it opened. Taking the list again here would give it the pre hook and
+     * never the post that {@link MovementModifier#onPostMovement} promises.
      */
     public void postMovement(MovementModifier.Context context, MoveInput slice) {
         for (int i = 0; i < hooking.size(); i++) {
@@ -257,9 +244,8 @@ public final class MovementModifierGroup {
     }
 
     /**
-     * The slice's modifiers, taken when it opened — ⚠️ a copy, because a hook may cancel a modifier,
-     * its own included, and a cancel removes from {@link #active} while the loop is walking it: the
-     * modifier after the cancelled one would silently miss its hook.
+     * The slice's modifiers, taken when it opened. A copy, because a hook may cancel a modifier (its own included),
+     * which removes from {@link #active} while the loop walks it, and the next modifier would silently miss its hook.
      */
     private final List<MovementModifier> hooking = new ArrayList<>(2);
 
@@ -305,15 +291,12 @@ public final class MovementModifierGroup {
     }
 
     /**
-     * Exact equality, for {@code MoveState.matches} — "did the replay reproduce this".
+     * Exact equality, for {@code MoveState.matches}: "did the replay reproduce this".
      *
-     * <p>⚠️ Both lists and their clocks. A modifier with a different {@code elapsed} is a
-     * modifier that will expire on a different tick, which is a divergence that only shows up
-     * later and is then impossible to trace back to here.
-     *
-     * <p>⚠️⚠️ Handles are deliberately NOT compared: they are minted locally, so the same
-     * modifier legitimately has different handles on the client and the server, and comparing
-     * them would report every modifier as a mismatch on every tick.
+     * <p>Both lists and their clocks: a modifier with a different {@code elapsed} expires on a different tick, a
+     * divergence that only shows up later and is then impossible to trace back here. Handles are deliberately not
+     * compared: minted locally, the same modifier legitimately has different handles on the client and the server, and
+     * every modifier would mismatch on every tick.
      */
     public boolean matches(MovementModifierGroup other) {
         return other != null && sameList(active, other.active) && sameList(queued, other.queued);
@@ -361,23 +344,20 @@ public final class MovementModifierGroup {
         for (int i = 0; i < other.queued.size(); i++) {
             queued.add(other.queued.get(i).copy());
         }
-        // ⚠️ never back: a restored snapshot rewound the counter, and the next modifier queued took
-        // a handle somebody from the discarded timeline still held — cancelling it cancelled the
-        // wrong thing. Unreal's generator is static and a rollback does not touch it
-        // (MovementModifier.cpp:11-23)
+        // never back: a restored snapshot rewound the counter, and the next modifier queued took a handle somebody
+        // from the discarded timeline still held, so cancelling it cancelled the wrong thing. Unreal's generator is
+        // static and a rollback does not touch it
         nextHandle = Math.max(nextHandle, other.nextHandle);
     }
 
     /**
-     * <b>Unreal's {@code RollbackModifiers}</b> ({@code MovementModeStateMachine.cpp:981-1030}): the
-     * state was just put back to an earlier one, and {@code before} is what {@link #startedInto}
-     * said until then. One the rollback brought in is started, one it took away is ended, and one
-     * that survived keeps the handle it had — a restored copy may have none, and the caller holding
-     * it must still reach it.
+     * Unreal's {@code RollbackModifiers}: the state was just put back to an earlier one, and {@code before} is what
+     * {@link #startedInto} said until then. One the rollback brought in is started, one it took away is ended, and one
+     * that survived keeps the handle it had (a restored copy may have none, and the caller holding it must still reach
+     * it).
      *
-     * <p>Against what the hooks promise: {@link MovementModifier#onStart} and
-     * {@link MovementModifier#onEnd} bracket a modifier's life on this copy, and a correction that
-     * swaps the set out from under them would otherwise leave one begun and never ended, or the
+     * <p>{@link MovementModifier#onStart} and {@link MovementModifier#onEnd} bracket a modifier's life on this copy; a
+     * correction that swaps the set out from under them would otherwise leave one begun and never ended, or the
      * reverse.
      */
     public void rolledBack(List<MovementModifier> before, MovementModifier.Context context) {
@@ -398,13 +378,11 @@ public final class MovementModifierGroup {
     }
 
     /**
-     * What has started and not yet been told it ended — what {@link #rolledBack} is handed
-     * afterwards.
+     * What has started and not yet been told it ended — what {@link #rolledBack} is handed afterwards.
      *
-     * <p>⚠️ A cancelled one waiting for its {@code onEnd} included: Unreal's cancel only asks, and
-     * the modifier stays in its active list until the next sub-step flushes the request, so that is
-     * where its rollback finds it. Left out, one cancelled just before a correction that restored
-     * it was started a second time and ended once.
+     * <p>A cancelled one waiting for its {@code onEnd} included: Unreal's cancel only asks, and the modifier stays in
+     * its active list until the next sub-step flushes the request, so that is where its rollback finds it. Left out,
+     * one cancelled just before a correction that restored it was started a second time and ended once.
      */
     public void startedInto(List<MovementModifier> into) {
         into.clear();
@@ -422,11 +400,9 @@ public final class MovementModifierGroup {
     }
 
     /**
-     * ⚠️ Both lists travel. A modifier queued on the tick a snapshot was taken has not started
-     * yet, and a replay that dropped it would start a tick the original did not.
-     *
-     * <p>By index on the wire, by id on disk — see {@code LayeredMoveGroup.write}, which has the
-     * same two forms for the same reason.
+     * Both lists travel: a modifier queued on the tick a snapshot was taken has not started yet, and a replay that
+     * dropped it would start a tick the original did not. By index on the wire, by id on disk, as
+     * {@code LayeredMoveGroup.write} for the same reason.
      */
     public void write(ESStateOut out) {
         if (out.onDisk()) {
@@ -445,9 +421,8 @@ public final class MovementModifierGroup {
     }
 
     /**
-     * Leads a save, whose kinds are named — a count is never negative, so the two forms are told
-     * apart. ⚠️ A save from before a modifier's tags were a set (R10) does not read: it wrote one
-     * string where a set is now, and it is not kept compatible.
+     * Leads a save, whose kinds are named; a count is never negative, so the two forms are told apart. A save from
+     * before a modifier's tags were a set does not read (it wrote one string where a set is now); not kept compatible.
      */
     private static final int NAMED = -1;
 

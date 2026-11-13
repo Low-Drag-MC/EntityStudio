@@ -18,26 +18,23 @@ import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 /**
- * <b>From here to there, over a while</b> — Unreal's {@code FLayeredMove_MoveTo}
- * ({@code BasicLayeredMoves.h:251-299}, {@code .cpp:398-515}).
+ * From here to there, over a while — Unreal's {@code FLayeredMove_MoveTo}.
  *
- * <p>A path, as {@link JumpToMove} is: every tick it proposes the velocity that takes the body from
- * where it is to where the line from {@link #start} to {@link #target} says it should be by the end of
- * the tick. A body knocked off the line is brought back to it, and one held up by a wall catches up
- * once freed — unless {@link #restrictSpeedToExpected} caps it at the line's own pace.
+ * <p>A path, as {@link JumpToMove} is: every tick it proposes the velocity that takes the body from where it is to
+ * where the line from {@link #start} to {@link #target} says it should be by the end of the tick. A body knocked off
+ * the line is brought back, and one held up by a wall catches up once freed, unless {@link #restrictSpeedToExpected}
+ * caps it at the line's own pace.
  *
- * <h2>⚠️ Two deviations from Unreal, both bugs there</h2>
+ * <p>Two deviations from Unreal, both bugs there:
  *
  * <ul>
- *   <li><b>It aims at the end of the tick, not its start.</b> Unreal's fraction is
- *       {@code (BaseSimTimeMs − StartSimTimeMs) / DurationMs}, where the body should be when the step
- *       <i>begins</i>: its first step proposes nothing, every step after reaches the previous step's
- *       point, and the move ends a step short. At twenty ticks a second a one-second move stops a
- *       twentieth of the way from where it was sent. Ours aims at {@code (elapsed + dt) / duration},
- *       clamped to the end, and arrives.</li>
- *   <li><b>The capped pace runs through {@link #timeMapping} as well.</b> Unreal maps the current
- *       fraction but not the previous one it measures the expected speed from, so with a curve the cap
- *       compares two different clocks.</li>
+ *   <li>It aims at the end of the tick, not its start. Unreal's fraction is
+ *       {@code (BaseSimTimeMs − StartSimTimeMs) / DurationMs}, where the body should be when the step begins: its
+ *       first step proposes nothing and the move ends a step short (a one-second move at twenty ticks a second stops a
+ *       twentieth of the way from where it was sent). Ours aims at {@code (elapsed + dt) / duration}, clamped to the
+ *       end, and arrives.
+ *   <li>The capped pace runs through {@link #timeMapping} as well. Unreal maps the current fraction but not the
+ *       previous one it measures the expected speed from, so with a curve the cap compares two different clocks.
  * </ul>
  */
 public class MoveToMove extends LayeredMove {
@@ -63,12 +60,12 @@ public class MoveToMove extends LayeredMove {
     public boolean restrictSpeedToExpected;
 
     /**
-     * An offset from the line over the move — Unreal's {@code PathOffsetCurve} — in the line's own
-     * level frame and this project's basis: +Z along the line, +Y up, +X to its left ({@link Orientation}'s
-     * class note). None is the straight line.
+     * An offset from the line over the move — Unreal's {@code PathOffsetCurve} — in the line's own level frame and
+     * this project's basis: +Z along the line, +Y up, +X to its left ({@link Orientation}'s class note). None is the
+     * straight line.
      *
-     * <p>⚠️ This and {@link #timeMapping} are shared with the move's copies, as Unreal's curve asset pointers are: set a new
-     * curve rather than editing one already queued.
+     * <p>This and {@link #timeMapping} are shared with the move's copies, as Unreal's curve asset pointers are: set a
+     * new curve rather than editing one already queued.
      */
     @Nullable
     public VectorCurve pathOffset;
@@ -143,7 +140,7 @@ public class MoveToMove extends LayeredMove {
         }
     }
 
-    /** Filled before they are read, so neither copied nor written — per instance so a tick allocates nothing. */
+    /** Scratch, filled before read, so neither copied nor written; per instance so a tick allocates nothing. */
     private final Vector3d aim = new Vector3d();
 
     private final Vector3d expected = new Vector3d();

@@ -6,18 +6,17 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>What a body's gravity and up are overridden to</b> — Unreal's {@code SetGravityOverride} and
- * {@code SetUpDirectionOverride} ({@code MoverComponent.h:429-449}), and the rules its getters
- * resolve them by.
+ * What a body's gravity and up are overridden to — Unreal's {@code SetGravityOverride} and
+ * {@code SetUpDirectionOverride}, and the rules its getters resolve them by.
  *
- * <p>⚠️ <b>Kept in the state, where Unreal does not keep it</b> ({@code FMoverDefaultSyncState} has
- * no gravity). Ours is predicted by replaying state and input, and a value that is in neither is a
- * value a replay gets wrong: a correction that rewound past a gravity flip would replay the frames
- * after it under the old gravity. In the state, it is rolled back and replayed with everything else,
- * saved with the body, and sent to everyone watching — who need it to draw a body standing on a wall.
+ * <p>Kept in the state, where Unreal does not keep it ({@code FMoverDefaultSyncState} has no gravity). Ours is
+ * predicted by replaying state and input, and a value in neither is one a replay gets wrong: a correction that
+ * rewound past a gravity flip would replay the frames after it under the old gravity. In the state it is rolled back
+ * and replayed with everything else, saved with the body, and sent to watchers, who need it to draw a body standing
+ * on a wall.
  *
- * <p>Changed through an instant effect ({@code SetGravityEffect} / {@code SetUpDirectionEffect}),
- * so it can be scheduled onto the same frame on the server and the predicting client.
+ * <p>Changed through an instant effect ({@code SetGravityEffect} / {@code SetUpDirectionEffect}), so it can be
+ * scheduled onto the same frame on the server and the predicting client.
  */
 public final class GravityOverrides {
 
@@ -69,8 +68,8 @@ public final class GravityOverrides {
     }
 
     /**
-     * Unreal's {@code SetUpDirectionOverride}: normalised on the way in, and a zero vector — which has
-     * no direction — turns the override off, as Unreal's does ({@code MoverComponent.cpp:2276-2289}).
+     * Unreal's {@code SetUpDirectionOverride}: normalised on the way in, and a zero vector, which has no direction,
+     * turns the override off, as Unreal's does.
      *
      * @return whether anything changed
      */
@@ -84,8 +83,8 @@ public final class GravityOverrides {
             up.set(0f, 1f, 0f);
             return changed;
         }
-        // ⚠️ a vector that is already unit is taken as it is: normalising it again can move the last
-        // bit, and a state read back off the wire would then not match the one that was written
+        // a vector that is already unit is taken as it is: normalising it again can move the last bit, and a state
+        // read back off the wire would then not match the one that was written
         float lengthSq = direction.lengthSquared();
         float length = Math.abs(lengthSq - 1f) < 1e-6f ? 1f : (float) Math.sqrt(lengthSq);
         float x = direction.x() / length;
@@ -109,14 +108,13 @@ public final class GravityOverrides {
     }
 
     /**
-     * The body's up — Unreal's {@code GetUpDirection}: the override when there is one, otherwise away
-     * from an overriding gravity, otherwise the world's up. Never zero.
+     * The body's up — Unreal's {@code GetUpDirection}: the override when there is one, otherwise away from an
+     * overriding gravity, otherwise the world's up. Never zero.
      *
-     * <p>⚠️ The world's up <b>whatever the world pulls with</b>. Its pull is a magnitude, and
-     * vanilla's {@code GRAVITY} attribute may be set anywhere in −1..1: a negative one pulls a body
-     * upward, and does not turn it over. Worked out from the signed magnitude, a body under one was
-     * stood on its head — and fell, since the pull along its new down was the same sign — while
-     * {@code MoveState.up}, which asked with a magnitude of 1, said it was the right way up.
+     * <p>The world's up whatever the world pulls with: its pull is a magnitude, vanilla's {@code GRAVITY} attribute
+     * may be anywhere in −1..1, and a negative one pulls a body upward without turning it over. Worked out from the
+     * signed magnitude, a body under one was stood on its head (and still fell) while {@code MoveState.up} said it was
+     * the right way up.
      */
     public Vector3f upDirection(Vector3f dest) {
         if (hasUp) {

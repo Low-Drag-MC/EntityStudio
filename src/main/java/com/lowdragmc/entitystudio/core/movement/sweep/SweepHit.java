@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
 /**
- * <b>Where a swept box first touched something</b> — the parts of Unreal's {@code FHitResult} a
+ * Where a swept box first touched something — the parts of Unreal's {@code FHitResult} a
  * ground move reads: how far along the sweep ({@link #time}), which way the surface faces
  * ({@link #nx}, {@link #ny}, {@link #nz}), and whether the box was already inside it before it moved
  * ({@link #startPenetrating}, with {@link #depth} the distance out along the normal).

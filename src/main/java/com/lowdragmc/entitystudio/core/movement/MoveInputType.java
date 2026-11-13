@@ -1,16 +1,12 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 /**
- * <b>How {@link MoveInput#intent} is to be read</b> — Unreal's {@code EMoveInputType}
- * ({@code MoverDataModelTypes.h:17-29}).
- *
- * <p>⚠️ Two of Unreal's four. {@code Invalid} is an unset value, which a Java enum field with a
- * default does not have. {@code None} — "no move input of any type" — is what Unreal's modes see
- * when there are no character inputs at all, and they answer it with a velocity of <b>zero</b>
- * ({@code UMovementUtils::ComputeVelocity}, the else branch): a mover with no inputs stops dead.
- * Here a request with no character block leaves a zero directional intent, which brakes, and that
- * is kept on purpose — a knockback or a montage's travel on a body nobody is steering would
- * otherwise be erased on the next tick.
+ * How {@link MoveInput#intent} is to be read — Unreal's {@code EMoveInputType}, two of its four. {@code Invalid} is an
+ * unset value, which a Java enum field with a default does not have. {@code None} ("no move input of any type") is
+ * what Unreal's modes see with no character inputs at all, and they answer it with a velocity of zero
+ * ({@code UMovementUtils::ComputeVelocity}, the else branch): a mover with no inputs stops dead. Here a request with
+ * no character block leaves a zero directional intent, which brakes, on purpose: a knockback or a montage's travel on
+ * a body nobody steers would otherwise be erased on the next tick.
  */
 public enum MoveInputType {
 

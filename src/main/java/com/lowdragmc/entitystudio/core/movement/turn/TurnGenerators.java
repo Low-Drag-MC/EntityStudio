@@ -8,20 +8,14 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Every kind of {@link TurnGenerator} this build knows — what the author's picker lists, and what a
- * saved mode resolves its choice against.
+ * Every kind of {@link TurnGenerator} this build knows: what the author's picker lists, and what a saved mode resolves
+ * its choice against.
  *
- * <h2>⚠️ Why this is by ID and has no index</h2>
- *
- * <p>{@code LayeredMoves} and {@code InstantMoveEffects} both carry a warning about the id
- * <i>ordering</i> having to be identical on both ends, because those types travel: a wire message
- * names them by position. <b>A turn generator never travels.</b> It is an authored dial on a
- * movement mode, resolved from a prefab the same way on whichever side loaded it, and what it
- * produces — an angular velocity — is already part of the proposal that gets replicated and rolled
- * back.
- *
- * <p>So this registry is deliberately the simpler kind: ids only, no index, no bootstrap ordering to
- * keep in step. Adding one is a {@link #register} call and nothing else.
+ * <p>By id, with no index. {@code LayeredMoves} and {@code InstantMoveEffects} need the same order on both ends
+ * because a wire message names them by position; a turn generator never travels. It is an authored dial on a movement
+ * mode, resolved from a prefab the same way on whichever side loaded it, and what it produces (an angular velocity) is
+ * already part of the proposal that is replicated and rolled back. So adding one is a {@link #register} call and
+ * nothing else.
  */
 public final class TurnGenerators {
 
@@ -48,11 +42,8 @@ public final class TurnGenerators {
     }
 
     /**
-     * A fresh generator of that kind, or null when this build has no such kind.
-     *
-     * <p>⚠️ Null rather than a substitute: a prefab authored against a mod that is not installed
-     * should turn the way the mode's own default does, and silently swapping in a different
-     * generator would be a body that turns at a speed nobody chose.
+     * A fresh generator of that kind, or null when this build has no such kind — not a substitute, which would turn a
+     * body authored against a missing mod at a speed nobody chose.
      */
     @Nullable
     public static synchronized TurnGenerator create(String id) {
@@ -61,12 +52,9 @@ public final class TurnGenerators {
     }
 
     /**
-     * Reads back what {@link TurnGenerator#write()} wrote.
-     *
-     * <p>⚠️ Null for an empty string and for a kind this build does not have, and those are the
-     * same answer on purpose: both mean "turn the way the mode turns by default", which is what a
-     * mode with no generator does. A prefab authored against a mod that is not installed should
-     * behave like one that never named a generator — not like one that named a different generator.
+     * Reads back what {@link TurnGenerator#write()} wrote. Null for an empty string and for a kind this build does not
+     * have, the same answer on purpose: both mean "turn the way the mode turns by default", so a prefab authored
+     * against a missing mod behaves like one that named no generator, not a different one.
      */
     @Nullable
     public static TurnGenerator parse(String text) {

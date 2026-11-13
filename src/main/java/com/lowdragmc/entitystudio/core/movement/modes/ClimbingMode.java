@@ -26,39 +26,32 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
 
 /**
- * On a ladder, a vine or a scaffold.
+ * On a ladder, a vine or a scaffold ({@link MoveEnv#climbable}). Vanilla's ladder behaviour lives in
+ * {@code LivingEntity.travel} ({@code handleOnClimbable}), which this project cancels for a driven body, so without
+ * this mode a body wearing a mover walked up to a ladder and fell down it.
  *
- * <p><b>{@link MoveEnv#climbable} was sampled long before anything read it</b> — the sampler even
- * special-cased scaffolding — and no mode ever asked. A body wearing a mover walked up to a ladder
- * and fell down it, because {@code LivingEntity.travel} (which is where vanilla's whole ladder
- * behaviour lives, in {@code handleOnClimbable}) is exactly the method this project cancels.
- *
- * <h2>Vanilla's rules, and where each one is here</h2>
- *
- * <p>{@code handleOnClimbable} does three things and then {@code handleRelativeFrictionAndCalculate​Movement}
- * does a fourth:
+ * <p>Vanilla's rules, three from {@code handleOnClimbable} and a fourth from
+ * {@code handleRelativeFrictionAndCalculateMovement}, and where each is here:
  *
  * <ol>
- *   <li>clamps horizontal speed to ±0.15/tick — {@link #climbSpeed};</li>
- *   <li>clamps descent to −0.15/tick — {@link #slideSpeed}, applied as a floor on the fall so that
- *       gravity still does the accelerating;</li>
- *   <li>holds a <b>crouching</b> body still, unless what it is on is a scaffold — the one place
- *       {@link MoveEnv#scaffolding} matters, and the reason people build with the stuff;</li>
- *   <li>after the move, sets the vertical speed to +0.2/tick whenever the body is <b>pressed into</b>
- *       the climbable or is holding jump — {@link #climbUpSpeed}, in {@link #simulate}.</li>
+ *   <li>clamps horizontal speed to ±0.15/tick — {@link #climbSpeed};
+ *   <li>clamps descent to −0.15/tick — {@link #slideSpeed}, applied as a floor on the fall so gravity still does the
+ *       accelerating;
+ *   <li>holds a crouching body still, unless it is on a scaffold — the one place {@link MoveEnv#scaffolding}
+ *       matters, and the reason people build with the stuff;
+ *   <li>after the move, sets the vertical speed to +0.2/tick whenever the body is pressed into the climbable or
+ *       holding jump — {@link #climbUpSpeed}, in {@link #simulate}.
  * </ol>
  *
- * <p>That last one is why a ladder is climbed at about 2.35 blocks per second rather than at the 4
- * the number suggests: the +0.2 is assigned <i>after</i> the displacement it would have caused, so
- * the tick that actually travels it has already had a tick of gravity taken off. Gravity is applied
- * here for the same reason it is in vanilla's branch — without it, one press against a ladder would
- * launch a body upward for ever, because nothing else ever brings the assignment back down.
+ * <p>That last is why a ladder is climbed at about 2.35 blocks per second rather than the 4 the number suggests: the
+ * +0.2 is assigned after the displacement it would have caused, so the tick that travels it has already lost a tick
+ * of gravity. Gravity is applied here for vanilla's reason: without it one press against a ladder would launch a body
+ * upward for ever, since nothing else brings the assignment back down.
  *
- * <p><b>Crouch is read as a stance, not as {@link MoveFlags#DESCEND}.</b> Swimming deliberately does
- * the opposite, and the two are not inconsistent: in water "down" is a direction you can ask to go,
- * and on a ladder vanilla's rule really is about the crouch — {@code isSuppressingSlidingDownLadder()}
- * is literally {@code isShiftKeyDown()}. Reading DESCEND here as well would give one key two
- * contradictory jobs on the same tick.
+ * <p>Crouch is read as a stance, not as {@link MoveFlags#DESCEND}. Swimming does the opposite, consistently: in water
+ * "down" is a direction you ask to go, and on a ladder vanilla's rule is about the crouch
+ * ({@code isSuppressingSlidingDownLadder()} is {@code isShiftKeyDown()}). Reading DESCEND here too would give one key
+ * two contradictory jobs on the same tick.
  */
 public class ClimbingMode implements MovementMode {
 
@@ -70,9 +63,8 @@ public class ClimbingMode implements MovementMode {
     protected float climbSpeed = 3f;
 
     /**
-     * Speed assigned on pressing into the climbable or holding jump, blocks/s. Vanilla's 0.2/tick.
-     *
-     * <p>Not the speed a body actually climbs at — see the class note.
+     * Speed assigned on pressing into the climbable or holding jump, blocks/s; vanilla's 0.2/tick. Not the speed a
+     * body actually climbs at (class note).
      */
     @Configurable(name = "es.movement.climb_up_speed", tips = "es.movement.climb_up_speed.tips")
     @ConfigNumber(
@@ -159,9 +151,8 @@ public class ClimbingMode implements MovementMode {
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         out.velocity.set(state.velocity);
 
-        // Horizontal is a target rather than vanilla's clamp-what-you-had, which is the model every
-        // other mode here uses. The ceiling is the same number; what differs is that stepping onto a
-        // ladder at a sprint sheds the excess over a few ticks instead of on one.
+        // Horizontal is a target rather than vanilla's clamp-what-you-had, the model every other mode here uses. The
+        // ceiling is the same number; stepping onto a ladder at a sprint sheds the excess over a few ticks, not one.
         CharacterMovementSettings character = settings.characterMovement();
         if (character == null) {
             return; // declared and not there: nothing shared says how this accelerates
@@ -188,8 +179,8 @@ public class ClimbingMode implements MovementMode {
                     input.dt);
         }
 
-        // Gravity first, then the ladder's two clamps — vanilla's order, and the reason a climb
-        // settles at a speed rather than accelerating away from one.
+        // Gravity first, then the ladder's two clamps: vanilla's order, and why a climb settles at a speed rather than
+        // accelerating away from one.
         out.velocity.y -= env.gravityFor(out.velocity.y) * input.dt;
         if (out.velocity.y < -slideSpeed) {
             out.velocity.y = -slideSpeed;
@@ -224,21 +215,17 @@ public class ClimbingMode implements MovementMode {
         }
         MovementUtils.stopAtCeiling(state.velocity, scratch.verticalCollision);
 
-        // Pressed into it, or asking to go up: haul. After the sweep, which is where vanilla puts it
-        // and which is what makes the sustained climb rate a tick of gravity slower than this number.
+        // Pressed into it, or asking to go up: haul. After the sweep, where vanilla puts it, which makes the sustained
+        // climb rate a tick of gravity slower than this number.
         //
-        // ⚠️ No "unless something is in the way vertically" guard, however sensible one sounds.
-        // Every climb starts with the body standing on the floor at the foot of the ladder, and
-        // standing on a floor IS a vertical collision — the tick before reported one, because the
-        // body tried to sink and could not. Guarded, a body walked into a ladder and stayed exactly
-        // where it was, for ever, in the correct mode, with no error: the one arrangement no unit
-        // test caught because a hand-written world reports a wall without reporting a floor.
+        // No "unless something is in the way vertically" guard, however sensible it sounds: every climb starts
+        // standing on the floor at the foot of the ladder, and standing on a floor is a vertical collision. Guarded, a
+        // body walked into a ladder and stayed where it was for ever, in the right mode, with no error.
         if (scratch.horizontalCollision || input.has(MoveFlags.JUMP)) {
             state.velocity.y = climbUpSpeed;
         }
 
-        // A body on a ladder is never airborne: it has something to push off. Vanilla agrees by a
-        // different route — resetFallDistance.
+        // A body on a ladder is never airborne: it has something to push off (vanilla: resetFallDistance).
         legs.airTicks = 0;
         if (scratch.onGround) {
             // standing on the floor inside the ladder's own block, which is how every climb starts
@@ -251,9 +238,8 @@ public class ClimbingMode implements MovementMode {
             legs.groundNormal.zero();
         }
 
-        // Let go. LeaveClimbableTransition, which this mode brings, asks before the move; asked
-        // again here for a body a layered move's preferred mode put here mid-slice, whose rules wait
-        // for the next slice.
+        // Let go. LeaveClimbableTransition asks before the move; asked again here for a body a layered move's
+        // preferred mode put here mid-slice, whose transitions wait for the next slice.
         if (!env.climbable) {
             proposed.requestMode(settings.airMode(), 0f);
         }

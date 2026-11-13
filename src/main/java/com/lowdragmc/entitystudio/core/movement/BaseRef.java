@@ -4,10 +4,9 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
 /**
- * <b>Names a movement base</b> where an object cannot go — the wire, a correction, a request: its kind (the position
- * of its {@code MovementBaseKind} in the sorted registry, the same on both ends), its key within that kind (an
- * entity id, a rigid body's network number…) and a part of it (Unreal's {@code MovementBaseBoneName}; -1 for the
- * whole).
+ * Names a movement base where an object cannot go (the wire, a correction, a request): its kind (the position of its
+ * {@code MovementBaseKind} in the sorted registry, the same on both ends), its key within that kind (an entity id, a
+ * rigid body's network number…) and a part of it (Unreal's {@code MovementBaseBoneName}; -1 for the whole).
  */
 public record BaseRef(int kind, long key, int part) {
 
@@ -27,7 +26,7 @@ public record BaseRef(int kind, long key, int part) {
         return base == null ? NONE : new BaseRef(base.kind(), base.key(), base.part());
     }
 
-    /** One byte for none — every body not standing on anything. */
+    /** One byte for none, which is every body not standing on anything. */
     public static void write(ESStateOut out, int kind, long key, int part) {
         out.varInt(kind + 1);
         if (kind != NO_KIND) {
@@ -45,9 +44,9 @@ public record BaseRef(int kind, long key, int part) {
     }
 
     /**
-     * The three parts {@link #write} wrote, read where they are kept rather than into a new reference — a decoder
-     * that runs per body per tick: the kind, and when it is not {@link #NO_KIND}, {@code in.varLong()} for the key
-     * and then this for the part.
+     * {@link #write}'s parts one at a time, for a decoder that runs per body per tick and keeps them where they are
+     * stored rather than in a new reference: this for the kind; when it is not {@link #NO_KIND}, {@code in.varLong()}
+     * for the key and then {@link #readPart}.
      */
     public static int readKind(ESStateIn in) {
         return in.varInt() - 1;

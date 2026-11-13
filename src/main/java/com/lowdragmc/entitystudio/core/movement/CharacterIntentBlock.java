@@ -8,26 +8,22 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * What a thing with legs and a camera asks for — <b>a block like any other</b>.
+ * What a thing with legs and a camera asks for — a block like any other.
  *
- * <p>Unreal's {@code FCharacterDefaultInputs} ({@code MoverDataModelTypes.h:34}), which is likewise
- * a plain {@code FMoverDataStructBase} in the input collection with no privilege over the ability
- * block sitting next to it. These fields were {@link MoveIntent}'s own until the request became a
- * collection; a flying sword, a lift and a cutscene rig all send requests and none of them has a
- * strafe axis or a crouch bit.
+ * <p>Unreal's {@code FCharacterDefaultInputs}, likewise a plain {@code FMoverDataStructBase} in the input collection
+ * with no privilege over the ability block beside it. A flying sword, a lift and a cutscene rig all send requests, and
+ * none of them has a strafe axis or a crouch bit.
  *
- * <p><b>Forward/strafe rather than a world-space vector</b>, because turning a stick deflection into
- * a direction needs a yaw and there must be exactly one of those — the same yaw that becomes the
- * control rotation. Letting the client send both would let the two disagree, and the symptom would
- * be a character walking somewhere other than it is looking.
+ * <p>Forward/strafe rather than a world-space vector: turning a deflection into a direction needs a yaw, and there
+ * must be exactly one, the same yaw that becomes the control rotation. Sending both would let them disagree, and a
+ * character would walk somewhere other than it is looking.
  */
 public final class CharacterIntentBlock implements MoveIntentBlock {
 
     /**
-     * <b>All of it travels.</b> Unlike {@link CharacterMoveBlock}'s, this schema draws no
-     * {@code NET}/{@code SAVE} distinction: a request has one channel and the server has to
-     * reproduce a simulation the client already ran, so a field it was not told about is a field the
-     * two ends quietly disagree about.
+     * All of it travels: unlike {@link CharacterMoveBlock}'s, this schema draws no {@code NET}/{@code SAVE}
+     * distinction. A request has one channel and the server must reproduce a simulation the client already ran, so a
+     * field it was not told about is one the two ends quietly disagree about.
      *
      * <p>Flags are a {@code varInt}: two bytes once {@link MoveFlags#TAPPED} (bit 7) is set, which a person's push
      * always has — one more byte on a player's request and on each of its redundant copies.
@@ -199,14 +195,12 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
     }
 
     /**
-     * This request's slice, or the shared defaults when it carries none.
+     * This request's slice, or the shared defaults when it carries none — as Unreal's
+     * {@code UMoverExampleAbilityInputsLibrary::GetMoverExampleAbilityInputs} answers a default-constructed struct
+     * rather than a null, since a null check on the simulation path only ever guards an authoring mistake.
      *
-     * <p>Unreal's {@code UMoverExampleAbilityInputsLibrary::GetMoverExampleAbilityInputs}, which
-     * likewise answers a default-constructed struct rather than a null: reading a block is on the
-     * simulation path and a null check there is a branch that only ever protects against an
-     * authoring mistake. <b>The returned block may be the shared {@link
-     * MoveIntentBlockType#defaults()} — do not write to it.</b> Producers write through
-     * {@link MoveIntentBuilder}.
+     * <p>The returned block may be the shared {@link MoveIntentBlockType#defaults()}: do not write to it. Producers
+     * write through {@link MoveIntentBuilder}.
      */
     public static CharacterIntentBlock of(MoveIntent intent) {
         CharacterIntentBlock block = intent.peek(TYPE);
@@ -220,18 +214,18 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
     public float strafe;
 
     /**
-     * Where the controller is looking, and <b>the frame {@link #forward}/{@link #strafe} are
-     * measured in</b>. Only a control rotation when {@link MoveFlags#LOOK} is set — otherwise it is
-     * the body's own facing, carried because the push cannot be reconstructed without it.
+     * Where the controller is looking, and the frame {@link #forward}/{@link #strafe} are measured in. A control
+     * rotation only when {@link MoveFlags#LOOK} is set; otherwise the body's own facing, carried because the push
+     * cannot be reconstructed without it.
      */
     public float yaw;
 
     public float pitch;
 
     /**
-     * Which way the body should try to face, as a world-space unit direction — <b>zero means "no
-     * intent to change facing"</b>. Unreal's {@code FCharacterDefaultInputs::OrientationIntent}
-     * ({@code MoverDataModelTypes.h:57}), same type, same zero. See {@code MoveInput.orientationIntent}.
+     * Which way the body should try to face, as a world-space unit direction; zero means "no intent to change facing".
+     * Unreal's {@code FCharacterDefaultInputs::OrientationIntent}, same type, same zero. See
+     * {@code MoveInput.orientationIntent}.
      */
     public final Vector3f orientationIntent = new Vector3f();
 
@@ -256,23 +250,19 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
     public String suggestedMovementMode = "";
 
     /**
-     * <b>Whether the move input and the facing are relative to a movement base</b> — Unreal's
-     * {@code bUsingMovementBase} ({@code MoverDataModelTypes.h:68-74}) — and which one:
-     * {@link #movementBaseKind} / {@link #movementBaseKey} / {@link #movementBasePart}, the reference
+     * Whether the move input and the facing are relative to a movement base — Unreal's {@code bUsingMovementBase} —
+     * and which: {@link #movementBaseKind} / {@link #movementBaseKey} / {@link #movementBasePart}, the reference
      * {@code MoveState} names its base by.
      *
-     * <p>The point is a turning platform. A request saying "walk that way" in world space means a
-     * different way on the deck by the time it is simulated if the deck turned in between — which
-     * it always has on the server, a round trip later, and on every replay. Relative to the deck, it
-     * means the same thing whenever it is run. {@code MoveIntent.applyTo} turns it back into world
-     * space against where the base is when the tick is simulated, as Unreal's
-     * {@code GetMoveInput_WorldSpace} does, and treats it as world space if the base cannot be found
-     * — Unreal's {@code bUsingMovementBase && MovementBase} fallback.
+     * <p>For a turning platform: "walk that way" in world space means another way on the deck if the deck turned before
+     * it is simulated, which it always has on the server a round trip later and on every replay; relative to the deck
+     * it means the same whenever it runs. {@code MoveIntent.applyTo} turns it back into world space against where the
+     * base is when the tick is simulated, as Unreal's {@code GetMoveInput_WorldSpace} does, and treats it as world
+     * space if the base cannot be found (Unreal's {@code bUsingMovementBase && MovementBase} fallback).
      *
-     * <p>⚠️ The push is still {@link #forward}/{@link #strafe} at {@link #yaw}; what changes is the
-     * frame {@link #worldPush} answers in. {@code MoveIntentBuilder.relativeToBase} turns the stick
-     * rather than the yaw, because the yaw is also the control rotation and that stays world space
-     * in Unreal as it does here.
+     * <p>The push is still {@link #forward}/{@link #strafe} at {@link #yaw}; what changes is the frame
+     * {@link #worldPush} answers in. {@code MoveIntentBuilder.relativeToBase} turns the stick rather than the yaw,
+     * because the yaw is also the control rotation, which stays world space here as in Unreal.
      */
     public boolean usingMovementBase;
 
@@ -298,26 +288,18 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
      * The push this request means, given its own yaw — in world space, or in the base's frame when
      * {@link #usingMovementBase} (see there).
      *
-     * <p><b>This is {@code Entity.getInputVector}, term for term</b>, with {@link #strafe} in the
-     * place of {@code xxa} and {@link #forward} in the place of {@code zza}:
-     * {@code (strafe·cos − forward·sin, 0, forward·cos + strafe·sin)}. Copying it rather than
-     * deriving it is the point — an earlier version negated both strafe terms, which walks forward
-     * correctly and strafes the wrong way, so A went right and D went left while every other entity
-     * in the game did the opposite. Nothing about that is visible in a straight line, and the unit
-     * test written alongside it asserted the mirrored answer as correct.
+     * <p>{@code Entity.getInputVector}, term for term, with {@link #strafe} for {@code xxa} and {@link #forward} for
+     * {@code zza}: {@code (strafe·cos − forward·sin, 0, forward·cos + strafe·sin)}. Copied rather than derived: a
+     * derived version negated both strafe terms, so A went right and D went left, invisible in a straight line, and
+     * the unit test written with it asserted the mirrored answer.
      *
-     * <p>Horizontal, deliberately: pitch does not appear. Taking the look vector instead would give
-     * a mover a vertical component for looking up, and a character that walks into the sky when the
-     * player glances upward reads as a physics failure rather than an input one.
+     * <p>Horizontal on purpose: with the look vector, a character would walk into the sky when the player glanced up.
+     * Not normalised: half a stick means half speed, and the solver clamps the total to 1.
      *
-     * <p>Not normalised: half a stick means half speed, and the solver clamps the total to 1.
-     *
-     * <p><b>{@link StrictMath}, not {@link Math}.</b> Both ends of a connection compute this now —
-     * the client to predict, the server to decide — and {@code Math.sin} is only required to be
-     * within one ulp, which a JVM is free to satisfy differently on a different machine or a
-     * different architecture. One ulp of disagreement per tick is a position error that grows until
-     * it crosses the correction threshold, so a player on one platform would be corrected constantly
-     * while the developer's machine looked perfect. {@code StrictMath} is bit-for-bit specified.
+     * <p>{@link StrictMath}, not {@link Math}: both ends compute this (the client to predict, the server to decide),
+     * and {@code Math.sin} is only required to be within one ulp, which a JVM may satisfy differently on another
+     * machine. One ulp a tick grows into a position error past the correction threshold, so a player on one platform
+     * would be corrected constantly while the developer's machine looked perfect.
      */
     public Vector3f worldPush(Vector3f dest) {
         float radians = yaw * ((float) StrictMath.PI / 180f);
@@ -345,13 +327,12 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         yaw = wrapDegrees(finite(yaw));
         pitch = clamp(finite(pitch), 90f);
         sanitiseDirection(orientationIntent);
-        // the set is closed — no bit is claimed at run time any more — so a bit nothing names is dropped
-        // rather than carried: MoveGraphContext hands the flags to a graph as a float, exact only while
-        // they stay this small
+        // the set is closed (no bit is claimed at run time), so a bit nothing names is dropped rather than carried:
+        // MoveGraphContext hands the flags to a graph as a float, exact only while they stay this small
         flags &= MoveFlags.ALL;
         velocity.set(finite(velocity.x), finite(velocity.y), finite(velocity.z));
-        // ⚠️ In double: a finite float past about 1e19 squares to infinity, and the scale that
-        // came out of that was zero — a huge velocity silently became none rather than the limit
+        // in double: a finite float past about 1e19 squares to infinity, and the scale from that was zero, so a huge
+        // velocity silently became none rather than the limit
         double speed = Math.sqrt(
                 (double) velocity.x * velocity.x + (double) velocity.y * velocity.y + (double) velocity.z * velocity.z);
         if (speed > MAX_VELOCITY_INPUT) {
@@ -420,17 +401,13 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
     /**
      * Unit length, or exactly zero.
      *
-     * <p>⚠️ Normalised rather than trusted, because it arrives from a client: the solver turns its
-     * pitch into an angle with {@code asin}, and a component past 1 is a NaN facing. And
-     * <b>nearly</b> zero is made <b>exactly</b> zero, so that "no intent" is one value and not a
-     * cloud of them — {@link #matches} compares bits, and a request that meant nothing should
-     * compare equal to every other request that meant nothing.
+     * <p>Normalised rather than trusted, since it arrives from a client: the solver turns its pitch into an angle with
+     * {@code asin}, and a component past 1 is a NaN facing. Nearly zero is made exactly zero so "no intent" is one
+     * value: {@link #matches} compares bits, and requests that meant nothing should compare equal.
      *
-     * <p>⚠️⚠️ <b>Idempotent, and it has to be.</b> The client runs this when it builds the request
-     * and the server runs it again on receipt; renormalising a vector that is already unit length
-     * can move its last bit, and a facing one ulp apart on the two ends is a body the server
-     * corrects for nothing. So a length already within {@link #UNIT_SLACK} of one is left exactly as
-     * it came.
+     * <p>Idempotent, as it must be: the client runs this when it builds the request and the server again on receipt,
+     * and renormalising a unit vector can move its last bit, a facing the server then corrects for nothing. So a length
+     * already within {@link #UNIT_SLACK} of one is left exactly as it came.
      */
     public static void sanitiseDirection(Vector3f direction) {
         direction.set(finite(direction.x), finite(direction.y), finite(direction.z));
@@ -450,12 +427,9 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
     }
 
     /**
-     * Into <b>[-180, 180)</b> — {@code Mth.wrapDegrees}' range, arithmetic for arithmetic, written
-     * here rather than taken from it to keep this class Minecraft-free.
-     *
-     * <p>Half-open at the top, so 180 folds to -180 and -180 stays put. Worth stating because the
-     * obvious reading of the code is the other interval, and a caller that assumes it will be wrong
-     * for exactly one input.
+     * Into [-180, 180) — {@code Mth.wrapDegrees}' range and arithmetic, written here to keep this class
+     * Minecraft-free. Half-open at the top: 180 folds to -180 and -180 stays put, though the obvious reading of the
+     * code is the other interval.
      */
     private static float wrapDegrees(float degrees) {
         float wrapped = degrees % 360f;

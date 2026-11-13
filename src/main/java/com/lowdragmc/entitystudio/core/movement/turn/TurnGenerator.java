@@ -8,50 +8,39 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import org.joml.Vector3f;
 
 /**
- * <b>How a body turns towards where it wants to face</b> — Unreal's {@code ITurnGeneratorInterface}
- * ({@code MoveLibrary/ModularMovement.h:17-36}), whose own summary is "API for generating an
+ * How a body turns towards where it wants to face — Unreal's {@code ITurnGeneratorInterface}, "API for generating an
  * in-place orientation change, based on a starting state and a target orientation".
  *
- * <h2>⭐⭐⭐ Why this is a replaceable object and not a number</h2>
- *
- * <p>Unreal's split is worth stating in full, because ours used to be one hardcoded step and that is
- * what made "turning" impossible to author:
+ * <p>A replaceable object rather than a number, following Unreal's split (ours used to be one hardcoded step, which
+ * made turning impossible to author):
  *
  * <ul>
- *   <li><b>Where to face</b> is an <i>input</i> — {@code FCharacterDefaultInputs.OrientationIntent},
- *       written by whatever is steering, with a zero vector meaning "no intent to change facing".
- *       The policy behind it (face the way I am moving / face the camera / hold the last direction)
- *       lives in the producer, not here and not in the solver.</li>
- *   <li><b>How to get there</b> is this object, and it hangs off the movement mode as an
- *       {@code EditAnywhere, Instanced} property, so walking and flying can turn differently.</li>
- *   <li><b>Whether anything gets to turn at all</b> is the mixer's: a layered move that overrides
- *       carries its own angular velocity and the mode's is discarded.</li>
+ *   <li>where to face is an input, {@code FCharacterDefaultInputs.OrientationIntent}, written by whatever steers, zero
+ *       meaning "no intent to change facing". The policy behind it (face the movement, the camera, the last direction)
+ *       lives in the producer, not here and not in the solver;
+ *   <li>how to get there is this object, hung off the movement mode as an {@code EditAnywhere, Instanced} property, so
+ *       walking and flying can turn differently;
+ *   <li>whether anything turns at all is the mixer's: a layered move that overrides carries its own angular velocity
+ *       and the mode's is discarded.
  * </ul>
  *
- * <p>Unreal ships {@link LinearTurnGenerator} and {@link ExactDampedTurnGenerator} and — the part
- * that matters most — {@code UBlueprintableTurnGenerator}, a base class whose only purpose is to let
- * a project write its own in Blueprint. A fixed rule with a rate dial cannot express "snap to the
- * nearest enemy while this attack plays"; a replaceable object can, and that is the whole reason
- * this type exists rather than another field on {@code SharedSettings}.
+ * <p>Unreal ships {@link LinearTurnGenerator}, {@link ExactDampedTurnGenerator} and, most importantly,
+ * {@code UBlueprintableTurnGenerator} for a project to write its own (ours is {@link GraphTurnGenerator}). A fixed
+ * rule with a rate dial cannot express "snap to the nearest enemy while this attack plays"; a replaceable object can,
+ * which is why this is not another field on {@code SharedSettings}.
  *
- * <h2>The contract</h2>
+ * <p>Returns an angular velocity in degrees per second, not a target angle (Unreal: "an additive angular velocity
+ * (degrees/second)"). A rate composes — a slice of a tick costs a proportional part of the turn — which is why
+ * {@link ProposedMove#angularYaw} is one too.
  *
- * <p>Returns an <b>angular velocity in degrees per second</b>, not a target angle. Unreal's own
- * wording: "Returns an additive angular velocity (degrees/second) based on the starting state and
- * the timestep." A rate composes — a slice of a tick costs a proportional part of the turn — which
- * is the same reason {@link ProposedMove#angularYaw} is a rate.
+ * <p>Authored numbers only, like a movement mode: a generator is created per mover, its fields are the author's
+ * dials, and it may not remember anything between ticks. The solver is a pure function of state, input and settings,
+ * and a field written during a tick would survive a rollback and desynchronise silently.
  *
- * <p>⚠️ <b>Authored numbers only, like a movement mode.</b> A generator is created per mover and its
- * fields are the author's dials; it may not remember anything between ticks. The solver is a pure
- * function of state, input and settings, and a field written during a tick would survive a rollback
- * and desynchronise silently.
- *
- * <p>⚠️⚠️ <b>It does not implement {@code IConfigurable}</b>, though its fields carry
- * {@code @Configurable}. That is {@code ArchitectureGuardTest.theReplayedSimulationIsPure} holding
- * the line it exists for: the packages a rollback re-runs may not name LDLib2 at all, and only
- * annotation types are excepted — they have no behaviour, so they cannot make a replay diverge.
- * Movement modes carry their dials the same way, and the rows an inspector draws are built outside
- * this package where the UI already lives.
+ * <p>Its fields carry {@code @Configurable} but it does not implement {@code IConfigurable}: by
+ * {@code ArchitectureGuardTest.theReplayedSimulationIsPure} the packages a rollback re-runs may not name LDLib2, except
+ * for annotation types, which have no behaviour and so cannot make a replay diverge. Movement modes carry their dials
+ * the same way; inspector rows are built outside this package.
  */
 public abstract class TurnGenerator {
 
@@ -59,26 +48,18 @@ public abstract class TurnGenerator {
     public abstract String id();
 
     /**
-     * The turn to make this slice, as degrees per second about each axis.
+     * The turn to make this slice, as degrees per second about each axis. {@code target*} is where the body is being
+     * asked to face; the current orientation is on {@code state}. A generator that wants to do nothing returns zero,
+     * which is not the same as being absent ({@code MoveSolver}: absent means "use the default").
      *
-     * <p>{@code target*} is where the body is being asked to face; the current orientation is on
-     * {@code state}. A generator that wants to do nothing returns a zero vector, which is not the
-     * same as being absent — see {@code MoveSolver}, where absent means "use the default".
-     *
-     * @param env      the world as this tick sees it, and the asset libraries with it. Unreal's
-     *                 {@code GetTurn} takes {@code FMoverTickStartData} and a {@code UMoverBlackboard}
-     *                 for the same purpose; a generator whose rule lives in an authored graph needs
-     *                 somewhere to resolve that graph from, and this is it.
-     * @param proposed the proposal being built for this slice — Unreal's {@code FProposedMove}
-     *                 argument ({@code ModularMovement.h:35}).
-     *                 <p>⚠️⚠️⚠️ <b>It is empty.</b> Unreal calls {@code GetTurn} from inside
-     *                 {@code ComputeControlledGroundMove}, after the linear half is computed;
-     *                 {@code MoveSolver} calls it <i>before</i> the mode runs, because the turn has
-     *                 to be in place for a mode that wants to overwrite it. So "turn toward where
-     *                 the body is actually going" cannot be read off this argument — use
-     *                 {@code state.velocity}, which is last tick's and is real. It is passed at all
-     *                 so that a generator still gets whatever a layered move or an earlier step put
-     *                 there, and so the signature does not have to change if the ordering ever does.
+     * @param env      the world as this tick sees it, with the asset libraries: where a graph-authored rule resolves
+     *                 its graph. Unreal's {@code GetTurn} takes {@code FMoverTickStartData} and a
+     *                 {@code UMoverBlackboard} for the same purpose.
+     * @param proposed Unreal's {@code FProposedMove} argument, but empty: Unreal calls {@code GetTurn} inside
+     *                 {@code ComputeControlledGroundMove}, after the linear half; {@code MoveSolver} calls it before
+     *                 the mode runs, so the turn is in place for a mode that wants to overwrite it. To turn toward
+     *                 where the body is going, read {@code state.velocity} (last tick's, and real). Passed so the
+     *                 signature need not change if the order does.
      * @param out      written and returned, so a per-tick path allocates nothing
      */
     public abstract Vector3f getTurn(
@@ -97,16 +78,12 @@ public abstract class TurnGenerator {
     public abstract TurnGenerator copy();
 
     /**
-     * This generator's dials, as one string — the form it is saved and sent in.
+     * This generator's dials as one string, the form it is saved and sent in: the id, then the fields, space
+     * separated. Only {@link #writeFields} is overridden, so no subclass can forget the id.
      *
-     * <p>⚠️ <b>A string rather than a codec, because a codec cannot be declared here.</b>
-     * {@code ArchitectureGuardTest} forbids {@code core/movement} from naming {@code com/mojang} at
-     * all, so the {@code Codec} that persists this is assembled on the runtime side out of these
-     * two methods ({@code ESAccessors}) — which is the same arrangement {@code ChannelRule} and
-     * {@code AnimPhysSphericalLimit} already use, for the same reason.
-     *
-     * <p>The id comes first and the fields after it, space separated. Only {@link #writeFields} is
-     * overridden: the id is not a subclass's to forget.
+     * <p>A string, not a codec, because a codec cannot be declared here: {@code ArchitectureGuardTest} forbids
+     * {@code core/movement} from naming {@code com/mojang}, so the {@code Codec} is assembled on the runtime side from
+     * these two methods ({@code ESAccessors}), as for {@code ChannelRule} and {@code AnimPhysSphericalLimit}.
      */
     public final String write() {
         String fields = writeFields();
@@ -117,9 +94,8 @@ public abstract class TurnGenerator {
     protected abstract String writeFields();
 
     /**
-     * Reads back what {@link #writeFields} wrote. The array is what followed the id, and may be
-     * shorter than this generator expects — an older save, or one written by a build whose version
-     * of this generator had fewer dials. A field with nothing to read keeps its default.
+     * Reads back what {@link #writeFields} wrote: what followed the id, possibly shorter than expected (a save from a
+     * build whose version had fewer dials). A field with nothing to read keeps its default.
      */
     protected abstract void readFields(String[] fields);
 

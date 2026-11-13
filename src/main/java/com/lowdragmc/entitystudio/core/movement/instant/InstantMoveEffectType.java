@@ -5,9 +5,8 @@ import java.util.function.Supplier;
 /**
  * One registered kind of {@link InstantMoveEffect} — its id, and how to make an empty one.
  *
- * <p>⚠️ {@link #index()} is a position in the <b>id ordering</b> of everything registered, which is
- * what travels. {@link InstantMoveEffects} says at length why that ordering has to be identical on
- * both ends of a connection and what it cost when it was not.
+ * <p>{@link #index()} is a position in the id ordering of everything registered, which is what travels; see
+ * {@link InstantMoveEffects} for why that ordering has to be identical on both ends.
  */
 public final class InstantMoveEffectType<T extends InstantMoveEffect> {
 

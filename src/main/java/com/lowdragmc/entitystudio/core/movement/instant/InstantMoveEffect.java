@@ -7,34 +7,21 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
 /**
- * <b>Something done to a body's movement once, on one tick, and then gone</b> — Unreal's
- * {@code FInstantMovementEffect}.
+ * Something done to a body's movement once, on one tick, and then gone — Unreal's {@code FInstantMovementEffect}.
  *
- * <h2>Why this is a channel of its own and not a very short layered move</h2>
+ * <p>A channel of its own, not a very short layered move. A {@code LayeredMove} is a function of time: asked every
+ * tick it lives, mixed with whatever else is running, its answer integrated by the solver. These (a teleport, a jump's
+ * kick, a forced mode) do not propose, mix or integrate; they write the state and stop existing. As a layered move one
+ * would be a one-tick move whose proposal is a lie, which a knock-up written as a single frame of
+ * {@code OVERRIDE_VELOCITY} was. Unreal splits them the same way: {@code ApplyMovementEffect} returns "did anything
+ * change", which decides whether to re-read the mode, because an effect may change which mode runs and a proposal
+ * never may.
  *
- * <p>A {@code LayeredMove} answers "what should be added to the body's motion, this tick" — it is
- * asked every tick it lives, it is mixed with whatever else is running, and the solver integrates
- * its answer. Everything about it assumes it is a <i>function of time</i>.
- *
- * <p>These are the other thing: a teleport, a jump's kick, a mode being forced. They do not
- * propose, they do not mix, and they are not integrated — they <b>write the state</b> and stop
- * existing. Expressing one as a layered move means a move whose duration is one tick and whose
- * proposal is a lie, which is what a knock-up written as {@code OVERRIDE_VELOCITY} for a single
- * frame already was.
- *
- * <p>⭐ Unreal keeps them apart for the same reason and the split is the same shape:
- * {@code ApplyMovementEffect} returns "did anything change", and the answer feeds the decision to
- * re-read the mode — because an effect is allowed to change which mode is running, and a proposal
- * never is.
- *
- * <h2>⚠️ When it runs</h2>
- *
- * <p>Before the solver, on the next frame of the copy it was queued on — <b>and only that copy</b>.
- * Each end queues its own, as Unreal's do ({@code QueueInstantMovementEffect} is that endpoint's
- * and is not networked): a server runs the effects its own code queued and never one a client
- * asked for, and a predicting owner's own effect is its prediction, run again when a replay goes
- * back over that frame ({@code MoveInput.localEffects}). An effect the server decides on and the
- * client has to run on the same frame is {@code scheduleInstantEffectAsAuthority}.
+ * <p>Runs before the solver, on the next frame of the copy it was queued on, and only that copy. Each end queues its
+ * own, as Unreal's do ({@code QueueInstantMovementEffect} is that endpoint's and not networked): a server runs the
+ * effects its own code queued and never one a client asked for, and a predicting owner's own effect is its
+ * prediction, run again when a replay goes back over that frame ({@code MoveInput.localEffects}). An effect the server
+ * decides on and the client has to run on the same frame goes through {@code scheduleInstantEffectAsAuthority}.
  */
 public abstract class InstantMoveEffect {
 
@@ -42,16 +29,11 @@ public abstract class InstantMoveEffect {
     public abstract InstantMoveEffectType<?> type();
 
     /**
-     * Does it.
+     * Does it, by writing {@code state} rather than proposing: what it writes is what the mode about to run starts
+     * from. An effect that only proposed would be overwritten by the first mode with an opinion.
      *
-     * <p>⚠️ Writes {@code state} rather than proposing anything. What it writes is what the mode
-     * about to run <b>starts from</b>, which is the whole point: an effect that only produced a
-     * proposal would be overwritten by the first mode that had an opinion.
-     *
-     * @return whether anything changed — <b>especially {@link MoveState#modeId}</b>. Unreal's
-     *         return value means the same and is used the same way: a caller that changed the mode
-     *         has to be noticed before the tick proceeds, and one that did nothing must not cost a
-     *         mode re-read.
+     * @return whether anything changed, especially {@link MoveState#modeId}. As Unreal's: a changed mode has to be
+     *         noticed before the tick proceeds, and an effect that did nothing must not cost a mode re-read.
      */
     public abstract boolean apply(MoveState state, Context context);
 
@@ -63,53 +45,44 @@ public abstract class InstantMoveEffect {
     public abstract InstantMoveEffect copy();
 
     /**
-     * What an effect is allowed to reach outside the state.
-     *
-     * <p>Narrow on purpose. An effect could be handed the whole mover, and then an effect somebody
-     * writes later would reach into it and the replay would stop matching — the same argument
-     * {@code MoveEnv} makes. Everything here is either read-only or a single, explicit act on the
-     * body that a replay performs identically.
+     * What an effect may reach outside the state. Narrow on purpose: handed the whole mover, an effect somebody writes
+     * later would reach into it and the replay would stop matching (the argument {@code MoveEnv} makes). Everything
+     * here is read-only or a single explicit act on the body that a replay performs identically.
      */
     public interface Context {
 
         /**
-         * Puts the body somewhere, <b>lifting it clear if that exact spot is solid</b>.
+         * Puts the body somewhere, lifting it clear if that exact spot is solid.
          *
-         * <p>⚠️ Not a sweep — nothing traces the path, so it will pass straight through a wall to
-         * get there. What it will not do is <b>end</b> inside one: a body placed in a block
-         * suffocates and is then pushed out by vanilla, and that push does not go through the
-         * mover, so it is a displacement nothing predicted. Unreal's {@code TeleportTo} resolves
-         * the same way and can refuse for the same reason.
+         * <p>Not a sweep: nothing traces the path, so it passes straight through a wall to get there. It will not end
+         * inside one: a body placed in a block suffocates and is pushed out by vanilla, a displacement that bypasses
+         * the mover and that nothing predicted. Unreal's {@code TeleportTo} resolves the same way and can refuse for
+         * the same reason.
          *
          * @return whether a spot was found and the body moved
          */
         boolean teleportTo(double x, double y, double z);
 
         /**
-         * Asks for the movement mode's {@code onExit}/{@code onEnter} to run even though the id
-         * did not change — Unreal's {@code bShouldReenter}.
-         *
-         * <p>⚠️ A channel rather than something the effect can do itself, because an effect
-         * changes the mode by <b>writing the id</b> and the hooks are fired afterwards by whoever
-         * is driving the tick, from a comparison of before and after. A re-entry is by definition
-         * invisible to that comparison, so it has to be said out loud.
+         * Asks for the movement mode's {@code onExit}/{@code onEnter} to run even though the id did not change —
+         * Unreal's {@code bShouldReenter}. A channel because an effect changes the mode by writing the id, and whoever
+         * drives the tick fires the hooks afterwards from a before/after comparison, to which a re-entry is invisible.
          */
         void reenterMode();
 
         /**
-         * Whether this body has a movement mode of that id — what Unreal's {@code QueueNextMode}
-         * checks before it queues anything ({@code MovementModeStateMachine.cpp:166-173}). A body
-         * put into a mode it does not have is not in a strange mode; it is in <b>no</b> mode, and
-         * the solver skips every tick of it.
+         * Whether this body has a movement mode of that id, which Unreal's {@code QueueNextMode} checks before it
+         * queues anything. A body put into a mode it does not have is in no mode, and the solver skips every tick of
+         * it.
          */
         boolean hasMode(String modeId);
 
         MoveEnv env();
 
         /**
-         * The shared settings as the modifiers already running leave them — what Unreal's effects
-         * read off the component, where its modifiers write theirs. One that starts this tick is not
-         * in them yet: a tick's settings are worked out after its effects.
+         * The shared settings as the modifiers already running leave them — what Unreal's effects read off the
+         * component, where its modifiers write theirs. One that starts this tick is not in them yet: a tick's settings
+         * are worked out after its effects.
          */
         SharedSettings settings();
     }

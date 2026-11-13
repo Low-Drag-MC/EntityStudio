@@ -12,19 +12,19 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>"For now, this is what turns the body, this fast"</b> — what a Turn Window holds a body to while it is open, and
- * what a line of Java pushes onto a mover for any span it likes ({@code MovementComponent.pushTurnOverride}).
+ * "For now, this is what turns the body, this fast": what a Turn Window holds a body to while it is open, and what a
+ * line of Java pushes onto a mover for any span it likes ({@code MovementComponent.pushTurnOverride}).
  *
  * <p>Two halves, written as the request is gathered, after every producer ({@link #applyTo}):
  * <ul>
- *   <li><b>where to face</b> — the request's own orientation intent, overwritten: the camera's forward, the push, the
- *       target, or nothing;</li>
- *   <li><b>how</b> — a {@link TurnOverrideIntentBlock} beside it: the rate, in place of the mode's turning rate and
- *       its turn generator, and whether the turn goes on under a montage's root motion.</li>
+ *   <li>where to face: the request's own orientation intent, overwritten with the camera's forward, the push, the
+ *       target, or nothing;
+ *   <li>how: a {@link TurnOverrideIntentBlock} beside it — the rate, in place of the mode's turning rate and its turn
+ *       generator, and whether the turn goes on under a montage's root motion.
  * </ul>
  *
- * <p>Nothing about a body's own rules changes, so whatever it did before the override it does again the tick after —
- * withered's "turn to the camera only while a key is held" is its input component's, and comes back by itself.
+ * <p>Nothing about a body's own rules changes, so whatever it did before the override it does again the tick after: a
+ * "turn to the camera only while a key is held" rule belongs to the input component and comes back by itself.
  *
  * @param mode       what turns it — {@link TurnMode}
  * @param rate       degrees a second; negative turns at once ({@link #INSTANT}), the mover's own convention
@@ -59,10 +59,10 @@ public record TurnOverride(TurnMode mode, float rate, String warpTarget) {
     }
 
     /**
-     * <b>Writes the override into a request being gathered</b>, over whatever its producers asked for the facing —
-     * after all of them, base-relative re-expression included. Nothing for {@link TurnMode#DEFAULT}.
+     * Writes the override into a request being gathered, over whatever its producers asked for the facing — after all
+     * of them, base-relative re-expression included. Nothing for {@link TurnMode#DEFAULT}.
      *
-     * <p>⚠️ Writes the character block, minting it if nobody had: call it only on a gather somebody steers
+     * <p>Writes the character block, minting it if nobody had: call it only on a gather somebody steers
      * ({@link MoveIntentBuilder#touched()}), or a body nobody drives would start sending requests.
      *
      * @param toTarget where the warp target is from the body, in the body's own frame (world space unless its up is
@@ -89,8 +89,9 @@ public record TurnOverride(TurnMode mode, float rate, String warpTarget) {
             }
             case CONTROL_ROTATION -> {
                 if (asked.has(MoveFlags.LOOK)) {
-                    // ⚠️ the heading alone: at a pitch of ±90 the float cosine is a hair past zero the wrong way, and
-                    // the vanishing level part of a full look points backwards — straight down turned the body round
+                    // the heading alone: at a pitch of ±90 the float cosine is a hair past zero the wrong way, and the
+                    // vanishing level part of a full look points backwards (looking straight down turned the body
+                    // round)
                     Orientation.forward(asked.yaw, 0f, facing);
                     world = true;
                 }

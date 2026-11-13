@@ -24,14 +24,12 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
 
 /**
- * Airborne, under gravity, with whatever air control this mode allows.
- *
- * <p>Air control and terminal velocity are its own — nothing else reads them. Walk speed is shared
- * ({@link SharedSettings}) because walking reads it too.
+ * Airborne, under gravity, with whatever air control this mode allows. Air control and terminal velocity are fields of
+ * this mode; walk speed is shared ({@link CharacterMovementSettings}) because walking reads it too.
  */
 public class FallingMode implements MovementMode {
 
-    /** Fraction of {@link SharedSettings#acceleration} usable while airborne. 0 is no air control. */
+    /** Fraction of {@link CharacterMovementSettings#acceleration} usable while airborne. 0 is no air control. */
     @Configurable(name = "es.movement.air_control", tips = "es.movement.air_control.tips")
     @ConfigNumber(
             range = {0, 1},
@@ -46,12 +44,10 @@ public class FallingMode implements MovementMode {
     protected float terminalVelocity = 78.4f;
 
     /**
-     * How hard levitation pulls the body toward its target speed, per second.
-     *
-     * <p>Vanilla's {@code 0.2} per tick, from {@code LivingEntity.travel}'s levitation branch. Not
-     * authored: it is a transcription of somebody else's number, and an author who wants a different
-     * feel has {@link MoveEnv#levitationSpeed} — changing the approach rate would only make our
-     * potion behave unlike everybody else's.
+     * How hard levitation pulls the body toward its target speed, per second: vanilla's {@code 0.2} per tick, from
+     * {@code LivingEntity.travel}'s levitation branch. Not authored: it transcribes vanilla's number, and an author
+     * wanting a different feel has {@link MoveEnv#levitationSpeed}; another approach rate would only make our potion
+     * behave unlike everybody else's.
      */
     private static final float LEVITATION_PULL = 4f;
 
@@ -67,7 +63,7 @@ public class FallingMode implements MovementMode {
         return List.of(CharacterIntentBlock.TYPE);
     }
 
-    /** Unreal's {@code FallingMode.cpp:28} declares exactly this one. */
+    /** Unreal's falling declares exactly this one. */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
         return List.of(CharacterMovementSettings.TYPE);
@@ -80,8 +76,8 @@ public class FallingMode implements MovementMode {
 
     /**
      * Unreal's falling carries {@code Mover.IsInAir}, {@code Mover.IsFalling} and
-     * {@code Mover.SkipVerticalAnimRootMotion} ({@code FallingMode.cpp:30-32}) — the last so root
-     * motion that overrides everything leaves gravity working.
+     * {@code Mover.SkipVerticalAnimRootMotion}, the last so root motion that overrides everything leaves gravity
+     * working.
      */
     @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
     public GameplayTagContainer gameplayTags = new GameplayTagContainer(
@@ -96,11 +92,9 @@ public class FallingMode implements MovementMode {
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         out.velocity.set(state.velocity);
 
-        // Air control is a fraction of ground acceleration, and braking in the air is the SAME
-        // fraction — a mover that decelerated in the air at full ground braking would stop dead
-        // mid-jump, which reads as hitting an invisible wall.
-        // the same ceiling walking steers toward, attribute and all — otherwise a body under a
-        // potion of Swiftness decelerates the moment it leaves the ground
+        // Air control is a fraction of ground acceleration, and braking in the air the same fraction: at full ground
+        // braking a mover would stop dead mid-jump, as if hitting an invisible wall. Toward the ceiling walking steers
+        // toward, attribute included, or a body under Swiftness decelerates the moment it leaves the ground.
         CharacterMovementSettings character = settings.characterMovement();
         if (character == null) {
             return; // declared and not there: nothing shared says how fast this steers
@@ -108,13 +102,13 @@ public class FallingMode implements MovementMode {
         float speed = character.maxSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         MovementUtils.directionIntent(input, speed, out.delta);
-        // the body's decision, for the replicated state — Unreal's air modes propose one as walking does
-        // (AirMovementUtils.cpp:18-19), so a body jumping forward is still trying to go forward
+        // the body's decision, for the replicated state: Unreal's air modes propose one as walking does, so a body
+        // jumping forward is still trying to go forward
         MovementUtils.proposeIntent(out.delta, out);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed); // now the target velocity
-        // ⚠️ A velocity input is taken outright in the air as on the ground — Unreal's FallingMode
-        // passes the same bUseAccelerationForVelocityMove to the same ComputeVelocity
-        // (FallingMode.cpp:92). Not scaled by air control: the input already said what velocity.
+        // A velocity input is taken outright in the air as on the ground: Unreal's FallingMode passes the same
+        // bUseAccelerationForVelocityMove to the same ComputeVelocity. Not scaled by air control: the input already
+        // said what velocity.
         if (MovementUtils.takesVelocityOutright(
                 input,
                 state.horizontalSpeed(),
@@ -132,26 +126,22 @@ public class FallingMode implements MovementMode {
                     input.dt);
         }
 
-        // ⚠️ No jump here, as there is none in Unreal's FallingMode: an air jump is MultiJumpMove's.
+        // No jump here, as there is none in Unreal's FallingMode: an air jump is MultiJumpMove's.
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         if (legs.grounded && out.velocity.y > 0f) {
-            // ⭐⭐ The take-off tick. A body that begins the tick on the ground with somewhere to go
-            // upward — a jump's impulse, a launch — leaves with the whole of that speed, and gravity
-            // pulls from the next tick: vanilla's order (jumpFromGround sets the speed, travel moves
-            // by it, and only then comes the 0.08). ⚠️ Unreal takes the tick's gravity off first
-            // (FallingMode.cpp:119, moved by at :207), and at twenty ticks a second that is not a
-            // rounding error: the same take-off speed would rise a third of a block less and not
-            // clear the block a vanilla jump clears. This is ours, and it is why 8.4 is still
-            // vanilla's 0.42 a tick.
+            // The take-off tick. A body that begins the tick on the ground with upward speed (a jump, a launch)
+            // leaves with all of it, and gravity pulls from the next tick: vanilla's order (jumpFromGround sets the
+            // speed, travel moves by it, then comes the 0.08). Deviates from Unreal, which takes the tick's gravity
+            // off first: at twenty ticks a second the same take-off speed would rise a third of a block less and not
+            // clear the block a vanilla jump clears. It is why 8.4 is still vanilla's 0.42 a tick.
         } else if (env.levitating) {
-            // Levitation REPLACES gravity rather than fighting it — vanilla's is an `else if` on the
-            // same chain, so a levitating body neither falls nor accelerates past the effect's own
-            // speed. Approach rather than assignment, so stepping into the effect at terminal
-            // velocity slows down over a moment instead of reversing on one tick.
+            // Levitation replaces gravity rather than fighting it (vanilla's is an `else if` on the same chain), so a
+            // levitating body neither falls nor accelerates past the effect's speed. Approached rather than assigned,
+            // so stepping into the effect at terminal velocity slows over a moment instead of reversing in one tick.
             out.velocity.y += (env.levitationSpeed - out.velocity.y) * Math.min(1f, LEVITATION_PULL * input.dt);
         } else {
-            // gravityFor, not gravity: slow falling is a cap that only applies on the way down, and
-            // asking for it here is what gives every mode the effect without knowing it exists
+            // gravityFor, not gravity: slow falling is a cap that applies only on the way down, and asking here gives
+            // every mode the effect without knowing it exists
             out.velocity.y -= env.gravityFor(out.velocity.y) * input.dt;
             if (out.velocity.y < -terminalVelocity) {
                 out.velocity.y = -terminalVelocity;
@@ -172,7 +162,7 @@ public class FallingMode implements MovementMode {
             MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
 
-        // "falling = no valid floor" — Unreal's falling says it in these words (FallingMode.cpp:171)
+        // "falling = no valid floor", in Unreal's falling's own words
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
 
         scratch.reset();
@@ -185,12 +175,11 @@ public class FallingMode implements MovementMode {
         }
 
         if (scratch.onGround && env.tags.heldBySimulation(state, MoverTags.DISABLE_LANDING, false)) {
-            // held off the ground mode — ChaosMover's landing check, which core Mover declares the
-            // tag for and never reads (ChaosCharacterLandingCheck.cpp:57), and which asks the
-            // simulation's own tags, never the ones added from outside (see heldBySimulation). Only
-            // the landing is held off: the floor still stops the fall, and the body is touching it,
-            // as a flier resting on a floor is. Left "not grounded", every tick of resting was
-            // reported as a landing and a moving floor never carried it.
+            // held off the ground mode — ChaosMover's landing check (core Mover declares the tag and never reads it),
+            // which asks the simulation's own tags, never ones added from outside (heldBySimulation). Only the landing
+            // is held off: the floor still stops the fall and the body is touching it, as a flier resting on a floor
+            // is. Left "not grounded", every tick of resting was reported as a landing and a moving floor never
+            // carried it.
             legs.land(1f);
             if (state.velocity.y < 0f) {
                 state.velocity.y = 0f;
@@ -200,14 +189,13 @@ public class FallingMode implements MovementMode {
         if (scratch.onGround) {
             legs.land(1f);
             state.velocity.y = 0f;
-            // and the floor it landed on — Unreal's LandingFloor (FallingMode.cpp:239)
+            // and the floor it landed on, Unreal's LandingFloor
             env.blackboard
                     .getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class, FloorCheckResult::new)
                     .standingOn(legs.groundNormal, state.locationX(), state.locationY(), state.locationZ());
-            // land, into the ground mode from the next tick. Nothing is handed on: vanilla's
-            // collision spent the whole tick — the fall clipped at the floor, the rest carried on —
-            // where Unreal's sweep stops at the hit and hands the ground mode what is left
-            // (FallingMode.cpp:329-343)
+            // land, into the ground mode from the next tick. Nothing is handed on: vanilla's collision spent the whole
+            // tick (the fall clipped at the floor, the rest carried on), where Unreal's sweep stops at the hit and
+            // hands the ground mode what is left
             proposed.requestMode(settings.groundMode(), 0f);
             return;
         }

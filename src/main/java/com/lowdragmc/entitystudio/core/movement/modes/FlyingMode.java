@@ -27,37 +27,29 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
 
 /**
- * Free flight with gravity switched off — <b>creative mode</b>, and anything else that flies the
- * same way.
+ * Free flight with gravity switched off — creative mode, and anything else that flies the same way.
  *
- * <p><b>Nothing here decides that the body is flying</b> — {@code CharacterMoveBlock.flying} does,
- * flipped by the {@code TOGGLE_FLY} request an author bound an action to. What this class decides is
- * when flight <i>ends</i>: on touchdown, as vanilla's does, and when the game mode stops permitting
- * it.
+ * <p>Nothing here decides that the body is flying: {@code CharacterMoveBlock.flying} does, flipped by the
+ * {@code TOGGLE_FLY} request an author bound an action to. This class decides when flight ends: on touchdown, as
+ * vanilla's does, and when the game mode stops permitting it. Not vanilla's decision: the double tap in
+ * {@code LocalPlayer.aiStep} is switched off for a driven player and {@code Abilities.flying} is written from our
+ * state, so the vanilla systems that read it (fall damage, swimming, the flying speed) still agree with us, but a
+ * prefab that binds no toggle cannot fly, which is what "an empty mover does nothing" has to mean.
  *
- * <p>⚠️ <b>That used to be vanilla's decision and is not any more.</b> The double tap in
- * {@code LocalPlayer.aiStep} is switched off for a driven player and {@code Abilities.flying} is
- * written <i>from</i> our state, so the vanilla systems that read it (fall damage, swimming, the
- * flying speed) still agree with us — but a prefab that binds no toggle simply cannot fly, which is
- * what "an empty mover does nothing" has to mean.
+ * <p>Getting in is {@link com.lowdragmc.entitystudio.core.movement.transitions.EnterFlightTransition}, placed on the
+ * other modes ({@code MovementModes.character}). Getting out is this mode's own {@link LeaveFlightTransition}: the
+ * same two questions, asked before every move.
  *
- * <p>Getting in is {@link com.lowdragmc.entitystudio.core.movement.transitions.EnterFlightTransition},
- * placed on the other modes ({@code MovementModes.character}). Getting out is this mode's own rule,
- * {@link LeaveFlightTransition}, which it brings: the same two questions, asked before every move.
+ * <p>The numbers: vanilla's flight is two exponential approaches with different rates, and so is this. Horizontal is
+ * {@code moveRelative(abilities.getFlyingSpeed())} against the 0.91 air friction, fixed point
+ * {@code 0.05 × 0.91 / (1 − 0.91)} ≈ 0.5 per tick — the 10.9 blocks/s a creative player knows, doubled while
+ * sprinting because {@code Player.getFlyingSpeed} doubles the input. Vertical is {@code Player.travel}'s
+ * {@code setDeltaMovement(x, previousY × 0.6, z)}, fed by {@code aiStep}'s {@code ±flyingSpeed × 3}: fixed point 0.375
+ * per tick, or 7.5 blocks/s.
  *
- * <h2>The numbers</h2>
- *
- * <p>Vanilla's flight is two exponential approaches with different rates, and so is this. Horizontal
- * is {@code moveRelative(abilities.getFlyingSpeed())} against the 0.91 air friction, whose fixed
- * point is {@code 0.05 × 0.91 / (1 − 0.91)} ≈ 0.5 per tick — the 10.9 blocks/s a creative player
- * knows, doubled while sprinting because {@code Player.getFlyingSpeed} doubles the input. Vertical
- * is {@code Player.travel}'s own line, {@code setDeltaMovement(x, previousY × 0.6, z)}, fed by
- * {@code aiStep}'s {@code ±flyingSpeed × 3}: fixed point 0.375 per tick, or 7.5 blocks/s.
- *
- * <p>They are expressed as a target speed and a drag rather than as an impulse and a friction
- * because that is the model {@code SwimmingMode} already uses, and because it keeps the authored
- * numbers meaning what they say: {@link #flySpeed} is the speed a body flies at, not an acceleration
- * whose fixed point somebody has to work out.
+ * <p>Expressed as a target speed and a drag rather than an impulse and a friction, the model {@code SwimmingMode}
+ * uses, so the authored numbers mean what they say: {@link FlightSettings#flySpeed} is the speed a body flies at, not
+ * an acceleration whose fixed point somebody has to work out.
  */
 public class FlyingMode implements MovementMode {
 
@@ -74,8 +66,8 @@ public class FlyingMode implements MovementMode {
     }
 
     /**
-     * ⭐ Its own speeds are <b>settings</b> now, for the reason {@link SwimmingSettings} gives: a
-     * number on a mode is a number no modifier can reach.
+     * Its own speeds are settings, for the reason {@code SwimmingSettings} gives: a number on a mode is one no modifier
+     * can reach.
      */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
@@ -93,7 +85,7 @@ public class FlyingMode implements MovementMode {
         return List.of(new LeaveFlightTransition());
     }
 
-    /** Unreal's flying carries {@code Mover.IsInAir} and {@code Mover.IsFlying} ({@code FlyingMode.cpp:19-20}). */
+    /** Unreal's flying carries {@code Mover.IsInAir} and {@code Mover.IsFlying}. */
     @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
     public GameplayTagContainer gameplayTags =
             new GameplayTagContainer(List.of(MoverTags.IS_IN_AIR, MoverTags.IS_FLYING));
@@ -127,8 +119,8 @@ public class FlyingMode implements MovementMode {
 
     @Override
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
-        // The stance, not the key — the same source WalkingMode scales by, so "sprinting" means one
-        // thing to the speed, to the watcher across the map and to the animation graph.
+        // The stance, not the key, as in WalkingMode, so "sprinting" means one thing to the speed, to a watcher and to
+        // the animation graph.
         FlightSettings flight = settings.get(FlightSettings.TYPE);
         if (flight == null) {
             return; // declared and not there: nothing says how this body flies
@@ -136,15 +128,15 @@ public class FlyingMode implements MovementMode {
         CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
         float speed = flight.flySpeed * (stance.sprinting ? flight.sprintMultiplier : 1f) * env.blockSpeedFactor;
 
-        // out.delta is scratch until the last line — see WalkingMode.generateMove. The horizontal
-        // target: a direction times the speed, or a velocity capped at it.
+        // out.delta is scratch until the last line (WalkingMode.generateMove). The horizontal target: a direction times
+        // the speed, or a velocity capped at it.
         float targetY = 0f;
         boolean asked = input.moveInputType == MoveInputType.VELOCITY;
         if (asked) {
-            // ⚠️ The vertical is the velocity's own rather than read off JUMP and DESCEND: a producer
-            // that asks for a velocity has said which way is up — and which way along, so a velocity
-            // over the speed or the climb rate is slowed whole to fit both, never bent off its line
-            // by capping the two apart (doc 59 §9.4: a path flown up a slope climbed first and left it)
+            // The vertical is the velocity's own, not read off JUMP and DESCEND: a producer asking for a velocity has
+            // said which way is up and which way along, so a velocity over the speed or the climb rate is slowed whole
+            // to fit both, never bent off its line by capping the two apart (doc 59 §9.4: a path flown up a slope
+            // climbed first and left it)
             float along = (float) Math.sqrt(input.intent.x * input.intent.x + input.intent.z * input.intent.z);
             float fit = 1f;
             if (along > speed) {
@@ -158,17 +150,17 @@ public class FlyingMode implements MovementMode {
             targetY = input.intent.y * fit;
         } else {
             MovementUtils.clampIntent(input.intent, out.delta);
-            // JUMP and DESCEND rather than JUMP and SNEAK, exactly as swimming reads them: a flying
-            // body is not crouching, and vanilla agrees — LocalPlayer.aiStep counts shift as −1 on
-            // the flight axis while Player.updatePlayerPose refuses to crouch a flying player at all.
+            // JUMP and DESCEND rather than JUMP and SNEAK, as swimming reads them: a flying body is not crouching, and
+            // vanilla agrees (LocalPlayer.aiStep counts shift as −1 on the flight axis while
+            // Player.updatePlayerPose refuses to crouch a flying player).
             if (input.has(MoveFlags.JUMP)) {
                 targetY = flight.verticalSpeed;
             } else if (input.has(MoveFlags.DESCEND)) {
                 targetY = -flight.verticalSpeed;
             }
         }
-        // the body's decision, for the replicated state, up and down included — Unreal's flying mode proposes the
-        // whole input as its intent (AirMovementUtils.cpp:18-19)
+        // the body's decision, for the replicated state, up and down included: Unreal's flying mode proposes the whole
+        // input as its intent
         MovementUtils.proposeIntent(
                 out.directionIntent.set(
                         out.delta.x, flight.verticalSpeed > 0f ? targetY / flight.verticalSpeed : 0f, out.delta.z),
@@ -177,9 +169,8 @@ public class FlyingMode implements MovementMode {
         float targetZ = out.delta.z * speed;
 
         out.velocity.set(state.velocity);
-        // ⚠️ "Accelerate to it" is the drag here — flight has no acceleration of its own — so a
-        // velocity input taken outright skips the pull, the same choice Unreal's FlyingMode makes
-        // through bUseAccelerationForVelocityMove (FlyingMode.cpp:68).
+        // "Accelerate to it" is the drag here (flight has no acceleration of its own), so a velocity input taken
+        // outright skips the pull, as Unreal's FlyingMode chooses through bUseAccelerationForVelocityMove.
         CharacterMovementSettings character = settings.characterMovement();
         boolean accelerate = character == null || character.useAccelerationForVelocityMove;
         if (MovementUtils.takesVelocityOutright(
@@ -210,7 +201,7 @@ public class FlyingMode implements MovementMode {
             MoveExecutor executor,
             MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        // "flying = no valid floor" — Unreal's flying, in those words (FlyingMode.cpp:98)
+        // "flying = no valid floor", in Unreal's flying's own words
         env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
 
         scratch.reset();
@@ -222,9 +213,8 @@ public class FlyingMode implements MovementMode {
         }
         MovementUtils.stopAtCeiling(state.velocity, scratch.verticalCollision);
 
-        // Resting on a floor while flying is an ordinary thing to do — vanilla lets you land and
-        // stand there until aiStep notices and turns the ability off a tick later. Reporting the
-        // contact is what stops an animation graph blending a hover over planted feet.
+        // Resting on a floor while flying is ordinary (vanilla lets you stand there until aiStep turns the ability off
+        // a tick later). Reporting the contact stops an animation graph blending a hover over planted feet.
         if (scratch.onGround) {
             legs.land(1f);
             if (state.velocity.y < 0f) {
@@ -236,17 +226,16 @@ public class FlyingMode implements MovementMode {
         }
         legs.airTicks = 0;
 
-        // Touching down ends the flight, as vanilla's does (LocalPlayer.aiStep clears
-        // Abilities.flying on the ground). Cleared HERE rather than by that line, because the state
-        // is ours now and this is the half of the tick a rollback replays.
+        // Touching down ends the flight, as vanilla's does (LocalPlayer.aiStep clears Abilities.flying on the
+        // ground). Cleared here rather than by that line, because the state is ours and this is the half of the tick
+        // a rollback replays.
         if (scratch.onGround) {
             legs.flying = false;
         }
-        // …or the toggle went off, or the game mode stopped allowing it at all — which
-        // LeaveFlightTransition asks before the move, and asked again here for the slice a rule
-        // is not asked in. ⚠️ Not of a body the simulation put here (MoveState.modeRequested):
-        // that flight is Unreal's, which nothing but another mode ends — touching down included,
-        // or a montage that rises out of a dip would lose its height on the floor of it.
+        // ...or the toggle went off, or the game mode stopped allowing it: LeaveFlightTransition asks before the move,
+        // and it is asked again here for the slice a transition is not asked in. Not of a body the simulation put here
+        // (MoveState.modeRequested): that flight is Unreal's, which only another mode ends, touching down included,
+        // or a montage rising out of a dip would lose its height on the floor of it.
         if (!state.modeRequested && (!env.mayFly || !legs.flying)) {
             legs.flying = false;
             proposed.requestMode(settings.groundOrAirMode(scratch.onGround), 0f);

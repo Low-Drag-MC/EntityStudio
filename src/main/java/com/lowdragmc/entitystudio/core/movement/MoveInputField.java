@@ -9,43 +9,38 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>One thing a request can say, as an author sees it</b> — a {@code UPROPERTY} on one of Unreal's
- * input structs ({@code FCharacterDefaultInputs::bIsJumpPressed}, {@code FMoverExampleAbilityInputs::bIsDashJustPressed}).
+ * One thing a request can say, as an author sees it — a {@code UPROPERTY} on one of Unreal's input structs
+ * ({@code FCharacterDefaultInputs::bIsJumpPressed}, {@code FMoverExampleAbilityInputs::bIsDashJustPressed}).
  *
- * <p>A {@link MoveIntentBlock} says how a feature's slice of the request is <i>stored and sent</i>; its
- * {@link MoveIntentBlockType#schema() schema} is the wire format, where the character block's buttons are
- * one {@code int} and its facing three floats. A field is the other face of the same block: what an author
- * picks, what it is called, what it means, what its pins carry, and how two writes of it in one tick combine.
- * {@code Set Movement Input} is drawn from these and nothing else, so a block another mod registers with its
- * fields declared is on every graph with no node written for it.
+ * <p>A {@link MoveIntentBlock} says how a feature's slice of the request is stored and sent; its
+ * {@link MoveIntentBlockType#schema() schema} is the wire format, where the character block's buttons are one
+ * {@code int} and its facing three floats. A field is the other face of the same block: what an author picks, what it
+ * is called and means, what its pins carry, and how two writes of it in one tick combine. {@code Set Movement Input} is
+ * drawn from these alone, so a block another mod registers with its fields declared is on every graph with no node
+ * written for it.
  *
- * <p>Declared once, on the block's type ({@link MoveIntentBlockType#declare}), and held in a
- * {@code static final} beside it — the same place Unreal puts the property: on the struct.
+ * <p>Declared once, on the block's type ({@link MoveIntentBlockType#declare}), and held in a {@code static final}
+ * beside it, where Unreal puts the property: on the struct.
  *
- * <h2>How writes combine</h2>
+ * <p>A request is gathered: several handlers write it in one frame, and one simulation tick takes whatever the frames
+ * since the last one asked for ({@link IntentFrames}). Each field's {@link Merge} says how its writes combine:
+ * <ul>
+ *   <li>{@link Merge#BUTTON}: or within a frame; across a tick's frames, any frame that pressed it, so a tap shorter
+ *       than a tick is not lost and a key held through a tick no frame fell in is still held;
+ *   <li>{@link Merge#ADD}: summed within a frame; across frames, the last frame's sum, since a push is a level and
+ *       summing frames would scale it by the frame rate;
+ *   <li>{@link Merge#SET}: the last write, and the last frame's.
+ * </ul>
  *
- * <p>A request is gathered: several handlers write it in one frame, and one simulation tick takes whatever
- * the frames since the last one asked for ({@link IntentFrames}). Each field says how its writes combine:
+ * <p>Not Unreal's {@code FMoverDataStructBase::Merge}, which folds two whole input commands into one when frames are
+ * merged, averaging the push and slerping the rotations ({@code FCharacterDefaultInputs::Merge}). Gathering handlers'
+ * writes into a request is Unreal's example character's job, which caches the push per frame and keeps a button until
+ * it is released: the rules above. Two differences are ours (doc 46 §5): pushes written in one frame add up, as
+ * {@code APawn::AddMovementInput}'s do, where the example's handler overwrites; and a velocity beats a push whichever
+ * came last ({@link CharacterIntentBlock#VELOCITY}).
  *
- * <table>
- *   <tr><th>{@link Merge}</th><th>in one frame</th><th>across the frames of a tick</th></tr>
- *   <tr><td>{@link Merge#BUTTON}</td><td>or</td><td>any frame that pressed it — a tap shorter than a tick is not
- *       lost, and a key held through a tick no frame fell in is still held</td></tr>
- *   <tr><td>{@link Merge#ADD}</td><td>summed</td><td>the last frame's sum — a push is a level, and summing frames would scale it by the frame rate</td></tr>
- *   <tr><td>{@link Merge#SET}</td><td>the last write</td><td>the last frame's</td></tr>
- * </table>
- *
- * <p>⚠️ <b>Not Unreal's {@code FMoverDataStructBase::Merge}</b>, which answers another question: it folds two whole
- * input commands into one when frames are merged, averaging the push and slerping the rotations
- * ({@code FCharacterDefaultInputs::Merge}, {@code MoverDataModelTypes.cpp:151-179}). Gathering handlers' writes into
- * a request is its example character's job, which caches the push per frame and keeps a button until it is released
- * ({@code MoverExamplesCharacter.cpp:304-340}) — the rules above. Two differences are ours (doc 46 §5): pushes written
- * in one frame add up, as {@code APawn::AddMovementInput}'s do ({@code Pawn.cpp:820}), where the example's handler
- * overwrites; and a
- * velocity beats a push whichever came last ({@link CharacterIntentBlock#VELOCITY}).
- *
- * <p>No Minecraft and no graph types in here: a pin's {@link ValueType} is mapped to a graph type by the
- * node layer, as a modifier kind's field types are.
+ * <p>No Minecraft and no graph types here: the node layer maps a pin's {@link ValueType} to a graph type, as it does a
+ * modifier kind's field types.
  */
 public final class MoveInputField {
 
@@ -219,18 +214,18 @@ public final class MoveInputField {
     }
 
     /**
-     * Whether a lock can take it out of a request — whether its block said how ({@link Clearer}). What an Input Lock
-     * Window offers: a jump can be held back, a control rotation is the view's and the controller's look lock's.
+     * Whether a lock can take it out of a request, i.e. whether its block said how ({@link Clearer}); what an Input
+     * Lock Window offers. A jump can be held back; a control rotation is the view's and the controller's look lock's.
      */
     public boolean lockable() {
         return clearer != null;
     }
 
     /**
-     * Whether it is a press rather than a level — a button the simulation acts on as it goes down (Jump, Toggle
-     * Flight), not one it acts on for as long as it is held (Crouch, Sprint). A press still down when its lock goes is
-     * held back until it is let go of, or it would fire a press nobody made then; a level comes back at once, as a
-     * crouch held through a swing crouches as the swing lets go ({@link MoveInputLocks}).
+     * Whether it is a press rather than a level: a button the simulation acts on as it goes down (Jump, Toggle Flight),
+     * not for as long as it is held (Crouch, Sprint). A press still down when its lock goes is held back until let go,
+     * or it would fire a press nobody made then; a level comes back at once, so a crouch held through a swing crouches
+     * as the swing lets go ({@link MoveInputLocks}).
      */
     public boolean waitsForRelease() {
         return waitsForRelease;
@@ -254,8 +249,8 @@ public final class MoveInputField {
     }
 
     /**
-     * The value as its pin's type, or the pin's default. ⚠️ A vector is copied: what a graph hands over it may
-     * go on holding, and a block that kept the reference would change under the next run.
+     * The value as its pin's type, or the pin's default. A vector is copied: a graph may go on holding what it hands
+     * over, and a block that kept the reference would change under the next run.
      */
     private static Object coerce(Pin pin, Object value, boolean given) {
         Object picked;

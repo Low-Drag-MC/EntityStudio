@@ -11,16 +11,15 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Off the ladder before the climb</b>, when the body is not in a climbable block.
+ * Off the ladder before the climb, when the body is not in a climbable block.
  *
- * <p>Brought by {@link com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode} itself, first
- * among its rules, for the reason {@link LeaveFlightTransition} gives: a client that suggested
- * climbing every tick in the open air was hauled up at the ladder's speed every tick. Asked before
- * the mode moves, the tick is the air mode's — which is vanilla's order too, where
- * {@code handleOnClimbable} applies only while {@code onClimbable()} holds at the start of
+ * <p>Brought by {@link com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode} itself, first among its rules, for
+ * the reason {@link LeaveFlightTransition} gives: a client that suggested climbing every tick in the open air was
+ * hauled up at the ladder's speed every tick. Asked before the mode moves, the tick is the air mode's, which is
+ * vanilla's order too: {@code handleOnClimbable} applies only while {@code onClimbable()} holds at the start of
  * {@code travel}.
  *
- * <p>⚠️ Stricter than Unreal, whose suggestions are obeyed.
+ * <p>Stricter than Unreal, whose suggestions are obeyed.
  */
 public class LeaveClimbableTransition extends MoveTransition {
 

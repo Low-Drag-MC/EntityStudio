@@ -5,7 +5,7 @@ import java.util.function.Supplier;
 /**
  * One registered kind of {@link MovementModifier} — its id, and how to make an empty one.
  *
- * <p>⚠️ {@link #index()} is a position in the id ordering of everything registered, which is what
+ * <p>{@link #index()} is a position in the id ordering of everything registered, which is what
  * travels. {@link MovementModifiers} says why both ends must agree on it.
  */
 public final class MovementModifierType<T extends MovementModifier> {

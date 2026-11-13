@@ -7,12 +7,10 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
 
 /**
- * <b>Overrides which way is up for a body, or stops overriding it</b> — Unreal's
- * {@code SetUpDirectionOverride} ({@code MoverComponent.h:438-441}), as an instant effect, for the
- * reason {@link SetGravityEffect} is one.
+ * Overrides which way is up for a body, or stops overriding it — Unreal's {@code SetUpDirectionOverride}, as an
+ * instant effect for the reason {@link SetGravityEffect} is one.
  *
- * <p>Normalised when it lands; a zero vector has no direction and turns the override off, as
- * Unreal's does.
+ * <p>Normalised when it lands; a zero vector has no direction and turns the override off, as Unreal's does.
  */
 public final class SetUpDirectionEffect extends InstantMoveEffect {
 

@@ -12,16 +12,15 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Out of the glide before it glides</b>, when the body is not fall-flying — vanilla's flag, which
- * only the server sets and only for a body wearing a wing.
+ * Out of the glide before it glides, when the body is not fall-flying: vanilla's flag, which only the server sets and
+ * only for a body wearing a wing.
  *
- * <p>Brought by {@link com.lowdragmc.entitystudio.core.movement.modes.GlidingMode} itself, first
- * among its rules, for the reason {@link LeaveFlightTransition} gives: a suggested mode is obeyed,
- * and a mode that finds out it should not be running only after its move has already moved the
- * body. It also means the tick the flag goes is the ground's or the air's from its start, which is
- * vanilla's order — {@code travel} picks its branch from the flag before it moves.
+ * <p>Brought by {@link com.lowdragmc.entitystudio.core.movement.modes.GlidingMode} itself, first among its rules, for
+ * the reason {@link LeaveFlightTransition} gives: a suggested mode is obeyed, and a mode that finds out it should not
+ * be running only after its move has already moved the body. It also makes the tick the flag goes the ground's or the
+ * air's from its start, which is vanilla's order: {@code travel} picks its branch from the flag before it moves.
  *
- * <p>⚠️ Stricter than Unreal, whose suggestions are obeyed.
+ * <p>Stricter than Unreal, whose suggestions are obeyed.
  */
 public class LeaveGlideTransition extends MoveTransition {
 

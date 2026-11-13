@@ -7,7 +7,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3d;
 
 /**
- * <b>Puts the body somewhere else, this tick</b> — Unreal's {@code FTeleportEffect}.
+ * Puts the body somewhere else, this tick — Unreal's {@code FTeleportEffect}.
  *
  * <p>No sweep, no collision: a teleport that stopped at a wall would be a very fast walk, which is
  * {@code LinearVelocityMove}. The caller asked to be somewhere.
@@ -56,16 +56,14 @@ public final class TeleportEffect extends InstantMoveEffect {
 
     @Override
     public boolean apply(MoveState state, Context context) {
-        // ⚠️ The facing is only written if the body actually moved. A teleport that could not
-        // find a spot has not happened, and turning the body on the way to not happening is a
-        // half-applied effect — the shape this whole channel exists to avoid.
+        // The facing is written only if the body moved: a teleport that found no spot has not happened, and turning
+        // the body anyway would be a half-applied effect, the shape this channel exists to avoid.
         if (!context.teleportTo(targetLocation.x, targetLocation.y, targetLocation.z)) {
             return false;
         }
         if (!useActorRotation) {
-            // ⚠️ The STATE's facing, not only the body's. MoveState.yaw is what the solver reads
-            // next tick and what replicates; writing the entity alone would be undone by the first
-            // tick that turned the body toward its movement.
+            // the state's facing, not only the body's: MoveState.yaw is what the solver reads next tick and what
+            // replicates; the entity's alone would be undone by the first tick that turned the body toward its movement
             state.yaw = targetYaw;
         }
         return true;

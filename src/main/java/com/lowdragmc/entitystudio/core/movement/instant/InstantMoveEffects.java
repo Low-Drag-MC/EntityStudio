@@ -10,22 +10,14 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Every kind of {@link InstantMoveEffect} anyone has declared.
+ * Every kind of {@link InstantMoveEffect} anyone has declared. The same shape as {@code LayeredMoves}, deliberately:
+ * one registry per channel, global, append-only, ordered by id.
  *
- * <p>The same shape as {@code LayeredMoves}, deliberately — one registry per channel, global,
- * append-only, ordered by id.
- *
- * <h2>⚠️⚠️⚠️ {@link #bootstrap()} is not optional, and forgetting it fails silently</h2>
- *
- * <p>Registration happens as a side effect of class-loading, and what a side has class-loaded
- * depends on what it has happened to <b>do</b> — while a decoder runs before anything has done
- * anything. So without a bootstrap the two ends of a connection can hold different orderings, the
- * wire index means different things on each, and the symptom is not an exception: it is a teleport
- * that arrives as a jump, or an effect dropped with nothing said.
- *
- * <p>{@code LayeredMoves}' own note records the two hours that cost when it happened there — a
- * server sending {@code layered=1} that a client decoded as {@code layered=0} for two seconds. This
- * registry is the same mechanism and would fail the same way.
+ * <p>{@link #bootstrap()} is not optional, and forgetting it fails silently. Registration is a side effect of
+ * class-loading, which depends on what a side has happened to do, while a decoder runs before anything has. Without a
+ * bootstrap the two ends can hold different orderings and the wire index means different things on each; the symptom
+ * is not an exception but a teleport that arrives as a jump, or an effect dropped with nothing said. It happened to
+ * {@code LayeredMoves} (a server's {@code layered=1} decoded as {@code layered=0}), and this is the same mechanism.
  */
 public final class InstantMoveEffects {
 
@@ -36,11 +28,9 @@ public final class InstantMoveEffects {
     private InstantMoveEffects() {}
 
     /**
-     * Registers every built-in kind, so both ends of a connection have the same list.
-     *
-     * <p>Named rather than scanned, for the reason {@code LayeredMoves.bootstrap} gives: a list
-     * somebody has to edit is a list that fails loudly when they forget, and
-     * {@code InstantMoveEffectsBootstrapTest} compares this against the compiled classes.
+     * Registers every built-in kind, so both ends of a connection have the same list. Named rather than scanned, as
+     * {@code LayeredMoves.bootstrap} explains: a list somebody edits fails loudly when they forget, since
+     * {@code InstantMoveEffectsBootstrapTest} compares it against the compiled classes.
      */
     public static synchronized void bootstrap() {
         touch(TeleportEffect.TYPE);
@@ -60,12 +50,9 @@ public final class InstantMoveEffects {
     }
 
     /**
-     * The ids {@link #bootstrap()} itself listed — <b>not</b> everything that happens to be
-     * registered.
-     *
-     * <p>The distinction is the whole value of the guard: by the time a test looks, the global
-     * registry holds whatever any other test touched, so asking it "is this registered?" would
-     * answer yes for a kind nobody listed and the guard would pass with the bug still there.
+     * The ids {@link #bootstrap()} itself listed, not everything that happens to be registered: by the time a test
+     * looks, the global registry holds whatever any other test touched, so "is this registered?" would answer yes for a
+     * kind nobody listed and the guard would pass with the bug still there.
      */
     public static synchronized Set<String> bootstrapped() {
         return Set.copyOf(bootstrapped);

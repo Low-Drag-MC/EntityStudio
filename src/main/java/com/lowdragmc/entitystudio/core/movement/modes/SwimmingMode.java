@@ -30,20 +30,17 @@ import org.joml.Vector3f;
 /**
  * In a fluid, under its own power, with a full three axes of control.
  *
- * <p><b>Nothing here decides that the mover is in water.</b> Getting in is
- * {@link com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition}, a rule placed
- * on the modes that should hear it ({@code MovementModes.character}) — which is why walking and
- * falling contain no mention of water. Getting <i>out</i> is this mode's own rule,
- * {@link LeaveFluidTransition}, which it brings and which is asked before every move.
+ * <p>Nothing here decides that the mover is in water. Getting in is
+ * {@link com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition}, a rule placed on the modes that
+ * should hear it ({@code MovementModes.character}), which is why walking and falling never mention water. Getting out
+ * is this mode's own {@link LeaveFluidTransition}, asked before every move.
  *
- * <p>Its numbers are its own. Nothing else reads a swim speed, and the shared block
- * ({@link SharedSettings}) would collect one per mode until it looked like the eighty-property struct
- * this design exists to avoid.
+ * <p>Its numbers are {@link SwimmingSettings}, a settings type of its own (see there for why not fields here).
  *
- * <p>Vertical control is deliberate rather than derived from buoyancy: the intent already carries
- * jump and sneak, players expect them to mean up and down in water, and simulating displacement
- * would need a volume this layer does not have. Left alone the mover sinks slowly, which is what an
- * armoured creature does and close enough to what vanilla does to an idle swimmer.
+ * <p>Vertical control is deliberate rather than derived from buoyancy: the intent already carries jump and descend,
+ * players expect them to mean up and down in water, and simulating displacement would need a volume this layer does
+ * not have. Left alone the mover sinks slowly, which is what an armoured creature does and close enough to what
+ * vanilla does to an idle swimmer.
  */
 public class SwimmingMode implements MovementMode {
 
@@ -60,9 +57,8 @@ public class SwimmingMode implements MovementMode {
     }
 
     /**
-     * ⭐ Its own speeds are <b>settings</b> now, which is what makes a slow effect apply in water —
-     * see {@link SwimmingSettings}. They were fields here, and the debuff silently stopped working
-     * the moment a body stepped into a pond.
+     * Its own speeds are settings, which is what makes a slow effect apply in water ({@link SwimmingSettings}): as
+     * fields here, the debuff silently stopped working the moment a body stepped into a pond.
      */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
@@ -80,7 +76,7 @@ public class SwimmingMode implements MovementMode {
         return List.of(new LeaveFluidTransition());
     }
 
-    /** Unreal's swimming carries {@code Mover.IsSwimming} ({@code SwimmingMode.cpp:21}). */
+    /** Unreal's swimming carries {@code Mover.IsSwimming}. */
     @Configurable(name = "es.movement.mode.gameplay_tags", tips = "es.movement.mode.gameplay_tags.tips")
     public GameplayTagContainer gameplayTags = new GameplayTagContainer(List.of(MoverTags.IS_SWIMMING));
 
@@ -95,9 +91,7 @@ public class SwimmingMode implements MovementMode {
         return water == null ? 0f : water.swimSpeed;
     }
 
-    /**
-     * Entering a fluid ends the time in the air: water is a landing of a sort.
-     */
+    /** Entering a fluid ends the time in the air: water is a landing of a sort. */
     @Override
     public void onEnter(MoveState state, String from, MoveEnv env) {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
@@ -113,41 +107,35 @@ public class SwimmingMode implements MovementMode {
             return; // declared and not there: nothing says how this body moves in fluid
         }
         float thickness = env.inLava ? water.lavaFactor : 1f;
-        // swimSpeedFactor is horizontal only, which is where vanilla puts it: the drag chain it
-        // stands in for is `multiply(f4, 0.8, f4)` — dolphin's grace and the water-efficiency
-        // attribute change f4 and leave the vertical 0.8 alone, so a blessed swimmer is fast across
-        // the ocean and no faster at surfacing.
+        // swimSpeedFactor is horizontal only, where vanilla puts it: the drag chain it stands in for is
+        // `multiply(f4, 0.8, f4)`, and dolphin's grace and the water-efficiency attribute change f4 and leave the
+        // vertical 0.8 alone, so a blessed swimmer is fast across the ocean and no faster at surfacing.
         float speed = water.swimSpeed * thickness * env.blockSpeedFactor * Math.max(0f, env.swimSpeedFactor);
 
-        // out.delta is scratch until the last line — see WalkingMode.generateMove
+        // out.delta is scratch until the last line (WalkingMode.generateMove)
         float vertical = water.verticalSwimSpeed * thickness;
         float targetY = -water.sinkSpeed * thickness;
         if (input.moveInputType == MoveInputType.VELOCITY) {
             MovementUtils.directionIntent(
                     out.delta.set(input.intent.x, 0f, input.intent.z), MoveInputType.VELOCITY, speed, out.delta);
-            // the velocity's own vertical, capped at the swim rate apart — see FlyingMode. ⚠️ Not slowed whole as
-            // flight
-            // is: a path follower swimming at the surface asks up as fast as gets it up a bank, and slowed whole it
-            // would
-            // crawl along while it climbs out (doc 59 §11 review)
+            // the velocity's own vertical (as in FlyingMode), capped at the swim rate on its own. Not slowed whole as
+            // flight is: a path follower swimming at the surface asks up as fast as gets it up a bank, and slowed whole
+            // it would crawl along while it climbs out (doc 59 §11)
             targetY = Math.max(-vertical, Math.min(vertical, input.intent.y));
         } else {
             MovementUtils.clampIntent(input.intent, out.delta);
-            // DESCEND, not SNEAK. They come off the same key on a keyboard and they are still two
-            // different requests: one asks the body to crouch, the other asks it to sink. Since
-            // CharacterMoveBlock turned SNEAK into a crouching STANCE, reading it here would leave a
-            // character crouching underwater — a pose it never adopts and one an animation graph
-            // would then blend. A controller that binds them separately gets the behaviour for free.
+            // DESCEND, not SNEAK: one key on a keyboard, two requests, one to crouch and one to sink. SNEAK is a
+            // crouching stance (CharacterMoveBlock), so reading it here would leave a character crouching underwater,
+            // a pose it never adopts that an animation graph would then blend. A controller binding them separately
+            // gets the behaviour for free.
             if (input.has(MoveFlags.JUMP)) {
                 targetY = vertical;
             } else if (input.has(MoveFlags.DESCEND)) {
                 targetY = -vertical;
             }
         }
-        // the body's decision, for the replicated state — Unreal's swimming proposes one
-        // (WaterMovementUtils.cpp:12-13).
-        // ⚠️ Up and down only as far as they were ASKED: sinking is the water's, not something the body is trying to
-        // do.
+        // the body's decision, for the replicated state, as Unreal's swimming proposes one. Up and down only as far as
+        // they were asked: sinking is the water's, not something the body is trying to do.
         boolean askedUpOrDown = input.moveInputType == MoveInputType.VELOCITY
                 || input.has(MoveFlags.JUMP)
                 || input.has(MoveFlags.DESCEND);
@@ -166,22 +154,19 @@ public class SwimmingMode implements MovementMode {
                 state.velocity.length(),
                 (float) Math.sqrt(targetX * targetX + targetY * targetY + targetZ * targetZ),
                 accelerate)) {
-            // ⚠️ "accelerate to it" is the water's drag here, as it is flight's — see FlyingMode.
-            // But not over a climb out of water: going up faster than swimming ever does is the bank's (climbOut), and
-            // vanilla's carries on up the bank's face whatever is asked — taken outright, a velocity request (a path
-            // follower's) would throw it away every tick and leave the body under the lip (G3a review M2). The water
-            // still drags it.
+            // "accelerate to it" is the water's drag here, as it is flight's (FlyingMode). But not over a climb out of
+            // water: rising faster than swimming ever does is the bank's (climbOut), and vanilla's carries on up the
+            // bank's face whatever is asked. Taken outright, a velocity request (a path follower's) would throw it away
+            // every tick and leave the body under the lip. The water still drags it.
             float upY = targetY;
             if (state.velocity.y > vertical) {
                 upY = Math.max(targetY, state.velocity.y * Math.max(0f, 1f - water.waterDrag * thickness * input.dt));
             }
             out.velocity.set(targetX, upY, targetZ);
         } else {
-            // One model, all three axes: shed a fraction of whatever speed there is, and add a
-            // fraction of what was asked for. Steady state is exactly the target, and the faster the
-            // mover is going the harder the water pulls it back — which is what makes entering fast
-            // different from entering slowly, and is the whole difference between water and a
-            // slower kind of air.
+            // One model, all three axes: shed a fraction of whatever speed there is and add a fraction of what was
+            // asked for. Steady state is exactly the target, and the faster the mover goes the harder the water pulls
+            // it back, which makes entering fast differ from entering slowly: water, not a slower kind of air.
             float pull = water.waterDrag * thickness * input.dt;
             float shed = Math.max(0f, 1f - pull);
             out.velocity.x = out.velocity.x * shed + targetX * pull;
@@ -216,9 +201,8 @@ public class SwimmingMode implements MovementMode {
         MovementUtils.stopAtCeiling(state.velocity, scratch.verticalCollision);
 
         if (scratch.onGround) {
-            // standing on the bottom and still swimming — a shallow pool is both, and reporting
-            // ground contact is what stops the animation graph playing a swim cycle on a creature
-            // whose feet are planted
+            // standing on the bottom and still swimming, as in a shallow pool: reporting the contact stops the
+            // animation graph playing a swim cycle on planted feet
             legs.land(1f);
             if (state.velocity.y < 0f) {
                 state.velocity.y = 0f;
@@ -227,9 +211,8 @@ public class SwimmingMode implements MovementMode {
             legs.grounded = false;
         }
 
-        // the fluid ended. LeaveFluidTransition, which this mode brings, asks before the move; asked
-        // again here for a body a layered move's preferred mode put here mid-slice, whose rules wait
-        // for the next slice
+        // the fluid ended. LeaveFluidTransition asks before the move; asked again here for a body a layered move's
+        // preferred mode put here mid-slice, whose transitions wait for the next slice
         if (!env.inFluid()) {
             proposed.requestMode(settings.airMode(), 0f);
         }
@@ -239,20 +222,20 @@ public class SwimmingMode implements MovementMode {
     private static final float CLIMB_OUT_ROOM = 0.6f;
 
     /**
-     * <b>Up and out onto a bank</b> — vanilla's swimmer ({@code LivingEntity.travel}): stopped by something
-     * across its way, with room for it {@link #CLIMB_OUT_ROOM} higher where its velocity would take it next and no
-     * water there, it is given {@link SwimmingSettings#outOfWaterSpeed} up. Asked every tick it is still stopped,
-     * so it rises up the bank's face until it is over it (doc 50 §4.10 ②). The probe is vanilla's too: this tick's
-     * velocity, plus the room, less what the move already rose.
+     * Up and out onto a bank — vanilla's swimmer ({@code LivingEntity.travel}): stopped by something across its way,
+     * with room for it {@link #CLIMB_OUT_ROOM} higher where its velocity would take it next and no water there, it is
+     * given {@link SwimmingSettings#outOfWaterSpeed} up. Asked every tick it is still stopped, so it rises up the
+     * bank's face until it is over it (doc 50 §4.10 ②). The probe is vanilla's too: this tick's velocity, plus the
+     * room, less what the move already rose.
      *
      * <p>A local probe, not a field: one mode object can serve many movers, on the server's thread and a client's at
-     * once in a single-player world — and this runs only on the ticks a swimmer is stopped by something.
+     * once in a single-player world, and this runs only on ticks a swimmer is stopped.
      *
-     * <p>⚠️ The probe is out of the water only once the body is within 0.6 of the water's top: a body that keeps its
-     * depth under the bank's lip never climbs out, here as in vanilla — a path follower swims on at the bank and up.
-     * And the climb comes out a little lower than vanilla's (its probe uses the velocity after drag, its drag comes
-     * after the move, and leaving the water the falling mode takes gravity off first) — a bank level with the water,
-     * and a layer of snow on it, as measured; not a block higher.
+     * <p>The probe is out of the water only once the body is within 0.6 of the water's top: a body that keeps its
+     * depth under the bank's lip never climbs out, here as in vanilla (a path follower swims on at the bank and up).
+     * The climb comes out a little lower than vanilla's (its probe uses the velocity after drag, its drag comes after
+     * the move, and leaving the water our falling mode takes gravity off first): it clears a bank level with the water
+     * plus a layer of snow, not a block higher.
      */
     private static void climbOut(
             MoveState state,

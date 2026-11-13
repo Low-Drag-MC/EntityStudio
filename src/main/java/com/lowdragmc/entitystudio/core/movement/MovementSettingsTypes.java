@@ -18,9 +18,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Every kind of {@link MovementSettings} anyone has declared.
  *
- * <p>Global and append-only, on the same terms as {@link MoveStateBlocks}: a settings type is a
- * static fact about a feature's shape. Registering twice under one id returns the first
- * registration rather than creating a second, so a class initialiser that runs twice cannot split
+ * <p>Global and append-only, as {@link MoveStateBlocks} is: a settings type is a static fact about a feature's shape.
+ * Registering twice under one id returns the first registration, so a class initialiser that runs twice cannot split
  * one bundle into two.
  */
 public final class MovementSettingsTypes {
@@ -35,17 +34,13 @@ public final class MovementSettingsTypes {
     private MovementSettingsTypes() {}
 
     /**
-     * Registers a kind of settings bundle.
+     * Registers a kind of settings bundle. Its parent is worked out here from the Java class hierarchy, the nearest
+     * registered superclass of {@code javaClass}, which is what makes a subclass a way to extend a bundle (see
+     * {@link MovementSettingsType}). Not order-sensitive, because Java initialises a superclass before any subclass:
+     * the parent's {@code TYPE} is registered before the child's static initialiser can run.
      *
-     * <p>⭐ Its <b>parent</b> is worked out here, from the Java class hierarchy: the nearest
-     * superclass of {@code javaClass} that is itself registered. That is what makes a subclass a
-     * way to extend a bundle — see {@link MovementSettingsType}. It is reliable rather than
-     * order-sensitive because Java initialises a superclass before any subclass: the parent's
-     * {@code TYPE} field is registered before the child's static initialiser can run.
-     *
-     * @param javaClass the class {@code factory} makes. Checked, because a factory that made
-     *                  something else would put an instance of the wrong class in a slot whose
-     *                  type claims to know what is there
+     * @param javaClass the class {@code factory} makes. Checked: a factory that made something else would put an
+     *     instance of the wrong class in a slot whose type claims to know what is there
      */
     @SuppressWarnings("unchecked")
     public static synchronized <T extends MovementSettings> MovementSettingsType<T> register(
@@ -78,11 +73,9 @@ public final class MovementSettingsTypes {
     }
 
     /**
-     * The type registered for exactly this class, or null.
-     *
-     * <p>How a copy of a bundle is made in the bundle's <i>own</i> class: asking the slot's type
-     * would make an instance of the base, and every field a subclass added would be dropped from
-     * every tick's derived copy — silently, because the base fields would all still be there.
+     * The type registered for exactly this class, or null: how a copy of a bundle is made in the bundle's own class.
+     * Asking the slot's type would make an instance of the base, and every field a subclass added would be silently
+     * dropped from every tick's derived copy, the base fields all still there.
      */
     @Nullable
     public static synchronized MovementSettingsType<?> byClass(Class<?> javaClass) {
@@ -98,14 +91,11 @@ public final class MovementSettingsTypes {
     }
 
     /**
-     * <b>Registers every built-in settings type before anything can need one.</b>
-     *
-     * <p>Unlike a state block, a missing settings type is not a wire hazard — settings do not
-     * replicate. What it is instead is an Inspector that silently loses a group and a prefab that
-     * silently loses its numbers: both depend on the type existing when the component is built, and
-     * a type registers as a side effect of its class being loaded. Named rather than scanned, for
-     * the reason {@code LayeredMoves.bootstrap} gives, and checked against the compiled classes by
-     * {@code MovementSettingsBootstrapTest}.
+     * Registers every built-in settings type before anything can need one. Unlike a state block, a missing settings
+     * type is no wire hazard (settings do not replicate), but an Inspector silently loses a group and a prefab its
+     * numbers: both need the type when the component is built, and a type registers when its class loads. Named
+     * rather than scanned, for the reason {@code LayeredMoves.bootstrap} gives; {@code MovementSettingsBootstrapTest}
+     * checks the list against the compiled classes.
      */
     public static synchronized void bootstrap() {
         touch(CharacterMovementSettings.TYPE);

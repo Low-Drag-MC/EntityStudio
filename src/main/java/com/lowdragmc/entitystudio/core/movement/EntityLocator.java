@@ -3,15 +3,14 @@ package com.lowdragmc.entitystudio.core.movement;
 import org.joml.Vector3d;
 
 /**
- * <b>Where another entity is</b> — what a layered move that follows one asks: Unreal's
- * {@code LocationActor} on {@code FLayeredMove_MoveToDynamic} and {@code FLayeredMove_RadialImpulse}
- * ({@code BasicLayeredMoves.h:323-325, 364-366}).
+ * Where another entity is, for a layered move that follows one: Unreal's {@code LocationActor} on
+ * {@code FLayeredMove_MoveToDynamic} and {@code FLayeredMove_RadialImpulse}.
  *
- * <p>An id rather than a reference, for {@link MovementBaseResolver}'s reason: a move crosses the wire
- * and is saved, and {@code core.movement} does not know what an entity is. The runtime answers.
+ * <p>An id rather than a reference, for {@link MovementBaseResolver}'s reason: a move crosses the wire and is saved,
+ * and {@code core.movement} does not know what an entity is. The runtime answers.
  *
- * <p>⚠️ Asked inside the simulation, so a replay reads where the entity is <b>now</b>, not where it was
- * on the frame being replayed — as Unreal's {@code GetActorLocation()} does during a resimulation.
+ * <p>Asked inside the simulation, so a replay reads where the entity is now, not where it was on the frame being
+ * replayed, as Unreal's {@code GetActorLocation()} does during a resimulation.
  */
 @FunctionalInterface
 public interface EntityLocator {

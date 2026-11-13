@@ -6,8 +6,8 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 /**
- * <b>Something a mover stands on and moves with</b> — Unreal's movement base (a movable primitive, optionally one of
- * its bones), as what the simulation asks of it. What it is — an entity, a rigid body, another mod's ship — is its
+ * Something a mover stands on and moves with — Unreal's movement base (a movable primitive, optionally one of its
+ * bones), as what the simulation asks of it. What it is — an entity, a rigid body, another mod's ship — is its
  * kind's business ({@code MovementBaseKind}); {@code core} only sees where it is, how it turns and how fast a point of
  * it moves.
  */

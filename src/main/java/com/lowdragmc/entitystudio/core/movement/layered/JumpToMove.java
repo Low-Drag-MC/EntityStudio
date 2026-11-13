@@ -16,31 +16,22 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>An arc to a place: go this far, this high, in this long</b> — Unreal's
- * {@code FLayeredMove_JumpTo} ({@code BasicLayeredMoves.cpp}).
+ * An arc to a place: this far, this high, in this long — Unreal's {@code FLayeredMove_JumpTo}.
  *
- * <p>It is a <b>path</b>, not a force. Every tick it asks where along the arc the body should be
- * now and where it should be at the end of the tick, and proposes the velocity that covers the
- * difference — so the landing point is decided when the move is queued and gravity, air friction
- * and the body's own weight cannot move it. That is what a launcher, a pounce and a
- * <b>knock-up</b> all want: the designer draws the arc, not the physics.
+ * <p>A path, not a force. Every tick it asks where along the arc the body should be now and at the end of the tick,
+ * and proposes the velocity that covers the difference, so the landing point is decided when the move is queued and
+ * gravity, air friction and the body's weight cannot move it. What a launcher, a pounce and a knock-up want: the
+ * designer draws the arc, not the physics.
  *
- * <h2>⚠️ Hang time is {@link #timeMapping}, not a special case</h2>
+ * <p>Hang time is {@link #timeMapping}, not a special case. The arc's shape is {@link #pathOffset} and the pace along
+ * it is {@link #timeMapping}; a pace that rises, flattens, then rises again spends the middle of the duration at one
+ * point of the arc, so the body hangs at the top and drops. Nothing suspends gravity: for the whole duration this move
+ * is the answer. That is Unreal's answer too, and why it ships the two curves separately.
  *
- * <p>The arc's <i>shape</i> is {@link #pathOffset} and the <i>pace along it</i> is
- * {@link #timeMapping}. A curve that rises, flattens, then rises again spends the middle of the
- * duration at the same point of the arc — the body hangs at the top and drops. Nothing suspends
- * gravity to do it: for the whole duration this move is the answer, so there is no gravity to
- * suspend. That is Unreal's answer to the same question and the reason it ships the two curves
- * separately.
- *
- * <h2>⚠️ One deviation from Unreal</h2>
- *
- * <p>{@code FLayeredMove_JumpTo::GenerateMove} advances the fraction by
- * {@code CurrentTimeFraction + DeltaSeconds} — <b>seconds added to a fraction</b>, a bug there. The two
- * agree only when the duration happens to be exactly one second; a half-second jump advances at half
- * speed and never reaches its target, a two-second one overshoots. Ours advances by
- * {@code dt / duration}, which is what the surrounding arithmetic means.
+ * <p>One deviation from Unreal: {@code FLayeredMove_JumpTo::GenerateMove} advances the fraction by
+ * {@code CurrentTimeFraction + DeltaSeconds} — seconds added to a fraction, a bug there that agrees only for a
+ * one-second jump (a half-second jump never reaches its target, a two-second one overshoots). Ours advances by
+ * {@code dt / duration}.
  */
 public final class JumpToMove extends LayeredMove {
 
@@ -50,11 +41,9 @@ public final class JumpToMove extends LayeredMove {
     public float jumpDistance;
 
     /**
-     * How high the arc goes at its peak, in blocks.
-     *
-     * <p>⚠️ <b>Negative means "the path offset's up is already in blocks"</b> — Unreal's rule, and it
-     * is the only way to author an arc that dips or that has two humps, because a profile scaled by
-     * a height is a profile whose own numbers are a shape rather than a distance.
+     * How high the arc goes at its peak, in blocks. Negative means "the path offset's up is already in blocks" —
+     * Unreal's rule, and the only way to author an arc that dips or has two humps, since a profile scaled by a height
+     * is a shape rather than a distance.
      */
     public float jumpHeight;
 
@@ -69,30 +58,26 @@ public final class JumpToMove extends LayeredMove {
      * {@code PathOffsetCurve}, in the facing's level frame and this project's basis: +Z along the facing, +Y up, +X to its
      * left ({@link Orientation}'s class note). Only the up is scaled by {@link #jumpHeight}; the other two are blocks.
      *
-     * <p>None is Unreal's default and the one everybody wants: straight up by {@code 1 − (2f − 1)²}, a parabola
-     * that is 0 at both ends and 1 in the middle.
+     * <p>None is Unreal's default: straight up by {@code 1 − (2f − 1)²}, a parabola 0 at both ends and 1 in the
+     * middle.
      *
-     * <p>⚠️ This and {@link #timeMapping} are shared with the move's copies, as Unreal's curve asset pointers are: set a new
-     * curve rather than editing one already queued.
+     * <p>This and {@link #timeMapping} are shared with the move's copies, as Unreal's curve asset pointers are: set a
+     * new curve rather than editing one already queued.
      */
     @Nullable
     public VectorCurve pathOffset;
 
     /**
-     * How fast the body moves along the arc — <b>the hang-time knob</b>, see the class note.
-     *
-     * <p>None is linear. Read across its own keys and not clamped, as Unreal's
-     * {@code EvaluateFloatCurveAtFraction} reads it — {@link MoveCurves#across}.
+     * How fast the body moves along the arc — the hang-time knob (class note). None is linear. Read across its own
+     * keys and not clamped, as Unreal's {@code EvaluateFloatCurveAtFraction} reads it ({@link MoveCurves#across}).
      */
     @Nullable
     public RichCurve timeMapping;
 
     /**
-     * The mode to ask for while this runs — Unreal sets {@code PreferredMode} to its air mode.
-     *
-     * <p>Asked for every tick and free after the first: the solver treats a request naming the mode
-     * already running as no request at all. A mover whose table has no such mode ignores it, which
-     * is why a flying sword can be launched without anybody special-casing it.
+     * The mode to ask for while this runs — Unreal sets {@code PreferredMode} to its air mode. Requested every tick but
+     * honoured on the move's first slice only ({@code LayeredMoveGroup.generate}). A mover whose table has no such mode
+     * ignores it, which is why a flying sword can be launched without anybody special-casing it.
      */
     public String airMode = MovementModes.FALLING;
 
@@ -128,9 +113,9 @@ public final class JumpToMove extends LayeredMove {
         float now = elapsed / duration;
         float then = now + input.dt / duration;
         if (then > 1f) {
-            // Unreal slides the whole sample window back so that it ENDS at 1 rather than clamping
-            // its far end, which would shrink the window and brake the body over its last tick. The
-            // arc is then left at the velocity it was travelling at, which is what the fall inherits.
+            // Unreal slides the whole window back so it ends at 1, rather than clamping its far end, which would
+            // shrink the window and brake the body over its last tick. The arc is left at the velocity it was
+            // travelling at, which is what the fall inherits.
             float past = then - 1f;
             then -= past;
             now -= past;
@@ -156,7 +141,7 @@ public final class JumpToMove extends LayeredMove {
         return MoveCurves.has(timeMapping) ? MoveCurves.across(timeMapping, fraction) : fraction;
     }
 
-    /** Unreal's {@code GetRelativeLocation}: where the arc puts the body a fraction of the way along, in the facing's frame. */
+    /** Unreal's {@code GetRelativeLocation}: where the arc puts the body a fraction of the way along, facing frame. */
     private void relativeAt(float fraction, Vector3f dest) {
         if (MoveCurves.has(pathOffset)) {
             MoveCurves.across(pathOffset, fraction, dest);
@@ -171,11 +156,8 @@ public final class JumpToMove extends LayeredMove {
     }
 
     /**
-     * Per instance rather than per tick.
-     *
-     * <p>Not copied and not serialised: they hold no state between ticks, they are filled in before they
-     * are read. {@link #copy} makes new ones along with the move, so a snapshot and a live move
-     * cannot write into each other's.
+     * Scratch, per instance rather than per tick. Neither copied nor serialised: they hold nothing between ticks.
+     * {@link #copy} makes new ones with the move, so a snapshot and a live move cannot write into each other's.
      */
     private final Vector3f here = new Vector3f();
 

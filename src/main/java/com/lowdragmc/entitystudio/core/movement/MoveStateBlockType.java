@@ -7,16 +7,13 @@ import java.util.function.Supplier;
  * The identity of a {@link MoveStateBlock} kind — what a mode passes to
  * {@link MoveState#block(MoveStateBlockType)} to get its own slice back.
  *
- * <p>Obtained once, from {@link MoveStateBlocks#register}, and held in a static field. The
- * {@link #index()} is an array position assigned at registration, which makes lookup a single array
- * read rather than a map probe — this is on the per-mover per-tick path.
+ * <p>Obtained once from {@link MoveStateBlocks#register} and held in a static field. The {@link #index()} is an array
+ * position assigned at registration, so lookup on the per-mover per-tick path is one array read, not a map probe.
  *
- * <p><b>The index is never persisted or sent.</b> It depends on registration order and so on mod
- * load order, which is not guaranteed to match between two installations; the {@link #id()} is what
- * would travel, and where a block's fields are addressed positionally the order used is
- * {@linkplain MoveStateBlocks#sorted() the id ordering}, which two installations with the same mods
- * agree on however they loaded them. Getting that backwards is how an entity ends up simulating as
- * something else with nothing to indicate why.
+ * <p>The index is never persisted or sent: it follows registration and so mod load order, which two installations
+ * need not share. The {@link #id()} is what would travel, and where fields are addressed positionally the order is
+ * {@linkplain MoveStateBlocks#sorted() the id ordering}, which installations with the same mods agree on. Backwards,
+ * an entity simulates as something else with nothing to say why.
  */
 public final class MoveStateBlockType<T extends MoveStateBlock> {
 
@@ -48,23 +45,19 @@ public final class MoveStateBlockType<T extends MoveStateBlock> {
     }
 
     /**
-     * What this block replicates and saves, declared once and used by every channel.
-     *
-     * <p>A correction asks for {@link ESStateSchema#allMask()} because a replay has to reproduce
-     * everything; a broadcast to watchers asks for {@link ESStateSchema#netMask()} because most of
-     * it is nobody else's business. Before this, the two were written by different code and a
-     * third-party block travelled perfectly in corrections and not at all to watchers.
+     * What this block replicates and saves, declared once and used by every channel. A correction asks for
+     * {@link ESStateSchema#allMask()} because a replay has to reproduce everything; a broadcast to watchers asks for
+     * {@link ESStateSchema#netMask()} because most of it is nobody else's business. When the two were written by
+     * different code, a third-party block travelled in corrections and not at all to watchers.
      */
     public ESStateSchema<T> schema() {
         return schema;
     }
 
     /**
-     * A shared instance holding the values a fresh block has. <b>Read only.</b>
-     *
-     * <p>It exists so that "this mover never allocated this block" can be answered with the block's
-     * defaults instead of a null, which is what {@link MoveState#matches} already means by it.
-     * Mutating it would give every mover in the game somebody else's floor.
+     * A shared instance holding the values a fresh block has. Read only. Answers "this mover never allocated this
+     * block" with defaults instead of a null, which is what {@link MoveState#matches} already means by it. Mutated, it
+     * would give every mover in the game somebody else's floor.
      */
     public T defaults() {
         return defaults;

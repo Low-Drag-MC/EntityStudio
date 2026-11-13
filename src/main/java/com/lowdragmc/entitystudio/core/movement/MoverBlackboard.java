@@ -6,27 +6,21 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Somewhere for the pieces of a mover to leave each other what they worked out</b> — Unreal's
- * {@code UMoverBlackboard} ({@code MoverBlackboard.h}): "a simple generic map that can store any
- * type, used as a way for decoupled systems to store calculations or transient state data that isn't
- * necessary to reconstitute the movement simulation".
+ * Somewhere for the pieces of a mover to leave each other what they worked out — Unreal's {@code UMoverBlackboard}:
+ * "a simple generic map that can store any type, used as a way for decoupled systems to store calculations or
+ * transient state data that isn't necessary to reconstitute the movement simulation". The floor walking last stood
+ * on, for the falling mode, a layered move and an ability to read without asking the world again; a Java mode's own
+ * cache, for a Java move that knows its key. Named keys, so two systems that have never heard of each other can meet
+ * at one — see {@link CommonBlackboard} for the ones this package writes.
  *
- * <p>The floor walking last stood on, for the falling mode, a layered move and an ability to read
- * without asking the world again; a Java mode's own cache, for a Java move that knows its key. Named
- * keys, so two systems that have never heard of each other can meet at one — see
- * {@link CommonBlackboard} for the ones this package writes.
+ * <p>Not state. Nothing here replicates or is saved, and a correction does not restore it: the mover
+ * {@linkplain #invalidate(InvalidationReason) invalidates} the whole board before it replays, as Unreal's state
+ * machine does on a rollback. So what goes here must be something the simulation can work out again or do without,
+ * never the only record of anything; what a replay has to reproduce belongs in {@link MoveState}.
  *
- * <h2>⚠️ Not state</h2>
- *
- * <p>Nothing here replicates or is saved, and a correction does not restore it: the mover
- * {@linkplain #invalidate(InvalidationReason) invalidates} the whole board before it replays, as
- * Unreal's state machine does on a rollback. So what goes here must be something the simulation
- * can do without — work it out again, or carry on without it — and never the only record of
- * anything. What a replay has to reproduce belongs in {@link MoveState}, where a snapshot takes it.
- *
- * <p>⚠️ Unreal copies values in and out; Java hands references. So a value is <b>shared</b>: one a
- * writer keeps updating in place ({@link #getOrAdd}, as the floor result is) is read live, and one
- * {@link #set} as a snapshot must not be changed by anybody afterwards.
+ * <p>Unreal copies values in and out; Java hands references, so a value is shared: one a writer keeps updating in
+ * place ({@link #getOrAdd}, as the floor result is) is read live, and one {@link #set} as a snapshot must not be
+ * changed by anybody afterwards.
  */
 public final class MoverBlackboard {
 

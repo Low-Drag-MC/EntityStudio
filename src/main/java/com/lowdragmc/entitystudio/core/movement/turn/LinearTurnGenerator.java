@@ -10,11 +10,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
 /**
- * <b>Turns at a constant rate, per axis</b> — Unreal's {@code ULinearTurnGenerator}
- * ({@code ModularMovement.h:42-63}, {@code ModularMovement.cpp:11-46}), transcribed.
- *
- * <p>The shortest way round, capped per axis, and the cap is what makes a turn readable rather than
- * instant. Unreal's arithmetic, term for term:
+ * Turns at a constant rate per axis — Unreal's {@code ULinearTurnGenerator}, transcribed. The shortest way round,
+ * capped per axis; the cap makes a turn readable rather than instant. Unreal's arithmetic, term for term:
  *
  * <pre>{@code
  * Remainder = shortest-arc (Target − Current)          // the (-180, 180] remainder
@@ -22,24 +19,21 @@ import org.joml.Vector3f;
  * clamp each axis to its rate, when that rate is >= 0
  * }</pre>
  *
- * <p>⚠️ <b>A negative rate means SNAP</b>, and that is Unreal's convention rather than an accident:
- * "Negative numbers will cause rotation to snap instantly to desired orientation." It falls out of
- * the arithmetic — no clamp is applied, so the velocity is exactly what arrives this slice — which
- * is why it is the limiting case of one rule and not a second rule.
+ * <p>A negative rate means snap, Unreal's convention ("Negative numbers will cause rotation to snap instantly to
+ * desired orientation"). It falls out of the arithmetic — no clamp, so the velocity is exactly what arrives this
+ * slice — so it is the limiting case of one rule, not a second rule.
  *
- * <p>⚠️ Unreal's defaults are kept: heading 500 deg/s, and pitch and roll <b>−1</b>, meaning a body
- * that is asked to tip or bank does so at once. That asymmetry is deliberate there and here: a
- * heading is something a player watches turn, while pitch and roll are almost always driven by
- * something that has already decided the whole pose.
+ * <p>Unreal's defaults are kept: heading 500 deg/s, pitch and roll −1, so a body asked to tip or bank does so at
+ * once. Deliberate there and here: a heading is something a player watches turn, while pitch and roll are almost
+ * always driven by something that has already decided the whole pose.
  */
 public class LinearTurnGenerator extends TurnGenerator {
 
     public static final String ID = "es:linear";
 
     /**
-     * Degrees per second about the up axis — the heading, the one a player sees.
-     *
-     * <p>Unreal's {@code HeadingRate}, default and all. ⚠️ Negative snaps; see the class note.
+     * Degrees per second about the up axis: the heading, the one a player sees. Unreal's {@code HeadingRate};
+     * negative snaps.
      */
     @Configurable(name = "es.movement.turn.heading_rate", tips = "es.movement.turn.heading_rate.tip")
     public float headingRate = 500f;
@@ -72,11 +66,9 @@ public class LinearTurnGenerator extends TurnGenerator {
         if (dt <= 0f) {
             return out.zero();
         }
-        // ⚠️ MovementUtils.turnToward is this rule already — shortest arc, arrive exactly when the
-        // step would overshoot, and a negative rate snapping — so the three axes are three calls to
-        // it rather than three copies of the arithmetic. Unreal clamps `Remainder/dt` instead; the
-        // two are the same number, and `turnToward`'s form is the one that cannot overshoot by a
-        // float's worth on the final approach (which reads as a shiver, and did).
+        // MovementUtils.turnToward is this rule already (shortest arc, arrive exactly when the step would overshoot,
+        // a negative rate snaps). Unreal clamps `Remainder/dt` instead: the same number, but `turnToward`'s form
+        // cannot overshoot by a float's worth on the final approach, which reads as a shiver.
         out.x = MovementUtils.turnToward(state.pitch, targetPitch, pitchRate, dt);
         out.y = MovementUtils.turnToward(state.yaw, targetYaw, headingRate, dt);
         out.z = MovementUtils.turnToward(state.roll, targetRoll, rollRate, dt);

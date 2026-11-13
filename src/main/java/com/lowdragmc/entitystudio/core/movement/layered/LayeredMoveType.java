@@ -3,20 +3,15 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 import java.util.function.Supplier;
 
 /**
- * The identity of a kind of {@link LayeredMove} — what a decoder uses to build the right one.
+ * The identity of a kind of {@link LayeredMove} — what a decoder uses to build the right one. The sibling of
+ * {@code MoveStateBlockType}, except that a block is a singleton slice of every mover's state addressed by array
+ * index, while a layered move is an instance that comes and goes, so every entry in a group must say what it is.
  *
- * <p>The sibling of {@code MoveStateBlockType}, with one deliberate difference: a block is a
- * <b>singleton slice</b> of every mover's state and is addressed by an array index, while a layered
- * move is an <b>instance</b> that comes and goes, so a group holds a list and every entry has to say
- * what it is.
- *
- * <p><b>Addressed by id ordering, never by registration order.</b> Registration order depends on mod
- * load order, which two installations with the same mods are not guaranteed to agree on; the
- * {@linkplain LayeredMoves#sorted() id ordering} is. The index below is the position in <i>that</i>
- * list, recomputed whenever a type is registered, so it is safe to put on a wire between two
- * installations that have the same set of mods. It is not safe to put in a save that might be
- * opened with a different set, which is why {@link LayeredMoveGroup} writes the id when it saves and
- * the index when it sends.
+ * <p>Addressed by id ordering, never registration order: registration follows mod load order, which two installations
+ * with the same mods need not agree on; the {@linkplain LayeredMoves#sorted() id ordering} they do. The index is the
+ * position in that list, recomputed on every registration, so it is safe on a wire between installations with the
+ * same mods but not in a save that might be opened with a different set — hence {@link LayeredMoveGroup} saves the
+ * id and sends the index.
  */
 public final class LayeredMoveType<T extends LayeredMove> {
 

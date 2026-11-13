@@ -4,15 +4,13 @@ import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettin
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Whether the movement mode may go on turning a body while one play of a montage carries it</b> —
- * the per-play answer to {@link CharacterMovementSettings#allowTurnDuringRootMotion}.
+ * Whether the movement mode may go on turning a body while one play of a montage carries it — the per-play answer to
+ * {@link CharacterMovementSettings#allowTurnDuringRootMotion}.
  *
- * <p>That setting is {@code UCharacterMovementComponent::bAllowPhysicsRotationDuringAnimRootMotion},
- * and Unreal has it once per character: an attack the camera may steer and a finisher it may not
- * are the same body, and the only way to tell them apart there is gameplay code flipping the flag
- * around the second. Mover's own answer to "how does this play's root motion mix in" is per play —
- * {@code UPlayMoverMontageCallbackProxy::PlayMoverMontage}'s {@code MixMode}
- * ({@code PlayMoverMontageCallbackProxy.h:53}) — so this is asked where that is, beside it
+ * <p>That setting is {@code UCharacterMovementComponent::bAllowPhysicsRotationDuringAnimRootMotion}, which Unreal has
+ * once per character: an attack the camera may steer and a finisher it may not are the same body, told apart only by
+ * gameplay code flipping the flag around the second. Mover's answer to "how does this play's root motion mix in" is
+ * per play ({@code UPlayMoverMontageCallbackProxy::PlayMoverMontage}'s {@code MixMode}), so this is asked beside it
  * ({@link RootMotionMix}), and the character's setting is what a play that does not say uses.
  */
 public enum RootMotionTurn {

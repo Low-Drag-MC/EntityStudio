@@ -8,22 +8,14 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import org.joml.Vector3f;
 
 /**
- * <b>An impulse, optionally after forcing the body into a mode</b> — Unreal's
- * {@code FApplyVelocityEffect}, and the answer to "where is {@code AddImpulse}".
+ * An impulse, optionally after forcing the body into a mode — Unreal's {@code FApplyVelocityEffect}, and the answer to
+ * "where is {@code AddImpulse}": Mover has none. An impulse here is queued onto a channel that replays, so the owner
+ * predicting it, the server simulating the owner's request and the owner re-running a corrected tick all apply the
+ * same impulse on the same tick; a method adding to a velocity field would be a prediction mismatch by construction.
  *
- * <p>⭐ There is no {@code AddImpulse} anywhere in Mover — grepping the plugin for it returns
- * nothing. This is what Unreal has instead, and the difference is not cosmetic: an impulse here is
- * queued onto a <b>channel that replays</b>, so the owner predicting it, the server simulating the
- * owner's request and the owner re-running a corrected tick all apply the same impulse on the same
- * tick. A method that reached in and added to a velocity field would be a prediction mismatch by
- * construction.
- *
- * <h2>⚠️ {@link #forceMode} happens first, and that is the point of it</h2>
- *
- * <p>Launching a walking body upward and leaving it in the walking mode gives a mode that thinks
- * it is on the ground one tick and is not the next, and the usual result is the impulse being
- * eaten by ground friction before anything moves. Forcing {@code falling} first is what makes a
- * launch a launch. Blank leaves the mode alone.
+ * <p>{@link #forceMode} happens first, which is its point. A walking body launched upward but left walking has a mode
+ * that thinks it is on the ground, and the impulse is usually eaten by ground friction before anything moves; forcing
+ * {@code falling} first makes a launch a launch. Blank leaves the mode alone.
  */
 public final class ApplyVelocityEffect extends InstantMoveEffect {
 
@@ -70,8 +62,8 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
 
     @Override
     public boolean apply(MoveState state, Context context) {
-        // ⚠️ Only a mode the body has, as JumpImpulseEffect: Unreal's state machine refuses one it
-        // does not (MovementModeStateMachine.cpp:841), and written blind it froze the body
+        // only a mode the body has, as JumpImpulseEffect: Unreal's state machine refuses one it does not, and
+        // written blind it froze the body
         boolean known = context == null || context.hasMode(forceMode);
         if (!forceMode.isEmpty() && !known) {
             WarnOnce.warn(
@@ -81,10 +73,9 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
                     forceMode);
         }
         if (!forceMode.isEmpty() && known) {
-            // ⚠️ Written straight onto the state rather than asked for as a transition: a
-            // transition is evaluated by rules that are about to disagree — the body is still
-            // standing on the ground this tick — and the impulse would be applied in the mode the
-            // rules chose instead of the one the caller named.
+            // Written straight onto the state, not asked for as a transition: the rules are about to disagree (the
+            // body still stands on the ground this tick), and the impulse would land in the mode they chose rather
+            // than the one the caller named.
             state.modeId = forceMode;
             state.modeRequested = true; // see MoveState.modeRequested
         }

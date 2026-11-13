@@ -7,21 +7,17 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import org.joml.Vector3f;
 
 /**
- * <b>Jumps without touching the ground — a double jump</b> — Unreal's {@code FLayeredMove_MultiJump}
- * ({@code MultiJumpLayeredMove.cpp}), rule for rule.
+ * Jumps without touching the ground, a double jump — Unreal's {@code FLayeredMove_MultiJump}, rule for rule.
  *
- * <p>Queued when the jump is pressed, on the ground or in the air, and runs until the body stands on
- * a walkable floor again or has no jumps left — no duration of its own ({@code -1}), ended by
- * setting it to 0, as Unreal's is. Its first slice on a walkable floor is the jump from the ground
- * and nothing else; after that each fresh press is a jump in the air, one of
- * {@link #maximumInAirJumps}. A slice without a press adds nothing, so the air is the air mode's.
+ * <p>Queued when the jump is pressed, on the ground or in the air, and runs until the body stands on a walkable floor
+ * again or has no jumps left: no duration of its own ({@code -1}), ended by setting it to 0, as Unreal's is. Its first
+ * slice on a walkable floor is the jump from the ground and nothing else; after that each fresh press is a jump in the
+ * air, one of {@link #maximumInAirJumps}. A slice without a press adds nothing, so the air is the air mode's.
  *
- * <p>Reads {@code MoveInput.jumpJustPressed}, Unreal's {@code bIsJumpJustPressed}, and the floor the
- * last tick left on the blackboard ({@link CommonBlackboard#LAST_FLOOR_RESULT}), as Unreal's reads
- * its {@code LastFloorResult} — or, where a correction has just forgotten it, the legs' own word,
- * which Unreal's does not have. A jump that overrides the velocity keeps the velocity of the platform
- * it leaves, as Unreal's does ({@code MultiJumpLayeredMove.cpp:138-150}; see
- * {@code MoveEnv.baseVelocity}).
+ * <p>Reads {@code MoveInput.jumpJustPressed} (Unreal's {@code bIsJumpJustPressed}) and the floor the last tick left
+ * on the blackboard ({@link CommonBlackboard#LAST_FLOOR_RESULT}), as Unreal's reads its {@code LastFloorResult} — or,
+ * where a correction has just forgotten it, the legs' own word, which Unreal's does not have. A jump that overrides
+ * the velocity keeps the velocity of the platform it leaves, as Unreal's does ({@code MoveEnv.baseVelocity}).
  */
 public final class MultiJumpMove extends LayeredMove {
 
@@ -41,9 +37,9 @@ public final class MultiJumpMove extends LayeredMove {
     public int jumpsInAirRemaining = -1;
 
     /**
-     * The frame of the last jump — Unreal's {@code TimeOfLastJumpMS}, on our clock: a frame is the
-     * tick the request names ({@code MoveInput.tick}), the same on both ends and on a replay. What it
-     * is for is refusing a second jump in the same frame, when a mode change splits it in two.
+     * The frame of the last jump — Unreal's {@code TimeOfLastJumpMS}, on our clock: the tick the request names
+     * ({@code MoveInput.tick}), the same on both ends and on a replay. For refusing a second jump in the same frame
+     * when a mode change splits it in two.
      */
     public int lastJumpFrame = Integer.MIN_VALUE;
 
@@ -68,10 +64,9 @@ public final class MultiJumpMove extends LayeredMove {
     public boolean generateMove(
             MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         FloorCheckResult floor = env.blackboard.tryGet(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class);
-        // ⚠️ With nothing on the board, what the legs say — which is ours, not Unreal's: a correction
-        // forgets the board, so the first tick it replays found no floor where the tick it replays
-        // had one, took a jump off the ground for one in the air, and was corrected again for it.
-        // The legs are in the state, which the correction put back.
+        // With nothing on the board, what the legs say (ours, not Unreal's): a correction forgets the board, so the
+        // first replayed tick found no floor where the original had one, took a jump off the ground for one in the
+        // air, and was corrected again. The legs are in the state, which the correction put back.
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         boolean onWalkableFloor = floor != null ? floor.walkableFloor : legs != null && legs.grounded;
         // Unreal's StartSimTimeMs == BaseSimTimeMs: the move's first slice
@@ -83,12 +78,11 @@ public final class MultiJumpMove extends LayeredMove {
         boolean jumped = false;
         if (input.jumpJustPressed) {
             if (first && onWalkableFloor) {
-                // the first jump, from a floor: the jump from walking, and out, so it is not also
-                // counted as one in the air
+                // the first jump, from a floor: the jump from walking, returned so it is not also counted in the air
                 return performJump(state, input, env, settings, out);
             }
-            // ⚠️ "not the frame of the last jump", where Unreal's is "later than it": our frames can
-            // start again lower — a server that begins running a client's requests numbers by them
+            // "not the frame of the last jump", where Unreal's is "later than it": our frames can start again lower
+            // (a server that begins running a client's requests numbers by them)
             if (input.tick != lastJumpFrame && jumpsInAirRemaining > 0) {
                 jumpsInAirRemaining--;
                 jumped = performJump(state, input, env, settings, out);
@@ -114,8 +108,8 @@ public final class MultiJumpMove extends LayeredMove {
         // in the body's frame, as a move is asked inside the solver (doc 43): up is +y
         switch (mixMode) {
             case ADDITIVE_VELOCITY -> out.velocity.set(0f, upwardsSpeed, 0f);
-            // the jump replaces the vertical and keeps the rest, which is what makes a jump taken at
-            // a run go somewhere — and the platform it leaves, whose velocity it keeps
+            // the jump replaces the vertical and keeps the rest, so a jump taken at a run goes somewhere, plus the
+            // velocity of the platform it leaves
             case OVERRIDE_VELOCITY, OVERRIDE_ALL -> {
                 out.velocity.set(state.velocity.x, upwardsSpeed, state.velocity.z);
                 if (env.baseVelocity.lengthSquared() > 0f) {

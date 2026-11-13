@@ -6,24 +6,20 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
 
 /**
- * <b>A velocity, applied for a while.</b> Unreal's {@code FLayeredMove_LinearVelocity}, and the one
- * concrete layered move this project needs to make knockback, explosions and dashes work.
- *
- * <p>Three shapes come out of one type, decided by {@link #duration} and {@link #mixMode}:
+ * A velocity, applied for a while — Unreal's {@code FLayeredMove_LinearVelocity}. Three shapes from one type, by
+ * {@link #duration} and {@link #mixMode}:
  *
  * <ul>
- *   <li><b>A knockback</b> — {@code duration = 0}, {@link MoveMixMode#OVERRIDE_VELOCITY}. One tick,
- *       and the velocity it names is the answer for that tick. Vanilla's own knockback is this
- *       shape: it computes a new velocity from the old one and assigns it.</li>
- *   <li><b>A dash</b> — a short duration, {@code OVERRIDE_VELOCITY}. The body goes where it is sent
- *       for a quarter of a second regardless of what walking wanted.</li>
- *   <li><b>A push</b> — a duration, {@link MoveMixMode#ADDITIVE_VELOCITY}. A wind volume or a
- *       conveyor, which a walking body should be able to fight.</li>
+ *   <li>A knockback: {@code duration = 0}, {@link MoveMixMode#OVERRIDE_VELOCITY}. One tick, and the velocity it names
+ *       is the answer for that tick, as vanilla's knockback computes a new velocity and assigns it.
+ *   <li>A dash: a short duration, {@code OVERRIDE_VELOCITY}. The body goes where it is sent whatever walking wanted.
+ *   <li>A push: a duration, {@link MoveMixMode#ADDITIVE_VELOCITY}. A wind volume or a conveyor, which a walking body
+ *       should be able to fight.
  * </ul>
  *
  * <p>{@link #velocity} is in blocks per second, like everything in {@code core.movement} and unlike
- * {@code Entity.getDeltaMovement}, which is per tick. Converting at the boundary is
- * {@code MovementComponent.absorbExternalPush}'s job, and it is the only place it happens.
+ * {@code Entity.getDeltaMovement}, which is per tick. Converting at that boundary is {@code MovementComponent}'s job
+ * ({@code absorbExternalPush}, {@code absorbWorldPush}).
  */
 public final class LinearVelocityMove extends LayeredMove {
 
@@ -34,38 +30,30 @@ public final class LinearVelocityMove extends LayeredMove {
     public final Vector3f velocity = new Vector3f();
 
     /**
-     * Whether the contribution fades to nothing over {@link #duration}.
-     *
-     * <p>Off by default because the shove cases do not want it: a knockback is one tick, and a dash
-     * that eased out would be a dash that ends by drifting. A wind volume does.
+     * Whether the contribution fades to nothing over {@link #duration}. Off by default: a knockback is one tick, and a
+     * dash that eased out would end by drifting. A wind volume wants it.
      */
     public boolean fadeOut;
 
     /**
-     * <b>Whose axes {@link #velocity} is expressed in</b> — Unreal's
-     * {@code ELayeredMove_ConstantVelocitySettingsFlags}.
-     *
-     * <p>The two relative modes are the reason {@link LayeredMove#onStart} exists. Without them a
-     * caller wanting "push me the way I am facing" has to resolve the direction itself, at the
-     * moment it queues the move — and a body that turns between queueing and starting is then
-     * pushed the way it <i>used</i> to face.
+     * Whose axes {@link #velocity} is in — Unreal's {@code ELayeredMove_ConstantVelocitySettingsFlags}. The relative
+     * spaces are why {@link LayeredMove#onStart} exists: without them a caller wanting "push me the way I am facing"
+     * resolves the direction when it queues the move, and a body that turns before the move starts is pushed the way
+     * it used to face.
      */
     public enum Space {
         /** {@link #velocity} is already in world axes. The default, and what a knockback uses. */
         WORLD,
         /**
-         * Resolved against the body's facing <b>once, on the first tick</b>, then left alone.
-         *
-         * <p>A dash: it commits to a direction when it starts and turning afterwards does not
-         * steer it. Unreal clears its own flag after the first tick for exactly this reason.
+         * Resolved against the body's facing once, on the first tick, then left alone. A dash: it commits to a
+         * direction when it starts, and turning afterwards does not steer it, which is why Unreal clears its flag
+         * after the first tick.
          */
         START_RELATIVE,
         /**
-         * Resolved against the body's facing <b>every tick</b>.
-         *
-         * <p>⚠️ This one cannot be emulated by the caller at all, which is what makes it worth
-         * having: it means "always push me forwards", so a body turning mid-move curves. A
-         * tractor beam, a conveyor that follows the rider, a charge that can be steered.
+         * Resolved against the body's facing every tick: "always push me forwards", so a body turning mid-move curves.
+         * The one a caller cannot emulate at all. A tractor beam, a conveyor that follows the rider, a steerable
+         * charge.
          */
         ALWAYS_RELATIVE
     }
@@ -97,31 +85,27 @@ public final class LinearVelocityMove extends LayeredMove {
     }
 
     /**
-     * ⭐ Resolves {@link Space#START_RELATIVE} against the facing the body has <b>now</b>, and
-     * rewrites {@link #velocity} in world axes so it is never resolved twice.
-     *
-     * <p>⚠️ Writing the field rather than remembering the facing is deliberate, and it is what
-     * makes this survive a rollback: {@code velocity} travels ({@link #write}), so a replay
-     * restoring this move from a snapshot gets the already-resolved world vector and does not
-     * re-resolve it against whatever the body happens to be facing during the replay. Unreal does
-     * the same thing — it clears its own {@code VelocityStartRelative} flag after converting.
+     * Resolves {@link Space#START_RELATIVE} against the facing the body has now, and rewrites {@link #velocity} in
+     * world axes so it is never resolved twice. Writing the field rather than remembering the facing is what survives
+     * a rollback: {@code velocity} travels ({@link #write}), so a replay from a snapshot gets the resolved vector and
+     * does not re-resolve it against the replay's facing. Unreal likewise clears {@code VelocityStartRelative} after
+     * converting.
      */
     @Override
     public void onStart(Context context) {
         if (space == Space.START_RELATIVE) {
             MoveState state = context.state();
             rotateToWorld(velocity, state.yaw);
-            // the yaw is about the body's up (doc 43), so that turned it in the body's frame; the
-            // world is one more turn away
+            // the yaw is about the body's up (doc 43), so that turned it in the body's frame; the world is one more
+            // turn away
             MovementUtils.localToWorld(state.up(new Vector3f()), velocity);
             space = Space.WORLD;
         }
     }
 
     /**
-     * ⚠️ Proposed in the body's frame, as a move is asked inside the solver (doc 43): a
-     * {@link Space#WORLD} velocity is turned into it, and a relative one already is in it — the
-     * body's yaw is measured there.
+     * Proposed in the body's frame, as a move is asked inside the solver (doc 43): a {@link Space#WORLD} velocity is
+     * turned into it, and a relative one already is in it, since the body's yaw is measured there.
      */
     @Override
     public boolean generateMove(
@@ -132,8 +116,8 @@ public final class LinearVelocityMove extends LayeredMove {
         }
         out.velocity.set(velocity).mul(scale);
         if (space == Space.ALWAYS_RELATIVE) {
-            // every tick, against the facing this tick — that is the whole difference from
-            // START_RELATIVE, and it is why the field is left in body axes
+            // every tick, against this tick's facing: the difference from START_RELATIVE, and why the field stays in
+            // body axes
             rotateToWorld(out.velocity, state.yaw);
         } else {
             MovementUtils.worldToLocal(env.up, out.velocity);
@@ -144,10 +128,9 @@ public final class LinearVelocityMove extends LayeredMove {
     /**
      * Turns a body-relative vector into a world one about the vertical axis.
      *
-     * <p>⚠️ {@link StrictMath}, not {@link Math}, and the reason is
-     * {@code CharacterIntentBlock.worldPush}'s: both ends of a connection compute this, and
-     * {@code Math.sin} is only required to be within one ulp — which a JVM may satisfy differently
-     * on a different machine. One ulp per tick grows into a correction every time anybody dashes.
+     * <p>{@link StrictMath}, not {@link Math}, for {@code CharacterIntentBlock.worldPush}'s reason: both ends compute
+     * this, and {@code Math.sin} need only be within one ulp, which a JVM may satisfy differently on another machine.
+     * One ulp per tick grows into a correction every time anybody dashes.
      */
     static void rotateToWorld(Vector3f local, float yawDegrees) {
         float radians = yawDegrees * ((float) StrictMath.PI / 180f);
@@ -174,8 +157,8 @@ public final class LinearVelocityMove extends LayeredMove {
         velocity.set(in.f32(), in.f32(), in.f32());
         fadeOut = in.bool();
         int ordinal = in.varInt();
-        // ⚠️ Clamped rather than trusted: this comes off a wire and an out-of-range ordinal is an
-        // exception inside a decoder, which takes the whole state message with it.
+        // clamped, not trusted: off a wire, an out-of-range ordinal would throw inside the decoder and take the
+        // whole state message with it
         Space[] spaces = Space.values();
         space = ordinal >= 0 && ordinal < spaces.length ? spaces[ordinal] : Space.WORLD;
     }

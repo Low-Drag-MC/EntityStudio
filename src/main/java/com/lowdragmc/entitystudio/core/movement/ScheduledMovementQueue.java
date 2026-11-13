@@ -8,38 +8,26 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Instant effects and layered moves waiting for a frame</b> — what Unreal's state machine keeps as
- * {@code QueuedInstantEffects} and {@code QueuedLayeredMoves}, each a {@code FScheduledInstantMovementEffect}
- * or {@code FScheduledLayeredMove} carrying the frame it was issued on and the frame it is to run on
- * ({@code MoverSimulationTypes.h:81-180}).
+ * Instant effects and layered moves waiting for a frame — Unreal's state machine's {@code QueuedInstantEffects} and
+ * {@code QueuedLayeredMoves}, each a {@code FScheduledInstantMovementEffect} or {@code FScheduledLayeredMove} carrying
+ * the frame it was issued on and the frame it is to run on.
  *
- * <p>What {@code ScheduleInstantMovementEffect} and {@code ScheduleLayeredMove} put things into: an
- * effect or a move to happen a little in the future, on a frame both ends number the same — so that
- * an effect the server scheduled as the authority, and told the client driving the body about, runs
- * on that frame on both and neither has to be corrected. Each copy's own: what this copy scheduled
- * itself, and what an authority told it of. Nothing a client schedules reaches a server.
+ * <p>What {@code ScheduleInstantMovementEffect} and {@code ScheduleLayeredMove} fill: an effect or move to happen a
+ * little in the future, on a frame both ends number the same, so an effect the server scheduled as the authority and
+ * told the driving client about runs on that frame on both and neither is corrected. Each copy's own: what it
+ * scheduled itself, and what an authority told it of. Nothing a client schedules reaches a server.
  *
- * <h2>⭐ A correction needs nothing from here</h2>
+ * <p>A correction needs nothing from here. Each entry remembers the frame it ran on and stays until that frame can
+ * no longer be replayed; {@link #due} answers the same whether a frame runs for the first time or is replayed (what
+ * ran on it before, plus what is waiting and has come due), so a replay runs every entry again on exactly its frame.
  *
- * <p>Each entry remembers the frame it actually ran on, and stays until that frame can no longer be
- * replayed. A frame asks {@link #due} for what is due, and the answer is the same whether the frame
- * is being run for the first time or replayed: what ran on it before, plus what is waiting and has
- * come due. So a replay runs every entry again on exactly the frame it ran on, and a correction has
- * nothing to put back.
+ * <p>Unreal's loses things: its state machine removes an entry when it runs, and a rollback to before that frame
+ * restores a state without it, so an effect the game thread scheduled is gone after a correction that reaches back
+ * past it. Its rollback also drops every entry issued at or after the frame rewound to, since the replay will issue
+ * the simulation's own again; here entries are idempotent instead — see {@link #schedule}.
  *
- * <p>⚠️ Unreal's does it differently, and loses things: its state machine removes an entry from the
- * queue when it runs, and a rollback to before that frame restores a state without it — so an
- * effect the game thread scheduled is simply gone after a correction that reaches back past it
- * ({@code MovementModeStateMachine.cpp:582-600, 895-925}). Its rollback also drops every entry
- * issued at or after the frame rewound to, because an entry the simulation itself issued will be
- * issued again by the replay; here the same is done by making entries idempotent instead — see
- * {@link #schedule}.
- *
- * <h2>Frames that have not been numbered yet</h2>
- *
- * <p>An entry can be scheduled by delay alone, before the frame it counts from is known — a mover
- * that has never simulated, or one whose frame numbering is starting again ({@link #restart}). It is
- * pinned to a frame by the first {@link #due} after.
+ * <p>An entry can be scheduled by delay alone, before the frame it counts from is known (a mover that has never
+ * simulated, or one whose frame numbering restarts, {@link #restart}); the first {@link #due} after pins it.
  */
 public final class ScheduledMovementQueue {
 
@@ -47,8 +35,8 @@ public final class ScheduledMovementQueue {
     public static final int MAX_ENTRIES = 32;
 
     /**
-     * How many frames an entry is kept for after it ran, so a replay can run it again. The longest
-     * history a predicting mover keeps is shorter than this.
+     * How many frames an entry is kept after it ran, so a replay can run it again; longer than the history a
+     * predicting mover keeps.
      */
     public static final int REPLAY_WINDOW = 128;
 
@@ -114,8 +102,8 @@ public final class ScheduledMovementQueue {
     }
 
     private boolean add(Entry entry) {
-        // ⚠️ what is waiting, not what is kept: an entry stays REPLAY_WINDOW frames after it ran, and
-        // counting those refused every schedule after the 32nd in six seconds
+        // what is waiting, not what is kept: an entry stays REPLAY_WINDOW frames after it ran, and counting those
+        // refused every schedule after the 32nd in six seconds
         if (waiting() >= MAX_ENTRIES || has(entry.origin)) {
             return false;
         }
@@ -148,10 +136,9 @@ public final class ScheduledMovementQueue {
     }
 
     /**
-     * Removes every <b>waiting</b> layered move carrying {@code tag} — Unreal's
-     * {@code CancelFeaturesWithTag} reaches its scheduled moves, which wait in the same
-     * {@code QueuedLayeredMoves} ({@code MovementModeStateMachine.cpp:760-765}). One that has run is
-     * the layered group's to end; its entry stays for the replays.
+     * Removes every waiting layered move carrying {@code tag}, as Unreal's {@code CancelFeaturesWithTag} reaches its
+     * scheduled moves in {@code QueuedLayeredMoves}. One that has run is the layered group's to end; its entry stays
+     * for the replays.
      *
      * @return whether anything waiting carried it
      */
@@ -160,7 +147,7 @@ public final class ScheduledMovementQueue {
                 entry -> entry.ranOn == NOT_YET && entry.move != null && entry.move.hasGameplayTag(tag, exact));
     }
 
-    /** Whether a waiting layered move carries {@code tag} — Unreal's {@code HasFeaturesWithTag} (:799-806). */
+    /** Whether a waiting layered move carries {@code tag} — Unreal's {@code HasFeaturesWithTag}. */
     public boolean hasMoveWithTag(GameplayTag tag, boolean exact) {
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
@@ -172,18 +159,14 @@ public final class ScheduledMovementQueue {
     }
 
     /**
-     * What runs on {@code frame}, in the order it was scheduled: what ran on it before — a replay —
-     * and what is waiting and has come due, which is marked as having run on it. Copies, so what a
-     * frame does to them cannot reach a replay of the same frame.
+     * What runs on {@code frame}, in the order scheduled: what ran on it before (a replay) and what is waiting and has
+     * come due, which is marked as having run on it. Copies, so what a frame does to them cannot reach a replay of it.
+     * "Come due" is Unreal's {@code ShouldExecuteAtFrame}: the execution frame has been reached, so an entry that
+     * arrived too late for its frame runs on the first frame after it rather than never.
      *
-     * <p>"Come due" is Unreal's {@code ShouldExecuteAtFrame}: the execution frame has been reached,
-     * so an entry that arrived too late for its frame runs on the first frame after it rather than
-     * never.
-     *
-     * @param replaying whether this frame is being run again. ⚠️⚠️ Only then does what ran on it run
-     *                  again: a server whose driver has gone quiet runs the body as the last request
-     *                  over and over — the same frame number, and not a replay — and an entry that ran
-     *                  on that request relaunched the body on every silent tick.
+     * @param replaying whether this frame is being run again; only then does what ran on it run again. A server whose
+     *     driver has gone quiet runs the body on the last request over and over — the same frame number, not a
+     *     replay — and an entry that ran on that request relaunched the body on every silent tick.
      */
     public void due(int frame, boolean replaying, List<InstantMoveEffect> effects, List<LayeredMove> moves) {
         for (int i = 0; i < entries.size(); i++) {
@@ -211,12 +194,10 @@ public final class ScheduledMovementQueue {
     }
 
     /**
-     * An authoritative state for the end of {@code frame} has arrived: everything waiting that was
-     * due by then is already in it, so it is marked as having run on its frame rather than run again
-     * on the first frame the correction replays.
-     *
-     * <p>⚠️ Without it, one arriving late together with a correction that already covers it — a lag
-     * spike delivers both — ran twice: once in the server's state, once more in the replay.
+     * An authoritative state for the end of {@code frame} has arrived: everything waiting that was due by then is
+     * already in it, so it is marked as having run on its frame rather than run again on the first frame the
+     * correction replays. Without it, an entry arriving late together with a correction that covers it (a lag spike
+     * delivers both) ran twice: in the server's state, and again in the replay.
      */
     public void ranThrough(int frame) {
         for (int i = 0; i < entries.size(); i++) {
@@ -228,9 +209,9 @@ public final class ScheduledMovementQueue {
     }
 
     /**
-     * The frame numbering is starting again — the mover changed backend, or a server started
-     * running a client's requests. What has run is forgotten, as it can no longer be replayed; what
-     * is waiting keeps the wait it had left and is pinned again by the next {@link #due}.
+     * The frame numbering is starting again: the mover changed backend, or a server started running a client's
+     * requests. What has run is forgotten, as it can no longer be replayed; what is waiting keeps the wait it had left
+     * and is pinned again by the next {@link #due}.
      *
      * @param nextFrame the frame that would have come next in the old numbering
      */

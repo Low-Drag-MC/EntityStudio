@@ -8,46 +8,35 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An authored movement graph, compiled</b> — the in-memory artifact a
- * {@code GraphLayeredMove} runs, and later what a graph-authored movement mode will run.
+ * An authored movement graph, compiled: what a {@code GraphLayeredMove} or a {@code GraphTurnGenerator} runs (a turn
+ * generator runs only GenerateMove, on a zeroed state; the rest below is the layered move's).
  *
- * <p>Unreal's equivalent is a {@code ULayeredMoveLogic} subclass: a shared, stateless thing that
- * several activations point at, with the per-activation data living beside it
- * ({@code FLayeredMoveInstancedData}). Same here, for the same reason — the programs and the tables
- * are read-only at run time, so one of these serves every body in the world that is running this
- * graph, and an activation is a parameter block and a state block.
- *
- * <h2>The four entries, and the one that is missing</h2>
+ * <p>Unreal's equivalent is a {@code ULayeredMoveLogic} subclass: shared and stateless, with each activation's data
+ * beside it ({@code FLayeredMoveInstancedData}). The programs and tables are read-only at run time, so one of these
+ * serves every body running the graph, and an activation is a parameter block and a state block.
  *
  * <ul>
- *   <li><b>{@link #generate}</b> — {@code GenerateMove}. Required: a graph that proposes nothing is
- *       not a move. Answers a {@link MoveGraphResult} block followed by the new state.</li>
- *   <li><b>{@link #start}</b> — {@code OnStart}, optional. Answers the state block a fresh
- *       activation begins with; absent means zeros.</li>
- *   <li><b>{@link #finished}</b> — {@code IsFinished}, optional. Absent means the ordinary rule,
- *       which is the duration.</li>
- *   <li><b>{@code OnEnd} is deliberately not here.</b> Unreal's can write to a blackboard; ours has
- *       nothing to write to — the state of a move that has ended is discarded, and what it
- *       <i>leaves behind</i> is {@link #finish}, which is a setting rather than a computation. A
- *       hook that could not affect anything would be a hook an author wires up and then has to
- *       discover is inert.</li>
+ *   <li>{@link #generate}, {@code GenerateMove}: required, since a graph that proposes nothing is not a move.
+ *       Answers a {@link MoveGraphResult} block followed by the new state.
+ *   <li>{@link #start}, {@code OnStart}: optional; the state a fresh activation begins with. Absent means the
+ *       declared defaults.
+ *   <li>{@link #finished}, {@code IsFinished}: optional; absent means the duration decides.
+ *   <li>No {@code OnEnd}, on purpose. Unreal's can write to a blackboard; ours would have nothing to write to — an
+ *       ended move's state is discarded, and what it leaves behind is {@link #finish}, a setting. A hook that cannot
+ *       affect anything is one an author wires up and then finds inert.
  * </ul>
  *
- * <p>⚠️ Not persisted. Like every compiled artifact in this project it is rebuilt from the IR when
- * the asset loads, so a change to the instruction set or to {@link MoveGraphContext}'s layout costs
- * nothing on disk — see {@code ExprProgram}, whose own note says the same.
+ * <p>Not persisted: rebuilt from the IR when the asset loads, so changing the instruction set or
+ * {@link MoveGraphContext}'s layout costs nothing on disk.
  */
 public final class CompiledMoveGraph {
 
     /**
-     * The asset this was compiled from, and <b>the id it travels under</b>.
-     *
-     * <p>⚠️⚠️ Every graph-authored move shares one registered kind, and this is what distinguishes
-     * them inside it. Registering a kind per asset would put the asset set into the wire index —
-     * and the two ends deliberately have different libraries ({@code ESAssets}: the server has
-     * no meshes, no materials), so the indices would disagree and a move would decode as another
-     * move. A name in the payload cannot do that. It is the same call {@code ESMount} makes about
-     * prefabs and {@code MontageRootMotionMove} about montages.
+     * The asset this was compiled from, and the id it travels under: every graph-authored move shares one registered
+     * kind and this tells them apart. A kind per asset would put the asset set into the wire index, and the two ends
+     * deliberately hold different libraries ({@code ESAssets}: the server has no meshes or materials), so the indices
+     * would disagree and a move would decode as another. {@code ESMount} makes the same call for prefabs and
+     * {@code MontageRootMotionMove} for montages.
      */
     private final String ref;
 
@@ -66,10 +55,8 @@ public final class CompiledMoveGraph {
     private final float[] defaultParameters;
 
     /**
-     * What the state block begins at when the graph has no {@code Initial State} node.
-     *
-     * <p>The variables' own declared defaults, not zeros: an author who gave a state variable a
-     * default meant it, and an activation is exactly where a default applies.
+     * What the state block begins at when the graph has no {@code Initial State} node: the variables' declared
+     * defaults, not zeros — an author who gave a state variable a default meant it.
      */
     private final float[] defaultState;
 
@@ -84,12 +71,9 @@ public final class CompiledMoveGraph {
     private final FinishVelocity finish;
 
     /**
-     * One parameter an author may fill in when queueing this move, and where it lands.
-     *
-     * <p>⚠️ Kept because <b>the caller names it</b>: a script node queueing this graph offers one
-     * pin per parameter and has to turn "height" into an offset in the block. The slot is the
-     * offset from the start of the parameter block, not from the start of the table — state lives
-     * past the end of it and is nobody's to override.
+     * One parameter a caller may fill in when queueing this move, kept by name because the caller names it (a script
+     * node offers one pin per parameter). The slot is an offset into the parameter block, not the whole table: state
+     * lives past its end and is nobody's to override.
      */
     public record Parameter(String name, VarType type, int slot) {}
 
@@ -143,7 +127,7 @@ public final class CompiledMoveGraph {
         return ref;
     }
 
-    /** ⚠️ Slots, not variables — a vector parameter is three of these. */
+    /** Slots, not variables: a vector parameter is three. */
     public int parameterCount() {
         return defaultParameters.length;
     }
@@ -156,10 +140,9 @@ public final class CompiledMoveGraph {
     /**
      * Writes one named parameter into a block from {@link #newParameters()}.
      *
-     * <p>⚠️ Silently does nothing for a name this graph does not declare, and that is deliberate:
-     * a caller's pins are mirrored from the graph it named, so a mismatch means the graph was
-     * edited under a saved call — a case the <b>caller</b> reports, naming both. Throwing here
-     * would take down a script for an authoring mistake in another file.
+     * <p>Does nothing for a name this graph does not declare, on purpose: a caller's pins mirror the graph it named,
+     * so a mismatch means the graph was edited under a saved call, which the caller reports, naming both. Throwing
+     * here would take down a script for a mistake in another file.
      *
      * @param values how many are read depends on the parameter's width; extra are ignored
      * @return whether anything was written
@@ -205,10 +188,7 @@ public final class CompiledMoveGraph {
         return defaultState.clone();
     }
 
-    /**
-     * How wide a register scratch this graph needs — the largest of its programs, because they take
-     * turns and none of them reads what another left.
-     */
+    /** The register scratch this graph needs: its largest program's, since they take turns and none reads another's. */
     public int registerCount() {
         int widest = generate.regCount();
         if (start != null) {
@@ -221,10 +201,8 @@ public final class CompiledMoveGraph {
     }
 
     /**
-     * Fills {@code state} with what a fresh activation begins with — {@code OnStart}.
-     *
-     * <p>With no {@code Initial State} node the declared defaults stand, which is what
-     * {@link #newState} already gave it, so there is nothing to do.
+     * Fills {@code state} with what a fresh activation begins with — {@code OnStart}. Without an {@code Initial State}
+     * node the declared defaults from {@link #newState} stand.
      */
     public void runStart(float[] parameters, float[] ctx, float[] regs, float[] state) {
         if (start != null) {
@@ -238,12 +216,11 @@ public final class CompiledMoveGraph {
     }
 
     /**
-     * Runs {@code GenerateMove} into {@code out}: the proposal in the first
-     * {@link MoveGraphResult#SIZE} floats and the new state after it.
+     * Runs {@code GenerateMove} into {@code out}: the proposal in the first {@link MoveGraphResult#SIZE} floats and
+     * the new state after it.
      *
-     * <p>⚠️ {@code out} must be the caller's own, not the state block — the new state is only the
-     * state once the whole answer has been produced, and a program that read a slot it had already
-     * overwritten would be reading this tick's answer as last tick's input.
+     * <p>{@code out} must not be the state block: a program reading a slot it had already overwritten would take this
+     * tick's answer as last tick's input.
      */
     public void runGenerate(float[] parameters, float[] ctx, float[] regs, float[] out) {
         generate.runInto(parameters, ctx, regs, null, out, 0);

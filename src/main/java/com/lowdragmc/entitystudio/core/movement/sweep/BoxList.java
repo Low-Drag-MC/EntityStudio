@@ -4,12 +4,11 @@ import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The boxes in a body's way</b> — what the world put in the region a move can reach, gathered
- * once and swept against as many times as the move needs (the slide, the step up, the floor check).
+ * The boxes in a body's way: what the world put in the region a move can reach, gathered once and swept against as
+ * many times as the move needs (the slide, the step up, the floor check).
  *
- * <p>Axis-aligned, because the world's are: block collision shapes are unions of them, and so are
- * the few entities vanilla lets a body stand on. Relative to wherever the caller measures from, like
- * everything in this package.
+ * <p>Axis-aligned, because the world's are: block collision shapes are unions of them, and so are the few entities
+ * vanilla lets a body stand on. Relative to wherever the caller measures from, like everything in this package.
  */
 public final class BoxList {
 
@@ -78,12 +77,11 @@ public final class BoxList {
     }
 
     /**
-     * <b>The first thing a box touches, sweeping by {@code (dx, dy, dz)}</b>, over every box here —
-     * Unreal's sweep in {@code MoveComponent}, with the world reduced to this list.
+     * The first thing a box touches, sweeping by {@code (dx, dy, dz)}, over every box here — Unreal's sweep in
+     * {@code MoveComponent}, with the world reduced to this list.
      *
-     * <p>A box it is already inside wins over anything it would touch later, and among those the
-     * deepest — resolving the worst overlap first is what gets a body out of a crevice in the fewest
-     * steps.
+     * <p>A box it is already inside wins over anything it would touch later, and among those the deepest: resolving
+     * the worst overlap first gets a body out of a crevice in the fewest steps.
      *
      * @return whether anything was touched; {@code out} is the first, when so
      */
