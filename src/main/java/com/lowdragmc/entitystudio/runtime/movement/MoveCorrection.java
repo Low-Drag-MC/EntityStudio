@@ -6,43 +6,31 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>"At the end of your move {@code seq}, you were here, in this state."</b> The one message the
- * server sends a driving client about movement.
+ * "At the end of your move {@code seq}, you were here, in this state" — the server's movement message to a driving
+ * client. The client puts itself back to this and replays every input it has issued since, which it kept.
  *
- * <p>Everything a client needs to correct itself and nothing more: the move it names, where that
- * move ended, and the state it ended in. The client puts itself back to this and replays every input
- * it has issued since — which it still has, because it kept them.
+ * <p>Sent only on disagreement: a correction for a move the client got right costs bandwidth, a rollback, a replay and
+ * a visual offset to arrive where the entity already was. Unreal does the same with a tight threshold
+ * ({@code MAXPOSITIONERRORSQUARED = 3}: 1.73 cm on a 180 cm character), which {@link #POSITION_TOLERANCE} is derived
+ * from.
  *
- * <p><b>Sent only on disagreement.</b> A correction for a move the client already got right is pure
- * cost: bandwidth on the way out and a rollback, a replay and a visual offset on the way in, all to
- * arrive where the entity already was. Unreal takes the same position and its threshold is
- * remarkably tight — {@code MAXPOSITIONERRORSQUARED = 3}, so 1.73 cm on a character 180 cm tall,
- * which is under one percent of its height. That is not "corrects rarely", it is "corrects on any
- * real divergence", and it is the number {@link #POSITION_TOLERANCE} is derived from.
- *
- * <p><b>The position is in the state</b>, because that is where a position lives — see
- * {@link MoveState}. It used to be three doubles beside it here, which meant a correction described
- * a world coordinate; on a moving platform that is a coordinate the platform has left by the time
- * the packet lands, and the client would put the body where the boat no longer is.
+ * <p>The position is in the state ({@link MoveState}), together with what the body stands on. When it was a world
+ * coordinate beside the state, a correction on a moving platform put the body where the boat no longer was.
  */
 public record MoveCorrection(int seq, byte[] state) {
 
     /**
-     * How far apart the two ends may be before the server corrects, in blocks.
+     * How far apart the two ends may be before the server corrects, in blocks. Unreal's fraction of a character's
+     * height (0.0096) on a 1.8-block player; one tick of walking is 0.216.
      *
-     * <p>Unreal's, converted: it allows 1.73 cm on a 180 cm character, which is 0.0096 of its own
-     * height. A Minecraft player is 1.8 blocks, so the same fraction is about 0.017 blocks — and one
-     * tick of walking is 0.216, so this fires on roughly a twelfth of a tick's worth of divergence.
-     *
-     * <p>Deliberately not generous. A loose threshold does not remove corrections, it delays them
-     * until the error is large enough to be seen when it is finally applied.
+     * <p>Deliberately tight: a loose threshold does not remove corrections, it delays them until the error is large
+     * enough to be seen when applied.
      */
     public static final double POSITION_TOLERANCE = 0.017;
 
     /**
-     * ⚠️ Takes the <b>mover</b> rather than its state, because the shape a correction is written in
-     * is a property of the kind of mover — see {@code MovementComponent.moveStateSchema}. A dragon's
-     * correction carries a dragon's blocks and a character's carries a character's.
+     * Takes the mover rather than its state: the shape a correction is written in belongs to the kind of mover
+     * ({@code MovementComponent.moveStateSchema}).
      */
     public static MoveCorrection of(int seq, MovementComponent mover) {
         return new MoveCorrection(seq, MoveStateCodec.write(mover));
@@ -59,12 +47,11 @@ public record MoveCorrection(int seq, byte[] state) {
     }
 
     /**
-     * Fills {@code snapshot} with what this correction says, ready to hand to a backend — and
-     * leaves the mover and the entity as they are, for the backend's rollback to compare against
-     * (see {@link MoveSnapshot#captureEncoded}).
+     * Fills {@code snapshot} with what this correction says, leaving the mover and entity as they are for the
+     * backend's rollback to compare against ({@link MoveSnapshot#captureEncoded}).
      *
-     * @return false when the state could not be decoded — see {@link MoveStateCodec#read}. The
-     *         caller must not roll back to a snapshot that was never filled in
+     * @return false when the state could not be decoded ({@link MoveStateCodec#read}); the caller must not roll back
+     *         to a snapshot that was never filled in
      */
     public boolean into(MoveSnapshot snapshot, MovementComponent mover, Entity entity) {
         return snapshot.captureEncoded(state, mover, entity);

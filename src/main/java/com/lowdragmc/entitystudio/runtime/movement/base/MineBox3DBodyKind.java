@@ -47,7 +47,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>A MineBox3D rigid body as something to stand on</b> — a ship's deck, a lift, a crate.
+ * A MineBox3D rigid body as something to stand on: a ship's deck, a lift, a crate.
  *
  * <p>Found by what MineBox3D already knows: the body a move ended on ({@link EntityBases#baseOf}, kept by the
  * {@code Entity.move} that put the body down). Keyed by the body's network number, the same on both ends for a synced
@@ -66,9 +66,10 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
     private MineBox3DBodyKind() {}
 
     /**
-     * Unreal's {@code APawn::CanBeBaseForCharacter} for an entity whose part is set to its owner's answer: its body shape's
-     * own setting where that says yes or no ({@code Pawn.cpp}; the owner's answer there is yes, {@code AActor}'s); a living
-     * entity's own box no — a character's capsule ({@code Character.cpp}); anything else yes.
+     * Whether {@code owner} may be stepped up onto, for a part set to ask its owner: Unreal's
+     * {@code APawn::CanBeBaseForCharacter}. Its body shape's setting, an owner answer there reading as yes (as
+     * {@code AActor}'s does); without an active one, no for a living entity (as a character's capsule says) and yes for
+     * anything else.
      */
     public static boolean canBeBaseForCharacter(Entity owner) {
         var mover = DrivenEntities.drivingMover(owner);
@@ -103,10 +104,10 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
             }
 
             /**
-             * As the mover is set ({@link RigidBodyInteraction}): by default Unreal's Mover, which puts no force into
-             * physics bodies (MoverComponent.cpp: "TODO: Handle physics impacts here") — pushed on the server, a crate
-             * goes where a predicting client cannot foresee, and its player is corrected at every push; set to push, as
-             * a vanilla entity does. A physics backend's body pushes in the physics, not by its moves.
+             * As the mover's {@link RigidBodyInteraction} says. By default Unreal's Mover, which puts no force into
+             * physics bodies (its impact handling is a TODO): a crate pushed on the server goes where a predicting
+             * client cannot foresee, and its player is corrected at every push. Set to push, as a vanilla entity does.
+             * A physics backend's body pushes in the physics, not by its moves.
              */
             @Override
             public Boolean pushesBodies(Entity entity) {
@@ -115,8 +116,7 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
             }
         });
         // whether a shape may be stepped onto, asked of its owner as Unreal asks the actor: the entity it is part of,
-        // which
-        // its body never meets (LevelBodies) — an entity this mod carries; no say for any other's
+        // the one its body never meets (its ignored tag). Only an entity EntityStudio runs has a say
         EntityCollisions.registerStepUpOwner((body, mover) -> {
             Entity owner = EntityShapes.entityOf(mover.level(), body.ignoredTag());
             return owner == null || ESEntityRuntime.of(owner) == null ? null : canBeBaseForCharacter(owner);
@@ -184,7 +184,7 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
         Body base = EntityBases.baseOf(body);
         LevelPhysics physics = LevelPhysics.existing(body.level());
         if (base == null || physics == null || base.world() != physics.world()) {
-            return; // ⚠️ a body of another level's: network numbers start at 1 in every one
+            return; // a body of another level's: network numbers start at 1 in every one
         }
         // what MineBox3D kept is where the body's last move ended, which a teleport since has not cleared for a body it
         // does not carry: measured against where the feet are now
@@ -236,14 +236,15 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
     }
 
     /**
-     * <b>Which of its entity's rigid bodies {@code body} is</b> — a prefab's body that is not synced, simulated on each end
-     * by its own (doc 56: only the root's is synced, as Unreal replicates only the root component's) — or -1 for any other.
-     * Named so, it is the same base on both ends, as Unreal names a base by its component: each end holds its own body,
-     * and the positions on it are compared on it ({@code ServerPrediction.Claim}), however far apart the two have drifted.
+     * Which of its entity's rigid bodies {@code body} is, or -1 for any other: a prefab's body that is not synced,
+     * simulated by each end on its own (doc 56: only the root's is synced, as Unreal replicates only the root
+     * component's). Named so, it is the same base on both ends, as Unreal names a base by its component: each end holds
+     * its own body, and positions on it are compared on it ({@code ServerPrediction.Claim}) however far apart the two
+     * have drifted.
      *
-     * <p>Named by its mount's place among the entity's declared mounts and its place in that tree, depth first: ⚠️ not by
-     * the order the trees were built in, which differs between the ends ({@code ESEntityRuntime.shapeEpoch}), and a tree
-     * one end has not built yet leaves the others' names as they are.
+     * <p>Named by its mount's place among the entity's declared mounts and its place in that tree, depth first. Not by
+     * the order the trees were built in, which differs between the ends ({@code ESEntityRuntime.shapeEpoch}); this way a
+     * tree one end has not built yet leaves the others' names as they are.
      */
     private static int childBodyIndex(Level level, Body body) {
         if (!RigidBodyComponent.BODY_NAME.equals(body.name())
@@ -439,9 +440,9 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
         }
 
         /**
-         * The body's own speed at the point: on the server the body's; on a client, a replica's own velocity is how it is
-         * eased after the server's, a round trip behind — the server's, as the replica last heard it, about the server
-         * body's centre of mass, is the one a body leaving it takes on both ends.
+         * The body's speed at the point. On the server, the body's own. On a client, not the replica's own velocity
+         * (that is how it is eased after the server's, a round trip behind) but the server's as the replica last heard
+         * it, about the server body's centre of mass: what a body leaving it takes, the same on both ends.
          */
         @Override
         public boolean velocityAt(double x, double y, double z, Vector3d out) {

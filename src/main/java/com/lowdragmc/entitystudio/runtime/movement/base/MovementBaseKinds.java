@@ -11,11 +11,11 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every kind of movement base</b>. A {@code BaseRef} names a kind by its position here, ordered by id, so two ends
- * with the same mods agree on the number whatever order the mods loaded in.
+ * Every kind of movement base. A {@code BaseRef} names a kind by its position here, ordered by id, so two ends with
+ * the same mods agree on the number whatever order the mods loaded in.
  *
- * <p>⚠️ Register in mod construction or common setup, before any world exists: a registration shifts the positions
- * of every kind sorted after it, and a base already found carries its kind's position.
+ * <p>Register in mod construction or common setup, before any world exists: a registration shifts the positions of
+ * every kind sorted after it, and a base already found carries its kind's position.
  */
 public final class MovementBaseKinds {
 

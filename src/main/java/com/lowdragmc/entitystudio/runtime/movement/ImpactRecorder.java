@@ -9,42 +9,26 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Notices that a sweep was blocked</b>, so something can react to it — Unreal's
- * {@code HandleImpact}, at the one place we own.
+ * Notices that a sweep was blocked, so something can react — Unreal's {@code HandleImpact}, at the one place we own.
  *
- * <h2>⭐ A wrapper around the executor rather than a change to the modes</h2>
+ * <p>A wrapper around the executor rather than a change to the modes: editing every mode to report would miss the
+ * next one somebody writes. The solver is handed an executor by its caller, so wrapping it catches every sweep of
+ * every mode, another mod's included, and {@code core/movement} stays untouched and the replayed simulation pure.
  *
- * <p>Every mode already sweeps and already reads the collision flags; six of them would have had to
- * be edited to report one, and the seventh somebody writes would silently not. The solver is handed
- * an executor by its caller, so wrapping <i>that</i> catches every sweep any mode will ever make,
- * including a mode from another mod — and {@code core/movement} does not change at all, which keeps
- * the replayed simulation exactly as pure as it was.
+ * <p>The normal is axis aligned, and that is exact here: vanilla's {@code Entity.move} returns a position, not a
+ * normal, so it is derived from which axes lost travel (asked 0.3 east, got 0 ⇒ pushed back west). Among axis-aligned
+ * boxes that is the true face normal; a corner clipping two axes gives the diagonal, also right.
  *
- * <h2>⚠️ The normal is axis aligned, and that is not an approximation here</h2>
- *
- * <p>Vanilla's {@code Entity.move} reports no normal: what comes back is a position. So the normal
- * is derived from <b>which axes lost travel</b> — asked for 0.3 east, got 0.0 ⇒ something pushed
- * back west. In a world of axis-aligned boxes that is the true normal of the face that stopped you,
- * not a rounding of it. A slab corner clipping two axes at once gives the diagonal, which is also
- * right.
- *
- * <h2>⚠️⚠️ Standing on the floor is not an impact</h2>
- *
- * <p>Gravity pulls a standing body into the ground on every single tick, and the ground stops it on
- * every single tick. Reporting that would fire the event twenty times a second for every body in
- * the world that is not falling. So while the body <b>begins the tick grounded</b>, only what was
- * taken horizontally counts; the tick it lands on is not grounded yet, which is why a landing is
- * still reported and is flagged as one.
+ * <p>Standing on the floor is not an impact: gravity presses every standing body into the ground every tick. So while
+ * the body begins the tick grounded, only horizontal loss counts. The tick it lands on is not grounded yet, so a
+ * landing is still reported, and flagged as one.
  */
 public final class ImpactRecorder implements MoveExecutor {
 
     /**
-     * Blocks per second below which a stopped sweep is not worth telling anybody about.
-     *
-     * <p>Not a threshold on "was there a collision" — that is a flag and it is exact — but on
-     * <b>how much it cost</b>, which is what separates brushing a corner from running into a wall.
-     * Half a block per second is an eighth of a walk: fast enough to be a collision somebody could
-     * see, slow enough that nothing real is filtered out.
+     * Blocks per second of lost speed below which a stopped sweep is not reported. A threshold on how much the
+     * collision cost (the collision itself is an exact flag): it separates brushing a corner from running into a wall.
+     * Half a block per second is an eighth of a walk.
      */
     public static final float MIN_LOST_SPEED = 0.5f;
 
@@ -71,8 +55,7 @@ public final class ImpactRecorder implements MoveExecutor {
     /**
      * Arms the recorder for one tick.
      *
-     * @param startedGrounded whether the body was standing on something when the tick began — see
-     *                        the class note
+     * @param startedGrounded whether the body was standing on something when the tick began (see the class comment)
      */
     public MoveExecutor begin(MoveExecutor delegate, MoveState state, float dt, boolean startedGrounded) {
         this.delegate = delegate;
@@ -92,10 +75,8 @@ public final class ImpactRecorder implements MoveExecutor {
     }
 
     /**
-     * What happened, as something to hand a script. Only meaningful after {@link #hasImpact()}.
-     *
-     * <p>Allocates, once, on a tick that had an impact — which is the tick something is about to
-     * react to. The accumulation above allocates nothing, which is the part that runs every tick.
+     * What happened, as something to hand a script. Only meaningful after {@link #hasImpact()}. Allocates, only on a
+     * tick with an impact; the per-sweep accumulation allocates nothing.
      */
     public MovementImpact impact() {
         return new MovementImpact(
@@ -121,9 +102,8 @@ public final class ImpactRecorder implements MoveExecutor {
     /**
      * {@inheritDoc}
      *
-     * <p>Recorded in the body's frame (doc 43): its floor is along its up, so "the vertical loss of a
-     * body that was already standing" is the loss along that up. What a script is handed is turned
-     * back into the world.
+     * <p>Recorded in the body's frame (doc 43): its floor is along its up, so a standing body's dropped loss is the
+     * loss along that up. What a script is handed is turned back into the world.
      */
     @Override
     public void sweep(Vector3f delta, Vector3fc up, SweepResult out) {
@@ -201,9 +181,8 @@ public final class ImpactRecorder implements MoveExecutor {
             return false;
         }
         lost.set(delta).sub(moved);
-        // ⚠️ The vertical loss of a body that was already standing is gravity meeting the floor,
-        // which happens every tick and is not an event. Dropped before the speed is measured, so a
-        // standing body pressed against a wall still reports the wall.
+        // a standing body's vertical loss is gravity meeting the floor; dropped before the speed is measured, so
+        // one pressed against a wall still reports the wall
         boolean grounded = startedGrounded;
         if (grounded) {
             lost.y = 0f;
@@ -218,9 +197,7 @@ public final class ImpactRecorder implements MoveExecutor {
         modeId = state == null ? "" : state.modeId;
         attempted.set(delta);
         achieved.set(moved);
-        // ⚠️ The vertical axis is left out for a grounded body for the same reason its loss was:
-        // otherwise every wall a walking body touches would report a normal tilted upwards by the
-        // floor it is standing on.
+        // no vertical axis for a grounded body either, or every wall it touches reports a normal tilted up by the floor
         normal.set(pushBack(delta.x, moved.x), grounded ? 0f : pushBack(delta.y, moved.y), pushBack(delta.z, moved.z));
         if (normal.lengthSquared() > 1e-8f) {
             normal.normalize();

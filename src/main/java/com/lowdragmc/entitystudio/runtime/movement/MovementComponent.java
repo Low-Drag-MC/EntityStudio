@@ -90,28 +90,22 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>The mover.</b> Velocity, the thing it moves, the modes it can be in, and the intent something
- * steers it with.
+ * The mover: velocity, the thing it moves, the modes it can be in, and the intent something steers it with.
  *
- * <p>Unreal Mover 2.0's {@code UMoverComponent}, and like it there is <b>one</b> of these rather
- * than a chain. This used to be three levels — a base with velocity, a "pawn" level that added the
- * intent accumulator, and a character level with the mode table — which is old Unreal's
- * {@code UMovementComponent → UPawnMovementComponent → UCharacterMovementComponent}. Mover collapsed
- * that on purpose and so have we: "is anything steering this" is a fact about a given tick, not
- * about a class, and expressing it with inheritance meant a projectile that later wanted to be
- * driven had to change type. A flying sword simply never has intent pushed into it, and pays
- * nothing for the accumulator being here — it is one zeroed vector.
+ * <p>Unreal Mover 2.0's {@code UMoverComponent}, and like it one class rather than old Unreal's chain
+ * ({@code UMovementComponent → UPawnMovementComponent → UCharacterMovementComponent}). Mover collapsed that on
+ * purpose and so have we: "is anything steering this" is a fact about a tick, not a class, and with inheritance a
+ * projectile that later wanted to be driven had to change type. A body nothing steers pays one zeroed vector.
  *
- * <p>What subclasses are still for is <b>which modes exist</b> ({@link #buildModes}) and the
- * queries that follow from having them — which is exactly what Mover's one subclass,
- * {@code UCharacterMoverComponent}, is for.
+ * <p>Subclasses decide which modes exist ({@link #buildModes}) and the queries that follow, as Mover's one subclass
+ * {@code UCharacterMoverComponent} does.
  *
- * <p>Runs on the <b>tick</b>, never the frame. Movement has to be deterministic and replayable, and
- * an entity that is off screen has to keep moving.
+ * <p>Runs on the tick, never the frame: movement has to be deterministic and replayable, and an off-screen entity has
+ * to keep moving.
  *
- * <p>Its script functions (doc 47) are {@code UMoverComponent}'s Blueprint ones, aimed at a body the way every
- * movement node aims — the mover driving the entity wired in, else the one the hit being answered struck, else the
- * script's own body.
+ * <p>Its script functions are {@code UMoverComponent}'s Blueprint ones, aimed at a body the way every movement node
+ * aims — the mover driving the entity wired in, else the one the hit being answered struck, else the script's own
+ * body.
  */
 @ScriptClass(category = "es_movement")
 public abstract class MovementComponent extends ESComponent implements MovementView, MoveIntent.MoveTarget {
@@ -121,34 +115,26 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /** Where a transition's authored numbers live inside {@code _additional}. */
     public static final String TRANSITIONS_KEY = "transitions";
     /**
-     * Where a mode's <b>own</b> transitions' numbers live — by mode id, then by transition id. Kept
-     * apart from the global ones because the same rule may be on two modes and on the table, each
-     * with numbers of its own.
+     * Where a mode's own transitions' numbers live, by mode id then transition id. Apart from the global ones because
+     * the same rule may be on two modes and on the table, each with its own numbers.
      */
     public static final String MODE_TRANSITIONS_KEY = "mode_transitions";
     /**
      * Where a shared settings bundle's authored numbers live inside {@code _additional}.
      *
-     * <p>⚠️ Keyed by the settings type's id and never by position, for the reason the modes are:
-     * registration order differs between installations once a third mod adds a bundle, and a
-     * positional encoding would silently give one bundle another's numbers.
-     *
-     * <p>⚠️⚠️ And by the <b>root</b> type's id — the slot — not by the class that happens to fill it.
-     * A prefab saved while its mover carried the plain character bundle has to load into a mover
-     * that now carries a subclass of it, and the other way round: keyed by the class, either change
-     * would drop every number the author had set, with nothing to say so.
+     * <p>Keyed by the root settings type's id (the slot), never by position and never by the class filling it.
+     * Registration order differs between installations once a mod adds a bundle, so positions would give one bundle
+     * another's numbers; and a prefab saved with the plain character bundle has to load into a mover that now carries
+     * a subclass of it (and back) without silently dropping the author's numbers.
      */
     public static final String SETTINGS_KEY = "settings";
 
     /**
-     * <b>The bundles of authored numbers this mover carries</b> — Unreal's
-     * {@code UMoverComponent::SharedSettings} ({@code MoverComponent.h:915}).
+     * The bundles of authored numbers this mover carries — Unreal's {@code UMoverComponent::SharedSettings}.
      *
-     * <p>Not a field of its own to edit: which bundles exist is decided by the modes and
-     * transitions {@link #buildModes} put on the table, each declaring what it reads, plus
-     * {@link #sharedSettingsClasses()} for what belongs to the body rather than to any one way of
-     * moving. {@link #refreshSharedSettings()} materialises the union, which is Unreal's method of
-     * the same name ({@code MoverComponent.h:815-816}).
+     * <p>Which bundles exist is decided by the modes and transitions {@link #buildModes} puts on the table, each
+     * declaring what it reads, plus {@link #sharedSettingsClasses()} for the body's own;
+     * {@link #refreshSharedSettings()} materialises the union.
      */
     protected final SharedSettings settings = new SharedSettings();
 
@@ -169,16 +155,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Wraps this tick's executor so that a sweep the world refused becomes something a script can
-     * answer — see {@link ImpactRecorder}. One per mover, re-armed each tick, so a body that never
-     * hits anything allocates nothing.
+     * Wraps this tick's executor so a sweep the world refused becomes something a script can answer
+     * ({@link ImpactRecorder}). Re-armed each tick, so a body that never hits anything allocates nothing.
      */
     private final ImpactRecorder impacts = new ImpactRecorder();
 
     /**
-     * What this body is standing on, when that is something that moves — see {@link BasedMovement}.
-     * Also this mover's {@link com.lowdragmc.entitystudio.core.movement.MovementBaseResolver}, which
-     * is how a state that arrived over the wire re-finds the platform it names.
+     * What this body stands on when that moves ({@link BasedMovement}). Also this mover's
+     * {@link com.lowdragmc.entitystudio.core.movement.MovementBaseResolver}: how a state from the wire re-finds the
+     * platform it names.
      */
     private final BasedMovement based = new BasedMovement();
 
@@ -189,11 +174,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     BasedRiders listedIn;
 
     /**
-     * This tick's input, handed to the solver.
-     *
-     * <p>Separate from {@link MoveSolver.Scratch#slice}, which the solver narrows to whatever part
-     * of the tick a mode is simulating. Sharing one buffer worked but meant the input was rewritten
-     * underneath whoever assembled it.
+     * This tick's input, handed to the solver. Separate from {@link MoveSolver.Scratch#slice}, which the solver
+     * narrows to the part of the tick a mode simulates; one shared buffer rewrote the input under whoever assembled
+     * it.
      */
     protected final MoveInput pending = new MoveInput();
 
@@ -204,20 +187,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     protected IMovementTarget target;
 
     /**
-     * How this mover's ticks are driven — see {@link MoveBackend}.
-     *
-     * <p>Authoritative by default, which is what everything is until something says otherwise: a
-     * server entity, an entity nobody is driving, and a client's copy of somebody else's character
-     * are all in that position.
+     * How this mover's ticks are driven ({@link MoveBackend}). Authoritative by default: a server entity, an entity
+     * nobody drives and a client's copy of somebody else's character all are.
      */
     private MoveBackend backend = StandaloneBackend.INSTANCE;
 
     /**
-     * Whose copy this is — see {@link MovementRole}.
-     *
-     * <p>Held separately from the backend rather than derived from it: the role is a fact about the
-     * connection and the backend is a choice about how to honour it, and a test that wants a replay
-     * backend on an authoritative mover should be able to say so.
+     * Whose copy this is ({@link MovementRole}). Kept apart from the backend: the role is a fact about the connection,
+     * the backend a choice of how to honour it, and a test may want a replay backend on an authoritative mover.
      */
     private MovementRole role = MovementRole.AUTHORITY;
 
@@ -242,9 +219,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- a client's copy of a body somebody else moves (Unreal's interpolated simulated proxy) ----
 
     /**
-     * Everything the server has said about this body so far — what its next difference applies on
-     * top of. Only for a copy that {@linkplain #interpolating draws the server's frames}; see
-     * {@link #replicationTarget}.
+     * Everything the server has said about this body so far, which its next difference applies on top of. Only for
+     * a copy that {@linkplain #interpolating draws the server's frames}; see {@link #replicationTarget}.
      */
     private final MoveState received = new MoveState();
 
@@ -252,9 +228,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final ProxyStateBuffer replicated = new ProxyStateBuffer();
 
     /**
-     * Whether this copy draws its body as the server had it at a frame of the timeline — a client's
-     * copy of a body this mover drives and somebody else moves. Settled at the top of each tick
-     * ({@link #settleInterpolating}).
+     * Whether this copy draws its body as the server had it at a frame of the timeline: a client's copy of a body
+     * this mover drives and somebody else moves. Settled at the top of each tick ({@link #settleInterpolating}).
      */
     private boolean interpolating;
 
@@ -262,30 +237,22 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private boolean ownsTarget;
 
     /**
-     * Whether {@link #ownsTarget} is the mount's answer to keep up to date, or somebody else's to
-     * leave alone.
+     * Whether {@link #ownsTarget} follows the mount's {@code ESMountFlags.CONTROL}, which can change under it.
      *
-     * <p>True only for the target this mover <b>found for itself</b> — a prefab tree that happens to
-     * be running on an entity, where the mount's {@code ESMountFlags.CONTROL} is the authority and
-     * can change under it. An explicit {@link #setTarget} is a caller saying "this is yours" about
-     * something that may not be a mounted host at all, and a mount flag must not overrule it: doing
-     * so silently demoted every mover a test or a mod had handed a target to, because a detached
-     * context answers "no" to everything.
+     * <p>True only for a target this mover found for itself (the entity its prefab tree runs on). An explicit
+     * {@link #setTarget} says "this is yours" about something that may not be a mounted host, and a mount flag must
+     * not overrule it: a detached context answers "no" to everything, which silently demoted every mover a test or a
+     * mod had handed a target.
      */
     private boolean ownershipFollowsMount;
 
     /**
-     * The input the solver last ran on. <b>Read only.</b>
+     * The input the solver last ran on. Read only.
      *
-     * <p>The other half of {@link #state()}, and the answer to "what was this mover actually asked
-     * for" — which before this existed could only be inferred from what it did. That inference is
-     * exactly wrong when the question is being asked <i>because</i> what it did was unexpected: a
-     * body that is not moving may have been asked for nothing, or asked for something and had it
-     * refused, and those are different faults with different fixes.
+     * <p>What this mover was asked for, which cannot be inferred from what it did: a body that is not moving may have
+     * been asked for nothing, or had its request refused, and those are different faults.
      *
-     * <p>Live rather than a copy, because it is reused every tick and copying it for every debug
-     * read would be an allocation on a path that exists to be cheap. A caller that keeps it keeps a
-     * window onto next tick's input.
+     * <p>Live, not a copy, since it is reused every tick: a caller that keeps it sees next tick's input.
      */
     public MoveInput consumedInput() {
         return pending;
@@ -296,12 +263,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * This mover's authored numbers — Unreal's {@code FindSharedSettings}, one level up.
-     *
-     * <p>⚠️ Asks for the table first, because the table is what decides which bundles exist. A
-     * caller that reached for a walk speed on a freshly constructed component would otherwise be
-     * answered null, and "the settings are empty until something else happens to touch the modes"
-     * is not a rule anybody would guess.
+     * This mover's authored numbers — Unreal's {@code FindSharedSettings}, one level up. Builds the table first,
+     * since the table decides which bundles exist; otherwise a fresh component would answer null.
      */
     public SharedSettings settings() {
         modes();
@@ -309,26 +272,22 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Settings this mover carries because of what it <i>is</i>, not because of how it moves.</b>
+     * Settings this mover carries for what it is, not for how it moves; subclasses extend this to add their own.
      *
-     * <p>Unreal gathers {@code SharedSettings} from modes and transitions only, and keeps the
-     * planar constraint as a plain field on the component with a setter. We cannot: a setter
-     * mutates the component, and a correction that rewinds past the call has nothing to put back.
-     * So the constraint is a bundle like any other and this is where the component declares it —
-     * which is also the seam a subclass extends to add its own.
+     * <p>Unreal gathers {@code SharedSettings} from modes and transitions only and keeps the planar constraint as a
+     * component field with a setter. A setter mutates the component, which a correction rewinding past the call cannot
+     * put back, so here the constraint is a bundle declared by the component.
      */
     protected List<MovementSettingsType<?>> sharedSettingsClasses() {
         return List.of(PlanarConstraintSettings.TYPE);
     }
 
     /**
-     * <b>Materialises the union of what everything on this mover declared</b> — Unreal's
-     * {@code RefreshSharedSettings}.
+     * Materialises the union of what everything on this mover declared — Unreal's {@code RefreshSharedSettings}.
      *
-     * <p>⚠️ It <b>clears first</b>, so every bundle comes back at its defaults — where Unreal's
-     * keeps the bundles still declared and drops only the rest ({@code MoverComponent.cpp:1436}).
-     * Harmless here because it runs once, as the table is built and before anything, a load
-     * included, has written into a bundle; a second call would put every number back.
+     * <p>Clears first, so every bundle comes back at its defaults, where Unreal's keeps the bundles still declared.
+     * Harmless because it runs once, as the table is built, before anything (a load included) has written into a
+     * bundle; a second call would reset every number.
      */
     protected final void refreshSharedSettings() {
         settings.clear();
@@ -354,20 +313,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Gives this mover something to move, or something to <b>watch</b>.
+     * Gives this mover something to move, or something to watch.
      *
-     * <p>The distinction exists because a mover does not always own the body it is attached to. A
-     * {@code character_movement} component authored into a prefab and mounted on a pig gets the pig
-     * as its host — that is deliberate, and it is how an animation graph on that prefab gets a real
-     * velocity to blend on instead of differencing a position. What it must not do is <i>move</i>
-     * the pig, because the pig is already being moved: by its own AI on the server and by vanilla's
-     * interpolation on every client. Two things moving one body is not a bug that shows up as an
-     * exception; it shows up as an entity travelling at twice the speed it is animating at.
+     * <p>A mover does not always own the body it is attached to. A {@code character_movement} authored into a prefab
+     * mounted on a pig gets the pig as its host on purpose, so an animation graph there blends on a real velocity
+     * instead of differencing a position. It must not move the pig, which its AI and vanilla's interpolation already
+     * move: two things moving one body throws nothing, it shows as a body travelling at twice the speed it animates
+     * at.
      *
-     * <p>Unreal does not have this problem because it cannot be expressed: a {@code UMoverComponent}
-     * owns its {@code UpdatedComponent} and there is one of them. Mounting a prefab onto somebody
-     * else's entity is a thing this project can do and Unreal cannot, so the rule has to be written
-     * down instead of being structural.
+     * <p>Unreal cannot express this (a {@code UMoverComponent} owns its one {@code UpdatedComponent}); mounting a
+     * prefab onto somebody else's entity is ours, so the rule is written down instead of structural.
      */
     public void setTarget(@Nullable IMovementTarget target, boolean owned) {
         if (this.target instanceof PhysicsMovementTarget physical && physical != target) {
@@ -378,14 +333,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         // said explicitly, so the mount does not get to change its mind about it
         this.ownershipFollowsMount = false;
         if (target != null) {
-            // Seeded, not defaulted to zero. The facing is simulation state from here on, and a
-            // mover installed on something already pointing somewhere would otherwise turn it to
-            // due north on its first tick, having decided the body was facing 0 all along.
-            //
-            // From the BODY, not from the look: on a living entity those are two different angles
-            // and the one being seeded here is the body's. Reading yaw() instead gave a mover its
-            // host's head direction as a starting facing, which is wrong by however far the head
-            // happened to be turned at the moment the prefab was attached.
+            // Seeded, not zero: the facing is simulation state from here on, and a body already pointing somewhere
+            // would turn due north on the first tick. From the body's yaw, not the look (yaw()), which on a living
+            // entity is the head and differs by however far it was turned.
             state.yaw = target.bodyYaw();
             state.pitch = 0f;
             state.roll = 0f;
@@ -396,35 +346,24 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Re-reads whether this mover may write to its host, because a mount's flags can change without
-     * its prefab changing — and when they do, nothing rebuilds the tree.
+     * Re-reads whether this mover may write to its host: a mount's flags can change without its prefab changing, and
+     * then nothing rebuilds the tree.
      *
-     * <p>⚠️ <b>The failure this exists to prevent is the worst one in this codebase.</b> Ownership
-     * used to be read once and frozen at the first tick while {@code ESEntityRuntime.drivingMover}
-     * read the mount's flags live. Clearing {@code CONTROL} therefore stopped {@code DrivenEntities}
-     * suppressing vanilla movement while this mover went on owning the body — <b>two things moving
-     * one entity</b>, which throws nothing, logs nothing, and presents as a body travelling at twice
-     * the speed it animates at. Setting {@code CONTROL} did the mirror image: vanilla suppressed,
-     * this mover observing, and the body frozen. Both were confirmed with a GameTest.
+     * <p>Ownership used to be frozen at the first tick while {@code ESEntityRuntime.drivingMover} read the flags live.
+     * Clearing {@code CONTROL} then let vanilla move the body while this mover still did (two things moving one
+     * entity, silent, a body at twice its animated speed); setting it froze the body.
      *
-     * <p>Separate from {@link #setTarget} rather than a call to it, because that also <b>seeds the
-     * orientation</b> from the body — right once, and a snap back to the host's facing every tick if
-     * it ran again.
+     * <p>Not a call to {@link #setTarget}, which also seeds the orientation from the body: right once, a snap back to
+     * the host's facing every tick.
      */
     private void refreshOwnership(Entity entity) {
         boolean may = tree() != null && tree().controlsHost();
         /*
-         * ⚠️⚠️⚠️ <b>And only ONE of them may.</b> "This tree controls the host" is a question about
-         * a mount, and a body can wear two prefabs that both answer yes — at which point two movers
-         * both drove it and nothing refused. Measured: the second had no input producer, so it
-         * solved with an empty intent and braked the body every tick while the first walked it;
-         * each then read the other's write to the entity as an external shove and absorbed it. The
-         * body walked at roughly half speed, the two ends disagreed, and the server corrected the
-         * owner about seven times a second — every one of those a visible pull.
-         *
-         * {@code ESEntityRuntime.drivingMover} already names which one drives; it simply was not
-         * consulted here. Asked only when the answer could be yes, so a mover on a decorative
-         * mount — the common case — never pays for the search.
+         * And only one mover may: a body can wear two prefabs that both control the host, and then two movers drove
+         * it. The second, with no input producer, braked the body every tick while the first walked it, each read
+         * the other's write as an external shove, and the server corrected the owner several times a second.
+         * ESEntityRuntime.drivingMover names the one that drives. Asked only when the answer could be yes, so a
+         * mover on a decorative mount (the common case) never pays for the search.
          */
         if (may) {
             may = amTheDrivingMover(entity);
@@ -433,22 +372,19 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return;
         }
         ownsTarget = may;
-        // adoptProxyRoleIfNotOurs only ever demotes an authority to a proxy, so without this,
-        // turning CONTROL back on would be a one-way door: the mover would be allowed to move the
-        // body and still be running the backend that only reads one.
+        // adoptProxyRoleIfNotOurs only ever demotes an authority to a proxy; without this, turning CONTROL back on
+        // would leave the mover owning the body while running the backend that only reads it.
         if (may && role == MovementRole.SIMULATED && !entity.level().isClientSide) {
             assumeRole(MovementRole.AUTHORITY);
         }
     }
 
     /**
-     * Whether this mover is the one {@code ESEntityRuntime} elects to drive {@code entity} — see
-     * {@link #refreshOwnership}, which is the only caller and the reason it matters.
+     * Whether this mover is the one {@code ESEntityRuntime} elects to drive {@code entity} (for
+     * {@link #refreshOwnership}).
      *
-     * <p>⚠️ Cached against the tree's {@code structureEpoch}, exactly as {@code producers()} is and
-     * for the same reason: the answer is a walk over objects, this runs every tick on every mover
-     * that controls its host, and the shape it depends on changes only when something is attached,
-     * detached or reparented.
+     * <p>Cached against the tree's {@code structureEpoch}, as {@code producers()} is: the answer is a walk over
+     * objects, asked every tick, and it changes only when something is attached, detached or reparented.
      */
     private boolean amTheDrivingMover(Entity entity) {
         ESObject root = owner();
@@ -470,12 +406,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Whether this mover has found anything to move or watch — see {@link MovementView#hasBody()}.
-     *
-     * <p>The target is what a mover has instead of a body of its own: it is handed one, or it finds
-     * the entity its prefab tree is running on at its first tick. Neither happens in the editor, so
-     * this is false there for the whole life of the preview — which is the answer a graph needs, and
-     * the one it could not get before.
+     * Whether this mover has found anything to move or watch — see {@link MovementView#hasBody()}. A mover is handed
+     * a target or finds the entity its tree runs on at its first tick; neither happens in the editor, so this is false
+     * there for the whole preview.
      */
     @Override
     public boolean hasBody() {
@@ -500,15 +433,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Swaps the driver. The mover itself does not change — that is the point of the seam.
+     * Swaps the driver; the mover itself does not change. A backend's history lives on the backend, so a mover handed
+     * from prediction back to authority drops its replay ring with it.
      *
-     * <p>A backend's accumulated history lives on the backend, so replacing one replaces the other:
-     * a mover handed from prediction back to authority does not keep a ring it will never be asked
-     * to replay, and does not need to be told to drop it.
-     *
-     * <p>⚠️ And everything kept against frame numbers goes with it — the rollback blackboard's history,
-     * what is scheduled — because the numbering is the backend's: a fresh {@link ReplayBackend}
-     * counts from zero where the one before counted game ticks. See {@link #restartFrames}.
+     * <p>Everything kept against frame numbers goes too (the rollback blackboard's history, what is scheduled): the
+     * numbering is the backend's, and a fresh {@link ReplayBackend} counts from zero where the one before counted game
+     * ticks. See {@link #restartFrames}.
      */
     public void setBackend(MoveBackend backend) {
         this.backend = Objects.requireNonNull(backend, "backend");
@@ -516,27 +446,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Which state blocks this kind of mover keeps.</b>
+     * Which state blocks this kind of mover keeps. Derived from the modes it builds, so a mode brings its block with
+     * it: a mode reaching for a block nobody declared keeps it in memory and never replicates it, a divergence with
+     * nothing to see.
      *
-     * <p>Derived from the modes it builds, so adding a mode brings its block with it and the two
-     * cannot drift into the failure that shape exists to prevent: a mode reaching for a block it did
-     * not declare keeps it in memory and never replicates it, which is a divergence with nothing to
-     * see.
-     *
-     * <p><b>Override to say something else</b> — a mover that keeps state no mode of its own asks
-     * for, or one that would rather list its blocks outright than derive them.
-     *
-     * <p>⚠️ <b>Override this rather than {@link #moveStateSchema()}, which is why that one is
-     * final.</b> Returning a built schema would put the generation check and the id ordering into
-     * every subclass, and both fail silently when got wrong: a schema cached in a {@code static
-     * final} goes stale the moment another mod registers a block, and every correction after that
-     * is dropped for a shape mismatch with the mover looking perfectly correct.
+     * <p>Override for state no mode of its own asks for, or to list blocks outright. Override this, not
+     * {@link #moveStateSchema()} (final for this reason): a built schema puts the generation check and id ordering
+     * into every subclass, and one cached in a {@code static final} goes stale when another mod registers a block,
+     * after which every correction is dropped for a shape mismatch.
      */
     protected List<MoveStateBlockType<?>> stateBlocks() {
         List<MoveStateBlockType<?>> found = new ArrayList<>(2);
-        // this mover's own table rather than a throwaway one: buildModes constructs a mode per
-        // entry, and asking "which blocks" by building six of them and dropping them again was six
-        // allocations for a question with a constant answer
+        // this mover's own table, not a throwaway one: buildModes constructs a mode per entry
         for (MovementMode mode : modes().all()) {
             for (MoveStateBlockType<?> type : mode.stateBlocks()) {
                 if (!found.contains(type)) {
@@ -548,21 +469,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>The shape of this kind of mover's state — computed once per class.</b>
+     * The shape of this kind of mover's state, computed once per class. Cached because it is asked on the correction
+     * path, where rebuilding the block list allocated on every correction.
      *
-     * <p>⚠️ <b>Cached, and it has to be.</b> This is asked on the correction path, and it used to
-     * walk the mode table and rebuild the block list on every call — so writing a correction
-     * allocated a list per mode, a stream and a list, to arrive at an answer that cannot change for
-     * the lifetime of the class.
-     *
-     * <p>Per <b>class</b>, keyed exactly as {@code ESComponent.stateSchema} is and for the same
-     * reason: what a kind of mover keeps is a fact about the kind, and two instances of one class
-     * that disagreed about their own shape would be two entities the same watcher decodes
-     * differently.
-     *
-     * <p>The generation is part of the key because a block can register late — a third party's mode
-     * class loading for the first time — and the id ordering that decides field positions changes
-     * with it.
+     * <p>Per class, as {@code ESComponent.stateSchema} is: two instances of one class that disagreed about their shape
+     * would be decoded differently by the same watcher. The generation is part of the key because a block can register
+     * late (a third party's mode class loading), which changes the id ordering that decides field positions.
      */
     public final ESStateSchema<MoveState> moveStateSchema() {
         int generation = ESStateSchema.generation();
@@ -580,17 +492,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private static final Map<Class<?>, CachedMoveSchema> MOVE_SCHEMAS = new ConcurrentHashMap<>();
 
     /**
-     * <b>What every mover tells a watching client, and what a rollback correction carries.</b>
+     * What every mover tells a watching client, what a rollback correction carries and what is saved: one embed of
+     * {@link #moveStateSchema()}, so the three are masks over one description and cannot drift. A correction gets
+     * {@link ESStateSchema#allMask()} because a replay has to reproduce everything; a watcher gets the {@code NET}
+     * fields and the save the {@code SAVE} ones.
      *
-     * <p>One embed of {@link #moveStateSchema()}, which is the same shape the correction channel
-     * writes — so a watcher and a replay are two masks over one description rather than two
-     * descriptions that can drift. A correction gets {@link ESStateSchema#allMask()} because a
-     * replay has to reproduce everything; a watcher gets the {@code NET} fields and the save the
-     * {@code SAVE} ones.
-     *
-     * <p>⚠️ The embed's flags are ANDed into every field's, so they have to let {@code SAVE} through.
-     * They were {@code NET} alone from 2026-08 to 10, and nothing a mover's state marks {@code SAVE}
-     * — its orientation, layered moves, modifiers, gravity, a character's flying — was ever saved.
+     * <p>The embed's flags are ANDed into every field's, so they have to let {@code SAVE} through. With {@code NET}
+     * alone nothing the state marks {@code SAVE} (orientation, layered moves, modifiers, gravity, flying) was saved.
      */
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
@@ -605,10 +513,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Where a replicated state is read into</b>: for a copy that {@linkplain #interpolating draws
-     * the server's frames}, what it has been told so far — filed under its frame once read
-     * ({@link #onStateReceived}) and drawn when the timeline gets there; for everything else, the
-     * state itself.
+     * Where a replicated state is read into: for a copy that {@linkplain #interpolating draws the server's frames},
+     * what it has been told so far, filed under its frame once read ({@link #onStateReceived}) and drawn when the
+     * timeline gets there; for everything else, the state itself.
      */
     private MoveState replicationTarget() {
         return interpolating ? received : state;
@@ -622,14 +529,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>A mover that is predicting its own movement does not take the broadcast.</b>
-     *
-     * <p>The broadcast describes the server as it was a round trip ago. This copy has already
-     * simulated past that, and its corrections arrive on their own channel naming the move they
-     * refer to — applying both means the movement mode is rolled back to a stale value while the
-     * position stays predicted, which is a body mid-jump that reports itself as walking. Unreal
-     * draws the same line: {@code FRepMovement} for a simulated proxy, {@code ClientAdjustPosition}
-     * for an autonomous one.
+     * A mover predicting its own movement does not take the broadcast. The broadcast is the server a round trip ago;
+     * this copy has simulated past it, and its corrections arrive on their own channel naming their move. Taking both
+     * rolled the mode back while the position stayed predicted: a body mid-jump reporting itself as walking. Unreal
+     * draws the same line ({@code FRepMovement} for a simulated proxy, {@code ClientAdjustPosition} for an autonomous
+     * one).
      */
     @Override
     public boolean acceptsState() {
@@ -637,17 +541,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Settles which mode this mover is in before its state is read.
-     *
-     * <p>{@link MoveState#modeId} starts at {@code MovementModes.NONE} and is filled in from the
-     * table the first time the table is consulted. A mover asked to publish before it has ever
-     * ticked — a full snapshot to a player who arrived on the same tick the entity did — would
-     * otherwise send "undecided", which is not a mode.
-     *
-     * <p>And where the body stands, for the same reason: the location is read from the world at the
-     * top of a tick, so a mover asked before its first one would send the origin, and one asked after
-     * something moved its body between ticks (a teleport, the chunk map pairing it with a new
-     * watcher) would send where it was. A watcher draws its body from what it is told.
+     * Settles the mode and the location before the state is read. {@link MoveState#modeId} starts at
+     * {@code MovementModes.NONE} until the table is first consulted, and the location is read from the world at the
+     * top of a tick. A mover asked to publish before its first tick (a full snapshot to a player who arrived on the
+     * same tick) would otherwise send "undecided" and the origin, and one asked after its body moved between ticks (a
+     * teleport, a new watcher) would send where it was. A watcher draws its body from what it is told.
      */
     @Override
     protected void beforeStateWrite() {
@@ -655,10 +553,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         syncLocationFromWorld();
     }
 
-    /**
-     * What a client has asked this mover to do and has not been simulated yet — server side, and
-     * created only when something actually arrives.
-     */
+    /** What a client asked this mover to do and is not simulated yet. Server side, made when something arrives. */
     @Nullable
     private ServerPrediction prediction;
 
@@ -680,10 +575,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * From this tick on, this body's frames are the driving client's request numbers — see
-     * {@link #simulateAsFrame} — so whatever was kept against game ticks starts again. Called by
-     * {@link ServerPrediction} on the server thread, on its first tick: {@link #prediction()} is
-     * reached from the network thread, where nothing may touch the simulation.
+     * From this tick on, this body's frames are the driving client's request numbers ({@link #simulateAsFrame}), so
+     * whatever was kept against game ticks starts again. Called by {@link ServerPrediction} on the server thread on
+     * its first tick, not from {@link #prediction()}, which is reached from the network thread where nothing may touch
+     * the simulation.
      */
     void startNumberingByRequests() {
         restartFrames();
@@ -701,25 +596,19 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Whether the owner's request stream is <b>live</b>: requests have arrived and have not gone
-     * quiet. What decides whether a decision the owner makes about this body — a montage's travel,
-     * see {@link #requestMontageMove} — will arrive in a request, or has to be made here. A body
-     * whose owner has never sent a request (a montage played by a script's Begin Play, before the
-     * owner's first tick) or has stopped sending gets its move queued by this copy; a request that
-     * arrives after all replaces it, on the tick the request names.
+     * Whether the owner's request stream is live: requests have arrived and not gone quiet. Decides whether a decision
+     * the owner makes about this body (a montage's travel, {@link #requestMontageMove}) will arrive in a request or
+     * has to be made here. A body whose owner never sent one (a montage from Begin Play, before the owner's first
+     * tick) or stopped sending gets its move queued by this copy; a request arriving after all replaces it on the tick
+     * it names.
      */
     public boolean isSteeredByRequests() {
         return prediction != null && !prediction.isStopped();
     }
 
     /**
-     * Holds a flag down for exactly one simulated tick.
-     *
-     * <p>Intent is normally re-supplied every tick by whatever is steering, so a flag set and never
-     * cleared is somebody's job left undone rather than a latch. There is no such supplier behind a
-     * command, so {@code /es jump} used to set the jump flag and leave it set <b>for ever</b> — the
-     * entity climbed until it left the water, while its own documentation said "a press and a
-     * release".
+     * Holds a flag down for exactly one simulated tick. Intent is normally re-supplied every tick by whatever steers;
+     * a command has no such supplier, so {@code /es jump} used to leave the flag set for good.
      */
     public void pulseIntentFlag(int flag) {
         commandedFlags |= flag;
@@ -730,23 +619,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private int pulsedFlags;
 
     /**
-     * <b>Flags something outside the input system is holding down.</b>
+     * Flags something outside the input system is holding down.
      *
-     * <p>Kept apart from {@link #pendingFlags} because the gather <i>overwrites</i> that one:
-     * {@link MoveIntent#applyTo} is absolute, setting and clearing every bit it knows, which is what
-     * makes releasing a key mean something. A command's flag written into the same field therefore
-     * survived exactly until the next tick's gather and then vanished — and only on movers with a
-     * producer, so {@code /es jump} worked on an idle entity and silently did nothing on a walking
-     * one. The one place it was already reachable stayed green by luck:
-     * {@code WalkForwardComponent} returns without touching the builder at zero speed, so nothing
-     * was gathered and nothing was cleared.
+     * <p>Apart from {@link #pendingFlags} because the gather overwrites that one: {@link MoveIntent#applyTo} sets and
+     * clears every bit it knows, which is what makes releasing a key mean something. Written into the same field, a
+     * command's flag lasted until the next gather, so {@code /es jump} worked on an idle entity and did nothing on a
+     * walking one.
      *
-     * <p>OR-ed on <b>after</b> the gather, so a producer cannot take it away and it cannot take a
-     * producer's away either. A level rather than an edge — {@code /es flag sneak true} means "hold
-     * it" — with {@link #pulseIntentFlag} as the one-tick form on top.
+     * <p>OR-ed on after the gather, so a producer and a command cannot take each other's flags away. A level, not an
+     * edge ({@code /es flag sneak true} means "hold it"); {@link #pulseIntentFlag} is the one-tick form.
      *
-     * <p>Not replicated and not saved: it is a debug and gameplay override, and a client predicting
-     * its own movement is predicting its own input, not somebody's console.
+     * <p>Neither replicated nor saved: a debug and gameplay override, and a predicting client predicts its own input,
+     * not somebody's console.
      */
     private int commandedFlags;
 
@@ -755,36 +639,28 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         commandedFlags = MoveFlags.with(commandedFlags, flag, on);
     }
 
-    // There is deliberately no stopBeingDriven(). It existed for possession's release, and with
-    // that gone the queue's whole life is the tree's: a prefab taken off takes the mover with it.
-    // A driver merely going quiet is NOT the same event and must not clear it — ServerPrediction
-    // stops the body and waits, because a connection that dropped for a moment should not read as
-    // letting go.
+    // Deliberately no stopBeingDriven(): the queue lives as long as the tree, and a prefab taken off takes the mover
+    // with it. A driver going quiet must not clear it; ServerPrediction stops the body and waits, because a
+    // connection that dropped for a moment is not letting go.
 
     /**
      * The modes this kind of mover can be in. Override, add, and hand the table back.
      *
-     * <p><b>Declared at the level that knows nothing about floors or legs</b>, because having
-     * several ways to move is orthogonal to being steered: a homing sword is armed, seeking or
-     * returning, and nothing drives it. This used to be implemented on
-     * {@link CharacterMovementComponent}, which meant anything wanting a mode machine had to inherit
-     * a jump budget and a walk speed it would never read. That is the same mistake Unreal made by
-     * welding its mode machine to {@code UCharacterMovementComponent} and {@code ACharacter}, and the
-     * reason a floating boss there ends up routing around the component instead of using it.
+     * <p>Declared at the level that knows nothing about floors or legs, because several ways to move is orthogonal
+     * to being steered: a homing sword is armed, seeking or returning, and nothing drives it. On
+     * {@link CharacterMovementComponent} anything wanting a mode machine had to inherit a jump budget and walk speed
+     * it never read, the mistake Unreal made by welding its mode machine to {@code UCharacterMovementComponent}.
      *
-     * <p>Modes are constructed here, per mover, not taken from a shared singleton — that is what
-     * lets a boss walk faster than the zombie beside it and what gives the inspector something to
-     * edit. Calling {@code super} is the extension path: a dragon adds a glide to whatever a
-     * character already had.
+     * <p>Modes are constructed per mover, not shared singletons, so a boss can walk faster than the zombie beside it
+     * and the inspector has something to edit. Calling {@code super} is the extension path: a dragon adds a glide to
+     * what a character already had.
      */
     protected abstract ModeTable buildModes(ModeTable table);
 
     /**
-     * <b>The modes this kind of mover is built with</b>, by id, in the order {@link #buildModes} put them —
-     * from a table of its own, so asking does not build, register or start this mover. What a picker offers
-     * as "the modes this mover has" (the movement-mode pin), which is a question about the class: a prefab
-     * tunes a mode's numbers but not which modes there are. A mode added at run time
-     * ({@link #addMovementMode}) is not here, as it is not known until it is added.
+     * The modes this kind of mover is built with, by id, in {@link #buildModes} order, from a table of its own so
+     * asking does not build, register or start this mover. What the movement-mode pin offers: a prefab tunes a mode's
+     * numbers but not which modes there are. A mode added at run time ({@link #addMovementMode}) is not here.
      */
     public final List<String> declaredModeIds() {
         List<String> ids = new ArrayList<>();
@@ -793,28 +669,28 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>The input blocks this component itself reads</b>, outside any mode — a block of its own feature that a
-     * pre-simulation hook reads, say. The character block need not be named: every mover reads it
-     * ({@link #inputBlocksRead()}). See {@link MovementMode#inputBlocks()}; empty by default.
+     * The input blocks this component itself reads outside any mode, say one a pre-simulation hook reads. The
+     * character block need not be named ({@link #inputBlocksRead()}). See {@link MovementMode#inputBlocks()}; empty
+     * by default.
      */
     public List<MoveIntentBlockType<?>> inputBlocks() {
         return List.of();
     }
 
     /**
-     * <b>Every input block this kind of mover reads</b>: the character block, which every mover hands to its
-     * simulation ({@code gatherAndApply}, {@code MoveIntent.applyTo}); its own ({@link #inputBlocks()}); and those
-     * of every mode {@link #buildModes} gives it. What an editor lists a mover's inputs by — ours, not Unreal's; see
-     * {@link MovementMode#inputBlocks()}. A question about the class, asked of a table of its own: a mode added at
-     * run time is in {@link #liveInputBlocksRead()} and not here.
+     * Every input block this kind of mover reads: the character block, which every mover hands to its simulation
+     * ({@code gatherAndApply}, {@code MoveIntent.applyTo}); its own ({@link #inputBlocks()}); and those of every mode
+     * {@link #buildModes} gives it. What an editor lists a mover's inputs by (ours, not Unreal's; see
+     * {@link MovementMode#inputBlocks()}). Asked of a table of its own; a mode added at run time is in
+     * {@link #liveInputBlocksRead()} only.
      */
     public final Set<MoveIntentBlockType<?>> inputBlocksRead() {
         return readBy(buildModes(new ModeTable()));
     }
 
     /**
-     * {@link #inputBlocksRead()} for this mover as it is now, with the modes {@link #addMovementMode} gave it —
-     * what a script writing a block this body does not read is warned with.
+     * {@link #inputBlocksRead()} for this mover as it is now, with the modes {@link #addMovementMode} gave it; a
+     * script writing a block outside it is warned.
      */
     public final Set<MoveIntentBlockType<?>> liveInputBlocksRead() {
         Set<MoveIntentBlockType<?>> read = liveInputBlocksRead;
@@ -842,34 +718,25 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * The table, built once.
      *
-     * <p>Final, because building it is also what decides where a fresh mover starts, and a subclass
-     * that overrode this and forgot would leave the state pointing at {@link
-     * com.lowdragmc.entitystudio.core.movement.MovementModes#NONE} — a mover that silently never
-     * moves.
+     * <p>Final, because building it also decides where a fresh mover starts; a subclass that overrode this and forgot
+     * would leave the state at {@link com.lowdragmc.entitystudio.core.movement.MovementModes#NONE}, a mover that
+     * silently never moves.
      *
-     * <p>The starting mode is only filled in when nothing has decided yet. Doing it unconditionally
-     * clobbered a mode that had already arrived from the server, because on the client the first
-     * thing to ask for the table is usually the animation graph, some way after the state was
-     * replicated.
-     *
-     * <p>And it is checked on <b>every</b> call, not once when the table is built. The state can go
-     * back to undecided after that — a rollback restores a whole {@link MoveState}, verbatim, and
-     * one captured before this mover had chosen carries {@code NONE}. A one-shot fill would leave
-     * that restored mover pointing at no mode at all, which the solver treats as "stay where you
-     * are": permanently still, with nothing thrown and nothing logged. The check is a string
-     * {@code isEmpty} on a path that already does a map lookup.
+     * <p>The starting mode is filled in only when nothing has decided yet, or it would clobber a mode that already
+     * arrived from the server (on the client the first to ask is usually the animation graph, well after the state
+     * was replicated). And it is checked on every call, not once: a
+     * rollback restores a whole {@link MoveState}, and one captured before the mover chose carries {@code NONE},
+     * which the solver treats as "stay where you are" for good.
      */
     protected final ModeTable modes() {
         if (modes == null) {
             modes = buildModes(new ModeTable());
-            // ⚠️ Here and nowhere else: the table is what says which settings exist, so the two are
-            // built in one step and cannot be out of step. Unreal calls RefreshSharedSettings from
-            // the same places for the same reason.
+            // Here and nowhere else: the table says which settings exist, so the two are built in one step, as
+            // Unreal calls RefreshSharedSettings from the same places.
             refreshSharedSettings();
             // and what a tag the state names means: this table's modes
             env.tags.bind(modes);
-            // and every mode and rule told it is on a mover — Unreal's OnRegistered, which its
-            // modes are handed as the state machine takes them, with the context they declare
+            // and every mode and rule told it is on a mover — Unreal's OnRegistered, with the context modes declare
             // their blackboard entries in
             for (String id : modes.ids()) {
                 modes.get(id).onRegistered(id, env);
@@ -879,8 +746,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             }
         }
         if (state.modeId.isEmpty()) {
-            // entered as Unreal enters it, queued (KinematicActorSimulation.cpp:39): the game's decision, so a body
-            // that starts in flight stays there — flight's own rule takes out only a body that asked to fly
+            // entered as Unreal enters it, queued: the game's decision, so a body that starts in flight stays there —
+            // flight's own rule takes out only a body that asked to fly
             state.modeId = startingMode(modes);
             state.modeRequested = true;
         }
@@ -909,21 +776,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>One of this mover's modes, by id, to read or to tune</b> — Unreal's
-     * {@code UMoverComponent::FindMode_Mutable(FName MovementModeName)}
-     * ({@code MoverComponent.h:634-635}), public there for the same reason (Blueprint reaches a mode
-     * by class instead, through {@code FindMovementMode}, :637-638): a mode's authored numbers
-     * belong to whoever built the body, and a walking mode's turn generator cannot be chosen by
-     * anything that cannot reach the mode.
+     * One of this mover's modes, by id, to read or to tune — Unreal's {@code UMoverComponent::FindMode_Mutable},
+     * public there for the same reason: a mode's authored numbers belong to whoever built the body, and a walking
+     * mode's turn generator cannot be chosen by anything that cannot reach the mode.
      *
-     * <p>⚠️ {@link #modes} itself stays protected. The table is the mover's own bookkeeping — the
-     * starting mode, the transitions, what a subclass added in {@code buildModes} — and a caller
-     * editing it directly would skip what adding and removing owe: registering, installing the
-     * settings a mode needs, moving a body out of a mode that is going. That is
-     * {@link #addMovementMode} and {@link #removeMovementMode}, which are Unreal's shape too.
+     * <p>{@link #modes} itself stays protected: editing the table directly would skip what adding and removing owe
+     * (registering, installing the settings a mode needs, moving a body out of a mode that is going). That is
+     * {@link #addMovementMode} and {@link #removeMovementMode}, Unreal's shape too.
      *
-     * @return the mode, or null when this mover has none by that id — which is not an error, only
-     *         a mover whose {@code buildModes} does not include it
+     * @return the mode, or null when this mover's {@code buildModes} has none by that id (not an error)
      */
     @Nullable
     public final MovementMode findMode(String modeId) {
@@ -931,21 +792,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Puts a mode on this running mover</b> — Unreal's {@code AddMovementModeFromObject}
-     * ({@code MoverComponent.cpp:2005-2045}): a mode already under that id is removed first, and the
-     * new one is registered, with the rules it brings.
+     * Puts a mode on this running mover — Unreal's {@code AddMovementModeFromObject}: a mode already under that id is
+     * removed first, and the new one is registered with the rules it brings.
      *
-     * <p>⚠️ <b>On every copy that simulates</b>, as in Unreal — the server and a predicting client
-     * both. A mode added on one end only is a mode the other end cannot run when the body is sent
-     * into it: it finds no mode of that name and skips the tick, and the two ends disagree from
-     * there on.
+     * <p>Call it on every copy that simulates (server and predicting client), as in Unreal: the end without the mode
+     * finds none of that name when the body is sent into it, skips the tick, and the ends disagree from there on.
      *
-     * <p>The settings bundles the mode and its rules declare are installed if missing and left alone
-     * if present — a refresh from scratch would throw away every number already authored.
+     * <p>The settings bundles the mode and its rules declare are installed if missing and left alone if present; a
+     * refresh from scratch would throw away every authored number.
      *
-     * <p>⚠️ Replacing the mode the body is <b>in</b> leaves the old one and enters the new one, under
-     * the same id. Unreal swaps the object and nothing else, so the new mode runs its first tick
-     * never having been activated — which a mode that sets itself up on entry does not survive.
+     * <p>Replacing the mode the body is in exits the old one and enters the new one under the same id. Unreal swaps
+     * the object only, so the new mode's first tick runs without activation, which a mode that sets itself up on
+     * entry does not survive.
      *
      * @return whether it was added (false only for a mode with a blank id)
      */
@@ -987,13 +845,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Takes a mode off this running mover</b> — Unreal's {@code RemoveMovementMode}
-     * ({@code MoverComponent.cpp:2047-2062}), which unregisters it.
+     * Takes a mode off this running mover and unregisters it — Unreal's {@code RemoveMovementMode}.
      *
-     * <p>⚠️ Removing the mode the body is <b>in</b> puts the body into the table's starting mode —
-     * or, when that was the one removed, the first mode left — leaving the removed one properly on
-     * the way out. Unreal leaves that case to whoever called it; here it would be a body in no mode,
-     * which the solver skips every tick of: frozen, silently.
+     * <p>Removing the mode the body is in exits it properly and puts the body into the table's starting mode (or,
+     * when that was the one removed, the first mode left). Unreal leaves that to the caller; here it would leave a
+     * body in no mode, which the solver skips: silently frozen.
      *
      * @return whether there was such a mode
      */
@@ -1024,13 +880,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>This mover's blackboard</b> — Unreal's {@code GetSimBlackboard} /
-     * {@code GetSimBlackboard_Mutable} ({@code MoverComponent.h:594-596}), one method here since
+     * This mover's blackboard — Unreal's {@code GetSimBlackboard} / {@code GetSimBlackboard_Mutable}, one method since
      * Java has no {@code const}. What the modes and moves left for each other; see
-     * {@link com.lowdragmc.entitystudio.core.movement.MoverBlackboard} for what it is and is not.
-     *
-     * <p>Local to this copy of the mover and forgotten on every correction. A proxy, which does not
-     * simulate, has an empty one.
+     * {@link com.lowdragmc.entitystudio.core.movement.MoverBlackboard}. Local to this copy and forgotten on every
+     * correction; a proxy, which does not simulate, has an empty one.
      */
     public final MoverBlackboard simBlackboard() {
         return env.blackboard;
@@ -1039,9 +892,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- how proposals are combined, and the last say over them ----
 
     /**
-     * <b>How this mover combines proposals</b> — Unreal's {@code UMoverComponent::MovementMixer}
-     * ({@code MoverComponent.h:244-246}). Made by {@link #createMovementMixer} the first time it is
-     * asked for, as Unreal makes a default one at {@code BeginPlay} when none was set.
+     * How this mover combines proposals — Unreal's {@code UMoverComponent::MovementMixer}. Made by
+     * {@link #createMovementMixer} when first asked for, as Unreal makes a default one at {@code BeginPlay} when none
+     * was set.
      */
     public final MovementMixer movementMixer() {
         if (movementMixer == null) {
@@ -1051,22 +904,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Replaces how this mover combines proposals — Unreal's {@code MovementMixer} is
-     * {@code BlueprintReadWrite}, "typically set at BeginPlay time".
+     * Replaces how this mover combines proposals; Unreal's {@code MovementMixer} is {@code BlueprintReadWrite},
+     * "typically set at BeginPlay time".
      *
-     * <p>⚠️ <b>On every copy that simulates</b>, as with {@link #addMovementMode}: a server and a
-     * predicting client mixing the same moves by different rules arrive at different bodies, and
-     * the correction that follows is the only symptom. A subclass that always wants its own mixer
-     * overrides {@link #createMovementMixer} instead, which both ends run.
+     * <p>Call it on every copy that simulates, as {@link #addMovementMode}: two ends mixing by different rules arrive
+     * at different bodies, and the correction is the only symptom. A subclass that always wants its own mixer
+     * overrides {@link #createMovementMixer}, which both ends run.
      */
     public void setMovementMixer(MovementMixer mixer) {
         this.movementMixer = Objects.requireNonNull(mixer, "mixer");
     }
 
-    /**
-     * The mixer this kind of mover starts with — Unreal's default, {@code UMovementMixer}. The Java
-     * extension point: a subclass returns its own.
-     */
+    /** The mixer this kind of mover starts with: Unreal's default {@code UMovementMixer}. A subclass returns its own. */
     protected MovementMixer createMovementMixer() {
         return new MovementMixer();
     }
@@ -1075,13 +924,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private transient MovementMixer movementMixer;
 
     /**
-     * <b>Gives something the last say over each slice's proposal</b> — Unreal's
-     * {@code BindProcessGeneratedMovement} ({@code MoverComponent.h:170-172}). One at a time, as
-     * there: binding again replaces it.
+     * Gives something the last say over each slice's proposal — Unreal's {@code BindProcessGeneratedMovement}. One at
+     * a time, as there: binding again replaces it.
      *
-     * <p>⚠️ Runs inside the simulation — see {@link
-     * com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement} for what that asks of it —
-     * and on every copy that simulates, like the mixer above.
+     * <p>Runs inside the simulation (see {@link com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement} for
+     * what that asks of it), so bind it on every copy that simulates, like the mixer.
      */
     public void bindProcessGeneratedMovement(ProcessGeneratedMovement process) {
         this.processGeneratedMovement = Objects.requireNonNull(process, "process");
@@ -1110,10 +957,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Off the table and told so, with its rules — every rule that can no longer run, which is
-     * {@link ModeTable#allTransitions()}'s definition of registered. A rule added for the id stays on
-     * the table for the next mode under it, and is registered again when one arrives; a rule also
-     * put on another mode still runs there, and is not told it has left.
+     * Off the table and told so, with every rule that can no longer run ({@link ModeTable#allTransitions()} is the
+     * definition of registered). A rule added for the id stays for the next mode under it and is registered again
+     * then; a rule also on another mode still runs there and is not told.
      */
     private void unregister(ModeTable table, String modeId, MovementMode mode) {
         List<MoveTransition> itsRules = List.copyOf(table.transitionsOf(modeId));
@@ -1128,13 +974,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The same, cast — Unreal's typed {@code FindMode_Mutable<ModeT>}, and the form an author who
-     * knows what they are tuning actually wants.
+     * The same, cast — Unreal's typed {@code FindMode_Mutable<ModeT>}.
      *
-     * @return the mode, or null when there is none by that id <b>or</b> it is not of that type. The
-     *         two are one answer on purpose: a caller that wanted a {@code WalkingMode} and found
-     *         something else has nothing to tune either way, and a class cast exception thrown from
-     *         inside a prefab builder says less than a null the caller has to handle.
+     * @return the mode, or null when there is none by that id or it is not of that type. One answer on purpose: a
+     *         caller that wanted a {@code WalkingMode} and found something else has nothing to tune either way, and a
+     *         class cast exception from inside a prefab builder says less than a null.
      */
     @Nullable
     public final <T extends MovementMode> T findMode(String modeId, Class<T> type) {
@@ -1246,8 +1090,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * it trying to move": full while the body walks into a wall with no speed at all, zero while a platform or a
      * knockback carries it along with plenty.
      *
-     * @implNote Unreal lerps it between states on a simulated proxy ({@code MoverDataModelTypes.cpp:340}); a
-     * watcher here takes each tick's value as it comes.
+     * @implNote Unreal lerps it between states on a simulated proxy; a watcher here takes each tick's value as it
+     * comes.
      */
     @ScriptCallable(
             pure = true,
@@ -1377,21 +1221,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * See {@link MovementView#requestedMove}. The push the last simulated tick was given —
-     * {@code MoveInput.intent}, already in world space.
+     * See {@link MovementView#requestedMove}. The push the last simulated tick was given ({@code MoveInput.intent},
+     * world space).
      *
-     * <p>⚠️⚠️ <b>Clamped here, because {@code intent} is not.</b> It is an accumulator: the character
-     * block clamps forward and strafe to ±1 <i>independently</i>, so holding W+D alone is already √2
-     * long, and {@code addInputVector} adds world pushes on top of that ("the solver clamps the total
-     * to 1", as it says). The solver's own clamp writes into its output and never back into this field,
-     * so a graph reading it raw would be handed 1.41 for a pin documented as a stick deflection and
-     * would blend a quarter of the way into a run while the body walked diagonally.
+     * <p>Clamped here because {@code intent} is an accumulator and is not: the character block clamps forward and
+     * strafe to ±1 independently (W+D is √2 long) and {@code addInputVector} adds world pushes on top. The solver's
+     * clamp never writes back, so a graph reading it raw would get 1.41 for a stick deflection and blend toward a run
+     * while the body walked diagonally.
      *
-     * <p>Clamped rather than normalised, and clamped to 1 rather than to anything else, because that is
-     * what the engine this pin is modelled on does with the same vector:
-     * {@code UCharacterMovementComponent::ScaleInputAcceleration} is
-     * {@code GetMaxAcceleration() * InputAcceleration.GetClampedToMaxSize(1.f)}
-     * ({@code CharacterMovementComponent.cpp:8136}). Half a stick still means half speed.
+     * <p>Clamped to length 1, not normalised, as Unreal's {@code ScaleInputAcceleration} clamps the same vector
+     * ({@code GetClampedToMaxSize(1.f)}): half a stick still means half speed.
      */
     @Override
     public Vector3f requestedMove(Vector3f dest) {
@@ -1410,21 +1249,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Starts a layered move</b> — a knockback, an explosion, a dash, a montage's root motion.
+     * Starts a layered move: a knockback, an explosion, a dash, a montage's root motion.
      *
-     * <p>This replaced an {@code addImpulse(x, y, z)} that added straight to {@link MoveState#velocity},
-     * and the difference is not stylistic: a replayed tick is reproduced from a snapshot, a
-     * {@code MoveInput} and the world, and an impulse written into the velocity is in none of the
-     * three. The first correction after a shove replayed the tick without it and the shove silently
-     * never happened. A layered move lives in the state, so it is snapshotted, restored and re-run.
-     * See {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMove}.
+     * <p>Not an impulse added to {@link MoveState#velocity}: a replayed tick is reproduced from a snapshot, a
+     * {@code MoveInput} and the world, and such an impulse is in none of them, so the first correction after a shove
+     * dropped it. A layered move lives in the state, so it is snapshotted, restored and re-run. See
+     * {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMove}.
      *
-     * <p><b>Server side, for anything gameplay cares about.</b> A move started only on a predicting
-     * client is a guess the server never made, and the next correction will be right to remove it.
-     * The server's own copy replicates and corrects, which is how a knockback reaches everyone.
+     * <p>Server side for anything gameplay cares about: a move started only on a predicting client is a guess the
+     * server never made, and the next correction removes it. The server's copy replicates it to everyone.
      *
-     * @return false when the group was full and the move was refused — see
-     *         {@code LayeredMoveGroup.MAX_MOVES}
+     * @return false when the group was full and the move was refused — see {@code LayeredMoveGroup.MAX_MOVES}
      */
     public boolean queueLayeredMove(LayeredMove move) {
         boolean added = state.layered.add(move);
@@ -1456,13 +1291,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Ends every layered move at once</b> — "stop being moved by anything but yourself".
-     *
-     * <p>⚠️ A montage's own travel included, and that is the honest meaning rather than an oversight:
-     * a parry that interrupts a knock-up is also interrupting whatever lunge was carrying the body,
-     * and a cancel that quietly spared some kinds would be a cancel that does not cancel. Something
-     * that wants to end one kind has {@link #cancelLayeredMoves}, and something that wants to end
-     * the exact move it started has {@link #cancelLayeredMove}.
+     * Ends every layered move at once, a montage's own travel included, on purpose: a parry that interrupts a
+     * knock-up also interrupts the lunge carrying the body, and a cancel that spared some kinds would not cancel. To
+     * end one kind use {@link #cancelLayeredMoves}; to end the exact move started, {@link #cancelLayeredMove}.
      */
     public boolean clearLayeredMoves() {
         boolean cleared = state.layered.cancelAll();
@@ -1488,21 +1319,19 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Asks the request stream to carry a montage's travel</b> — the predicting owner's way of
-     * queueing a {@link MontageRootMotionMove}, so that the server queues the same move when it
-     * simulates the same request, rather than k ticks later when the montage's own RPC arrives
-     * (see {@link MontageMoveIntentBlock} for the correction that skew produced). Taken by the
-     * next {@link #gatherInput}, put on that tick's request, and honoured by {@link #solve} on
-     * both ends and on every replay of that tick.
+     * Asks the request stream to carry a montage's travel: the predicting owner's way of queueing a
+     * {@link MontageRootMotionMove} so the server queues it when it simulates the same request, not ticks later when
+     * the montage's RPC arrives (see {@link MontageMoveIntentBlock} for the correction that skew produced). Taken by
+     * the next {@link #gatherInput}, put on that tick's request, and honoured by {@link #solve} on both ends and on
+     * every replay.
      *
-     * <p>⚠️ A START from here names no play, and a server refuses a START under no key — give it
-     * the play's prediction key through the overload that takes one. A CANCEL needs none, unless
-     * it should win over a START of the same play asked for before the same gather.
+     * <p>A START from here names no play, and a server refuses a START under no key; pass the play's prediction key
+     * through the overload that takes one. A CANCEL needs none, unless it should win over a START of the same play
+     * asked for before the same gather.
      *
      * @param op {@link MontageMoveIntentBlock#START} or {@link MontageMoveIntentBlock#CANCEL}
-     * @return false when this mover has no request stream to ride — it is not the predicting
-     *         copy, or nothing on its tree produces input — in which case the caller queues the
-     *         move itself, the way an authority does
+     * @return false when this mover has no request stream to ride (not the predicting copy, or nothing on its tree
+     *         produces input); the caller then queues the move itself, as an authority does
      */
     public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate) {
         return requestMontageMove(op, montageRef, startPosition, playRate, 0f);
@@ -1517,11 +1346,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The same, naming the play a START belongs to — its prediction key, which is what the server
-     * checks the START against: its own play under that key, and nothing the client says about it
-     * that the play does not bear out (see {@link MontageClaims}). A START under no key is refused
-     * there, as no predicted play has one. A CANCEL's key says which play was cut: one for the play a
-     * START this tick re-anchors overrides that START, where any other CANCEL gives way to it.
+     * The same, naming the play a START belongs to by its prediction key. The server checks the START against its
+     * own play under that key and accepts nothing the play does not bear out ({@link MontageClaims}); a START under
+     * no key is refused. A CANCEL's key says which play was cut: one for the play a START this tick re-anchors
+     * overrides that START, and any other CANCEL gives way to it.
      */
     public boolean requestMontageMove(
             int op, String montageRef, float startPosition, float playRate, float fadeOut, int predictionKey) {
@@ -1545,17 +1373,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return false;
         }
         if (op == MontageMoveIntentBlock.CANCEL) {
-            // ⚠️⚠️ A START asked for on this tick wins whichever order they arrive in. Last-writer
-            // -wins assumed the only sequence was CANCEL then START; the reverse happens too, when
-            // a montage cut short by its own cancel window reports its end after the montage that
-            // cut it has started, and the CANCEL then wiped the new travel. START already means
-            // "replace whatever is running", so dropping the CANCEL loses nothing.
-            // ⚠️ Unless the CANCEL is for the very play the START starts or re-anchors — the same
-            // reference under the same key: a section jump and then a stop before one gather, the
-            // block lowered and walked out of. Dropped then, the re-anchored travel carried the body
-            // back for the blend-out under walking keys (2026-10-03: 0.09 back, 0.2 s before the walk
-            // took it). The two together say what a START cut at once says: nothing of a montage's
-            // carries the body — what the START would have replaced included, so the CANCEL names none.
+            // A START asked for this tick wins whichever order they arrive in: a montage cut short by its cancel
+            // window can report its end after the montage that cut it started, and a CANCEL then would wipe the new
+            // travel. START already means "replace whatever is running", so dropping the CANCEL loses nothing.
+            // Unless the CANCEL is for the very play the START starts or re-anchors (same reference, same key: a
+            // section jump then a stop before one gather). Dropped then, the re-anchored travel carried the body
+            // back through the blend-out under walking keys. Together they mean a START cut at once: nothing of a
+            // montage's carries the body, what the START would have replaced included, so the CANCEL names none.
             if (montageRequested && montageRequest.isStart()) {
                 if (predictionKey == 0
                         || predictionKey != montageRequest.predictionKey
@@ -1579,25 +1403,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private boolean montageRequested;
 
     /**
-     * <b>Queues an instant movement effect</b> — Unreal's {@code QueueInstantMovementEffect}, and
-     * the thing to reach for instead of the {@code addImpulse} neither engine has.
+     * Queues an instant movement effect — Unreal's {@code QueueInstantMovementEffect}, the thing to reach for instead
+     * of the {@code addImpulse} neither engine has. Takes effect once, on the next tick this mover simulates.
      *
-     * <p>Takes effect on the <b>next</b> tick this mover simulates, once, and is then gone.
+     * <p>On this copy only; each end queues its own. Unreal's is not networked either (only its Chaos mover networks
+     * them). A server runs what its own code queued and never one a client asked for: nothing on a request could
+     * carry one. A predicting owner's effect is its prediction, put on the input of its next frame
+     * ({@link MoveInput#localEffects}) so a replay applies it again; the server agrees only if its own code queued
+     * the same effect for the same frame. One the server decides alone reaches the owner as a correction, or on the
+     * same frame with {@link #scheduleInstantEffectAsAuthority}.
      *
-     * <h2>⚠️⚠️⚠️ On this copy only — each end queues its own</h2>
-     *
-     * <p>Unreal's is not networked ({@code MoverComponent.h:396}: only its Chaos mover networks
-     * them), and neither is this. A server runs the effects its own code queued and <b>never one a
-     * client asked for</b>: there is nothing on a request that could carry one. A predicting owner's
-     * effect is that owner's prediction — it goes on the input of its next frame
-     * ({@link MoveInput#localEffects}), so a replay of that frame applies it again, and the server
-     * agrees only if the server's own code queued the same effect for the same frame. One the server
-     * decides on alone reaches the owner as a correction, or on the same frame with
-     * {@link #scheduleInstantEffectAsAuthority}.
-     *
-     * <p>⚠️⚠️ A proxy answers <b>false</b> and queues nothing. It does not simulate its own
-     * movement — it is drawn from the server's frames — so an effect applied there would be
-     * overwritten by the next one.
+     * <p>A proxy answers false and queues nothing: it is drawn from the server's frames, so an effect applied there
+     * would be overwritten by the next one.
      *
      * @return whether it was queued
      */
@@ -1622,19 +1439,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- scheduled for a later frame ----
 
     /**
-     * <b>Schedules an instant effect for a few frames from now</b> — Unreal's
-     * {@code ScheduleInstantMovementEffect} ({@code MoverComponent.h:395-402}): the current frame
-     * plus {@link #eventSchedulingMinDelay}.
+     * Schedules an instant effect for the current frame plus {@link #eventSchedulingMinDelay} — Unreal's
+     * {@code ScheduleInstantMovementEffect}.
      *
-     * <p>⚠️⚠️ <b>On this copy only</b>, as {@link #queueInstantEffect} is, and as Unreal's is
-     * ("this will only become relevant … when Instant Movement Effects are automatically networked").
-     * Each end schedules its own; a client's schedule is its own prediction and a server never runs
-     * it. The frame is this copy's — a predicting owner's request numbers, which a server running
-     * that owner's requests numbers the same way — so two ends whose own code schedules the same
-     * effect for the same frame run it together.
-     *
-     * <p>What a server decides on alone, and wants the owner to run on the same frame rather than be
-     * corrected into, is {@link #scheduleInstantEffectAsAuthority}.
+     * <p>On this copy only, as {@link #queueInstantEffect} and as Unreal's: a client's schedule is its own prediction
+     * and a server never runs it. The frame is this copy's (a predicting owner's request numbers, which a server
+     * running that owner's requests numbers the same way), so two ends whose own code schedules the same effect for
+     * the same frame run it together. For something the server decides alone and the owner should run on the same
+     * frame, use {@link #scheduleInstantEffectAsAuthority}.
      *
      * @return false for a proxy, which does not simulate, and when the queue is full
      */
@@ -1643,32 +1455,28 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Schedules a layered move</b> the same way — Unreal's {@code ScheduleLayeredMove}
-     * ({@code MoverComponent.h:314-334}). On this copy only; see {@link #scheduleInstantEffect}.
+     * Schedules a layered move the same way — Unreal's {@code ScheduleLayeredMove}. On this copy only; see
+     * {@link #scheduleInstantEffect}.
      */
     public boolean scheduleLayeredMove(LayeredMove move) {
         return move != null && schedule(null, move, false);
     }
 
     /**
-     * <b>Schedules an instant effect the server decided on, for the same frame on the server and on
-     * the client driving the body</b> — Unreal's {@code Schedule Instant Movement Effect (Authority)}
-     * ({@code ChaosMoverBlueprintLibrary.h:102-114}): "Server-only. Schedules an instant movement
-     * effect as an authoritative sim action, far enough in the future for all endpoints to apply it
-     * on the same physics frame (no correction)" — a knockback, a launch pad, a teleport.
+     * Schedules an instant effect the server decided on for the same frame on the server and on the client driving
+     * the body — Unreal's {@code Schedule Instant Movement Effect (Authority)} ("far enough in the future for all
+     * endpoints to apply it on the same physics frame (no correction)"): a knockback, a launch pad, a teleport.
      *
-     * <p>Scheduled here as {@link #scheduleInstantEffect} would be, and sent to the driving client,
-     * who schedules it for the same frame: {@link #eventSchedulingMinDelay} ahead, it hears of it
-     * before it happens, and one that arrives late is put in its place by a replay — still without a
-     * correction. The cost is the delay, which Unreal's documentation says to hide with an
-     * anticipation animation. Server to client only: nothing travels the other way.
+     * <p>Scheduled here as {@link #scheduleInstantEffect} would, and sent to the driving client, which schedules it
+     * for the same frame. {@link #eventSchedulingMinDelay} ahead, it hears of it in time; one that arrives late is
+     * put in place by a replay, still without a correction. The cost is the delay, which Unreal says to hide with an
+     * anticipation animation. Server to client only.
      *
-     * <p>⚠️ A client that also schedules the same effect itself runs it twice — one of the two ends
-     * owns an event, and this is for the one the server owns.
+     * <p>A client that also schedules the same effect itself runs it twice: one end owns an event, and this is for
+     * the server's.
      *
-     * <p>⚠️ Not the same frame on a watching client: a proxy does not simulate on a clock shared with
-     * the server — it is shown the server's state as it arrives — so it sees the effect when the
-     * state that has it does. Unreal's Chaos mover can put a proxy on the same frame; ours cannot.
+     * <p>Not the same frame on a watching client: a proxy does not share a clock with the server, it is shown the
+     * server's state as it arrives. Unreal's Chaos mover can put a proxy on the same frame; ours cannot.
      *
      * @return false anywhere but on the authority, and when the queue is full
      */
@@ -1677,9 +1485,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Schedules a layered move the server decided on</b> the same way — Unreal's
-     * {@code Schedule Layered Move (Authority)} ({@code ChaosMoverBlueprintLibrary.h:73-86}). See
-     * {@link #scheduleInstantEffectAsAuthority}.
+     * Schedules a layered move the server decided on the same way — Unreal's {@code Schedule Layered Move
+     * (Authority)}. See {@link #scheduleInstantEffectAsAuthority}.
      */
     public boolean scheduleLayeredMoveAsAuthority(LayeredMove move) {
         return move != null && schedule(null, move, true);
@@ -1690,12 +1497,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return false;
         }
         int delay = schedulingDelayFrames();
-        // ⚠️ Two numberings, so the two never meet in a client's queue: what a copy schedules for
-        // itself counts down from -1, what an authority sends counts up from 1
+        // two numberings that never meet in a client's queue: what a copy schedules for itself counts down from -1,
+        // what an authority sends counts up from 1
         long origin = asAuthority ? nextAuthorityOrigin++ : nextLocalOrigin--;
         if (lastSimFrame == NO_FRAME_YET) {
-            // no frame to count from yet: pinned by the first one. Nobody can be told which frame
-            // that is, so a client driving this body learns of it by the ordinary correction
+            // no frame to count from yet: pinned by the first one. Nobody can be told which frame that is, so a
+            // client driving this body learns of it by the ordinary correction
             return effect != null
                     ? scheduled.scheduleAfter(origin, delay, effect)
                     : scheduled.scheduleAfter(origin, delay, move);
@@ -1711,14 +1518,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>How far ahead a scheduled effect or move is put</b>, in seconds — Unreal's
-     * {@code GetEventSchedulingMinDelaySeconds} ({@code MoverBackendLiaison.h:38}, 0.3 by default):
-     * "should be greater than the RTT to ensure the event will be executed on all end points at the
-     * same frame". Shorter and the owner hears of it too late and puts it in place by a replay;
-     * longer and it simply waits longer.
+     * How far ahead a scheduled effect or move is put, in seconds — Unreal's
+     * {@code GetEventSchedulingMinDelaySeconds} (0.3 by default): "should be greater than the RTT". Shorter and the
+     * owner hears of it too late and puts it in place by a replay; longer and it waits longer.
      *
-     * <p>On the mover rather than the backend, where Unreal keeps it: our backends are shared by
-     * every mover, and Unreal tunes it per actor all the same (its {@code NetworkPhysicsSettingsComponent}).
+     * <p>On the mover, not the backend where Unreal keeps it: our backends are shared by every mover, and Unreal
+     * tunes it per actor anyway ({@code NetworkPhysicsSettingsComponent}).
      */
     @Configurable(name = "es.movement.event_scheduling_min_delay", tips = "es.movement.event_scheduling_min_delay.tips")
     @ConfigNumber(range = {0, 5})
@@ -1733,8 +1538,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The delay in frames — rounded up, so it is never shorter than asked for, and at least one: the
-     * soonest anything can run is the next frame, which is what {@link #queueInstantEffect} is for.
+     * The delay in frames, rounded up so it is never shorter than asked, and at least one: the next frame is the
+     * soonest ({@link #queueInstantEffect}).
      */
     private int schedulingDelayFrames() {
         return Math.max(1, (int) Math.ceil(eventSchedulingMinDelay * 20f - 1e-4f));
@@ -1759,9 +1564,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final List<LayeredMove> dueMoves = new ArrayList<>(2);
 
     /**
-     * Puts in what comes due on the tick. Before the instant effects, which is Unreal's order: a
-     * sub-step flushes its queued moves and then applies its instant effects
-     * ({@code MovementModeStateMachine.cpp:264, 283}).
+     * Puts in what comes due on the tick, before the instant effects: Unreal's order, where a sub-step flushes its
+     * queued moves and then applies its instant effects.
      */
     private void runScheduled(MoveInput input) {
         dueEffects.clear();
@@ -1784,9 +1588,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private record ReceivedSchedule(long origin, int frame, Object item) {}
 
     /**
-     * Called from the network: the server scheduled {@code item} for this body's frame
-     * {@code frame}. Put in place on this mover's next predicted tick, not here — see
-     * {@link #receiveCorrection}.
+     * Called from the network: the server scheduled {@code item} for this body's frame {@code frame}. Put in place on
+     * this mover's next predicted tick, not here — see {@link #receiveCorrection}.
      */
     public void receiveScheduled(long origin, int frame, Object item) {
         if (item instanceof InstantMoveEffect || item instanceof LayeredMove) {
@@ -1795,10 +1598,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Schedules what the server sent, and — for anything whose frame this copy has already run —
-     * replays from the earliest such frame so it happens where it belongs. A correction waiting to
-     * be applied does that instead: it rewinds anyway, and its state already has whatever the server
-     * ran before the move it names.
+     * Schedules what the server sent and, for anything whose frame this copy already ran, replays from the earliest
+     * such frame so it happens where it belongs. A pending correction does that instead: it rewinds anyway, and its
+     * state already has whatever the server ran before the move it names.
      */
     private void applyReceivedScheduled() {
         int earliestLate = Integer.MAX_VALUE;
@@ -1830,8 +1632,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         double wasX = entity.getX();
         double wasY = entity.getY();
         double wasZ = entity.getZ();
-        // aged out of the ring: nothing to replay onto, and it runs on the next frame instead —
-        // late, and the server's correction settles the difference
+        // aged out of the ring: nothing to replay onto, so it runs late on the next frame and the server's
+        // correction settles the difference
         if (replay.replayFrom(this, entity, earliestLate)) {
             noteVisualDisplacement(entity, wasX, wasY, wasZ);
             scheduledReplays++;
@@ -1844,19 +1646,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- gravity and up (doc 43) ----
 
     /**
-     * <b>Overrides this body's gravity</b>, or goes back to the world's — Unreal's
-     * {@code SetGravityOverride} ({@code MoverComponent.h:430-431}); what a script calls is
+     * Overrides this body's gravity, or goes back to the world's — Unreal's {@code SetGravityOverride}; a script calls
      * {@link #setGravityOverrideFrom}. Up follows gravity unless it is overridden too.
      *
-     * <p>It takes hold on this copy's next tick — Unreal's at once, because its gravity is not simulation state and
-     * ours is (see {@code GravityOverrides}) — and on this copy only: a body another machine simulates refuses it.
+     * <p>Takes hold on this copy's next tick (Unreal's at once: its gravity is not simulation state, ours is, see
+     * {@code GravityOverrides}), and on this copy only: a body another machine simulates refuses it.
      *
      * @param overrideGravity     true to use Gravity Acceleration, false to go back to the world's
      * @param gravityAcceleration blocks per second squared, the way the body falls
      * @return false for a copy that does not simulate its own movement
-     * @implNote Through an instant effect ({@code SetGravityEffect}). A server that turns a body a client is
-     * predicting reaches that client as a correction; {@link #scheduleInstantEffectAsAuthority scheduling} the same
-     * effect as the authority instead is what spares it one.
+     * @implNote Through an instant effect ({@code SetGravityEffect}). A server turning a body a client predicts
+     * reaches that client as a correction; {@link #scheduleInstantEffectAsAuthority scheduling} the effect as the
+     * authority spares it one.
      */
     public boolean setGravityOverride(boolean overrideGravity, Vector3fc gravityAcceleration) {
         var effect = SetGravityEffect.cleared();
@@ -1911,8 +1712,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>What this body falls under</b>, blocks per second squared — Unreal's
-     * {@code GetGravityAcceleration}: the override, zero included, or the world's pull straight down.
+     * What this body falls under, blocks per second squared — Unreal's {@code GetGravityAcceleration}: the override,
+     * zero included, or the world's pull straight down.
      */
     public Vector3f gravityAcceleration(Vector3f dest) {
         return state.gravity.gravityAcceleration(env.gravity, dest);
@@ -1927,7 +1728,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return gravityAcceleration(new Vector3f());
     }
 
-    /** <b>Which way is up for this body</b> — Unreal's {@code GetUpDirection}. Never zero. */
+    /** Which way is up for this body — Unreal's {@code GetUpDirection}. Never zero. */
     public Vector3f upDirection(Vector3f dest) {
         return state.gravity.upDirection(dest);
     }
@@ -1943,9 +1744,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The rotation taking the world's up onto this body's — Unreal's
-     * {@code GetWorldToGravityTransform}, worked out from the up every time (Unreal's cache of it
-     * goes stale; see {@code MovementUtils.worldToGravity}).
+     * The rotation taking the world's up onto this body's — Unreal's {@code GetWorldToGravityTransform}, worked out
+     * from the up every time (Unreal's cache of it goes stale; see {@code MovementUtils.worldToGravity}).
      */
     public Quaternionf worldToGravity(Quaternionf dest) {
         return MovementUtils.worldToGravity(upDirection(new Vector3f()), dest);
@@ -1957,9 +1757,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * How many times this copy replayed to put a scheduled effect that arrived late in its place.
-     * Diagnostics, as {@link #correctionsApplied} is: a late arrival handled well has no other
-     * symptom — which is the point of it, and why a test cannot otherwise tell it happened.
+     * How many times this copy replayed to put a late scheduled effect in place. Diagnostics, as
+     * {@link #correctionsApplied} is: a late arrival handled well has no other symptom.
      */
     public int scheduledReplays() {
         return scheduledReplays;
@@ -1974,19 +1773,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private double scheduledReplayDistance;
 
     /**
-     * <b>Queues a movement modifier</b> — Unreal's {@code QueueMovementModifier}. It becomes
-     * active at the start of the next tick and lasts for its duration.
+     * Queues a movement modifier — Unreal's {@code QueueMovementModifier}. Active from the start of the next tick for
+     * its duration.
      *
-     * <p>⚠️⚠️ Unlike {@link #queueInstantEffect} this is not kept against a frame, and the
-     * difference is worth stating. An instant effect is an <i>event</i> on one tick, so which tick
-     * it lands on is the whole question. A modifier is <i>state</i> — it lives in
-     * {@link MoveState#modifiers}, which replicates and rolls back like anything else there — so the
-     * server queues it, it arrives in the state, and a predicting client replays with it because it
-     * was in the snapshot the replay started from.
-     *
-     * <p>So this is the authority's call to make. A client queueing one locally would have it
-     * removed by the next correction, which is the honest behaviour: the server decides who is
-     * slowed.
+     * <p>Not kept against a frame, unlike {@link #queueInstantEffect}: an instant effect is an event on one tick, a
+     * modifier is state ({@link MoveState#modifiers}), which replicates and rolls back, so a predicting client
+     * replays with it because it was in the snapshot. So it is the authority's call; a client's own would be removed
+     * by the next correction, and the server decides who is slowed.
      *
      * @return the handle to cancel it with, or {@link MovementModifier#NO_HANDLE} if it was refused
      */
@@ -2135,13 +1928,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>A copy of</b> the modifier with this handle, active or queued — Unreal's
-     * {@code FindMovementModifier}.
+     * A copy of the modifier with this handle, active or queued — Unreal's {@code FindMovementModifier}.
      *
-     * <p>⚠️ A copy, as Unreal's Blueprint form is ("writing to the struct returned will not modify
-     * the active struct"). Its C++ form hands back a {@code const} pointer, which Java cannot say; a
-     * live object written from outside the simulation is a change no snapshot recorded and no
-     * correction can undo. To change a running modifier, cancel it and queue another.
+     * <p>A copy, as Unreal's Blueprint form returns. Its C++ form hands back a {@code const} pointer, which Java cannot
+     * say; a live object written from outside the simulation is a change no snapshot recorded and no correction can
+     * undo. To change a running modifier, cancel it and queue another.
      *
      * @return null when there is none by that handle on this mover
      */
@@ -2152,8 +1943,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * A copy of the first modifier that is a {@code kind} — subclasses included, as Unreal's
-     * {@code IsChildOf} — active before queued. Unreal's {@code FindMovementModifierByType}.
+     * A copy of the first modifier that is a {@code kind}, subclasses included, active before queued — Unreal's
+     * {@code FindMovementModifierByType}.
      */
     @Nullable
     public <T extends MovementModifier> T findMovementModifierByType(Class<T> kind) {
@@ -2162,9 +1953,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * A copy of the first <b>running</b> layered move that is a {@code kind} — Unreal's
-     * {@code FindActiveLayeredMoveByType}, which does not look in the queue either. A copy for the
-     * reason {@link #findMovementModifier} gives.
+     * A copy of the first running layered move that is a {@code kind} — Unreal's {@code FindActiveLayeredMoveByType},
+     * which does not look in the queue either. A copy for the reason {@link #findMovementModifier} gives.
      */
     @Nullable
     public <T extends LayeredMove> T findActiveLayeredMoveByType(Class<T> kind) {
@@ -2173,9 +1963,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * What a modifier's hooks may reach — this mover's state, and whether the tick is a replay
-     * ({@link MoveEnv#resimulating}), which is what a hook asks before doing anything the world
-     * would notice twice.
+     * What a modifier's hooks may reach: this mover's state, and whether the tick is a replay
+     * ({@link MoveEnv#resimulating}), asked before doing anything the world would notice twice.
      */
     private MovementModifier.Context modifierContext() {
         if (modifierContext == null) {
@@ -2198,14 +1987,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private MovementModifier.Context modifierContext;
 
     /**
-     * <b>Asks this body to enter a movement mode on its next tick</b> — Unreal's
-     * {@code QueueNextMode}.
+     * Asks this body to enter a movement mode on its next tick — Unreal's {@code QueueNextMode}.
      *
-     * <p>⚠️ A request, not a lock: the transition rules still run afterwards and may disagree. See
-     * {@code ChangeModeEffect}, which is what this queues — changing the mode is on the instant
-     * effect channel because that is where Unreal says it belongs ("Common uses would be for
-     * Teleporting, changing Movement Modes directly, one time force application"), and because it
-     * gets prediction and rollback for free by being there.
+     * <p>A request, not a lock: the transition rules still run afterwards and may disagree. Queues a
+     * {@code ChangeModeEffect}: the instant effect channel is where Unreal says mode changes belong, and it gets
+     * prediction and rollback for free.
      *
      * @param reenter run {@code onExit}/{@code onEnter} even if the body is already in that mode
      * @return whether it was queued — false on a proxy, which does not simulate its own movement
@@ -2320,29 +2106,28 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * What a predicting owner queued for itself, until {@link #consumeInput} puts it on the input of
-     * its next frame — where {@code ReplayBackend} records it with the frame.
+     * What a predicting owner queued for itself, until {@link #consumeInput} puts it on the input of its next frame,
+     * where {@code ReplayBackend} records it with the frame.
      */
     private final InstantEffectQueue ownEffects = new InstantEffectQueue();
     /**
-     * Every other copy's queue, drained by the next {@link #solve} whatever it simulates — on a server,
-     * the next request a client sent, or the body's own tick when nobody drives it.
+     * Every other copy's queue, drained by the next {@link #solve} whatever it simulates: on a server, the next
+     * request a client sent, or the body's own tick when nobody drives it.
      */
     private final InstantEffectQueue pendingInstantEffects = new InstantEffectQueue();
 
     /**
-     * Applies whatever this tick is carrying, before the solver runs.
+     * Applies whatever this tick carries, before the solver runs.
      *
-     * <p>⚠️⚠️⚠️ Two sources, and a mover only ever has one of them: the input's
-     * {@link MoveInput#localEffects} on a predicting owner, which a replay of the frame brings back,
-     * and {@link #pendingInstantEffects} everywhere else, which nothing replays.
+     * <p>Queued effects come from one of two sources, never both: the input's {@link MoveInput#localEffects} on a
+     * predicting owner, which a replay of the frame brings back, and {@link #pendingInstantEffects} everywhere else,
+     * which nothing replays.
      *
-     * <p>⭐ Unreal re-reads the mode after applying, because an effect may have changed it
-     * ({@code UpdateWorkingStateFromSyncState}). We get that for free: {@code MoveSolver.step}
-     * reads {@code state.modeId} at the top of its own loop, which is after this.
+     * <p>Unreal re-reads the mode after applying, since an effect may have changed it; here {@code MoveSolver.step}
+     * reads {@code state.modeId} at the top of its own loop, after this.
      *
-     * @return whether an effect put the body in a mode — Unreal's {@code bModeSetFromInstantEffect},
-     *         which a layered move's preferred mode then does not overrule
+     * @return whether an effect put the body in a mode — Unreal's {@code bModeSetFromInstantEffect}, which a layered
+     *         move's preferred mode then does not overrule
      */
     private boolean applyInstantEffects(MoveInput input, MoveExecutor executor) {
         boolean any = !input.localEffects.isEmpty();
@@ -2357,53 +2142,48 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         InstantMoveEffect.Context context = instantContext(executor);
         if (suggested
                 && MoveSolver.wouldLeave(input.suggestedMovementMode, state, input, env, context.settings(), modes())) {
-            // not taken at all: its own rules would send the body straight back, and entering it
-            // anyway runs an onEnter the body was never allowed — see MoveSolver.wouldLeave
+            // not taken at all: its own rules would send the body straight back, and entering anyway runs an onEnter
+            // the body was never allowed — see MoveSolver.wouldLeave
             suggested = false;
         }
         if (suggested) {
-            // ⭐ The request's suggested mode first, and on its own: Unreal's OnPreSimulationAdvance
-            // queues it before the tick (KinematicActorSimulation.cpp:370-377), not re-entering, and
-            // the state machine advances into it at the top of the tick — outside ApplyInstantEffects,
-            // so it is not a mode "set from an instant effect" (bModeSetFromInstantEffect), and a
-            // layered move's preferred mode may still overrule it. Anything queued after it — an
-            // effect's own mode change — wins, as the later of two QueueNextMode calls does there.
-            // The same effect a queueNextMode call rides, so the same rules: a mode this body does
-            // not have is ignored.
+            // The request's suggested mode first, on its own: Unreal's OnPreSimulationAdvance queues it before the
+            // tick, not re-entering, outside ApplyInstantEffects, so it is not bModeSetFromInstantEffect and a layered
+            // move's preferred mode may still overrule it. An effect's own mode change queued after it wins, as the
+            // later of two QueueNextMode calls does. The effect queueNextMode rides, so a mode the body lacks is
+            // ignored.
             String before = state.modeId;
             boolean wasRequested = state.modeRequested;
             suggestedMode.modeId = input.suggestedMovementMode;
-            // ⚠️ A client's, not a request: the effect it rides marks the mode as requested, and
-            // that is the one thing a suggestion must never make it — see MoveState.modeRequested,
-            // which is what keeps it out of flight. One it entered is not requested; one it only
-            // repeated stays as the body had it.
+            // A client's suggestion is not a request: the effect marks the mode requested, which a suggestion must
+            // never make it (MoveState.modeRequested keeps it out of flight). One it entered is not requested; one it
+            // only repeated stays as the body had it.
             state.modeRequested = suggestedMode.apply(state, context) ? false : wasRequested;
             MoveSolver.enterModeAfterWrite(state, modes(), before, false, env, input.tick);
         }
-        // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING
-        // `state.modeId`, which skips onExit/onEnter — see MoveSolver.enterModeAfterWrite.
+        // remembered so the hooks can be fired below: an effect changes the mode by writing state.modeId, which skips
+        // onExit/onEnter — see MoveSolver.enterModeAfterWrite
         String wasMode = state.modeId;
         if (any) {
-            // ⚠️ A COPY is applied, and the input's own queue is left alone: the input is recorded
-            // and replayed, so consuming it here would make the second run of a corrected tick a
-            // tick in which the effect never happened.
+            // a copy is applied and the input's queue left alone: the input is recorded and replayed, and consuming
+            // it here would make the replay of a corrected tick one in which the effect never happened
             scratchInstantEffects.copyFrom(input.localEffects);
             scratchInstantEffects.applyAll(state, context);
         }
         if (!pendingInstantEffects.isEmpty()) {
             pendingInstantEffects.applyAll(state, context);
         }
-        // then what this tick's pre-simulation hooks queued — the jump among them — after what was
-        // queued before the tick, as they come later in Unreal's one queue
+        // then what this tick's pre-simulation hooks queued (the jump among them), after what was queued before the
+        // tick, as they come later in Unreal's one queue
         if (!preSimulationEffects.isEmpty()) {
             preSimulationEffects.applyAll(state, context);
         }
-        // and what was scheduled for this frame, after what was queued for it (each a copy, so a
-        // replay of this frame applies it afresh — see ScheduledMovementQueue.due)
+        // and what was scheduled for this frame, after what was queued for it (each a copy, so a replay of this
+        // frame applies it afresh — see ScheduledMovementQueue.due)
         for (int i = 0; i < dueEffects.size(); i++) {
             dueEffects.get(i).apply(state, context);
         }
-        // ⚠️ A re-entry is asked for explicitly because the before/after comparison cannot see it.
+        // a re-entry is asked for explicitly because the before/after comparison cannot see it
         boolean modeSet = reenterModeRequested || !wasMode.equals(state.modeId);
         MoveSolver.enterModeAfterWrite(state, modes(), wasMode, reenterModeRequested, env, input.tick);
         reenterModeRequested = false;
@@ -2425,12 +2205,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Put somewhere else by the editor</b> (doc 63 §11.12) — the Game view's gizmo moving or turning a body in a
-     * simulation, as Unreal's editor moves an actor in a session it shows: there and facing so at once, and still.
-     * What a {@link com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect} with a facing does on the tick it
-     * runs, on this copy and without waiting for a tick — a frozen world has none — and exactly where it is told, as a
-     * gizmo is. A proxy told so shows it until the server's next frame says where the body is. The pitch is the state's
-     * as the facing is: a controller's look, where one is set, still has the last word.
+     * Put somewhere else by the editor (doc 63): the Game view's gizmo moving or turning a body in a simulation, as
+     * Unreal's editor moves an actor in a session: there, facing so, and still, at once. What a
+     * {@link com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect} with a facing does, but on this copy
+     * without waiting for a tick (a frozen world has none) and exactly where told. A proxy shows it until the server's
+     * next frame. The pitch is the state's, as the facing is; a controller's look, where set, still has the last word.
      */
     public void placeNow(double x, double y, double z, float yaw, float pitch) {
         Entity entity = hostEntity();
@@ -2476,8 +2255,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                     if (aimed == null || !aimed.teleportResolved(x, y, z, state.up(new Vector3f()))) {
                         return false;
                     }
-                    // the floor it was standing on is somewhere else now — Unreal's teleport
-                    // effects forget it (BasicInstantMovementEffects.cpp:71, 174)
+                    // the floor it was standing on is somewhere else now; Unreal's teleport effects forget it too
                     env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
                     teleported = true;
                     teleports++;
@@ -2517,32 +2295,25 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * Honours the request's {@link MontageMoveIntentBlock}, before the step that will run the move.
      *
-     * <p>Here and nowhere earlier, because this is the one place every way of simulating a tick
-     * converges: the owner's predicted tick, the server's simulation of the owner's request, and
-     * the owner's re-run of a corrected tick all arrive here with the request that tick carried,
-     * so all three queue the same move on the same tick. A START replaces the running montage
-     * move — cancel first, so a replayed tick does not stack a second copy on the one the restored
-     * snapshot already holds — and a CANCEL ends it.
+     * <p>Here because it is where every way of simulating a tick converges: the owner's predicted tick, the server's
+     * simulation of the owner's request and the owner's re-run of a corrected tick all arrive with the request that
+     * tick carried, so all three queue the same move on the same tick. A START replaces the running montage move
+     * (cancelling first, so a replay does not stack a second copy on the restored one); a CANCEL ends it.
      */
     private void applyMontageRequest(MoveInput input) {
         MontageMoveIntentBlock request = input.peekIntentBlock(MontageMoveIntentBlock.TYPE);
         if (request == null || request.isEmpty()) {
             return;
         }
-        // ⚠️ Behind the switch, not merely formatted behind it: this is the movement tick, and
-        // resolving the host entity and the request stream to hand to a logger nobody turned on is
-        // work done every montage decision of every mover for ever.
+        // behind the switch, not merely formatted behind it: resolving the host and stream for a logger nobody
+        // turned on would cost every montage decision of every mover
         if (MoveDebug.logCorrections) {
             Entity host = hostEntity();
             ServerPrediction stream = peekPrediction();
-            // ⚠️⚠️ The seq of the input being SIMULATED, on both ends, so the two lines can be lined
-            // up against each other and against the uplink's. The server has it on its queue; a
-            // predicting client has it on the input, because ReplayBackend stamps `input.tick` with
-            // the very seq the uplink sends (and stamps it again on every replayed frame, which is
-            // the case that matters). This used to fall back to `nextSeq - 1` — the seq most
-            // recently GATHERED, which is a different tick from the one being solved and no tick at
-            // all during a replay. It read as a one-tick skew between the two ends that was not
-            // there, and a session went into chasing it.
+            // the seq of the input being simulated, on both ends, so the lines match each other and the uplink's:
+            // the server has it on its queue, a predicting client on the input (ReplayBackend stamps input.tick with
+            // the seq the uplink sends, on replayed frames too). The most recently gathered seq is a different tick,
+            // and no tick at all during a replay.
             MoveDebug.montageEvent(
                     host != null && host.level().isClientSide ? "client ran" : "server ran",
                     stream != null ? stream.lastAppliedSeq() : input.tick,
@@ -2550,9 +2321,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                     request.montageRef,
                     request.startPosition);
         }
-        // ⭐ On a server running a client's request, held to the server's own play of the montage
-        // first — which montage, how fast, from where (MontageClaims). Never on a replay: a server
-        // does not replay, and a client runs its own word.
+        // on a server running a client's request, held to the server's own play of the montage first (which montage,
+        // how fast, from where: MontageClaims). Never on a replay: a server does not replay, and a client runs its
+        // own word.
         float rate = request.playRate;
         RootMotionMix mix = request.mix();
         if (prediction != null && !env.resimulating) {
@@ -2571,9 +2342,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 montageClaims().forget(request.montageRef);
             }
         }
-        // ⚠️⚠️ A START replaces whatever is running, so it cancels by kind; a CANCEL ends the one
-        // montage it names — see MontageMoveIntentBlock.cancel(String). An exit that arrives after
-        // the next montage has already started must not take the newcomer's travel with it.
+        // a START replaces whatever is running, so it cancels by kind; a CANCEL ends only the montage it names
+        // (MontageMoveIntentBlock.cancel(String)), so an exit arriving after the next montage started does not take
+        // the newcomer's travel
         boolean changed = request.isStart()
                 ? startMontageTravel(request.montageRef, request.startPosition, rate, mix)
                 : cancelTravelOf(request.montageRef, request.fadeOut);
@@ -2583,14 +2354,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Replaces whatever montage travel is running with {@code ref}'s, from {@code position} at
-     * {@code rate}, mixed in as {@code mix} says.
+     * Replaces whatever montage travel is running with {@code ref}'s, from {@code position} at {@code rate}, mixed in
+     * as {@code mix} says.
      */
     private boolean startMontageTravel(String ref, float position, float rate, RootMotionMix mix) {
         boolean changed = state.layered.cancel(MontageRootMotionMove.TYPE);
         var montage = env.assets == null ? null : env.assets.montage(ref);
         if (montage == null) {
-            // ⚠️ once, not once a request: the reference is a client's to name, a new one every tick if it likes
+            // once, not once a request: the reference is a client's to name, a new one every tick if it likes
             WarnOnce.warn(
                     "montage-travel-unresolved",
                     "montage '{}' was asked to move a body this side cannot resolve "
@@ -2640,10 +2411,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Where the travel of {@code ref} the body carries has got to, had it gone at {@code rate} from where it started —
-     * what a re-anchor goes on from, on the travel's own clock ({@code MontageClaims.review} says why). Read off the move
-     * itself, which counts every frame it ran, where the claims count server ticks; {@code otherwise} when the body
-     * carries none.
+     * Where the body's travel of {@code ref} has got to, had it gone at {@code rate} from its start: what a re-anchor
+     * goes on from, on the travel's own clock ({@code MontageClaims.review} says why). Read off the move, which counts
+     * every frame it ran, where the claims count server ticks; {@code otherwise} when the body carries none.
      */
     private float travelledAt(String ref, float rate, float otherwise) {
         var moves = state.layered.moves();
@@ -2656,14 +2426,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Says why a client's montage travel was not run — once per reason, on the tick it happens and
-     * on no other, naming the montage it happened to first. The body being pulled back is all
-     * anybody sees otherwise, and the usual cause is a script that never hands the server its play's
-     * key.
+     * Says why a client's montage travel was not run, once per reason, naming the first montage it happened to.
+     * Otherwise all anybody sees is the body pulled back; the usual cause is a script that never hands the server its
+     * play's key.
      *
-     * <p>⚠️ Not once per montage: the montage is the client's to name — a clip played as a montage
-     * is a reference anybody can spell anew every tick — and a key made of it was one more entry,
-     * for every request, in a set that never empties (doc 33 §37.12).
+     * <p>Not once per montage: the reference is the client's to name, anew every tick if it likes, and a key made of
+     * it would grow a set that never empties.
      */
     private static void warnRefusedTravel(String ref, int key, @Nullable MontageClaims.Refusal reason) {
         if (reason == null) {
@@ -2735,9 +2503,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * How the montage travel clients asked this server mover for fared: borne out by the server's own
-     * play, refused outright, and taken back after running. Diagnostics — an honest client's play is
-     * only ever the first.
+     * How the montage travel clients asked this server mover for fared: borne out by the server's own play, refused
+     * outright, and taken back after running. Diagnostics; an honest client's is only ever the first.
      */
     public int montageClaimsConfirmed() {
         return montageClaims == null ? 0 : montageClaims.confirmed();
@@ -2752,14 +2519,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Ends a named montage's travel here and now</b>, for a caller that could not get its exit
-     * onto the request stream.
-     *
-     * <p>⚠️ The fallback behind {@link #requestMontageMove}, and it exists because the move no
-     * longer watches the mesh: since {@code MontageRootMotionMove} ends only on an exit that names
-     * a tick, an exit that is dropped is travel nothing takes back until the asset runs out. A
-     * montage whose owner stopped being the predicting copy mid-play is the case — rare, and
-     * silently a second of a body carried by an animation that has finished if nobody catches it.
+     * Ends a named montage's travel here and now, for a caller that could not get its exit onto the request stream:
+     * the fallback behind {@link #requestMontageMove}. Needed because {@code MontageRootMotionMove} does not watch the
+     * mesh and ends only on an exit that names a tick, so a dropped exit is travel nothing takes back until the asset
+     * runs out (say, an owner that stopped being the predicting copy mid-play).
      */
     public boolean cancelMontageTravel(String montageRef) {
         if (!cancelTravelOf(montageRef)) {
@@ -2770,20 +2533,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Ends the montage travel {@code ref} names, or all of it when {@code ref} is empty.
-     *
-     * <p>⚠️ By reference rather than by identity, unlike the component's own book-keeping: the two
-     * ends build their own move objects from the same request, so there is no shared object to
-     * compare — the name is the only thing both sides agree on, and it is enough to tell a dodge's
-     * travel from an attack's.
+     * Ends the montage travel {@code ref} names, or all of it when {@code ref} is empty. By reference, not identity:
+     * the two ends build their own move objects from the same request, so the name is the only thing both agree on,
+     * and it is enough to tell a dodge's travel from an attack's.
      */
     private boolean cancelTravelOf(String ref) {
         return cancelTravelOf(ref, 0f);
     }
 
     /**
-     * The same, letting the travel <b>fade</b> over {@code fade} seconds rather than stopping dead
-     * — see {@link MontageRootMotionMove#fadeFrom}. A fade of zero is the old behaviour.
+     * The same, letting the travel fade over {@code fade} seconds rather than stopping dead (see
+     * {@link MontageRootMotionMove#fadeFrom}); zero stops it dead.
      */
     private boolean cancelTravelOf(String ref, float fade) {
         if (fade > 0f) {
@@ -2801,13 +2561,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (ref == null || ref.isEmpty()) {
             return state.layered.cancel(MontageRootMotionMove.TYPE);
         }
-        // ⚠️ The list is taken once and walked backwards. Both halves of the reason this used to
-        // give have evaporated and are written down rather than left as a rule to obey: cancelling
-        // no longer removes anything from the group (it marks, and the flush carries it out), so
-        // nothing is being removed while indexing; and `moves()` already allocates a copy the moment
-        // anything is queued or cancelled — which is this very path from its second match on — so
-        // "not a copy" was not true either. It is correct as written for a plainer reason: marking
-        // does not disturb the list, so one pass over one snapshot sees every match exactly once.
+        // one pass over one list: moves() returns a copy whenever anything is queued or cancelled, so cancelling while
+        // walking it does not disturb the walk and every match is seen once
         boolean removed = false;
         var moves = state.layered.moves();
         for (int i = moves.size() - 1; i >= 0; i--) {
@@ -2825,8 +2580,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * {@inheritDoc}
      *
-     * <p>Along the body's ground — across its up (doc 43) — which is the world's horizontal for as
-     * long as its up is the world's. A body running along a wall is running, not falling.
+     * <p>Along the body's ground, across its up (doc 43): the world's horizontal while its up is the world's. A body
+     * running along a wall is running, not falling.
      */
     @Override
     public float horizontalSpeed() {
@@ -2872,11 +2627,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Last tick's orientation, so a frame between two ticks can be drawn part way through the turn.
-     *
-     * <p>Vanilla's {@code yBodyRotO} for the one axis it has. These are captured at the top of
-     * {@link #tickMovement}, before the backend runs, which is the same moment
-     * {@code LivingEntity.tick} captures its own.
+     * Last tick's orientation, so a frame between two ticks is drawn part way through the turn: vanilla's
+     * {@code yBodyRotO}, which has only the yaw. Captured at the top of {@link #tickMovement} before the backend runs,
+     * when {@code LivingEntity.tick} captures its own.
      */
     private float renderYawO;
 
@@ -2886,17 +2639,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * {@inheritDoc}
      *
-     * <p>The three angles are measured against the body's up (doc 43), so the drawn body is the
-     * angles turned by the frame they are in — {@link #renderGravityFrame}, which eases a change of
-     * up rather than cutting to it.
+     * <p>The angles are measured against the body's up (doc 43), so the drawn body is the angles turned by their
+     * frame — {@link #renderGravityFrame}, which eases a change of up rather than cutting to it.
      */
     @Override
     public Quaternionf renderOrientation(float partialTicks, Quaternionf dest) {
         renderLocalOrientation(partialTicks, dest);
         float time = drawClock - 1 + partialTicks;
         if (!drawnFrame.isPlaced()) {
-            // never ticked — an editor preview, or the moment before the first tick — so there is
-            // no drawing to ease: the state's own frame
+            // never ticked (an editor preview, or before the first tick): nothing to ease, the state's own frame
             return state.gravity.hasUp() || state.gravity.hasGravity()
                     ? dest.premul(state.worldToGravity(new Quaternionf()))
                     : dest;
@@ -2924,11 +2675,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * {@inheritDoc}
      *
-     * <p>⚠️ On a server the blend is one tick long whatever {@link #upBlendTime} says, so that at
-     * {@code partialTicks = 1} this is exactly the simulation's frame: where a collider or an attack
-     * is on the server must not depend on how long a client takes to draw a flip. A client draws
-     * what it draws, and everything it places from the drawn body — a bone, an effect's anchor, a
-     * dangling chain — goes with the drawing.
+     * <p>On a server the blend is one tick long whatever {@link #upBlendTime} says, so at {@code partialTicks = 1} this
+     * is exactly the simulation's frame: where a collider or an attack is on the server must not depend on how long a
+     * client takes to draw a flip. On a client everything placed from the drawn body (a bone, an effect's anchor, a
+     * dangling chain) goes with the drawing.
      */
     @Override
     public Quaternionf renderGravityFrame(float partialTicks, Quaternionf dest) {
@@ -2949,11 +2699,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- the frame the body is drawn in (doc 43, R9.6) ----
 
     /**
-     * <b>How long a change of up takes to draw</b>, seconds, for a quarter turn or more — a smaller
-     * turn takes its share, and never less than the tick it happened in. Drawing only: the body has
-     * turned in the simulation the tick the change landed. ⭐ Not Unreal's, which draws nothing of a
-     * change of up; the half second is what Minecraft's gravity mods settled on (GravityChanger's
-     * {@code rotationTime}).
+     * How long a change of up takes to draw, seconds, for a quarter turn or more; a smaller turn takes its share, and
+     * never less than one tick. Drawing only: the simulation turned the body on the tick the change landed. Not in
+     * Unreal, which does not ease a change of up; the half second is what Minecraft's gravity mods settled on
+     * (GravityChanger's {@code rotationTime}).
      */
     @Configurable(name = "es.movement.up_blend_time", tips = "es.movement.up_blend_time.tips")
     @ConfigNumber(range = {0, 5})
@@ -2973,13 +2722,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private int drawClock;
 
     /**
-     * <b>Catches the drawing up with the frame the tick left the body in</b>, and tells the entity
-     * which frame it is standing in — see {@link #publishFrame}.
+     * Catches the drawing up with the frame the tick left the body in, and tells the entity which frame it stands in
+     * ({@link #publishFrame}).
      *
-     * <p>A body turned with its up keeps its angles but for a twist about the new up
-     * ({@code MoveState.turningWithUp}); the angles it is drawn <i>from</i> — this tick's
-     * {@link #renderYawO}, vanilla's {@code yBodyRotO} — were captured before the turn, so they take
-     * the same twist here, or the body would spin through it on the way to the next tick.
+     * <p>A body turned with its up keeps its angles but for a twist about the new up ({@code MoveState.turningWithUp}).
+     * The angles it is drawn from ({@link #renderYawO}, vanilla's {@code yBodyRotO}) were captured before the turn, so
+     * they take the same twist here, or the body would spin through it on the way to the next tick.
      */
     private void followDrawnFrame(Entity entity) {
         Vector3f up = state.up(new Vector3f());
@@ -2996,18 +2744,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         publishFrame(entity);
         if (turned && ownsTarget) {
-            // the box stands along the up (EntityMixin.makeBoundingBox), and a box is only made
-            // again when the body is put somewhere — so put it where it is
+            // the box stands along the up (EntityMixin.makeBoundingBox) and is only remade when the body is put
+            // somewhere, so put it where it is
             entity.setPos(entity.getX(), entity.getY(), entity.getZ());
         }
     }
 
     /**
-     * <b>Tells the entity it is standing in a frame of its own</b>, for the vanilla code that asks
-     * the entity rather than the mover — where its eyes are, which way it is looking, how to draw it
-     * (see {@code IESEntity.esBodyFrame}). Only a mover that writes this body's angles says so, as
-     * {@link #applyOrientation} is the only one that writes them; and it keeps saying so until the
-     * drawing has come back upright, which is after the simulation has.
+     * Tells the entity it stands in a frame of its own, for vanilla code that asks the entity rather than the mover:
+     * where its eyes are, which way it looks, how to draw it ({@code IESEntity.esBodyFrame}). Only a mover that writes
+     * this body's angles ({@link #applyOrientation}) says so, and it keeps saying so until the drawing is upright
+     * again, which is after the simulation is.
      */
     private void publishFrame(Entity entity) {
         IESEntity body = IESEntity.of(entity);
@@ -3023,8 +2770,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Nothing may go on believing a body is turned by a mover that has stopped — a detached prefab
-     * would leave its player drawn on the wall for good.
+     * Nothing may go on believing a body is turned by a mover that has stopped: a detached prefab would leave its
+     * player drawn on the wall for good.
      */
     @Override
     public void onDisable() {
@@ -3059,10 +2806,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>What this mover tells navigation it does</b> — Unreal's {@code GetMaxSpeedForNavMovement}, and the rest a
-     * voxel world plans with ({@link MovementForNavigation}). Here only how fast it goes in the mode it is in; a mover
-     * that knows how it walks, jumps, swims, climbs or flies overrides this and says so. Server thread: it may read
-     * the world, as sampling does.
+     * What this mover tells navigation it does — Unreal's {@code GetMaxSpeedForNavMovement}, plus the rest a voxel
+     * world plans with ({@link MovementForNavigation}). Here only the speed of the current mode; a mover that knows
+     * how it walks, jumps, swims, climbs or flies overrides this. Server thread: it may read the world, as sampling
+     * does.
      */
     public MovementForNavigation movementForNavigation() {
         return MovementForNavigation.onlyMoving(maxSpeed());
@@ -3071,27 +2818,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- intent (Unreal's AddInputVector / ConsumeInputVector) ----
 
     /**
-     * Adds to this tick's intent. World space, and <b>not</b> normalised.
+     * Adds to this tick's intent. World space, not normalised: half a stick is half speed, and the solver clamps the
+     * total to 1 so two systems each pushing fully cannot make double speed.
      *
-     * <p>Magnitude is meaningful: half a stick is half speed. The solver clamps the total to 1, so
-     * two systems each pushing fully cannot produce double speed.
-     *
-     * <p><b>Accumulated, not assigned</b>, and cleared on consumption. That is what lets several
-     * systems push in one tick without knowing about each other — a controller, a wind volume, a
-     * conveyor — which is exactly why Unreal's is an accumulator too.
+     * <p>Accumulated, not assigned, and cleared on consumption, so several systems can push in one tick without
+     * knowing about each other, as Unreal's accumulator allows.
      */
     public void addInputVector(float x, float y, float z) {
-        // ⚠️ Unreal guards the same call and only this one — APawn::AddMovementInput →
-        // Internal_AddMovementInput, "if (bForce || !IsMoveInputIgnored())" (Pawn.cpp:861), where
-        // IsMoveInputIgnored is "GetController() != nullptr && GetController()->IsMoveInputIgnored()"
-        // (Pawn.cpp:810). Flags, orientation and intent blocks are not movement input and are not
-        // gated; see ControllerComponent.setIgnoreMoveInput for what that separation is worth.
-        //
-        // ⚠️⚠️ There is no `force` parameter, and Unreal's `bForce` is the reason to say so rather
-        // than to add one. It exists there because a forced push goes through this same funnel; here
-        // a conveyor, a wind volume or a knockback is a LAYERED MOVE, which never reaches this
-        // method at all — so the parameter would have had exactly one caller, a test, which is the
-        // shape of a signature copied rather than needed.
+        // Unreal gates this call and only this one on the move-input lock (APawn::AddMovementInput:
+        // "if (bForce || !IsMoveInputIgnored())"). Flags, orientation and intent blocks are not movement input and
+        // are not gated; see ControllerComponent.setIgnoreMoveInput.
+        // No bForce: there a forced push goes through this funnel, here a conveyor, wind or knockback is a layered
+        // move that never reaches it, so the parameter would only have had a test to call it.
         if (!isMoveInputIgnored()) {
             pendingInput.add(x, y, z);
         }
@@ -3102,13 +2840,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Asks for a velocity this tick rather than a direction</b> — world space, blocks per second.
-     * Unreal's {@code SetVelocityInput}; see {@link MoveInputType#VELOCITY}.
+     * Asks for a velocity this tick rather than a direction, world space, blocks per second — Unreal's
+     * {@code SetVelocityInput}; see {@link MoveInputType#VELOCITY}.
      *
-     * <p>Assigned, not accumulated: a velocity is a statement of the whole answer, and two of them
-     * summed would be a velocity nobody asked for. It replaces any directional push for the tick,
-     * and a zero velocity is "stop" rather than "nothing". Gated by the move-input lock like
-     * {@link #addInputVector}, because it is the same kind of thing.
+     * <p>Assigned, not accumulated: a velocity is the whole answer, and two summed would be one nobody asked for. It
+     * replaces any directional push for the tick, and zero means "stop", not "nothing". Gated by the move-input lock
+     * like {@link #addInputVector}.
      */
     @Override
     public void setVelocityInput(Vector3fc velocity) {
@@ -3119,32 +2856,26 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Asks for this body to be put into a movement mode on the tick this input is simulated —
-     * Unreal's {@code SuggestedMovementMode}, as a request carries it. Empty clears it. For a
-     * request from code rather than a producer, {@link #queueNextMode} is the same thing on the
-     * instant-effect channel.
+     * Asks for this body to be put into a movement mode on the tick this input is simulated — Unreal's
+     * {@code SuggestedMovementMode} on a request. Empty clears it. From code rather than a producer,
+     * {@link #queueNextMode} is the same thing on the instant-effect channel.
      */
     @Override
     public void setSuggestedMovementMode(String modeId) {
         pendingSuggestedMode = modeId == null ? "" : modeId;
     }
 
-    /**
-     * How far the movement base so named is turned about this body's up, or {@code NaN} when it cannot be found —
-     * what a base-relative request is turned back into world space against. The body's own base when it is the one
-     * named, the same lookup a decoded state's base goes through otherwise.
-     */
+    /** The base yaw the request was just turned into world space against, for {@link MoveInput#baseYawApplied}. */
     @Override
     public void baseRelativeApplied(float baseYaw) {
         pendingBaseYawApplied = baseYaw;
     }
 
     /**
-     * <b>Re-reads a base-relative request against the base as it is turned now</b> — Unreal converts at simulation
-     * time ({@code GetMoveInput_WorldSpace}). A replay re-runs ticks whose request was turned into world space a round
-     * trip ago, and bases are not rewound: on a turning deck the recorded push would point where the deck pointed
-     * then. Live, the request was turned this tick and nothing changes. The recorded input is left re-read, so a
-     * second replay of the same tick starts from this one.
+     * Re-reads a base-relative request against the base as it is turned now; Unreal converts at simulation time
+     * ({@code GetMoveInput_WorldSpace}). A replay re-runs ticks whose request was turned into world space a round trip
+     * ago, and bases are not rewound, so on a turning deck the recorded push would point where the deck pointed then.
+     * Live, nothing changes. The recorded input is left re-read, so a second replay of the tick starts from this one.
      */
     private void turnRequestWithBase(MoveInput input) {
         if (Float.isNaN(input.baseYawApplied)) {
@@ -3179,6 +2910,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     private final Vector3f requestScratch = new Vector3f();
 
+    /**
+     * How far the movement base so named is turned about this body's up, or {@code NaN} when it cannot be found: what
+     * a base-relative request is turned into world space against. The body's own base when it is the one named, else
+     * the lookup a decoded state's base goes through.
+     */
     @Override
     public float movementBaseYaw(int baseKind, long baseKey, int basePart) {
         Entity host = hostEntity();
@@ -3204,12 +2940,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final Vector3f baseUp = new Vector3f();
 
     /**
-     * <b>Whether this body's controller is refusing movement input</b> — Unreal's
-     * {@code APawn::IsMoveInputIgnored}, which is one line and reads exactly like this.
-     *
-     * <p>⚠️ <b>No controller means not ignored</b>, not "no opinion". An unpossessed pawn is not a
-     * locked one, and a body whose prefab simply does not carry a controller has to keep walking —
-     * that is every prefab authored before the component existed.
+     * Whether this body's controller refuses movement input — Unreal's {@code APawn::IsMoveInputIgnored}, term for
+     * term. No controller means not ignored: an unpossessed pawn is not a locked one, and a prefab without a
+     * controller has to keep walking.
      */
     public boolean isMoveInputIgnored() {
         ControllerComponent controller = controller();
@@ -3219,11 +2952,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * The controller steering this body, or null — Unreal's {@code GetController}.
      *
-     * <p>⚠️ <b>Not cached, unlike {@link #producers()} one screen down.</b> That one caches because
-     * it builds a list; this allocates nothing and the walk prunes on {@code hasComponentsInSubtree},
-     * so a cache would buy a few instructions and cost the two cases a structure epoch cannot see —
-     * a controller switched off, and one switched back on — each of which would leave a body locked
-     * or unlocked with no way to tell from the outside.
+     * <p>Not cached, unlike {@link #producers()}, which builds a list. This allocates nothing and the walk prunes on
+     * {@code hasComponentsInSubtree}; a cache keyed on the structure epoch would miss a controller switched off or
+     * back on, leaving a body locked or unlocked with no outward sign.
      */
     @Nullable
     public ControllerComponent controller() {
@@ -3233,19 +2964,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- move windows: what a montage's windows hold the body's requests to (doc 57) ----
 
     /**
-     * <b>Which of this body's request fields are held back</b> — jump, crouch, walk, or any field another mod's block
-     * declared lockable. An Input Lock Window takes and gives back its own; Java may too, for any span. Applied to every
-     * request this body's producers gather, a player's and an AI's alike — see {@link MoveInputLocks} for where it
-     * bites and where it does not.
+     * Which of this body's request fields are held back: jump, crouch, walk, or any field another mod's block declared
+     * lockable. An Input Lock Window takes and gives back its own; Java may too, for any span. Applied to every request
+     * this body's producers gather, a player's and an AI's alike; see {@link MoveInputLocks} for where it bites.
      */
     public MoveInputLocks inputLocks() {
         return inputLocks;
     }
 
     /**
-     * <b>Holds the body's turning to {@code override}</b> until {@link #popTurnOverride} gives it back. Overrides stack,
-     * and the last one pushed is the one in force — a window inside another says what happens for its span, and the
-     * outer one's comes back after it. Applied as requests are gathered, like {@link #inputLocks()}.
+     * Holds the body's turning to {@code override} until {@link #popTurnOverride} gives it back. Overrides stack and
+     * the last pushed is in force: a window inside another rules for its span, then the outer one's comes back.
+     * Applied as requests are gathered, like {@link #inputLocks()}.
      */
     public void pushTurnOverride(TurnOverride override) {
         turnOverrides.add(Objects.requireNonNull(override, "override"));
@@ -3278,10 +3008,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Ends {@code ending} the first tick this body is asked to move</b> — walking out of the tail of a swing: an
-     * Input Lock Window's "move ends it after", and anything else that wants the same. Asked as requests are gathered,
-     * after the locks: a body whose walk is still held is not asked to move. Forgotten once it is no longer
-     * {@linkplain EndOnMove#live() live}.
+     * Ends {@code ending} the first tick this body is asked to move: walking out of the tail of a swing, an Input Lock
+     * Window's "move ends it after". Asked as requests are gathered, after the locks, so a body whose walk is still
+     * held is not asked to move. Forgotten once no longer {@linkplain EndOnMove#live() live}.
      */
     public void endOnMove(EndOnMove ending) {
         endOnMove.removeIf(e -> !e.live());
@@ -3292,8 +3021,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         // the facing first, from the request as the producers made it: "the keys steer the swing, but may not walk"
         // is a turn window following the push inside a lock on it, and the lock has to take the push out after
         TurnOverride turn = turnOverride();
-        // ⚠️ only on a gather somebody steers: writing the facing mints a request, and a body nobody drives would
-        // then start applying empty ones (gatherAndApply says why that is not harmless)
+        // only on a gather somebody steers: writing the facing mints a request, and a body nobody drives would then
+        // apply empty ones (gatherAndApply says why that is not harmless)
         if (turn != null && turn.overrides() && intentBuilder.touched()) {
             CharacterIntentBlock asked = intentBuilder.peekCharacter();
             float baseYaw = 0f;
@@ -3337,11 +3066,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>A tick nobody steered, on a body this copy simulates for itself</b> — an AI standing still with nothing to
-     * look at: no request is applied, and the blocks of the last one are held ({@link #receiveIntentBlocks}). The turn
-     * override is kept in step with them anyway — put in while one is in force, so a Locked window holds the body
-     * against its turn generator; taken out once none is, so a window that closed on such a tick does not go on
-     * holding it. A predicting client's held blocks are the server's business as much as its own, and are left alone.
+     * A tick nobody steered on a body this copy simulates for itself (an AI standing still with nothing to look at):
+     * no request is applied and the last one's blocks are held ({@link #receiveIntentBlocks}). The turn override is
+     * kept in step anyway: put in while one is in force, so a Locked window holds the body against its turn generator,
+     * and taken out once none is, so a window that closed on such a tick stops holding it. A predicting client's held
+     * blocks are the server's business as much as its own, and are left alone.
      */
     private void holdTurnOverride() {
         TurnOverride turn = turnOverride();
@@ -3353,8 +3082,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Where the warp target of that name is from the body, in the body's frame, or null when it has none: this tick's
-     * as this client resolved it for its request, or — a body this copy steers itself — as the last tick's sample did.
+     * Where the warp target of that name is from the body, in the body's frame, or null when it has none: as this
+     * client resolved it for this tick's request, or, on a body this copy steers itself, as the last tick's sample did.
      */
     @Nullable
     private Vector3f towardWarpTarget(String name) {
@@ -3388,15 +3117,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Assigns every intent flag at once — what a gathered request does.
+     * Assigns every intent flag at once, as a gathered request does. Wholesale because the producers are the statement
+     * of what is held this tick; with named per-flag calls, a flag beyond them could be authored, sent and recorded
+     * and never reach the solver.
      *
-     * <p>Wholesale rather than bit by bit, because the producers <i>are</i> the statement of what is
-     * held this tick: a bit they did not set is a bit nothing is asking for. It used to be four
-     * named calls, which meant a flag beyond those four could be authored, sent and recorded and
-     * then never reach the solver.
-     *
-     * <p>{@code commandedFlags} is deliberately unaffected: {@code gatherAndApply} ORs it back in
-     * afterwards, so {@code /es hold} and the tests still work on a mover that also has producers.
+     * <p>{@code commandedFlags} is unaffected: {@code gatherAndApply} ORs it back in afterwards, so {@code /es hold}
+     * still works on a mover that also has producers.
      */
     @Override
     public void setIntentFlags(int flags) {
@@ -3404,12 +3130,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Takes the blocks off a gathered request, to be handed to the solver at {@link #consumeInput}.
-     *
-     * <p>Held rather than written straight into {@code pending}, for the reason every other part of
-     * the intent is: {@link #consumeInput} clears that object at the start of the tick it builds,
-     * and a block written before then would be wiped by the very call that was supposed to deliver
-     * it. Symptom: a custom button that works in a unit test and does nothing in the world.
+     * Takes the blocks off a gathered request, to be handed to the solver at {@link #consumeInput}. Held rather than
+     * written into {@code pending}, like the rest of the intent: {@link #consumeInput} clears that object at the start
+     * of the tick it builds, which would wipe a block written earlier.
      */
     @Override
     public void receiveIntentBlocks(MoveIntent intent) {
@@ -3417,21 +3140,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The blocks of the last request applied to this mover, held between ticks.
-     *
-     * <p>Held state like {@link #pendingFlags}, not an edge: a request arrives once per tick and the
-     * solver reads it once per tick, but a mover whose producers went quiet keeps asking for what it
-     * was last asked for, which is what makes {@code gatherAndApply}'s "nobody is steering" branch
-     * mean anything.
+     * The blocks of the last request applied to this mover, held between ticks like {@link #pendingFlags}, not an
+     * edge: a mover whose producers went quiet keeps asking for what it was last asked, which is what gives
+     * {@code gatherAndApply}'s "nobody is steering" branch its meaning.
      */
     private final MoveIntent pendingIntent = new MoveIntent(0);
 
     /**
-     * Where the controller is looking — separate from where the body is facing.
-     *
-     * <p>They are different quantities and conflating them is a mistake that is expensive to undo:
-     * aim offsets and turn-in-place are both built on the difference, and a mover that turns its
-     * whole body to look at something can never express either.
+     * Where the controller is looking, separate from where the body faces: aim offsets and turn-in-place are built on
+     * the difference, and a mover that turns its whole body to look can express neither.
      */
     public void setControlRotation(float yaw, float pitch) {
         controlYaw = yaw;
@@ -3440,18 +3157,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Which way whatever is steering wants the <b>body</b> to face this tick — a world-space
-     * direction, zero for "keep facing where it faces". Unreal's {@code OrientationIntent}; see
-     * {@code MoveInput.orientationIntent}.
+     * Which way whatever steers wants the body to face this tick: a world-space direction, zero for "keep facing
+     * where it faces" — Unreal's {@code OrientationIntent}; see {@code MoveInput.orientationIntent}.
      *
-     * <p>⚠️ <b>Nothing turns the body unless something calls this.</b> A mover pushed with
-     * {@link #addInputVector} alone walks without turning, as it does in Unreal: facing the way you
-     * walk is a producer's decision ({@code PlayerInputComponent}'s orientation settings), not a
-     * property of walking.
+     * <p>Nothing turns the body unless something calls this. A mover pushed with {@link #addInputVector} alone walks
+     * without turning, as in Unreal: facing the way you walk is a producer's decision ({@code PlayerInputComponent}'s
+     * orientation settings), not a property of walking.
      *
-     * <p>Cleared on consumption like the rest of the intent, so "nothing said anything" is a state
-     * this can return to. Latching it would make the last driver's facing the answer for ever, which
-     * is the fault {@link #clearControlRotation} exists to undo for the control rotation.
+     * <p>Cleared on consumption like the rest of the intent; latched, the last driver's facing would be the answer
+     * for ever.
      */
     @Override
     public void setOrientationIntent(Vector3fc direction) {
@@ -3459,14 +3173,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Where the controller is looking, or the body's own facing while nothing is steering.
-     *
-     * <p>The fallback is not a placeholder: an unsteered mover <i>is</i> looking where it faces, so
-     * the aim offset an animation graph computes from {@code controlYaw - actorYaw} comes out at
-     * zero, which is the truth. Returning the raw field instead reported a control yaw of 0° for
-     * every mover ever built — nothing calls {@link #setControlRotation} until a controller exists —
-     * so an entity facing south read as 180° of aim offset and its upper body twisted for no reason.
-     * Nothing consumed it yet, which is exactly why it would have shipped.
+     * Where the controller is looking, or the body's own facing while nothing steers. An unsteered mover is looking
+     * where it faces, so an aim offset computed from {@code controlYaw - actorYaw} is zero. The raw field would read
+     * 0° until a controller sets it, twisting the upper body of an entity facing south by 180°.
      */
     @Override
     public float controlYaw() {
@@ -3484,14 +3193,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Forgets who was steering, so the body's own facing becomes the answer again.
-     *
-     * <p>Called when a driver leaves. Without it the latch is write-once: a mover that has been
-     * possessed once reports the last driver's look direction for the rest of its life, and the
-     * fallback documented on {@link #controlYaw()} — the one that exists precisely to stop an aim
-     * offset being computed against a number nobody is looking along — becomes unreachable. The
-     * symptom is an upper body twisted toward wherever the last player happened to be facing,
-     * seconds or minutes after they let go.
+     * Forgets who was steering, so the body's own facing is the answer again. Called when a driver leaves; without
+     * it the latch is write-once, and the body's upper body stays twisted toward the last driver's look long after
+     * they let go.
      */
     public void clearControlRotation() {
         controlRotationSet = false;
@@ -3500,13 +3204,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The body's own facing, which is the state's and not the entity's.
-     *
-     * <p>It used to read the target's {@code yaw()}, which on a living entity is where the
-     * <b>head</b> is pointing — so an unsteered mover reported an aim offset of however far its
-     * host's head happened to be turned, against a body angle taken from somewhere else entirely.
-     * Reading the state makes {@link #controlYaw()}'s documented fallback exactly true: with nothing
-     * steering, {@code controlYaw − yaw} is zero.
+     * The body's own facing: the state's, not the target's {@code yaw()}, which on a living entity is the head and
+     * would put an unsteered mover's aim offset at however far the head was turned.
      */
     private float bodyYaw() {
         return state.yaw;
@@ -3516,30 +3215,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return state.pitch;
     }
 
-    // ⚠️⚠️⚠️ The two input locks were HERE, as a pair of counters on this class, and they have moved
-    // to ControllerComponent — which is where Unreal keeps them (AController) and where the thing
-    // that takes them can be addressed. A UMoverComponent has no such API in the engine; these were
-    // put on the mover because this project had no controller object at all, and the only reason
-    // they worked is that the mover happened to be the one per-body thing everything could find.
-    // What is left here is the question a pawn asks its controller: isMoveInputIgnored(), above.
+    // The input locks are on ControllerComponent, where Unreal keeps them (AController); a UMoverComponent has no
+    // such API. What is left here is the question a pawn asks its controller: isMoveInputIgnored(), above.
 
     /**
-     * Takes the accumulated intent and clears it — Unreal's {@code ConsumeInputVector}.
-     *
-     * <p>Exactly once per tick, from the simulation. Consuming it is what makes "several systems
-     * each pushed a bit" add up to one decision instead of the last writer winning.
+     * Takes the accumulated intent and clears it — Unreal's {@code ConsumeInputVector}. Exactly once per tick, from
+     * the simulation, so several systems' pushes add up to one decision instead of the last writer winning.
      */
     protected MoveInput consumeInput() {
         MoveInput input = pending;
         input.clear();
-        // ⚠️⚠️ A lock taken AFTER something pushed this tick still takes that push — one tick of
-        // walking, and Unreal has exactly the same window (it gates AddMovementInput and nothing
-        // downstream). There WAS a clear-on-engage here, and it had to go when `force` arrived:
-        // a gate at consume time cannot tell a forced push from an ordinary one, so it silently
-        // swallowed the conveyor as well as the walk. One gate, where the engine puts it.
+        // A lock taken after something pushed this tick still lets that push through: one tick of walking, the same
+        // window Unreal has (it gates AddMovementInput and nothing downstream). One gate, where the engine puts it.
         if (pendingIsVelocity) {
-            // one kind of move input per tick, as Unreal's request carries one — the velocity is
-            // the whole answer, so a directional push alongside it is not added in
+            // one kind of move input per tick, as Unreal's request carries one: the velocity is the whole answer, so
+            // a directional push alongside it is not added in
             input.intent.set(pendingVelocityInput);
             input.moveInputType = MoveInputType.VELOCITY;
         } else {
@@ -3551,28 +3241,23 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         input.flags = pendingFlags;
         input.controlYaw = controlYaw();
         input.controlPitch = controlPitch();
-        // and whether that is a controller's look or the body's own facing standing in for one. The
-        // solver cannot tell from the number — every angle is a legal look direction — and the
-        // difference decides whether the body-to-look leash applies at all. See MoveFlags.LOOK.
+        // and whether that is a controller's look or the body's facing standing in. The solver cannot tell from the
+        // number, and the difference decides whether the body-to-look leash applies. See MoveFlags.LOOK.
         input.set(MoveFlags.LOOK, controlRotationSet);
         input.orientationIntent.set(pendingOrientation);
-        // ⚠️ Whatever the last request's own features asked for, and this call is not optional:
-        // clear() above deliberately leaves the block slots holding last tick's objects so they can
-        // be reused, and this is what assigns every one of them. Skipping it would leave the solver
-        // reading the previous tick's blocks.
+        // not optional: clear() leaves the block slots holding last tick's objects for reuse, and this assigns every
+        // one of them; skipped, the solver would read the previous tick's blocks
         input.copyIntentBlocksFrom(pendingIntent);
-        // ⚠️⚠️⚠️ ...and a montage request is spent on the tick it reaches. These blocks are held
-        // state — a mover whose producers went quiet keeps asking for what it was last asked — which
-        // is right for the character block and wrong for this one, an event. A driver standing still
-        // the tick after its START left the builder untouched, so the START stayed here and ran again
-        // every tick, restarting its own travel each time, while the server, applying every request
-        // it simulates, ran it once. A server running a silent driver as its last request did the same.
+        // ...and a montage request is spent on the tick it reaches. The held blocks are right for the character block
+        // and wrong for this event: a driver standing still after its START left the builder untouched, so the START
+        // ran again every tick, restarting its travel, while the server ran it once. A server running a silent driver's
+        // last request (ServerPrediction, after its silence limit) did the same, so the reset is on this common path.
         MontageMoveIntentBlock spent = pendingIntent.peek(MontageMoveIntentBlock.TYPE);
         if (spent != null) {
             spent.reset();
         }
-        // and what a predicting owner queued for itself, on this frame's input and never its
-        // request — see MoveInput.localEffects
+        // and what a predicting owner queued for itself, on this frame's input and never its request — see
+        // MoveInput.localEffects
         input.localEffects.drainFrom(ownEffects);
 
         pendingInput.zero();
@@ -3580,19 +3265,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         pendingVelocityInput.zero();
         pendingIsVelocity = false;
         pendingSuggestedMode = "";
-        // flags are held state, not edges: the solver turns "jump is down" into "jump was pressed".
-        // Clearing them here would make a key held across a tick boundary read as a new press.
+        // flags are held state, not edges: the solver turns "jump is down" into "jump was pressed", and clearing
+        // them here would make a key held across a tick boundary read as a new press
         return input;
     }
 
     /**
-     * <b>Puts this mover back to {@code snapshot}</b>, for a backend about to replay from
-     * {@code newPendingFrame}.
+     * Puts this mover back to {@code snapshot}, for a backend about to replay from {@code newPendingFrame}.
      *
-     * <p>Unreal's state machine answers a rollback first, with its {@code RollbackModifiers}
-     * ({@code KinematicActorSimulation.cpp:142}, {@code MovementModeStateMachine.cpp:981-1030}): a
-     * modifier the restore brought in is started, one it took away is ended, and a survivor keeps
-     * its handle. Then everything watching is told — {@link #notifySimulationRollback}.
+     * <p>Modifiers are answered first, as Unreal's {@code RollbackModifiers}: one the restore brought in is started,
+     * one it took away is ended, and a survivor keeps its handle. Then everything watching is told
+     * ({@link #notifySimulationRollback}).
      */
     void rollBackTo(MoveSnapshot snapshot, Entity entity, int newPendingFrame) {
         // what had started and not yet been told it ended, as the state being thrown away had it
@@ -3607,34 +3290,27 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final List<MovementModifier> startedBeforeRollback = new ArrayList<>(2);
 
     /**
-     * The simulation was corrected — tell everything that was watching.
+     * The simulation was corrected: tell everything that was watching. Once per correction however many ticks are
+     * re-run, since a watcher only has to resynchronise once.
      *
-     * <p>Once per correction, however many ticks are about to be re-run: what a watcher has to do
-     * is resynchronise, and telling it fifteen times would have it do that fifteen times.
+     * <p>Clears the blackboard, winds the rollback blackboard back, then, when this mover is on a prefab tree, tells
+     * every component on it — Unreal's {@code OnPostSimulationRollback} broadcast.
      *
-     * <p>Clears the blackboard and winds the rollback blackboard back, then — when this mover is on
-     * a prefab tree — tells every component on it: Unreal's {@code OnPostSimulationRollback}
-     * broadcast. A mover held directly by an entity has no tree and no watchers, which is the
-     * ordinary server case.
-     *
-     * <p><b>Not</b> {@link #onSimulationRollback()}, which this class inherits from
-     * {@link ESComponent} and deliberately leaves as a no-op. That one means "you were watching a
-     * mover that got corrected"; this one means "you are the mover, announce it". Naming them the
-     * same made the subtree walk call back into the mover that started it.
+     * <p>Not {@link #onSimulationRollback()}, which this class inherits from {@link ESComponent} and leaves a no-op:
+     * that one means "you watched a mover that got corrected", this one "you are the mover, announce it". One name
+     * made the subtree walk call back into the mover that started it.
      */
     void notifySimulationRollback(int newPendingFrame) {
         rollbackEpoch++;
         // the next round of tag events may be the correction's doing — see MoverEventContext
         rolledBackSinceDispatch = true;
-        // what the pieces left each other describes a timeline that has just been thrown away —
-        // Unreal invalidates its board here too (KinematicActorSimulation.cpp:144)
+        // what the pieces left each other describes a timeline just thrown away; Unreal invalidates its board here too
         env.blackboard.invalidate(MoverBlackboard.InvalidationReason.ROLLBACK);
-        // ...and winds the rollback board back to the frame about to be run again — Unreal's
-        // order (KinematicActorSimulation.cpp:144-149)
+        // ...and winds the rollback board back to the frame about to be run again, in Unreal's order
         env.rollbackBlackboard.beginRollback(newPendingFrame);
-        // ...inside which its state machine enters the mode the restore put the body in, when that
-        // is not the one it was in: out of one, into the other, the change recorded on the frame run
-        // again and announced (OnSimulationRollback, MovementModeStateMachine.cpp:539-547)
+        // ...inside which the state machine enters the mode the restore put the body in, when that is not the one it
+        // was in: out of one, into the other, recorded on the frame run again and announced (Unreal's
+        // OnSimulationRollback)
         activateMode(newPendingFrame);
         env.rollbackBlackboard.endRollback();
         if (owner() != null) {
@@ -3643,22 +3319,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>This mover's rollback blackboard</b>, as the rest of the world reads it — Unreal's
-     * {@code GetRollbackBlackboardExternal} ({@code MoverComponent.h:599}). Outside a simulation
-     * frame it answers with the values of the last frame that finished; see
-     * {@link com.lowdragmc.entitystudio.core.movement.RollbackBlackboard}.
+     * This mover's rollback blackboard as the rest of the world reads it — Unreal's
+     * {@code GetRollbackBlackboardExternal}. Outside a simulation frame it answers with the last finished frame's
+     * values; see {@link com.lowdragmc.entitystudio.core.movement.RollbackBlackboard}.
      */
     public final RollbackBlackboard rollbackBlackboard() {
         return env.rollbackBlackboard;
     }
 
     /**
-     * How many times this mover has been corrected.
-     *
-     * <p>A counter rather than a callback for the readers that only need to notice: comparing it
-     * against a remembered value is how a per-frame consumer detects a correction it was not
-     * present for, which a one-shot notification cannot tell it. The same shape
-     * {@code AnimationBlueprintComponent.timelineEpoch} already uses, for the same reason.
+     * How many times this mover has been corrected. A counter rather than a callback: comparing it to a remembered
+     * value lets a per-frame reader detect a correction it was not present for, as
+     * {@code AnimationBlueprintComponent.timelineEpoch} does.
      */
     @Override
     public int rollbackEpoch() {
@@ -3668,57 +3340,44 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- the tick ----
 
     /**
-     * <b>Pull the input, then simulate.</b> Once per tick, from the tree pump.
+     * Pull the input, then simulate. Once per tick, from the tree pump.
      *
-     * <p>Pulling is Mover's shape — {@code UMoverComponent} gathers from its
-     * {@code InputProducers} inside its own tick — and Epic's comment says why: if producers pushed,
-     * the order of "read the keys" and "simulate them" would be whatever order two components
-     * happened to tick in. On a prefab tree that is document order, which is not a thing an author
-     * thinks about, and getting it backwards costs one tick of latency that nothing reports.
+     * <p>Pulling is Mover's shape ({@code UMoverComponent} gathers from its {@code InputProducers} inside its own
+     * tick): if producers pushed, "read the keys" and "simulate them" would run in whatever order two components
+     * tick, document order on a prefab tree, and backwards costs a tick of latency nothing reports.
      *
-     * <p>It also retires {@code ticksItself()}. That method existed only because an autonomous
-     * mover's clock belonged to whatever sampled its input; now the sampling is here, so the clock
-     * is here too, for every role.
+     * <p>Branches on the role, as Unreal's {@code UCharacterMovementComponent::TickComponent} routes a locally
+     * controlled character, a remotely driven one and a proxy differently: how many times this runs, and driven by
+     * what, is a fact about whose copy this is.
      *
-     * <p><b>Branches on the role, which is what Unreal does.</b>
-     * {@code UCharacterMovementComponent::TickComponent} routes a locally-controlled character to
-     * {@code ControlledCharacterMove}, a remotely-driven one to {@code ServerAutonomousProxyTick},
-     * and a proxy to {@code SimulatedTick} — because "how many times does this run, and driven by
-     * what" is a fact about whose copy this is.
-     *
-     * <p>⚠️ <b>{@code deltaSeconds} is deliberately ignored.</b> A solver that a client replays during
-     * prediction has to take the same step every time or the replay disagrees with what it is
-     * replaying, so the step is fixed at {@code MoveInput.dt = 1/20} and is not something the pump
-     * gets to vary. Which also means a mover must never be given a
-     * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponent#setTickInterval(int) tick interval}:
-     * skipping ticks would not slow it down, it would silently delete them from the simulation.
+     * <p>{@code deltaSeconds} is ignored on purpose: a solver a client replays must take the same step every time, so
+     * it is fixed at {@code MoveInput.dt = 1/20}. So a mover must never be given a
+     * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponent#setTickInterval(int) tick interval}: skipped ticks
+     * would be silently deleted from the simulation, not slowed.
      */
     @Override
     public void updateTick(float deltaSeconds) {
-        // settles which mode a fresh mover is in, before anything can be asked to publish it. A
-        // MoveState starts at MovementModes.NONE, and "undecided" is not something to tell a client
+        // settles which mode a fresh mover is in before anything publishes it: "undecided" is not for a client
         modes();
         if (owner() == null) {
             return;
         }
         switch (role) {
             case AUTONOMOUS -> tickPredicted();
-            // a proxy is told where its body is; producers on it would be describing a decision
-            // somebody else already made, and SimulatedBackend would throw the result away
+            // a proxy is told where its body is; producers on it would describe a decision somebody else made, and
+            // SimulatedBackend would throw the result away
             case SIMULATED -> tickMovement();
             case AUTHORITY -> {
                 if (prediction != null) {
-                    // Somebody holding the controls decides how many times this mover runs, not just
-                    // what it runs with: a client whose messages arrived in a burst has to be
-                    // simulated once for each, or the two ends disagree about how many ticks
-                    // happened. Local producers stay out of it — see WalkForwardComponent.
+                    // whoever holds the controls decides how many times this mover runs: a burst of client messages
+                    // is simulated once each, or the ends disagree on how many ticks happened. Local producers stay
+                    // out of it — see WalkForwardComponent.
                     prediction.tick(this);
-                    // the montage travel those requests run, held to the server's own play of it
-                    // (MontageClaims) — before the comparison, so a correction carries a take-back
+                    // the montage travel those requests run, held to the server's own play of it (MontageClaims),
+                    // before the comparison so a correction carries a take-back
                     reviewMontageClaims();
-                    // and immediately after, while "the move just applied" is still the newest thing
-                    // either end knows about. A tick later the client has moved on and the
-                    // comparison would be against a moment that has passed.
+                    // and compared straight after, while the move just applied is still the newest thing both ends
+                    // know; a tick later the client has moved on
                     MoveNetwork.correctIfNeeded(this, hostEntity());
                     // a physics character's state goes every frame instead (doc 61 §3.9.4)
                     MoveNetwork.sendFrameState(this, hostEntity());
@@ -3731,13 +3390,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * A copy that computes its own position: gather, apply, simulate, then tell the server.
-     *
-     * <p>The order of the last two is the part worth stating. The sequence number a correction will
-     * name is minted by {@link ReplayBackend} as it records the frame, so the request cannot be
-     * stamped until after the simulation that recorded it — a client that numbered its own would be
-     * agreeing with the server only by luck, and {@code ReplayBackend.sequence}'s javadoc records
-     * what happened the one time it did.
+     * A copy that computes its own position: gather, apply, simulate, then tell the server. In that order because the
+     * sequence number a correction will name is minted by {@link ReplayBackend} as it records the frame; a client
+     * numbering its own requests would agree with the server only by luck.
      */
     private void tickPredicted() {
         dropCorrectionAlreadyAgreedWith();
@@ -3746,8 +3401,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         takeFrameStates();
         resimulatePhysicsIfAsked();
         if (rolledBackSinceDispatch) {
-            // what the rollback changed is a round of its own, marked as such: the tick about to run
-            // is news, and a jump pressed on the tick a correction lands on is not a taken-back one
+            // what the rollback changed is a round of its own, marked so: the tick about to run is news, and a jump
+            // pressed on the tick a correction lands is not a taken-back one
             dispatchTagChanges();
         }
         MoveIntent intent = gatherAndApply();
@@ -3759,9 +3414,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         ReplayBackend replay = backend instanceof ReplayBackend replaying ? replaying : null;
         int seq = replay == null ? -1 : replay.latestTick();
         if (seq < 0 || intent == null) {
-            // nothing recorded, or nothing on this tree produces input — either way there is no
-            // request to name and none to send. A predicting copy with no producer is a copy
-            // nobody is driving, which is what the server's silence timeout is for.
+            // nothing recorded, or nothing on this tree produces input: no request to send. A predicting copy with no
+            // producer is one nobody drives, which the server's silence timeout handles.
             return;
         }
         if (uplink == null) {
@@ -3775,16 +3429,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private MoveUplink uplink;
 
     /**
-     * A correction that has arrived and not been applied yet.
+     * A correction that has arrived and not been applied yet. Held rather than applied where it lands, as Unreal's
+     * {@code ClientAdjustPosition} only sets {@code bUpdatePosition} and rolls back on the next movement tick: a
+     * correction is a teleport plus a replay, and doing that from a packet handler moves an entity when nothing in
+     * the tick expects it.
      *
-     * <p>Held rather than applied where it lands, which is Unreal's arrangement too:
-     * {@code ClientAdjustPosition} sets {@code bUpdatePosition} and the rollback happens in
-     * {@code ClientUpdatePositionAfterServerUpdate} on the next movement tick. A correction is a
-     * teleport plus a replay of every input since, and doing that from a packet handler moves an
-     * entity at a moment nothing else in the tick is expecting it to move.
-     *
-     * <p>Newest wins: two corrections in one tick describe the same divergence, and the older one is
-     * about a moment the newer one has already accounted for.
+     * <p>Newest wins: two corrections in one tick describe the same divergence, and the newer has accounted for the
+     * older's moment.
      */
     @Nullable
     private volatile MoveCorrection pendingCorrection;
@@ -3795,8 +3446,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * A physics character's state after one of its frames, as the server ran it (doc 61 §3.9.4) — from the network, kept
-     * on this mover's next predicted tick for the frames run again.
+     * A physics character's state after one of its frames as the server ran it (doc 61), from the network; taken on
+     * this mover's next predicted tick for the frames run again.
      */
     public void receiveFrameState(MoveCorrection state) {
         receivedFrameStates.add(state);
@@ -3829,16 +3480,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final MoveSnapshot ownSnapshot = new MoveSnapshot();
 
     /**
-     * <b>Drops a correction for a frame this copy already ended where the server did</b> — Unreal's client-side
-     * {@code ShouldReconcile}: the predicted state at that frame against the authority's, rolled back only when they
-     * differ ({@code MoverNetworkPredictionLiaison.cpp:61-63}), on what the server compares too — the place, the mode
-     * and the modifiers ({@link ServerPrediction#correctionFor}).
+     * Drops a correction for a frame this copy already ended where the server did — Unreal's client-side
+     * {@code ShouldReconcile}, which rolls back only when the predicted and authoritative states differ. Compared on
+     * what the server compares: place, mode and modifiers ({@link ServerPrediction#correctionFor}).
      *
-     * <p>The server judges the claim the client sent, and a claim can be older than this copy's history: a shove the
-     * server put on a frame already run arrives late and is replayed into place ({@link #applyReceivedScheduled}), and
-     * the claim that went up before it disagrees — so the correction names the place this copy has already reached, and
-     * taken it moves nothing and still rolls back. Checked before a late arrival is placed: a correction that stands
-     * places it itself, and one dropped here leaves it to the replay.
+     * <p>The server judges the claim the client sent, which can be older than this copy's history: a shove the server
+     * put on a frame already run arrives late and is replayed into place ({@link #applyReceivedScheduled}), so the
+     * correction names where this copy already is, and taking it would move nothing yet still roll back. Checked
+     * before a late arrival is placed: a correction that stands places it itself, one dropped here leaves it to the
+     * replay.
      */
     private void dropCorrectionAlreadyAgreedWith() {
         MoveCorrection correction = pendingCorrection;
@@ -3891,12 +3541,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Puts this copy back where the server says it was, and re-runs everything since.
-     *
-     * <p>The visual offset is measured across the whole operation — restore <i>and</i> replay — so
-     * what the drawing has to catch up with is the net error, not the intermediate jump backwards.
-     * Taking it around the restore alone would tell the renderer to hide a movement that the replay
-     * was about to undo anyway.
+     * Puts this copy back where the server says it was, and re-runs everything since. The visual offset is measured
+     * across restore and replay together, so the drawing catches up with the net error, not the intermediate jump
+     * backwards the replay undoes.
      */
     private void applyPendingCorrection() {
         MoveCorrection correction = pendingCorrection;
@@ -3912,14 +3559,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         double wasY = entity.getY();
         double wasZ = entity.getZ();
         if (!correction.into(correctionSnapshot, this, entity)) {
-            // the state was written against a shape this side does not share, so there is nothing
-            // safe to roll back to. Already logged by MoveStateCodec; this copy keeps predicting
+            // written against a shape this side does not share: nothing safe to roll back to. Already logged by
+            // MoveStateCodec; this copy keeps predicting
             return;
         }
         // what the server ran by the move it names is in its state — see ScheduledMovementQueue.ranThrough
         scheduled.ranThrough(correction.seq());
         if (target instanceof PhysicsMovementTarget physical) {
-            // put in where the physics runs again from, before this frame (doc 61 §3.9)
+            // put in where the physics runs again from, before this frame (doc 61)
             long from = replay.correctPhysicsAfter(this, entity, physical, correction.seq(), correctionSnapshot);
             if (from != Long.MIN_VALUE) {
                 physical.physics().rewind().requestResimulation(from);
@@ -3929,16 +3576,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return;
         }
         if (!replay.correctAfter(this, entity, correction.seq(), correctionSnapshot)) {
-            // the move it names has aged out of the ring, so there is nothing to replay onto it.
-            // Taking the state anyway is still right — it is newer than anything here — but every
-            // input since is lost, which is what a connection that stalled for two seconds costs.
+            // the move it names aged out of the ring, so there is nothing to replay onto. The state is still newer
+            // than anything here, so it is taken, but every input since is lost (the cost of a stalled connection)
             rollBackTo(correctionSnapshot, entity, correction.seq() + 1);
             EntityStudio.LOGGER.debug("correction for move {} arrived after its history expired", correction.seq());
         }
-        // ⚠️ On the base where this client has it now, before the offset is measured: with nothing to replay (the
-        // correction names the newest move, as on a LAN it mostly does) the restore left the body where the SERVER saw
-        // the base, and the drawing would jump back by the two ends' disagreement about the base and creep forward
-        // again
+        // on the base where this client has it now, before the offset is measured: with nothing to replay (the
+        // correction names the newest move, as on a LAN it mostly does) the restore left the body where the server
+        // saw the base, and the drawing would jump back by the ends' disagreement about the base and creep forward
         based.resolveIn(entity.level());
         state.resolveMovementBase(based);
         carryToBase(entity);
@@ -3954,12 +3599,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * How many corrections this copy has taken, and how far they moved it in total.
-     *
-     * <p>Diagnostics, and they exist because "the server disagreed" has no other symptom a person can
-     * see: a correction that lands every few ticks is a body that visibly stutters, and a correction
-     * that never lands is a body the world cannot touch. Neither one throws, logs or fails a test,
-     * so until these were counted the only way to tell them apart was to guess.
+     * How many corrections this copy has taken, and how far they moved it in total. Diagnostics: a correction every
+     * few ticks is a stuttering body, one that never lands is a body the world cannot touch, and neither throws, logs
+     * or fails a test.
      */
     public int correctionsApplied() {
         return correctionsApplied;
@@ -3979,21 +3621,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private double correctionRise;
 
     /**
-     * Asks every producer on this mover's own tree what it wants, in tree order.
-     *
-     * <p>The builder is seeded with the body's facing so "forward" means forward, and the
-     * orientation policy runs once at the end rather than once per producer — see
-     * {@link OrientationPolicy}.
+     * Asks every producer on this mover's own tree what it wants, in tree order. The builder is seeded with the body's
+     * facing so "forward" means forward.
      */
     @Nullable
     protected MoveIntent gatherInput() {
         List<InputProducerComponent> found = producers();
         if (found.isEmpty()) {
-            // Nothing to ask, so nothing is built. Worth the branch: this is every mover in the
-            // world that nobody steers, and building a request for it would mint a record per
-            // mover per tick — at the thousand-entity scale es_bench measures, twenty thousand a
-            // second describing an empty request. Null is also the honest answer to "what did the
-            // producers ask for" when there are none.
+            // nothing to ask, so nothing built: this is every mover nobody steers, and a request would mint a record
+            // per mover per tick. Null is also the honest answer when there are no producers.
             return null;
         }
         intentBuilder.reset(state.yaw, state.pitch);
@@ -4001,69 +3637,51 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             found.get(i).produceInput(nextSeq, intentBuilder);
         }
         if (montageRequested) {
-            // once, on this request: the block is an event, and a request that does not carry it
-            // means "no change", so the ticks after it say nothing
+            // once, on this request: the block is an event, and a request without it means "no change"
             intentBuilder.block(MontageMoveIntentBlock.TYPE).copyFrom(montageRequest);
             montageRequest.reset();
             montageRequested = false;
         }
         if (role == MovementRole.AUTONOMOUS) {
-            // the warp targets as this client sees the world, for its own run of the tick, its
-            // replays of it and the server's run of it alike — Unreal's FMoverMotionWarpingInputs
+            // the warp targets as this client sees the world, for its own run of the tick, its replays and the
+            // server's run alike — Unreal's FMoverMotionWarpingInputs
             snapshotWarpTargets();
         }
-        // ⚠️ AFTER the producers rather than instead of them, which is not the same as Unreal's
-        // placement and is deliberate: APawn::AddMovementInput is the one funnel every source goes
-        // through there, and ours are components with their own bookkeeping — a producer skipped
-        // entirely would not clear its frame cache, and the push it was holding would arrive the
-        // tick the lock came off. Everything else a producer writes still counts: "cannot walk" is
-        // not "cannot look, jump, or be steered by a script".
-        //
-        // ⚠️⚠️⚠️ AND THIS IS WHAT DECIDES WHAT GOES ON THE WIRE, which is the whole reason it is
-        // not redundant with the gate in addInputVector. The request built here is recorded and
-        // sent upstream; the server replays it and has no lock of its own to refuse it with. A
-        // client that locked its own movement and still asked the server to walk would be corrected
-        // every tick, and it would read as a network fault.
-        //
-        // ⚠️⚠️⚠️ Written into the block rather than through `move`, which ADDS: `move(0, 0)`
-        // contributed nothing and left the walk standing, so this was a no-op from the day it was
-        // written — found by MoveInputGateTest, because the end-to-end tests all loop back round
-        // through MoveIntent.applyTo into addInputVector and pass either way. peekCharacter also
-        // returns null on an untouched builder, which is what the old `touched()` guard was for:
-        // calling `move` created the block, and an all-zero request applied absolutely cleared a
-        // JUMP something had set by hand.
+        // The move-input lock, applied after the producers rather than instead of them, unlike Unreal's single funnel
+        // (APawn::AddMovementInput): ours are components with their own bookkeeping, and a skipped producer would not
+        // clear its frame cache, so its held push would arrive the tick the lock came off. Everything else a producer
+        // writes still counts: "cannot walk" is not "cannot look, jump or be steered by a script".
+        // This decides what goes on the wire, so it is not redundant with the gate in addInputVector: the server
+        // replays the request with no lock of its own, and a client that locked itself but asked to walk would be
+        // corrected every tick.
+        // Written into the block, not through move(), which adds. peekCharacter is null on an untouched builder, so
+        // an all-zero request is not minted to clear a jump something set by hand.
         CharacterIntentBlock asked = intentBuilder.peekCharacter();
         if (asked != null && isMoveInputIgnored()) {
             asked.forward = 0f;
             asked.strafe = 0f;
-            // and a velocity is move input too — the same lock, the same reason it has to be taken
-            // off the wire rather than only refused locally
+            // a velocity is move input too, and has to be taken off the wire for the same reason
             asked.moveInputType = MoveInputType.DIRECTIONAL_INTENT;
             asked.velocity.zero();
         }
-        // and what a montage's windows hold the body to — here for the same two reasons: after every producer, and
-        // so it is what goes on the wire
+        // and what a montage's windows hold the body to, for the same two reasons: after every producer, and so it is
+        // what goes on the wire
         applyMoveWindows();
-        // ⚠️ No orientation policy here any more. There was one — "face the travel, or the camera,
-        // and remember the last direction" applied to whatever every producer had gathered — and it
-        // is Unreal's AMoverExamplesCharacter::ProduceInput, i.e. a PRODUCER's code, sitting in the
-        // mover. It is PlayerInputComponent's now, with the two flags that were on the settings.
+        // No orientation policy here: facing the travel or the camera is a producer's decision (Unreal's
+        // AMoverExamplesCharacter::ProduceInput), so it lives in PlayerInputComponent.
         return intentBuilder.build(nextSeq++);
     }
 
     /**
-     * Gathers, and pushes the result in — <b>only when something actually asked for it</b>.
+     * Gathers, and pushes the result in only when something asked for it.
      *
-     * <p>"Nobody is steering this" and "somebody is steering it and asked for nothing" are different
-     * states, and a built request cannot tell them apart: both are zeros. Applying the zeros either
-     * way looks harmless and is not, because {@link MoveIntent#applyTo} is <i>absolute</i> — it sets
-     * and clears each flag it knows and latches a control rotation. On a mover with no producers
-     * that means an empty request every tick, which wipes intent something else pushed in by hand
-     * (a command, a test, a knockback that set a flag) and reports a mover as steered when nothing
-     * has ever steered it, so an aim offset gets computed against a control yaw of zero.
+     * <p>"Nobody steers this" and "somebody steers it and asked for nothing" are both zeros in a built request.
+     * Applying the zeros is not harmless: {@link MoveIntent#applyTo} is absolute, setting and clearing each flag and
+     * latching a control rotation. On a mover with no producers that wipes intent pushed in by hand (a command, a
+     * test, a flag) and reports the mover steered, computing aim offsets against a control yaw of zero.
      *
-     * <p>The request is still returned and still numbered when untouched, because a predicting
-     * client must keep sending: silence upstream is what tells the server the driver has gone.
+     * <p>The request is still returned and numbered when untouched: a predicting client must keep sending, since
+     * silence upstream tells the server the driver has gone.
      */
     @Nullable
     private MoveIntent gatherAndApply() {
@@ -4073,36 +3691,29 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         } else if (intent != null && prediction == null && role != MovementRole.AUTONOMOUS) {
             holdTurnOverride();
         }
-        // after, and OR-ed: see commandedFlags. A producer is authoritative for the bits it
-        // considered, and this is deliberately not one of them.
+        // after, and OR-ed: see commandedFlags. A producer is authoritative for the bits it considered, and these are
+        // deliberately not among them.
         pendingFlags |= commandedFlags;
         return intent;
     }
 
-    /** Reused across ticks: one gather per driven mover per tick is not worth allocating for. */
+    /** Reused across ticks. */
     private final MoveIntentBuilder intentBuilder = new MoveIntentBuilder();
 
     /**
-     * The number the <b>next</b> gather is stamped with, for producers that want to know.
-     *
-     * <p>Not the number a correction names — {@link ReplayBackend} mints that, and
-     * {@link #tickPredicted} restamps the request with it before sending. This one exists so a
-     * producer has something monotonic to reason about without inventing its own counter, and so a
-     * server-side gather (an AI) has one at all.
+     * The number the next gather is stamped with, for producers that want to know. Not the number a correction
+     * names: {@link ReplayBackend} mints that and {@link #tickPredicted} restamps the request with it before sending.
+     * This gives a producer something monotonic without its own counter, and a server-side gather (an AI) one at all.
      */
     private int nextSeq;
 
     /**
-     * Producers at or below this mover's object, cached against the tree's shape.
+     * Producers at or below this mover's object (nested prefabs included): the inverse of how a producer finds its
+     * mover ({@code getComponentInParent}).
      *
-     * <p><b>At or below</b>, which is the inverse of how a producer finds its mover
-     * ({@code getComponentInParent}) and therefore the same relation seen from the other end. Nested
-     * prefabs included.
-     *
-     * <p>Cached because this runs every tick on every driven mover and the walk is over objects, not
-     * components. Invalidated by {@code structureEpoch}, which every path that attaches, detaches or
-     * reparents already bumps — including a script or a line of Java adding a producer to a tree
-     * that is already running.
+     * <p>Cached because it runs every tick on every driven mover and walks objects. Invalidated by
+     * {@code structureEpoch}, which every attach, detach and reparent bumps, a producer added to a running tree
+     * included.
      */
     private List<InputProducerComponent> producers() {
         ESObject root = owner();
@@ -4123,8 +3734,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private int producersEpoch = -1;
 
     /**
-     * The physics backend's target while it is on, this mover moves the body and the body rides nothing — on the server,
-     * and on the client predicting it, which runs its frames again when the physics runs again (doc 61 §3.9); the
+     * The physics backend's target while it is on, this mover moves the body and the body rides nothing: on the
+     * server, and on the client predicting it, which runs its frames again when the physics does (doc 61). The
      * entity's otherwise. Swapped in place: the same body, so ownership and facing stand.
      */
     private void choosePhysicsTarget(Entity entity) {
@@ -4156,7 +3767,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
     }
 
-    /** The copy predicting a physics character's body — its client's (doc 61 §3.9); null otherwise. */
+    /** The copy predicting a physics character's body, on its client; null otherwise. */
     @Nullable
     private PhysicsPrediction physicsPrediction;
 
@@ -4191,8 +3802,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * What the server's word asked run again of the physics run now, the corrections just taken among it — before this
-     * frame, which starts from where the run ends — the drawing taken across it as a correction's is.
+     * Runs again now whatever of the physics the server's word asked for, the corrections just taken included: before
+     * this frame, which starts where that run ends. The drawing is measured across it, as a correction's is.
      */
     private void resimulatePhysicsIfAsked() {
         Entity entity = hostEntity();
@@ -4214,11 +3825,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return; // nothing to move: an editor preview, or a tree with no host
         }
         if (target == null) {
-            // Found rather than given: this mover was authored onto a prefab tree and the tree
-            // happens to be running on somebody's entity. Whether it may WRITE to that entity or
-            // only read it comes from how the prefab was attached — a mount without
-            // ESMountFlags.CONTROL says "nothing about the host changes", so wings on a pig observe
-            // the pig while the prefab that IS the boss drives it.
+            // found rather than given: the tree runs on somebody's entity. Whether it may write to it or only read it
+            // comes from how the prefab was attached: a mount without ESMountFlags.CONTROL changes nothing about the
+            // host, so wings on a pig observe the pig while the prefab that is the boss drives it
             setTarget(new EntityMovementTarget(entity), tree() != null && tree().controlsHost());
             ownershipFollowsMount = true;
         } else if (ownershipFollowsMount) {
@@ -4227,13 +3836,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         choosePhysicsTarget(entity);
         adoptProxyRoleIfNotOurs(entity);
         settleInterpolating(entity);
-        // ⚠️ Here as well as inside solve(), because a proxy's backend never calls solve at all —
-        // it is told where the body is — and a proxy's state still has to say where the body is
-        // when anything asks it.
+        // here as well as inside solve(): a proxy's backend never calls solve, and its state still has to say where
+        // the body is
         syncLocationFromWorld();
-        // last tick's orientation, kept so the drawing can sweep to this tick's rather than snap to
-        // it. Vanilla does the same with yBodyRotO — which covers the yaw and only the yaw, and a
-        // body that banks needs all three.
+        // last tick's orientation, so the drawing sweeps to this tick's rather than snapping: vanilla's yBodyRotO
+        // covers only the yaw, and a body that banks needs all three
         renderYawO = state.yaw;
         renderPitchO = state.pitch;
         renderRollO = state.roll;
@@ -4250,7 +3857,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         double wasZ = entity.getZ();
         absorbExternalPush(entity);
         if (target instanceof PhysicsMovementTarget physical) {
-            pullPhysics(physical); // doc 61 §3.2
+            pullPhysics(physical); // doc 61
         }
         backend.tick(this, entity);
         noteTravel(entity);
@@ -4265,11 +3872,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             BasedRiders.track(this, entity.level());
         }
         followDrawnFrame(entity);
-        // ⚠️ The warp windows' script events, now that the tick is solved and not before: they are
-        // raised from inside the layered move loop, and a handler that plays a montage edits the
-        // very list that loop is walking. See WarpEvents. After the backend rather than inside
-        // it, so a replay's dozen solves produce one round of events rather than a dozen — which is
-        // also why the backend mutes them while it replays.
+        // the warp windows' script events, now that the tick is solved: they are raised inside the layered move loop,
+        // and a handler that plays a montage edits the list that loop walks (see WarpEvents). After the backend, so a
+        // replay's many solves raise one round of events; the backend mutes them while it replays.
         if (warpEvents != null) {
             warpEvents.drain();
         }
@@ -4286,26 +3891,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             setIntentFlag(pulsedFlags, false);
             pulsedFlags = 0;
         }
-        // A mover that ran may have changed anything in its state, and the state that replicates is
-        // decided inside the solver — MoveSolver assigns the mode, a mode assigns the contact
-        // normal, and neither of them knows what a component is. So this says "look at me" and the
-        // schema works out what actually moved; the alternative, a hand-written comparison of the
-        // replicated fields, is the duplicate that was there before and grows with every field.
+        // the solver may have changed anything in the state and knows nothing of components, so this says "look at
+        // me" and the schema works out what moved, rather than a hand-written comparison of the replicated fields
         markStateDirty();
-        // the tick's tag changes, once, last — Unreal's FinalizeFrame applies the frame first
-        // (MoverComponent.cpp:356-384): a listener reads the settled stance and flags, and a jump it
-        // pulses is next tick's rather than cleared a moment ago
+        // the tick's tag changes, once, last, as Unreal's FinalizeFrame applies the frame first: a listener reads the
+        // settled stance and flags, and a jump it pulses is next tick's rather than cleared a moment ago
         dispatchTagChanges();
     }
 
     /**
-     * <b>The limb swing vanilla draws a driven body's legs from</b> ({@code walkAnimation}), stepped
-     * by how far the body came this tick — {@code LivingEntity.calculateEntityAnimation}, run once
-     * the move has happened. Vanilla's own calls come before it, in the entity's tick, and read a
-     * stride of nothing, which is why {@code LivingEntityMixin} skips them for a driven body.
+     * The limb swing vanilla draws a driven body's legs from ({@code walkAnimation}), stepped by how far the body came
+     * this tick: {@code LivingEntity.calculateEntityAnimation}, run after the move. Vanilla's own calls come earlier in
+     * the entity's tick and read a stride of nothing, so {@code LivingEntityMixin} skips them for a driven body.
      *
-     * <p>The stride is measured across the body's up (doc 43): a body walking up a wall has come no
-     * way at all the world's horizontal way. A flying animal counts its climb too, as in vanilla.
+     * <p>The stride is measured across the body's up (doc 43): a body walking up a wall has come no way along the
+     * world's horizontal. A flying animal counts its climb too, as in vanilla.
      */
     private void strideVanillaLimbs(Entity entity) {
         if (!(entity instanceof LivingEntity living) || DrivenEntities.drivingMover(entity) != this) {
@@ -4320,15 +3920,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Whether the world may shove this body.</b> Fireworks, explosions, currents, other entities.
+     * Whether the world may shove this body: fireworks, explosions, currents, other entities.
      *
-     * <p>On, because a mover nobody has configured should behave like a Minecraft entity — the same
-     * default {@link SharedSettings} takes for its speeds. Off is for a body that is <i>not</i> a
-     * physical object in the world's sense: a lift, a cutscene rig, a boss that decides for itself
-     * where it stands. It is the whole of the switch, deliberately, rather than a scale: "how much
-     * is this pushed" already has an owner in vanilla ({@code KNOCKBACK_RESISTANCE} and
-     * {@code EXPLOSION_KNOCKBACK_RESISTANCE}, both applied before the push ever reaches us), and a
-     * second scale on top of those would be two answers to one question.
+     * <p>On by default, so an unconfigured mover behaves like a Minecraft entity. Off is for a body that is not a
+     * physical object in the world's sense: a lift, a cutscene rig, a boss that decides where it stands. A switch, not
+     * a scale: "how much" already has an owner in vanilla ({@code KNOCKBACK_RESISTANCE},
+     * {@code EXPLOSION_KNOCKBACK_RESISTANCE}, applied before the push reaches us).
      */
     @Configurable(name = "es.movement.pushed_by_the_world", tips = "es.movement.pushed_by_the_world.tips")
     protected boolean pushedByTheWorld = true;
@@ -4343,11 +3940,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Whether the body is carried again after the level has ticked</b> — Unreal's
-     * {@code bSupportsKinematicBasedMovement}, with the same default (on). With it off, a base that moves after the
-     * body's own tick (a rigid body, an entity that ticks later) leaves the body a tick behind it, and On Based Movement
-     * Applied is never raised. The carry at the start of each tick still happens. Turn it off for a crowd of bodies that
-     * never stand on anything that moves.
+     * Whether the body is carried again after the level has ticked — Unreal's {@code bSupportsKinematicBasedMovement},
+     * on by default as there. Off, a base that moves after the body's tick (a rigid body, a later-ticking entity)
+     * leaves the body a tick behind and On Based Movement Applied is never raised; the carry at the start of each tick
+     * still happens. Off suits a crowd of bodies that never stand on anything that moves.
      */
     @Configurable(name = "es.movement.supports_based_movement", tips = "es.movement.supports_based_movement.tips")
     protected boolean supportsBasedMovement = true;
@@ -4361,10 +3957,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>What the body is to the level's rigid bodies</b> ({@link RigidBodyInteraction}): walls to it, as to Unreal's Mover
-     * (the default); pushed by its body's shape, as by a vanilla entity; or the body a rigid body itself — the physics
-     * backend, Unreal's ChaosMover (doc 61), driven by its modes through a {@link PhysicsMovementTarget}, its client
-     * predicting it and running its frames again with the physics where the server disagrees ({@link PhysicsPrediction}).
+     * What the body is to the level's rigid bodies ({@link RigidBodyInteraction}): walls to it, as to Unreal's Mover
+     * (the default); pushed by its body's shape, as a vanilla entity is; or itself a rigid body — the physics backend,
+     * Unreal's ChaosMover (doc 61), driven by its modes through a {@link PhysicsMovementTarget}, its client predicting
+     * it and running its frames again with the physics where the server disagrees ({@link PhysicsPrediction}).
      */
     @Configurable(name = "es.movement.rigid_bodies", tips = "es.movement.rigid_bodies.tips")
     protected RigidBodyInteraction rigidBodies = RigidBodyInteraction.WALLS;
@@ -4388,104 +3984,71 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * What {@code deltaMovement} held when this mover last finished with it — blocks per tick.
-     *
-     * <p>Not state and not replicated: it is a record of what <i>we</i> wrote, used to tell our own
-     * writes from everybody else's, and a copy restored by a rollback would be a record of a tick
-     * that no longer happened.
+     * What {@code deltaMovement} held when this mover last finished with it, blocks per tick. Not state: a record of
+     * what we wrote, to tell our writes from everybody else's; restored by a rollback it would describe a tick that no
+     * longer happened.
      */
     private final Vector3f ourLastVelocity = new Vector3f();
 
     private boolean haveWrittenVelocity;
 
     /**
-     * Below this, a difference is noise rather than a shove. Blocks per tick.
-     *
-     * <p>{@code LivingEntity.aiStep} zeroes any component of {@code deltaMovement} under 0.003 —
-     * "cull the last millimetre" — which shows up here as a difference we did not make. Its largest
-     * possible magnitude is 0.003√3 ≈ 0.0052, so this sits just above it. Everything real is orders
-     * of magnitude larger: the gentlest thing on the list is a water current at about 0.014.
+     * Below this a difference is noise, not a shove. Blocks per tick. {@code LivingEntity.aiStep} zeroes any component
+     * of {@code deltaMovement} under 0.003, a difference we did not make of at most 0.003√3 ≈ 0.0052, so this sits just
+     * above it. The gentlest real push, a water current, is about 0.014.
      */
     private static final float PUSH_EPSILON = 0.006f;
 
     /**
-     * <b>Anything that wrote {@code deltaMovement} since our last tick was pushing this body.</b>
+     * Anything that wrote {@code deltaMovement} since our last tick was pushing this body.
      *
-     * <p>{@code EntityMovementTarget.sweep} assigns {@code deltaMovement} from the mover's own
-     * velocity every single tick, so a shove written from outside is overwritten before it can
-     * displace anything. That is not a knockback bug; it is every push in the game:
+     * <p>{@code EntityMovementTarget.sweep} assigns {@code deltaMovement} from the mover's velocity every tick, so a
+     * shove written from outside would be overwritten before it displaced anything. That is every push in the game:
+     * {@code LivingEntity.knockback}, a firework boosting an elytra, {@code Explosion}, {@code Entity.push}, fluid
+     * currents, bubble columns, and every block that bounces or grabs.
      *
-     * <ul>
-     *   <li>{@code LivingEntity.knockback} — measured, before any of this existed: the identical
-     *       hit moved an ordinary pig 6.61 blocks and a driven one <b>0.00</b></li>
-     *   <li>{@code FireworkRocketEntity} boosting an elytra</li>
-     *   <li>{@code Explosion}, and {@code Entity.push} — one entity shoving another</li>
-     *   <li>{@code updateFluidHeightAndDoFluidPushing} — water and lava currents</li>
-     *   <li>{@code onInsideBubbleColumn} / {@code onAboveBubbleCol}</li>
-     *   <li>honey, slime, beds, pumpkins — every block that bounces or grabs</li>
-     * </ul>
+     * <p>The difference is the push whether the source assigned or added: an added {@code Z} leaves {@code Z}; an
+     * assigned {@code X} over our {@code Y} leaves {@code X − Y}, which added to our velocity of {@code Y × 20} gives
+     * {@code X × 20}, as asked.
      *
-     * <p><b>The difference is the push, whether the source assigned or added.</b> Somebody who added
-     * {@code Z} leaves a difference of {@code Z}; somebody who assigned {@code X} over the {@code Y}
-     * we left leaves {@code X − Y}, and adding that to our velocity of {@code Y × 20} gives
-     * {@code X × 20} — which is what they asked for. One rule covers both, which is why this
-     * replaces the hand-written bridge that knockback used to need.
+     * <p>It becomes a layered move, not velocity: a replayed tick is reproduced from a snapshot, a {@code MoveInput}
+     * and the world, and a velocity written from the side is in none of them. Additive and one tick long, as a push is
+     * an event, not a force over time.
      *
-     * <p><b>It becomes a layered move rather than going into the velocity</b>, for the reason the
-     * whole layered-move mechanism exists: a replayed tick is reproduced from a snapshot, a
-     * {@code MoveInput} and the world, and a velocity written in from the side is in none of them.
-     * Additive and one tick long — a push adds to whatever the mode decided, and it is an event
-     * rather than a force applied over time.
-     *
-     * <h2>⭐ Whose shove it is: one rule, by where it is written (doc 54 §9, §11)</h2>
-     *
-     * <p>What is written <b>inside the body's own move</b> — the blocks it stands in and lands on, a bubble column, a
-     * slime block, a mod's block alike — is part of the frame: {@code EntityMixin} hands it over where vanilla writes
-     * it ({@link #absorbWorldPush}), every copy that runs the solver takes it, and a replay of the frame takes it again.
-     * <b>Everything written between two of the body's ticks</b> — another body walking into it ({@code Entity.push}),
-     * a blow ({@code LivingEntity.knockback}), a blast, a rocket, a current ({@code baseTick}), a trident, whatever a
-     * mod adds — is outside its simulation, and, on the client steering the body, so is the server's own velocity
-     * echoed back on every hurt ({@code ServerEntity.sendChanges}'s {@code hurtMarked} branch sends it to the player it
-     * belongs to). The copy that has the world as it is, other bodies included, is the server's. So:
+     * <p>Whose shove it is follows one rule, by where it is written (doc 54). What is written inside the body's own
+     * move (the blocks it stands in and lands on, a bubble column, a slime block, a mod's block) is part of the frame:
+     * {@code EntityMixin} hands it over where vanilla writes it ({@link #absorbWorldPush}), every copy that runs the
+     * solver takes it, and a replay takes it again. Everything written between two of the body's ticks (another body
+     * walking into it, a blow, a blast, a rocket, a current from {@code baseTick}, a trident, a mod's push) is outside
+     * its simulation; so, on the steering client, is the server's own velocity echoed back on every hurt
+     * ({@code ServerEntity.sendChanges}'s {@code hurtMarked} branch). Only the server has the world as it is, so:
      *
      * <ul>
-     *   <li><b>The server</b> takes it. For a body a client is driving ({@link #isDrivenByAClient}) it is put on the
-     *       soonest frame that client has not run and the client is told — Unreal's {@code Schedule Layered Move
-     *       (Authority)}, see {@link #scheduleForTheDriver} — so both ends run it on the same frame and neither is
-     *       corrected. Any other body takes it next tick.</li>
-     *   <li><b>The client steering the body</b> ({@link MovementRole#AUTONOMOUS}) takes none of it. It draws every
-     *       other body a tenth of a second late ({@code ProxyTimeline}), so a shove it worked out from where it saw
-     *       the boss is a shove the server, which has the boss where it is, did not make. ⚠️ Measured before this
-     *       rule: four in five of a boss fight's corrections were the two ends shoving the player against two
-     *       different bosses (doc 54 §6). What it could have worked out for itself — a current, its own riptide —
-     *       reaches it three frames later this way, and on the same frame as on the server: the price of one
-     *       rule for everything vanilla and every mod writes there, chosen over making exceptions (the user's ruling,
-     *       2026-10-25, doc 54 §11). A shove that has to land at once belongs in the simulation itself, as a mode or a
-     *       layered move, the way gliding and levitation do.</li>
-     *   <li><b>A proxy</b> runs no solver ({@link #mayAbsorbPushes}): it is drawn from the server's frames, which
-     *       write its {@code deltaMovement} every tick, and it would read every one of them as a push.</li>
-     *   <li>A mover merely <b>watching</b> a host — wings on a pig — must not decide the pig was shoved. It does not
-     *       need its own check: {@link #adoptProxyRoleIfNotOurs}, one line above the call site, has already demoted
-     *       any mover that does not own what it is attached to. ⚠️ There <i>was</i> an {@code ownsTarget} term here as
-     *       well and mutation testing found it dead — neither half could be removed without the other still passing
-     *       every test, which is the shape of one condition written twice.</li>
+     *   <li>The server takes it. For a body a client drives ({@link #isDrivenByAClient}) it goes on the soonest frame
+     *       that client has not run and the client is told (Unreal's {@code Schedule Layered Move (Authority)}, see
+     *       {@link #scheduleForTheDriver}), so both ends run it on the same frame uncorrected. Any other body takes it
+     *       next tick.
+     *   <li>The steering client ({@link MovementRole#AUTONOMOUS}) takes none. It draws every other body late
+     *       ({@code ProxyTimeline}), so a shove worked out from where it saw a boss is one the server did not make;
+     *       before this rule that was most of a boss fight's corrections. What it could have worked out itself (a
+     *       current, its own riptide) reaches it three frames later, on the same frame as the server: the price of one
+     *       rule for everything vanilla and mods write, chosen by the user over exceptions (doc 54). A shove that has
+     *       to land at once belongs in the simulation, as a mode or layered move, as gliding and levitation do.
+     *   <li>A proxy runs no solver ({@link #mayAbsorbPushes}): it is drawn from the server's frames, which write its
+     *       {@code deltaMovement} every tick, and would read each as a push.
+     *   <li>A mover merely watching a host (wings on a pig) must not decide the pig was shoved. No check of its own is
+     *       needed: {@link #adoptProxyRoleIfNotOurs}, just before the call site, already demoted any mover that does
+     *       not own its target.
      * </ul>
      *
-     * <h2>⚠️ The steering client used to take all of it, and before that none</h2>
+     * <p>Both simpler rules failed. Taking none on the client made bubble columns, the same block running the same
+     * vanilla method on both ends, sink the client while the server rose. Taking all of it was wrong because
+     * {@code Entity.push} runs on the client from its late copy of the other body, and the hurt echo reaches the
+     * client's player. Exempting the current on the steering client lost it on replay: it was put on the body between
+     * frames, which nothing a replay re-runs carries.
      *
-     * <p>None was the bubble-column bug: a column is the same block, on the same tick, running the same vanilla method
-     * on both ends, and refusing it made the client wrong on purpose — <b>58 blocks of correction in 60 ticks</b>, the
-     * player sinking while the server rose. The cure taken was "a copy that simulates takes every shove", on the
-     * reasoning that a push the server decides is written by server code and a client-side difference cannot see it.
-     * That reasoning was wrong twice over — {@code Entity.push} runs on the client, from the client's late copy of the
-     * other body, and the hurt echo reaches the client's own player — and the cure that holds is the split above: what
-     * the body's own move meets on every copy that simulates, everything else on the server. ⚠️ The current and the
-     * riptide were made exceptions once, worked out by the steering client too, and the current's exception is what a
-     * replay lost: it was put on the body between frames, where nothing a replay re-runs carries it.
-     *
-     * <p>Which leaves one real obligation on the suppression: every vanilla write to {@code deltaMovement} that we have
-     * <b>reimplemented</b> must actually be suppressed, or the server will take it for a shove. That is what
-     * {@code PlayerMixin} and {@code LocalPlayerMixin} are for, and it is why they use the same predicate this does.
+     * <p>One obligation remains: every vanilla write to {@code deltaMovement} we reimplemented must be suppressed, or
+     * the server takes it for a shove. That is what {@code PlayerMixin} and {@code LocalPlayerMixin} are for.
      */
     private void absorbExternalPush(Entity entity) {
         if (!mayAbsorbPushes()) {
@@ -4497,21 +4060,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         Vec3 now = entity.getDeltaMovement();
         /*
-         * ⚠️⚠️⚠️ A velocity that has been CLEARED is not a shove, and reading it as one is how a
-         * driven body came to walk at half speed.
-         *
-         * Measured on a player walking forward on flat ground with nothing within five blocks:
-         * "we left 0.000,-0.000,0.078 and found 0.000,0.000,0.000", every single tick. Something in
-         * vanilla's own per-tick handling zeroes what we wrote — so the difference below is exactly
-         * MINUS our own walk, and this turned that into an additive layered move that cancelled it.
-         * The result was a body oscillating between 1.567 and 2.750 blocks/s against a walk speed
-         * of 4.317, on both ends and out of phase, which the server then corrected the owner for
-         * about seven times a second. With this guard: a flat 4.317 every tick and no corrections
-         * at all.
-         *
-         * A shove leaves motion behind. "Everything we asked for is gone" is the signature of
-         * somebody else's bookkeeping, not of being hit, and the one interpretation it can never
-         * deserve is "you were hit backwards at exactly your own speed".
+         * A velocity that was cleared or damped is not a shove. Vanilla's own per-tick handling zeroes or scales down
+         * what we wrote, even walking on flat ground, and read as a shove that difference became a layered move
+         * cancelling the walk: a body at about half speed, oscillating out of phase on both ends and corrected several
+         * times a second. A shove leaves motion behind; "everything we asked for is gone" is somebody's bookkeeping.
          */
         if (isOurOwnVelocityDecaying(now)) {
             return;
@@ -4568,31 +4120,28 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Puts a shove the server decided on onto the soonest frame the client steering this body has not run</b>, and
-     * tells that client — Unreal's {@code Schedule Layered Move (Authority)} ({@code ChaosMoverBlueprintLibrary.h:73-86}):
-     * both ends run it on that frame, so the client is not corrected for a shove it could not have seen coming.
+     * Puts a shove the server decided on onto the soonest frame the client steering this body has not run, and tells
+     * that client — Unreal's {@code Schedule Layered Move (Authority)}: both ends run it on that frame, so the client
+     * is not corrected for a shove it could not have seen coming.
      *
-     * <p>⚠️ <b>Which frame is ours, not Unreal's.</b> Unreal puts an authority's event a fixed
-     * {@code EventSchedulingMinDelaySeconds} ahead, 0.3 by default ({@code ChaosMoverBackend.cpp:459-487}), because
-     * its proxies resimulate on the same frames and every client's round trip has to fit inside it. Ours are drawn
-     * from the server's frames and simulate nothing, so only the steering client has to be in time, and its own round
-     * trip is the whole of the wait: a shove lands about as late as vanilla's own knockback packet would have, three
-     * frames in single player rather than six — bounded as {@link #soonestFrameItsDriverHasNotRun} says, while the
-     * scheduling a script asks for still waits Unreal's {@link #eventSchedulingMinDelay}.
+     * <p>Which frame is ours, not Unreal's. Unreal puts an authority's event a fixed
+     * {@code EventSchedulingMinDelaySeconds} ahead (0.3 by default) because its proxies resimulate on the same frames
+     * and every client's round trip must fit. Ours are drawn from the server's frames and simulate nothing, so only the
+     * steering client has to be in time, and its own round trip is the wait: about as late as vanilla's knockback
+     * packet, bounded as {@link #soonestFrameItsDriverHasNotRun} says. A script's scheduling still waits
+     * {@link #eventSchedulingMinDelay}.
      *
-     * <p>⚠️ <b>A client that has gone quiet is still the one steering.</b> This copy runs the body only on that client's
-     * frames, and stands on the last of them while it is silent ({@link ServerPrediction#tick}), so the shove waits for
-     * them with everything else scheduled there. Taken here at once instead, it moved this copy alone: a client that
-     * stalled for half a second as the boss came up was never told of her shove and was corrected two blocks when it
-     * spoke again (doc 54 §14). On resuming the client reads what came before it runs a tick, so the shove is on time.
+     * <p>A client gone quiet is still the one steering. This copy runs the body only on its frames and stands on the
+     * last while it is silent ({@link ServerPrediction#tick}), so the shove waits with everything else scheduled
+     * there. Taken at once instead, it moved only this copy, and the client was corrected when it spoke again. On
+     * resuming the client reads what came before it runs a tick, so the shove is on time.
      *
-     * <p>⚠️⚠️ <b>One shove a silence.</b> Standing still, the body is felt from rest every tick — a body pushing into it
-     * pushes again, a second blow knocks back from nothing — and all of it would land on the same frame, summed: a
-     * launch nobody dealt. The first is kept and the rest are the same shove felt again, the way a stalled vanilla client
-     * takes only the last velocity it was sent (review, doc 54 §14.1).
+     * <p>One shove a silence. Standing still, the body is felt from rest every tick (a body pushing into it pushes
+     * again, a second blow knocks back from nothing), and all of it would land summed on one frame, a launch nobody
+     * dealt. The first is kept, as a stalled vanilla client takes only the last velocity it was sent.
      *
-     * @return the frame, or {@link #NO_FRAME_YET} when there is nobody to agree with — no client driving it, no frame
-     *         run yet, or a full queue — and the shove is this copy's alone, next tick
+     * @return the frame, or {@link #NO_FRAME_YET} when there is nobody to agree with (no client driving it, no frame
+     *         run yet, or a full queue); the shove is then this copy's alone, next tick
      */
     private int scheduleForTheDriver(LayeredMove push) {
         if (!isDrivenByAClient() || lastSimFrame == NO_FRAME_YET || !(hostEntity() instanceof ServerPlayer driver)) {
@@ -4615,27 +4164,23 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The soonest of this body's frames that the client steering it can still run on time if it is told now.
+     * The soonest of this body's frames the client steering it can still run on time if told now.
      *
-     * <p>Counted from the newest request it has sent, which is the frame it had run when it last said anything: it
-     * runs one frame for every tick this takes to reach it — a round trip, since that request was sent half of one
-     * ago — and, since it reads this only at the start of a tick, it may have sent one more on the way and run another
-     * before it does. Three frames past what it last sent in single player (two left a big knockback replayed a frame
-     * late now and then, doc 54 §14). Never sooner than the next frame this copy runs. One that arrives late anyway is
-     * put in its place by a replay ({@link #applyReceivedScheduled}) — still not a correction.
+     * <p>Counted from the newest request it sent, the frame it had run when it last spoke: it runs one frame per tick
+     * this takes to reach it (a round trip, the request having been sent half of one ago), and since it reads this
+     * only at the start of a tick it may run one more first. Plus three frames (two left a big knockback replayed a
+     * frame late now and then). Never sooner than the next frame this copy runs. One that arrives late anyway is put in
+     * place by a replay ({@link #applyReceivedScheduled}), still not a correction.
      *
-     * <p>⚠️ <b>Never more than twice as late as Unreal would put it</b> — {@link #eventSchedulingMinDelay} past the newest
-     * of the client's frames this copy holds: the ones taken to run this tick and, of the requests waiting
-     * ({@link ServerPrediction#backlog}), as many again — moves that arrived rather than numbers that were said. Both
-     * numbers it is counted from are the client's to say: the round trip is its answer to the keep-alive, and the newest
-     * request is whatever number it last sent. A client that said a request a thousand frames on, answered the keep-alive
-     * late, or sent its whole buffer of moves ahead would otherwise have every blow it was dealt put where it never
-     * arrives, or seconds on.
+     * <p>Never more than twice as late as Unreal would put it: {@link #eventSchedulingMinDelay} past the newest client
+     * frame this copy holds — those taken to run this tick, plus up to that delay's worth of the waiting requests
+     * ({@link ServerPrediction#backlog}), moves that arrived rather than numbers that were said. Both inputs above are the client's to say (the round trip is its keep-alive
+     * answer, the newest request whatever number it sent), so without this a client claiming a request far ahead,
+     * answering the keep-alive late or sending its buffer early would have every blow put where it never arrives.
      *
-     * <p>⚠️⚠️ Not past the frame this copy last ran: the requests waiting are frames the client has already run — two of
-     * them as the server aims, six to ten after a stall — and so are the ones this tick took off the queue before the
-     * shove was felt. Unreal's own count starts from a buffer its time dilation holds at two. Counted from the frame run,
-     * the bound fell on frames the client was past and every blow then landed late (doc 54 §14).
+     * <p>The bound counts past the waiting requests, not from the frame this copy last ran: those requests (and the
+     * ones this tick took off the queue) are frames the client already ran, and counted from the frame run the bound
+     * fell on frames the client was past, so every blow landed late.
      */
     private int soonestFrameItsDriverHasNotRun(ServerPlayer driver) {
         int heard = prediction.newestHeard();
@@ -4647,22 +4192,19 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>A shove the body's own move met</b> — handed over by {@code EntityMixin} where vanilla writes it inside
-     * {@code Entity.move}, the one place it can be told apart from everything else: what the blocks it stands in do
-     * ({@code checkInsideBlocks}) and what the block it lands on does ({@code EntityMovementTarget.landOn}).
+     * A shove the body's own move met, handed over by {@code EntityMixin} where vanilla writes it inside
+     * {@code Entity.move}, the one place it can be told apart: what the blocks it stands in do
+     * ({@code checkInsideBlocks}) and what the block it lands on does ({@code EntityMovementTarget.landOn}). The same
+     * channel as {@link #absorbExternalPush}, an additive one-tick layered move, for the same reason.
      *
-     * <p>The same channel as {@link #absorbExternalPush} — an additive, one-tick layered move — for the same reason: a
-     * replayed tick is reproduced from a snapshot, a {@code MoveInput} and the world, and a velocity written in from
-     * the side is in none of them.
-     *
-     * <p>⭐ <b>Taken by every copy that simulates, the client steering the body included</b>: it is met during the
-     * frame's own move, so the same frame meets it on both ends and again on a replay — what prediction <i>is</i>.
-     * Everything written between ticks is the server's ({@link #absorbExternalPush}). Counted as this body's own
-     * velocity from here on, so the difference read at the next tick does not take it for a second, foreign shove —
-     * which matters only for a move vanilla makes between ticks itself (a riptide's lift).
+     * <p>Taken by every copy that simulates, the steering client included: it is met during the frame's own move, so
+     * the same frame meets it on both ends and again on a replay. Everything written between ticks is the server's
+     * ({@link #absorbExternalPush}). Counted as this body's own velocity from here on, so the next tick's difference
+     * does not read it as a second, foreign shove (which matters for a move vanilla makes between ticks itself, a
+     * riptide's lift).
      *
      * <p>Gated the same way: {@link #pushedByTheWorld} is the author's switch, and a copy that does not run the solver
-     * is told the answer rather than working one out.
+     * is told the answer.
      *
      * @param push the difference the world made, per tick, in world space
      */
@@ -4682,47 +4224,28 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Whether this copy may turn a write it did not make into a layered move.
-     *
-     * <p>One method rather than the same two terms in both absorbers, and that is not tidiness: the
-     * two channels see different <i>moments</i> — between ticks, and inside {@code Entity.move} — but
-     * there is only one question about who is allowed to conclude anything, and a copy that answered
-     * it differently in the two places would absorb a bubble column while refusing a firework.
-     * It also means the condition has one test rather than one tested and one copied.
+     * Whether this copy may turn a write it did not make into a layered move. One method for both absorbers: they see
+     * different moments (between ticks, inside {@code Entity.move}) but ask one question, and answering it differently
+     * would absorb a bubble column while refusing a firework.
      */
     private boolean mayAbsorbPushes() {
         return pushedByTheWorld && role.simulates();
     }
 
     /**
-     * ⭐⭐⭐ <b>Whether what we are looking at is our own velocity being damped rather than a shove.</b>
+     * Whether what we see is our own velocity being damped rather than a shove; without this
+     * {@link #absorbExternalPush} cancels the walk (see the comment there).
      *
-     * <p>This is the difference between {@link #absorbExternalPush} working and it cancelling the
-     * walk, and the distinction is geometric: <b>vanilla's own per-tick handling only ever scales
-     * our velocity down along the direction it already had</b> — friction, drag, the slowdown on
-     * soul sand — while <b>a shove adds a component</b>. A firework, an explosion, a current, one
-     * entity walking into another: every one of them either changes the direction or makes it
-     * bigger. None of them can be written as {@code k × ours} with {@code k} in 0..1.
+     * <p>The test is geometric: vanilla's per-tick handling (friction, drag, soul sand) only scales our velocity down
+     * along the direction it already had, while a shove (a firework, an explosion, a current, another entity) changes
+     * the direction or makes it bigger. None can be written as {@code k × ours} with {@code k} in 0..1.
      *
-     * <p>⚠️⚠️⚠️ Measured, because the old code had no such test and read damping as a shove. A
-     * player walking forward on flat ground with nothing within five blocks: the server left
-     * {@code 0.200} and found {@code 0.100} the next tick, the client left {@code 0.078} and found
-     * {@code 0.000}. So every tick this manufactured an additive layered move of "minus half your
-     * own walk" and the mode spent the next tick climbing back — a body oscillating between 1.567
-     * and 2.750 against a walk speed of 4.317, <b>on both ends and out of phase</b>, which the
-     * server corrected the owner for about seven times a second. Every one of those corrections is
-     * the player's body being pulled. With this test: a flat 4.317, and no corrections at all.
-     *
-     * <p>⚠️ The tolerance is on the <i>perpendicular</i> part, not on the length. A shove directly
-     * along the direction of travel is the one case that looks most like damping, so it is judged
-     * by {@code k} alone: anything that makes the body faster, or sends it backwards, is a shove.
+     * <p>The tolerance is on the perpendicular part, not the length. A shove straight along the direction of travel
+     * looks most like damping, so it is judged by {@code k} alone: anything faster, or backwards, is a shove.
      */
     private boolean isOurOwnVelocityDecaying(Vec3 now) {
-        // ⚠️⚠️⚠️ The two axes are judged SEPARATELY, and mixing them was a regression of its own.
-        // Judged as one 3-D vector, "sped up along the direction we were already going" reads as a
-        // shove — which is exactly what gravity does to a body on its way DOWN and not on its way
-        // up. A knock-up therefore had its fall absorbed and its rise ignored, and the arc a
-        // watcher drew went back to stuttering. Reported as "猪的上升下降又有卡顿感了".
+        // vertical and horizontal are judged separately: as one 3-D vector, gravity speeding a falling body along its
+        // own direction reads as a shove, so a knock-up had its fall absorbed and its rise not, and the arc stuttered
         float ourY = ourLastVelocity.y;
         // vanilla's gravity, as the per-tick step it writes into deltaMovement (blocks/s² → /tick²)
         float gravityStep = env.gravity / 400f + PUSH_EPSILON;
@@ -4747,13 +4270,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * A backend has just replayed this mover outside {@link #tickMovement} — a correction, or a
-     * scheduled effect that arrived for a frame already run.
-     *
-     * <p>⚠️ The body's velocity is now the replay's, and the replay is this mover's own simulation,
-     * so it is what the next tick compares against. Left at what the tick before the replay wrote,
-     * the next {@link #absorbExternalPush} reads the difference the replay made as a shove from
-     * outside and applies it a second time, as an additive move the server never made.
+     * A backend has just replayed this mover outside {@link #tickMovement}: a correction, or a scheduled effect for a
+     * frame already run. The body's velocity is now the replay's, this mover's own simulation, so it is what the next
+     * tick compares against; otherwise {@link #absorbExternalPush} would apply the replay's difference again as a
+     * shove the server never made.
      */
     void afterReplay(Entity entity) {
         rememberOurOwnVelocity(entity);
@@ -4767,22 +4287,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The half of {@link MovementMode#clearsFallDistance} that is allowed to touch the world.
+     * The half of {@link MovementMode#clearsFallDistance} that may touch the world. Fall distance is the entity's,
+     * written by {@code Entity.move} (the piece of vanilla this project keeps), so a mode states the property and this
+     * reads it once after the simulation. Vanilla does it in three unrelated places (climbing, flight, elytra).
+     * Without it, sliding down thirty blocks of ladder is thirty blocks of fall damage at the bottom.
      *
-     * <p>Fall distance is the entity's, written by {@code Entity.move} — the one piece of vanilla
-     * this project deliberately keeps — so a mode cannot clear it without reaching out of the pure
-     * half of the tick. It states the property instead and this reads it, once, after the
-     * simulation. Vanilla does the same work in three unrelated places: {@code resetFallDistance()}
-     * in {@code handleOnClimbable}, another in {@code Player.travel}'s flight branch, and
-     * {@code checkSlowFallDistance()} at the top of the elytra branch.
-     *
-     * <p><b>Only for a body this mover owns.</b> A prefab mounted on a pig to watch it must not
-     * decide whether the pig takes fall damage.
-     *
-     * <p>Idempotent, which is what makes it safe under replay: a correction re-runs these ticks and
-     * clearing an already-cleared counter costs nothing. Reaching for the sliding-down-a-ladder case
-     * without it is the bug — thirty blocks of ladder is thirty blocks of fall damage on the step
-     * off the bottom.
+     * <p>Only for a body this mover owns: a prefab watching a pig must not decide the pig's fall damage. Idempotent,
+     * so safe under replay.
      */
     private void clearFallDistanceIfTheModeSaysSo(Entity entity) {
         MovementMode mode = modes().get(state.modeId);
@@ -4792,30 +4303,20 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * A mover that does not decide where its body is, is a proxy — whatever it thought it was.
-     *
-     * <p>{@link MovementRole#AUTHORITY} is the default because it is right for the overwhelming
-     * majority of movers, which are on a server and own what they move. There are two ways for that
-     * default to be wrong, and they are the same wrongness:
+     * A mover that does not decide where its body is, is a proxy, whatever it thought it was.
+     * {@link MovementRole#AUTHORITY} is the default, right for most movers (on a server, owning what they move). It is
+     * wrong in two ways that mean the same thing:
      *
      * <ul>
-     *   <li><b>It is on a client.</b> The position belongs to the server, and running the full
-     *       solver against it means fighting the interpolation that is already applying the server's
-     *       answer.</li>
-     *   <li><b>It does not own its target.</b> A {@code character_movement} authored onto a prefab
-     *       and mounted on a pig gets the pig as its host — deliberately, so an animation graph on
-     *       that prefab can read a real velocity — but the pig is already being moved by its own AI.
-     *       This one bites on the <i>server</i>, where the default would otherwise be taken
-     *       literally and two authorities would push one body.</li>
+     *   <li>On a client: the position is the server's, and the full solver would fight the interpolation applying it.
+     *   <li>Not owning its target (see {@link #setTarget(IMovementTarget, boolean)}): on the server two authorities
+     *       would push one body.
      * </ul>
      *
-     * <p>Both mean "this copy reports, it does not decide", which is what {@link
-     * MovementRole#SIMULATED} already says — so it is one rule rather than two guards, and the
-     * backend that goes with it already knows how to read a body instead of moving one.
-     *
-     * <p>The choke point is here rather than at each construction site because there is more than one
-     * of those, and the prefab-tree one has nobody to assign it anything. ({@code StudioBody} answers
-     * {@link MovementRole#unclaimed} for a body that has no mover yet.)
+     * <p>Both mean "this copy reports, it does not decide", which {@link MovementRole#SIMULATED} says, and its backend
+     * reads a body instead of moving one. Here rather than at each construction site because there are several, and
+     * the prefab-tree one has nobody to assign it anything. ({@code StudioBody} answers
+     * {@link MovementRole#unclaimed} for a body with no mover yet.)
      */
     private void adoptProxyRoleIfNotOurs(Entity entity) {
         if (role == MovementRole.AUTHORITY && (entity.level().isClientSide || !ownsTarget)) {
@@ -4826,21 +4327,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Nine vanilla entity types have their velocity withheld, and a mover watching one of them
-     * reads zero.</b>
+     * Vanilla withholds the velocity of some entity types, and a mover watching one reads zero.
+     * {@code EntityType.defaultTrackDeltasSupplier()} excludes {@code PLAYER}, {@code WITHER}, {@code BAT}, both item
+     * frames, {@code PAINTING}, {@code LEASH_KNOT}, {@code END_CRYSTAL} and {@code LLAMA_SPIT}. A mover that only
+     * watches its host ({@code SimulatedBackend.observe}) reads {@code getDeltaMovement}, which for those is nothing,
+     * so the animation graph blends an idle over a moving body. A mover that drives its body is told its velocity on
+     * its own channel.
      *
-     * <p>{@code EntityType.defaultTrackDeltasSupplier()} excludes {@code PLAYER}, {@code WITHER},
-     * {@code BAT}, both item frames, {@code PAINTING}, {@code LEASH_KNOT}, {@code END_CRYSTAL} and
-     * {@code LLAMA_SPIT}. A mover that only watches its host ({@code SimulatedBackend.observe}) takes
-     * the velocity from {@code getDeltaMovement}, which for those is whatever this client last
-     * computed locally — nothing. So the mover reports a stationary entity and the animation graph
-     * blends an idle over a body that is moving. A mover that drives its body is told its velocity
-     * on its own channel, so this is only about the watching kind.
-     *
-     * <p><b>{@code PLAYER} is no longer one of them</b> — {@code ESPlayerVelocity} turns its
-     * broadcast on at setup. The other eight are left alone, so this still fires for a mover watching
-     * a wither or a bat, and it still fires once rather than being silent: a velocity of zero looks
-     * exactly like standing still.
+     * <p>{@code ESPlayerVelocity} turns the player's broadcast on; the other eight are left alone, so this warns once
+     * for a wither or a bat, since zero looks exactly like standing still.
      */
     private void warnIfVelocityIsNotBroadcast(Entity entity) {
         if (!entity.level().isClientSide || ownsTarget || entity.getType().trackDeltas()) {
@@ -4854,23 +4349,19 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Settles whether this copy draws its body from the server's frames ({@link #interpolating}):
-     * a proxy of a body this mover drives — which is a client's copy of a body somebody else moves,
-     * since a server's proxy is always one that only watches its host ({@link #refreshOwnership}).
-     * Once a tick, before anything reads the state.
+     * Settles whether this copy draws its body from the server's frames ({@link #interpolating}): a proxy of a body
+     * this mover drives, which is a client's copy of a body somebody else moves, since a server's proxy only watches
+     * its host ({@link #refreshOwnership}). Once a tick, before anything reads the state.
      *
-     * <p>⚠️ What was said before it started is in {@link #state} — the snapshot of a mover whose
-     * control just went to somebody else, or one that has just been handed its body — and that is
-     * what the next difference applies on top of, so it is where {@link #received} starts. Nothing
-     * is filed under a frame until the server says something: until then the body is left where it
-     * is, rather than drawn at a frame it was never at.
+     * <p>What was said before it started is in {@link #state} (the snapshot of a mover whose control just went to
+     * somebody else, or one just handed its body), and the next difference applies on top of it, so {@link #received}
+     * starts there. Nothing is filed under a frame until the server says something, so the body is not drawn at a
+     * frame it was never at.
      *
-     * <p>⚠️⚠️ <b>With where the body stands</b>, taken from the entity first. A fresh mover's state
-     * is at the origin until its first tick reads the world, and the server sends a location only
-     * when it changes: a tree built on this side alone (a reload) or late (a prefab that took a
-     * retry to read) was told only the differences since, so the first of them — a turn, a mode —
-     * filed the origin, and the body was drawn there, into a chunk this client had not loaded,
-     * where nothing ticks it again (review, 2026-10-25).
+     * <p>With where the body stands, taken from the entity first. A fresh state is at the origin until the first tick
+     * reads the world, and the server sends a location only when it changes: a tree built late or on this side alone
+     * (a reload) was told only differences, the first of which filed the origin, and the body was drawn there, in an
+     * unloaded chunk where nothing ticks it again.
      */
     private void settleInterpolating(Entity entity) {
         boolean now = role == MovementRole.SIMULATED && ownsTarget;
@@ -4886,18 +4377,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Draws a client's copy of a body somebody else moves as the server had it at this tick's
-     * frame of the timeline</b> ({@code ProxyTimeline}) — Unreal's interpolated simulated proxy
-     * ({@code TFixedInterpolateService::FinalizeFrame}, {@code NetworkPredictionService_Interpolate.inl:194-275}),
-     * which Mover itself recommends for every body this client does not steer: "Characters controlled
-     * by other players are typically poor candidates for forward prediction … Consider using
-     * Interpolated mode" ({@code Mover/README.md:203}).
+     * Draws a client's copy of a body somebody else moves as the server had it at this tick's frame of the timeline
+     * ({@code ProxyTimeline}) — Unreal's interpolated simulated proxy, which Mover recommends for every body this
+     * client does not steer ("Characters controlled by other players are typically poor candidates for forward
+     * prediction").
      *
-     * <p>Nothing is guessed. The state, the position and the velocity are all one frame's, the frame
-     * the server said them at; the timeline holds when it runs out of frames rather than carrying the
-     * body on past what was said, and between two ticks the drawing lerps from one frame to the next
-     * as it does for anything vanilla draws. A body the server put more than
-     * {@link #TELEPORT_BLOCKS} from where it was is drawn there rather than slid there.
+     * <p>Nothing is guessed: state, position and velocity are all the frame the server said them at. The timeline
+     * holds when it runs out of frames rather than extrapolating, and between ticks the drawing lerps from frame to
+     * frame as for anything vanilla draws. A body put more than {@link #TELEPORT_BLOCKS} away is drawn there, not slid.
      */
     void presentReplicated(Entity entity) {
         ProxyTimeline timeline = ESLevelRuntime.timelineOf(entity.level());
@@ -4912,10 +4399,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         MovementBase held = state.liveMovementBase();
         state.copyFrom(told);
         if (state.hasMovementBase()) {
-            // ⭐ On the base as THIS client draws it, not where the server saw it: the two are a round trip and an
-            // interpolation apart, and a rider placed by the server's capture slides about on the deck it is drawn on
-            // — which Unreal's does (doc 58, UE §7 #26). A base this client cannot find leaves it where the server's
-            // capture puts it
+            // on the base as this client draws it, not where the server saw it: they are a round trip and an
+            // interpolation apart, and a rider placed by the server's capture slides about on the deck it is drawn on,
+            // as Unreal's does (doc 58). A base this client cannot find leaves it where the server's capture puts it
             if (held != null && state.isOnMovementBase(held) && held.isValidBase()) {
                 state.rebindMovementBase(held);
             } else {
@@ -4925,9 +4411,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             state.catchUpWithMovementBase(); // in the air off it too: drawn off the deck as this client has it
         }
         if (entity.isPassenger()) {
-            // a passenger is where its vehicle seats it, and the vehicle is drawn by vanilla's own
-            // interpolation, not by this timeline: the frame's position would put the rider ahead of
-            // the seat it is drawn in. The state is the frame's all the same
+            // a passenger is where its vehicle seats it, and vanilla's interpolation draws the vehicle, not this
+            // timeline: the frame's position would put the rider ahead of the seat. The state is the frame's all the
+            // same
             state.setLocationWorld(fromX, fromY, fromZ);
             return;
         }
@@ -4949,9 +4435,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Unreal's {@code TeleportThreshold} for an interpolated body, 500 cm
-     * ({@code MoverDataModelTypes.cpp:289-293}): two frames further apart than this are a teleport,
-     * drawn at the second rather than lerped across.
+     * Unreal's {@code TeleportThreshold} for an interpolated body, 500 cm: two frames further apart than this are a
+     * teleport, drawn at the second rather than lerped across.
      */
     static final double TELEPORT_BLOCKS = 5.0;
 
@@ -4967,9 +4452,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     // ---- where a watched body is looking (client only) ----
     //
-    // Vanilla's look angles, which vanilla sends and nothing of ours does: eased over the steps the
-    // packet asks for, as LivingEntity.lerpTo does with them. The body itself is not here — it is
-    // drawn from the server's frames (presentReplicated).
+    // Vanilla's look angles, which vanilla sends and nothing of ours does: eased over the steps the packet asks for,
+    // as LivingEntity.lerpTo does. The body itself is drawn from the server's frames (presentReplicated).
 
     private float lerpYRot;
     private float lerpXRot;
@@ -4977,11 +4461,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     // ---- the drawn body catching up with the simulated one (client only) ----
     //
-    // These were fields on StudioEntity, which meant smoothing a corrected body was something one
-    // entity class could do. It is a movement concern: it exists because a mover's answer and the
-    // server's answer differ, and it is spent by the mover's own clock.
+    // On the mover, not on an entity class: it exists because the mover's and the server's answers differ, and it is
+    // spent by the mover's clock.
 
-    /** How far behind its own simulation the <b>drawn</b> body is, and shrinking. */
+    /** How far behind its own simulation the drawn body is, and shrinking. */
     private double offsetX, offsetY, offsetZ;
 
     private double prevOffsetX, prevOffsetY, prevOffsetZ;
@@ -4992,50 +4475,39 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private static final double MAX_OFFSET = 2.0;
 
     /**
-     * Says whose copy this is and installs the driver that role implies.
-     *
-     * <p>Separate from {@link #setRole} because that one is deliberately just the fact — a test that
-     * wants a replay backend on an authoritative mover should be able to say so. This is the pairing
-     * gameplay wants, and a fresh {@link ReplayBackend} each time a copy becomes autonomous: its
-     * history describes a possession that has ended, and a correction naming a move from the previous
-     * one would restore a state belonging to a different session.
+     * Says whose copy this is and installs the driver that role implies. {@link #setRole} is just the fact (a test may
+     * want a replay backend on an authoritative mover); this is the pairing gameplay wants, with a fresh
+     * {@link ReplayBackend} each time a copy becomes autonomous: a correction naming a move from the previous session
+     * would restore a state from a different session.
      */
     public void assumeRole(MovementRole role) {
         if (this.role == role) {
             return;
         }
         if (this.role == MovementRole.AUTONOMOUS) {
-            // it has been refusing broadcasts while it predicted; anything the server decided in
-            // that time was skipped, and a change-driven channel will not say it again
+            // it refused broadcasts while it predicted, and a change-driven channel will not repeat what it skipped
             requestFullState();
-            // and drop anything still in flight about the session that just ended: a correction
-            // names a move in the old numbering, and a fresh ReplayBackend starts again at zero, so
-            // it would resolve against a frame belonging to a different session
+            // and drop anything in flight about the session that ended: it names moves in the old numbering, and a
+            // fresh ReplayBackend starts again at zero
             pendingCorrection = null;
             receivedFrameStates.clear();
             if (uplink != null) {
                 uplink.forget();
             }
-            // and what it had queued for a frame of its own prediction that it will not now run
+            // and what it had queued for a frame of its own prediction it will not now run
             ownEffects.clear();
-            // and what was scheduled for this session's frames: a server's are the server's to run
-            // now, and this copy's own were for a prediction that has ended — kept, they ran in the
-            // next session at frames that meant something else there
+            // and what was scheduled for this session's frames: the server's are the server's to run now, and this
+            // copy's own, kept, would run in the next session at frames that mean something else there
             receivedScheduled.clear();
             scheduled.clear();
-            // and the two things a driver leaves behind. The control rotation is latched while
-            // something is steering, so that an aim offset can be the difference between where the
-            // body faces and where the driver looks; left latched, this mover reports an ex-driver's
-            // last look direction for the rest of its life and the documented fallback — the body's
-            // own facing — becomes unreachable. The symptom is an upper body twisted toward wherever
-            // somebody was standing minutes ago. (The orientation memory has the same fault in the
-            // other angle, and PlayerInputComponent forgets it when its body stops being steered.)
+            // and the latched control rotation, or the ex-driver's last look stays the aim for good (the facing
+            // memory is PlayerInputComponent's to forget when its body stops being steered)
             clearControlRotation();
         }
         setRole(role);
         if (role == MovementRole.AUTONOMOUS) {
-            // the look a watcher was easing toward is a round trip old and this copy now steers it;
-            // left armed, it would turn the head back toward it on the next tick
+            // the look a watcher was easing toward is a round trip old and this copy now steers; left armed, it would
+            // turn the head back toward it
             lerpSteps = 0;
         }
         setBackend(
@@ -5047,17 +4519,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>What vanilla's position packet is still good for here: where the body is looking.</b>
+     * What vanilla's position packet is still good for here: where the body is looking.
      *
-     * <p>The position is not taken, by anybody. A copy that steers the body has computed its own
-     * this tick, and the server's is a round trip behind with no sequence on it — its corrections
-     * arrive on their own channel, naming the move they refer to. A copy that watches the body
-     * draws it from the server's frames ({@link #presentReplicated}): vanilla's packet leaves before
-     * the entity ticks, every second or third tick, so it is a frame older than everything else the
-     * server says about the body and cannot be put on the timeline beside it.
+     * <p>Nobody takes its position. A steering copy computed its own, and the server's is a round trip behind with no
+     * sequence (corrections arrive on their own channel). A watching copy draws from the server's frames
+     * ({@link #presentReplicated}); vanilla's packet leaves before the entity ticks, every second or third tick, so it
+     * is a frame older than the rest and cannot go on the timeline beside it.
      *
-     * <p>The look angles are vanilla's alone — nothing of ours carries where a body looks — so a
-     * watching copy eases toward them over the packet's steps, as {@code LivingEntity.lerpTo} does.
+     * <p>Nothing of ours carries the look angles, so a watching copy eases toward vanilla's over the packet's steps,
+     * as {@code LivingEntity.lerpTo} does.
      */
     public void absorbReplicatedPosition(
             Entity entity, double x, double y, double z, float yRot, float xRot, int steps) {
@@ -5090,13 +4560,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Records that something moved this body without it moving itself, so the render can lag behind
-     * and catch up rather than jumping.
-     *
-     * <p>Unreal does exactly this and the detail worth copying is <i>which</i> thing moves:
-     * {@code SmoothClientPosition_UpdateVisuals} sets {@code Mesh->SetRelativeLocation}, leaving the
-     * capsule where the correction put it. Smoothing the simulation instead is the mistake that makes
-     * a character walk through walls it has already been corrected out of.
+     * Records that something moved this body without it moving itself, so the drawing lags and catches up rather than
+     * jumping. As Unreal's {@code SmoothClientPosition_UpdateVisuals}, the drawing moves and the simulated body stays
+     * where the correction put it; smoothing the simulation instead walks a character through walls it was corrected
+     * out of.
      *
      * @param fromX where it was standing a moment ago, before the correction
      */
@@ -5105,8 +4572,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         double dy = offsetY + (fromY - entity.getY());
         double dz = offsetZ + (fromZ - entity.getZ());
         if (dx * dx + dy * dy + dz * dz > MAX_OFFSET * MAX_OFFSET) {
-            // too far to be a correction — a teleport, a respawn, a dimension change. Smoothing it
-            // would draw the body sliding across the intervening ground
+            // too far to be a correction (a teleport, a respawn, a dimension change): smoothing it would slide the
+            // body across the ground between
             offsetX = offsetY = offsetZ = 0;
             prevOffsetX = prevOffsetY = prevOffsetZ = 0;
             return;
@@ -5114,27 +4581,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         offsetX = dx;
         offsetY = dy;
         offsetZ = dz;
-        // ⚠️ the offset the frame lerps FROM moves with it: the drawn body is
-        // lerp(p, old, now) + lerp(p, prevOffset, offset), and the old position is about to become
-        // this one — so what it was drawn lerping from goes into prevOffset. Without this, a correction
-        // taken between ticks (a packet lands before the frame's tick, most frames at a high frame
-        // rate) moved the drawn body by (1 − p)·(here − old) in one frame: the rest of the tick's
-        // motion at once, even when the correction itself was nothing (G3c obstacle course review H1)
+        // the offset the frame lerps from moves too: the drawn body is lerp(p, old, now) + lerp(p, prevOffset,
+        // offset), and the old position is about to become this one. Without this, a correction taken between ticks
+        // (most frames at a high frame rate) moved the drawn body by (1 − p)·(here − old) in one frame, even when the
+        // correction itself was nothing
         prevOffsetX += entity.xo - entity.getX();
         prevOffsetY += entity.yo - entity.getY();
         prevOffsetZ += entity.zo - entity.getZ();
-        // and stop the renderer interpolating across the move as well. It lerps from the position
-        // captured at the start of this tick to wherever the body is now, which spans the whole
-        // correction — so without this the drawn body travels the jump AND carries the offset that
-        // exists to hide it, arriving at roughly twice the error in the wrong direction. Vanilla's
-        // own Entity.moveTo pairs every discontinuous reposition with exactly this call.
+        // and stop the renderer interpolating across the move: it would travel the jump and also carry the offset
+        // that hides it, about twice the error. Vanilla's Entity.moveTo pairs every discontinuous move with this.
         entity.setOldPosAndRot();
     }
 
     /**
-     * Turns the outstanding offset with the base the body stands on: it is a displacement on the deck, and left
-     * pointing where it pointed it would draw the body sliding across the deck as the deck turns (Unreal turns its
-     * smoothing state with the base, {@code BasedMovementUtils.cpp}).
+     * Turns the outstanding offset with the base the body stands on: it is a displacement on the deck, and left as it
+     * pointed it would slide the body across the deck as it turns. Unreal turns its smoothing state with the base too.
      */
     private void rotateVisualOffset(Quaterniond turn) {
         if (offsetX == 0 && offsetY == 0 && offsetZ == 0 && prevOffsetX == 0 && prevOffsetY == 0 && prevOffsetZ == 0) {
@@ -5163,10 +4624,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     // ---- the pieces a backend composes ----
     //
-    // Package-visible rather than public: they are the inside of a tick, and the order they run in
-    // is a backend's business, not a caller's. Split apart because replay needs them separately —
-    // it hands back a recorded input instead of taking a fresh one, and it runs the pair many times
-    // for one real tick.
+    // Package-visible: they are the inside of a tick, and their order is a backend's business. Split because replay
+    // hands back a recorded input instead of taking a fresh one, and runs the pair many times for one real tick.
 
     /**
      * Reads the world into this tick's {@link MoveEnv}.
@@ -5219,49 +4678,31 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private transient int warpSourcesEpoch = Integer.MIN_VALUE;
 
     /**
-     * Finds the two components the warp samples from, and keeps the answer until the entity's shape
-     * changes — {@code ESEntityRuntime.shapeEpoch()}.
+     * Finds the two components the warp samples from, and keeps the answer until the entity's shape changes
+     * ({@code ESEntityRuntime.shapeEpoch()}).
      *
-     * <p><b>The entity's shape, not this mover's own tree's</b>, which is where this differs from
-     * {@link #bodyShape()} and {@link #producers()}. Those look inside the asset the mover is part
-     * of and key on {@code owner().structureEpoch()}. These two are <i>entity</i>-level lookups —
-     * across every mount, the controlling one ranked first — so a second prefab arriving with a
-     * warping component on it changes the answer without touching this tree at all.
+     * <p>The entity's shape, not this mover's tree's as for {@link #bodyShape()} and {@link #producers()}: these are
+     * entity-level lookups across every mount (the controlling one first), so a second prefab with a warping component
+     * changes the answer without touching this tree. Cached because the walk ran every tick and again per replayed
+     * tick, and one correction replays the whole history.
      *
-     * <p>Worth caching because the walk ran every tick on every mover <b>and once more per replayed
-     * tick</b>: a single correction replays the whole saved history, so one hitch paid for the walk
-     * tens of times. A field read per mount replaces it.
+     * <p>Only a positive answer is remembered, and only while it is still running. The shape epoch does not move when
+     * a component is switched off or on, which a script can do ({@code Set Component Enabled}). An {@code isActive()}
+     * read per tick catches the switch-off (and a tree replaced by one of the same shape); re-walking while the answer
+     * is absent catches the switch-on.
      *
-     * <p>⚠️⚠️ <b>Only a positive answer is remembered, and only while it is still running.</b> The
-     * shape epoch does not move when a component is switched off or on, and {@code Set Component
-     * Enabled} is a <i>script node</i> — so "switch the warping off while stunned" is a thing an
-     * author can write, and a memo keyed on shape alone would ignore it. An {@code isActive()} field
-     * read per tick catches the switch-off (and a component whose tree was replaced by one of the
-     * same shape, which the epoch also cannot see); re-walking whenever the answer is absent catches
-     * the switch-on. So a body that <b>has</b> the component stops walking for it, and one that has
-     * not goes on walking for it and pays the epoch on top — a map read per mount, against a walk it
-     * was doing anyway.
-     *
-     * <p>⚠️ An entity carrying <b>more than one</b> warping component is an authoring mistake that
-     * {@code find} otherwise resolves in silence: it ranks the controlling mount first and returns.
-     * Counted whenever the shape changed, and <b>not</b> gated on the answer changing, because the
-     * extra one is usually the one that loses — so the answer is exactly what does not change.
-     *
-     * <p>⚠️ What that does <b>not</b> cover, said outright: a second component that was there all
-     * along and is <i>switched on</i> later raises no shape change, and the remembered answer is
-     * still running, so nothing re-walks and nothing counts. Nor does a mount's {@code CONTROL} flag
-     * being flipped, which changes which component {@code find} prefers without changing any tree.
-     * Both need the authoring mistake to exist in the first place, which is what this warns about
-     * the moment it is visible at all.
+     * <p>More than one warping component on an entity is an authoring mistake {@code find} resolves silently, so it
+     * is counted whenever the shape changes, not only when the answer does (the extra one usually loses). Not covered:
+     * a second component switched on later, or a mount's {@code CONTROL} flag flipped; both need the mistake to exist,
+     * which this warns about as soon as it is visible.
      */
     private void refreshWarpSources(@Nullable ESEntityRuntime runtime) {
         int epoch = runtime == null ? Integer.MIN_VALUE : runtime.shapeEpoch();
         boolean shapeChanged = runtime != warpSourcesOf || epoch != warpSourcesEpoch;
         warpSourcesOf = runtime;
         warpSourcesEpoch = epoch;
-        // the two are refreshed independently: a body with a blueprint and no warping component
-        // should not re-walk for the blueprint it already has, every tick, because of the one it
-        // has not got
+        // refreshed independently: a body with a blueprint and no warping component should not re-walk for the
+        // blueprint every tick because of the one it has not got
         if (shapeChanged || !stillRunning(warpBlueprint)) {
             warpBlueprint = runtime == null ? null : runtime.find(AnimationBlueprintComponent.class);
         }
@@ -5283,8 +4724,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (all.size() < 2) {
             return;
         }
-        // keyed on where they sit rather than on the entity: the same mistake in the same prefab is
-        // one message however many bodies wear it
+        // keyed on where they sit, not the entity: the same mistake in one prefab is one message however many bodies
+        // wear it
         StringBuilder where = new StringBuilder();
         for (var candidate : all) {
             where.append(where.isEmpty() ? "" : ", ")
@@ -5309,9 +4750,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The warping component the last sample paired this mover with — the one it reads. ⚠️ Remembered, not
-     * found again each tick ({@link #refreshWarpSources}): a debugger asking which component is read has to ask
-     * this, as a fresh find can name another (one switched back on after the memo moved past it).
+     * The warping component the last sample paired this mover with, the one it reads. Remembered, not found again
+     * each tick ({@link #refreshWarpSources}), so a debugger must ask this: a fresh find can name another (one switched
+     * back on after the memo moved past it).
      */
     @Nullable
     public MotionWarpingComponent warpSource() {
@@ -5319,10 +4760,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The body's warp targets, resolved for this tick, and the skeleton and scripts a window may
-     * need — Unreal reads all three off the actor at the moment its adapter is called
-     * ({@code MotionWarpingCharacterAdapter.cpp:76-122}); here they are sampled with the rest of
-     * the world so that the solver reads nothing live.
+     * The body's warp targets resolved for this tick, and the skeleton and scripts a window may need. Unreal reads all
+     * three off the actor when its adapter is called; here they are sampled with the rest of the world so the solver
+     * reads nothing live.
      */
     private void sampleWarping(Entity entity) {
         var runtime = ESEntityRuntime.of(entity);
@@ -5334,8 +4774,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         env.warpListener = events;
         var blueprint = warpBlueprint;
         env.skeleton = blueprint == null ? null : blueprint.montageSkeleton();
-        // ⚠️ not judged twice in one tick: a snapshot taken for this tick's request already judged the
-        // switch-off conditions, and a replay never does (resolveInto says why)
+        // not judged twice in one tick: a snapshot taken for this tick's request already judged the switch-off
+        // conditions, and a replay never does (resolveInto says why)
         boolean judge = !replaying && !warpSnapshotTaken;
         warpSnapshotTaken = false;
         if (warping == null) {
@@ -5354,12 +4794,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>The warp targets as this client sees the world, into this tick's request</b> — what Unreal's
-     * backend does as it produces a locally controlled body's input ({@code ChaosMoverBackend.cpp:565-583}),
-     * and the reason the request carries them is {@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock}'s.
-     * Resolved from where the body stands at the start of the tick, as the sample about to be taken
-     * for the tick is, with the switch-off conditions judged here rather than there. Only for a body
-     * that warps at all: one with no warping component asks the request for nothing.
+     * The warp targets as this client sees the world, into this tick's request, as Unreal's backend does when it
+     * produces a locally controlled body's input; why the request carries them is
+     * {@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock}'s to say. Resolved from where the body
+     * stands at the start of the tick, like the sample about to be taken, with the switch-off conditions judged here
+     * rather than there. A body with no warping component puts nothing on the request.
      */
     private void snapshotWarpTargets() {
         Entity entity = hostEntity();
@@ -5391,16 +4830,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private transient boolean warpSnapshotTaken;
 
     /**
-     * <b>The tick's warp targets are the ones its request carries</b>, when it carries any
-     * ({@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock}): on the steering client the
-     * ones it resolved, on its replays the same, on the server running its requests the client's as
-     * {@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock#hold} takes them — held to this side's own of
-     * the same name by as far as the body it follows went since the frame the client drew it at, to the body it follows
-     * when this side has none, and to where this side's body would let go of it ({@code Judge.letsGo}, its switch-off
-     * conditions; a place nothing here can let go of is not taken at all).
+     * The tick's warp targets are the ones its request carries, when it carries any
+     * ({@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock}): on the steering client and its replays
+     * the ones it resolved; on the server running its requests the client's, as
+     * {@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock#hold} takes them. That holds each to this
+     * side's own of the same name by as far as the followed body went since the frame the client drew it at, to the
+     * followed body when this side has none, and to where this side's body would let go of it ({@code Judge.letsGo},
+     * the switch-off conditions; a place nothing here can let go of is not taken).
      *
-     * <p>⚠️ <b>Stricter than Unreal</b>, which takes the client's targets as they come: a client could otherwise
-     * warp its body toward any point it liked.
+     * <p>Stricter than Unreal, which takes the client's targets as they come: otherwise a client could warp its body
+     * toward any point it liked.
      */
     private void takeWarpTargets(MoveInput input) {
         var asked = input.peekIntentBlock(MotionWarpingIntentBlock.TYPE);
@@ -5473,12 +4912,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final WarpTargetSet heldTargets = new WarpTargetSet();
 
     /**
-     * <b>How far {@code entity} went in its last {@code ticks} game ticks</b>, blocks — the furthest a copy
-     * drawn that many ticks behind can have it from where it is now. Its driving mover's own count
-     * ({@link #travelOverLastTicks}); vanilla's motion that many times over when it has none.
+     * How far {@code entity} went in its last {@code ticks} game ticks, blocks: the furthest a copy drawn that many
+     * ticks behind can have it from where it is now. Its driving mover's own count ({@link #travelOverLastTicks}), or
+     * vanilla's motion that many times over without one.
      *
-     * <p>⚠️ The way it went, not how fast it goes now: a body that dashed and stopped is as far from where a
-     * watcher still draws it as the dash took it, and its speed now says nothing of that.
+     * <p>The way it went, not its speed now: a body that dashed and stopped is still as far from where a watcher draws
+     * it as the dash took it.
      */
     public static double travelOver(Entity entity, int ticks) {
         MovementComponent mover = ESEntityRuntime.drivingMover(entity);
@@ -5488,9 +4927,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * How far this mover's body went in each of the last {@link #TRAVEL_TICKS} game ticks, a ring by game time —
-     * everything that moved it, counted from where its last tick left it: its own moves (however many a server
-     * runs for its client in one tick), a teleport or a shove between ticks.
+     * How far this mover's body went in each of the last {@link #TRAVEL_TICKS} game ticks, a ring by game time.
+     * Everything that moved it, counted from where its last tick left it: its own moves (however many a server runs
+     * for its client in one tick), a teleport or a shove between ticks.
      */
     private final float[] travelByTick = new float[TRAVEL_TICKS];
     /** The game tick the newest slot of {@link #travelByTick} is for; {@code Long.MIN_VALUE} before any. */
@@ -5556,30 +4995,20 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     };
 
     /**
-     * The montages of the animation this mover's own tree plays, or null where it plays none —
-     * Unreal's {@code MoverComp->GetPrimaryVisualComponent()}.
+     * The montages of the animation this mover's own tree plays, or null where it plays none — Unreal's
+     * {@code MoverComp->GetPrimaryVisualComponent()}.
      *
-     * <p>⚠️⚠️⚠️ <b>A montage's travel does NOT ask this, and this javadoc used to say it did.</b>
-     * It described the game-thread variant — the move polling every tick whether its montage was
-     * still playing — which was removed because a client advances its montages on the frame and a
-     * server on the tick, so the same question got different answers on the two copies. The
-     * simulation owns that clock now: see {@code MoveEnv.montages}, whose own comment states the
-     * constraint in bold, and {@code MontageRootMotionMove}. Every claim below that turned on the
-     * polling went with it — including "a mover with no montages to ask never ends a travel early",
-     * which was the quiet failure the lookup was said to protect against.
+     * <p>A montage's travel does not poll this: a client advances montages on the frame and a server on the tick, so
+     * the two copies would answer differently. The simulation owns that clock; see {@code MoveEnv.montages} and
+     * {@code MontageRootMotionMove}.
      *
-     * <p>This tree's, not the entity's: a sword mounted beside the character plays its own montages,
-     * and a montage of the <i>character's</i> travel must not be confused with one of them.
-     * Within the tree the first blueprint in document order answers (the root's comes first).
+     * <p>This tree's, not the entity's: a sword mounted beside the character plays its own montages. Within the tree
+     * the first blueprint in document order answers (the root's first). Searched from the tree's root, unlike
+     * {@link #bodyShape()}: a body shape belongs to the object carrying the mover, while the blueprint is the tree's
+     * and usually above it.
      *
-     * <p>⚠️ From the tree's <b>root</b>, not from this component's own object, which is the one
-     * difference from {@link #bodyShape()}: a body shape belongs to whatever object carries the
-     * mover, while the blueprint is the tree's and is usually above it. Searching from here would
-     * find nothing on a mover mounted below the root.
-     *
-     * <p>Cached by the root it was found under <b>and</b> that root's structure epoch: an epoch is
-     * only unique within one object, so keying on the number alone would keep a previous tree's
-     * blueprint across a re-adoption whenever the two happened to agree.
+     * <p>Cached by the root it was found under and that root's structure epoch: an epoch is unique only within one
+     * object, so the number alone could keep a previous tree's blueprint across a re-adoption.
      */
     @Nullable
     private MontagePlayer montagePlayer() {
@@ -5606,8 +5035,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     private transient int blueprintEpoch = -1;
 
-    // the tree's library, in the shape a montage root-motion move reads; rebuilt only when the
-    // tree's library changes, which is never in practice and once on a test's re-adoption
+    // the tree's library, in the shape a montage root-motion move reads; rebuilt only when the tree's library changes
     @Nullable
     private transient MontageAssets montageAssets;
 
@@ -5639,11 +5067,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Where an authored layered move finds its graph — this tree's library, adapted.
-     *
-     * <p>Beside {@link #montageAssets()} and cached the same way, on the identity of the library
-     * rather than per tick: the adapter is one object per tree, and rebuilding it every tick would
-     * allocate for every mover in the world to answer the same way.
+     * Where an authored layered move finds its graph: this tree's library, adapted. Cached on the library's identity
+     * like {@link #montageAssets()}, not rebuilt per tick.
      */
     @Nullable
     private MoveGraphAssets moveGraphAssets() {
@@ -5675,30 +5100,20 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Nullable
     private MoveGraphAssets moveGraphAssets;
 
-    /**
-     * Whether anything is layered over this body's movement right now.
-     *
-     * <p>Public because it is an ordinary question about a body that callers outside this package
-     * legitimately ask — a scenario saying whether a dash was running at a given frame, for one.
-     */
+    /** Whether anything is layered over this body's movement right now. */
     public boolean hasLayeredMoves() {
         return state.layered.size() > 0;
     }
 
     /**
-     * Runs the solver once, against whatever was last sampled, and puts the facing it decided on.
-     *
-     * <p>The rotation is applied <b>here</b> rather than inside the solver because the solver's one
-     * way out is a {@link MoveExecutor} and its whole value is that it touches nothing else; the
-     * facing is state it computes, and this is the seam where computed state becomes a world that
-     * has moved. Guarded on {@code target} being the executor's owner is unnecessary — the only
-     * caller that passes something else is a test with no entity to turn.
+     * Runs the solver once against whatever was last sampled. The solver's one way out is a {@link MoveExecutor} and
+     * it touches nothing else; the facing it computes is put on the body by {@link #applyOrientation}, once per tick
+     * after the backend.
      */
     void solve(MoveInput input, MoveExecutor executor) {
-        // ⭐ One frame of the rollback blackboard around all of it — Unreal bookends its simulation
-        // tick with BeginSimulationFrame/EndSimulationFrame (KinematicActorSimulation.cpp:391, 409),
-        // which is what stamps a value with the frame it was written on, and what keeps the rest of
-        // the world reading last frame's values until this one has finished.
+        // one frame of the rollback blackboard around all of it, as Unreal bookends its simulation tick with
+        // BeginSimulationFrame/EndSimulationFrame: values are stamped with their frame, and the rest of the world reads
+        // last frame's until this one has finished
         env.rollbackBlackboard.beginSimulationFrame(input.tick);
         lastSimFrame = input.tick;
         try {
@@ -5709,18 +5124,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The frame this mover last simulated — what a schedule counts from, as Unreal's counts from its
-     * current frame. What it counts is the backend's: a predicting owner's request numbers, the same
-     * request numbers on a server running that owner's requests, and game ticks for everything else.
+     * The frame this mover last simulated, which a schedule counts from as Unreal's counts from its current frame. The
+     * numbering is the backend's: a predicting owner's request numbers, the same on a server running that owner's
+     * requests, and game ticks for everything else.
      */
     private int lastSimFrame = NO_FRAME_YET;
 
     private static final int NO_FRAME_YET = Integer.MIN_VALUE;
 
     /**
-     * The next tick this mover simulates is frame {@code frame} — the request a server is running
-     * for the client driving this body, so that both ends number that tick the same and a scheduled
-     * effect lands on it on both. Taken once, by {@link StandaloneBackend}.
+     * The next tick this mover simulates is frame {@code frame}: the request a server is running for the client
+     * driving this body, so both ends number that tick the same and a scheduled effect lands on it on both. Taken
+     * once, by {@link StandaloneBackend}.
      */
     void simulateAsFrame(int frame) {
         frameOverride = frame;
@@ -5736,9 +5151,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private int frameOverride = NO_FRAME_YET;
 
     /**
-     * The frame numbering is starting again — a new backend, or a server that has started running a
-     * client's requests, numbered by the client. Everything kept against the old numbers is started
-     * again with it.
+     * The frame numbering starts again (a new backend, or a server starting to run a client's requests, numbered by
+     * the client), and so does everything kept against the old numbers.
      */
     private void restartFrames() {
         scheduled.restart(lastSimFrame == NO_FRAME_YET ? 0 : lastSimFrame + 1);
@@ -5748,8 +5162,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>The jump key's edge</b>, once a tick and before anything reads it — see
-     * {@link MoveInput#jumpJustPressed}. Against the state, so a replay works the same edge out again.
+     * The jump key's edge, once a tick before anything reads it ({@link MoveInput#jumpJustPressed}). Against the
+     * state, so a replay works the same edge out again.
      */
     private void observeJumpKey(MoveInput input) {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
@@ -5762,19 +5176,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Just before the simulation runs a tick</b> — Unreal's {@code OnPreSimulationTick}
-     * ({@code MoverComponent.h:112}, broadcast from {@code OnPreSimulate},
-     * {@code MoverComponent.cpp:844-847}), which is where Unreal's character mover jumps
-     * ({@code UCharacterMoverComponent::OnMoverPreSimulationTick}) and where its example pawn queues
-     * a double jump.
+     * Just before the simulation runs a tick — Unreal's {@code OnPreSimulationTick}, where its character mover jumps
+     * and its example pawn queues a double jump.
      *
-     * <p>⭐ What is queued from here is <b>this tick's</b>, on every copy that runs the tick: an instant
-     * effect is applied before the modes are asked, and a layered move starts in this tick's solve.
-     * Queued anywhere else, both wait for the next tick and a predicting owner's are its own alone.
+     * <p>What is queued from here is this tick's, on every copy that runs the tick: an instant effect is applied
+     * before the modes are asked, and a layered move starts in this tick's solve. Queued anywhere else, both wait for
+     * the next tick and a predicting owner's are its own alone.
      *
-     * <p>⚠️⚠️ So it runs <b>inside the simulation</b> — on the server running the owner's request, on
-     * the owner predicting it, and again on every replay of the tick. What it decides has to follow
-     * from the state and the input, as a mode's does; anything else happens once per replay.
+     * <p>So it runs inside the simulation: on the server running the owner's request, on the predicting owner, and
+     * again on every replay. What it decides has to follow from the state and the input, as a mode's does; anything
+     * else happens once per replay.
      */
     protected void onPreSimulationTick(MoveInput input) {}
 
@@ -5797,14 +5208,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>The mode has just changed</b> — Unreal's {@code OnMovementModeChanged}
-     * ({@code MoverComponent.h:128}), broadcast as its state machine advances, after the new mode's
-     * {@code Activate} ({@code MovementModeStateMachine.cpp:891}).
+     * The mode has just changed — Unreal's {@code OnMovementModeChanged}, broadcast as its state machine advances,
+     * after the new mode's {@code Activate}.
      *
-     * <p>⚠️ Inside the simulation, as Unreal's is: on the server running the owner's request, on the
-     * owner predicting it, and again on every replay of the tick. What it decides has to follow from
-     * the state, as {@link #onPreSimulationTick}'s does — queueing a layered move is right; anything
-     * the world would notice twice asks {@code env.resimulating} first.
+     * <p>Inside the simulation, as Unreal's is, so it runs again on every replay. What it decides has to follow from
+     * the state, as for {@link #onPreSimulationTick}: queueing a layered move is right; anything the world would
+     * notice twice asks {@code env.resimulating} first.
      */
     protected void onMovementModeChanged(String previous, String next) {}
 
@@ -5829,11 +5238,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final List<MovementModeChangedListener> modeChangedListeners = new ArrayList<>(1);
 
     /**
-     * ⚠️ Over a copy, each still bound when its turn comes, as Unreal's native multicast delegate: a listener that lets
-     * go of itself as it hears — a task that waited for this change — used to make the one after it miss the change.
-     * One added as it is told hears the next change, not this one, as Unreal's copied invocation list has it. (Mover's
-     * delegate is a dynamic one, which still calls an entry another took off mid-broadcast, {@code ScriptDelegates.h:1436-1448};
-     * this skips it.)
+     * Over a copy, calling each listener still bound when its turn comes, as Unreal's native multicast delegate: a
+     * listener that unbinds itself as it hears (a task that waited for this change) does not make the next one miss
+     * it, and one added during the broadcast hears the next change, not this one. Mover's delegate is a dynamic one,
+     * which still calls an entry another took off mid-broadcast; this skips it.
      */
     private void movementModeChanged(String previous, String next) {
         onMovementModeChanged(previous, next);
@@ -5847,7 +5255,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
     }
 
-    // ---- gameplay tags: Unreal's UMoverComponent tag API (MoverComponent.h:364-745, doc R10) ----
+    // ---- gameplay tags: Unreal's UMoverComponent tag API ----
 
     /**
      * <b>Every tag the body holds</b> — Unreal's {@code GetGameplayTags}: what its mode, its running
@@ -5894,10 +5302,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * motion's vertical — so on a body a player predicts, add those on both copies.
      *
      * @param tagToAdd the tag
-     * @implNote What the simulation reads is kept away from it: {@link MoverTags#DISABLE_LANDING} counts only from
-     * the state, as ChaosMover's does. The jump reads it in {@code canActorJump}, before the tick; one added on a
-     * predicted body is a disagreement the server corrects unless every simulating copy adds it, and a replay re-runs
-     * the past with the tags as they are now.
+     * @implNote Kept away from what the simulation reads: {@link MoverTags#DISABLE_LANDING} counts only from the
+     * state, as ChaosMover's does. The jump reads it in {@code canActorJump}, before the tick; one added on a predicted
+     * body is a disagreement the server corrects unless every simulating copy adds it, and a replay re-runs the past
+     * with the tags as they are now.
      */
     @ScriptCallable(keywords = "add tag")
     public void addGameplayTag(GameplayTag tagToAdd) {
@@ -5905,8 +5313,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return;
         }
         externalTags.add(tagToAdd);
-        // Unreal skips the announcement when the simulation already gives the body the tag
-        // (MoverComponent.cpp:752): as far as a listener can tell, nothing changed
+        // Unreal skips the announcement when the simulation already gives the body the tag: as far as a listener can
+        // tell, nothing changed
         if (!dispatchedTags.hasTagExact(tagToAdd)) {
             announceTag(tagToAdd, true, externalEvent(), true);
         }
@@ -5986,8 +5394,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      *
      * @param tagToFind         the tag
      * @param requireExactMatch that very tag, rather than it or a tag under it
-     * @implNote Unreal's body looks at the queues alone ({@code MovementModeStateMachine.cpp:785-821}), so a feature
-     * already running is not found there; this finds both.
+     * @implNote Unreal's implementation looks at the queues alone, so a feature already running is not found there;
+     * this finds both.
      */
     @ScriptCallable(pure = true)
     public boolean hasFeaturesWithTag(GameplayTag tagToFind, boolean requireExactMatch) {
@@ -5998,15 +5406,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     /**
      * Told when the body starts or stops holding a tag — Unreal's {@code OnGameplayTagAdded} /
-     * {@code OnGameplayTagRemoved} ({@code MoverComponent.h:143-149}); implement either or both.
+     * {@code OnGameplayTagRemoved}; implement either or both.
      *
-     * <p>The simulation's changes come in one round after each tick this copy runs, once the tick has
-     * settled — Unreal's {@code FinalizeFrame} ({@code MoverComponent.cpp:373-385}) — so a replay's
-     * dozen solves are one round, and a tag that came and went inside one tick was never held as far
-     * as anybody outside can tell. The ones going first, then the ones arriving, as there. A tag also
-     * held from outside is not announced by the simulation: it has been held all along. A server
-     * running a player's requests runs one tick per request, so it has a round per request. The tags
-     * added and removed from outside are announced at once.
+     * <p>The simulation's changes come in one round after each tick this copy runs, once it has settled (Unreal's
+     * {@code FinalizeFrame}), so a replay's many solves are one round, and a tag that came and went inside one tick
+     * was never held as far as anybody outside can tell. Removals first, then additions, as there. A tag also held
+     * from outside is not announced by the simulation, since it was held all along. A server running a player's
+     * requests runs a tick, so a round, per request. Tags added and removed from outside are announced at once.
      */
     public interface GameplayTagListener {
         default void onGameplayTagAdded(
@@ -6021,12 +5427,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      *
      * @param frame            the simulation frame this copy last ran — {@code Integer.MIN_VALUE} on a
      *                         copy that runs none, a proxy, or none yet
-     * @param causedByRollback this copy was rewound and replayed since the last round — a correction
-     *                         from the server, or a replay fitting in something that arrived late —
-     *                         so the change may be a prediction taken back rather than anything
-     *                         new. Only that round: the tick after the replay is news. ⚠️ Unreal's
-     *                         non-Chaos backends never set it; this does. Not set on a proxy, whose
-     *                         state is simply replaced by what arrives
+     * @param causedByRollback this copy was rewound and replayed since the last round (a correction, or a replay
+     *                         fitting in something that arrived late), so the change may be a prediction taken back
+     *                         rather than anything new. Only that round: the tick after the replay is news. Unreal's
+     *                         non-Chaos backends never set it; this does. Not set on a proxy, whose state is simply
+     *                         replaced by what arrives
      */
     public record MoverEventContext(int frame, boolean causedByRollback) {}
 
@@ -6036,9 +5441,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     public record GameplayTagChange(GameplayTag tag, boolean external, boolean causedByRollback) {}
 
     /**
-     * <b>The mover driving the body the script rides</b> — the one its unwired tag nodes talk about, which may
-     * be on another mount. Looked for again when the entity's mounts change, when it starts or stops riding, and
-     * when the one it had stops running.
+     * The mover driving the body the script rides, which its unwired tag nodes talk about and which may be on another
+     * mount. Looked for again when the entity's mounts change, when it starts or stops riding, and when the one it had
+     * stops running.
      */
     private static final ESEvent.Locator<MovementComponent> DRIVING_MOVER = new ESEvent.Locator<>() {
         @Override
@@ -6073,15 +5478,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>The body started holding a tag</b> — Unreal's {@code OnGameplayTagAdded} on the mover
-     * ({@code MoverComponent.h:143-149}): landing is {@code mover.is_on_ground} arriving. Told after each tick
-     * this copy runs — a correction's replay in a round of its own — and at once for a tag added from outside;
-     * see {@link GameplayTagListener}. The filter hears the tag or any child of it.
+     * The body started holding a tag — Unreal's {@code OnGameplayTagAdded} on the mover: landing is
+     * {@code mover.is_on_ground} arriving. Told after each tick this copy runs (a correction's replay in a round of
+     * its own) and at once for a tag added from outside; see {@link GameplayTagListener}. The filter hears the tag or
+     * any child of it.
      */
     public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_ADDED =
             tagEvent("entitystudio:mover/gameplay_tag_added", "es.event.mover.gameplay_tag_added", true);
 
-    /** <b>The body stopped holding a tag</b> — Unreal's {@code OnGameplayTagRemoved} on the mover. */
+    /** The body stopped holding a tag — Unreal's {@code OnGameplayTagRemoved} on the mover. */
     public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_REMOVED =
             tagEvent("entitystudio:mover/gameplay_tag_removed", "es.event.mover.gameplay_tag_removed", false);
 
@@ -6128,17 +5533,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>The body was stopped by something</b> — Unreal's {@code HandleImpact} / {@code OnHandleImpact}, as an
-     * event: a thud, dust, a stagger, a wall-jump, a charge that breaks what it ran into. Movement already
-     * recovers from the collision; this is for reacting to it. Heard by the scripts on the mover's own prefab.
+     * The body was stopped by something — Unreal's {@code HandleImpact} / {@code OnHandleImpact}, as an event: a
+     * thud, dust, a stagger, a wall-jump, a charge that breaks what it ran into. Movement already recovers from the
+     * collision; this is for reacting to it. Heard by the scripts on the mover's own prefab.
      *
-     * <p>⚠️ <b>Standing on the floor is not an impact.</b> Gravity meets the ground twenty times a second; while
-     * the body begins a tick grounded, only what was taken horizontally counts. The tick it <i>lands</i> on is not
-     * grounded yet, so a landing still fires and says so on {@code landing}.
+     * <p>Standing on the floor is not an impact: while the body begins a tick grounded, only what was taken
+     * horizontally counts. The tick it lands on is not grounded yet, so a landing fires and says so on
+     * {@code landing}.
      *
-     * <p>⚠️ Raised by the machine that simulated the tick — the server always, the client predicting its own
-     * body — and never during a correction's replay ({@link #announceImpact}), so a graph gates on authority
-     * only for what is the server's to do.
+     * <p>Raised by the machine that simulated the tick (always the server, and the client predicting its own body),
+     * never during a correction's replay ({@link #announceImpact}), so a graph gates on authority only for what is the
+     * server's to do.
      */
     public static final ESEvent<MovementComponent, MovementImpact> ON_MOVEMENT_IMPACT = ESEvent.builder(
                     "entitystudio:mover/movement_impact",
@@ -6178,15 +5583,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     public record BasedMovementApplied(Vector3fc translation, float turn, float deltaTime) {}
 
     /**
-     * <b>The body's base carried it</b> — Unreal's {@code OnBasedMovementApplied} ({@code MoverComponent.h:138-141}):
-     * after each level tick in which the body simulated while a base carried it, once the base has moved, with how far
-     * the base moved and turned the body since the last time. When the body steps off one base, onto another or off it
-     * altogether, it is told once with nothing in it. For keeping something in step with what the body rides: a camera
-     * that turns with the ship, a held aim that should not slide off.
+     * The body's base carried it — Unreal's {@code OnBasedMovementApplied}: after each level tick in which the body
+     * simulated on a carrying base, once the base has moved, with how far the base moved and turned the body since
+     * last time. Stepping off one base, onto another or off altogether is told once with nothing in it. For keeping
+     * something in step with what the body rides: a camera that turns with the ship, a held aim that should not slide.
      *
-     * <p>Raised where the body is simulated, as Unreal's is: the server, and the client predicting its own body. Never
-     * during a correction's replay. A mover with Supports Based Movement off never raises it. ⚠️ The carry at the start
-     * of a tick is told as it was asked: a wall that stopped part of it is not taken off (Unreal's is).
+     * <p>Raised where the body is simulated, as Unreal's is: the server, and the client predicting its own body; never
+     * during a correction's replay, and never with Supports Based Movement off. The carry at the start of a tick is
+     * told as asked: a wall that stopped part of it is not taken off, unlike Unreal's.
      */
     public static final ESEvent<MovementComponent, BasedMovementApplied> ON_BASED_MOVEMENT_APPLIED = ESEvent.builder(
                     "entitystudio:mover/based_movement_applied",
@@ -6251,8 +5655,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Tells the listeners what the tick changed — see {@link GameplayTagListener}. Nothing is worked
-     * out for a mover nobody listens to. {@link #tickMovement} calls it once its tick has settled.
+     * Tells the listeners what the tick changed ({@link GameplayTagListener}); nothing is worked out for a mover nobody
+     * listens to. {@link #tickMovement} calls it once its tick has settled.
      */
     void dispatchTagChanges() {
         if (tagListeners.isEmpty()) {
@@ -6265,9 +5669,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (collectingTags.equals(dispatchedTags)) {
             return;
         }
-        // ⚠️ Unreal's order: the body's set is replaced BEFORE anybody is told
-        // (MoverComponent.cpp:379-384), so a listener that adds or removes a tag from outside is
-        // judged against what the body holds now. Told after, one taking a tag off as the simulation
+        // Unreal's order: the body's set is replaced before anybody is told, so a listener that adds or removes a tag
+        // from outside is judged against what the body holds now. Otherwise one taking a tag off as the simulation
         // stopped giving it was never heard, and one putting it on was heard twice.
         List<GameplayTag> previous = List.copyOf(dispatchedTags.explicit());
         dispatchedTags.set(collectingTags);
@@ -6286,8 +5689,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     private void announceTag(GameplayTag tag, boolean added, MoverEventContext context, boolean external) {
-        // ⚠️ Over a copy: a listener that takes itself off — a script switching itself off on
-        // landing — shifted the list under the loop, and the one after it never heard
+        // over a copy: a listener that takes itself off (a script switching itself off on landing) would shift the list
+        // under the loop, and the one after it would not hear
         for (GameplayTagListener listener : List.copyOf(tagListeners)) {
             if (added) {
                 listener.onGameplayTagAdded(this, tag, context, external);
@@ -6315,10 +5718,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private transient boolean inPreSimulation;
 
     /**
-     * <b>The shared settings as the modifiers already running leave them</b>, for a pre-simulation
-     * hook — which runs before the tick works its own out: that waits until after the instant effects,
-     * and one queued from the hook is among them (see {@link #solveFrame}). A modifier that starts
-     * this tick is not in it yet. Worked out from the state alone, so a replay gets the same answer.
+     * The shared settings as the modifiers already running leave them, for a pre-simulation hook. The tick works out
+     * its own only after the instant effects, among which is any the hook queued ({@link #solveFrame}), so a modifier
+     * starting this tick is not in this yet. From the state alone, so a replay gets the same answer.
      */
     protected SharedSettings preSimulationSettings() {
         if (state.modifiers.activeCount() == 0) {
@@ -6336,40 +5738,34 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private void solveFrame(MoveInput input, MoveExecutor executor) {
         turnRequestWithBase(input);
         takeWarpTargets(input);
-        // Unreal's state machine enters the mode the state names at the top of the tick when it is
-        // not the one it is in — at first, when that is none (MovementModeStateMachine.cpp:227-235):
-        // so a fresh body's starting mode is entered, recorded and announced like any other
+        // as Unreal's state machine does at the top of a tick, enter the mode the state names when it is not the one
+        // this copy is in (at first, none), so a fresh body's starting mode is entered, recorded and announced
         activateMode(input.tick);
         applyMontageRequest(input);
         runScheduled(input);
         observeJumpKey(input);
         preSimulationTick(input);
-        // ⚠️ peek, not block: a mover with no legs is entitled to have allocated none, and
-        // MovementBackendGameTest asserts exactly that. Asking the creating way would have made this
-        // read "it has legs now" for every mover in the world.
+        // peek, not block: a mover with no legs is entitled to have allocated none, and the creating call would give
+        // every mover legs
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
-        // ⚠️ What the platform did, BEFORE the instant effects: Unreal's based movement runs ahead
-        // of the simulation tick, and a jump off a platform is handed the platform's velocity
-        // (JumpImpulseEffect) — which this is where it is worked out.
+        // what the platform did, before the instant effects: Unreal's based movement runs ahead of the simulation
+        // tick, and a jump off a platform is handed the platform's velocity (JumpImpulseEffect), worked out here
         adoptWorldTransform(legs, preSimulationSettings(), input.dt);
         teleported = false;
-        // ⚠️ BEFORE the solver, which is Unreal's order too (MovementModeStateMachine applies
-        // instant effects and only then reads the mode). An effect may force the mode, and the
-        // transition rules run inside the step — so applying afterwards would run a whole tick in
-        // the mode the caller was trying to replace.
+        // before the solver, Unreal's order too: an effect may force the mode and the transition rules run inside
+        // the step, so applying afterwards would run a whole tick in the mode the caller was replacing
         scratch.modeSetByInstantEffect = applyInstantEffects(input, executor);
         if (teleported) {
-            // somewhere else now, and on nothing — Unreal's teleport leaves the body with no base
-            // (BasicInstantMovementEffects.cpp:61-66). The solver starts from where it landed.
+            // somewhere else now, and on nothing, as Unreal's teleport leaves the body with no base. The solver starts
+            // from where it landed.
             syncLocationFromWorld();
             state.setMovementBase(null);
             env.baseCarry.zero();
             env.baseVelocity.zero();
             env.baseCarryYaw = 0f;
         }
-        // ⚠️ After the instant effects and before the step. After, because an effect may have
-        // forced a mode and a remap modifier is entitled to redirect the mode the tick actually
-        // runs in; before, because the settings a tick uses must not change part-way through it.
+        // after the instant effects, since an effect may have forced a mode and a remap modifier may redirect the mode
+        // the tick runs in; before the step, since a tick's settings must not change part-way through
         SharedSettings effective = MoveSolver.deriveSettings(state, input.dt, settings, scratch, modifierContext());
         scratch.modifierContext = modifierContext(); // so the hooks can tell a replay
         scratch.mixer = movementMixer();
@@ -6384,34 +5780,29 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 scratch);
         MoveDebug.traced(this, input);
         announceImpact();
-        // ⚠️ The world is the authority on where the body ended up, and the state has been tracking
-        // it through every sweep (LocationTracker). Re-reading it here costs nothing and makes the
-        // state that is about to be published — and possibly sent as a correction — exactly the
-        // entity's position rather than a sum of narrowed sweep results.
+        // the world is the authority on where the body ended up (the state tracked it through every sweep): the state
+        // about to be published, perhaps as a correction, is exactly the entity's position, not a sum of sweeps
         syncLocationFromWorld();
         if (executor instanceof PhysicsMovementTarget physical) {
-            // the frame's end drives the body (doc 61 §3.11)
+            // the frame's end drives the body (doc 61)
             physical.drive(state, isGroundedMode(state.modeId));
         }
         settleMovementBase(legs);
-        // and nothing else. Putting the facing onto the body used to happen here, which meant a
-        // replay did it once per replayed tick and a proxy — whose backend never calls this — never
-        // did it at all, so a body whose orientation arrived over the wire was drawn facing wherever
-        // vanilla last guessed. It happens once, after the backend, in applyOrientation().
-        // Every change inside the tick entered its own mode as it went
+        // the facing is not put on the body here (a replay would do it per replayed tick, a proxy never): once, after
+        // the backend, in applyOrientation(). Every change inside the tick entered its own mode as it went
         activeMode = state.modeId;
     }
 
     /**
-     * The mode whose {@code onEnter} last ran on this copy — Unreal's {@code CurrentModeName}, which
-     * is the state machine's and not the state's. Null until the first tick enters one.
+     * The mode whose {@code onEnter} last ran on this copy — Unreal's {@code CurrentModeName}, the state machine's,
+     * not the state's. Null until the first tick enters one.
      */
     @Nullable
     private String activeMode;
 
     /**
-     * Enters the mode the state names if it is not the one this copy is in: at the top of a tick, and
-     * inside a rollback that restored another — see {@link #notifySimulationRollback}.
+     * Enters the mode the state names if it is not the one this copy is in: at the top of a tick, and inside a
+     * rollback that restored another ({@link #notifySimulationRollback}).
      */
     private void activateMode(int tick) {
         ModeTable table = modes(); // which fills a state that names no mode with the starting one
@@ -6424,12 +5815,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Tells the state where the body actually is.
-     *
-     * <p>Cheap and idempotent, and called wherever the world may have moved the body without the
-     * simulation: at the top of a tick, and again once the tick has run. Everything between the two
-     * is tracked through the executor, which is the only thing that knows what a sweep <i>achieved</i>
-     * as opposed to what it was asked for.
+     * Tells the state where the body actually is. Cheap and idempotent; called wherever the world may have moved the
+     * body without the simulation: at the top of a tick and after it. Between the two the executor tracks it, being
+     * the only thing that knows what a sweep achieved rather than what it was asked.
      */
     private void syncLocationFromWorld() {
         Entity entity = hostEntity();
@@ -6439,28 +5827,25 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Puts the state in step with the world, and works out what the platform under the body did
-     * to it</b> — Unreal's {@code UBasedMovementUtils::ApplyMovementBaseChange}, which its based
-     * movement runs ahead of the simulation tick.
+     * Puts the state in step with the world and works out what the platform under the body did to it — Unreal's
+     * {@code UBasedMovementUtils::ApplyMovementBaseChange}, which its based movement runs ahead of the simulation tick.
      *
-     * <p>The order inside matters and is not obvious:
+     * <p>The order matters:
      * <ol>
-     *   <li>the location is taken from the entity <b>first</b>, so the base-relative offset the
-     *       carry is computed from is exact rather than a tick out of date;</li>
-     *   <li>the base's transform is then re-captured, which moves where {@code locationX()} says the
-     *       body is by exactly one tick of the platform's travel — rotation included;</li>
-     *   <li>that difference becomes {@link MoveEnv#baseCarry}, and the location is put <b>back</b>.
-     *       The body has not moved yet: the solver sweeps the carry, and leaving the state
-     *       pre-carried would have the tracker apply it a second time when that sweep reported what
-     *       it achieved.</li>
+     *   <li>the location is taken from the entity first, so the base-relative offset the carry is computed from is
+     *       exact, not a tick old;
+     *   <li>the base's transform is re-captured, which moves where {@code locationX()} says the body is by one tick of
+     *       the platform's travel, rotation included;
+     *   <li>that difference becomes {@link MoveEnv#baseCarry} and the location is put back: the solver sweeps the
+     *       carry, and a pre-carried state would have the tracker apply it again when the sweep reports.
      * </ol>
      *
-     * <p>Which base is the one the last tick ended on ({@link #settleMovementBase}): nothing is looked for here.
+     * <p>The base is the one the last tick ended on ({@link #settleMovementBase}); nothing is looked for here.
      *
-     * <p>⭐ A replay carries too, against the base where it is <b>now</b> — bases are not rewound (Unreal's
-     * reconcile): the first replayed tick catches the body up with all the travel since the state it was put back
-     * to, and the rest carry nothing, because the base does not move while they run. What the body would leave the
-     * base with is then the last speed lived through, the replay having no travel of its own to measure.
+     * <p>A replay carries too, against the base where it is now, since bases are not rewound (as in Unreal's
+     * reconcile): the first replayed tick catches the body up with all the travel since the restored state, and the
+     * rest carry nothing. The body would then leave the base with the last speed lived through, the replay having no
+     * travel of its own to measure.
      *
      * @param dt the tick's length, which the carry is spread over for {@link MoveEnv#baseVelocity}
      */
@@ -6522,7 +5907,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             env.baseVelocity.set(liveBaseVelocity);
         } else if (dt > 1e-6f) {
             // a kind that cannot tell: this frame's carry, which is the base's speed only when it moved before the
-            // body's tick — every kind that can say should
+            // body's tick; every kind that can say should
             env.baseVelocity.set(env.baseCarry).div(dt);
         }
         if (!env.resimulating) {
@@ -6542,9 +5927,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>What the body ends the tick standing on</b> — Unreal's {@code CaptureFinalState}: found after the move, along
-     * the body's own down, so a lift going down faster than a body falls is still under it (it carried the body
-     * down first), and a body on a wall stands on what is on the wall.
+     * What the body ends the tick standing on — Unreal's {@code CaptureFinalState}: found after the move, along the
+     * body's own down, so a lift going down faster than a body falls is still under it (it carried the body down
+     * first), and a body on a wall stands on what is on the wall.
      *
      * <p>Still on the same base, the body is not re-measured against it (Unreal's guard against creep); on another, or
      * off, it is, with the world location kept.
@@ -6571,7 +5956,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 state.setMovementBase(standing); // down on the deck it jumped off: carried by it again
             }
         } else if (standing == null && !grounded && held != null && stillOffItsDeck()) {
-            // off it into the air — a jump, a step off its edge: still measured against it, not carried (MoveState's
+            // off it into the air (a jump, a step off its edge): still measured against it, not carried (MoveState's
             // carriedByBase says why)
             state.leaveMovementBase();
         } else {
@@ -6581,10 +5966,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Whether a body in the air off its base is still only that — a jump, a fall off its edge — rather than gone off on
-     * its own: swimming, flying, gliding, or further than {@link #OFF_THE_DECK} from where it left the deck. Gone, it is
-     * measured in the world again: the two ends' small disagreement about how the deck is turned grows with the distance
-     * from it, and in the world there is none. Read off the state, so the two ends let go on the same frame.
+     * Whether a body in the air off its base is still only that (a jump, a fall off its edge) rather than gone off on
+     * its own: swimming, flying, gliding, or further than {@link #OFF_THE_DECK} from where it left the deck. Gone, it
+     * is measured in the world again: the ends' small disagreement about how the deck is turned grows with distance
+     * from it, and in the world there is none. Read off the state, so both ends let go on the same frame.
      */
     private boolean stillOffItsDeck() {
         if (!MovementModes.FALLING.equals(state.modeId)) {
@@ -6610,15 +5995,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Carries the body once more after the level has ticked</b> — Unreal's based movement tick after its base's
-     * (for a simulated base, after physics): what moved the base after this body's own tick — a rigid body stepped
-     * once the entities have moved, an entity that ticks after this one — moves the body now, so the two are drawn
-     * together rather than the body a tick behind. Run for every body on a base by {@link BasedRiders}; a base that
-     * moved before the body's tick has already carried it, and this finds nothing to do.
+     * Carries the body once more after the level has ticked — Unreal's based movement tick after its base's (for a
+     * simulated base, after physics). What moved the base after this body's tick (a rigid body stepped once the
+     * entities have moved, an entity that ticks later) moves the body now, so the two are drawn together rather than
+     * the body a tick behind. Run for every body on a base by {@link BasedRiders}; a base that moved before the body's
+     * tick already carried it, and this finds nothing to do.
      *
-     * <p>The same carry as the tick's own: swept, the body sliding along the base where something stops it, the
-     * facing turned by the base's turn about the body's up; the location stays where it is on the base. A watched body
-     * is only put back on its base where this client draws it now ({@link #presentReplicated}'s rule).
+     * <p>The same carry as the tick's own: swept, the body sliding along the base where something stops it, the facing
+     * turned by the base's turn about the body's up. A watched body is only put back on its base where this client
+     * draws it now ({@link #presentReplicated}'s rule).
      *
      * @return whether the body is still a rider worth keeping on the list
      */
@@ -6673,7 +6058,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     // ---- what the bases did: On Based Movement Applied, and the debugger ----
 
-    /** What the base carried and turned the body by at the start of its last live frame (path A) — the debugger's. */
+    /** What the base carried and turned the body by at the start of its last live frame (path A), for the debugger. */
     final Vector3f carriedInTick = new Vector3f();
 
     float turnedInTick;
@@ -6699,7 +6084,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private long basedToldKey;
     private int basedToldPart = BaseRef.NO_PART;
 
-    /** A live frame's carry at its start, for the event and the debugger. ⚠️ What was asked: a wall stopping part of it is not taken off. */
+    /** A live frame's carry at its start, for the event and the debugger: as asked, not less what a wall stopped. */
     private void noteCarryInTick(Vector3fc carry, float turn, float dt) {
         carriedInTick.set(carry);
         turnedInTick = turn;
@@ -6724,9 +6109,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * After a tick this copy simulated: off the base it was telling about — onto another, or off any — the event is told
-     * nothing, once, and what it had not told yet is dropped (Unreal's {@code UpdateBasedMovementScheduling}). Onto one,
-     * the frame it got on is the first it tells about. With Supports Based Movement off nothing is kept, as Unreal
+     * After a tick this copy simulated: off the base it was telling about (onto another, or off any), the event is told
+     * nothing, once, and what it had not told yet is dropped (Unreal's {@code UpdateBasedMovementScheduling}). Onto
+     * one, the frame it got on is the first it tells about. With Supports Based Movement off nothing is kept, as Unreal
      * schedules nothing then.
      */
     private void noteBaseChange() {
@@ -6765,9 +6150,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The carry outside a tick — after the level's ({@link #carryAfterTick}) and after a correction ({@link
-     * #applyPendingCorrection}): the base's travel since its last capture, swept; the body sliding along the base
-     * where something stops it; the facing turned by the base's turn about the body's up.
+     * The carry outside a tick, after the level's ({@link #carryAfterTick}) and after a correction
+     * ({@link #applyPendingCorrection}): the base's travel since its last capture, swept, the body sliding along the
+     * base where something stops it, and the facing turned by the base's turn about the body's up.
      *
      * @return whether the body is still on a base
      */
@@ -6802,7 +6187,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             entity.setPos(state.locationX(), state.locationY(), state.locationZ());
         } else {
             state.setLocationWorld(wasX, wasY, wasZ);
-            // ⚠️ the sweep writes the carry into deltaMovement, and left there the next tick reads it as a shove
+            // the sweep writes the carry into deltaMovement; left there, the next tick reads it as a shove
             // (absorbExternalPush) and moves the body a second time
             Vec3 velocity = entity.getDeltaMovement();
             target.sweepCarry(
@@ -6821,17 +6206,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * {@code Entity.move} drops a move whose square length is this or less — about 3e-4 of a block — so a carry this
-     * small is put rather than swept: swept, a creeping base (a rigid body settling, a rider near a slow turn's pivot)
+     * {@code Entity.move} drops a move whose squared length is this or less (about 3e-4 of a block), so a carry this
+     * small is put rather than swept; swept, a creeping base (a rigid body settling, a rider near a slow turn's pivot)
      * would leave its rider behind a sliver at a time.
      */
     private static final float TOO_SMALL_TO_SWEEP = 1e-7f;
 
     /**
-     * Where the body was left by the last thing that settled its base — the end of its tick, the carry after the
-     * level's. Somewhere else at the next tick, something else moved it (a teleport, a piston), and what it stands on
-     * is asked again before anything carries it. In another level, the base it had is let go first: a key names a base
-     * only in its own level.
+     * Where the body was left by the last thing that settled its base (the end of its tick, the carry after the
+     * level's). Somewhere else at the next tick means something else moved it (a teleport, a piston), and what it
+     * stands on is asked again before anything carries it. In another level the old base is let go first: a key names
+     * a base only in its own level.
      */
     private double leftAtX = Double.NaN;
 
@@ -6859,29 +6244,25 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final MoveExecutor.SweepResult carryAfterTickSweep = new MoveExecutor.SweepResult();
 
     /**
-     * <b>Where this body is heading, if nothing changes</b> — Unreal's
-     * {@code UMoverComponent::GetPredictedTrajectory}.
+     * Where this body is heading if nothing changes — Unreal's {@code UMoverComponent::GetPredictedTrajectory}.
      *
-     * <p>Runs the real solver forward on a copy of this mover's state, against an executor that
-     * touches no world — so every mode, layered move, transition and modifier is honoured, because
-     * they are the same objects. {@link MovePredictor} says what a prediction cannot know (walls,
-     * the world changing, new input, a modifier ending); all four matter and none is a bug.
+     * <p>Runs the real solver forward on a copy of this mover's state against an executor that touches no world, so
+     * every mode, layered move, transition and modifier is honoured, being the same objects. {@link MovePredictor}
+     * says what a prediction cannot know (walls, the world changing, new input, a modifier ending).
      *
-     * <p>⚠️ The samples are <b>offsets from where the body is now</b>, not world positions, because
-     * a world position is exactly the number a float cannot hold far from spawn — the same trap the
-     * plane constraint fell into. (The solver does have a position to give now; that is not the
-     * reason, and it was half of it when this was written.)
+     * <p>The samples are offsets from where the body is now, not world positions: far from spawn a float cannot hold
+     * a world position.
      *
-     * <p>⚠️⚠️ The returned trajectory belongs to this mover and is <b>refilled by the next call</b>.
-     * Read what you need before asking again; do not keep it.
+     * <p>The returned trajectory belongs to this mover and is refilled by the next call: read it before asking again,
+     * do not keep it.
      *
      * @param dt      seconds per step; this mover's own tick length is the faithful choice
      * @param samples how many steps, capped at {@link MoveTrajectory#MAX_SAMPLES}
      */
     public MoveTrajectory predictTrajectory(float dt, int samples) {
         int wanted = Math.max(1, Math.min(samples, MoveTrajectory.MAX_SAMPLES));
-        // ⚠️ Built on first use and kept: a mover that never predicts pays nothing, and one that
-        // draws a trajectory every frame allocates once. Grown, never shrunk, for the same reason.
+        // built on first use and kept, grown and never shrunk: a mover that never predicts pays nothing, one that
+        // predicts every frame allocates once
         if (trajectory == null || trajectory.capacity() < wanted) {
             trajectory = new MoveTrajectory(wanted);
             predictScratch = new MovePredictor.Scratch();
@@ -6957,20 +6338,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private MovePredictor.Scratch predictScratch;
 
     /**
-     * <b>Tells the tree that the body was stopped by something</b> — Unreal's
-     * {@code UMoverComponent::HandleImpact}, which broadcasts for the same reason.
+     * Tells the tree the body was stopped by something — Unreal's {@code UMoverComponent::HandleImpact}.
      *
-     * <h2>⚠️⚠️⚠️ Not while resimulating</h2>
+     * <p>Not while resimulating: a correction re-runs every tick since, and a client that already thudded into a wall
+     * would thud again per replayed tick. {@link MoveEnv#resimulating} tells a lived tick from a re-run one, as a
+     * layered move uses it to avoid re-firing its start.
      *
-     * <p>A correction rewinds and re-runs every tick since; a client that had already thudded into
-     * a wall would thud again, once per replayed tick, and the count would depend on how late the
-     * packet was. {@link MoveEnv#resimulating} is the only thing that can tell a lived tick from a
-     * re-run one, which is exactly what it is for — the same distinction a layered move uses to
-     * avoid re-firing its own start.
-     *
-     * <p>⚠️ So an impact is raised on the machines that <b>simulate</b> the body: the server always,
-     * and the client predicting its own. A simulated proxy never solves, so it never reports one —
-     * which is honest rather than a gap: a proxy is being told where a body is, not working it out.
+     * <p>So impacts are raised where the body is simulated: always the server, and the client predicting its own. A
+     * proxy never solves and never reports one; it is told where a body is, not working it out.
      */
     private void announceImpact() {
         if (env.resimulating || !impacts.hasImpact() || impactDelegate.isEmpty()) {
@@ -6980,36 +6355,20 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Puts the simulated orientation onto the body.</b> Once per tick, whatever drove it.
+     * Puts the simulated orientation onto the body, once per tick, whatever drove it. Not inside {@link #solve}
+     * because not every role solves (a proxy is told its orientation, a replay solves many times for one real tick);
+     * every role ends its tick with {@link MoveState} holding the answer and the world not yet.
      *
-     * <p>Here rather than inside {@link #solve} because not every role solves: a proxy is told its
-     * orientation over the wire and a replay solves a dozen times for one real tick. What every role
-     * has in common is that at the end of its tick, {@link MoveState} holds the answer and the
-     * world does not yet.
+     * <p>The body and the look are two angles. With something steering they are Unreal's Pawn and Controller
+     * rotations: the body runs where the stick points, the head looks where the camera does, and the difference is
+     * an aim offset. Minecraft keeps both ({@code yBodyRot} beside {@code yRot}), so this maps onto vanilla and keeps
+     * {@code yRot} meaning what every vanilla system reads (ray casts, aggro, {@code getLookAngle}, the camera). With
+     * nothing steering both get the one answer.
      *
-     * <h2>The body and the look are two angles, and only sometimes the same one</h2>
-     *
-     * <p>With something steering they are Unreal's Pawn rotation and Controller rotation: the body
-     * runs where the stick points, the head looks where the camera does, and the difference is what
-     * an aim offset is made of. Minecraft keeps both — {@code yBodyRot} beside {@code yRot} — so
-     * this maps onto vanilla rather than inventing anything, and it keeps {@code yRot} meaning what
-     * every vanilla system reads it as (ray casts, aggro, {@code getLookAngle}, the camera).
-     *
-     * <p>With nothing steering there is one answer and both get it, which is what an AI mob or a
-     * {@code studio_entity} has always done.
-     *
-     * <h2>Two things it must not do</h2>
-     *
-     * <ul>
-     *   <li><b>Turn a host it does not own.</b> A mount without {@code CONTROL} says in as many words that
-     *       nothing about the host changes; its mover reads the pig and reports it, and a pig turned
-     *       by both its own AI and a decorative pair of wings is the two-authorities failure that
-     *       does not throw.</li>
-     *   <li><b>Overwrite a look that arrived from the network.</b> A simulated proxy is told where
-     *       its subject is looking by vanilla's own rotation packet, on its own schedule; writing
-     *       the body angle over it would delete the aim offset on every copy except the one being
-     *       played.</li>
-     * </ul>
+     * <p>It must not turn a host it does not own (a mount without {@code CONTROL} changes nothing about the host, and
+     * a pig turned by its AI and by decorative wings is two authorities), and must not overwrite a look that arrived
+     * from the network: a proxy is told where its subject looks by vanilla's rotation packet, and writing over it
+     * would delete the aim offset on every copy but the player's own.
      */
     private void applyOrientation() {
         if (target == null || !ownsTarget) {
@@ -7027,16 +6386,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The entity being moved.
+     * The entity being moved: the tree's host ({@code PrefabInstance} knows what it runs in, on both sides, since the
+     * server holds trees too).
      *
-     * <p><b>The tree's owner is the answer</b> — {@code PrefabInstance} is the mechanism for "the
-     * tree knows what it is running in", and it is the same on both sides, since the server holds
-     * trees too (doc 17 §3'). No entity class holds a mover in a field any more.
-     *
-     * <p>The target is consulted first only because it can be <i>given</i> one directly: a test
-     * builds a mover with no tree behind it and hands it an entity, and a mover whose target was
-     * reassigned should move what it was handed rather than what its tree says. On a tree the two
-     * agree — {@link #tickMovement} fills the target from exactly this context.
+     * <p>The target is consulted first because one can be given directly (a test hands a tree-less mover an entity, and
+     * a reassigned target should be what moves). On a tree the two agree: {@link #tickMovement} fills the target from
+     * this context.
      */
     @Override
     @Nullable
@@ -7053,11 +6408,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- the body's stance, and the shape it wears (doc 28 §4) ----
 
     /**
-     * What the modes want the body to be doing with itself this tick.
-     *
-     * <p>The base mover has no legs and asks for nothing but to stand; a body that never leaves
-     * {@link Stance#STANDING} is a body with no crouch, and it did not have to declare that anywhere.
-     * {@code CharacterMovementComponent} reads its answer off the state its modes wrote.
+     * What the modes want the body to be doing with itself this tick. The base mover has no legs and asks only to
+     * stand; {@code CharacterMovementComponent} reads its answer off the state its modes wrote.
      */
     protected Stance requestedStance() {
         return Stance.STANDING;
@@ -7117,23 +6469,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Tells vanilla what this body is doing</b>, for the systems that read its own flags.
+     * Tells vanilla what this body is doing, for the systems that read its own flags: the mirror of
+     * {@code MoveEnvSampler}, writing the simulation's answer out to the bits vanilla keeps on the entity.
      *
-     * <p>The mirror image of {@code MoveEnvSampler}: that reads the world into the simulation, this
-     * writes the simulation's answer back out to the four bits vanilla keeps on the entity. Neither
-     * is an authority on the other — each of these is a value <i>we</i> decided, being published to
-     * the code that already reads it.
+     * <p>These bits are set from the keyboard, outside {@code travel}, so suppressing the integrator never touched them
+     * (doc 28). A driven dragon whose mover has no crouch still crouched when its rider held shift, and
+     * {@code Player.maybeBackOffFromEdge} reads {@code isShiftKeyDown()} inside {@code Entity.move}, so it would not
+     * walk off a ledge either.
      *
-     * <p>Why it has to happen at all: these bits are set from the keyboard, outside {@code travel},
-     * so suppressing the integrator never touched them (doc 28 §1.3). A driven dragon whose mover
-     * has no crouch still crouched when its rider held shift — {@code Player.maybeBackOffFromEdge}
-     * reads {@code isShiftKeyDown()} <i>inside</i> {@code Entity.move}, so it would not walk off a
-     * ledge either.
-     *
-     * <p>Each is a re-assert rather than a suppression, which is this project's rule for vanilla
-     * state it wants to own: the vanilla writes still happen and are simply overwritten by the
-     * answer the simulation reached, so anything vanilla does <i>besides</i> setting the bit —
-     * sending the sneak packet, its own bookkeeping — carries on.
+     * <p>Re-asserted, not suppressed, this project's rule for vanilla state it owns: vanilla's writes still happen and
+     * are overwritten, so whatever vanilla does besides setting the bit (the sneak packet, its bookkeeping) carries on.
      */
     private void publishVanillaFlags(Entity entity) {
         if (!(entity instanceof LivingEntity living)) {
@@ -7147,23 +6492,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             living.setSprinting(legs.isSprinting());
         }
         if (entity instanceof Player player) {
-            // ⚠️ Written every tick from our state, which is what switches vanilla's own toggle off
-            // in practice: LocalPlayer.aiStep's double tap and its clear-on-landing both write this
-            // field, and both are simply overwritten here on the tick that follows. The mixin stops
-            // the toggle from being SENT; this is what makes the value right on both sides.
+            // written every tick from our state, which in practice switches vanilla's toggle off: LocalPlayer.aiStep's
+            // double tap and clear-on-landing both write this field and are overwritten here. The mixin stops the
+            // toggle from being sent; this makes the value right on both sides.
             var legs = state.peek(CharacterMoveBlock.TYPE);
             player.getAbilities().flying = legs != null && legs.flying && player.getAbilities().mayfly;
         }
     }
 
     /**
-     * The {@code body_shape} on this mover's tree, or null — the authored answer to how much room
-     * the body takes up, which {@link BodyShapes} resolves against the mover's stance.
+     * The {@code body_shape} on this mover's tree, or null: how much room the body takes up, which {@link BodyShapes}
+     * resolves against the stance.
      *
-     * <p>The reference is cached by structure epoch like {@link #producers()}, and <b>not</b>
-     * filtered by {@code isActive} on the way in: a component switched off in the Inspector changes
-     * no structure, so the filter would have gone stale. Callers ask {@code isActive()} at the moment
-     * they use it.
+     * <p>Cached by structure epoch like {@link #producers()}, and not filtered by {@code isActive}: switching a
+     * component off changes no structure, so the filter would go stale. Callers ask {@code isActive()} when they use
+     * it.
      */
     @Nullable
     public BodyShapeComponent bodyShape() {
@@ -7187,30 +6530,24 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- inspector and NBT for the modes ----
 
     /**
-     * Adds a group per mode, and one holding a group per transition, under this component's own rows.
-     *
-     * <p>Both hang off {@link #modes()} rather than off a field, so the annotation parser cannot
-     * find them by itself. Thirty lines here is the whole price of a mover's behaviour being
-     * authorable — the alternative, which this class had, was declaring each mode's numbers a second
-     * time on the component.
+     * Adds a group per settings bundle, per mode, and one holding a group per transition, under this component's own
+     * rows. They hang off {@link #modes()}, not fields, so the annotation parser cannot find them; the alternative was
+     * declaring each mode's numbers a second time on the component.
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         super.buildConfigurator(father); // this component's own @Configurable rows
         ModeTable table = modes();
-        // ⭐ A group per settings bundle, before the modes, because these are the numbers several
-        // of them share. What is here is decided by what the modes declared — a mover with no swim
-        // has no swimming group at all, which is the whole point of a collection.
+        // a group per settings bundle, before the modes since several share them; only what the modes declared, so a
+        // mover with no swim has no swimming group
         for (MovementSettings bundle : settings.all()) {
             addGroup(father, bundle.displayName(), bundle, false);
         }
         for (MovementMode mode : table.all()) {
             addGroup(father, mode.id(), mode, false);
         }
-        // ⚠️ The rules in ONE group after the modes, FOLDED, and each rule in it folded too. A
-        // character puts a rule on every mode it may interrupt, each with two flags an author rarely
-        // touches: open they ran the Inspector a whole screen past the modes, and folded, a bar
-        // apiece among the modes still did.
+        // the rules in one folded group after the modes, each folded too: a character puts a rule on every mode it may
+        // interrupt, each with flags an author rarely touches, and open they ran a screen past the modes
         ConfiguratorGroup rules = new ConfiguratorGroup("es.movement.transitions", true);
         for (MovementMode mode : table.all()) {
             // titled by both, since the same rule may be on more than one mode
@@ -7239,16 +6576,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The modes' and transitions' authored numbers, each under its own id.
+     * The settings', modes' and transitions' authored numbers, each under its own id.
      *
-     * <p>By id and never by position: registration order can differ between installations once a
-     * third mod adds a mode, and a positional encoding would silently give one mode another's
-     * numbers. It is the same reason {@code MoveStateBlock} is reached through a registered type.
+     * <p>By id, never by position: registration order can differ between installations once a mod adds a mode, and
+     * positions would silently give one mode another's numbers.
      *
-     * <p>Modes and transitions are kept in <b>separate</b> maps rather than one flat one, because
-     * nothing stops a transition and a mode sharing an id — they are different kinds of thing and
-     * the ids are authored by different people. Flattened, the collision would look like a mode
-     * loading a transition's numbers, which is a silent nonsense rather than an error.
+     * <p>Modes and transitions in separate maps, not one flat one: nothing stops a mode and a transition sharing an
+     * id, and flattened, the collision would silently load a transition's numbers into a mode.
      */
     @NotNull
     @Override
@@ -7276,8 +6610,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             }
             modeTransitionTags.put(mode.id(), own);
         }
-        // every map written even when empty, so a nested prefab's override of one entry is not an
-        // override of the whole map
+        // every map written even when empty, so a nested prefab's override of one entry is not an override of the
+        // whole map
         root.put(MODES_KEY, modeTags);
         root.put(TRANSITIONS_KEY, transitionTags);
         root.put(MODE_TRANSITIONS_KEY, modeTransitionTags);
@@ -7319,8 +6653,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     private static void read(CompoundTag from, String id, Object annotated, HolderLookup.Provider provider) {
-        // absent means "written before this thing had that number", which must leave its own default
-        // standing rather than zero it
+        // absent means "written before this thing had that number", which must leave its default standing
         if (from.get(id) instanceof CompoundTag one) {
             PersistedParser.deserializeNBT(one, annotated, provider);
         }

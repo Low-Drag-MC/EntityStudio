@@ -14,11 +14,11 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 /**
- * <b>An entity as something to stand on</b>: whatever says {@code canBeCollidedWith} — a boat, a shulker, a minecart.
- * Keyed by entity id, which is per level and the same on both ends.
+ * An entity as something to stand on: whatever says {@code canBeCollidedWith} (a boat, a shulker, a minecart). Keyed
+ * by entity id, which is per level and the same on both ends.
  *
- * <p>⚠️ Vanilla carries nothing — stand on a boat and it slides out from under you — and almost nothing is standable:
- * every mob says no, and {@code ColliderPartEntity} says no on purpose. So this only ever looks under a body that is
+ * <p>Vanilla carries nothing (stand on a boat and it slides out from under you), and almost nothing is standable:
+ * every mob says no, and {@code ColliderPartEntity} says no on purpose. So this only looks under a body that is
  * standing on something, and the query is one thin box.
  */
 public final class EntityBaseKind implements MovementBaseKind {
@@ -112,9 +112,9 @@ public final class EntityBaseKind implements MovementBaseKind {
         }
 
         /**
-         * ⚠️ Turned by {@code getYRot()}, which on a boat is the way it points and on a living entity is where its
-         * <b>head</b> looks. A mob's body angle ({@code yBodyRot}) is not replicated and every client re-derives it
-         * from the way it sees the mob travel, so a rider turned by it would face a different way on every screen.
+         * Turned by {@code getYRot()}, which on a boat is the way it points and on a living entity is where its head
+         * looks. A mob's body angle ({@code yBodyRot}) is not replicated and every client re-derives it from the way
+         * it sees the mob travel, so a rider turned by it would face a different way on every screen.
          */
         @Override
         public void pose(Vector3d position, Quaterniond rotation) {
@@ -123,11 +123,11 @@ public final class EntityBaseKind implements MovementBaseKind {
         }
 
         /**
-         * How far the point at {@code (x, y, z)} came over the level's last whole tick — the entity's travel and the swing
-         * of its turn, as a chord, the way a carry moves a rider — at the level's tick rate. Measured between the ends of
-         * the level's ticks ({@link EntityBaseTracks}), so a move made outside the entity's own tick counts (a boat rowed
-         * by another player, one MineBox3D carries), whichever way round it and the rider tick, and however many frames
-         * the rider runs in one. Until two ends have been seen, its own last tick ({@code xo}).
+         * How far the point at {@code (x, y, z)} came over the level's last whole tick, per second at the level's tick
+         * rate: the entity's travel and the swing of its turn, as a chord, the way a carry moves a rider. Measured
+         * between the ends of level ticks ({@link EntityBaseTracks}), so it holds whichever of the entity and the rider
+         * ticks first and however many frames the rider runs in one. Until two ends have been seen, its own last tick
+         * ({@code xo}).
          */
         @Override
         public boolean velocityAt(double x, double y, double z, Vector3d out) {

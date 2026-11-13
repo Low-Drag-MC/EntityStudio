@@ -16,57 +16,37 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>Lends a mover to a body that has none</b>, so that a launch or a knockback is the same layered
- * move on a vanilla zombie as on one of our own characters.
+ * Lends a mover to a body that has none, so a launch or a knockback is the same layered move on a vanilla zombie as on
+ * our own characters.
  *
- * <h2>The problem this exists for</h2>
+ * <p>A {@link LayeredMove} lives in the state of a {@link MovementComponent} on a mounted prefab. Vanilla's physics
+ * has no seam for "no gravity for the next fifteen ticks" ({@code aiStep} applies it every tick), so a knock-up that
+ * hangs cannot be expressed on a vanilla body; the alternative was a second movement implementation beside the
+ * solver, the kind {@code WalkForwardComponent} records having deleted.
  *
- * <p>A {@link LayeredMove} lives in {@code MoveState}, which lives on a
- * {@link MovementComponent}, which lives on a prefab mounted on an entity. Our characters have one;
- * a pig does not, and vanilla's physics has no seam to hang "do not apply gravity for the next
- * fifteen ticks" on — {@code aiStep} subtracts it every tick, unconditionally. So a knock-up that
- * <i>hangs</i> is not expressible on a vanilla body at all, and the alternative to this was a second
- * movement implementation running beside the solver, which is exactly the thing
- * {@code WalkForwardComponent} records having deleted once.
+ * <p>Mounts {@link #PREFAB} (one object with a {@link CharacterMovementComponent} and a
+ * {@link TemporaryMoverComponent}) under a reserved id with {@link ESMountFlags#LOGIC}: drives the body, never drawn.
+ * When the last layered move ends, {@link TemporaryMoverComponent} takes the mount off and vanilla has the body back.
  *
- * <h2>What it does</h2>
+ * <p>Never on a body that already has a driving mover: {@link #start} queues on that one, since two movers writing one
+ * velocity move the body at about twice the speed it animates at.
  *
- * <p>Mounts {@link #PREFAB} — a tree of one object carrying a {@link CharacterMovementComponent} and
- * a {@link TemporaryMoverComponent} — under a reserved id, with {@link ESMountFlags#LOGIC}:
- * <b>drives the body, is never drawn</b>. The host keeps its own model and its own everything else.
- * When the last layered move ends, the passenger takes itself off again and vanilla has the body
- * back. {@link TemporaryMoverComponent} is the half that decides when.
+ * <p>While mounted it is a real mover: vanilla's {@code travel} is suppressed, so a mob's pathfinding moves nothing.
+ * That is what a knock-up wants, and why handing the body back promptly is the feature working at all.
  *
- * <p>⚠️ <b>Never on a body that already has a driving mover.</b> {@link #ensure} hands the existing
- * one back: two movers on one body is two things writing one velocity, which does not throw, does
- * not log, and presents as an entity travelling at roughly twice the speed it animates at
- * ({@code DrivenEntities} says the same thing about the suppression predicate).
- *
- * <h2>⚠️ It is a real mover, with everything that implies</h2>
- *
- * <p>For as long as it is mounted, the body is ours: vanilla's {@code travel} is suppressed, so a
- * mob's own pathfinding moves nothing. That is what a knock-up <i>wants</i> — a launched zombie is
- * not supposed to be walking — and it is why handing the body back promptly is not a tidiness
- * concern but the feature working at all.
- *
- * <p>⚠️ A <b>player</b> is a different question and is deliberately not special-cased here. A player
- * predicts their own movement, so a mount that arrives mid-flight has to reach their client, build
- * there and start predicting, and the ticks in between are the client's own physics disagreeing with
- * the server's. Launching a player works best when the player already has a mover, which is the case
- * this project's own characters are in.
+ * <p>A player is deliberately not special-cased. A player predicts their own movement, so a mount arriving mid-flight
+ * must reach their client and start predicting there, and the ticks in between disagree with the server. Launching a
+ * player works best when the player already has a mover.
  */
 public final class TemporaryMovers {
 
     /**
-     * The mount id, reserved.
-     *
-     * <p>Fixed rather than generated, so that a second launch on a body that is still hanging from
-     * the first re-uses the same mount instead of stacking movers — {@code ESMounts.with} treats one
-     * id as one mount, so the second add is an update.
+     * The mount id, reserved. Fixed so a second launch on a body still hanging from the first re-uses the mount
+     * instead of stacking movers ({@code ESMounts.with} treats one id as one mount).
      */
     public static final String MOUNT_ID = "es_temporary_mover";
 
-    /** The built-in tree — see {@link BuiltInPrefabs}, which is why this needs no file anywhere. */
+    /** The built-in tree, needing no file ({@link BuiltInPrefabs}). */
     public static final ResourceLocation PREFAB =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "temporary_mover");
 
@@ -78,12 +58,8 @@ public final class TemporaryMovers {
     }
 
     /**
-     * One object, two components, no geometry.
-     *
-     * <p>A {@code CharacterMovementComponent} rather than a bare {@link MovementComponent} because a
-     * launched body has to <b>land</b>: falling, the ground check and the walking mode it returns to
-     * are all on the character mover, and a plain one would leave the body drifting at the velocity
-     * the arc ended on.
+     * One object, two components, no geometry. A character mover, not a bare {@link MovementComponent}, because a
+     * launched body has to land: falling, the ground check and the walking mode are on the character mover.
      */
     private static ESObject build() {
         ESObject root = new ESObject("TemporaryMover");
@@ -93,17 +69,14 @@ public final class TemporaryMovers {
     }
 
     /**
-     * <b>Starts a layered move on any body</b>, lending it a mover first if it has none.
+     * Starts a layered move on any body, lending it a mover first if it has none.
      *
-     * <p>⚠️ <b>The move cannot be queued on the tick the mount is added.</b> Both sides build the
-     * tree inside {@code ESEntityRuntime.sync}, so at the moment this returns there is no mover to
-     * put anything into — and the caller is a graph node that fired once from a notify and will
-     * never run again. So the move waits in {@link #PENDING} and
-     * {@link TemporaryMoverComponent} takes it on its first tick, which is the same tick the tree
-     * appears.
+     * <p>The move cannot be queued when the mount is added: the tree is built inside {@code ESEntityRuntime.sync}, so
+     * when this returns there is no mover yet, and the caller (a graph node fired once from a notify) will not run
+     * again. So the move waits in {@link #PENDING}, and {@link TemporaryMoverComponent} takes it on its first tick, the
+     * tick the tree appears.
      *
-     * @return whether the move will run — false only on a client, or on a body that cannot carry a
-     *         mount at all
+     * @return whether the move will run: false only on a client, or on a body that cannot carry a mount
      */
     public static boolean start(Entity entity, LayeredMove move) {
         MovementComponent existing = DrivenEntities.drivingMover(entity);
@@ -137,14 +110,11 @@ public final class TemporaryMovers {
     /**
      * Moves waiting for a mover that is one tick away.
      *
-     * <p>⚠️ <b>Bounded, and it drops the oldest.</b> An entry lives for one tick in the ordinary
-     * case; it outlives that only when the body it was for is removed before its tree is built, and
-     * nothing tells us that happened. A cap turns "a slow leak on a server that despawns things
-     * mid-launch" into "the oldest waiting launch is dropped", which is a launch that did not happen
-     * rather than a map that grows for a week.
+     * <p>Bounded, dropping the oldest. An entry normally lives one tick; it outlives that only when its body is removed
+     * before its tree is built, which nothing reports. The cap turns that leak into a dropped launch.
      *
-     * <p>By {@code UUID} rather than by entity id, which is per level: two levels number their
-     * entities independently and a knock-up in the Nether must not collect one from the Overworld.
+     * <p>By {@code UUID}, not entity id, which is per level: a knock-up in the Nether must not collect one from the
+     * Overworld.
      */
     private static final int MAX_PENDING = 256;
 

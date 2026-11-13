@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
 
 /**
- * <b>Finds what a body is standing on</b>, among every registered kind ({@link MovementBaseKinds}) — the world half of
+ * Finds what a body is standing on, among every registered kind ({@link MovementBaseKinds}) — the world half of
  * Unreal's based movement. The carrying is {@code MoveState}'s: it stores the location relative to the base.
  */
 public final class BasedMovement implements MovementBaseResolver {
@@ -23,8 +23,8 @@ public final class BasedMovement implements MovementBaseResolver {
     /**
      * What {@code body} is standing on, along its {@code up}, or null.
      *
-     * @param grounded whether the body stands on anything at all: nothing is looked for in the air, which is both
-     *                 right and what keeps every falling body in the world off this path
+     * @param grounded whether the body stands on anything at all: nothing is looked for in the air, which also keeps
+     *                 every falling body off this path
      * @param current  the base the body is already on, handed back when it is found again
      */
     @Nullable
@@ -42,7 +42,7 @@ public final class BasedMovement implements MovementBaseResolver {
     }
 
     /**
-     * ⚠️ In the mover's own level: an entity id names nothing outside its level, and resolving one in the wrong
+     * In the mover's own level: an entity id names nothing outside its level, and resolving one in the wrong
      * dimension would attach the body to whatever happened to share the number.
      */
     @Nullable

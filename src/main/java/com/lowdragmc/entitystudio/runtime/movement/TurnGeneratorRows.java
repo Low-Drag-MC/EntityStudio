@@ -17,23 +17,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The Inspector row that picks a mode's turn generator</b> — Unreal's
- * {@code UPROPERTY(EditAnywhere, Instanced) TObjectPtr<UObject> TurnGenerator}, which draws as a
- * class picker with the chosen object's own properties nested under it
- * ({@code WalkingMode.h:58-60}).
+ * The Inspector row that picks a mode's turn generator — Unreal's walking mode
+ * {@code UPROPERTY(EditAnywhere, Instanced) TObjectPtr<UObject> TurnGenerator}, a class picker with the chosen object's
+ * properties nested under it.
  *
- * <h2>⚠️ Why this lives here and not on the generator</h2>
- *
- * <p>{@code EsShape} draws its own variants by implementing {@code IConfigurable} beside the data.
- * A turn generator cannot: {@code ArchitectureGuardTest.theReplayedSimulationIsPure} forbids
- * {@code core/movement} — the packages a rollback re-runs — from naming LDLib2 at all, annotations
- * excepted. So the data stays clean and the drawing happens on this side, which is the same split
+ * <p>Here, not on the generator: {@code EsShape} draws its variants by implementing {@code IConfigurable} beside the
+ * data, but {@code ArchitectureGuardTest.theReplayedSimulationIsPure} forbids {@code core/movement} (what a rollback
+ * re-runs) from naming LDLib2 beyond annotations. So the drawing is on this side, the split
  * {@code ConfiguredInstantNotify} uses for notifies.
  *
- * <p>⭐ The rows under the picker are built by <b>walking the chosen generator's own
- * {@code @Configurable} fields</b>, not by a table here. A generator somebody else registers
- * therefore gets its dials drawn with no edit to this file — which is the whole point of the slot
- * being an extension point rather than an enum.
+ * <p>The rows under the picker come from walking the chosen generator's own {@code @Configurable} fields, not a table
+ * here, so a generator another mod registers gets its dials with no edit to this file.
  */
 final class TurnGeneratorRows {
 
@@ -64,16 +58,11 @@ final class TurnGeneratorRows {
     }
 
     /**
-     * What the picker does when a kind is chosen.
+     * What the picker does when a kind is chosen — only when the kind actually changed. The selector calls its setter
+     * whenever the group is rebuilt, which editing a nested dial causes; setting unconditionally would replace the
+     * generator on every keystroke and discard the number just typed, which looks like a broken text box.
      *
-     * <p>⚠️⚠️⚠️ <b>Only when the kind actually changed.</b> The selector calls its setter whenever
-     * the group is rebuilt, and rebuilding is what editing one of the nested dials causes — so
-     * setting unconditionally replaces the generator with a fresh one on every keystroke and throws
-     * away the number that was just typed. The symptom is a field that will not hold a value, which
-     * reads as a broken text box rather than as a rebuild.
-     *
-     * <p>Package-visible and separate from the lambda so it can be tested: a UI callback nothing
-     * can call is a UI callback nothing has checked.
+     * <p>Package-visible and separate from the lambda so it can be tested.
      */
     static void choose(WalkingMode walking, String chosen) {
         TurnGenerator active = walking.turnGenerator();
@@ -85,11 +74,8 @@ final class TurnGeneratorRows {
     }
 
     /**
-     * The chosen generator's own dials, drawn exactly as the annotation walk would have drawn them.
-     *
-     * <p>⚠️ Read from the <b>live</b> generator rather than from the {@code chosen} id, so the rows
-     * are bound to the object the mode is actually holding. Building them from a fresh instance of
-     * that kind would draw the right numbers and edit a throwaway.
+     * The chosen generator's own dials. Read from the live generator, not the {@code chosen} id, so the rows are bound
+     * to the object the mode holds; a fresh instance of the kind would draw the right numbers and edit a throwaway.
      */
     private static void dials(WalkingMode walking, ConfiguratorGroup rows) {
         TurnGenerator active = walking.turnGenerator();
@@ -101,32 +87,21 @@ final class TurnGeneratorRows {
     }
 
     /**
-     * ⭐⭐⭐ <b>The graph generator's rows are the graph's, not the class's.</b>
-     *
-     * <p>Two things the annotation walk cannot do, and both were reported:
+     * The graph generator's rows are the graph's, not the class's. Two things the annotation walk cannot do:
      *
      * <ul>
-     *   <li>{@code graphRef} is a {@code String} and drew as a <b>text box</b> — an author had to
-     *       type {@code file(./ldlib2/…/Turn.es_move_graph.nbt)} from memory. It is a string because
-     *       {@code core/movement} may not name an asset picker
-     *       ({@code ArchitectureGuardTest.theReplayedSimulationIsPure}); the picker belongs on this
-     *       side of that line, which is where it is now.</li>
-     *   <li>The graph's <b>declared variables</b> had no rows at all, so the drawing ran on its
-     *       authored defaults forever and "a leash of 50" was a number only the graph's author could
-     *       change. One row per variable the referenced graph declares, read from the compiled asset
-     *       — so drawing another graph changes the rows with no edit here.</li>
+     *   <li>{@code graphRef} is a {@code String} (because {@code core/movement} may not name an asset picker) and
+     *       would draw as a text box to type a path into; the picker belongs on this side.
+     *   <li>The graph's declared variables: one row each, read from the compiled asset, so a different graph changes
+     *       the rows with no edit here. Without them the graph runs on its authored defaults for ever.
      * </ul>
      *
-     * <p>⭐⭐⭐ Through {@link VarTypeRows}, which is what the animation blueprint's own variable
-     * panel uses. ⚠️⚠️ The first version of this hand-rolled a {@code NumberConfigurator} per
-     * variable, which is the <b>fourth</b> time a panel picked its own widget and exactly what that
-     * class was written to stop: a {@code bool} parameter drew as a number box, and a {@code vector}
-     * one was editable in its X and silently unreachable in its Y and Z. Asking the type produces
-     * the right rows for a type nobody here has heard of, which is the point of types being a
-     * registry.
+     * <p>Rows come from {@link VarTypeRows}, as in the animation blueprint's variable panel, never a hand-picked
+     * widget: a hand-rolled number box drew a {@code bool} as a number and left a {@code vector}'s Y and Z
+     * unreachable. Asking the type gives the right rows even for a type registered elsewhere.
      *
-     * <p>⚠️ An unresolved reference draws the picker and nothing else, which is the honest state: it
-     * is not "a graph with no variables", it is a graph this side has not got.
+     * <p>An unresolved reference draws the picker and nothing else: it is not a graph with no variables, but a graph
+     * this side has not got.
      */
     private static void graphDials(GraphTurnGenerator drawn, ConfiguratorGroup rows) {
         rows.addConfigurator(InspectorFields.assetRef(
@@ -164,11 +139,9 @@ final class TurnGeneratorRows {
     }
 
     /**
-     * The translation key a kind is shown under — {@code es:linear} → {@code es.movement.turn.es_linear}.
-     *
-     * <p>⚠️ Built from the id rather than listed, so a generator another mod registers gets a key
-     * without an edit here. The cost is that {@code LangCoverageTest} cannot see these — it scans
-     * literals — which is why {@code TurnGeneratorRowsTest} checks the shipped four by hand.
+     * The translation key a kind is shown under: {@code es:linear} → {@code es.movement.turn.es_linear}. Built from
+     * the id so another mod's generator gets a key with no edit here. {@code LangCoverageTest} scans literals and
+     * cannot see these, so {@code TurnGeneratorRowsTest} checks the shipped ones.
      */
     static String label(String id) {
         return id.equals(NONE) ? "es.movement.turn.none" : "es.movement.turn." + id.replace(':', '_');

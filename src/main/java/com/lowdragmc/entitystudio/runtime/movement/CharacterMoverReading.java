@@ -11,9 +11,8 @@ import net.minecraft.network.codec.StreamCodec;
 import org.joml.Vector3f;
 
 /**
- * <b>What the server reads off a character mover</b>, on top of {@link MoverReading} — which still
- * reads it, being registered for {@link MovementComponent}: a character mover's panel is the mover's
- * section and then this one, the way Unity shows a component whose editor extends another's.
+ * What the server reads off a character mover, on top of {@link MoverReading}, which still reads it (being registered
+ * for {@link MovementComponent}): the panel is the mover's section and then this one.
  */
 public final class CharacterMoverReading
         implements ComponentReading<CharacterMovementComponent, CharacterMoverDebugSnapshot> {
@@ -68,9 +67,8 @@ public final class CharacterMoverReading
         if (mover.isSprinting()) {
             states.add("sprinting");
         }
-        // ⚠️ "Left" is what the body could still do: a running multi-jump's own count; in the air with
-        // none running, nothing — Unreal's move ends itself on the last jump it gives
-        // (FLayeredMove_MultiJump: JumpsInAirRemaining <= 0 → done), so a spent body has no move to ask
+        // "Left": a running multi-jump's own count; with none running, 0 in the air if it may jump there at all, else
+        // -1 (not applicable). Unreal's move ends itself on the last jump it gives, so a spent body has no move to ask
         MultiJumpMove multiJump = mover.state().layered.findActive(MultiJumpMove.class);
         int left;
         if (multiJump != null && !multiJump.isFinished()) {

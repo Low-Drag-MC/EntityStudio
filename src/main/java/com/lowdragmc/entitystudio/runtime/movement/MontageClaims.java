@@ -7,39 +7,36 @@ import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The server's check on a montage's travel a client asked for</b> — kept by a server mover a
- * client drives, and asked nowhere else.
+ * The server's check on a montage travel a client asked for — kept by a server mover a client drives, asked nowhere
+ * else.
  *
- * <p>A predicted montage's travel rides the request ({@link MontageMoveIntentBlock}) so that both
- * ends start it on the frame the owner did. That is the timing, and it is the client's to give. What
- * is <b>not</b> the client's to give is which montage, how fast and from where: the server plays the
- * same montage under the same prediction key off the play's own RPC, and that play is the authority
- * on all three. So a START is held to it:
+ * <p>A predicted montage's travel rides the request ({@link MontageMoveIntentBlock}) so both ends start it on the
+ * frame the owner did. The timing is the client's to give; which montage, how fast and from where are not. The server
+ * plays the same montage under the same prediction key off the play's own RPC, and that play is the authority. So a
+ * START is held to it:
  *
  * <ul>
- *   <li>under no key, or a key whose play is another montage — refused;</li>
- *   <li>the rate is always the server play's, and so is how it mixes in ({@link RootMotionMix#mixMode}) — and the
- *       turn is the stricter of the play's and the client's ({@link #held}): a client may lock itself, as an aimed
- *       move does on the client that aimed it, and may not unlock what the server's play locks;</li>
- *   <li>the position has to be within {@link #POSITION_TOLERANCE} of the server play's.</li>
+ *   <li>under no key, or a key whose play is another montage: refused;
+ *   <li>the rate and the mix mode ({@link RootMotionMix#mixMode}) are always the server play's; the turn is the
+ *       stricter of the play's and the client's ({@link #held}) — a client may lock itself, not unlock what the play
+ *       locks;
+ *   <li>the position must be within {@link #POSITION_TOLERANCE} of the server play's.
  * </ul>
  *
- * <p>One the server's play does not bear out <b>yet</b> — its RPC not run, its section jump not made —
- * runs on the client's word, no faster than the montage's own pace, for {@link #GRACE_TICKS} at
- * most: borne out by then, it stands; not, the server takes the travel back and stops taking any
- * client's word until a START is borne out on arrival again. A client that sends its play's RPC
- * before its request, as ours do, never waits at all.
+ * <p>A START the server's play does not bear out yet (its RPC not run, its section jump not made) runs on the client's
+ * word, no faster than the montage's own pace, for at most {@link #GRACE_TICKS}. Borne out by then, it stands;
+ * otherwise the server takes the travel back and runs nothing on any client's word until a START is borne out on
+ * arrival again. Our clients send the play's RPC before the request, so they never wait.
  *
- * <p>And a claimed travel may not outlive the play it claims: once the server's play of it has gone
- * — run out, or interrupted by something the server did — the client's CANCEL has
- * {@link #END_GRACE_TICKS} to arrive, and the server takes the travel back itself if it does not.
+ * <p>A claimed travel may not outlive its play: once the server's play has gone (run out, or interrupted by the
+ * server), the client's CANCEL has {@link #END_GRACE_TICKS} to arrive before the server takes the travel back itself.
  */
 final class MontageClaims {
 
     /**
-     * How far apart the client's playhead and the server's may be, in seconds of real time — so a
-     * play faster than real time is allowed that many more seconds of the montage. The two are apart
-     * by however long the request waited in the server's queue, which is four ticks at most.
+     * How far apart the client's playhead and the server's may be, in seconds of real time, so a play faster than
+     * real time is allowed proportionally more of the montage. The two are apart by however long the request waited
+     * in the server's queue.
      */
     static final float POSITION_TOLERANCE = 0.5f;
     /** How long a START may run before the server's own play bears it out, in server ticks. */
@@ -49,7 +46,7 @@ final class MontageClaims {
 
     private static final float TICK = 1f / 20f;
 
-    /** Why a client's travel was not run — which the mover says, since nothing else would. */
+    /** Why a client's travel was not run, for the mover to report. */
     enum Refusal {
         /** A START under no prediction key: there is no play to hold it to. */
         NO_KEY,
@@ -101,7 +98,7 @@ final class MontageClaims {
     private float position;
     private float rate;
     private RootMotionMix mix = RootMotionMix.DEFAULT;
-    /** How the client's own START said it mixes in — what the play's is {@link #held} to. */
+    /** How the client's START said it mixes in; combined with the play's by {@link #held}. */
     private RootMotionMix claimed = RootMotionMix.DEFAULT;
 
     private boolean pending;
@@ -120,8 +117,8 @@ final class MontageClaims {
     /**
      * A START, as the server runs the request carrying it.
      *
-     * @return the rate to run its travel at, or NaN to refuse it — {@link #refusal} says why, and
-     *         {@link #admittedMix} how it mixes in
+     * @return the rate to run its travel at, or NaN to refuse it ({@link #refusal} says why); {@link #admittedMix}
+     *         says how it mixes in
      */
     float admit(MontageMoveIntentBlock claim, Plays server) {
         Play play = claim.predictionKey == 0 ? null : server.find(claim.predictionKey);
@@ -140,21 +137,20 @@ final class MontageClaims {
         if (strict) {
             return refuse(Refusal.UNPROVEN);
         }
-        // not borne out yet: on the client's word, no faster than the montage's own pace — and
-        // mixed in as it says, until the play turns up to say otherwise (review)
+        // not borne out yet: on the client's word, no faster than the montage's own pace, mixed in as it says until
+        // the play turns up
         float provisional = play != null ? play.rate() : Math.max(-1f, Math.min(1f, claim.playRate));
         begin(claim, provisional, play != null ? held(play.mix(), claim.mix()) : claim.mix(), true);
         return provisional;
     }
 
     /**
-     * <b>How a claimed travel mixes in</b>: as the server's play does, turning no more freely than either side says.
+     * How a claimed travel mixes in: as the server's play does, turning no more freely than either side says.
      *
-     * <p>⚠️ The turn is not simply the play's, because on a client-steered body the play's turn can be made of a
-     * decision only the client makes: an aimed move locks its turning on the copy that found something to aim at
-     * ({@code SnowSwordExample.movesGraph}'s Set Combo Move Turn), and only the steering client aims (doc 54 §10). Taken as the play has it, the
-     * server ran the lunge with the body free to turn while the client ran it locked — measured, the travel restarted a
-     * tick behind and the two ends parted (doc 54 §10, 2026-10-25). Locking is the client's to ask; unlocking is not.
+     * <p>The turn is not simply the play's: on a client-steered body it can depend on a decision only the client
+     * makes. An aimed move locks its turning on the copy that found something to aim at, and only the steering client
+     * aims (doc 54 §10); taking the play's turn let the server run the lunge free to turn while the client ran it
+     * locked, and the two ends parted. Locking is the client's to ask; unlocking is not.
      */
     static RootMotionMix held(RootMotionMix play, RootMotionMix claim) {
         return new RootMotionMix(play.mixMode(), stricter(play.turn(), claim.turn()));
@@ -173,7 +169,7 @@ final class MontageClaims {
         };
     }
 
-    /** How the START {@link #admit} last let through mixes in — the server play's, or the client's word while it waits. */
+    /** How the START {@link #admit} last let through mixes in: the server play's, or the client's word meanwhile. */
     RootMotionMix admittedMix() {
         return mix;
     }
@@ -184,7 +180,7 @@ final class MontageClaims {
         return Float.NaN;
     }
 
-    /** Why the last START {@link #admit} refused was refused; null before any was. */
+    /** Why {@link #admit} last refused a START; null before any was. */
     @Nullable
     Refusal refusal() {
         return refusal;
@@ -202,7 +198,7 @@ final class MontageClaims {
         orphaned = 0;
     }
 
-    /** The client ended the travel it named ({@code ""} for whatever is running) — nothing left to hold it to. */
+    /** The client ended the travel it named ({@code ""} for whatever is running). */
     void forget(String cancelled) {
         if (key != 0 && (cancelled == null || cancelled.isEmpty() || cancelled.equals(ref))) {
             key = 0;
@@ -233,12 +229,12 @@ final class MontageClaims {
                 confirmed++;
                 RootMotionMix played = held(play.mix(), claimed);
                 if (play.rate() != rate || !played.equals(mix)) {
-                    // Borne out at another pace, or mixed in another way, than it ran at: on from where the travel
-                    // has got to, as the play has it. ⚠️ The travel's place, not the play's: the play runs on this
-                    // side's clock and started when its RPC was read, a tick or two after the request that started
-                    // the travel — re-anchored there, the server's travel ran that far behind the client's for the
-                    // rest of the montage (doc 54 §10). Where the travel has got to at the play's pace is where the
-                    // client's is, which ran at it from the start; the mover reads it off the travel itself.
+                    // Borne out at another pace or mix than it ran at: go on as the play has it, from where the
+                    // travel has got to at the play's pace. The travel's place, not the play's: the play started when
+                    // its RPC was read, a tick or two after the request, and re-anchoring there left the server's
+                    // travel that far behind the client's for the rest of the montage (doc 54 §10). The client ran at
+                    // the play's pace from the start, so this is where its travel is. The mover reads it off the
+                    // travel itself; this is the fallback.
                     float from = position + age * TICK * play.rate();
                     rate = play.rate();
                     mix = played;

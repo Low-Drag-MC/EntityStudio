@@ -11,44 +11,36 @@ import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * The client half of "tell the server what I did" — one message a tick, carrying the last few.
+ * The client half of "tell the server what I did": one message a tick, carrying the last few moves
+ * ({@link MoveBatch}).
  *
- * <p>Redundant rather than incremental, which is {@link MoveBatch}'s whole reason for existing: any
- * one message that arrives catches the server up, so a dropped packet costs nothing instead of
- * costing a correction. Nothing is acknowledged and nothing has to arrive in order.
+ * <p>Sent every tick, including ticks where nothing was pressed: silence is a signal ({@code ServerPrediction} stops
+ * the body after ten quiet ticks), so a player who let go of everything would read as a client gone from the network.
  *
- * <p><b>Sent every tick, including ticks where nothing was pressed.</b> Silence is a signal —
- * {@code ServerPrediction} stops the body after ten quiet ticks — so a client that fell silent
- * because the player let go of everything would be treated as a client that fell off the network.
- *
- * <p>One of these per predicting mover. It has state (the ring), which is why it is not a static
- * helper: two players in a split-screen-shaped future are two rings, and a static one would have
- * been a table keyed by something — which is the shape doc 21 spent a milestone removing.
+ * <p>One per predicting mover, not a static helper: it has state (the ring), and a static one would be a table keyed
+ * by something, the shape doc 21 removed.
  */
 final class MoveUplink {
 
     /** The last few requests, repeated in every message. */
     private final Deque<MoveIntent> recent = new ArrayDeque<>(MoveBatch.REDUNDANCY);
 
-    /** Reused: this runs every tick and the message is small and immediately copied out. */
+    /** Reused: this runs every tick and the message is copied out immediately. */
     private final ESStateBytes buffer = new ESStateBytes(96);
 
     /**
-     * @param session the prediction {@code move} was numbered in — see {@link MoveBatch#session}.
-     *                ⚠️ Every move repeated with it must be of that session, or the server takes
-     *                an old number for the new session's and drops every request below it: a new
-     *                session only ever starts with {@link #forget} ({@code MovementComponent.assumeRole})
+     * @param session the prediction {@code move} was numbered in ({@link MoveBatch#session}). Every move repeated with
+     *                it must be of that session, or the server takes an old number for the new session's and drops
+     *                every request below it; so a new session only starts with {@link #forget}
+     *                ({@code MovementComponent.assumeRole})
      */
     void send(int session, MoveIntent move, Entity entity, MovementComponent mover) {
         recent.addLast(move);
         while (recent.size() > MoveBatch.REDUNDANCY) {
             recent.removeFirst();
         }
-        // The position is measured AFTER the simulation, because it is the claim the server compares
-        // against its own answer for the same move — and the server reaches its answer by applying
-        // the same request and then looking. Measuring before would compare two different moments
-        // and disagree by exactly one tick of travel, for ever. The state beside it is measured at
-        // the same moment and for the same reason.
+        // Measured after the simulation, as the server measures its own answer for the same move; measuring
+        // before would disagree by one tick of travel for ever. The state beside it likewise.
         MoveState state = mover.state();
         MoveBatch batch = new MoveBatch(
                 session,
@@ -61,11 +53,9 @@ final class MoveUplink {
                 MoveBatch.trackOf(state),
                 MoveBatch.modifiersOf(state),
                 mover.baseClaim());
-        // ⚠️ Logged HERE and not where the block was attached. A request is numbered twice — the
-        // gather counts its own gathers, and what goes on the wire is the backend's tick — so a
-        // "sent" line taken at the gather names a sequence the server has never heard of. Read
-        // against the server's line it looks like a systematic off-by-one in the protocol, which
-        // is exactly how it was misread once.
+        // Logged here, not where the block was attached: the gather numbers its own gathers and the wire carries
+        // the backend's tick, so a "sent" line at the gather names a sequence the server never heard of and reads
+        // as an off-by-one in the protocol.
         if (MoveDebug.logCorrections) {
             var block = move.peek(MontageMoveIntentBlock.TYPE);
             if (block != null && !block.isEmpty()) {

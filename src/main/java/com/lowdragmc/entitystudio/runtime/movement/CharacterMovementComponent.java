@@ -17,19 +17,17 @@ import net.minecraft.world.entity.Entity;
 import org.joml.Vector3f;
 
 /**
- * <b>Something with legs, a floor, and modes.</b> The level a walking creature is.
+ * Something with legs, a floor and modes: the level a walking creature is.
  *
- * <p>Mover 2.0's {@code UCharacterMoverComponent} — its only subclass of the mover, and like it,
- * this adds no simulation of its own. What it contributes is which modes exist, the questions that
- * only make sense once there are legs ({@link #canActorJump()}), and the presses gameplay makes rather
- * than steers. The numbers live on the modes and in {@link com.lowdragmc.entitystudio.core.movement.SharedSettings};
- * this class used to declare five of them a second time and copy them across, which meant a profile
- * and an inspector could each believe they owned the walk speed.
+ * <p>Mover 2.0's {@code UCharacterMoverComponent}, its only subclass of the mover, and like it this adds no simulation
+ * of its own. It contributes which modes exist, the questions that only make sense once there are legs
+ * ({@link #canActorJump()}), and the presses gameplay makes rather than steers. The numbers live on the modes and in
+ * {@link com.lowdragmc.entitystudio.core.movement.SharedSettings}; declaring them here as well once let a profile and
+ * an inspector each believe they owned the walk speed.
  *
- * <p><b>Extending it is {@link #buildModes} and nothing else.</b> A dragon that glides overrides
- * that one method, adds its mode to the table, and is done — no id budget, no central switch, no
- * edits to this class. That is the difference from {@code MOVE_Custom}, and the reason Unreal's own
- * successor (Mover 2.0) is shaped this way.
+ * <p>Extending it is {@link #buildModes} and nothing else: a dragon that glides overrides that one method and adds its
+ * mode to the table. No id budget, no central switch, no edits to this class; that is the difference from Unreal's
+ * {@code MOVE_Custom}, and why Mover 2.0 is shaped this way.
  */
 @ScriptClass(category = "es_movement")
 public class CharacterMovementComponent extends MovementComponent implements CharacterMovementView {
@@ -40,18 +38,16 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * <b>Everything a vanilla player can do with its legs</b> — walk, fall, swim, climb, fly and
-     * glide.
+     * Everything a vanilla player can do with its legs: walk, fall, swim, climb, fly and glide.
      *
-     * <p>Override, call {@code super}, and add. Replacing an id is also allowed — a dragon can make
-     * {@code es:gliding} mean something of its own without any of its callers knowing. A fresh
-     * instance per mover, not a shared singleton, so the numbers on them are this creature's.
+     * <p>Override, call {@code super}, and add. Replacing an id is allowed too: a dragon can make {@code es:gliding}
+     * mean something of its own without its callers knowing. A fresh instance per mover, not a shared singleton, so the
+     * numbers on them are this creature's.
      *
-     * <p>The rules between the modes are <b>transitions</b>, placed on the modes they may pull a
-     * body out of — see {@link MovementModes#character}, which says why where each one goes is the
-     * whole of vanilla's precedence. A subclass that {@code put}s a mode of its own under
-     * {@code es:falling} keeps falling's rules, because they were added for the id rather than
-     * brought by the object.
+     * <p>The rules between the modes are transitions, placed on the modes they may pull a body out of;
+     * {@link MovementModes#character} says why where each one goes is the whole of vanilla's precedence. A subclass
+     * that {@code put}s its own mode under {@code es:falling} keeps falling's rules, because they were added for the id,
+     * not brought by the object.
      */
     @Override
     protected ModeTable buildModes(ModeTable table) {
@@ -65,17 +61,17 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * The sprint <b>key</b>: a sprint starts while it is held and the rules allow, and does not end
-     * when it comes up — see {@code CharacterMoveBlock.sprinting}.
+     * The sprint key: a sprint starts while it is held and the rules allow, and does not end when it comes up (see
+     * {@code CharacterMoveBlock.sprinting}).
      */
     public void setSprintHeld(boolean held) {
         setIntentFlag(MoveFlags.SPRINT, held);
     }
 
     /**
-     * Starts or stops the sprint itself, past the rules — vanilla's {@code Entity.setSprinting},
-     * as a {@link com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect} on this copy's
-     * next frame. What {@code Player.attack}'s sprinting hit does to a driven body.
+     * Starts or stops the sprint itself, past the rules: vanilla's {@code Entity.setSprinting}, as a
+     * {@link SetSprintingEffect} on this copy's next frame. What {@code Player.attack}'s sprinting hit does to a driven
+     * body.
      */
     public boolean setSprinting(boolean sprinting) {
         return queueInstantEffect(SetSprintingEffect.of(sprinting));
@@ -86,24 +82,22 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * <b>Whether this mover jumps when the jump goes down</b> — Unreal's {@code bHandleJump}
-     * ({@code CharacterMoverComponent.h:129}), on by default as there. Off for a body whose jump
-     * something else decides — a hook of its own ({@link #addPreSimulationListener}) queueing
-     * whatever jump it likes, as Unreal's example pawn does for its double jump.
+     * Whether this mover jumps when the jump goes down: Unreal's {@code bHandleJump}, on by default as there. Off for a
+     * body whose jump something else decides, a hook of its own ({@link #addPreSimulationListener}) queueing whatever
+     * jump it likes, as Unreal's example pawn does for its double jump.
      */
     @Configurable(name = "es.movement.handle_jump", tips = "es.movement.handle_jump.tips")
     protected boolean handleJump = true;
 
     /**
-     * <b>Jumps in the air</b> before the body stands again: 0 is vanilla's none, 1 a double jump.
+     * Jumps in the air before the body stands again: 0 is vanilla's none, 1 a double jump.
      *
-     * <p>⚠️ Not a field of Unreal's component. It is Unreal's example pawn
-     * ({@code AnimatedMannyPawnExtended}'s double-jump settings), whose {@code OnPreSimTick} queues a
-     * {@code FLayeredMove_MultiJump} on the press — having turned {@code bHandleJump} off to do it.
-     * Built in here so that a double jump is a number rather than a hook: above 0, the jump from the
-     * ground is a {@link MultiJumpMove}'s, and so is every one after it until the body stands again —
-     * and a body that walks off an edge has its jumps in the air too, as the pawn's
-     * {@code CheckDoubleJumpTransfer} gives them ({@link #onMovementModeChanged}).
+     * <p>Not a field of Unreal's component but of its example pawn ({@code AnimatedMannyPawnExtended}'s double-jump
+     * settings), whose {@code OnPreSimTick} queues a {@code FLayeredMove_MultiJump} on the press, having turned
+     * {@code bHandleJump} off to do it. Built in here so a double jump is a number rather than a hook: above 0, the jump
+     * from the ground is a {@link MultiJumpMove}'s, and so is every one after it until the body stands again. A body
+     * that walks off an edge has its jumps in the air too, as the pawn's {@code CheckDoubleJumpTransfer} gives them
+     * ({@link #onMovementModeChanged}).
      */
     @Configurable(name = "es.movement.air_jumps", tips = "es.movement.air_jumps.tips")
     @ConfigNumber(
@@ -130,17 +124,17 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     // ---- the dust a run kicks up ----
 
     /**
-     * <b>Whether running kicks up Minecraft's dust</b> — the block particles vanilla scatters at the feet of a sprinting
-     * body ({@code Entity.spawnSprintParticle}). Off, none at all.
+     * Whether running kicks up Minecraft's dust: the block particles vanilla scatters at the feet of a sprinting body
+     * ({@code Entity.spawnSprintParticle}). Off, none at all.
      */
     @Configurable(name = "es.movement.run_particles", tips = "es.movement.run_particles.tips")
     protected boolean runParticles = true;
 
     /**
-     * <b>How fast the body has to go for the dust</b>, as a share of its sprint speed (the walk speed times the sprint
-     * multiplier). ⚠️ Vanilla asks only whether the body is sprinting, and a sprint is a held key with a push forward —
-     * into a wall too, or through a move that holds the body where it stands. This asks how fast it is going: a dash a
-     * move carries it on kicks the dust up, a walk does not.
+     * How fast the body has to go for the dust, as a share of its sprint speed (the walk speed times the sprint
+     * multiplier). Vanilla asks only whether the body is sprinting, and a sprint is a held key with a push forward, into
+     * a wall too, or through a move that holds the body where it stands. This asks how fast it is going: a dash a move
+     * carries it on kicks the dust up, a walk does not.
      */
     @Configurable(name = "es.movement.run_particle_speed", tips = "es.movement.run_particle_speed.tips")
     @ConfigNumber(
@@ -165,7 +159,7 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Whether the body kicks up its run's dust this tick — what {@code Entity.canSpawnSprintParticle} asks in place of
+     * Whether the body kicks up its run's dust this tick: what {@code Entity.canSpawnSprintParticle} asks in place of
      * {@code isSprinting} for a body this mover drives (EntityMixin); vanilla's other conditions (water, lava,
      * crouching, dead) still apply. On whichever copy draws it, from the replicated velocity.
      */
@@ -197,11 +191,11 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * <b>Jumps</b> — Unreal's {@code Jump()}: queues a {@link JumpImpulseEffect} at the jump speed,
-     * whatever the body is standing on; asking whether it may is {@link #canActorJump}'s.
+     * Jumps: Unreal's {@code Jump()}. Queues a {@link JumpImpulseEffect} at the jump speed, whatever the body is
+     * standing on; whether it may is {@link #canActorJump}'s question.
      *
-     * <p>From a pre-simulation hook the jump is this tick's, on every copy that runs it — which is
-     * where the jump handler calls it from; see {@link #onPreSimulationTick}.
+     * <p>From a pre-simulation hook the jump is this tick's on every copy that runs it, which is where the jump handler
+     * calls it from ({@link #onPreSimulationTick}).
      *
      * @return false for a mover with no character settings to take a jump speed from
      */
@@ -211,11 +205,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Unreal's {@code OnMoverPreSimulationTick} with {@code bHandleJump} set: the jump just went down
-     * and the body stands on something, so it jumps. With {@link #maximumInAirJumps} above 0 that
-     * jump is a {@link MultiJumpMove}'s instead, which then takes every press until the body stands
-     * again — queued only from the ground, so a body out of jumps in the air cannot buy more by
-     * pressing again.
+     * Unreal's {@code OnMoverPreSimulationTick} with {@code bHandleJump} set: the jump just went down and the body
+     * stands on something, so it jumps. With {@link #maximumInAirJumps} above 0 that jump is a {@link MultiJumpMove}'s
+     * instead, which then takes every press until the body stands again. Queued only from the ground, so a body out of
+     * jumps in the air cannot buy more by pressing again.
      */
     @Override
     protected void onPreSimulationTick(MoveInput input) {
@@ -229,14 +222,13 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
             }
             MultiJumpMove running = state.layered.findActive(MultiJumpMove.class);
             if (running != null && !running.isFinished() && running.elapsed > Float.MIN_VALUE) {
-                // ⚠️ Standing, with one still running from the last time in the air: the tick after
-                // landing, before it has seen the floor and ended. Left to it, this press was that
-                // move's — a jump in the air it had none left for, so nothing, or one it spent, so a
-                // jump off the ground with no double jump after it. This press is a new jump's.
+                // standing, with one still running from the last time in the air: the tick after landing, before it
+                // has seen the floor and ended. Left to it, this press would be that move's (nothing if it had no
+                // jumps left, else a ground jump with no double jump after it). This press is a new jump's
                 state.layered.cancel(running);
                 running = null;
             }
-            // one that has finished is as good as gone — it is dropped by this tick's solve
+            // one that has finished is as good as gone: this tick's solve drops it
             if (running == null || running.isFinished()) {
                 queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, character.jumpUpwardsSpeed));
             }
@@ -246,10 +238,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Walked off an edge: the jumps in the air are there to use, as they are after a jump — Unreal's
-     * example pawn queues its double jump on the switch from walking to falling for exactly this
-     * ({@code AnimatedMannyPawnExtended}, "CheckDoubleJumpTransfer"). The move's first slice is not on
-     * a floor, so it makes no jump of its own there, only the ones in the air.
+     * Walked off an edge: the jumps in the air are there to use, as they are after a jump. Unreal's example pawn queues
+     * its double jump on the switch from walking to falling for this ({@code AnimatedMannyPawnExtended},
+     * {@code CheckDoubleJumpTransfer}). The move's first slice is not on a floor, so it makes no jump of its own there,
+     * only the ones in the air.
      */
     @Override
     protected void onMovementModeChanged(String previous, String next) {
@@ -272,18 +264,16 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * What a thing with legs is doing with them, read off the state the solver wrote.
-     *
-     * <p>The modes first: a body on a wing or under water is shaped by that whatever its legs say.
-     * Then the legs — prone beats crouch, the same order {@code CharacterMoveBlock.observeInput}
-     * applies the speed multipliers in. This is the <i>request</i>; whether there is room for it is
-     * {@code MovementComponent}'s to decide.
+     * What a thing with legs is doing with them, read off the state the solver wrote. The modes first: a body on a wing
+     * or under water is shaped by that whatever its legs say. Then the legs, prone before crouch, the order
+     * {@code CharacterMoveBlock.observeInput} applies the speed multipliers in. This is the request; whether there is
+     * room for it is {@code MovementComponent}'s to decide.
      */
     @Override
     protected Stance requestedStance() {
-        // the MODE's tags and the legs, not everything the body holds: this is the pose the body is
-        // drawn in, and a tag added from outside — one copy's, not rolled back — must not change it
-        // on one copy alone (the box is the body shape's row, chosen from the simulation's tags too)
+        // the mode's tags and the legs, not every tag the body holds: this is the pose it is drawn in, and a tag added
+        // from outside (one copy's, not rolled back) must not change it on one copy alone. The box is the body shape's
+        // row, chosen from the simulation's tags too
         var mode = modes().get(state.modeId);
         if (mode != null) {
             if (mode.hasGameplayTag(MoverTags.IS_GLIDING, true)) {
@@ -312,9 +302,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * swims or climbs with a floor under it, which is what stops a graph playing a swim cycle over planted feet. Is
      * On Ground asks the mode instead, as Unreal's does.
      *
-     * @implNote {@code peek} rather than {@code block}, so asking does not allocate the block on a mover that happens
-     * never to have touched the ground. Unreal's nearest is the Character Movement Component's
-     * {@code IsMovingOnGround}; its Mover asks the tag ({@link #isOnGround}).
+     * @implNote {@code peek} rather than {@code block}, so asking does not allocate the block on a mover that never
+     * touched the ground. Unreal's nearest is the Character Movement Component's {@code IsMovingOnGround}; its Mover
+     * asks the tag ({@link #isOnGround}).
      */
     @Override
     @ScriptCallable(
@@ -400,8 +390,8 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * Whether the body is climbing — its mode says so, whatever the mode is called; standing in a ladder with no
      * climbing mode is not climbing it.
      *
-     * @implNote {@link MoverTags#IS_CLIMBING}, exactly — asked of the tags and not of {@code MoveEnv.climbable}: a
-     * mover whose table replaces {@code es:climbing} with a mode of its own that carries the tag still answers yes.
+     * @implNote {@link MoverTags#IS_CLIMBING}, exactly; asked of the tags, not {@code MoveEnv.climbable}, so a mover
+     * whose table replaces {@code es:climbing} with its own mode carrying the tag still answers yes.
      */
     @Override
     @ScriptCallable(pure = true, threadSafe = true, keywords = "ladder")
@@ -413,9 +403,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * Whether the body is crouching — Unreal's {@code IsCrouching}: what the legs' stance is on every copy, the
      * watchers' included.
      *
-     * @implNote {@link MoverTags#IS_CROUCHING}, exactly, read from the state the solver wrote and <b>not</b> from the
-     * intent accumulator, which would answer for the copy being steered and "no" on every other client — precisely
-     * the copy that needs to animate it.
+     * @implNote {@link MoverTags#IS_CROUCHING}, exactly, read from the state the solver wrote, not the intent
+     * accumulator, which would answer on the copy being steered and "no" on every other client: the copies that need
+     * to animate it.
      */
     @Override
     @ScriptCallable(pure = true, threadSafe = true, keywords = "sneaking")
@@ -435,17 +425,15 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * <b>What the last look for the floor found</b>, copied into {@code out} — Unreal's
-     * {@code TryGetFloorCheckHitResult} ({@code MoverComponent.cpp:2548-2557}), which reads the
-     * same thing off the same blackboard.
+     * What the last look for the floor found, copied into {@code out}: Unreal's {@code TryGetFloorCheckHitResult},
+     * which reads the same thing off the same blackboard.
      *
-     * <p>⚠️ Not the same question as {@link #isGrounded()}: that is replicated state, answered on
-     * every copy; this is what the simulation on <i>this</i> copy last found, and a proxy — which does
-     * not simulate — has never looked. It is also forgotten on a correction, as the whole blackboard
-     * is, until the replay walks again.
+     * <p>Not the same question as {@link #isGrounded()}: that is replicated state, answered on every copy; this is what
+     * the simulation on this copy last found, and a proxy, which does not simulate, has never looked. It is also
+     * forgotten on a correction, as the whole blackboard is, until the replay walks again.
      *
-     * @return whether there was one — false in the air, in water, on a ladder, straight after a
-     *         teleport, and wherever nothing has simulated
+     * @return whether there was one: false in the air, in water, on a ladder, straight after a teleport, and wherever
+     *     nothing has simulated
      */
     public boolean tryGetFloorCheckHitResult(FloorCheckResult out) {
         var found = simBlackboard().tryGet(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class);
@@ -457,9 +445,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * World space. The legs keep it in the body's own frame, where the modes write it (doc 43) — so on a body turned
-     * onto a wall it is turned out of that frame here, or a graph would read the world's up off a wall. The body's up
-     * before it has ever simulated.
+     * World space. The legs keep it in the body's own frame, where the modes write it (doc 43), so on a body turned onto
+     * a wall it is turned out of that frame here, or a graph would read the world's up off a wall. The body's up before
+     * it has ever simulated.
      */
     @Override
     public Vector3f groundNormal(Vector3f dest) {

@@ -7,33 +7,24 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>The frame a body is drawn in while its up turns</b> (doc 43, R9.6) — the frame its angles are
- * measured in ({@code MoveState.worldToGravity}), eased from where the drawing was to where the
- * simulation is, so that a gravity flip reads as the body and the view turning over rather than as a
- * cut. The simulation turns in one tick; only the drawing takes its time.
+ * The frame a body is drawn in while its up turns (doc 43): the frame its angles are measured in
+ * ({@code MoveState.worldToGravity}), eased from where the drawing was to where the simulation is, so a gravity flip
+ * reads as the body and view turning over rather than a cut. The simulation turns in one tick; only the drawing takes
+ * its time.
  *
- * <p>Unreal has nothing to copy here — its camera and its drawn capsule never follow a change of up
- * at all — so the shape is the one Minecraft's gravity mods settled on (GravityChanger's
- * {@code RotationAnimation}): a slerp from the drawn frame to the new one, eased at both ends. What
- * is ours is that the length follows the size of the turn, capped at a quarter turn's: a flip takes
- * the whole time, and the sliver an up turns by each tick on a body walking round a small planet
- * takes one tick — the ordinary interpolation between two ticks, with nothing lagging behind.
+ * <p>Unreal has nothing to copy (its camera and drawn capsule never follow a change of up), so the shape is
+ * GravityChanger's {@code RotationAnimation}: a slerp eased at both ends. Ours: the length follows the size of the
+ * turn, capped at a quarter turn's, so a flip takes the whole time and the sliver an up turns each tick on a small
+ * planet takes one tick, the ordinary interpolation.
  *
- * <h2>The clock</h2>
+ * <p>The clock is the caller's, in ticks: after tick {@code N} it reads {@code N}, and a frame {@code p} of the way to
+ * the next tick is drawn at {@code N − 1 + p}, since the drawing shows the step from the last tick's state to this
+ * one's. A change seen at the end of tick {@code N} therefore starts at {@code N − 1}.
  *
- * <p>In ticks, and the caller's: after tick {@code N} the clock reads {@code N}, and a frame drawn
- * {@code p} of the way to the next tick is drawn at {@code N − 1 + p} — the drawing always shows the
- * step from the last tick's state to this one's, which is how every interpolated angle here is
- * drawn. A change seen at the end of tick {@code N} therefore starts at {@code N − 1}, the moment
- * that step begins.
- *
- * <h2>The twist</h2>
- *
- * <p>A body turned with its up keeps its angles but for a turn about the new up
- * ({@code MovementUtils.twistDegrees}); the caller adds that to the angles it draws from, and
- * {@link #follow} takes it back out of where the frame starts, so the product — the body the world
- * sees — does not move on the frame the change lands. Without it, a flip between two turned ups
- * would spin the body by the twist before turning it over.
+ * <p>The twist: a body turned with its up keeps its angles but for a turn about the new up
+ * ({@code MovementUtils.twistDegrees}). The caller adds that to the angles it draws from and {@link #follow} takes it
+ * back out of where the frame starts, so the body the world sees does not move on the frame the change lands; without
+ * it a flip between two turned ups would spin the body by the twist before turning it over.
  */
 public final class DrawnFrame {
 
@@ -56,7 +47,7 @@ public final class DrawnFrame {
         return up;
     }
 
-    /** Whether anything has been followed yet — before that there is no drawing to speak of. */
+    /** Whether anything has been followed yet. */
     public boolean isPlaced() {
         return placed;
     }
@@ -72,13 +63,11 @@ public final class DrawnFrame {
     }
 
     /**
-     * <b>Follows the simulation's up as of the end of tick {@code clock}.</b>
+     * Follows the simulation's up as of the end of tick {@code clock}.
      *
-     * @param twistDegrees what the caller added to the yaw it draws from, for this change — see the
-     *                     class comment
-     * @param blendTicks   how long a quarter turn or more takes to draw; the length is at least one
-     *                     tick whatever this says, which is the ordinary interpolation
-     * @return whether a blend began — and so whether the caller's drawn angles take the twist
+     * @param twistDegrees what the caller added to the yaw it draws from, for this change (see the class comment)
+     * @param blendTicks   how long a quarter turn or more takes to draw; the length is at least one tick
+     * @return whether a blend began, and so whether the caller's drawn angles take the twist
      */
     public boolean follow(Vector3fc simulatedUp, float clock, float twistDegrees, float blendTicks) {
         if (placed && simulatedUp.equals(up)) {
@@ -86,8 +75,7 @@ public final class DrawnFrame {
         }
         MovementUtils.worldToGravity(simulatedUp, scratch);
         if (!placed) {
-            // the first up this body has is where it is, not somewhere it arrived from: a body that
-            // was saved on the ceiling loads on the ceiling
+            // the first up is where the body is, not where it arrived from: saved on the ceiling, loads there
             placed = true;
             up.set(simulatedUp);
             to.set(scratch);
@@ -118,13 +106,12 @@ public final class DrawnFrame {
         if (t <= 0f) {
             return dest.set(from);
         }
-        // eased at both ends when it is a turn anybody watches; a one-tick step is the ordinary
-        // interpolation between two ticks, and easing it would put a stall at every tick boundary
+        // a one-tick step is the ordinary interpolation; easing it would stall at every tick boundary
         float eased = length > 1f ? t * t * (3f - 2f * t) : t;
         return from.slerp(to, eased, dest);
     }
 
-    /** Whether the drawing has reached the simulation by {@code time} — nothing left to blend. */
+    /** Whether the drawing has reached the simulation by {@code time}. */
     public boolean isSettled(float time) {
         return time >= start + length;
     }

@@ -28,13 +28,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A layered move to start, and what its parameters carry</b> — what Unreal's {@code Queue Layered Move} is handed as
- * the move's struct ({@code K2_QueueLayeredMove}, {@code MoverComponent.h:309-311}): a movement graph somebody drew, or
- * one of Unreal's shipped moves ({@link BuiltInMoveGraphs}), with its parameters by name.
+ * A layered move to start, and what its parameters carry — what Unreal's {@code Queue Layered Move}
+ * ({@code K2_QueueLayeredMove}) is handed as the move's struct: a movement graph somebody drew, or one of Unreal's
+ * shipped moves ({@link BuiltInMoveGraphs}), with its parameters by name.
  *
- * <p>A script function taking one is drawn the way that node is ({@link PinExpansion}): the move is picked on the node,
- * and the parameters it declares are the pins in the parameter's place — a knock-up graph with a {@code height}
- * parameter gives the node a {@code height} pin, so a new kind of move is a new asset and no node changes.
+ * <p>A script function taking one is drawn as that node is ({@link PinExpansion}): the move is picked on the node, and
+ * the parameters it declares become the pins (a {@code height} parameter gives a {@code height} pin), so a new kind of
+ * move is a new asset and no node changes.
  *
  * @param move       the movement graph's library path, or a built-in's id
  * @param parameters what the pins carry, by the names the move declares
@@ -43,7 +43,7 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
 
     public LayeredMoveClass {
         move = move == null ? "" : move;
-        // ⚠️ not Map.copyOf: a wired pin that brought nothing hands over nothing, which is kept
+        // not Map.copyOf, which rejects nulls: a wired pin that brought nothing hands over null, which is kept
         parameters = Collections.unmodifiableMap(new LinkedHashMap<>(parameters));
     }
 
@@ -60,11 +60,10 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
     }
 
     /**
-     * A fresh move, filled in — or null, said once, for a move this side's library has not got or that does not compile.
+     * A fresh move, filled in — or null, warned once, for a move no library here has or that does not compile.
      *
-     * <p>⚠️ The graph from the library of the body it is queued on first — the library its mover runs authored moves from
-     * — and only then this side's own: a body whose tree carries a library of its own (a test's, a preview's) queued a
-     * move it could find and the world could not, or the other way round.
+     * <p>The graph is looked up in the library of the body's mover first, then this side's own: a tree with its own
+     * library (a test's, a preview's) could otherwise queue a move the world could not find, or the other way round.
      *
      * @param body the body it is queued on: a built-in that starts where the body stands reads it
      */
@@ -93,9 +92,9 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
     }
 
     /**
-     * ⚠️ A pin whose name the graph no longer declares is said out loud, once: the asset was edited under a saved script —
-     * the node kept the pin so the wire survived — and dropping what it carries in silence is how "I set the height and
-     * nothing happened" starts.
+     * A pin the graph no longer declares (the asset was edited under a saved script, and the node kept the pin so the
+     * wire survived) is warned about once: dropping its value silently is how "I set the height and nothing happened"
+     * starts.
      */
     private void apply(GraphLayeredMove made, String name, @Nullable Object value) {
         boolean set =
@@ -103,8 +102,7 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
                     case Vector3f vector -> made.setParameter(name, vector.x, vector.y, vector.z);
                     case Number number -> made.setParameter(name, number.floatValue());
                     case Boolean flag -> made.setParameter(name, flag ? 1f : 0f);
-                    // what no pin of a declared type carries: an untouched pin reads back as its type's zero, never as
-                    // null
+                    // no declared pin type carries these: an untouched pin reads as its type's zero, never null
                     case null, default -> true;
                 };
         if (!set) {
@@ -119,8 +117,8 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
     }
 
     /**
-     * What a built-in reads its pins through — a parameter nothing carries reads as what the move declares, as a fresh
-     * move of the kind holds (a node drawn before the move gained it, or a Java caller that left it out).
+     * What a built-in reads its pins through. A parameter nothing carries (a node drawn before the move gained it, a
+     * Java caller that left it out) reads as the move's declared default.
      */
     private record Arguments(Map<String, Object> values, List<EventParams.Param> declared, @Nullable Entity body)
             implements BuiltInMoveGraphs.Arguments {
@@ -140,15 +138,14 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
         }
     }
 
-    /** What a node's script function takes a {@code LayeredMoveClass} as — from common setup, both sides. */
+    /** Registers how a script function's {@code LayeredMoveClass} parameter is drawn. From common setup, both sides. */
     public static void register() {
         PinExpansions.register(LayeredMoveClass.class, new Expansion());
     }
 
     /**
-     * The move as the node's choice, picked from the movement graphs and Unreal's shipped moves; its parameters as the
-     * pins, at the defaults the move declares. A move not loaded where the graph is read keeps the pins it was saved
-     * with.
+     * The move is the node's choice; its parameters are the pins, at the move's declared defaults. A move not loaded
+     * where the graph is read keeps the pins it was saved with.
      */
     private static final class Expansion implements PinExpansion<LayeredMoveClass> {
 
@@ -192,7 +189,7 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
             return pins;
         }
 
-        /** Every pin the node has: an untouched one sends the default the move declares, which is on the pin. */
+        /** Every pin the node has; an untouched one sends the declared default, which is on the pin. */
         @Override
         @Nullable
         public LayeredMoveClass assemble(@Nullable Object choice, Values values) {

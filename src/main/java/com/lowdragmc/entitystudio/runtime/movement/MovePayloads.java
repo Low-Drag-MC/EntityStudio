@@ -7,32 +7,23 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The movement messages, and the reason none of them names an entity.
+ * The movement messages, none of which names an entity. Every one is about the client's own player, the only thing a
+ * client may drive (possession was deleted), so "which entity" has one answer, and putting it on the wire would let a
+ * hostile client answer it. Doc 21's "sender identity is authority" is a property of the packet format here, not a
+ * check in a handler.
  *
- * <p>Upstream carries what a client asked for; downstream carries "you were wrong, here is where you
- * actually were". Both are about <b>the sender's own player</b> and nothing else, because that is
- * now the only thing a client is allowed to drive: possession was deleted, so "which entity is this
- * about" has exactly one possible answer and putting it on the wire would be putting a question
- * there for a hostile client to answer. Doc 21's phrasing — <i>sender identity is authority</i> —
- * is a property of the packet format here rather than a check somewhere in a handler.
- *
- * <p>Both are byte arrays rather than decoded structures, and both are length-prefixed and read back
- * as exactly that many bytes, so a truncated packet cannot walk off the end into whatever follows.
- * The bytes inside are {@link MoveBatch#write} and {@link MoveCorrection#write} — positional, not
- * named; see those for why.
+ * <p>Each is a length-prefixed byte array read back as exactly that many bytes, so a truncated packet cannot walk off
+ * the end into what follows. The bytes inside are positional ({@link MoveBatch#write}, {@link MoveCorrection#write}
+ * say why).
  */
 public final class MovePayloads {
 
     private MovePayloads() {}
 
     /**
-     * A ceiling on one message.
-     *
-     * <p>{@link MoveBatch} holds at most sixteen moves of twenty-five bytes plus a position, so this
-     * is roughly a thousand times what the format can legitimately produce. That is deliberate: the
-     * number exists to stop an allocation being chosen by a peer, and a tight bound would be a second
-     * place to update every time a field is added — with the failure mode being "movement silently
-     * stops working" rather than anything that names itself.
+     * A ceiling on one message, far above what the format legitimately produces. It only stops a peer choosing an
+     * allocation; a tight bound would be a second place to update whenever a field is added, failing as movement
+     * silently stopping.
      */
     public static final int MAX_MESSAGE = 8 * 1024;
 
@@ -69,9 +60,9 @@ public final class MovePayloads {
     }
 
     /**
-     * Server to the driving client of a physics character, every frame of its the server runs: the state it ended that
-     * frame in, as a {@link MoveCorrection} is written — Unreal's replicated physics state, which a client runs again from
-     * wherever it runs its frames again (doc 61 §3.9.4). Not a correction: it asks for nothing.
+     * Server to the driving client of a physics character, for every one of its frames the server runs: the state it
+     * ended that frame in, written as a {@link MoveCorrection} is. Unreal's replicated physics state, which a client
+     * runs again from when it re-runs its frames (doc 61 §3.9.4). Not a correction: it asks for nothing.
      */
     public record FrameState(byte[] message) implements CustomPacketPayload {
 
@@ -89,9 +80,8 @@ public final class MovePayloads {
     }
 
     /**
-     * Server to the driving client: an instant effect or a layered move scheduled for one of that
-     * client's own frames — see {@code MovementComponent.scheduleInstantEffect}. Like the other two,
-     * about the receiver's own body and nothing else.
+     * Server to the driving client: an instant effect or a layered move scheduled for one of that client's own frames
+     * ({@code MovementComponent.scheduleInstantEffect}).
      */
     public record Scheduled(byte[] message) implements CustomPacketPayload {
 

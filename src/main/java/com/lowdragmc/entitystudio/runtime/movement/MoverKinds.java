@@ -9,9 +9,9 @@ import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
 import com.lowdragmc.entitystudio.runtime.script.KindExpansion;
 
 /**
- * <b>The movement registries a script picks a kind from</b> — a modifier ({@code Queue Movement Modifier}) and an
- * instant effect ({@code Queue Instant Movement Effect}): the kind searched on the node, its {@code @ScriptProperty}
- * settings the pins ({@link KindExpansion}). A kind a mod registers in either is on the node with no edit here.
+ * The movement registries a script picks a kind from: a modifier ({@code Queue Movement Modifier}) and an instant
+ * effect ({@code Queue Instant Movement Effect}). The kind is searched on the node and its {@code @ScriptProperty}
+ * settings become the pins ({@link KindExpansion}); a kind a mod registers appears with no edit here.
  */
 public final class MoverKinds {
 

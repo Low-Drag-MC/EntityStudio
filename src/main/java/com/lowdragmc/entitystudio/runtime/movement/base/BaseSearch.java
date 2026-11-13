@@ -10,8 +10,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
 
 /**
- * <b>One body asking every kind what it stands on</b>, along its own down: the nearest offer wins. One per mover,
- * reused every tick.
+ * One body asking every kind what it stands on, along its own down: the nearest offer wins. One per mover, reused
+ * every tick.
  */
 public final class BaseSearch {
 
@@ -107,8 +107,8 @@ public final class BaseSearch {
     }
 
     /**
-     * A base {@code gap} blocks below the feet. The nearest wins; ⚠️ a tie keeps the one the body is already on, so a
-     * body standing across two does not flicker between them.
+     * A base {@code gap} blocks below the feet. The nearest wins; a tie keeps the one the body is already on, so a body
+     * standing across two does not flicker between them.
      */
     public void offer(MovementBaseKind kind, long key, int part, double gap) {
         if (gap < 0) {

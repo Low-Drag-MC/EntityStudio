@@ -16,10 +16,9 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>MineBox3D's rigid bodies in a turned body's way</b> (doc 58 §16) — swept exactly by MineBox3D
- * ({@link EntityCollisions#sweepBox}), the way {@code OrientedMover} sweeps the blocks: what a body standing on a wall
- * meets and stands on besides blocks. The box is measured from the move's origin, as the blocks are; MineBox3D is asked in
- * the world.
+ * MineBox3D's rigid bodies in a turned body's way (doc 58 §16): what a body standing on a wall meets and stands on
+ * besides blocks, swept exactly by MineBox3D ({@link EntityCollisions#sweepBox}) as {@code OrientedMover} sweeps the
+ * blocks. The box is measured from the move's origin, as the blocks are; MineBox3D is asked in world coordinates.
  *
  * <p>One per thread, set up for each move ({@link #at}).
  */

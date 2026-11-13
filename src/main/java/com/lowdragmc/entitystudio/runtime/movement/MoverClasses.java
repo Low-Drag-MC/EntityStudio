@@ -11,29 +11,27 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every kind of mover a prefab can carry, and what each one has</b> — the modes its class builds and the
- * input blocks those modes and the component read.
+ * Every kind of mover a prefab can carry, and what each has: the modes its class builds and the input blocks those
+ * modes and the component read. What the editor lists a mover's inputs and modes by.
  *
- * <p>What the editor lists a mover's inputs and modes by. A question about the <b>class</b>, and answerable
- * without a prefab, because which modes exist is {@link MovementComponent#buildModes}'s — a prefab tunes a
- * mode's numbers, not whether it is there. (Unreal's is the other way round: its modes are a map on the
- * component that a Blueprint fills in, {@code MoverComponent.h:208-209}.)
+ * <p>A question about the class, answerable without a prefab, because which modes exist is
+ * {@link MovementComponent#buildModes}'s; a prefab tunes a mode's numbers, not whether it is there. Unreal is the other
+ * way round: its modes are a map on the component that a Blueprint fills in.
  *
- * <p>Found by asking each registered component type for a sample and keeping the movers, once per set of
- * registered types. A type registered as client-only is not asked — a mover simulates on both sides, so none
- * is — and a type whose sample cannot be made or described outside a tree is skipped, and said once. The
- * editor asks first on the render thread ({@code MoveInputDocs}, {@code EsMovementTypeHandles}), so a search
- * running on a picker's own thread finds the answer already made.
+ * <p>Found by asking each registered component type for a sample and keeping the movers, once per set of registered
+ * types. Client-only types are not asked (a mover simulates on both sides); a type whose sample cannot be made or
+ * described outside a tree is skipped, with a warning once. The editor asks first on the render thread
+ * ({@code MoveInputDocs}, {@code EsMovementTypeHandles}), so a picker's search thread finds the answer already made.
  */
 public final class MoverClasses {
 
     /**
      * One kind of mover.
      *
-     * @param typeId    its component type id — {@code character_movement}
+     * @param typeId    its component type id, e.g. {@code character_movement}
      * @param labelKey  what the Add Component menu calls it
-     * @param reads     the input blocks it reads — {@link MovementComponent#inputBlocksRead()}
-     * @param modeIds   the modes it is built with — {@link MovementComponent#declaredModeIds()}
+     * @param reads     the input blocks it reads ({@link MovementComponent#inputBlocksRead()})
+     * @param modeIds   the modes it is built with ({@link MovementComponent#declaredModeIds()})
      */
     public record MoverClass(String typeId, String labelKey, Set<MoveIntentBlockType<?>> reads, List<String> modeIds) {}
 

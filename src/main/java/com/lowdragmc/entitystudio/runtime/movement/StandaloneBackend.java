@@ -4,12 +4,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import net.minecraft.world.entity.Entity;
 
 /**
- * One tick in, one tick simulated. The driver for anything authoritative.
- *
- * <p>Mover's {@code MoverStandaloneLiaisonComponent}: no history, no snapshots, nothing to correct
- * against, because whatever this decides <i>is</i> the answer. Every mover starts here, including
- * ones that will later be predicted — a client that has not been given the controls of something is
- * in exactly this position too.
+ * One tick in, one tick simulated: the driver for anything authoritative. Mover's
+ * {@code MoverStandaloneLiaisonComponent} — no history or snapshots, because whatever this decides is the answer.
+ * Every mover starts here, including ones that will later be predicted.
  *
  * <p>Stateless, so one instance serves every mover in the world.
  */
@@ -32,7 +29,7 @@ public final class StandaloneBackend implements MoveBackend {
         }
         mover.sampleEnv(entity, false);
         MoveInput input = mover.consumeInput();
-        // the game tick — or, on a server running a client's request, that request's number
+        // the game tick, or on a server running a client's request, that request's number
         input.tick = mover.takeFrame(entity.tickCount);
         mover.solve(input, target);
     }

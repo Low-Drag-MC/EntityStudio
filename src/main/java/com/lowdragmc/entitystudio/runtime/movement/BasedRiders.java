@@ -12,12 +12,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 /**
- * <b>A level's bodies standing on a base</b>, carried once more when the level has ticked
+ * A level's bodies standing on a base, carried once more when the level has ticked
  * ({@link MovementComponent#carryAfterTick}).
  *
- * <p>⚠️ {@link EventPriority#LOWEST}: after whatever moves bases at the end of a tick — MineBox3D steps its rigid
- * bodies on the same events — so a body stands where its base ended the tick. A physics mod stepping later than that
- * leaves its riders a tick behind. A client level has its pass from {@code ESClientRuntime}, after the client tick.
+ * <p>{@link EventPriority#LOWEST}: after whatever moves bases at the end of a tick (MineBox3D steps its rigid bodies on
+ * the same events), so a body stands where its base ended the tick. A physics mod stepping later than that leaves its
+ * riders a tick behind. A client level has its pass from {@code ESClientRuntime}, after the client tick.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class BasedRiders {
@@ -25,7 +25,7 @@ public final class BasedRiders {
     private final List<MovementComponent> riders = new ArrayList<>();
     private final EntityBaseTracks entityBases = new EntityBaseTracks();
 
-    /** Where the entities stood on were at the ends of this level's last ticks — what their speed is measured by. */
+    /** Where the entities stood on were at the ends of this level's last ticks; their speed is measured from it. */
     public EntityBaseTracks entityBases() {
         return entityBases;
     }
@@ -51,8 +51,8 @@ public final class BasedRiders {
     }
 
     /**
-     * The pass for {@code level}: every rider carried, those no longer riding let go of; then where the entities stood
-     * on are, as the tick ends.
+     * The pass for {@code level}: carries every rider and drops those no longer riding, then samples where the
+     * entities stood on are as the tick ends.
      */
     public static void carryRiders(Level level) {
         ESLevelRuntime runtime = ESLevelRuntime.existing(level);

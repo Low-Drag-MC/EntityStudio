@@ -8,10 +8,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 
 /**
- * <b>Where each entity something stands on was at the end of a level's last two ticks</b> — what its speed is measured
- * by. Its own {@code xo} is where its own tick began, and an entity is not always moved in its own tick: a boat rowed by
- * another player is moved when that player's packet is handled, one MineBox3D carries after the level's entities, and
- * either way its own tick saw it stand still. Two ends of whole level ticks see every move, whoever made it.
+ * Where each entity something stands on was at the end of a level's last two ticks: what its speed is measured by.
+ * Not its own {@code xo}, which is where its own tick began: an entity is not always moved in its own tick (a boat
+ * rowed by another player moves when that player's packet is handled, one MineBox3D carries after the level's
+ * entities), and then its own tick saw it stand still. Two ends of whole level ticks see every move, whoever made it.
  *
  * <p>One per level ({@code BasedRiders}), on that level's thread. Only entities asked about are kept, and dropped once
  * nothing has asked for a while.

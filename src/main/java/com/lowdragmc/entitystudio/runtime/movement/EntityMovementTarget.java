@@ -34,34 +34,29 @@ import org.joml.Vector3fc;
 /**
  * A Minecraft entity, as something the solver can push.
  *
- * <p><b>For a body standing the world's way up, the sweep is {@code Entity.move(MoverType.SELF, …)}
- * and nothing else</b> (a body turned onto a wall has its own — {@link #sweep(Vector3f,
- * org.joml.Vector3fc, SweepResult)}, doc 43 R9.4 — since vanilla's can only step up +y). That single line
- * is the reason this project rewrites the velocity integrator and not the collider: everything
- * vanilla does inside {@code move} — swept collision, step-up, slipperiness, cobwebs, honey,
- * {@code checkInsideBlocks}, pressure plates, footstep sounds, {@code GameEvent}s, fall damage,
- * portals, the world border — keeps working, unmodified, and none of it has to be reproduced or
- * maintained here. Unreal has to own its sweep because it owns its physics; we would only be
- * re-implementing something that already works and then owning its bugs.
+ * <p>For a body standing the world's way up, the sweep is {@code Entity.move(MoverType.SELF, …)} and nothing else; a
+ * body turned onto a wall has its own ({@link #sweep(Vector3f, Vector3fc, SweepResult)}, doc 43 R9.4), since vanilla's
+ * can only step up +y. That is why this project rewrites the velocity integrator and not the collider: everything
+ * vanilla does inside {@code move} (swept collision, step-up, slipperiness, cobwebs, honey, {@code checkInsideBlocks},
+ * pressure plates, footstep sounds, {@code GameEvent}s, fall damage, portals, the world border) keeps working
+ * unmodified, with nothing to reproduce or maintain here. Unreal owns its sweep because it owns its physics; we would
+ * only be re-implementing something that works and then owning its bugs.
  *
- * <p>What comes back is read from the entity afterwards rather than predicted, because the whole
- * point is that vanilla may have done something we did not ask for — stepped up a slab, been shoved
- * out of a wall, been stopped by a boat.
+ * <p>What comes back is read from the entity afterwards, not predicted, because vanilla may have done something we did
+ * not ask for: stepped up a slab, been shoved out of a wall, been stopped by a boat.
  */
 public final class EntityMovementTarget implements IMovementTarget {
 
     private final Entity entity;
 
     /**
-     * Where the entity was before the sweep — <b>doubles, and subtracted as doubles</b>.
+     * Where the entity was before the sweep: doubles, and subtracted as doubles.
      *
-     * <p>Minecraft world coordinates run to 30,000,000, and a float has 24 bits of mantissa: at
-     * x = 500,000 one float step is 0.031 blocks while a tick of walking is 0.216. Rounding the two
-     * positions to float and subtracting them therefore quantises the answer to a seventh of what it
-     * is measuring. It did not matter while nothing read {@code moved}; it matters now that the
-     * horizontal velocity after a collision is derived from it, because the loss is one-sided —
-     * {@link com.lowdragmc.entitystudio.core.movement.MovementUtils#adoptSweptVelocity} keeps the
-     * achieved value only when it reads low. Subtract first, narrow the (small) difference after.
+     * <p>World coordinates run to 30,000,000 and a float has 24 bits of mantissa: at x = 500,000 one float step is
+     * 0.031 blocks, against 0.216 for a tick of walking. Rounding both positions to float before subtracting quantises
+     * {@code moved} to a seventh of what it measures, and the horizontal velocity after a collision is derived from
+     * it with a one-sided loss: {@link MovementUtils#adoptSweptVelocity} keeps the achieved value only when it reads
+     * low. Subtract first, narrow the small difference after.
      */
     private double beforeX;
 
@@ -83,9 +78,8 @@ public final class EntityMovementTarget implements IMovementTarget {
         beforeY = entity.getY();
         beforeZ = entity.getZ();
 
-        // deltaMovement is set as well as passed: vanilla reads it during and after the move (fall
-        // distance, block collision side effects, the client's own smoothing), so leaving it stale
-        // makes the entity land wrong and sound wrong while moving correctly
+        // deltaMovement is set as well as passed: vanilla reads it during and after the move (fall distance, block
+        // collision side effects, the client's own smoothing), so a stale one lands and sounds wrong while moving right
         entity.setDeltaMovement(delta.x, delta.y, delta.z);
         entity.move(MoverType.SELF, new Vec3(delta.x, delta.y, delta.z));
 
@@ -99,20 +93,18 @@ public final class EntityMovementTarget implements IMovementTarget {
     /**
      * {@inheritDoc}
      *
-     * <p><b>The world's up is {@code Entity.move}, unchanged</b>; any other up is swept here, with the
-     * body's box stood along it ({@code OrientedMover}, doc 43 R9.4), against the same things
-     * {@code Entity.move} collides with — the blocks' collision shapes as the body sees them, the
-     * entities vanilla lets a body stand on, the world border — and answers in the same shape,
-     * about the body's up.
+     * <p>The world's up is {@code Entity.move}, unchanged. Any other up is swept here with the body's box stood along
+     * it ({@code OrientedMover}, doc 43 R9.4), against what {@code Entity.move} collides with (the blocks' collision
+     * shapes as the body sees them, the entities vanilla lets a body stand on, the world border), and answers in the
+     * same shape, about the body's up.
      *
-     * <p>And what {@code Entity.move} does besides colliding, against the body's up (doc 43, R9.5):
-     * the slowdown a cobweb or a berry bush leaves for the next move, applied per axis of the body's
-     * frame; fall distance counted along -up and spent on landing ({@code checkFallDamage} →
-     * {@code fallOn}); the block under the feet along -up stepped on; and every block the body is in
-     * given its touch ({@code checkInsideBlocks} — honey, bubble columns, pressure plates, portals);
-     * and the block it lands on turning its fall round along its up ({@link #landOn}); its footsteps
-     * and their vibrations, measured across its up ({@link #stepSounds}); a long move through water or
-     * a web forgiving the fall so far; and the fire checks that close a move.
+     * <p>Also what {@code Entity.move} does besides colliding, against the body's up (doc 43 R9.5): the slowdown a
+     * cobweb or a berry bush leaves for the next move, per axis of the body's frame; fall distance counted along -up
+     * and spent on landing ({@code checkFallDamage} → {@code fallOn}); the block under the feet along -up stepped on;
+     * every block the body is in given its touch ({@code checkInsideBlocks}: honey, bubble columns, pressure plates,
+     * portals); the block it lands on turning its fall round along its up ({@link #landOn}); footsteps and their
+     * vibrations, measured across its up ({@link #stepSounds}); a long move through water or a web forgiving the fall so
+     * far; and the fire checks that close a move.
      */
     @Override
     public void sweep(Vector3f delta, Vector3fc up, SweepResult out) {
@@ -161,11 +153,10 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * <b>A sneaking player does not walk off an edge</b> — {@code Player.maybeBackOffFromEdge}, in the
-     * body's frame: while there is no ground within a step down its down under where the move would
-     * put its feet, the move across is shortened a twentieth of a block at a time, along each of the
-     * body's two across axes and then both. The obstacles it asks are the ones already gathered for
-     * the move, which reach a step down on every side.
+     * A sneaking player does not walk off an edge: {@code Player.maybeBackOffFromEdge}, in the body's frame. While
+     * there is no ground within a step down its down under where the move would put its feet, the move across is
+     * shortened a twentieth of a block at a time, along each of the body's two across axes and then both. The obstacles
+     * it asks are the ones already gathered for the move, which reach a step down on every side.
      */
     private Vector3f backOffFromEdge(Vector3f asked, Vector3fc up, Quaternionfc frame) {
         if (!(entity instanceof Player player) || player.getAbilities().flying) {
@@ -214,8 +205,8 @@ public final class EntityMovementTarget implements IMovementTarget {
     /**
      * {@inheritDoc}
      *
-     * <p>The body's box swept down its up against what {@link #sweep} collides with, and not moved:
-     * the same obstacles and the same mover, asked for the answer only.
+     * <p>The body's box swept down its up against what {@link #sweep} collides with, and not moved: the same obstacles
+     * and the same mover, asked for the answer only.
      */
     @Override
     public float floorBelow(float maxDistance, Vector3fc up) {
@@ -252,11 +243,10 @@ public final class EntityMovementTarget implements IMovementTarget {
     /**
      * {@inheritDoc}
      *
-     * <p>⚠️ The body's motion is put back afterwards, less what the floor stopped along its up: a sweep
-     * writes {@code deltaMovement}, and this one would otherwise leave the tick's motion as the few
-     * hundredths straight down it took to reach the floor — which the landing then zeroes. Every tick
-     * of a montage played on the ground ended with the body standing still as far as anything
-     * reading its motion knew: a watcher's copy, the view's bob.
+     * <p>The body's motion is put back afterwards, less what the floor stopped along its up. A sweep writes
+     * {@code deltaMovement}, and this one would otherwise leave the tick's motion as the few hundredths straight down it
+     * took to reach the floor, which the landing then zeroes: every tick of a montage played on the ground would end
+     * with the body standing still to anything reading its motion (a watcher's copy, the view's bob).
      */
     @Override
     public void putDown(float distance, Vector3fc up, SweepResult out) {
@@ -272,8 +262,8 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * Whether nothing is under the feet, moved {@code (x, z)} across, for {@code distance} down the
-     * body's down — {@code Player.canFallAtLeast}, with the body's footprint and its down.
+     * Whether nothing is under the feet, moved {@code (x, z)} across, for {@code distance} down the body's down:
+     * {@code Player.canFallAtLeast}, with the body's footprint and its down.
      */
     private boolean canFallAtLeast(double x, double z, float distance, Vector3fc up, Quaternionfc frame) {
         double depth = distance + 1.0E-5;
@@ -283,8 +273,8 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * A move of a block or more that passes through water, a web or anything else that breaks a fall
-     * forgives the fall so far — {@code Entity.move}'s one clip, which knows nothing of up.
+     * A move of a block or more that passes through water, a web or anything else that breaks a fall forgives the fall
+     * so far: {@code Entity.move}'s one clip, which knows nothing of up.
      */
     private void forgiveTheFallThroughWhatStopsIt(double x0, double y0, double z0, OrientedMover.Result result) {
         double lengthSq = result.mx * result.mx + result.my * result.my + result.mz * result.mz;
@@ -305,9 +295,9 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * What a cobweb, a berry bush or powder snow left for this move: vanilla scales the next move
-     * by it per world axis and then forgets it ({@code Entity.move}), and the slow axis is the
-     * vertical one — which for a turned body is its up, so it is applied in the body's frame.
+     * What a cobweb, a berry bush or powder snow left for this move: vanilla scales the next move by it per world axis
+     * and then forgets it ({@code Entity.move}). The slow axis is the vertical one, which for a turned body is its up,
+     * so it is applied in the body's frame.
      */
     private Vector3f stuck(EntityInvoker vanilla, Vector3f delta, Vector3fc up) {
         Vec3 stuck = vanilla.entitystudio$stuckSpeedMultiplier();
@@ -348,13 +338,12 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * <b>{@code Entity.move}'s aftermath for a move the physics made</b>: the body went from {@code (x0, y0, z0)} to
-     * where the entity now is, meeting the blocks in the physics — so everything vanilla does besides colliding, as for a
-     * turned body's move ({@link #touchWhatItStandsIn}): the fall counted and spent, the block landed on and stood on,
-     * the footsteps, the blocks it is in, the fire checks.
+     * {@code Entity.move}'s aftermath for a move the physics made: the body went from {@code (x0, y0, z0)} to where the
+     * entity now is, meeting the blocks in the physics, so what is left is everything vanilla does besides colliding, as
+     * for a turned body's move ({@link #touchWhatItStandsIn}).
      *
-     * @param landed whether it came down onto the floor it stands on — every tick it stands, as vanilla's walk presses
-     *               into the floor every tick
+     * @param landed whether it came down onto the floor it stands on: every tick it stands, as vanilla's walk presses
+     *     into the floor every tick
      */
     void afterAMoveTheyMade(double x0, double y0, double z0, boolean onGround, boolean landed) {
         if (entity.noPhysics) {
@@ -378,14 +367,13 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * {@code Entity.move}'s aftermath, against the body's up and in its order: the fall counted and
-     * spent, the block landed on and the block stood on, the footsteps, the blocks the body is in,
-     * the fire checks.
+     * {@code Entity.move}'s aftermath, against the body's up and in its order: the fall counted and spent, the block
+     * landed on and the block stood on, the footsteps, the blocks the body is in, the fire checks.
      *
-     * @param asked what the move asked for, once a web had its say — vanilla's {@code pos}
+     * @param asked what the move asked for, once a web had its say: vanilla's {@code pos}
      */
     private void touchWhatItStandsIn(EntityInvoker vanilla, Vector3fc up, OrientedMover.Result result, Vector3f asked) {
-        // the block a fifth of a block under the feet along -up — vanilla's getOnPosLegacy, turned
+        // the block a fifth of a block under the feet along -up: vanilla's getOnPosLegacy, turned
         BlockPos under = BlockPos.containing(
                 entity.getX() - up.x() * 0.2, entity.getY() - up.y() * 0.2, entity.getZ() - up.z() * 0.2);
         BlockState state = entity.level().getBlockState(under);
@@ -406,13 +394,13 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * <b>Footsteps, and the vibrations a sculk sensor hears</b> — {@code Entity.move}'s emission,
-     * with its distances measured in the body's frame: what vanilla calls horizontal is across the
-     * body's up, and the climb it counts on a ladder is along it. The block stood on is the one under
-     * the feet along -up ({@code getOnPos}, turned), and the steps themselves are vanilla's own
-     * ({@code vibrationAndSoundEffectsFromBlock}: the step sound, the amethyst chime, {@code STEP}).
+     * Footsteps, and the vibrations a sculk sensor hears: {@code Entity.move}'s emission, with its distances measured in
+     * the body's frame. What vanilla calls horizontal is across the body's up, and the climb it counts on a ladder is
+     * along it. The block stood on is the one under the feet along -up ({@code getOnPos}, turned), and the steps
+     * themselves are vanilla's own ({@code vibrationAndSoundEffectsFromBlock}: the step sound, the amethyst chime,
+     * {@code STEP}).
      *
-     * @param under the block a fifth of a block under the feet — {@code getOnPosLegacy}, turned
+     * @param under the block a fifth of a block under the feet: {@code getOnPosLegacy}, turned
      */
     private void stepSounds(
             EntityInvoker vanilla,
@@ -464,8 +452,8 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * The fire checks that close {@code Entity.move}: out of fire and lava, the time before the body
-     * catches again starts over, and rain, water or powder snow puts it out.
+     * The fire checks that close {@code Entity.move}: out of fire and lava, the time before the body catches again
+     * starts over, and rain, water or powder snow puts it out.
      */
     private void fireChecks(EntityInvoker vanilla) {
         boolean extinguishing = entity.isInPowderSnow
@@ -487,16 +475,14 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * <b>The block a body has just landed on has its say</b> ({@code updateEntityAfterFallOn}): a slime
-     * block turns the fall round, a bed turns part of it round, anything else stops it. What it did
-     * <i>beyond</i> stopping the fall goes to the mover as a push ({@code absorbWorldPush}) — the
-     * solver stops a landing body by itself, and anything more written into {@code deltaMovement}
-     * from inside the sweep is otherwise recorded as the mover's own and written over the next tick.
-     * Measured before this: a driven pig dropped four blocks onto slime rose 0.0.
+     * The block a body has just landed on has its say ({@code updateEntityAfterFallOn}): a slime block turns the fall
+     * round, a bed part of it, anything else stops it. What it did beyond stopping the fall goes to the mover as a push
+     * ({@code absorbWorldPush}): the solver stops a landing body by itself, and anything more written into
+     * {@code deltaMovement} inside the sweep would be taken as the mover's own and written over the next tick (a driven
+     * pig dropped onto slime did not bounce at all).
      *
-     * <p>The block's rule is about the world's y. A turned body hands it its velocity in its own
-     * frame, its up as y, and takes the answer back out of it — so a slime wall bounces a body back
-     * off the wall, not up the world.
+     * <p>The block's rule is about the world's y. A turned body hands it its velocity in its own frame, its up as y, and
+     * takes the answer back out of it, so a slime wall bounces a body back off the wall, not up the world.
      *
      * @param rule the block's rule, which reads and writes the entity's {@code deltaMovement}
      */
@@ -525,11 +511,10 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * <b>Everything a turned body could touch this move</b>, relative to where it stands: the region
-     * its box can reach — the box, the move, and a step either way along the move — and in it what
-     * {@code Entity.collide} would collide with: {@code getBlockCollisions} (block shapes as this
-     * entity sees them: scaffolding, powder snow and the rest decide per entity),
-     * {@code getEntityCollisions} (a boat, a shulker) and the world border when it is close.
+     * Everything a turned body could touch this move, relative to where it stands. The region its box can reach (the
+     * box, the move, and a step's margin on every side), and in it what {@code Entity.collide} would collide with:
+     * {@code getBlockCollisions} (block shapes as this entity sees them; scaffolding, powder snow and the rest decide per
+     * entity), {@code getEntityCollisions} (a boat, a shulker) and the world border when it is close.
      */
     private void collectObstacles(OrientedBox box, Vector3f delta, double stepHeight, double x0, double y0, double z0) {
         var obstacles = OBSTACLES.get();
@@ -645,10 +630,9 @@ public final class EntityMovementTarget implements IMovementTarget {
         return entity.getZ();
     }
 
-    // ⚠️ read and written in one convention, a body's: a minecart's and a projectile's own read back and written back
-    // (IESEntity.hostLookYaw / hostYRot) — read converted and written raw, a mover lent to a cart turned it a quarter
-    // turn
-    // on its first tick, and an arrow's flipped
+    // read and written in one convention, a body's: a minecart's and a projectile's own are converted both ways
+    // (IESEntity.hostLookYaw / hostYRot). Read converted but written raw, a mover lent to a cart turned it a quarter
+    // turn on its first tick, and flipped an arrow
 
     @Override
     public float yaw() {
@@ -672,9 +656,8 @@ public final class EntityMovementTarget implements IMovementTarget {
         entity.setYRot(IESEntity.hostYRot(entity, yaw));
         entity.setXRot(IESEntity.hostXRot(entity, pitch));
         if (entity instanceof LivingEntity living) {
-            // the head follows the look, which is what yRot means on a living entity. Without this
-            // the head stays wherever the last packet or the last AI decision left it, and a player
-            // whose camera we drive would have a head pointing somewhere the camera is not.
+            // the head follows the look, which is what yRot means on a living entity; otherwise it stays where the
+            // last packet or AI decision left it, and a player whose camera we drive looks somewhere the camera is not
             living.setYHeadRot(yaw);
         }
     }
@@ -682,24 +665,19 @@ public final class EntityMovementTarget implements IMovementTarget {
     /**
      * Turns the body without turning the head.
      *
-     * <p><b>Pitch and roll are dropped here, and that is the honest thing to do.</b> A
-     * {@code LivingEntity} has exactly one field for a body angle — {@code yBodyRot} — and a plain
-     * {@code Entity} has none at all. The full orientation stays on the mover, where it is
-     * replicated and where our own renderers read it; what lands here is the part vanilla can
-     * express. Writing pitch into {@code xRot} instead would look like a generalisation and would
-     * be a corruption: {@code xRot} is where the entity is <i>looking</i>, which is what a ray cast
-     * and the camera use.
+     * <p>Pitch and roll are dropped: a {@code LivingEntity} has one field for a body angle ({@code yBodyRot}) and a
+     * plain {@code Entity} has none. The full orientation stays on the mover, where it is replicated and where our own
+     * renderers read it. Writing pitch into {@code xRot} would corrupt it: {@code xRot} is where the entity is looking,
+     * which ray casts and the camera use.
      *
-     * <p>{@code yBodyRotO} is deliberately <b>not</b> written alongside. It is captured at the top
-     * of {@code LivingEntity.tick} and its whole job is to be last tick's value for the renderer to
-     * interpolate from; overwriting it here would mean the body snapped to every new angle instead
-     * of sweeping to it.
+     * <p>{@code yBodyRotO} is deliberately not written: it is last tick's value, captured at the top of
+     * {@code LivingEntity.tick} for the renderer to interpolate from, and overwriting it would snap the body to every
+     * new angle instead of sweeping to it.
      *
-     * <p>On a plain {@code Entity} this does nothing. Its one pair of angles means "where it is
-     * looking", and while nothing is steering, the mover writes the same value there through
-     * {@link #setLookRotation} anyway — so an unsteered {@code studio_entity} points where it walks,
-     * exactly as before, and a steered one keeps a look direction that means what vanilla thinks it
-     * means.
+     * <p>On a plain {@code Entity} this does nothing. Its one pair of angles means where it is looking, and while
+     * nothing is steering the mover writes the same value there through {@link #setLookRotation} anyway, so an
+     * unsteered {@code studio_entity} points where it walks and a steered one keeps a look direction that means what
+     * vanilla thinks it means.
      */
     @Override
     public void setBodyOrientation(float yaw, float pitch, float roll) {
@@ -715,20 +693,15 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * <b>Puts the body down somewhere it fits</b>, lifting it clear of geometry if the exact spot
-     * is solid — Unreal's {@code AActor::TeleportTo}, which does its own encroachment resolve and
-     * can refuse.
+     * Puts the body down somewhere it fits, lifting it clear of geometry if the exact spot is solid: Unreal's
+     * {@code AActor::TeleportTo}, which does its own encroachment resolve and can refuse.
      *
-     * <h2>⚠️⚠️ Why a plain {@code setPos} is not good enough</h2>
+     * <p>Not a plain {@code setPos}: a body placed inside a block suffocates, and vanilla's push-out then moves it
+     * somewhere the mover did not decide and cannot predict. So a teleport either lands the body somewhere it fits or
+     * does not happen, the same two outcomes Unreal has.
      *
-     * <p>A body placed inside a block is not simply "in the wrong place": it suffocates, and
-     * vanilla's own push-out then moves it somewhere <b>the mover did not decide and cannot
-     * predict</b>. So a teleport either lands the body somewhere it fits or does not happen — the
-     * same two outcomes Unreal has, and the reason its teleport returns a bool at all.
-     *
-     * <p>⚠️ This is not a sweep. It does not trace the path and stop at the first obstruction —
-     * that is a very fast move, which is {@code LinearVelocityMove}. It resolves the destination
-     * and only the destination.
+     * <p>Not a sweep: it does not trace the path and stop at the first obstruction (that is a very fast move,
+     * {@code LinearVelocityMove}). It resolves the destination only.
      *
      * @return whether a spot was found, and the body moved
      */
@@ -752,9 +725,9 @@ public final class EntityMovementTarget implements IMovementTarget {
     /**
      * {@inheritDoc}
      *
-     * <p>The same resolve for a turned body (doc 43, R9.5): lifted along its own up, and tried with
-     * its box stood along that, against what its sweep collides with — a body teleported into the
-     * wall it walks on comes out of the wall's face, not up the wall.
+     * <p>The same resolve for a turned body (doc 43 R9.5): lifted along its own up, and tried with its box stood along
+     * that, against what its sweep collides with, so a body teleported into the wall it walks on comes out of the wall's
+     * face, not up the wall.
      */
     @Override
     public boolean teleportResolved(double x, double y, double z, Vector3fc up) {
@@ -785,12 +758,9 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     /**
-     * How far up a blocked destination may be lifted, and in what increments.
-     *
-     * <p>Upwards only, and not far. Searching outwards in every direction finds a spot for almost
-     * any destination, which sounds better and is worse: a teleport that lands four blocks from
-     * where it was aimed is a teleport the author cannot reason about. Failing is the honest
-     * answer, and the caller is told.
+     * How far up a blocked destination may be lifted, and in what increments. Upwards only, and not far: searching
+     * outwards in every direction finds a spot for almost any destination, and a teleport that lands four blocks from
+     * where it was aimed is one the author cannot reason about. Failing is the honest answer, and the caller is told.
      */
     private static final int RESOLVE_STEPS = 4;
 

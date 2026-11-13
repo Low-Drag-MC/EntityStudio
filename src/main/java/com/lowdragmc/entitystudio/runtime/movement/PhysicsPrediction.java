@@ -10,10 +10,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
 /**
- * <b>A client predicting its own physics character</b> (doc 61 §3.9), as MineBox3D asks of it: where round it the bodies
- * are simulated here, which of its physics ticks each of its frames went into, which synced body is its own — and its
- * frames run again, each on its recorded input, when the level's physics runs again from a tick the server disagreed
- * about (Unreal's resimulation of a physics character).
+ * A client predicting its own physics character (doc 61 §3.9), answering what MineBox3D asks: around where the bodies
+ * are simulated here, which physics tick each of its frames went into, which synced body is its own. When the level's
+ * physics runs again from a tick the server disagreed about, its frames run again, each on its recorded input
+ * (Unreal's resimulation of a physics character).
  */
 final class PhysicsPrediction implements SyncedBodies.Predictor, LevelPhysics.TickListener {
 
@@ -21,7 +21,7 @@ final class PhysicsPrediction implements SyncedBodies.Predictor, LevelPhysics.Ti
     private final PhysicsMovementTarget physical;
     private final LevelPhysics physics;
     private final long ownTag;
-    /** The next frame run again is a run's first: it starts from its own start. */
+    /** The next frame run again is a run's first, which starts from its own recorded start. */
     private boolean first = true;
 
     private boolean closed;
@@ -50,7 +50,7 @@ final class PhysicsPrediction implements SyncedBodies.Predictor, LevelPhysics.Ti
         }
     }
 
-    /** What the server's word asked run again, run now — before this tick's frame, which starts from where it ends. */
+    /** Runs again what the server's word asked for, now: before this tick's frame, which starts where it ends. */
     boolean resimulateIfAsked() {
         return !closed && physics.rewind().resimulateIfAsked();
     }
@@ -77,7 +77,7 @@ final class PhysicsPrediction implements SyncedBodies.Predictor, LevelPhysics.Ti
         return tag == ownTag && PhysicsMovementTarget.BODY_NAME.equals(name);
     }
 
-    /** Another's character: followed, as Unreal leaves remote characters out of a client's run again. */
+    /** Another's character is followed, not simulated, as Unreal leaves remote characters out of a resimulation. */
     @Override
     public boolean simulates(long tag, @Nullable String name) {
         return !PhysicsMovementTarget.BODY_NAME.equals(name);
@@ -96,7 +96,7 @@ final class PhysicsPrediction implements SyncedBodies.Predictor, LevelPhysics.Ti
         if (closed || replay == null || !physical.isFor(entity)) {
             return;
         }
-        // muted as a correction's replay is: what it raised the first time it does not raise again
+        // muted as a correction's replay is: events raised the first time are not raised again
         mover.replaying = true;
         try {
             if (replay.rerunPhysicsTick(mover, entity, physical, tick, first)) {

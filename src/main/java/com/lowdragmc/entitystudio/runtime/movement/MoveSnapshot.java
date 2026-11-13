@@ -4,27 +4,17 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Everything a rollback has to put back — <b>which is more than {@link MoveState}.</b>
+ * Everything a rollback has to put back, which is more than {@link MoveState}. The position is in the state
+ * (base-relative), so it comes back with it; what is left here is what is not simulation state at all.
  *
- * <p>Not the position, though. That used to be the whole reason this class existed: the state
- * deliberately held no location, so restoring a state was not restoring a mover, and a replay that
- * resumed the right velocity from the wrong place would diverge from its first tick. The state
- * holds one now, base-relative and all, so the position comes back with it and there is exactly one
- * copy of it instead of three ({@code MoveState}, here, and {@link MoveCorrection}).
+ * <p>{@code Entity.move} accumulates {@code walkDist}, {@code moveDist}, {@code flyDist} and {@code fallDistance} as a
+ * side effect, and a replay walks the same ground again. Restoring them un-counts the original run so the replay lands
+ * on the same total, not double; otherwise a predicted character's step sounds and view bob drift further out with
+ * every correction.
  *
- * <p><b>What is left is the part of a rollback that is not simulation state at all.</b>
- * {@code Entity.move} accumulates {@code Entity.move} accumulates
- * {@code walkDist}, {@code moveDist}, {@code flyDist} and {@code fallDistance} as a side effect, and
- * a replay walks the same ground a second time. Capturing them means the restore un-counts the
- * original run, so the replay's own accumulation lands on the same total instead of double. Without
- * it a predicted character's step sounds and view bob drift further out of step the more corrections
- * it receives — nothing throws, it just gets progressively wrong.
- *
- * <p><b>What a snapshot cannot undo:</b> anything {@code move} did to the <i>world</i>. Block-entry
- * effects ({@code Block.entityInside} — cobwebs, cactus, portals, pressure plates) fire again on
- * every replayed tick and there is no per-call way to suppress them without either owning the
- * collider or a mixin on {@code Entity.checkInsideBlocks}. Recorded here rather than glossed:
- * replaying through a cactus hurts twice.
+ * <p>A snapshot cannot undo what {@code move} did to the world: block-entry effects ({@code Block.entityInside} —
+ * cobwebs, cactus, portals, pressure plates) fire again on every replayed tick, and suppressing them would take owning
+ * the collider or a mixin on {@code Entity.checkInsideBlocks}. Replaying through a cactus hurts twice.
  */
 public final class MoveSnapshot {
 
@@ -40,17 +30,11 @@ public final class MoveSnapshot {
     }
 
     /**
-     * Where the mover was, world space. <b>Doubles, and they must stay doubles.</b>
+     * Where the mover was, world space. Doubles, and they must stay doubles: at x = 3,000,000 one float step is a
+     * quarter of a block, so anything comparing these subtracts first and narrows the difference after.
      *
-     * <p>Minecraft world coordinates run to 30,000,000 and a float has 24 bits of mantissa: at
-     * x = 3,000,000 one float step is a quarter of a block. Anything comparing these has to subtract
-     * first and narrow the difference after — the same trap {@code EntityMovementTarget} documents,
-     * and one that made the first version of this class's own tests compare positions to a tolerance
-     * six thousand times smaller than the representation could hold.
-     *
-     * <p>Read out of the captured state, not held beside it: a snapshot of a mover standing on a
-     * moving platform names a place on the <i>platform</i>, and asking three ticks later gives the
-     * place that spot has travelled to since.
+     * <p>Read out of the captured state, not held beside it: on a moving platform the snapshot names a place on the
+     * platform, and asking three ticks later gives where that spot has travelled to since.
      */
     public double x() {
         return state.locationX();
@@ -67,10 +51,8 @@ public final class MoveSnapshot {
     /** Records the mover and the entity as they are right now. Allocation-free after the first call. */
     public void capture(MovementComponent mover, Entity entity) {
         state.copyFrom(mover.state());
-        // ⚠️ The ENTITY's position, written into the copied state rather than trusted to already be
-        // in it. The two agree during an ordinary tick — the state is synced from the entity at the
-        // top of one — and they are exactly what a caller composing a correction by hand disagrees
-        // about: "put the body here and take the picture" has to mean something, and it means this.
+        // the entity's position, written into the copy rather than trusted to be in it: they agree in an ordinary
+        // tick, but a caller composing a correction by hand puts the body somewhere and then takes the picture.
         // Base-relative storage survives it, because the captured base transform came with the copy.
         state.setLocationWorld(entity.getX(), entity.getY(), entity.getZ());
         walkDist = entity.walkDist;
@@ -81,16 +63,14 @@ public final class MoveSnapshot {
     }
 
     /**
-     * Records the state {@code encoded} carries — a correction's — decoded against {@code mover}'s
-     * shape, with the entity's distances as they are now. Where the body is, is the decoded state's
-     * to say; what the bytes do not carry is the mover's own.
+     * Records the state a correction's bytes carry, decoded against {@code mover}'s shape, with the entity's distances
+     * as they are now. Where the body is comes from the decoded state; what the bytes do not carry is the mover's own.
      *
-     * <p>⚠️ Neither the mover nor the entity is touched. This decoded straight into the mover once,
-     * and the rollback that followed had nothing left to compare its restore against: which
-     * modifiers a correction brought in or took away is a difference between two states, and one
-     * written over the other is no difference at all.
+     * <p>Neither the mover nor the entity is touched: the rollback compares its restore against them (which modifiers a
+     * correction brought or took away is a difference between two states), and decoding straight into the mover left
+     * nothing to compare.
      *
-     * @return false when the bytes describe a shape this side does not share — nothing was taken
+     * @return false when the bytes describe a shape this side does not share; nothing was taken
      */
     boolean captureEncoded(byte[] encoded, MovementComponent mover, Entity entity) {
         taken = false;
@@ -112,24 +92,15 @@ public final class MoveSnapshot {
             return;
         }
         mover.state().copyFrom(state);
-        // ⚠️ Out of the restored state, and after restoring it. On a moving platform the two are not
-        // the same answer: the state names a place on the platform together with where the platform
-        // was, so this is where the body stood at the moment being restored — and the next live tick
-        // catches it up to where that place has travelled to since, through a sweep, because the
-        // captured transform came back with the state too.
+        // out of the restored state, after restoring it: on a moving platform this is where the body stood at the
+        // restored moment (the state carries where the platform was), and the next live tick sweeps it to where that
+        // place has travelled since
         entity.setPos(state.locationX(), state.locationY(), state.locationZ());
-        // and the orientation with it — but only into the state, which is where it lives.
-        //
-        // This used to write it onto the entity as well, on the argument that the world draws the
-        // entity's copy. It does not any more: there is exactly one writer of a body angle now
-        // ({@code MovementComponent.applyOrientation}, once per tick, after the backend has run),
-        // and a rollback is inside that tick. So the copy on the entity is re-established by the
-        // same line that establishes it every other tick, and nothing here has to know whether the
-        // host has a body angle to write, whether this mover owns it, or whether the look direction
-        // belongs to a camera that must not be yanked sideways by a correction.
-        //
-        // Nothing reads the entity's angles between here and there: the solver takes its facing from
-        // the state, and {@code Entity.move} does not care which way a body points.
+        // the orientation only into the state: MovementComponent.applyOrientation is the one writer of body angles,
+        // once per tick after the backend ran, and a rollback is inside that tick. So this need not know whether the
+        // host has a body angle, whether this mover owns it, or whether the look is a camera a correction must not
+        // yank. Nothing reads the entity's angles in between: the solver faces by the state, and Entity.move does not
+        // care which way a body points.
         entity.walkDist = walkDist;
         entity.moveDist = moveDist;
         entity.flyDist = flyDist;

@@ -46,20 +46,18 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>What the server reads off a mover for the debugger</b> — the collecting half of Unreal's
- * {@code FGameplayDebuggerCategory_Mover} ({@code GameplayDebuggerCategory_Mover.cpp}): which mode
- * and what may take the body out of it, how it is moving against how fast it may, what it was last
- * asked, and every layered move, modifier and tag on it — plus, where Unreal stops at a list of type
- * names, the world the solver sampled and every state block by field name. See
- * {@link MoverDebugSnapshot} for what the reading carries; the client's {@code MoverDebugger} says
- * it.
+ * What the server reads off a mover for the debugger: the collecting half of Unreal's
+ * {@code FGameplayDebuggerCategory_Mover}. Which mode and what may take the body out of it, how it moves against how
+ * fast it may, what it was last asked, and every layered move, modifier and tag on it; plus, where Unreal stops at a
+ * list of type names, the world the solver sampled and every state block by field name. {@link MoverDebugSnapshot} is
+ * what the reading carries; the client's {@code MoverDebugger} shows it.
  *
- * <p>⚠️ <b>Here, beside {@link MovementComponent}, rather than in {@code runtime.debug}</b>: the
- * table and the sampled environment are not public and should not become public for a diagnosis, and
- * this package is where the movement layer already says things out loud ({@link MoveDebug}).
+ * <p>Here beside {@link MovementComponent} rather than in {@code runtime.debug}: it reads the mover's protected mode
+ * table and environment, which should not become public for a diagnosis. This package already holds the movement
+ * layer's other diagnostics ({@link MoveDebug}).
  *
- * <p>It reads the one mover it is pointed at — every {@link MovementComponent} on a body has a panel
- * of its own, so nothing here picks a "main" one.
+ * <p>Reads the one mover it is pointed at: every {@link MovementComponent} on a body has a panel of its own, so nothing
+ * here picks a main one.
  */
 public final class MoverReading implements ComponentReading<MovementComponent, MoverDebugSnapshot> {
 
@@ -132,9 +130,8 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
         for (MoveTransition rule : table.transitions()) {
             transitions.add(rule.id() + " (global)");
         }
-        // ⚠️ Only when the record is of THIS mode: a mode set around the state machine — a mode
-        // removed from under the body, a correction — leaves the record describing a change that is
-        // no longer the one the body is in, and "from X" would be a claim about the wrong entry.
+        // only when the record is of this mode: a mode set around the state machine (a mode removed from under the
+        // body, a correction) leaves the record describing an earlier change, and "from X" would be wrong
         ModeChangeRecord change =
                 mover.rollbackBlackboard().tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         String previous = "";
@@ -159,8 +156,8 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
     }
 
     private static MoverDebugSnapshot.Input input(MoveInput input) {
-        // ⚠️ Every block but the character one, which the solver's own fields above already are
-        // (MoveIntent.applyTo unpacks it into them) — listing it again would be the same push twice.
+        // every block but the character one: MoveIntent.applyTo unpacks that into the fields above, so listing it
+        // would show the same push twice
         List<Block> blocks = new ArrayList<>();
         for (MoveIntentBlockType<?> type : MoveIntentBlocks.sorted()) {
             if (type != CharacterIntentBlock.TYPE) {
@@ -231,8 +228,8 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
     }
 
     /**
-     * Every state block the mover keeps, walked through its own schema — so a block a mod registers
-     * shows up here, by its field names, without this knowing it exists.
+     * Every state block the mover keeps, walked through its own schema, so a block a mod registers shows up by its
+     * field names without this knowing it exists.
      */
     private static List<Block> stateBlocks(MoveState state) {
         List<Block> blocks = new ArrayList<>();
@@ -247,8 +244,7 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
 
     @Nullable
     private static <T extends MoveStateBlock> Block stateBlock(MoveStateBlockType<T> type, MoveState state) {
-        // ⚠️ peek, never block(): asking the creating way would give a legless mover the legs this
-        // reading is about to report
+        // peek, never block(): the creating getter would give a legless mover the legs this reading then reports
         T block = state.peek(type);
         return block == null ? null : new Block(type.id(), fields(type.schema(), block));
     }
@@ -260,8 +256,8 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
     }
 
     /**
-     * What the solver was told about the world, and where the body stands in it — named values,
-     * already written out, because nothing reasons about them but a reader.
+     * What the solver was told about the world, and where the body stands in it: named values already written out,
+     * because nothing but a reader uses them.
      */
     private static Block world(MovementComponent mover, MoveState state, Entity body) {
         List<Field> fields = new ArrayList<>();
@@ -390,8 +386,8 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
     }
 
     /**
-     * A schema's fields, written out as text — the {@link ESStateValues} a save writes to, turned
-     * into a reader's sink. Write-only: every getter answers its fallback.
+     * A schema's fields written out as text: the {@link ESStateValues} a save writes to, as a reader's sink.
+     * Write-only: every getter answers its fallback.
      */
     private static final class Written implements ESStateValues {
 

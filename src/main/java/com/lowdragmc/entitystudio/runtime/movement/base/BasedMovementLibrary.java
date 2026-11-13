@@ -17,16 +17,16 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>What a body stands on, asked about and measured against</b> — Unreal's {@code UBasedMovementUtils}
- * ({@code BasedMovementUtils.h:66-151}), every function a blueprint can call: whether a base moves, where it is and how
- * fast, and locations, directions and rotations taken onto it and back. A base is what Get Movement Base hands out. Its
- * part (Unreal's bone) comes with it, so nothing here takes a bone name.
+ * What a body stands on, asked about and measured against: Unreal's {@code UBasedMovementUtils}, every function a
+ * blueprint can call. Whether a base moves, where it is and how fast, and locations, directions and rotations taken
+ * onto it and back. A base is what Get Movement Base hands out; its part (Unreal's bone) comes with it, so nothing here
+ * takes a bone name.
  *
- * <p>⚠️ A rotation here is the body's three angles: {@code x} pitch, {@code y} yaw, {@code z} roll, in Minecraft's
+ * <p>A rotation here is the body's three angles: {@code x} pitch, {@code y} yaw, {@code z} roll, in Minecraft's
  * convention, the way Get Actor Yaw reads them. Set World Rotation uses a different convention, and its yaw turns the
  * other way.
  *
- * <p>Locations are doubles, as Unreal's are. Ten million blocks out, a float can only hold whole blocks.
+ * <p>Locations are doubles, as Unreal's are: ten million blocks out, a float can only hold whole blocks.
  */
 @ScriptClass(category = "es_movement")
 public final class BasedMovementLibrary {

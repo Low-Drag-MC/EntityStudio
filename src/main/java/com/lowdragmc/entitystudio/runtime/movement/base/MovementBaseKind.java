@@ -7,7 +7,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A kind of thing a body can stand on and be carried by</b> — an entity, a MineBox3D rigid body, another mod's ship.
+ * A kind of thing a body can stand on and be carried by: an entity, a MineBox3D rigid body, another mod's ship.
  * Registered by id in {@link MovementBaseKinds}; adding one takes no change to EntityStudio.
  */
 public interface MovementBaseKind {

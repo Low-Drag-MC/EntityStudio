@@ -21,29 +21,28 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A push, or a pull, on everything within a radius of it</b> — Unreal's {@code URadialForceComponent}
- * ({@code RadialForceComponent.h/.cpp}): while active, a force every tick on what is in range, and
- * {@link #fireImpulse} for one shove. A strength below zero pulls, as Unreal's does: the force points away
- * from the component, and a negative one points back at it.
+ * A push, or a pull, on everything within a radius — Unreal's {@code URadialForceComponent}: while active, a force
+ * every tick on what is in range, and {@link #fireImpulse} for one shove. A strength below zero pulls, as in Unreal.
  *
- * <p>What it reaches is every body standing in the radius, whatever moves it:
+ * <p>It reaches every body in the radius, whatever moves it:
+ *
  * <ul>
- *   <li><b>A body a mover drives</b> — one of ours, a player's included — is pushed <b>by its own mover</b>:
- *       a one-tick additive {@link LinearVelocityMove}, scheduled as the server's
- *       ({@link MovementComponent#scheduleLayeredMoveAsAuthority}) so the client driving it runs it on the same
- *       frame rather than being corrected into it. Unreal's radial force never reaches a Mover pawn at all
- *       ({@code UMoverComponent} is not a {@code UMovementComponent}); Mover's own answer for a push the server
- *       decides is this one ({@code ChaosMoverBlueprintLibrary}'s "Schedule Layered Move (Authority)").</li>
- *   <li><b>Anything else</b> — a zombie, a vanilla player — is pushed the way Minecraft pushes it:
- *       {@code Entity.push}, with the client told at once ({@code hurtMarked}), as a hit's knockback is.</li>
+ *   <li>A body a mover drives (a player's included) is pushed by its own mover: a one-tick additive
+ *       {@link LinearVelocityMove} scheduled as the server's
+ *       ({@link MovementComponent#scheduleLayeredMoveAsAuthority}), so the driving client runs it on the same frame
+ *       rather than being corrected into it. Unreal's radial force never reaches a Mover pawn
+ *       ({@code UMoverComponent} is not a {@code UMovementComponent}); Mover's answer for a server-decided push is
+ *       this "Schedule Layered Move (Authority)".
+ *   <li>Anything else (a zombie, a vanilla player) is pushed as Minecraft pushes it: {@code Entity.push}, with the
+ *       client told at once ({@code hurtMarked}), as a hit's knockback is.
  * </ul>
- * A force is a change of velocity every tick, so it builds against whatever holds the body back — ground
- * friction, air drag, a zombie's own walking — to a speed of its own: Unreal's {@code AddForce}. An impulse is
- * one change of velocity: {@code AddImpulse} with {@code bVelChange}, the only kind a body without a mass
- * can take.
  *
- * <p>⚠️ <b>The server's alone.</b> A client's copy of the same prefab — the one that draws its effects —
- * pushes nothing: what moves bodies is decided where bodies are simulated.
+ * <p>A force is a change of velocity every tick, building against whatever holds the body back (friction, drag, its own
+ * walking) to a speed of its own: Unreal's {@code AddForce}. An impulse is one change of velocity: {@code AddImpulse}
+ * with {@code bVelChange}, the only kind a body without a mass can take.
+ *
+ * <p>Server only: a client's copy of the prefab (the one drawing its effects) pushes nothing, because what moves bodies
+ * is decided where bodies are simulated.
  */
 @ScriptClass(category = "es_movement")
 public class RadialForceComponent extends ESComponent {
@@ -213,8 +212,8 @@ public class RadialForceComponent extends ESComponent {
     }
 
     /**
-     * The force, a change of velocity worth one tick of it — for as long as the component is enabled, which is
-     * Unreal's {@code Activate} / {@code Deactivate} here: {@code Set Component Enabled}, or its box in Details.
+     * One tick's worth of the force, for as long as the component is enabled; Unreal's {@code Activate} /
+     * {@code Deactivate} is {@code Set Component Enabled} here, or its box in Details.
      */
     @Override
     public void updateTick(float deltaSeconds) {
@@ -247,8 +246,8 @@ public class RadialForceComponent extends ESComponent {
             if (ignoreOwningActor && body == owning || ignoreInstigator && body == instigator) {
                 continue;
             }
-            // its rigid bodies, each from where its centre is, living or not — Unreal's reaches every simulating
-            // primitive in range; one its root body moves is moved by that alone
+            // its rigid bodies, each from its own centre, living or not, as Unreal reaches every simulating
+            // primitive in range; an entity its root body moves is moved by that alone
             RigidBodies.Pushed pushed =
                     RigidBodies.pushRadially(body, middle.x, middle.y, middle.z, radius, innerRadius, change, falloff);
             if (pushed.any()) {
@@ -257,7 +256,7 @@ public class RadialForceComponent extends ESComponent {
             if (pushed.drivesEntity() || !reaches(body)) {
                 continue;
             }
-            // from the middle to where the body stands — its feet, which is where Minecraft says it is
+            // from the middle to the body's feet, which is where Minecraft says it is
             toward.set((float) (body.getX() - middle.x), (float) (body.getY() - middle.y), (float)
                     (body.getZ() - middle.z));
             float distance = toward.length();
@@ -280,7 +279,7 @@ public class RadialForceComponent extends ESComponent {
         return tree == null ? Vec3.ZERO : middle(tree);
     }
 
-    /** Where it stands in the level, in doubles ({@link ESObject#levelPosition()}). */
+    /** Where it stands in the level, in doubles ({@code ESObject.levelPosition}). */
     private Vec3 middle(PrefabInstance tree) {
         return owner().levelPosition();
     }

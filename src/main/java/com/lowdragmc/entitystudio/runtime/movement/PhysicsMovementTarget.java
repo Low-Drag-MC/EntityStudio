@@ -37,22 +37,22 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>The physics backend's executor</b> (doc 61 §3.2) — Unreal ChaosMover's: the entity is a body in its level's physics,
- * and the physics moves it. The modes are what they always are. What they ask of {@link #sweep} moves nothing: it is
- * answered by a query, and the frame's end ({@link #drive}, ChaosMover's post-sim) gives the body the velocity the modes
- * ended the frame on, the way ChaosMover gives it:
+ * The physics backend's executor (doc 61 §3.2), as Unreal's ChaosMover: the entity is a body in its level's physics,
+ * and the physics moves it. The modes are unchanged. What they ask of {@link #sweep} moves nothing but is answered by a
+ * query, and the frame's end ({@link #drive}, ChaosMover's post-sim) gives the body the velocity the modes ended the
+ * frame on, as ChaosMover does:
  * <ul>
- *   <li><b>in a mode on the ground</b>, a Box3D mover joint drives it across what it stands on, by a force limited to
- *       what reaches that velocity within the tick (UE's motion target scaling), and a pogo joint holds it {@link #hover}
+ *   <li>in a mode on the ground, a Box3D mover joint drives it across what it stands on, by a force limited to what
+ *       reaches that velocity within the tick (UE's motion target scaling), and a pogo joint holds it {@link #hover}
  *       above that and weighs it down;</li>
- *   <li><b>in any other mode</b>, its velocity is the one asked (UE's air executor);</li>
- *   <li><b>off the ground into the air</b>, the reaction is an impulse into a body it leaves (ChaosCharacterJumpCheck).</li>
+ *   <li>in any other mode, its velocity is the one asked (UE's air executor);</li>
+ *   <li>off the ground into the air, the reaction is an impulse into a body it leaves (ChaosCharacterJumpCheck).</li>
  * </ul>
  * So it pushes crates, tips planks and kicks off what it jumps from, one body among the others.
  *
  * <p>Each tick the mover first reads the body as the last steps left it ({@link #pull}) and puts the entity there, then
- * the modes run, then the level steps. Velocities are relative to the point it stands on and it turns with what it stands
- * on, as UE's ground constraint has it; the mover keeps no movement base of its own — the joints carry the body.
+ * the modes run, then the level steps. Velocities are relative to the point it stands on, and it turns with what it
+ * stands on, as UE's ground constraint has it. The mover keeps no movement base of its own: the joints carry the body.
  */
 public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysics.TickListener {
 
@@ -60,7 +60,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private static final float GROUND_ACCELERATION = 20;
     /**
      * The pogo, as Box3D's dynamic mover sample has it: Hz, damping, and its pull and push as multiples of the body's
-     * weight. ⚠️ Its spring corrects the height by velocity and that velocity is relaxed away each substep, so a limit
+     * weight. Its spring corrects the height by velocity and that velocity is relaxed away each substep, so a limit
      * near the weight lets it climb a centimetre a tick: the sample's 100 is no limit to speak of.
      */
     private static final float POGO_HERTZ = 3, POGO_DAMPING = 0.8f, POGO_FORCE = 100;
@@ -115,7 +115,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private boolean airborne;
     /** How fast the point it stands on moves, m/s; zero in the air. */
     private final Vector3f groundVelocity = new Vector3f();
-    /** How fast what it stands on moves at its centre — what the drive is measured against. */
+    /** How fast what it stands on moves at its centre: what the drive is measured against. */
     private final Vector3f groundCentreVelocity = new Vector3f();
     /** What it stood on at the last read, and how that was turned then: its turn since is the body's. */
     @Nullable
@@ -139,8 +139,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
 
     private final Vector3f driven = new Vector3f();
     /**
-     * The body's move to touch at the frame's end: from where, and at what velocity it set out (m/s) — the velocity at the
-     * start of the frame the move came of, before that frame's landing stopped it.
+     * The body's move to touch at the frame's end: from where, and at what velocity it set out (m/s), which is the
+     * velocity at the start of the frame the move came of, before that frame's landing stopped it.
      */
     private final Vector3d touchFrom = new Vector3d();
 
@@ -155,14 +155,14 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
 
     private boolean destroyed;
     /**
-     * What the last {@link #pull} left: a frame's start, as the mover's snapshot of it is taken after the pull — what
-     * running that frame again starts from.
+     * What the last {@link #pull} left: a frame's start, as the mover's snapshot of it is taken after the pull, and so
+     * what running that frame again starts from.
      */
     private final Memo pulledTo = new Memo();
 
     /**
-     * <b>What of it a frame starts from that the bodies do not hold</b> — on the ground or thrown off it, what it stood on
-     * and how that was turned — for a client running its frames again (doc 61 §3.9). The bodies' own state is the rewind's.
+     * What a frame starts from that the bodies do not hold (on the ground or thrown off it, what it stood on and how
+     * that was turned), for a client running its frames again (doc 61 §3.9). The bodies' own state is the rewind's.
      */
     public static final class Memo {
         private boolean grounded, airborne;
@@ -275,11 +275,12 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /**
-     * The capsule colliding as the entity's physics collision says ({@code EntityShapes}, a body shape's switch): off — as
-     * a game turns its character's capsule off when the ragdoll takes over — it meets nothing, a crate rolled at it goes
-     * through, and it stands on what the ground query finds as ever: ChaosMover's capsule with no collision. ⚠️ The
-     * default backend falls through a body it stood on then; this stands on it still — let into it, the capsule would be
-     * in it when it collides again, and the two thrown apart. The blocks are its moves' to meet (doc 61 §3.11 A) either way.
+     * The capsule colliding as the entity's physics collision says ({@code EntityShapes}, a body shape's switch). Off, as
+     * a game turns its character's capsule off when the ragdoll takes over, it meets nothing: a crate rolled at it goes
+     * through, and it stands on what the ground query finds as ever (ChaosMover's capsule with no collision). The
+     * default backend falls through a body it stood on then; this one still stands on it, because a capsule let into
+     * the body would be inside it when it collides again, and the two would be thrown apart. Either way the blocks are
+     * its moves' to meet (doc 61 §3.11 A).
      */
     private void followPhysicsCollision() {
         boolean on = EntityShapes.hasPhysicsCollision(entity);
@@ -300,7 +301,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /**
-     * The capsule made again for the box the entity has now — a crouch, a swim, a body shape changed — and the step height
+     * The capsule made again for the box the entity has now (a crouch, a swim, a body shape changed) and the step height
      * it has now, its feet where they were.
      */
     private void reshapeIfChanged() {
@@ -327,7 +328,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /**
-     * Whether {@code entity} is moved as a body of its level's physics — what its proxy is left out for. On a client,
+     * Whether {@code entity} is moved as a body of its level's physics, which its proxy is left out for. On a client,
      * another's character as well: its body is the server's, synced here.
      */
     public static boolean movesInThePhysics(Entity entity) {
@@ -382,9 +383,10 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /**
-     * Back at a frame's start to run it again, as {@code memo} has it: the bodies put back by the rewind, the entity by the
-     * mover — where it was put, so the next {@link #pull} reads the body rather than take the entity's place for a move by
-     * something else. That pull reads again what the frame's own read: on a ground turned meanwhile only the turn since.
+     * Back at a frame's start to run it again, as {@code memo} has it: the bodies put back by the rewind, the entity by
+     * the mover, and recorded as put there, so the next {@link #pull} reads the body rather than take the entity's place
+     * for a move by something else. That pull reads again what the frame's own read: on a ground turned meanwhile, only
+     * the turn since.
      */
     void rewind(Memo memo) {
         grounded = memo.grounded;
@@ -437,8 +439,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
 
     /**
      * Before the level's steps: an entity that did not tick (its chunk keeps it but does not tick it) stands still, and so
-     * does its body, rather than walk on at its last ask. One that ticked without running its mover — a client's request
-     * late — goes on at it, as UE's ChaosMover goes on at the last input.
+     * does its body, rather than walk on at its last ask. One that ticked without running its mover (a client's request
+     * late) goes on at it, as UE's ChaosMover goes on at the last input.
      */
     @Override
     public void beforeSteps(LevelPhysics physics) {
@@ -460,16 +462,16 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private boolean heldStill;
 
     /**
-     * Start of the mover's tick: the entity put where the body is, the velocity it has relative to what it stands on
-     * (m/s) and the turn that has made since — UE's ChaosMover starting a step from the last one's physics. An entity moved
-     * by something else since it was last put (a {@code /tp}, a piston) takes the body with it instead.
+     * Start of the mover's tick: the entity put where the body is, with the velocity it has relative to what it stands
+     * on (m/s) and the turn that has made since, as UE's ChaosMover starts a step from the last one's physics. An entity
+     * moved by something else since it was last put (a {@code /tp}, a piston) takes the body with it instead.
      *
-     * <p>The body's move since is the entity's, and gets at the frame's end ({@link #drive}) what every move of an entity
-     * gets besides colliding — the fall, the footsteps, the blocks it lands on and walks into — by the default backend's
-     * own steps for a move made without {@code Entity.move} ({@link EntityMovementTarget#afterAMoveTheyMade}): the
-     * physics met the blocks.
+     * <p>The body's move since is the entity's. At the frame's end ({@link #drive}) it gets what every entity move gets
+     * besides colliding (the fall, the footsteps, the blocks it lands on and walks into) through the default backend's
+     * steps for a move made without {@code Entity.move} ({@link EntityMovementTarget#afterAMoveTheyMade}): the physics
+     * met the blocks.
      *
-     * @param turnsWithGround whether the facing turns with what it stands on — the mover's Ignore Base Rotation, off
+     * @param turnsWithGround whether the facing turns with what it stands on: the mover's Ignore Base Rotation, off
      */
     void pull(MoveState state, boolean turnsWithGround) {
         if (!isValid()) {
@@ -491,10 +493,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         body.setGravityScale(1);
         standingOn = findGround(at, velocity);
         // standing, its feet on what they stand on: the spring holds the body a few millimetres off its rest, and
-        // vanilla
-        // takes feet a hair under a block's top for feet in that block — its shadow, drawn on the blocks under the
-        // feet's
-        // block, goes, and a mob's move control jumps at it
+        // vanilla takes feet a hair under a block's top for feet in that block. Its shadow, drawn on the blocks under
+        // the feet's block, goes, and a mob's move control jumps at it
         double feet = at.y - hover;
         if (grounded) {
             double floor = blockTopUnder(at.x, feet, at.z);
@@ -514,8 +514,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
                 groundVelocity.x - groundCentreVelocity.x, 0, groundVelocity.z - groundCentreVelocity.z);
         entity.setDeltaMovement(velocity.x * TICK_SECONDS, velocity.y * TICK_SECONDS, velocity.z * TICK_SECONDS);
         entity.setOnGround(grounded);
-        // the move since, touched at the frame's end ({@link #drive}) — run again too, as the default backend's
-        // Entity.move is; a frame not run leaves it to the next
+        // the move since, touched at the frame's end (drive), and again when the frame is run again, as the default
+        // backend's Entity.move is; a frame not run leaves it to the next
         if (putElsewhere) {
             touchPending = false;
         } else if (!touchPending) {
@@ -547,8 +547,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /**
-     * The top of the blocks under feet at {@code (x, feet, z)} within {@link #FEET_ON_THE_GROUND} either way, exactly — by
-     * the collision {@code Entity.move} puts a body's feet on them with, so the two backends stand on the same height — or
+     * The top of the blocks under feet at {@code (x, feet, z)} within {@link #FEET_ON_THE_GROUND} either way, exactly,
+     * by the collision {@code Entity.move} puts a body's feet on them with, so the two backends stand at the same height;
      * NaN where none is that close.
      */
     private double blockTopUnder(double x, double feet, double z) {
@@ -560,10 +560,10 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /**
-     * The ground in reach under the foot — the body it is, or the world's where that is still — and what it stands on (the
-     * anchor in the air); a pogo it stands on moved onto it, while the frame's end makes or lets go of one. Further down
-     * while it stands, so the spring finds the ground again over a step down; thrown off the ground, it lands once it stops
-     * rising from what is under it (a rising lift included).
+     * The ground in reach under the foot (the body it is, or the world's where that is still) and what it stands on (the
+     * anchor in the air); a pogo it stands on is moved onto it, while the frame's end makes or lets go of one. Reaches
+     * further down while it stands, so the spring finds the ground again over a step down; thrown off the ground, it
+     * lands once it stops rising from what is under it (a rising lift included).
      */
     private Body findGround(Vector3d at, Vector3f velocity) {
         float reach = hover * (grounded ? 2 : 1) + 0.05f;
@@ -617,8 +617,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /**
-     * The pogo on the ground found, on {@code holder}: kept while it is the same body and moved to where the ground is now;
-     * made again on another, warm started from the last — Box3D's sample.
+     * The pogo on the ground found, on {@code holder}: kept while it is the same body and moved to where the ground is
+     * now; made again on another, warm started from the last, as Box3D's sample does.
      */
     private void hold(Body holder) {
         Vector3d point = ground.point(new Vector3d());
@@ -638,7 +638,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         }
         releasePogo();
         float weight = mass * GRAVITY;
-        // ⚠️ colliding still: a joint's two bodies otherwise pass through each other, and it would sink into a crate it
+        // colliding still: a joint's two bodies otherwise pass through each other, and it would sink into a crate it
         // stands on
         PogoJointDef def = new PogoJointDef()
                 .bodies(holder, body)
@@ -691,14 +691,14 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /**
-     * <b>The move a mode asks, answered and not made</b> — the frame's end drives the body ({@link #drive}): how far the
-     * entity's box gets along {@code delta} among the blocks, by the same collision {@code Entity.move} sweeps with, and so
+     * The move a mode asks, answered and not made; the frame's end drives the body ({@link #drive}). How far the
+     * entity's box gets along {@code delta} among the blocks, by the collision {@code Entity.move} sweeps with, and so
      * what stopped it across its way or along its up. Along its up the whole box, feet and all, as {@code Entity.move}
-     * takes it first: it comes down onto a floor where its feet meet it. Across, the box the capsule fills — over the
-     * {@link #hover}: what is lower, the pogo steps it up onto. Each goes on from where the ones before it this frame got
-     * to. MineBox3D's bodies are not met — it adds them only inside an {@code Entity.move} — but in the physics, which the
-     * body pushes what moves in. ⚠️ Unreal tells its modes of no wall at all; ours climb out of water, up ladders and stop
-     * sprinting by it (doc 61 §3.11 A).
+     * takes it first: it comes down onto a floor where its feet meet it. Across, only the box the capsule fills, over
+     * the {@link #hover}: what is lower, the pogo steps it up onto. Each move goes on from where the ones before it this
+     * frame got to. MineBox3D's bodies are not met here (MineBox3D adds them only inside an {@code Entity.move}) but in
+     * the physics, where the body pushes what moves. Unreal tells its modes of no wall at all; ours climb out of water,
+     * up ladders and stop sprinting by it (doc 61 §3.11 A).
      *
      * <p>On the ground for a move not going up, where the ground is in the foot's reach or the move came down on something.
      */
@@ -712,7 +712,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         }
         Level level = entity.level();
         // the move the body will make: slowed by a web; a sneaking player cut back from an edge, which stops it as a
-        // wall would — it is the velocity that moves the body, and the mode keeps what it is told got through
+        // wall would, since it is the velocity that moves the body and the mode keeps what it is told got through
         Vec3 slowed = new Vec3(delta.x * slowdown.x, delta.y * slowdown.y, delta.z * slowdown.z);
         Vec3 wanted = looks.backedOffFromAnEdge(slowed);
         AABB box = entity.getBoundingBox().move(cursor.x, cursor.y, cursor.z);
@@ -735,9 +735,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         out.horizontalCollision = !Mth.equal(slowed.x, made.x) || !Mth.equal(slowed.z, made.z);
         double mx = cut(asked.x, made.x), mz = cut(asked.z, made.z);
         cursor.add(mx, madeY, mz);
-        // in the mode's terms, before the web: the frame's end slows the body once ({@link #drive}), and a mode taking
-        // up
-        // what got through a wall would have it slowed twice
+        // in the mode's terms, before the web: the frame's end slows the body once (drive), and a mode taking up what
+        // got through a wall would have it slowed twice
         out.moved.set((float) (mx / slowdown.x), (float) (madeY / slowdown.y), (float) (mz / slowdown.z));
         // thrown off the ground, the floor it was thrown off is not landed on until it stops rising: the body is still
         // where it was thrown from when the frame asks
@@ -761,7 +760,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
 
     /**
      * What a move cut along one axis gets: none where what is left is within the gap Box3D keeps a body off what it rests
-     * against ({@code B3_MESH_REST_OFFSET}, a linear slop) — the body never closes it, and a sprint into a wall would
+     * against ({@code B3_MESH_REST_OFFSET}, a linear slop). The body never closes it, and a sprint into a wall would
      * otherwise read as brushing along it every tick.
      */
     private static double cut(double asked, double made) {
@@ -772,11 +771,10 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private static final double REST_GAP = 2 * Geometry.LINEAR_SLOP;
 
     /**
-     * <b>The frame's end</b> — ChaosMover's post-sim ({@code ChaosMoverSimulation.cpp:818-869}): the body given the
-     * velocity the frame ended on ({@code SetV}, {@code ChaosCharacterSimUtils.cpp:129}), after everything the modes did
-     * to it, a move's own and what they set after it (a climb out of the water, a pull up a ladder). On the ground or in
-     * the air as the mode it ended in is: Unreal has each mode's executor say so (its walking executor's ground constraint,
-     * {@code ChaosCharacterWalkingExecutor.cpp:361-366}; its air executor's none), ours the mode's own tag.
+     * The frame's end, ChaosMover's post-sim: the body given the velocity the frame ended on ({@code SetV}), after
+     * everything the modes did to it, a move's own and what they set after it (a climb out of the water, a pull up a
+     * ladder). On the ground or in the air as the mode it ended in is: Unreal has each mode's executor say so (its
+     * walking executor's ground constraint, its air executor's none), ours the mode's own tag.
      *
      * @param groundMode whether the mode the frame ended in is one on the ground ({@code mover.is_on_ground})
      */
@@ -786,8 +784,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         }
         if (touchPending) {
             // after the modes, as Entity.move's aftermath comes inside the default backend's sweep: what the blocks
-            // give
-            // back (a slime block's bounce) goes into the next frame, not into this frame's fall still being stopped
+            // give back (a slime block's bounce) goes into the next frame, not into this frame's fall being stopped
             touchPending = false;
             Vec3 now = entity.getDeltaMovement();
             entity.setDeltaMovement(cameWith.x * TICK_SECONDS, cameWith.y * TICK_SECONDS, cameWith.z * TICK_SECONDS);
@@ -808,8 +805,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
                     0,
                     v.z + groundVelocity.z - groundCentreVelocity.z);
             if (landed) {
-                // came down onto it: the fall ends here, as the move's clip at the floor ends it — left in the body,
-                // the
+                // came down onto it: the fall ends here, as the move's clip at the floor ends it. Left in the body, the
                 // pogo's spring let it on into the floor before it held (UE's walking sets the walking velocity)
                 Vector3f now = body.linearVelocity(new Vector3f());
                 if (now.y < groundVelocity.y) {
@@ -822,7 +818,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         }
         drive.setMaxForce(0);
         if (stepDown > 0) {
-            // down onto the floor its moves came down on, within the tick (UE's walking, ChaosWalkingMode.cpp:336-340)
+            // down onto the floor its moves came down on, within the tick (UE's walking mode)
             fly(v.x, -stepDown / TICK_SECONDS, v.z);
             return;
         }
@@ -834,9 +830,9 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
 
     /**
      * In the air at the velocity a mode asks, its own gravity in it: held for the tick, so the move and the velocity it
-     * ends with are both the mode's. ⚠️ UE leaves the body's gravity on and takes a step of it off the velocity instead
-     * ({@code ChaosCharacterAirExecutor.cpp:111}); over Box3D's substeps that ends the tick on the mode's velocity a
-     * twentieth of a block off its move every tick, and a jump half a block too high.
+     * ends with are both the mode's. UE leaves the body's gravity on and takes a step of it off the velocity instead
+     * (its air executor); over Box3D's substeps that ends the tick on the mode's velocity but a twentieth of a block off
+     * its move, every tick, and a jump half a block too high.
      */
     private void fly(float vx, float vy, float vz) {
         body.setGravityScale(0);
@@ -850,7 +846,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
 
     /**
      * Off the ground into a mode in the air: going {@code up} faster than it was, the reaction an impulse into a body it
-     * stood on ({@code ChaosCharacterJumpCheck.cpp:101-112}), and off the ground until it stops rising.
+     * stood on (as {@code ChaosCharacterJumpCheck}), and off the ground until it stops rising.
      */
     private void jumpOff(float up) {
         if (up <= 0) {
@@ -872,7 +868,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /**
-     * A shove from outside its own move — a blow, a blast, another entity walking into it: its velocity changed by that
+     * A shove from outside its own move (a blow, a blast, another entity walking into it): its velocity changed by that
      * much, m/s, as any body in the physics is shoved, and up past {@link #LIFT_OFF_SPEED} off the ground. The drive then
      * meets it with its limited force.
      */
@@ -985,9 +981,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         entity.setDeltaMovement(Vec3.ZERO);
         placed.set(x, y, z);
         if (isValid()) {
-            // off whatever it stood on — an instant effect puts it here before the modes run, and what the frame's
-            // start
-            // found under it is not under it now: held to it at the frame's end, the spring would pull it back there
+            // off whatever it stood on: an instant effect puts it here before the modes run, and what the frame's start
+            // found under it is not under it now; held to it at the frame's end, the spring would pull it back there
             releasePogo();
             grounded = false;
             airborne = false;
