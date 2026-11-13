@@ -9,47 +9,32 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * <b>One store, seen from both sides</b> — design doc 39 §4.8 / V5.
+ * One store, seen from both sides — doc 39 §4.8 / V5.
  *
- * <p>An ABP variable's value lives in the {@link AnimGraphInstance}: {@code float[] params} by slot
- * and {@code Object[] refs} by index, because {@code ExprProgram} — the pose graph's expression
- * machine — reads that array directly every frame and must not box anything to do it. KilaGraph's
- * own variable machinery reads a name-keyed {@link VariableStore} instead. Two stores, and a node
- * from the wrong family reads the wrong one.
+ * <p>An ABP variable's value lives in the {@link AnimGraphInstance}: {@code float[] params} by slot and
+ * {@code Object[] refs} by index, because {@code ExprProgram} — the pose graph's expression machine — reads that array
+ * directly every frame and must not box anything to do it. KilaGraph's own variable machinery reads a name-keyed
+ * {@link VariableStore} instead. Two stores, and a node from the wrong family reads the wrong one: unseeded, a
+ * variable dragged out of the blackboard (LDLib2's {@code VariableNodeModel}) fell back to the declaration's default
+ * and read that same number for ever — running, wired, and silently wrong.
  *
- * <p>⚠️ <b>What that looked like:</b> dragging a variable out of the blackboard spawned LDLib2's
- * {@code VariableNodeModel}, which missed our values entirely, fell back to the declaration's
- * default and read <b>that same number for ever</b> — running, wired, and silently wrong. The Event
- * Graph refused to create such a node at all rather than ship that, which left the blackboard's own
- * drag doing nothing while the ABP outliner's worked.
+ * <p>So the values are copied into the store before each run, and both families read the same numbers. Once per
+ * variable per update, not per read: a graph resolves its cells once and reads through the reference after that
+ * ({@code VarCell}).
  *
- * <p>This copies the values into the store before each run, so both families read the same numbers
- * and the refusal could be lifted. <b>Once per variable per update</b>, not once per read — a graph
- * resolves its cells once and reads through the reference after that ({@code VarCell}).
+ * <p>One direction, on purpose: there is no harvest back into the instance. An unconditional one replayed the seeded
+ * values over what ES's own {@code Set Variable} had written to the parameter block. A conditional one would have
+ * worked but had no producer, because nothing writes the store: the blackboard's drag makes a getter
+ * ({@code createVariableSetterItem} is what a graph supplies to get a writer, and this one does not), KilaGraph's
+ * {@code SetVar} is not an Event Graph node ({@code EsEventGraph.getSupportNodes}), and a subgraph's output variable
+ * lands in that subgraph's own child store. The write direction is {@link #refresh}, which has a real producer: ES's
+ * {@code Set Variable} republishes into the store, so a blackboard node reading the same variable later in the same
+ * run sees it.
  *
- * <h2>⚠️ One direction, on purpose</h2>
- * There is no harvest. A first cut had one and it was <b>wrong in a way six existing tests caught
- * at once</b>: ES's own {@code Set Variable} writes the parameter block directly, so copying the
- * store back over it replayed whatever the store had been seeded with — every one of those tests
- * read a fresh 0.
- *
- * <p>A conditional harvest would have worked, and it was deleted for a better reason: <b>nothing
- * writes the store</b>. The blackboard's drag makes a <i>getter</i> ({@code createVariableSetterItem}
- * is what a graph supplies to get a writer, and this one does not); KilaGraph's {@code SetVar} is
- * not an Event Graph node ({@code EsEventGraph.getSupportNodes}); a subgraph's OUTPUT variable lands in that
- * subgraph's own child store. Shipping the other half would have been machinery with no producer —
- * which reads like a feature and is the thing this project keeps having to delete.
- *
- * <p>The write direction is {@link #refresh}, which has a real producer: ES's {@code Set Variable}
- * republishes into the store so a blackboard node reading the same variable <i>later in the same
- * run</i> sees it.
- *
- * <h2>What it costs</h2>
- * Nothing per value, for the shapes that matter. {@code putFloat} / {@code putInt} reach
- * {@code VarCell}'s numeric lane, which exists precisely so a number never becomes a wrapper; a
- * bool boxes to {@code Boolean.TRUE}/{@code FALSE}, which are constants. Only a vector allocates,
- * and only because the store is name-keyed rather than component-keyed — a graph has a handful of
- * those, written once an update.
+ * <p>Cost: nothing per value for the shapes that matter. {@code putFloat} / {@code putInt} reach {@code VarCell}'s
+ * numeric lane, which exists so a number never becomes a wrapper; a bool boxes to {@code Boolean.TRUE} /
+ * {@code FALSE}, constants. Only a vector allocates, because the store is name-keyed rather than component-keyed — a
+ * graph has a handful, written once an update.
  */
 public final class EventGraphVariables {
 
@@ -87,11 +72,9 @@ public final class EventGraphVariables {
     }
 
     /**
-     * Republishes one variable into the store, after something wrote it straight into the instance.
-     *
-     * <p>Called from {@code EsEventGraph.variableWritten}: a {@code Get} reads the write because it is
-     * worked out again for the next statement, and a reader that keeps the value in the other store
-     * sees it because it is put there.
+     * Republishes one variable into the store, after something wrote it straight into the instance. Called from
+     * {@code EsEventGraph.variableWritten}: a {@code Get} reads the write because it is worked out again for the next
+     * statement, and a reader of the other store sees it because it is put there.
      */
     public static void refresh(AnimGraphInstance instance, VariableStore store, String name) {
         ParameterTable params = instance.binding().graph().params();
@@ -111,8 +94,8 @@ public final class EventGraphVariables {
                         instance.getParam(slot + 1),
                         instance.getParam(slot + 2),
                         instance.getParam(slot + 3));
-            // A width nothing here has a Java shape for still has slots, and they are still the
-            // graph's — handing the store a null would let a Get read one as "no value".
+            // a width nothing here has a Java shape for still has slots, and they are still the graph's; handing the
+            // store a null would let a Get read one as "no value"
             default -> null;
         };
     }

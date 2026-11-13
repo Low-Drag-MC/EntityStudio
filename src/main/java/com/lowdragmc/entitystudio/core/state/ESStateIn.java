@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.core.state;
 /**
  * Where a replicated field takes its bytes from — the mirror of {@link ESStateOut}.
  *
- * <p>Reads are <b>bounded</b>: a field is decoded inside a frame whose length the sender wrote, and
- * {@link #remaining()} is how far it may go. A field that reads past its own frame in the old
- * format silently consumed the next one's bytes, and the symptom was a component several slots
- * later holding garbage — which is why the frame exists and why this exposes the limit rather than
- * trusting the decoder.
+ * <p>Reads are bounded: a field is decoded inside a frame whose length the sender wrote, and {@link #remaining()} is
+ * how far it may go. In the old format a field that read past its own frame silently consumed the next one's bytes,
+ * and the symptom was a component several slots later holding garbage — which is why the frame exists and why this
+ * exposes the limit rather than trusting the decoder.
  */
 public interface ESStateIn {
 

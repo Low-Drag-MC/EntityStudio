@@ -7,9 +7,9 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 /**
- * <b>What the server's copy of an AI perception holds</b> (doc 50 §6) — perception is the server's alone and nothing of
- * it is replicated, so a client sees it only as this: where the eyes are and look, each sense's dials, and what it
- * knows of each body. Unreal's gameplay debugger draws the same from {@code DescribeSelfToGameplayDebugger}.
+ * What the server's copy of an AI perception holds (doc 50 §6) — perception is the server's alone and nothing of it is
+ * replicated, so a client sees it only as this: where the eyes are and look, each sense's dials, and what it knows of
+ * each body. Unreal's gameplay debugger draws the same from {@code DescribeSelfToGameplayDebugger}.
  *
  * @param eyeX   the eyes, as the reading was taken
  * @param dirX   which way they look, a unit vector

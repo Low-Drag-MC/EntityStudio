@@ -15,9 +15,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * <b>An arrow leaves a turned body from its eyes</b> (doc 43): a tenth of a block down its down from
- * them, where vanilla puts it at the feet's x and z and the eyes' height above them the world's way
- * up — on a wall, at the wall.
+ * An arrow leaves a turned body from its eyes (doc 43): a tenth of a block along its down from them, where vanilla puts
+ * it at the feet's x and z and the eyes' height above them the world's way up, which on a wall is at the wall.
  */
 @Mixin(AbstractArrow.class)
 public abstract class AbstractArrowMixin {

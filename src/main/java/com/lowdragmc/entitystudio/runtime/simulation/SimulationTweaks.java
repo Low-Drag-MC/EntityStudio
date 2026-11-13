@@ -82,7 +82,7 @@ public final class SimulationTweaks {
         player.setGameMode(mode);
     }
 
-    /** ⚠️ Not a dead one: alive again on the death screen, vanilla refuses its Respawn. */
+    /** Not a dead one: alive again on the death screen, vanilla refuses its Respawn. */
     public static void heal(ServerPlayer player) {
         if (player.isDeadOrDying()) {
             return;
@@ -107,7 +107,7 @@ public final class SimulationTweaks {
         player.getFoodData().setFoodLevel(Mth.clamp(food, 0, 20));
     }
 
-    /** ⚠️ A game mode sets it as it wants on the next change: creative and spectator are invulnerable whatever this says. */
+    /** A game mode sets it as it wants on the next change: creative and spectator are invulnerable whatever this says. */
     public static void setInvulnerable(ServerPlayer player, boolean invulnerable) {
         player.getAbilities().invulnerable = invulnerable;
         player.onUpdateAbilities();

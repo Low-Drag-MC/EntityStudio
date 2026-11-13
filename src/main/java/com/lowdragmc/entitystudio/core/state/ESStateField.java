@@ -7,16 +7,14 @@ import org.joml.Vector3f;
 /**
  * One replicated value: how to write it, how to read it back, and how to tell whether it changed.
  *
- * <p><b>Stateless and shareable.</b> A field knows nothing about where it sits — its bit position
- * and its shadow slots are handed in by the {@link ESStateSchema} that owns it, so the same field
- * object can appear in two schemas at different positions. That is what lets
- * {@code CharacterMoveBlock} declare its fields once and have them travel both in a rollback
- * correction (the block's own schema) and in the broadcast to watchers (embedded in the mover's),
- * instead of being written twice by hand and drifting.
+ * <p>Stateless and shareable. A field knows nothing about where it sits — its bit position and its shadow slots are
+ * handed in by the {@link ESStateSchema} that owns it, so the same field object can appear in two schemas at different
+ * positions. That is what lets {@code CharacterMoveBlock} declare its fields once and have them travel both in a
+ * rollback correction ({@code MoveState}'s schema, all fields) and in the broadcast to watchers (the mover
+ * component's, its {@link #NET} ones), instead of being written twice by hand and drifting.
  *
- * <p>Every kind here compares <b>the value it would send</b>, not the value it holds. For the
- * quantised kinds that is the difference between a normal that jitters in the sixth decimal costing
- * three bytes a tick and costing nothing.
+ * <p>Every kind here compares the value it would send, not the value it holds. For the quantised kinds that is the
+ * difference between a normal that jitters in the sixth decimal costing three bytes a tick and costing nothing.
  *
  * <p>Not for direct use — see {@link ESStateSchema.Builder}.
  */
@@ -49,17 +47,13 @@ public abstract class ESStateField<T> {
     }
 
     /**
-     * <b>How many floats this field is worth to a reader that only has floats</b> — 0 when it is
-     * not a number at all.
+     * How many floats this field is worth to a reader that only has floats — 0 when it is not a number at all.
      *
-     * <p>⚠️⚠️ This exists so that a schema can be <b>walked</b> rather than transcribed. A movement
-     * graph reads the frame as one float array ({@code MoveGraphContext}), and that array used to be
-     * a hand-written table of 36 indices — which meant a {@code MoveStateBlock} a mod registers, or
-     * one of ours grown by a field, was invisible to every authored graph until somebody remembered
-     * to add a line. The registry was open and the graph's view of it was not.
-     *
-     * <p>A name, a width and a way to read the value is all such a view needs, and a schema already
-     * declares the first and the third — so declaring the readings anywhere else would be the same
+     * <p>So that a schema can be walked rather than transcribed. A movement graph reads the frame as one float array
+     * ({@code MoveGraphContext}), and that array used to be a hand-written table of indices — so a
+     * {@code MoveStateBlock} a mod registers, or one of ours grown by a field, was invisible to every authored graph
+     * until somebody remembered to add a line. A name, a width and a way to read the value is all such a view needs,
+     * and a schema already declares the first and the third; declaring the readings anywhere else would be the same
      * list written twice.
      */
     public int numericWidth() {
@@ -67,10 +61,8 @@ public abstract class ESStateField<T> {
     }
 
     /**
-     * Writes this field's value as {@link #numericWidth()} floats.
-     *
-     * <p>Only called when that is not 0, and only through {@code peek}-style access — reading a
-     * frame must never create the thing it is reading.
+     * Writes this field's value as {@link #numericWidth()} floats. Only called when that is not 0, and only through
+     * {@code peek}-style access — reading a frame must never create the thing it is reading.
      */
     public void readNumeric(T target, float[] into, int offset) {
         throw new UnsupportedOperationException(name + " is not a number");
@@ -81,10 +73,8 @@ public abstract class ESStateField<T> {
     abstract void read(T target, ESStateIn in);
 
     /**
-     * Writes this field into a named bag — the format half. See {@link ESStateValues}.
-     *
-     * <p>Next to {@link #write} on purpose: two sinks for one value, declared together, is what
-     * stops them drifting apart.
+     * Writes this field into a named bag — the format half, see {@link ESStateValues}. Next to {@link #write} on
+     * purpose: two sinks for one value, declared together, is what stops them drifting apart.
      */
     abstract void save(T target, ESStateValues values);
 
@@ -114,11 +104,10 @@ public abstract class ESStateField<T> {
     /**
      * This field, seen from one level further out.
      *
-     * <p>Overridden by {@link Projected} to <b>compose</b> rather than to wrap: a mover's schema
-     * folds in {@code MoveState}'s, which has already folded in each block's, and stacking the
-     * wrappers would make reading one boolean two indirections and two lambda calls deep. Measured
-     * on the publish path, which runs for every changed component of every changed entity every
-     * tick.
+     * <p>Overridden by {@link Projected} to compose rather than to wrap: a mover's schema folds in {@code MoveState}'s,
+     * which has already folded in each block's, and stacking the wrappers would make reading one boolean two
+     * indirections and two lambda calls deep. Measured on the publish path, which runs for every changed component of
+     * every changed entity every tick.
      */
     <P> ESStateField<P> projectedFrom(String name, int flags, Function<P, T> live, Function<P, T> peek) {
         return new Projected<>(name, this, flags, live, peek);
@@ -305,10 +294,9 @@ public abstract class ESStateField<T> {
     }
 
     /**
-     * A float sent as {@code round(value * scale)}, the trade Minecraft makes everywhere on the
-     * entity channel (position at 1/4096, velocity at 1/8000, rotation at 360/256).
-     *
-     * <p>The comparison quantises first, so a value that wobbles below the quantum is not a change.
+     * A float sent as {@code round(value * scale)}, the trade Minecraft makes everywhere on the entity channel
+     * (position at 1/4096, velocity at 1/8000, rotation at 360/256). The comparison quantises first, so a value that
+     * wobbles below the quantum is not a change.
      */
     static final class F32QField<T> extends ESStateField<T> {
         private final ESStateSchema.FloatGetter<T> getter;
@@ -359,8 +347,8 @@ public abstract class ESStateField<T> {
             return 'q';
         }
 
-        // ⚠️ The live value, not the quantised one. Quantisation is how it travels; a graph running
-        // on the authority reads what the field actually holds.
+        // The live value, not the quantised one. Quantisation is how it travels; a graph running on the authority
+        // reads what the field actually holds.
         @Override
         public int numericWidth() {
             return 1;
@@ -433,10 +421,9 @@ public abstract class ESStateField<T> {
     /**
      * A direction, as three signed bytes.
      *
-     * <p>Three floats would be twelve bytes to say something whose useful precision is about half a
-     * degree — a contact normal exists to be blended against, not to be integrated. Values outside
-     * the unit cube are clamped rather than rejected, because the sender is authoritative and a
-     * dropped normal is harder to notice than a flattened one.
+     * <p>Three floats would be twelve bytes to say something whose useful precision is about half a degree — a contact
+     * normal exists to be blended against, not to be integrated. Values outside the unit cube are clamped rather than
+     * rejected, because the sender is authoritative and a dropped normal is harder to notice than a flattened one.
      */
     static final class UnitVec3Field<T> extends ESStateField<T> {
         private final Function<T, Vector3f> getter;
@@ -582,17 +569,15 @@ public abstract class ESStateField<T> {
     }
 
     /**
-     * A field whose contents this layer cannot describe — a variable table whose names come from a
-     * blueprint, a list whose length is data.
+     * A field whose contents this layer cannot describe — a variable table whose names come from a blueprint, a list
+     * whose length is data.
      *
-     * <p>Unreal's {@code NetSerialize} escape hatch, and used for the same reason: some state is
-     * genuinely self-describing and pretending otherwise produces a worse schema, not a better one.
-     * The cost is that "did it change" can only be answered by encoding it and comparing the bytes,
-     * which is what the whole entity used to do every tick — here it is one field, on a component
-     * that already said it was dirty.
+     * <p>Unreal's {@code NetSerialize} escape hatch, used for the same reason: some state is self-describing, and
+     * pretending otherwise produces a worse schema, not a better one. The cost is that "did it change" can only be
+     * answered by encoding it and comparing the bytes, which is what the whole entity used to do every tick — here it
+     * is one field, on a component that already said it was dirty.
      *
-     * <p>A custom field that gets hot is the signal to give <i>it</i> a mask of its own rather than
-     * to make this cheaper.
+     * <p>A custom field that gets hot is the signal to give it a mask of its own rather than to make this cheaper.
      */
     static final class CustomField<T> extends ESStateField<T> {
         private final ESStateSchema.CustomWriter<T> writer;
@@ -616,8 +601,8 @@ public abstract class ESStateField<T> {
         }
 
         /**
-         * Bytes, and honestly so — this is the one kind whose contents this layer genuinely cannot
-         * describe, so a byte array on disk is the truth rather than a shortcut.
+         * Bytes: this is the one kind whose contents this layer cannot describe, so a byte array on disk is the truth
+         * rather than a shortcut.
          */
         @Override
         void save(T target, ESStateValues values) {
@@ -666,9 +651,8 @@ public abstract class ESStateField<T> {
     /**
      * One schema's field, seen from a schema one level up.
      *
-     * <p>{@code live} may create the sub-object because a read has to have somewhere to put the
-     * value; {@code peek} must not, because asking whether a mover that never touched the ground
-     * has a floor state should not give it one.
+     * <p>{@code live} may create the sub-object because a read has to have somewhere to put the value; {@code peek}
+     * must not, because asking whether a mover that never touched the ground has a floor state should not give it one.
      */
     static final class Projected<P, T> extends ESStateField<P> {
         private final ESStateField<T> inner;
@@ -723,9 +707,8 @@ public abstract class ESStateField<T> {
             return inner.tag();
         }
 
-        // ⚠️ peek, never live: reading a frame must not create the block it is reading. An embedded
-        // block a mover has never touched answers with its defaults, which is the right answer and
-        // the one the wire form already gives.
+        // peek, never live: reading a frame must not create the block it is reading. An embedded block a mover has
+        // never touched answers with its defaults, which is the right answer and the one the wire form already gives.
         @Override
         public int numericWidth() {
             return inner.numericWidth();

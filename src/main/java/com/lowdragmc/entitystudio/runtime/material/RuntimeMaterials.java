@@ -34,15 +34,14 @@ public final class RuntimeMaterials {
 
     /**
      * Minecraft's enchantment glint as a shader ({@link BuiltinShaders#GLINT_ID}): vanilla's glint texture
-     * by default, added over what is there, both faces, and <b>no depth write</b> — it only lights up the
+     * by default, added over what is there, both faces, and no depth write — it only lights up the
      * surface already drawn.
      *
-     * <p>⚠️⚠️ Depth is tested for <b>equality</b>, as vanilla's {@code armorEntityGlint} does, not
-     * less-or-equal as Unreal's overlay pass is. A cutout base discards its transparent pixels and writes
-     * no depth there; less-or-equal then lets the glint through those holes onto whatever is behind —
-     * measured, the glint hung below a chestplate's hem where the texture is clear. Equality needs the two
-     * passes' depths to agree to the last bit, which is what {@code invariant gl_Position} in every one of
-     * our vertex stages is for.
+     * <p>Depth is tested for equality, as vanilla's {@code armorEntityGlint} does, not less-or-equal as
+     * Unreal's overlay pass is. A cutout base discards its transparent pixels and writes no depth there, so
+     * less-or-equal lets the glint through those holes onto whatever is behind (it showed below a
+     * chestplate's hem where the texture is clear). Equality needs the two passes' depths to agree to the
+     * last bit, which is what {@code invariant gl_Position} in every one of our vertex stages is for.
      */
     public static final ShaderDescription GLINT = Shaders.register(new ShaderDescription(
             BuiltinShaders.GLINT_ID,
@@ -50,8 +49,8 @@ public final class RuntimeMaterials {
                     new MaterialParam(
                             BuiltinShaders.BASE_COLOR,
                             MaterialParamType.TEXTURE,
-                            // blurred, as every vanilla glint render type asks of it (TextureStateShard(..., true,
-                            // false))
+                            // blurred, as every vanilla glint render type asks of it
+                            // (TextureStateShard(..., true, false))
                             MaterialValue.texture(
                                     TextureBinding.of(new GameTextureSource(ENCHANTED_GLINT_ENTITY, true))),
                             0f,
@@ -63,7 +62,9 @@ public final class RuntimeMaterials {
             false,
             BuiltinShaders.TINT));
 
-    /** The built-in glint material — what an armor piece with a glint draws over itself, and any mesh can as an overlay. */
+    /**
+     * The built-in glint material — what an armor piece with a glint draws over itself, and any mesh can as an overlay.
+     */
     public static final String ENCHANT_GLINT = "es_enchant_glint";
 
     /** The built-in armor materials, one per slot, by name. */

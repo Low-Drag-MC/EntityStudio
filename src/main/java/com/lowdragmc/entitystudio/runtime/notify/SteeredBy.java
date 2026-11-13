@@ -5,9 +5,9 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which bodies a move window holds</b> — every one that plays the montage, or only those a player steers, or only
- * those nobody does: one montage worn by a player and played by a boss, with the mouse steering the player's beam and
- * the boss's brain steering its own. Unreal's {@code APawn::IsPlayerControlled}, as a notify state asks it.
+ * Which bodies a move window holds — every one that plays the montage, or only those a player steers, or only those
+ * nobody does: one montage worn by a player and played by a boss, with the mouse steering the player's beam and the
+ * boss's brain steering its own. Unreal's {@code APawn::IsPlayerControlled}, as a notify state asks it.
  */
 public enum SteeredBy {
 

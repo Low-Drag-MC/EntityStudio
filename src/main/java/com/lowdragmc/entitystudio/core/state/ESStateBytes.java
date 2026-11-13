@@ -5,21 +5,20 @@ import java.nio.charset.StandardCharsets;
 /**
  * A growable byte buffer that is both {@link ESStateOut} and {@link ESStateIn}.
  *
- * <p><b>The only sink there is.</b> Everything — the broadcast, the correction RPC, the save tag,
- * and the scratch used to decide whether a field changed — encodes through this one class, and the
- * network layer copies the finished bytes into whatever packet is carrying them. One encoder was
- * the point of the exercise: the shape this replaces had {@code MoveStateCodec} writing a
- * {@code MoveState} through {@code PersistedParser} into NBT for corrections and
- * {@code CharacterMovementComponent.writeState} writing two of the same fields by hand for the
- * broadcast, which is how a third-party block came to work perfectly on one channel and be invisible
- * on the other.
+ * <p>The only byte sink there is. The broadcast, the correction RPC, a custom field's saved bytes and the scratch used
+ * to decide whether a field changed all encode through this one class, and the network layer copies the finished
+ * bytes into whatever packet is carrying them; a save's named values go through {@link ESStateValues} instead. One
+ * encoder was the point: the shape this replaces had {@code MoveStateCodec} writing a {@code MoveState} through
+ * {@code PersistedParser} into NBT for corrections and {@code CharacterMovementComponent.writeState} writing two of
+ * the same fields by hand for the broadcast, which is how a third-party block came to work perfectly on one channel
+ * and be invisible on the other.
  *
- * <p>Pure Java, so a {@code core} type can declare its own wire format and a plain JUnit test can
- * assert the exact bytes.
+ * <p>Pure Java, so a {@code core} type can declare its own wire format and a plain JUnit test can assert the exact
+ * bytes.
  *
- * <p>Instances are reused: {@link #clear()} rewinds without freeing, and the buffer only ever grows
- * to the largest message a given owner has needed. Not thread safe, and deliberately so — the
- * server holds one per thread and the schema layer holds one per call site.
+ * <p>Instances are reused: {@link #clear()} rewinds without freeing, and the buffer only ever grows to the largest
+ * message a given owner has needed. Not thread safe, and deliberately so — the server holds one per thread and the
+ * schema layer holds one per call site.
  */
 public final class ESStateBytes implements ESStateOut, ESStateIn {
 
@@ -27,10 +26,8 @@ public final class ESStateBytes implements ESStateOut, ESStateIn {
     private int writer;
     private int reader;
     /**
-     * End of the frame currently being read, or {@code -1} for "everything written so far".
-     *
-     * <p>Reads may not cross it. The default is the whole buffer rather than nothing, so a buffer
-     * that was written and is then read back — which is what the change test does — needs no
+     * End of the frame currently being read, or {@code -1} for "everything written so far". Reads may not cross it.
+     * The default is the whole buffer rather than nothing, so a buffer that was written and is then read back needs no
      * ceremony in between.
      */
     private int limit = -1;
@@ -251,7 +248,7 @@ public final class ESStateBytes implements ESStateOut, ESStateIn {
     @Override
     public int i8() {
         if (reader >= end()) {
-            return 0; // ran out inside a frame; see the class note on bounded reads
+            return 0; // ran out inside a frame; see ESStateIn on bounded reads
         }
         return data[reader++];
     }

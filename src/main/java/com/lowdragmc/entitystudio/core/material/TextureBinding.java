@@ -4,16 +4,15 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a texture parameter points at: nothing, a <b>texture file by name</b>, or a
- * <b>{@link TextureSource}</b> — a registered kind of pixel source with its settings (design doc 48
- * §5.1).
+ * What a texture parameter points at: nothing, a texture file by name, or a {@link TextureSource} — a registered kind of
+ * pixel source with its settings (design doc 48 §5.1).
  *
  * <p>A name is what an import writes: the texture's name in the model file, found in the source's
  * cache, or a path reference ({@code file(...)}) to a texture next to a separately imported material.
  * Everything else — the wearer's skin, the World UI, a resource-pack texture, an atlas sprite, and
  * whatever an add-on registers — is a source, and the material system names none of them.
  *
- * <p><b>A value.</b> A source binding keeps the source's saved form and compares by it (with the
+ * <p>A value. A source binding keeps the source's saved form and compares by it (with the
  * kind's id), so two materials read from two files that bind the same thing are equal, and a binding
  * equal to a shader's default is agreement rather than an override. The instance {@link #source()}
  * hands out is shared: read it, never change it — the editor edits a copy and makes a new binding.

@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every {@link ComponentCommand} anyone has registered.</b> Global and append-only, as {@link ComponentReadings} is: an id
+ * Every {@link ComponentCommand} anyone has registered. Global and append-only, as {@link ComponentReadings} is: an id
  * registered twice hands back the first registration, and says so.
  */
 public final class ComponentCommands {

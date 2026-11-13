@@ -5,25 +5,17 @@ import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A type a remote call's arguments may have.</b> Each one knows how to put a value of itself on
- * the wire and take it off again, what Java type it is, and what to send in place of a value that
- * is missing or of the wrong kind.
+ * A type a remote call's arguments may have: how a value of it goes on the wire and comes off again, its Java type,
+ * and what to send in place of a value that is missing or of the wrong kind.
  *
- * <p>Each writes and reads itself on {@link ESStateBytes}, so an argument list is a fixed sequence
- * of these and nothing on the wire says what type comes next: both ends hold the same declaration,
- * which is what the schema digest in the message guarantees.
+ * <p>Each writes and reads itself on {@link ESStateBytes}, so an argument list is a fixed sequence of these and
+ * nothing on the wire says what type comes next: both ends hold the same declaration, which the schema digest in the
+ * message guarantees.
  *
- * <h2>⚠️ It was an enum, and that was the whole of the limitation</h2>
- *
- * <p>"Which types can cross the wire" is not a question this file gets to answer for everyone. A mod
- * that brings its own value — a stat block, a targeting mode — had no way in, and even the built-in
- * list was unreachable from a blueprint, which sent one compound and let the author take it apart
- * with the {@code mc/nbt} nodes. A registry is what every other extension point here already is
- * ({@code VarType}, {@code NotifyType}, {@code ESComponents}, {@code ScriptVariableKinds}), and this
- * was the last closed list of the set.
- *
- * <p>Register with {@link RpcArgTypes#register}; the id is what identifies the type and what the
- * schema digest folds in, so it must be stable and namespaced for anything not built in.
+ * <p>A registry, not an enum: a mod that brings its own value (a stat block, a targeting mode) needs a way in, as
+ * every other extension point here has ({@code VarType}, {@code NotifyType}, {@code ESComponents},
+ * {@code ScriptVariableKinds}). Register with {@link RpcArgTypes#register}; the id identifies the type and is what the
+ * schema digest folds, so it must be stable, and namespaced for anything not built in.
  */
 public final class RpcArgType {
 
@@ -63,9 +55,8 @@ public final class RpcArgType {
     }
 
     /**
-     * The stable id: {@code int}, {@code vec3}, an add-on's {@code mymod:polar}. Written into no
-     * file today — the declaration is — but folded into the schema digest, which is why it and not
-     * a registration order decides identity.
+     * The stable id: {@code int}, {@code vec3}, an add-on's {@code mymod:polar}. Written into no file (the declaration
+     * is), but folded into the schema digest, which is why it and not a registration order decides identity.
      */
     public String id() {
         return id;
@@ -104,8 +95,8 @@ public final class RpcArgType {
     }
 
     /**
-     * ⚠️ Identity is the <b>id</b>, not the instance: a type registered twice under one id is one
-     * type, and the digest folds the id so two sides agree without holding the same object.
+     * Identity is the id, not the instance: two instances under one id are one type, and the digest folds the id so
+     * two sides agree without holding the same object.
      */
     @Override
     public boolean equals(Object other) {

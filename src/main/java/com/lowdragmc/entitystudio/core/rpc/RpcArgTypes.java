@@ -23,19 +23,15 @@ import org.joml.Vector4f;
 import org.slf4j.Logger;
 
 /**
- * <b>The open set of types a remote call may carry.</b> The built-ins are the state channel's
- * ({@code ESStateField}) plus a compound and a few shapes a script asks for often; an add-on adds
- * its own with {@link #register}.
+ * The open set of types a remote call may carry. The built-ins are the state channel's ({@code ESStateField}) plus a
+ * compound and a few shapes a script asks for often; an add-on adds its own with {@link #register}.
  *
- * <h2>⚠️ Register on both sides, from initialisation, not from class loading</h2>
- *
- * <p>The decoder runs before anything on that side has had a reason to touch the class that would
- * have registered the type. A type present on one side and absent on the other is not a missing
- * value — it changes the <b>digest</b>, and the digest is what makes the receiver drop every remote
- * call on that entity with one warning. This is the same shape that once had a server sending two
- * seconds of corrections a client decoded as zeroes ({@code LayeredMoves}), and the same reason
- * {@code MoveStateBlocks}, {@code MoveFlags} and {@code RuntimeNotifyTypes} all have a
- * {@code bootstrap()} called from common setup rather than a static block.
+ * <p>Register on both sides, from initialisation, not from class loading. The decoder runs before anything on that
+ * side has had a reason to touch the class that would have registered the type, and a type present on one side only
+ * is not a missing value: it changes the digest, which makes the receiver drop every remote call on that entity with
+ * one warning. The same shape once had a client decode a server's corrections as zeroes ({@code LayeredMoves}), and is
+ * why {@code LayeredMoves}, {@code MoveStateBlocks} and {@code RuntimeNotifyTypes} have a {@code bootstrap()} called
+ * from common setup rather than a static block.
  */
 public final class RpcArgTypes {
 
@@ -128,9 +124,8 @@ public final class RpcArgTypes {
             },
             in -> new Vector4f(in.f32(), in.f32(), in.f32(), in.f32()));
     /**
-     * A registry id, an asset reference, a tag — anything named. Sent as its string, which is what
-     * it is; an unparseable one arrives as {@code minecraft:empty} rather than throwing on the
-     * network thread, the same rule the compound below follows.
+     * Anything named — a registry id, an asset reference, a tag — sent as its string. One that does not parse arrives
+     * as {@code minecraft:empty} rather than throwing on the network thread, the rule the compound below follows.
      */
     public static final RpcArgType RESOURCE_LOCATION = register(
             "resource_location",
@@ -149,12 +144,11 @@ public final class RpcArgTypes {
                 return parsed;
             });
     /**
-     * "Whatever the author built" — the one the blueprint side had, and the escape hatch for a shape
-     * that has no type of its own yet.
+     * Whatever the author built: the escape hatch for a shape that has no type of its own.
      *
-     * <p>⚠️ A compound that does not decode — a truncated frame, one past {@link #MAX_NBT} — reads
-     * as an empty one rather than throwing: this runs inside the packet handler, where every other
-     * refusal on the path is a log line and a dropped call, not an exception on the network thread.
+     * <p>A compound that does not decode (a truncated frame, one past {@link #MAX_NBT}) reads as an empty one rather
+     * than throwing: this runs inside the packet handler, where every other refusal on the path is a log line and a
+     * dropped call, not an exception on the network thread.
      */
     public static final RpcArgType NBT = register(
             "nbt",
@@ -206,12 +200,11 @@ public final class RpcArgTypes {
             @Nullable UnaryOperator<Object> coerce,
             RpcArgType.Writer writer,
             RpcArgType.Reader reader) {
-        // ⚠️ One type per Java class, and the refusal is here rather than at the point it would
-        // hurt. A declaration is stored as the PIN's type, and the pin is derived from this class
-        // (RpcArgHandles), so two types sharing one class make "which wire type is this declaration"
-        // depend on which mods are installed and in what order they registered — the two ends then
-        // compute different digests and every remote call on that entity is dropped, silently. The
-        // id is the identity of a type precisely so that a registration order cannot decide anything.
+        // One type per Java class, refused here rather than where it would hurt. A declaration is stored as its pin's
+        // type, and the pin is derived from this class (RpcArgHandles), so two types sharing a class would make the
+        // declaration's wire type depend on which mods registered first: the two ends then compute different digests
+        // and every remote call on that entity is dropped. The id is a type's identity so registration order cannot
+        // decide anything.
         for (RpcArgType other : REGISTRY.values()) {
             if (other.boxed() == boxed) {
                 throw new IllegalArgumentException("rpc argument type '" + id + "' carries "

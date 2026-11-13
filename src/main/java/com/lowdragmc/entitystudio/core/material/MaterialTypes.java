@@ -61,7 +61,10 @@ public final class MaterialTypes {
         return type.write(material);
     }
 
-    /** A material of the kind an asset named — or an {@link UnknownMaterial} keeping its settings for a kind this build lacks. */
+    /**
+     * A material of the kind an asset named — or an {@link UnknownMaterial} keeping its settings for a kind this build
+     * lacks.
+     */
     public static Material read(String typeId, String name, CompoundTag settings) {
         MaterialType<?> type = BY_ID.get(typeId);
         return type == null ? new UnknownMaterial(name, typeId, settings) : type.read(name, settings);

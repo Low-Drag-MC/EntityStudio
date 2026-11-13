@@ -6,19 +6,19 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * <b>One thing a debugger may ask the server to do with a component it shows</b> — a state tree's breakpoints set, a run
- * stopped at one let go on (doc 55). The other way round from a {@link ComponentReading}: a reading is the server telling
- * what is there, a command the debugger asking for something to be done.
+ * One thing a debugger may ask the server to do with a component it shows — a state tree's breakpoints set, a run
+ * stopped at one let go on (doc 55). The other way round from a {@link ComponentReading}: a reading is the server
+ * telling what is there, a command the debugger asking for something to be done.
  *
- * <p>⚠️ <b>Debugger controls, not edits.</b> A command runs only for a player the debugger would show the authority's view to
- * at all ({@code DebugNetwork}'s singleplayer-or-operator gate), on a component of the level that player is in, and what it
- * does must be no more than that player could do anyway: one that does what a vanilla command does needs that command's
- * operator level ({@link #permission}) — freezing the world is {@code /tick freeze}'s, level 3. Changing a component's state
- * from the debugger is not one: that would need a permission model and an argument with prediction
+ * <p>Debugger controls, not edits. A command runs only for a player the debugger would show the authority's view to at
+ * all ({@code DebugNetwork}'s singleplayer-or-operator gate), on a component of the level that player is in, and what
+ * it does must be no more than that player could do anyway: one that does what a vanilla command does needs that
+ * command's operator level ({@link #permission}) — freezing the world is {@code /tick freeze}'s, level 3. Changing a
+ * component's state from the debugger is not one: that would need a permission model and an argument with prediction
  * ({@code ComponentDebugger}).
  *
- * <p>Registered at common setup on both sides ({@link ComponentCommands#register}): the client encodes it, the server runs
- * it. It applies to its {@link #target} and every subclass of it, as readings do.
+ * <p>Registered at common setup on both sides ({@link ComponentCommands#register}): the client encodes it, the server
+ * runs it. It applies to its {@link #target} and every subclass of it, as readings do.
  *
  * @param <C> the component class — or interface — it is for
  * @param <A> what it is given, immutable
@@ -31,7 +31,7 @@ public interface ComponentCommand<C, A> {
     /** The component class or interface it is for; subclasses and implementors too. */
     Class<C> target();
 
-    /** How what it is given travels. ⚠️ Bound every list: this arrives from a client. */
+    /** How what it is given travels. Bound every list: this arrives from a client. */
     StreamCodec<? super RegistryFriendlyByteBuf, A> codec();
 
     /** Does it — on the server thread, for {@code asker}, who may debug. */

@@ -6,10 +6,10 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 /**
- * <b>What a character mover adds to a mover's reading</b> — the questions Unreal's
- * {@code UCharacterMoverComponent} answers on top of {@code UMoverComponent} ({@code IsOnGround},
- * {@code IsAirborne}, {@code IsFalling}, {@code CanActorJump}, {@code bHandleJump} …), as the authority
- * answers them. The mover's own reading ({@link MoverDebugSnapshot}) is the section above this one.
+ * What a character mover adds to a mover's reading — the questions Unreal's {@code UCharacterMoverComponent} answers
+ * on top of {@code UMoverComponent} ({@code IsOnGround}, {@code IsAirborne}, {@code IsFalling}, {@code CanActorJump},
+ * {@code bHandleJump} …), as the authority answers them. The mover's own reading ({@link MoverDebugSnapshot}) is the
+ * section above this one.
  *
  * @param handlesJump     {@code bHandleJump}: whether the jump key makes it jump
  * @param canJump         {@code CanActorJump} right now

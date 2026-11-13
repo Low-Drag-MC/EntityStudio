@@ -11,11 +11,10 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Script Root Motion</b> — Unreal's {@code UAnimNotifyState_MotionWarping} carrying a
- * {@code URootMotionModifier_Blueprintable} ({@code RootMotionModifier.h:521-537}): the window over
- * which a script's {@code On Root Motion} entry of this {@link #event} name rewrites each tick's
- * travel through {@code Set Root Motion}. Nothing answering means the travel passes through, said
- * once.
+ * Script Root Motion — Unreal's {@code UAnimNotifyState_MotionWarping} carrying a
+ * {@code URootMotionModifier_Blueprintable}: the window over which a script's {@code On Root Motion} entry of this
+ * {@link #event} name rewrites each tick's travel through {@code Set Root Motion}. Nothing answering means the travel
+ * passes through, said once.
  */
 public final class ScriptRootMotionNotify extends ConfiguredStateNotify<Void>
         implements WarpWindowSource, RelabelableByName {

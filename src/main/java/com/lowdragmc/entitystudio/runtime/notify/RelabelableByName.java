@@ -3,17 +3,16 @@ package com.lowdragmc.entitystudio.runtime.notify;
 import com.lowdragmc.entitystudio.core.notify.Notify;
 
 /**
- * The six notify types whose identity is <b>a name the author types</b> — named, montage and script,
- * each in an instant and a window flavour. All of them carry one {@code @Configurable} name field and
- * all of them answered {@link Notify#relabel} with the same four lines; this is those four lines,
- * once.
+ * The notify types whose identity is a name the author types — named, montage and script, each in an instant and a
+ * window flavour, and the attack, motion warp and script root motion windows. Each carries one {@code @Configurable}
+ * name field and answers {@link Notify#relabel} with the same four lines; this is those four lines, once.
  *
- * <p>⚠️ {@link #relabelName} rather than {@code relabel}: {@link Notify} already declares a concrete
- * {@code relabel}, and a superclass method always beats an interface default ("class wins"), so a
- * default named {@code relabel} would compile and then silently never run. Each type overrides
- * {@code relabel} and forwards here, which is the one arrangement the compiler can check.
+ * <p>{@link #relabelName} rather than {@code relabel}: {@link Notify} already declares a concrete {@code relabel}, and
+ * a superclass method always beats an interface default ("class wins"), so a default named {@code relabel} would
+ * compile and then silently never run. Each type overrides {@code relabel} and forwards here, the one arrangement the
+ * compiler can check.
  *
- * <p>Not a base class because these six sit in two hierarchies — {@code ConfiguredInstantNotify} and
+ * <p>Not a base class because these types sit in two hierarchies — {@code ConfiguredInstantNotify} and
  * {@code ConfiguredStateNotify} — and Java has one superclass.
  */
 public interface RelabelableByName {

@@ -13,19 +13,19 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Interruptible Window</b> — a span of a move's montage in which the abilities it lists may cut the move short: the
- * dodge in a swing's recovery, a skill after its last blow.
+ * Interruptible Window — a span of a move's montage in which the abilities it lists may cut the move short: the dodge
+ * in a swing's recovery, a skill after its last blow.
  *
  * <p>The other half of GAS's two-sided interrupt: the ability that interrupts says so in its own
  * {@code Cancel Abilities With Tag}; this says when, on the move being interrupted. Once a montage has one of these,
- * every ability that would cancel it may do so only inside one that lists it — outside, it is refused, or waits
- * if it buffers ({@code AbilitySettings.bufferSeconds}). A montage with none is cut short whenever something cancels
- * it, as before. See {@link InterruptWindows}.
+ * every ability that would cancel it may do so only inside one that lists it — outside, it is refused, or waits if it
+ * buffers ({@code AbilitySettings.bufferSeconds}). A montage with none is cut short whenever something cancels it. See
+ * {@link InterruptWindows}.
  *
  * <p>Nothing happens at its edges: the windows are found by the playhead's position when an ability asks to start, on
  * each side from its own play, so a window cut short leaves nothing behind.
  *
- * <p>⚠️ Ours: Unreal has no such notify — a project writes a notify state that flips {@code SetCanBeCanceled} or adds a
+ * <p>Ours: Unreal has no such notify — a project writes a notify state that flips {@code SetCanBeCanceled} or adds a
  * blocking tag over the span.
  */
 public final class InterruptWindowNotify extends ConfiguredStateNotify<Void> implements InterruptWindowSource {

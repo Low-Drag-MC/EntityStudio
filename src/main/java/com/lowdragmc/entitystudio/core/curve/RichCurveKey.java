@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.curve;
 
 /**
- * <b>One key of a {@link RichCurve}</b> — Unreal's {@code FRichCurveKey} ({@code RichCurve.h:79-172}): where it is, its value,
- * how it goes on to the next key, and its tangents. A key is its own handle: a curve's operations take the key, and a key moved
+ * One key of a {@link RichCurve} — Unreal's {@code FRichCurveKey}: where it is, its value, how it goes on to the next key,
+ * and its tangents. A key is its own handle: a curve's operations take the key, and a key moved
  * in time ({@link RichCurve#setKeyTime}) stays the same key — Unreal's {@code FKeyHandle}, which survives the re-sort.
  *
  * <p>Tangents are value per unit of time (a cubic's control point is a third of the segment along them); weights are lengths in
@@ -68,8 +68,8 @@ public final class RichCurveKey {
     }
 
     /**
-     * Unreal's {@code FRichCurveKey ==} ({@code RichCurve.cpp:222-229}): time, value and the three modes, and the tangents only
-     * when cubic; the weights are not compared. Not {@code equals}: a key is a handle, compared by identity.
+     * Unreal's {@code FRichCurveKey ==}: time, value and the three modes, and the tangents only when cubic; the weights are
+     * not compared. Not {@code equals}: a key is a handle, compared by identity.
      */
     public boolean isSame(RichCurveKey other) {
         return time == other.time

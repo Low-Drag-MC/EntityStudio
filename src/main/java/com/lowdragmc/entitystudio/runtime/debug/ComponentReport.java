@@ -13,16 +13,15 @@ import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Everything the server read off one component, at one moment</b> — a reading from each
- * {@link ComponentReading} that applies to it and had something to say, base class first.
+ * Everything the server read off one component, at one moment — a reading from each {@link ComponentReading} that
+ * applies to it and had something to say, base class first.
  *
- * <p>One of these per component per push, rather than one message per reading: a component's
- * sections are drawn one above the other, and two of them from two different ticks would be a picture
- * of a moment that never happened.
+ * <p>One of these per component per push, rather than one message per reading: a component's sections are drawn one
+ * above the other, and two of them from two different ticks would be a picture of a moment that never happened.
  *
  * @param address  which component
- * @param found    whether the server found it at all. {@code false} is its own answer — "there is no
- *                 such component over there" — and not the same as "nothing to say about it"
+ * @param found    whether the server found it at all. {@code false} is its own answer — "there is no such component
+ *                 over there" — and not the same as "nothing to say about it"
  * @param readings reading id → that reading; one that found nothing is absent
  */
 public record ComponentReport(ComponentAddress address, boolean found, Map<String, Object> readings) {
@@ -44,18 +43,17 @@ public record ComponentReport(ComponentAddress address, boolean found, Map<Strin
     }
 
     /**
-     * ⚠️ <b>Each reading is length-prefixed</b>, so one this end has not registered is skipped rather
-     * than fatal. Without the length there is no way past a reading nobody here can decode, and a
-     * payload that fails to decode is not a blank panel — it is the connection dropped, for a debugging
-     * aid.
+     * Each reading is length-prefixed, so one this end has not registered is skipped rather than fatal. Without the
+     * length there is no way past a reading nobody here can decode, and a payload that fails to decode is not a blank
+     * panel — it is the connection dropped, for a debugging aid.
      */
     public static final StreamCodec<RegistryFriendlyByteBuf, ComponentReport> STREAM_CODEC =
             StreamCodec.of(ComponentReport::write, ComponentReport::read);
 
     /**
-     * ⚠️ Every reading is encoded on its own <b>before</b> anything is written — and one that throws is
-     * left out. Written as it went, a codec that threw half way (a null in a record) escaped the packet
-     * encoder, and on a remote connection that is the operator disconnected, for a debugging aid.
+     * Every reading is encoded on its own before anything is written, and one that throws is left out. Written as it
+     * went, a codec that threw half way (a null in a record) escaped the packet encoder, and on a remote connection
+     * that is the operator disconnected.
      */
     private static void write(RegistryFriendlyByteBuf buffer, ComponentReport value) {
         List<Map.Entry<String, RegistryFriendlyByteBuf>> encoded =

@@ -23,27 +23,26 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Input Lock Window</b> — a span of a montage in which the body may not walk, jump or crouch (each ticked
- * separately), and after which moving ends the move if the author says so: "攻击的时候不可以一边打一边跳", and the
- * walk out of a swing's tail with no script.
+ * Input Lock Window — a span of a montage in which the body may not walk, jump or crouch (each ticked separately), and
+ * after which moving ends the move if the author says so: "攻击的时候不可以一边打一边跳", and the walk out of a swing's
+ * tail with no script.
  *
- * <p>Locks the ticked fields on the body's mover ({@link MovementComponent#inputLocks()}) for the span — every request
- * its producers gather, a player's keys and an AI's path alike, has them taken out. Any field a block declared
- * lockable is offered, so another mod's button is lockable here with nothing written for it.
+ * <p>Locks the ticked fields on the body's mover ({@link MovementComponent#inputLocks()}) for the span: every request
+ * its producers gather, a player's keys and an AI's path alike, has them taken out. Any field a block declared lockable
+ * is offered, so another mod's button is lockable here with nothing written for it.
  *
- * <h2>Move ends it after</h2>
- *
- * <p>Ticked, the window passed in full arms its play: from its end until the play is over, the first request that asks
- * to move ends it ({@link MovementComponent#endOnMove}) — the ability playing it ends ({@code End Ability}), and a
- * montage nothing plays is stopped with its own blend out. Armed only at the window's end, never "playing and not
- * locked": a dodge is pressed with a direction held, and a test that is true before the window opens ends it on its
- * first frame.
+ * <p>Move ends it after: ticked, the window passed in full arms its play, and from its end until the play is over the
+ * first request that asks to move ends it ({@link MovementComponent#endOnMove}) — the ability playing it ends
+ * ({@code End Ability}), and a montage nothing plays is stopped with its own blend out. Armed only at the window's end,
+ * never "playing and not locked": a dodge is pressed with a direction held, and a test that is true before the window
+ * opens ends it on its first frame.
  *
  * <p>Local on every side that plays the animation, as a {@link TagWindowNotify} is; the side whose requests count is
- * the one that makes them — the player's client, the server for an AI ({@link com.lowdragmc.entitystudio.core.movement.MoveInputLocks}).
+ * the one that makes them — the player's client, the server for an AI
+ * ({@link com.lowdragmc.entitystudio.core.movement.MoveInputLocks}).
  *
- * <p>⚠️ Ours: Unreal has no such notify — a project writes one, or an ability calls {@code SetIgnoreMoveInput} around
- * its montage and listens for input itself.
+ * <p>Ours: Unreal has no such notify — a project writes one, or an ability calls {@code SetIgnoreMoveInput} around its
+ * montage and listens for input itself.
  */
 public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLockWindowNotify.Open> {
 
@@ -71,8 +70,8 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
     private SteeredBy steeredBy = SteeredBy.ANYONE;
 
     /**
-     * {@link #fields} resolved, kept with the text it was resolved from and the registry as it stood — a block another
-     * mod registers later (its class loaded later) is found the next time; replaced, never changed.
+     * {@link #fields} resolved, kept with the text it was resolved from and the registry generation, so a block another
+     * mod registers later (its class loaded later) is found the next time. Replaced, never changed.
      */
     @Nullable
     private volatile Resolved resolved;

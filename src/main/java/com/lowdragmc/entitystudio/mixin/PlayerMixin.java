@@ -23,59 +23,36 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * <b>The rest of the vanilla integrator, which {@code LivingEntityMixin} could not reach.</b>
+ * The rest of the vanilla integrator, which {@code LivingEntityMixin} could not reach.
  *
- * <p>{@code Player.travel} <i>overrides</i> {@code LivingEntity.travel} and <b>wraps</b> it: it writes
- * {@code deltaMovement} before calling {@code super}, and again after. Cancelling the super at HEAD
- * therefore left both of those running — the cancel looked complete and covered the middle only.
+ * <p>{@code Player.travel} overrides {@code LivingEntity.travel} and wraps it: it writes {@code deltaMovement} before
+ * calling {@code super}, and again after. Cancelling the super at HEAD left both of those running.
  *
- * <h2>⚠️ What that cost, and why it did not look like a suppression bug</h2>
+ * <p>The one after is {@code setDeltaMovement(x, previousY × 0.6, z)}, vanilla's vertical damping for creative
+ * flight. {@code FlyingMode} has a drag term of its own, so vanilla's copy is duplication, and worse than extra drag:
+ * {@code MovementComponent.absorbExternalPush} diffs {@code deltaMovement} against what the mover left there and
+ * treats any difference as the world shoving the body, so the 40% loss became an upward push of 40% of the velocity
+ * every tick. Its fixed point is half the commanded descent speed, and only on the server, the side that absorbs
+ * pushes: client and server disagreed every few ticks and the corrections made creative flight descend in lurches.
+ * Three mechanisms, none wrong on its own: suppressing a thing leaves something small behind, and whatever is
+ * downstream picks it up.
  *
- * <p>The line is {@code setDeltaMovement(x, previousY × 0.6, z)} ({@code Player.java:1592}), vanilla's
- * vertical damping for creative flight. Our {@code FlyingMode} models it as a drag term of its own,
- * so vanilla's copy is duplication — but it does not merely add drag, because of what reads
- * {@code deltaMovement} next: {@code MovementComponent.absorbExternalPush} diffs it against what the
- * mover left there and treats any difference as <b>the world shoving the body</b>. So a 40% loss
- * became a 40%-of-velocity <i>upward push</i>, every tick, as a layered move.
+ * <p>A re-assert, not a cancel. Cancelling {@code Player.travel} would drop {@code resetFallDistance()} and
+ * {@code setSharedFlag(7, false)} (stop gliding when creative flight takes over), neither of which is integration and
+ * both of which vanilla is welcome to keep doing. So the method runs in full and only its writes to
+ * {@code deltaMovement} are undone; this class has no opinion about anything else it does. The body angle in
+ * {@code LivingEntityMixin} takes the same shape for the same reason.
  *
- * <p>The fixed point of that is <b>exactly half the commanded descent speed</b>. And it only happened
- * on the side that absorbs pushes — the server — so the client descended at the authored rate, the
- * server at half, they disagreed past the 1.7 cm tolerance every third tick, and the correction
- * yanked the player back up. Which a person sees as <b>creative flight descending in lurches</b>,
- * and which measures as 15 stalled ticks in 60 with the server sitting at {@code vy = -3.750}
- * against an authored 7.5.
- *
- * <p>Three mechanisms had to line up to produce it and none of them is wrong on its own. That is the
- * shape {@code entitystudio-suppression-cost} keeps recording: suppressing a thing leaves something
- * small behind, and the small thing gets picked up by whatever is downstream.
- *
- * <h2>⚠️ A re-assert, not a cancel — and that is the second half of the same lesson</h2>
- *
- * <p>Cancelling {@code Player.travel} would be shorter and would take two things with it that have
- * nothing to do with movement. {@code super.travel} is where {@code LivingEntityMixin} calls
- * {@code calculateEntityAnimation} — the limb swing every vanilla renderer reads, kept on purpose —
- * and a cancel here means the super is never reached, so a driven player's vanilla model would stand
- * with its arms down while plainly running. It would also drop {@code resetFallDistance()} and
- * {@code setSharedFlag(7, false)} (stop gliding when creative flight takes over), neither of which is
- * integration and both of which vanilla is welcome to keep doing.
- *
- * <p>So the method runs in full and only its <b>writes to {@code deltaMovement}</b> are undone. That
- * is exactly the scope of the problem: this class has no opinion about anything else the method does.
- * {@code entitystudio$moverOwnsTheBodyAngle} takes the same shape for the same reason.
- *
- * <p>Same predicate as every other suppression in this project, deliberately: one
- * {@code DrivenEntities.isDriven} is what stops the set of suppressed things and the set of
- * reimplemented things from drifting apart.
+ * <p>The same predicate as every other suppression, deliberately: one {@code DrivenEntities.isDriven} keeps the set of
+ * suppressed things and the set of reimplemented things from drifting apart.
  */
 @Mixin(Player.class)
 public abstract class PlayerMixin {
 
     /**
-     * What the mover left in {@code deltaMovement}, held across the method.
-     *
-     * <p>Null when the body is not driven, which is also the flag for "put nothing back": deciding
-     * twice whether this player is ours would let the two decisions disagree across the one call
-     * that can change the answer.
+     * What the mover left in {@code deltaMovement}, held across the method. Null when the body is not driven, which is
+     * also the flag for "put nothing back": deciding twice whether this player is ours would let the two decisions
+     * disagree across the one call that can change the answer.
      */
     @Unique
     private Vec3 entitystudio$velocityBeforeTravel;
@@ -96,10 +73,10 @@ public abstract class PlayerMixin {
     }
 
     /**
-     * <b>A sprinting hit ends the sprint</b>, as vanilla's does: {@code Player.attack} spends the
-     * sprint's knockback and calls {@code setSprinting(false)}. A driven body's flag is published
-     * from its mover every tick, so the call alone was undone on the next — the sprint is handed the
-     * stop instead, on this copy, as the client's own attack and the server's each make it.
+     * A sprinting hit ends the sprint, as vanilla's does: {@code Player.attack} spends the sprint's knockback and calls
+     * {@code setSprinting(false)}. A driven body's flag is published from its mover every tick, so the call alone was
+     * undone on the next; the mover's sprint is stopped instead, on this copy, as the client's own attack and the
+     * server's each make it.
      */
     @WrapOperation(
             method = "attack",
@@ -112,13 +89,12 @@ public abstract class PlayerMixin {
     }
 
     /**
-     * <b>A blow one player strikes another stays struck on the server</b> when the one struck is a driven body.
-     *
-     * <p>{@code Player.attack} knocks a struck player back, sends that player its velocity and then puts the server's
-     * copy back as it was ({@code Player.java:1341-1345}): vanilla leaves the knockback to the struck player's client.
-     * A client steering a driven body takes no shove it did not work out from its own world — the server decides those
-     * and puts them on one of its frames ({@code MovementComponent.absorbExternalPush}, doc 54 §9) — so with the server's
-     * copy put back, the blow moved nobody on either end. Left in place, the server's mover takes it as the shove it is.
+     * A blow one player strikes another stays struck on the server when the one struck is a driven body.
+     * {@code Player.attack} knocks a struck player back, sends that player its velocity and then puts the server's copy
+     * back as it was: vanilla leaves the knockback to the struck player's client. A client steering a driven body takes
+     * no shove it did not work out from its own world (the server decides those and puts them on one of its frames,
+     * {@code MovementComponent.absorbExternalPush}, doc 54 §9), so with the server's copy put back the blow moved
+     * nobody on either end. Left in place, the server's mover takes it as the shove it is.
      */
     @WrapOperation(
             method = "attack",
@@ -135,25 +111,21 @@ public abstract class PlayerMixin {
     }
 
     /**
-     * <b>A driven player's stance is its mover's, whatever the shift key says.</b>
+     * A driven player's stance is its mover's, whatever the shift key says. {@code Player.updatePlayerPose} decides
+     * between standing, crouching, swimming and fall-flying from the shift key, the sprint flag and the elytra flag —
+     * none of which a mover reads, and all of which keep being set for a driven player because they sit outside
+     * {@code travel} ({@code LocalPlayer.aiStep}, {@code Entity.baseTick}). Without this, a dragon whose mover has no
+     * crouch still crouched when its rider held shift.
      *
-     * <p>{@code Player.updatePlayerPose} decides between standing, crouching, swimming and
-     * fall-flying from the shift key, the sprint flag and the elytra flag — none of which a mover
-     * reads, and all of which keep being set for a driven player because they sit outside
-     * {@code travel} ({@code LocalPlayer.aiStep:737}, {@code Entity.baseTick:457}). So without this,
-     * a dragon whose mover has no crouch still crouched when its rider held shift.
+     * <p>A re-assert on the tail, not a cancel, like the body angle in {@code LivingEntityMixin}: the method also
+     * decides poses a mover has no opinion about. Sleeping, dying and the riptide spin stay as vanilla chose them; only
+     * when vanilla landed on one of the four movement poses is it replaced by the pose the mover's stance draws as (doc
+     * 28 §4.4). Another mod's {@code forcedPose} returns early, never reaches the tail, and so is respected too.
      *
-     * <p><b>A re-assert on the tail, not a cancel</b> — the same shape as the body angle in
-     * {@code LivingEntityMixin}, and for the same reason: the method also decides the poses a mover
-     * has no opinion about. Sleeping, dying and the riptide spin are left exactly as vanilla chose
-     * them; only when vanilla landed on one of the four <i>movement</i> poses is it replaced by the
-     * pose the mover's stance draws as (doc 28 §4.4). An early return — another mod's
-     * {@code forcedPose} — never reaches the tail, and so is respected too.
-     *
-     * <p>The box does not depend on this: {@code BodyShapes} sizes it from the row of the body shape
-     * the mover settled into, so a wrong pose here would be a wrong picture, not a wrong hitbox. What this fixes is everything
-     * that reads the pose as gameplay — {@code isCrouching()}, the scaffolding descent, the nametag
-     * — and the vanilla model of a mount that keeps the host's look.
+     * <p>The box does not depend on this: {@code BodyShapes} sizes it from the row of the body shape the mover settled
+     * into, so a wrong pose here would be a wrong picture, not a wrong hitbox. What this fixes is everything that reads
+     * the pose as gameplay ({@code isCrouching()}, the scaffolding descent, the nametag) and the vanilla model of a
+     * mount that keeps the host's look.
      */
     @Inject(method = "updatePlayerPose", at = @At("TAIL"))
     private void entitystudio$moverOwnsTheStance(CallbackInfo callback) {
@@ -173,11 +145,10 @@ public abstract class PlayerMixin {
     }
 
     /**
-     * <b>What a turned player drops leaves from its eyes, toward where it looks</b> (doc 43).
-     * Vanilla puts the item at the feet's x and z and the eyes' height above them the world's way
-     * up, and throws it by its angles with its own trigonometry — the angles of a turned body are
-     * measured in its own frame, so the throw is too: it is turned out of it here, the way it was
-     * worked out. What it does afterwards is the world's; an item falls the world's way down.
+     * What a turned player drops leaves from its eyes, toward where it looks (doc 43). Vanilla puts the item at the
+     * feet's x and z and the eyes' height above them the world's way up, and throws it by the player's angles with its
+     * own trigonometry; a turned body's angles are measured in its own frame, so the throw is too, and it is turned out
+     * of that frame here. What the item does afterwards is the world's: it falls the world's way down.
      */
     @Inject(
             method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;",

@@ -65,8 +65,8 @@ public final class Simulations {
     private static final int PLACE_FALL = 16;
 
     /**
-     * The player this class is moving in or out — the one thing through a sandbox's walls. ⚠️ Them alone: what another
-     * mod moves along during the trip (a pet following on the dimension change) would be lost with the sandbox.
+     * The player this class is moving in or out — the one thing through a sandbox's walls. Them alone: what another mod
+     * moves along during the trip (a pet following on the dimension change) would be lost with the sandbox.
      */
     @Nullable
     private static ServerPlayer moving;
@@ -100,7 +100,7 @@ public final class Simulations {
                 : null;
     }
 
-    /** ⚠️ A respawn's corpse keeps the snapshot and the sandbox it died in: an editor still holding it is answered no. */
+    /** A respawn's corpse keeps the snapshot and the sandbox it died in: an editor still holding it is answered no. */
     static boolean isTheServers(ServerPlayer player) {
         return player.server.getPlayerList().getPlayer(player.getUUID()) == player;
     }
@@ -286,8 +286,8 @@ public final class Simulations {
 
     private static int playFlags(ResourceLocation prefab) {
         ESObject root = read(prefab);
-        // ⚠️ CONTROL with nothing feeding it would hold the player still; without controls it is worn over a body
-        // vanilla moves
+        // CONTROL with nothing feeding it would hold the player still; without controls it is worn over a body vanilla
+        // moves
         return root != null && root.getComponentInChildren(PlayerInputComponent.class) != null
                 ? ESMountFlags.REPLACE
                 : ESMountFlags.ADDITIVE;
@@ -335,14 +335,13 @@ public final class Simulations {
             return;
         }
         if (entity instanceof ServerPlayer player) {
-            // ⚠️ where a player is, its client says: set here alone, the next move it sends takes the body back
+            // where a player is, its client says: set here alone, the next move it sends takes the body back
             player.teleportTo(player.serverLevel(), at.x, at.y, at.z, Set.of(), yaw, clamped);
             return;
         }
         entity.moveTo(at.x, at.y, at.z, yaw, clamped);
-        // ⚠️ a client's copy may be easing towards where the server last said it was — every 60 ticks it says so again
-        // —
-        // and would ease back there: its target moved too. A server's own body drops the target on its next tick
+        // a client's copy may be easing towards where the server last said it was (said again every 60 ticks) and
+        // would ease back there, so its target is moved too. A server's own body drops the target on its next tick
         entity.lerpTo(at.x, at.y, at.z, yaw, clamped, 1);
         entity.setDeltaMovement(Vec3.ZERO);
         if (entity instanceof LivingEntity living) {
@@ -352,7 +351,7 @@ public final class Simulations {
     }
 
     /**
-     * Which way {@link #moveTo} has the body facing: its mover's own facing when one drives it. ⚠️ Not the entity's yaw
+     * Which way {@link #moveTo} has the body facing: its mover's own facing when one drives it. Not the entity's yaw
      * there — on a client that is the look the server sends, rounded to a 256th of a turn and only taken in on a tick, so
      * a frozen proxy keeps the old one; and a controller's look is not where the body faces.
      */
@@ -387,7 +386,7 @@ public final class Simulations {
     }
 
     /**
-     * Where a player who died in {@code sandbox} comes back: its start, set down on the floor under it. ⚠️ A copy of the
+     * Where a player who died in {@code sandbox} comes back: its start, set down on the floor under it. A copy of the
      * world starts where the player was — perhaps flying, and Play makes them survival: respawned there, they would fall
      * to their death again every time.
      */
@@ -463,7 +462,7 @@ public final class Simulations {
     }
 
     /**
-     * ⚠️ The client told only when a container's screen is open: a close sent for the inventory closes whatever screen
+     * The client told only when a container's screen is open: a close sent for the inventory closes whatever screen
      * the client shows — the editor watching the simulation.
      */
     private static void closeMenus(ServerPlayer player) {
@@ -574,7 +573,7 @@ public final class Simulations {
     }
 
     /**
-     * The death screen's respawn. ⚠️ {@code PlayerList.respawn} leaves pointing the connection at the new player to its
+     * The death screen's respawn. {@code PlayerList.respawn} leaves pointing the connection at the new player to its
      * caller ({@code handleClientCommand}); left on the corpse, every later packet would move a player no longer in
      * the world.
      */

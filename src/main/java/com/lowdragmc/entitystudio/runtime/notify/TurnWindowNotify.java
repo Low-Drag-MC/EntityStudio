@@ -13,9 +13,9 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Turn Window</b> — a span of a montage in which the body turns another way than it usually does: not at all, after
- * the push, after the camera with no key held ("放 laser 的时候鼠标转就直接控制角色转向"), or after a warp target —
- * at a rate of the window's own. Whatever the body's own rules are, they come back when the window closes.
+ * Turn Window — a span of a montage in which the body turns another way than it usually does: not at all, after the
+ * push, after the camera with no key held ("放 laser 的时候鼠标转就直接控制角色转向"), or after a warp target — at a rate
+ * of the window's own. Whatever the body's own rules are, they come back when the window closes.
  *
  * <p>A {@link TurnOverride} pushed on the body's mover for the span ({@link MovementComponent#pushTurnOverride}): the
  * facing goes into each request as it is gathered and the rate beside it, so the server and every replay turn the
@@ -26,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
  * a span of the body's own rules. {@link SteeredBy} picks the bodies it holds: a montage a player wears and a boss
  * plays can let the mouse steer the player's swing and leave the boss's to its brain.
  *
- * <p>⚠️ Ours: Unreal has no such notify. A project there writes a notify state that flips its character's rotation
+ * <p>Ours: Unreal has no such notify. A project there writes a notify state that flips its character's rotation
  * settings and back; Motion Warping's Facing window ({@link MotionWarpNotify}) is the engine's one way of turning a
  * body over a span, after a target, as root motion.
  */

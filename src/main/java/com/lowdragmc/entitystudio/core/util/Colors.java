@@ -5,12 +5,12 @@ import org.joml.Vector4f;
 import org.joml.Vector4fc;
 
 /**
- * <b>A colour as an ARGB {@code int} and as four 0..1 floats</b>, and the one way between them: the picker's int, a
+ * A colour as an ARGB {@code int} and as four 0..1 floats, and the one way between them: the picker's int, a
  * material's {@code float[4]}, a script pin's colour and a vertex's bytes all go through here, so a colour edited in
  * one and read in another comes back the value it went in as.
  *
- * <p>Floats to a byte are <b>rounded</b> — Unreal's {@code FLinearColor::QuantizeRound}, which it says to use for
- * anything shown ({@code Color.h:410-422}) — and clamped, NaN to 0. A byte to a float is {@code / 255}, Unreal's
+ * <p>Floats to a byte are rounded — Unreal's {@code FLinearColor::QuantizeRound}, the one its comments say to use
+ * for anything drawn (it matches the GPU's conversion) — and clamped, NaN to 0. A byte to a float is {@code / 255}, Unreal's
  * {@code ReinterpretAsLinear}: Minecraft draws with no linear workflow, so the number a picker shows is the number a
  * shader multiplies by.
  */

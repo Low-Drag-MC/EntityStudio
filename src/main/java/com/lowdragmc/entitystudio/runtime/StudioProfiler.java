@@ -13,30 +13,18 @@ import java.util.concurrent.atomic.AtomicLong;
  * layout to get right — and picking which to pay for from intuition is how projects optimise the
  * wrong half.
  *
- * <h2>Two clocks, and until 2026-08-25 only one of them was measured</h2>
+ * <p>Two clocks: the frame (evaluate, skin, submit; client only) and the tick — the component pump, which is the
+ * entire server-side cost of this mod. One class rather than two because they answer one question, "what does this
+ * mod cost", and a second profiler would be a second thing to start, stop and forget.
  *
- * <p>The <b>frame</b> half (evaluate, skin, submit) has been measured since doc 08. The <b>tick</b>
- * half — the component pump, which is the entire server-side cost of this mod — <b>had no
- * instrumentation at all</b>, so every claim about what a component tick costs was counted from the
- * source rather than measured. That is the same shape as the benchmark that measured nothing for
- * weeks; see {@code entitystudio-testing-lessons}.
+ * <p>The tick half is per side. A single-player game runs the integrated server and the client in one process on two
+ * threads, both pumping trees: shared accumulators would lose updates and report a number that is neither side's.
+ * Separate ones cost nothing and answer the question a dedicated server has: what do I pay, with no rendering at all.
  *
- * <p>The two are kept in one class rather than two because they answer one question — "what does
- * this mod cost" — and a second profiler beside this one would be a second thing to start, stop and
- * forget.
- *
- * <h2>⚠️ The tick half is per side, and that is not a nicety</h2>
- *
- * <p>A single-player game runs the integrated server and the client in one process on two threads,
- * both pumping trees. Shared accumulators would lose updates and, worse, would report a number that
- * is neither side's. Separate ones cost nothing and answer the question a dedicated server actually
- * has: what do <i>I</i> pay, with no rendering at all.
- *
- * <p>⚠️ <b>Each side's counters are written by one thread and read by another, with no
- * synchronisation.</b> Only one thread ever writes a given set, so nothing is lost or torn — but the
- * reader has no happens-before edge, so a sample can be a few writes behind. That is the right trade
- * for a profiler and would be the wrong one for anything a decision depends on: making these
- * volatile would put a store barrier in the pump, which is the very thing being measured.
+ * <p>Each side's counters are written by one thread and read by another, with no synchronisation. Only one thread
+ * ever writes a given set, so nothing is lost or torn — but the reader has no happens-before edge, so a sample can be
+ * a few writes behind. Right for a profiler, wrong for anything a decision depends on: making these volatile would
+ * put a store barrier in the pump, which is the very thing being measured.
  *
  * <p>Costs nothing when disabled: one volatile read on each boundary.
  */
@@ -45,22 +33,20 @@ public final class StudioProfiler {
     /**
      * One window of the frame clock, already averaged per frame. Client only — a server has none.
      *
-     * <h2>⚠️ Which of these are wall clock and which are work</h2>
-     *
-     * <p><b>{@link #totalMsPerFrame()} is the cost</b> — {@code pass + wait + skin + submit}, all of
-     * it measured on the render thread. {@code pass} alone is not: the frame pass starts its workers
-     * and walks away, so quoting it would report the deferral as if it were a saving. {@code wait} is
-     * what the deferral did <i>not</i> hide.
+     * <p>Which are wall clock and which are work: {@link #totalMsPerFrame()} is the cost —
+     * {@code pass + wait + skin + submit}, all of it measured on the render thread. {@code pass} alone is not: the frame
+     * pass starts its workers and walks away, so quoting it would report the deferral as if it were a saving.
+     * {@code wait} is what the deferral did not hide.
      *
      * <p>Everything else is summed across whatever threads did the work, so with parallel evaluation
      * on, {@code prep + eval} exceeds the wall clock — by design, and by roughly the factor the
-     * parallelism achieved. Reporting only that sum would have made the parallel version look slower
+     * parallelism achieved. Reporting only that sum would make the parallel version look slower
      * than the serial one it beats.
      *
      * @param prepMsPerFrame  the render-thread half: asset resolution, layer upkeep, and the Event
      *                        Graph. {@code eventMsPerFrame} is a slice of this
      * @param evalMsPerFrame  advancing the pose graph and producing a pose
-     * @param poseMsPerFrame  a <b>slice of</b> {@code evalMsPerFrame}: interpolation and the local →
+     * @param poseMsPerFrame  a slice of {@code evalMsPerFrame}: interpolation and the local →
      *                        model space pass. Split out because it is the part update-rate
      *                        throttling cannot skip, so the ratio between it and the rest is what
      *                        decides how much throttling can ever be worth
@@ -82,7 +68,7 @@ public final class StudioProfiler {
             double animatorsPerFrame,
             double evaluationsPerFrame,
             double windowSeconds) {
-        /** What the whole mod cost this frame, in wall clock — <b>including the wait</b>. */
+        /** What the whole mod cost this frame, in wall clock — including the wait. */
         public double totalMsPerFrame() {
             return passMsPerFrame + waitMsPerFrame + skinMsPerFrame + submitMsPerFrame;
         }
@@ -125,18 +111,12 @@ public final class StudioProfiler {
     /**
      * One window of the tick clock, for one side.
      *
-     * @param componentTicksPerTick how many {@code updateTick} calls were made. <b>The number this was
-     *                              added to move, and it moved</b>: five of the eight component types
-     *                              had an empty {@code updateTick} and were virtual-called into once
-     *                              per instance per tick. A class that does not override the hook is
-     *                              not in the ticking list at all — which is now read off the class
-     *                              rather than declared.
-     *
-     *                              <p>⚠️ It is a <b>count, not a cost</b>. The tick time beside it is
-     *                              dominated by what the movement solver and {@code entity.move()} do
-     *                              inside one of those calls, so this number falling a long way and
-     *                              {@code msPerTick} barely moving is the expected result, not a
-     *                              disappointing one.
+     * @param componentTicksPerTick how many {@code updateTick} calls were made (a class that does not
+     *                              override the hook is not in the ticking list) — a count, not a cost. The
+     *                              tick time beside it is dominated by what the movement solver and
+     *                              {@code entity.move()} do inside one of those calls, so this number
+     *                              falling a long way and {@code msPerTick} barely moving is the expected
+     *                              result.
      */
     public record TickSample(
             boolean clientSide,
@@ -188,11 +168,9 @@ public final class StudioProfiler {
     /**
      * The frame-clock accumulators that a worker thread can reach.
      *
-     * <p>⚠️ <b>Atomic because the frame pass is not single-threaded any more.</b> These used to be
-     * plain {@code static long}s with a matching {@code static long} start stamp, which under parallel
-     * evaluation would not have thrown or corrupted anything — it would have quietly reported a
-     * <i>wrong number</i>, which is the failure mode a profiler must not have. The start stamp is now
-     * the caller's local instead of a field, which removes the interleaving rather than tolerating it.
+     * <p>Atomic because the frame pass is not single-threaded: plain longs would not throw under parallel
+     * evaluation, they would quietly report a wrong number, which is the failure a profiler must not have. The start
+     * stamp is the caller's local, not a field, which removes the interleaving rather than tolerating it.
      */
     private static final AtomicLong PREP_NANOS = new AtomicLong();
 
@@ -204,12 +182,12 @@ public final class StudioProfiler {
     /** Wall clock of the whole frame pass, taken on the render thread. See {@link Sample}. */
     private static long passNanos;
     /**
-     * How long the render thread ended up <b>waiting</b> for the workers it started.
+     * How long the render thread ended up waiting for the workers it started.
      *
      * <p>Its own number, and not folded into {@link #passNanos}, because the two answer different
      * questions: the pass is what the frame spent starting the work, the wait is what it spent
-     * finding out the terrain took less time than the animation did. A version that reported only
-     * the pass would look like it had made the work free by deferring the join.
+     * finding out the terrain took less time than the animation did. Reporting only the pass would
+     * make the work look free by deferring the join.
      */
     private static long waitNanos;
 
@@ -225,10 +203,9 @@ public final class StudioProfiler {
 
     // ---- frame spikes: the one thing a window average cannot show ----
     //
-    // ⚠️⚠️⚠️ Everything above is accumulated and then DIVIDED BY THE FRAME COUNT. A single 200 ms
-    // frame in a window of two hundred moves the average by one millisecond and is, to every reading
-    // this class offers, invisible. That is why an intermittent hitch had no way of being looked at:
-    // not because it was hard to reproduce, but because nothing recorded it when it did happen.
+    // Everything above is accumulated and then divided by the frame count: a single 200 ms frame in a
+    // window of two hundred moves the average by one millisecond and is invisible to every other reading
+    // here. An intermittent hitch can only be looked at if something records it when it happens.
 
     /** Nanoseconds a frame may take before it is recorded; 0 is off, which is the default. */
     private static volatile long spikeThresholdNanos;
@@ -238,7 +215,7 @@ public final class StudioProfiler {
     private static int spikeNext;
     private static long lastFrameAtNanos;
     // the accumulators as they were at the previous frame boundary, so a spike can be attributed to
-    // ITS frame rather than to the window
+    // its own frame rather than to the window
     private static long prevPass;
     private static long prevWait;
     private static long prevSkin;
@@ -250,10 +227,10 @@ public final class StudioProfiler {
     /**
      * One frame that took too long, and what EntityStudio was doing during it.
      *
-     * <p>⭐ <b>{@link #wallMs} is the whole frame and {@link #ourMs} is our share of it</b>, and the
+     * <p>{@link #wallMs} is the whole frame and {@link #ourMs} is our share of it, and the
      * first question this exists to answer is which of the two the problem is in. A 180 ms frame
      * with {@code ourMs} at 0.9 is not an EntityStudio problem — it is a garbage collection, a chunk
-     * being built, a shader being compiled — and knowing that costs one line instead of an evening.
+     * being built, a shader being compiled.
      */
     public record Spike(
             double wallMs,
@@ -282,8 +259,8 @@ public final class StudioProfiler {
      * <p>{@code thresholdMs <= 0} stops both. Nothing here is on by default and nothing here runs
      * when it is off: {@link #onFrame} returns on {@code enabled} before it reaches any of it.
      *
-     * <p>⚠️ <b>Off clears what was recorded</b>, as starting does. Reading the frames back does not
-     * need it switched off — the report is available while it watches — so the alternative would
+     * <p>Off clears what was recorded, as starting does. Reading the frames back does not
+     * need it switched off — the report is available while it watches — so keeping them would
      * only leave a stale list that reads as a live one.
      */
     public static void watchSpikes(double thresholdMs) {
@@ -320,7 +297,7 @@ public final class StudioProfiler {
     /**
      * Records this frame if it was slow, and remembers where the accumulators stood either way.
      *
-     * <p>⚠️ Deltas are floored at zero: {@link #sampleAndReset} can land between two frames and
+     * <p>Deltas are floored at zero: {@link #sampleAndReset} can land between two frames and
      * take the accumulators back to nothing, and a spike reporting negative milliseconds would be
      * read as a bug in the thing being measured.
      */
@@ -417,10 +394,10 @@ public final class StudioProfiler {
      * ({@code EntityTickEvent.Post}), and a level-wide bracket would have to assume an ordering the
      * event does not promise.
      *
-     * <p>⚠️ <b>The measurement is inside the number.</b> Two {@code nanoTime()} calls per entity per
+     * <p>The measurement is inside the number. Two {@code nanoTime()} calls per entity per
      * tick — at two thousand entities that is four thousand a tick, roughly 0.1 ms of the reading.
      * About 2% at the scale {@code es_bench} runs, which is fine for comparing before and after and
-     * is <b>not</b> fine for quoting as an absolute. Say "about", or bracket the level instead.
+     * not for quoting as an absolute. Say "about", or bracket the level instead.
      */
     public static void beginEntityTick(boolean clientSide) {
         if (enabled) {
@@ -448,15 +425,14 @@ public final class StudioProfiler {
     /**
      * One side finished a level tick, at game time {@code gameTime}.
      *
-     * <p>⚠️ <b>Gated on the game time, and the first reading this produced is why.</b>
-     * {@code LevelTickEvent.Post} fires <b>once per dimension</b> — an integrated server has three —
-     * so counting the event reported the server ticking at 60 Hz and divided every per-tick figure by
-     * three. A dedicated server with a modded dimension pack would have divided by more. The game
-     * time is the same for every dimension of one tick, so it is what "a tick" means.
+     * <p>Gated on the game time: {@code LevelTickEvent.Post} fires once per dimension — an integrated
+     * server has three, a modded pack more — so counting the event reported the server ticking at 60 Hz
+     * and divided every per-tick figure by three. The game time is the same for every dimension of one
+     * tick, so it is what "a tick" means.
      *
      * <p>Entity count is a peak rather than an average, for the same reason the frame side's is: the
      * number that matters is how many were being pumped when this cost was paid, and an average over
-     * a window where entities were still spawning understates it. It accumulates <i>across</i> the
+     * a window where entities were still spawning understates it. It accumulates across the
      * dimensions of one tick, which is right — they are one tick's worth of work.
      */
     public static void onLevelTick(boolean clientSide, long gameTime) {
@@ -522,10 +498,9 @@ public final class StudioProfiler {
     /**
      * The slice of {@link #endEval} spent turning a local pose into a model-space one.
      *
-     * <p>Its own counter because it is the part <b>update-rate throttling cannot skip</b>: skipping
-     * an evaluation still leaves a pose to interpolate and compose every frame. Until this was split
-     * out, "evaluation costs 5.98 ms" gave no way to tell whether throttling could remove five of
-     * them or one — every rate tier chosen before measuring it would have been a guess.
+     * <p>Its own counter because it is the part update-rate throttling cannot skip: skipping
+     * an evaluation still leaves a pose to interpolate and compose every frame. Without the split, an
+     * evaluation total gives no way to tell how much of it throttling could ever remove.
      */
     public static void endPose(long start) {
         if (start != 0L) {

@@ -9,12 +9,12 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A named <b>window</b> for the Animation Blueprint: the Event Graph's
- * {@code On Anim Notify State Begin / Tick / End} entries with a matching (or empty) filter run.
+ * A named window for the Animation Blueprint: the Event Graph's {@code On Anim Notify State Begin / Tick / End}
+ * entries with a matching (or empty) filter run.
  *
- * <p>⚠️ Unreal has no such thing — a skeleton notify is instant only, and a window needs a
- * {@code UAnimNotifyState} class (doc 27 §5-1). It is kept because the three entry nodes already
- * exist and an "is attacking" window in the graph should not cost the author a script asset.
+ * <p>Unreal has no such thing — a skeleton notify is instant only, and a window needs a {@code UAnimNotifyState} class
+ * (doc 27 §5-1). Kept because the three entry nodes exist and an "is attacking" window in the graph should not cost the
+ * author a script asset.
  */
 public final class NamedNotifyState extends ConfiguredStateNotify<Void> implements RelabelableByName {
 

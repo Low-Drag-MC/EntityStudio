@@ -8,10 +8,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Montage Notify Window</b> — Unreal's {@code UAnimNotify_PlayMontageNotifyWindow}
- * ({@code AnimNotify_PlayMontageNotify.cpp:55-95}): {@link MontageNotify} with an end. Begin
- * broadcasts {@code OnPlayMontageNotifyBegin}, end {@code OnPlayMontageNotifyEnd}; an attack's
- * damage window is one of these. Montage only, always a branching point, for the same reasons.
+ * Montage Notify Window — Unreal's {@code UAnimNotify_PlayMontageNotifyWindow}: {@link MontageNotify} with an end.
+ * Begin broadcasts {@code OnPlayMontageNotifyBegin}, end {@code OnPlayMontageNotifyEnd}; an {@link AttackNotify} is
+ * heard as one of these too. Montage only, always a branching point, for the same reasons.
  */
 public final class MontageNotifyWindow extends ConfiguredStateNotify<Void> implements RelabelableByName {
 

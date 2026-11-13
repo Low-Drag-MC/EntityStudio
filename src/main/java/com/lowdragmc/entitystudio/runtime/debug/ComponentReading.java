@@ -7,21 +7,19 @@ import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One kind of thing the server reads off a component for the debugger</b> — the half of Unreal's
- * {@code FGameplayDebuggerCategory} that runs where the answer is ({@code CollectData}). The other half,
- * what a person sees, is a client-side {@code ComponentDebugger}, which asks for this by name
+ * One kind of thing the server reads off a component for the debugger — the half of Unreal's
+ * {@code FGameplayDebuggerCategory} that runs where the answer is ({@code CollectData}). The other half, what a person
+ * sees, is a client-side {@code ComponentDebugger}, which asks for this by name
  * ({@code context.reading(SomeReading.INSTANCE)}).
  *
- * <p>⚠️ <b>Why the server reads at all</b>: because that is where the answer is. A client holds what it
- * was told, and what it is told is the replicated half — an ability system's aggregator, a mover's
- * input and the world it was simulated against never reach it. A single-player world does not escape
- * this either: the integrated server is its own thread, and reading its components from the render
- * thread is a race whatever the numbers look like.
+ * <p>The server reads because that is where the answer is. A client holds what it was told, and that is the replicated
+ * half — an ability system's aggregator, a mover's input and the world it was simulated against never reach it. A
+ * single-player world does not escape this either: the integrated server is its own thread, and reading its components
+ * from the render thread is a race whatever the numbers look like.
  *
- * <p>A reading applies to its {@link #target} and every subclass of it — every implementor, for an
- * interface — resolved the way the client's debuggers are ({@link DebugClassChain}). Register it at
- * common setup, on both sides ({@link ComponentReadings#register}): the server takes it, a client
- * decodes it.
+ * <p>A reading applies to its {@link #target} and every subclass of it — every implementor, for an interface —
+ * resolved the way the client's debuggers are ({@link DebugClassChain}). Register it at common setup, on both sides
+ * ({@link ComponentReadings#register}): the server takes it, a client decodes it.
  *
  * @param <C> the component class — or interface — it reads
  * @param <R> the reading — immutable, since it crosses a thread and a wire
@@ -38,10 +36,10 @@ public interface ComponentReading<C, R> {
     StreamCodec<? super RegistryFriendlyByteBuf, R> codec();
 
     /**
-     * <b>Takes a reading</b> — on the server thread, every few ticks, of a component somebody has open.
+     * Takes a reading — on the server thread, every few ticks, of a component somebody has open.
      *
-     * <p>⚠️ A copy, not a view: everything in it must be built fresh, so nobody holds a reference into
-     * a component that is still being ticked.
+     * <p>A copy, not a view: everything in it must be built fresh, so nobody holds a reference into a component that is
+     * still being ticked.
      *
      * @return the reading, or null when there is nothing to say
      */

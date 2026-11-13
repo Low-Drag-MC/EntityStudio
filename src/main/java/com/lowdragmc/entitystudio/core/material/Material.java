@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.material;
 
 /**
- * What a renderer's material slot references: <b>some kind of material</b> — Unreal's
+ * What a renderer's material slot references: some kind of material — Unreal's
  * {@code UMaterialInterface}, of which a material and a material instance are two subclasses
  * (design doc 48 §4.1, §5.2).
  *

@@ -10,10 +10,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 /**
  * Registers the one rpc payload and hands each arrival to {@link ESRpc} on the side it arrived on.
  *
- * <p>Bidirectional on purpose: a server call goes up, a client or multicast call comes down, and
- * the message says which; two payload types would be two codecs for one format. Handled on the
- * main thread of each side, which NeoForge does by default — a handler that touches an entity has
- * to be there anyway.
+ * <p>Bidirectional on purpose: a server call goes up, a client or multicast call comes down, and the message says
+ * which; two payload types would be two codecs for one format. Handled on each side's main thread, NeoForge's
+ * default — a handler that touches an entity has to be there anyway.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class ESRpcNetwork {

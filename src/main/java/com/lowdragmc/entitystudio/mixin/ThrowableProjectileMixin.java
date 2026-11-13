@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * <b>A snowball, an egg or a pearl leaves a turned body from its eyes</b> (doc 43) — the same as
- * {@link AbstractArrowMixin}, for everything thrown.
+ * A snowball, an egg or a pearl leaves a turned body from its eyes (doc 43): the same as {@link AbstractArrowMixin},
+ * for everything thrown.
  */
 @Mixin(ThrowableProjectile.class)
 public abstract class ThrowableProjectileMixin {

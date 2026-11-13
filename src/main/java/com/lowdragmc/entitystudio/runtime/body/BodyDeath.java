@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.body;
 import net.minecraft.world.damagesource.DamageSource;
 
 /**
- * <b>A component that has a say in its body's death</b> (doc 52 §4.18.7). Unreal has no death of its own — each project
+ * A component that has a say in its body's death (doc 52 §4.18.7). Unreal has no death of its own — each project
  * writes one, as Lyra's {@code ULyraHealthComponent} does — and this is the framework's: every component on a dying body that
  * implements it is told, the framework's own and any other mod's alike ({@link BodyDeaths}).
  *

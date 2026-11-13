@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * <b>The hurt tilt, as the struck body's camera says</b> — {@link CameraComponent#hurtTilt}: Minecraft tilts the camera
- * of whoever is looked through as they are struck, by anything, scaled by the player's own Damage Tilt option; the
- * camera scales it once more. Read each frame of the tilt, so a script that changes it takes hold at once.
+ * The hurt tilt, as the struck body's camera says ({@link CameraComponent#hurtTilt}). Minecraft tilts the camera of
+ * whoever is looked through as they are struck, by anything, scaled by the player's own Damage Tilt option; the camera
+ * scales it once more. Read each frame of the tilt, so a script that changes it takes hold at once.
  */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {

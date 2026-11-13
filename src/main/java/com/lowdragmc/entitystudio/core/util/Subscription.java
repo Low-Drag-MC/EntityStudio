@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.util;
 
 /**
- * <b>A listener that can be taken back out</b> — what {@link MulticastDelegate#add} hands back.
+ * A listener that can be taken back out — what {@link MulticastDelegate#add} hands back.
  * Closing it twice is harmless.
  */
 @FunctionalInterface

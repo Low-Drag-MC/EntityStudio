@@ -11,9 +11,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A window whose behaviour is a script</b> — Unreal's Blueprint {@code UAnimNotifyState}
- * subclass; {@link ScriptNotify} with three moments. The script is entered from its
- * {@code Anim Notify State Begin / Tick / End} entries.
+ * A window whose behaviour is a script — Unreal's Blueprint {@code UAnimNotifyState} subclass; {@link ScriptNotify}
+ * with three moments. The script is entered from its {@code Anim Notify State Begin / Tick / End} entries.
  */
 public final class ScriptNotifyState extends ConfiguredStateNotify<Void> implements RelabelableByName {
 

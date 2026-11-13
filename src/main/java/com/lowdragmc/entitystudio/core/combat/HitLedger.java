@@ -3,26 +3,26 @@ package com.lowdragmc.entitystudio.core.combat;
 import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
 
 /**
- * <b>Who one attack window has already hit, and when</b> — the bookkeeping behind "a swing hits a
+ * Who one attack window has already hit, and when — the bookkeeping behind "a swing hits a
  * body once", which every melee system written on Unreal keeps by hand as a {@code TSet<AActor*>}
  * beside its {@code NotifyTick} sweep (design doc 32 §1.1), and which is the same three rules
  * whoever writes it:
  *
  * <ul>
- *   <li>a target is hit <b>once per window</b> — or, with a re-hit interval, once per that many
+ *   <li>a target is hit once per window — or, with a re-hit interval, once per that many
  *       seconds of the window's own time (a whirlwind that keeps cutting);</li>
- *   <li>the window as a whole stops after <b>{@code maxHits}</b> — an area attack that is not
+ *   <li>the window as a whole stops after {@code maxHits} — an area attack that is not
  *       allowed to hit forty things;</li>
  *   <li>and within one tick, however many volumes of one body the sweep passed through, that body
  *       is one hit. That one is not a rule of its own: a re-hit interval is never shorter than a
  *       tick, so the second contact on the same target in the same tick is always "too soon".</li>
  * </ul>
  *
- * <p>Keyed on whatever the caller says a target <i>is</i> — an entity, normally — and pure: no
+ * <p>Keyed on whatever the caller says a target is — an entity, normally — and pure: no
  * clock but {@link #advance}, nothing about levels or shapes, so the arithmetic can be pinned in a
  * unit test and the window that uses it can be driven without a world.
  *
- * <p>⚠️ Steady state allocates nothing: a target seen before is a {@code put} on an existing key.
+ * <p>Steady state allocates nothing: a target seen before is a {@code put} on an existing key.
  * A window that runs for twenty ticks and grazes one body must not cost twenty map entries.
  */
 public final class HitLedger {

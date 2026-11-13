@@ -29,21 +29,17 @@ import org.joml.Vector4f;
 /**
  * The nodes an Event Graph needs that a general-purpose blueprint library has no reason to have.
  *
- * <p>KilaGraph brings the arithmetic, comparison, logic, conversion, control-flow and <b>vector</b>
- * nodes — vectors moved there because "add two vectors" belongs beside "add two floats" — plus
- * strings, lists, maps and read-only world access. What is left for here is the part that is
- * genuinely about animation: <b>damped tracking</b>, <b>previous-frame edges</b>, degrees-based
- * trigonometry, and any notion of the blueprint's <b>parameter block</b>.
+ * <p>KilaGraph brings the arithmetic, comparison, logic, conversion, control-flow and vector nodes, plus strings,
+ * lists, maps and read-only world access. What is left here is the part genuinely about animation: the entries,
+ * damped tracking, previous-frame edges, and the blueprint's parameter block.
  *
- * <p><b>Everything reaches the host through {@link EsEvalEnvironment}, never through
- * {@code VariableStore}.</b> ABP variables live in one place — {@link AnimGraphInstance}'s
- * {@code float[]} — because that block is the ABI the pose graph and the transition rules read
- * (design doc README §4.1). Routing them through KilaGraph's {@code Map<String, Object>} would both
- * box every value every frame and create a second place to declare a variable.
+ * <p>Everything reaches the host through {@link EsEvalEnvironment}, never through {@code VariableStore}. ABP variables
+ * live in one place — {@link AnimGraphInstance}'s {@code float[]} — because that block is the ABI the pose graph and
+ * the transition rules read (design doc README §4.1). Routing them through KilaGraph's {@code Map<String, Object>}
+ * would box every value every frame and create a second place to declare a variable.
  *
- * <p><b>Every node tolerates a null instance.</b> The editor evaluates pins to draw them long
- * before an entity exists, so "no host" is a normal state that yields the declared default — not
- * an exception.
+ * <p>Every node tolerates a null instance: the editor evaluates pins to draw them long before an entity exists, so "no
+ * host" is a normal state that yields the declared default, not an exception.
  */
 public final class EsEventNodes {
 
@@ -72,10 +68,9 @@ public final class EsEventNodes {
     /**
      * Where an update starts — Unreal's {@code Event Blueprint Update Animation}.
      *
-     * <p>Fixed and undeletable ({@link EsEventGraph#isFixedNode}) because "where does this start" is
-     * not a question an author should be able to answer with "nowhere". KilaGraph's own
-     * {@code EntryNode} would have done for the exec pin alone, but it publishes no data, and the
-     * delta has to come from somewhere an author can wire.
+     * <p>Fixed and undeletable ({@link EsEventGraph#isFixedNode}): "where does this start" is not a question an author
+     * should be able to answer with "nowhere". KilaGraph's own {@code EntryNode} would do for the exec pin alone, but
+     * it publishes no data, and the delta has to come from somewhere an author can wire.
      */
     @NodeAttribute(name = "es_event_entry", group = GROUP, graphTypes = EsEventGraph.class)
     public static class Entry extends AnnotatedNode {
@@ -143,8 +138,8 @@ public final class EsEventNodes {
     }
 
     /**
-     * What the four notify entries have in common, for {@link EsEventGraph#notifyHandlers} to index
-     * them by: which name they listen for and which moment they are entered on.
+     * What the four notify entries have in common, for {@link EsEventGraph#notifyHandlers} to index them by: which name
+     * they listen for and which moment they are entered on.
      */
     public interface NotifyEntry {
         /** Which notify name this reacts to; empty matches all of them. */
@@ -165,29 +160,27 @@ public final class EsEventNodes {
     }
 
     /**
-     * Runs when a <b>point</b> notify fires — Unreal's {@code AnimNotify_<Name>} event node.
+     * Runs when a point notify fires — Unreal's {@code AnimNotify_<Name>} event node.
      *
-     * <p>The <b>second</b> way this graph gets entered, and the only thing that makes a named notify
-     * an author places in the clip editor do anything. Unreal dispatches a named notify by looking
-     * for a function called {@code AnimNotify_<Name>} on the AnimInstance
-     * ({@code AnimInstance.cpp:2071-2124}); the same idea with the name in an option instead of in
-     * the identifier, because a node's title is not something an author should have to spell twice.
+     * <p>The only thing that makes a named notify an author places in the clip editor do anything. Unreal dispatches a
+     * named notify by looking for a function called {@code AnimNotify_<Name>} on the AnimInstance
+     * ({@code UAnimInstance::TriggerSingleAnimNotify}); the same idea with the name in an option instead of in the
+     * identifier, because a node's title is not something an author should have to spell twice.
      *
-     * <p><b>Named notifies only</b> ({@code es:notify}). A notify of another type — a sound, a
-     * script, a montage notify — runs its own code and never reaches this graph, as in Unreal.
-     * A notify's settings are that type's fields, so there is no arguments pin here: a footstep
-     * that wants a surface is a named notify per surface, or a script notify with a field.
+     * <p>Named notifies only ({@code es:notify}). A notify of another type — a sound, a script, a montage notify — runs
+     * its own code and never reaches this graph, as in Unreal. A notify's settings are that type's fields, so there is
+     * no arguments pin here: a footstep that wants a surface is a named notify per surface, or a script notify with a
+     * field.
      *
-     * <p><b>Not fixed and not unique.</b> Unlike {@link Entry} this is placed by the author, as many
-     * times as there are notifies to react to; a graph with none simply never enters here.
+     * <p>Not fixed and not unique: unlike {@link Entry}, the author places it as many times as there are notifies to
+     * react to.
      *
-     * <p>An empty {@code notify} matches <b>every</b> notify, which is what {@link #name} is for:
-     * one handler that switches on the name, for authors who would rather not place ten nodes. A
-     * non-empty one is compared exactly — no prefixes, no case folding, because a notify that fires
-     * for a name the author did not write is worse than one that never fires.
+     * <p>An empty {@code notify} matches every notify, which is what {@link #name} is for: one handler that switches on
+     * the name. A non-empty one is compared exactly — no prefixes, no case folding — because a notify that fires for a
+     * name the author did not write is worse than one that never fires.
      *
-     * <p><b>On the game thread, after the frame's animation work has been joined</b> — never from
-     * inside the pose walk. See {@code AnimGraphInstance.dispatchNotifies}.
+     * <p>On the game thread, after the frame's animation work has been joined, never from inside the pose walk. See
+     * {@code AnimGraphInstance.dispatchNotifies}.
      */
     @NodeAttribute(name = "es_on_anim_notify", group = GROUP, graphTypes = EsEventGraph.class)
     public static class OnAnimNotify extends AnnotatedNode implements NotifyEntry {
@@ -214,20 +207,19 @@ public final class EsEventNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            // Null is normal, not a failure: the editor pulls these pins to draw them long before
-            // any entity exists, and every node here has to answer its declared default instead.
+            // null is normal: the editor pulls these pins to draw them long before any entity exists
             publishNotify(ctx, fireOf(ctx));
             ctx.flow("next");
         }
     }
 
     /**
-     * Runs when the playhead <b>enters</b> a state notify's window — Unreal's
-     * {@code UAnimNotifyState::NotifyBegin}, as a named entry.
+     * Runs when the playhead enters a state notify's window — Unreal's {@code UAnimNotifyState::NotifyBegin}, as a
+     * named entry.
      *
-     * <p>Unreal has no named form of a state (a window needs a {@code NotifyStateClass}); ours do,
-     * because the commonest thing an Animation Blueprint wants from a window — "set a variable
-     * while this is true" — should not need a script asset (doc 24 §3.4).
+     * <p>Unreal has no named form of a state (a window needs a {@code NotifyStateClass}); ours do, because the
+     * commonest thing an Animation Blueprint wants from a window — "set a variable while this is true" — should not
+     * need a script asset (doc 24 §3.4).
      */
     @NodeAttribute(name = "es_on_anim_notify_state_begin", group = GROUP, graphTypes = EsEventGraph.class)
     public static class OnAnimNotifyStateBegin extends AnnotatedNode implements NotifyEntry {
@@ -264,8 +256,8 @@ public final class EsEventNodes {
     }
 
     /**
-     * Runs every dispatch the playhead is <b>inside</b> a state notify's window — Unreal's
-     * {@code NotifyTick}. Once per frame on a client; once per tick on a server.
+     * Runs every dispatch the playhead is inside a state notify's window — Unreal's {@code NotifyTick}. Once per frame
+     * on a client; once per tick on a server.
      */
     @NodeAttribute(name = "es_on_anim_notify_state_tick", group = GROUP, graphTypes = EsEventGraph.class)
     public static class OnAnimNotifyStateTick extends AnnotatedNode implements NotifyEntry {
@@ -302,8 +294,8 @@ public final class EsEventNodes {
     }
 
     /**
-     * Runs when the playhead <b>leaves</b> a state notify's window, or the animation stops inside
-     * it — Unreal's {@code NotifyEnd}. {@link #reachedEnd} tells the two apart.
+     * Runs when the playhead leaves a state notify's window, or the animation stops inside it — Unreal's
+     * {@code NotifyEnd}. {@link #reachedEnd} tells the two apart.
      */
     @NodeAttribute(name = "es_on_anim_notify_state_end", group = GROUP, graphTypes = EsEventGraph.class)
     public static class OnAnimNotifyStateEnd extends AnnotatedNode implements NotifyEntry {
@@ -342,12 +334,9 @@ public final class EsEventNodes {
     // ---- parameter block access
 
     /**
-     * Reads an ABP variable.
-     *
-     * <p>The output pin follows the variable's declared type, so a Vector3 variable yields a vector
-     * pin and a width-4 one yields whatever {@link EsTypeHandles} minted for that width. Typing it
-     * from the option rather than fixing it at Float is what stops a wider variable from silently
-     * arriving as its first component.
+     * Reads an ABP variable. The output pin follows the variable's declared type — a vector pin for a Vector3, whatever
+     * {@link EsTypeHandles} minted for a width-4 one — so a wider variable does not silently arrive as its first
+     * component.
      */
     @NodeAttribute(name = "es_get_variable", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetVariable extends AnnotatedNode {
@@ -374,13 +363,12 @@ public final class EsEventNodes {
                 ctx.setOutput("out", 0f);
                 return;
             }
-            // The reference lane first: a reference has no parameter slot, so asking for one would
-            // fall through to "unknown variable" and publish a float where an object was declared.
+            // the reference lane first: a reference has no parameter slot, so asking for one would fall through to
+            // "unknown variable" and publish a float where an object was declared
             int refIndex = instance.refIndex(name);
             if (refIndex >= 0) {
-                // null is published as null rather than swapped for something: a reference pointing
-                // at nothing has to arrive downstream AS nothing, or a reader falls back to a
-                // default and the graph quietly reads the wrong object.
+                // null published as null: a reference pointing at nothing has to arrive downstream as nothing, or a
+                // reader falls back to a default and the graph quietly reads the wrong object
                 ctx.setOutput("out", instance.getRef(refIndex));
                 return;
             }
@@ -391,9 +379,8 @@ public final class EsEventNodes {
             }
             var params = instance.binding().graph().params();
             int variable = params.indexOf(name);
-            // A boolean lives in the parameter block as 0/1, but its pin is BOOL and every consumer
-            // downstream — KilaGraph's Branch above all — asks for a real Boolean. Publishing the
-            // float would coerce to nothing and silently take the false arm.
+            // a boolean lives in the block as 0/1, but its pin is BOOL and every consumer downstream (KilaGraph's
+            // Branch above all) asks for a real Boolean: a float would coerce to nothing and take the false arm
             if (variable >= 0 && params.type(variable).widget() == VarType.Widget.BOOLEAN) {
                 ctx.setOutput("out", (Object) (instance.getParam(slot) > 0.5f));
                 return;
@@ -417,10 +404,9 @@ public final class EsEventNodes {
     /**
      * Writes an ABP variable — the statement the whole graph exists to produce.
      *
-     * <p>A statement after it reads the write, through any {@code Get} of the variable: a pure node is worked out
-     * again for each exec node that reads it (KilaGraph, as Unreal). The compiled Event Graph guarantees a statement
-     * sees the statements before it, and that guarantee has a test with its name on it. What still needs telling is
-     * the blackboard's copy ({@link EsEventGraph#variableWritten}).
+     * <p>A statement after it reads the write through any {@code Get} of the variable: a pure node is worked out again
+     * for each exec node that reads it (KilaGraph, as Unreal). What still needs telling is the blackboard's copy
+     * ({@link EsEventGraph#variableWritten}).
      */
     @NodeAttribute(name = "es_set_variable", group = GROUP, graphTypes = EsEventGraph.class)
     public static class SetVariable extends AnnotatedNode {
@@ -452,10 +438,9 @@ public final class EsEventNodes {
             if (instance != null && !name.isEmpty()) {
                 int refIndex = instance.refIndex(name);
                 if (refIndex >= 0) {
-                    // A reference has no authored value, so this IS how one gets set from inside
-                    // a graph — pick a target, follow whoever hit me. Stored as handed over: the
-                    // pin is typed from the variable's own value class, and every reader casts, so
-                    // a wrong object reads as nothing wherever it is used without a check here.
+                    // a reference has no authored value, so this is how one gets set from inside a graph (pick a
+                    // target, follow whoever hit me). Stored as handed over: the pin is typed from the variable's own
+                    // value class and every reader casts, so a wrong object reads as nothing wherever it is used
                     instance.setRef(refIndex, ctx.getInputRaw("value"));
                     EsEventGraph.variableWritten(ctx.getExecutor(), name);
                     ctx.flow("next");
@@ -493,12 +478,12 @@ public final class EsEventNodes {
     /**
      * What a node that remembers keeps between runs, made once per node so a step allocates nothing.
      *
-     * <p>⚠️ <b>It steps once per run, however many times it is read.</b> A pure node is worked out again
-     * for each exec node that reads it (KilaGraph, as Unreal), and the end-of-run sweep reads every one of
-     * these besides ({@code EsEventGraph.statefulOutputs}); a memory stepped on every read would move twice
-     * in a frame that read it twice — a curve that converges to the right value along the wrong path. So
-     * the first read of a run steps and keeps its answer, and every later read in that run gets the same.
-     * Memory lives in the executor's node state: per entity, and kept across {@code executeFrom} calls.
+     * <p>It steps once per run, however many times it is read. A pure node is worked out again for each exec node that
+     * reads it (KilaGraph, as Unreal), and the end-of-run sweep reads every one of these besides
+     * ({@code EsEventGraph.statefulOutputs}); a memory stepped on every read would move twice in a frame that read it
+     * twice — a curve that converges to the right value along the wrong path. So the first read of a run steps and
+     * keeps its answer, and every later read in that run gets the same. Memory lives in the executor's node state: per
+     * entity, and kept across {@code executeFrom} calls.
      */
     static final class Memory {
         float value;
@@ -532,10 +517,9 @@ public final class EsEventNodes {
     }
 
     /**
-     * Eases {@code current} toward {@code target} — Unreal's {@code FInterp To}.
-     *
-     * <p>The alpha is {@code clamp(rate × dt)}, so the accumulated delta of a run skipped by Update
-     * Rate Optimization lands on the same curve as running every frame. One step per run ({@link Memory}).
+     * Eases {@code current} toward {@code target} — Unreal's {@code FInterp To}. The alpha is {@code clamp(rate × dt)},
+     * so the accumulated delta of a run skipped by Update Rate Optimization lands on the same curve as running every
+     * frame. One step per run ({@link Memory}).
      */
     @NodeAttribute(name = "es_interp_to", group = GROUP, graphTypes = EsEventGraph.class)
     public static class InterpTo extends AnnotatedNode {
@@ -557,17 +541,15 @@ public final class EsEventNodes {
                 float target = ctx.getFloat("target", 0f);
                 float speed = ctx.getFloat("rate", 10f);
                 float dt = env == null ? 0f : env.deltaSeconds();
-                // Seeded at zero, not at the target. Seeding at the target makes the very first update
-                // land exactly on it and every later one stay there — a node that eases nothing, while
-                // every assertion of the form "it reached the target" passes. That is what the state
-                // slot did before this was a blueprint: it started at zero and eased up.
+                // seeded at zero, not at the target: seeding at the target lands the first update exactly on it and
+                // every later one stays there — a node that eases nothing while every "it reached the target"
+                // assertion passes. The state slot this replaced also started at zero and eased up
                 float current = memory.seeded ? memory.value : 0f;
                 float alpha = Math.min(1f, Math.max(0f, speed * dt));
                 float next = current + (target - current) * alpha;
-                // A NaN reaching the memory is permanent: every later frame computes from it and stays
-                // NaN, for this entity, forever — and a NaN target is one Divide-by-zero or one
-                // normalize of a zero vector upstream away. Holding the last good value degrades to
-                // "stopped easing" instead of "this character is broken until it despawns".
+                // a NaN reaching the memory is permanent (every later frame computes from it), and a NaN target is one
+                // divide by zero or one normalize of a zero vector upstream away. Holding the last good value degrades
+                // to "stopped easing" instead of "this character is broken until it despawns"
                 if (Float.isFinite(next)) {
                     memory.value = next;
                     memory.seeded = true;
@@ -581,9 +563,9 @@ public final class EsEventNodes {
     }
 
     /**
-     * The value this pin had on the previous run — the edge detector every "did it just change"
-     * question is built from. One step per run ({@link Memory}): a second read in the same run is not a
-     * later run, and must not hand out what the first read just remembered.
+     * The value this pin had on the previous run — the edge detector every "did it just change" question is built
+     * from. One step per run ({@link Memory}): a second read in the same run is not a later run, and must not hand out
+     * what the first read just remembered.
      */
     @NodeAttribute(name = "es_previous_value", group = GROUP, graphTypes = EsEventGraph.class)
     public static class PreviousValue extends AnnotatedNode {
@@ -607,31 +589,25 @@ public final class EsEventNodes {
         }
     }
 
-    // ---- vector arithmetic lives in KilaGraph now
+    // ---- not here
     //
-    //      Make / Break / Add / Subtract / Scale / Dot / Length / Normalize / Distance / Lerp /
-    //      Cross / Flatten / Yaw Between are blueprint nodes in com.lowdragmc.kilagraph.blueprint
-    //      .nodes.vector. "Add two vectors" belongs beside "add two floats", not in an animation
-    //      mod — and a second set here would mean two pin types for the same three floats that
-    //      look identical and refuse to connect.
-
-    // ---- what the character is doing, the curves it plays and the degree arithmetic are members.
+    //      Vector arithmetic is KilaGraph's (com.lowdragmc.kilagraph.blueprint.nodes.vector): "add two vectors"
+    //      belongs beside "add two floats", and a second set here would mean two pin types for the same three floats
+    //      that look identical and refuse to connect.
     //
-    //      The mover's state, Get Curve Value, Calculate Direction and the degree-based trigonometry
-    //      used to be nodes here. They are script members now (doc 47 §12) — MovementComponent,
-    //      AnimationBlueprintRun, AnimationLibrary, MathLibrary — so a mod's own component shows up
-    //      in this graph the way ours do, without a node class. What is left here is what a member
-    //      cannot be: entries, the parameter block, and nodes that remember across updates.
+    //      The mover's state, Get Curve Value, Calculate Direction and the degree-based trigonometry are script
+    //      members (doc 47 §12) — MovementComponent, AnimationBlueprintRun, AnimationLibrary, MathLibrary — so a mod's
+    //      own component shows up in this graph the way ours do, without a node class. What is left here is what a
+    //      member cannot be: entries, the parameter block, and nodes that remember across updates.
 
     // ---- shared helpers
 
     /**
-     * Component {@code c} of what is behind a pin, whatever width it carries — 0 past its width.
+     * Component {@code c} of what is behind a pin, whatever width it carries; 0 past its width.
      *
-     * <p>Vector operations are width-polymorphic — that is the whole reason {@code VarType} is a
-     * registry rather than an enum, and a mod's width-4 type has to work in the same nodes a
-     * Vector3 does. Reading components rather than casting to {@code Vector3f} is what keeps that
-     * true: casting would silently drop the fourth one. One at a time, so a vector written every
+     * <p>Vector operations are width-polymorphic — the reason {@code VarType} is a registry rather than an enum — and a
+     * mod's width-4 type has to work in the same nodes a Vector3 does. Reading components rather than casting to
+     * {@code Vector3f} keeps that true: a cast would silently drop the fourth. One at a time, so a vector written every
      * frame allocates nothing.
      */
     private static float componentOf(Object raw, int c) {
@@ -645,12 +621,11 @@ public final class EsEventNodes {
     }
 
     /**
-     * The pin type for whatever variable an option names, resolved through the graph's declared
-     * variable types.
+     * The pin type for whatever variable an option names, resolved through the graph's declared variable types.
      *
-     * <p>Falls back to Float when the graph cannot say — a node dropped into a bare preview, or an
-     * option naming a variable that was since renamed. A wrong-but-connectable pin is better than a
-     * crash here: the author sees a type mismatch, not a missing node.
+     * <p>Float when the graph cannot say — a node dropped into a bare preview, or an option naming a variable since
+     * renamed. A wrong-but-connectable pin is better than a crash here: the author sees a type mismatch, not a missing
+     * node.
      */
     private static TypeHandle pinTypeFor(AnnotatedNode node, String varName) {
         VarType type = EsEventGraph.declaredTypeOf(node, varName);
@@ -658,9 +633,9 @@ public final class EsEventNodes {
     }
 
     static {
-        // A class-load ordering note rather than a behaviour: the vector handle must be the one
-        // EntityStudio minted, or KilaGraph's reflection would mint a second Vector3f handle whose
-        // identification string differs and whose pins therefore refuse to connect to ours.
+        // a class-load ordering note rather than a behaviour: the vector handle must be the one EntityStudio minted, or
+        // KilaGraph's reflection would mint a second Vector3f handle whose identification string differs and whose
+        // pins therefore refuse to connect to ours
         EntityStudio.LOGGER.debug("Event Graph node set loaded");
     }
 }

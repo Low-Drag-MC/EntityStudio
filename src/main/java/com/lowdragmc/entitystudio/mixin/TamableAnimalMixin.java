@@ -9,10 +9,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * <b>A tamed animal on a team of ours answers by it</b> (doc 52 §4.19.21): vanilla's tamed animal answers the allies
- * question by its owner and never reaches {@code Entity.isAlliedTo} ({@code TamableAnimal.java:218-230}), so a wolf put on
- * a team, its owner on none, went for its own teammates — every bite refused. Where both are on a team of ours, ours is
- * the answer, as {@code EntityMixin}'s; otherwise the owner's word stands.
+ * A tamed animal on a team of ours answers by it (doc 52 §4.19.21). Vanilla's {@code TamableAnimal.isAlliedTo} answers
+ * by its owner and never reaches {@code Entity.isAlliedTo}, so a wolf put on a team, its owner on none, went for its
+ * own teammates, every bite refused. Where both are on a team of ours, ours is the answer, as in {@code EntityMixin};
+ * otherwise the owner's word stands.
  */
 @Mixin(TamableAnimal.class)
 public abstract class TamableAnimalMixin {

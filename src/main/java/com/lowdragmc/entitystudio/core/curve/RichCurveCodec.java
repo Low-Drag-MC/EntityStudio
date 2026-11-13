@@ -11,10 +11,9 @@ import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A curve saved</b> — the one form a {@link RichCurve} takes wherever it is kept (doc 53): the nine fields of each of
- * Unreal's keys ({@code RichCurve.cpp:163-183}) as packed arrays, then its default value when set and its extrapolation when
- * not constant ({@link #writeCurve}); and that same compound as text ({@link #toText}) where only a string can be kept — an
- * animation graph node's option.
+ * A curve saved — the one form a {@link RichCurve} takes wherever it is kept (doc 53): the nine fields of each of Unreal's
+ * keys as packed arrays, then its default value when set and its extrapolation when not constant ({@link #writeCurve}); and
+ * that same compound as text ({@link #toText}) where only a string can be kept — an animation graph node's option.
  */
 public final class RichCurveCodec {
 

@@ -8,17 +8,15 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>Montage Notify</b> — Unreal's {@code UAnimNotify_PlayMontageNotify}
- * ({@code AnimNotify_PlayMontageNotify.cpp}): the notify that goes back to <i>whoever called
- * Play Montage</i>. It broadcasts {@code OnPlayMontageNotifyBegin} with its name; the
- * {@code Play Montage} node that started this play hears it on its {@code onNotifyBegin} pin
- * (matched by montage instance id, like {@code UPlayMontageCallbackProxy::IsNotifyValid}), and
- * every {@code On Montage Notify Begin} entry on the prefab's scripts hears it by name.
+ * Montage Notify — Unreal's {@code UAnimNotify_PlayMontageNotify}: the notify that goes back to whoever called Play
+ * Montage. It broadcasts {@code OnPlayMontageNotifyBegin} with its name; the {@code Play Montage} node that started
+ * this play hears it on its {@code onNotifyBegin} pin (matched by montage instance id, like
+ * {@code UPlayMontageCallbackProxy::IsNotifyValid}), and every {@code On Montage Notify Begin} entry on the prefab's
+ * scripts hears it by name.
  *
- * <p><b>Montage only</b>, as Unreal's {@code CanBePlaced} has it ({@code .cpp:41-44}): a clip has
- * no Play Montage call to return to. And always a branching point ({@code bIsNativeBranchingPoint},
- * {@code .cpp:18}), so it fires at its instant rather than at the frame's join — a combo window
- * that opened a frame late would eat the input that was meant for it.
+ * <p>Montage only, as Unreal's {@code CanBePlaced} has it: a clip has no Play Montage call to return to. And always a
+ * branching point ({@code bIsNativeBranchingPoint}, set in its constructor), so it fires at its instant rather than at
+ * the frame's join — a combo window that opened a frame late would eat the input that was meant for it.
  */
 public final class MontageNotify extends ConfiguredInstantNotify implements RelabelableByName {
 
@@ -74,11 +72,8 @@ public final class MontageNotify extends ConfiguredInstantNotify implements Rela
     }
 
     /**
-     * Shared with the window: nothing to reach off a montage play, which is what Unreal's does too.
-     *
-     * <p>Also shared with {@link AttackNotify}, whose window is a montage notify window that hits:
-     * a script that wants "the blade is live" — an FX, a stance, a counter — should not need a
-     * second notify beside the one that does the hitting.
+     * Shared with the window and with {@link AttackNotify}, whose window is a montage notify window that hits (see its
+     * {@code begin}). Off a montage play there is nothing to reach, as with Unreal's.
      */
     static void broadcast(NotifyContext ctx, String name, boolean begin) {
         MontagePlayer player = ctx.montages();

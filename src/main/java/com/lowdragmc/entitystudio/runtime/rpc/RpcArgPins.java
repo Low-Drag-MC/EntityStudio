@@ -9,45 +9,38 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The argument types whose pin is not the thing they travel as</b>, and how the two are joined.
+ * The argument types whose pin is not the thing they travel as, and how the two are joined.
  *
- * <p>{@code entity}, {@code object_ref} and {@code component_ref} cross the wire as an id, a uuid
- * and a slot, and no author has one of those in hand. What they have is an {@code Entity}, an
- * {@link ESObject} and an {@code ESComponent} — so the pin is the live thing, the carrier is the
- * address, and three things have to agree about the pair:
+ * <p>{@code entity}, {@code object_ref} and {@code component_ref} cross the wire as an entity id and uuids, and no
+ * author has those in hand: what they have is an {@code Entity}, an {@link ESObject} and an {@code ESComponent}. So
+ * the pin is the live thing, the carrier is the address, and three things have to agree about the pair:
  *
  * <ol>
- *   <li>on the way <b>out</b>, the live thing becomes the address — the type's own {@code coerce},
- *       which is already given at {@code RpcArgTypes.register} and so already sits beside the type;</li>
- *   <li>what <b>pin</b> the parameter row offers and a declaration is stored as;</li>
- *   <li>on the way <b>in</b>, the address becomes the receiver's own live thing.</li>
+ *   <li>on the way out, the live thing becomes the address — the type's own {@code coerce}, given at
+ *       {@code RpcArgTypes.register} and so already beside the type;</li>
+ *   <li>what pin the parameter row offers and a declaration is stored as;</li>
+ *   <li>on the way in, the address becomes the receiver's own live thing.</li>
  * </ol>
  *
- * <p>(2) and (3) used to be a hardcoded chain each — an {@code if} per type in
- * {@link RpcArgHandles#handleOf} and an {@code instanceof} per type in {@code EsScriptNodes} — in
- * two files that had to be kept in step with a third by hand. Adding a fourth such type meant
- * remembering all three, and forgetting (3) is silent: the handler is handed the address instead of
- * the object and the graph simply does nothing. So they are declared here instead, next to the
- * registration, and the two readers ask.
+ * <p>(2) and (3) are declared here, next to the registration, and their two readers
+ * ({@link RpcArgHandles#handleOf}, {@code EsScriptNodes}) ask. Each used to be a hardcoded chain per type in its
+ * reader, kept in step by hand, and forgetting (3) is silent: the handler is handed the address instead of the object
+ * and the graph simply does nothing.
  *
- * <h2>⚠️ Declared from {@code EsRpcArgTypes}, which is bootstrapped, not class-loaded</h2>
+ * <p>Declared from {@code EsRpcArgTypes}, which is bootstrapped from common setup, not class-loaded — the rule and the
+ * reason of {@code RpcArgTypes}: a reader that runs before the declaring class has loaded sees an empty table and
+ * quietly falls back to "the pin is the carrier", a wrong pin rather than a missing one. {@code RpcGameTest} holds the
+ * round trip.
  *
- * <p>Same rule and same reason as {@code RpcArgTypes}: a reader that runs before the declaring class
- * has loaded sees an empty table and quietly falls back to "the pin is the carrier", which is a
- * wrong pin rather than a missing one. {@code EsRpcArgTypes.bootstrap()} is called from common
- * setup; {@code RpcGameTest} holds the round trip.
- *
- * <p>This lives in {@code runtime} rather than beside the registry because a {@link TypeHandle} is
- * KilaGraph's and an {@link ESObject} is this game's — {@code core} knows neither.
+ * <p>In {@code runtime} rather than beside the registry because a {@link TypeHandle} is KilaGraph's and an
+ * {@link ESObject} is this game's; {@code core} knows neither.
  */
 public final class RpcArgPins {
 
     /**
-     * What a reference is resolved against on the side it arrives on.
-     *
-     * <p>⚠️ The <b>receiver's</b> root, not the sender's: an {@code ESObjectRef} is a uuid within one
-     * prefab instance, so "the object at this place in your copy" is the whole meaning of sending
-     * one. See {@code EsRpcArgTypes}.
+     * What a reference is resolved against on the side it arrives on: the receiver's root, not the sender's. An
+     * {@code ESObjectRef} is a uuid within one prefab instance, so "the object at this place in your copy" is the whole
+     * meaning of sending one ({@code EsRpcArgTypes}).
      */
     public record Side(@Nullable Level level, @Nullable ESObject receiverRoot) {
 
@@ -69,8 +62,7 @@ public final class RpcArgPins {
     private RpcArgPins() {}
 
     /**
-     * Says that this type's pin is {@code handle} rather than its carrier, and how one becomes the
-     * other on arrival.
+     * Says that this type's pin is {@code handle} rather than its carrier, and how one becomes the other on arrival.
      *
      * @throws IllegalArgumentException if the type already declared one
      */
@@ -90,11 +82,9 @@ public final class RpcArgPins {
     }
 
     /**
-     * The live thing a value names on this side; anything that is not a declared carrier is itself.
-     *
-     * <p>Matched by {@code isInstance} rather than by exact class so that a carrier with a
-     * refinement of its own still resolves — the registry already guarantees one type per class, so
-     * at most one declaration can match.
+     * The live thing a value names on this side; anything that is not a declared carrier is itself. Matched by
+     * {@code isInstance} rather than exact class so a carrier with a refinement of its own still resolves; the registry
+     * guarantees one type per class, so at most one declaration can match.
      */
     @Nullable
     public static synchronized Object arrive(@Nullable Object value, Side side) {

@@ -40,39 +40,33 @@ import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>How much room this body takes up in the world</b> — the one box Minecraft moves, pushes and
+ * How much room this body takes up in the world — the one box Minecraft moves, pushes and
  * looks out of, sized by the prefab instead of by the host entity's class.
  *
  * <p>This is doc 28's first layer and only that: the movement shape. It says nothing about what can
  * hit the body (that is a {@code collider}, layer two) and it is deliberately one per driving tree,
  * because an entity has exactly one bounding box. Unreal draws the same line — the capsule a
  * {@code CharacterMovementComponent} moves is a single, always-upright shape and the mesh's collision
- * is a separate, query-only affair ({@code Character.h:358}, {@code BaseEngine.ini} {@code CharacterMesh}).
+ * is a separate, query-only affair ({@code ACharacter::CapsuleComponent}, {@code BaseEngine.ini}'s
+ * {@code CharacterMesh} profile).
  *
- * <h2>Per tag the mover holds</h2>
- *
- * <p>A standing box, and a list of others: the first row whose tag the driving mover's simulation
- * holds is the box the body wears ({@link #rowFor}); none held, the standing box (doc 62 §10). Only
+ * <p>Per tag the mover holds: a standing box, and a list of others. The first row whose tag the driving mover's
+ * simulation holds is the box the body wears ({@link #rowFor}); none held, the standing box (doc 62 §10). Only
  * simulation tags count, so the server and a predicting client reach the same box. The vanilla pose
  * is decided apart from this, by {@link Stance}.
  *
  * <p>The boxes reach the entity through NeoForge's {@code EntityEvent.Size}, fired from
  * {@code Entity.refreshDimensions()} for players as for everything else, so no mixin is involved
- * and the eye height — the camera — comes along for free ({@code Entity.java:2970}).
+ * and the eye height — the camera — comes along for free.
  *
- * <h2>Growing needs room</h2>
- *
- * <p>Vanilla does not push a <i>player</i> out of blocks when its box grows
+ * <p>Growing needs room. Vanilla does not push a player out of blocks when its box grows
  * ({@code refreshDimensions}'s {@code !(this instanceof Player)}), so a body standing up under a low
  * ceiling would simply be inside the ceiling. The mover therefore holds the smaller stance until
  * there is room — Mover 2.0's {@code FStanceModifier::CanExpand()} — and {@link BodyShapes#settle}
  * is where that decision lives.
  *
- * <h2>What is not here</h2>
- *
- * <p>{@code noPhysics} for a flying body is not in this component yet: {@code Player.tick()} writes
- * {@code noPhysics = isSpectator()} every tick ({@code Player.java:258}), so for a player host it
- * would take a mixin rather than a field. Recorded in doc 28 §3 as a follow-up.
+ * <p>Not here yet: {@code noPhysics} for a flying body. {@code Player.tick()} writes {@code noPhysics = isSpectator()}
+ * every tick, so for a player host it would take a mixin rather than a field (doc 28 §3, a follow-up).
  */
 public class BodyShapeComponent extends ESComponent {
 
@@ -112,7 +106,7 @@ public class BodyShapeComponent extends ESComponent {
     protected float stepHeight = 0.6f;
 
     /**
-     * <b>What this body answers as, to queries</b> — the collision profile of the entity's own box
+     * What this body answers as, to queries — the collision profile of the entity's own box
      * (doc 41 §3.4), shown as its preset. Unreal's capsule profile ({@code Pawn}). Nothing to do with
      * walking: that is the boxes above.
      */
@@ -138,7 +132,7 @@ public class BodyShapeComponent extends ESComponent {
     protected CanBeCharacterBase canCharacterStepUpOn = CanBeCharacterBase.NO;
 
     /**
-     * <b>Whether navigation takes the body's box for something in the way</b> — Unreal's {@code bDynamicObstacle} on a
+     * Whether navigation takes the body's box for something in the way — Unreal's {@code bDynamicObstacle} on a
      * shape (doc 60 §3.1): the ground under it becomes the obstacle area, so a path goes round whenever there is a way
      * round, and it follows the body. Off by default: a body is in nobody's way.
      */
@@ -628,7 +622,7 @@ public class BodyShapeComponent extends ESComponent {
      * Switched off, removed, or the tree destroyed: the host gets its own box back.
      *
      * <p>Every removal path arrives here — {@code ESEntityRuntime.release} takes the tree out of
-     * its map <i>before</i> destroying it, so by the time this runs the resolver already answers
+     * its map before destroying it, so by the time this runs the resolver already answers
      * "no shape" for the entity and one refresh restores vanilla's dimensions.
      */
     @Override

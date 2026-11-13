@@ -20,20 +20,18 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The part of a script notify that runs the script — shared by {@link ScriptNotify} and
- * {@link ScriptNotifyState}, one per notify instance.
+ * The part of a script notify that runs the script — shared by {@link ScriptNotify} and {@link ScriptNotifyState},
+ * one per notify instance.
  *
- * <p><b>One runner per notify per side, like Unreal's const notify object per class.</b> The notify
- * lives on the asset, so every entity playing it shares the runner — and its graph keeps no memory
- * per entity. Two sides, because a single-player world is one process holding a client and an
- * integrated server, each delivering notifies on its own thread, and an executor is not
- * thread-safe.
+ * <p>One runner per notify per side, like Unreal's const notify object per class. The notify lives on the asset, so
+ * every entity playing it shares the runner, and its graph keeps no memory per entity. Two sides, because a
+ * single-player world is one process holding a client and an integrated server, each delivering notifies on its own
+ * thread, and an executor is not thread-safe.
  *
- * <p>⚠️ <b>Let go with the world, not with the asset.</b> The notify lives on the asset, and a client's
- * library lives as long as the game does; the runner keeps what a script keeps between runs — its
- * variables, what a node remembers, what a member node last handed back or was aimed at — so it would
- * keep the last entity it ran for, and that world, after the client left it. The client's are dropped
- * when it does ({@link #releaseClientSide}), and made again by the next world's first notify. The
+ * <p>Let go with the world, not with the asset. A client's library lives as long as the game does, and the runner
+ * keeps what a script keeps between runs — its variables, what a node remembers, what a member node last handed back
+ * or was aimed at — so it would keep the last entity it ran for, and that world, after the client left it. The
+ * client's are dropped when it does ({@link #releaseClientSide}) and made again by the next world's first notify. The
  * server's go with the server's library, which is made anew when the server stops.
  */
 public final class ScriptNotifyRunner {
@@ -76,10 +74,9 @@ public final class ScriptNotifyRunner {
         boolean attempted;
 
         /**
-         * Re-resolves when the library hands out another tag — which is how a saved-over asset
-         * shows. ⚠️ A tag that produced no runner is not retried: the factory logs the failure with
-         * its stack trace, and a broken graph on a state notify would otherwise be re-parsed and
-         * re-logged on every frame the window is open.
+         * Re-resolves when the library hands out another tag, which is how a saved-over asset shows. A tag that
+         * produced no runner is not retried: the factory logs the failure with its stack trace, and a broken graph on a
+         * state notify would otherwise be re-parsed and re-logged on every frame the window is open.
          */
         void follow(@Nullable CompoundTag current) {
             if (current == tag && attempted) {
@@ -126,12 +123,12 @@ public final class ScriptNotifyRunner {
     }
 
     /**
-     * Resolves the script through the animated object's tree and runs the entries for this phase
-     * whose filter accepts the notify's name.
+     * Resolves the script through the animated object's tree and runs the entries for this phase whose filter accepts
+     * the notify's name.
      *
-     * <p>The host is the animated {@link ESObject}; its tree is what knows which library to ask and
-     * which side this is. A context with no object behind it — a hand-driven instance in a test —
-     * resolves nothing and runs nothing, which is the honest answer rather than a guess at a library.
+     * <p>The host is the animated {@link ESObject}; its tree knows which library to ask and which side this is. A
+     * context with no object behind it (a hand-driven instance in a test) resolves and runs nothing, rather than guess
+     * at a library.
      */
     void run(NotifyContext ctx, AssetRef script) {
         ESObject owner = ctx.host() instanceof ESObject object ? object : null;

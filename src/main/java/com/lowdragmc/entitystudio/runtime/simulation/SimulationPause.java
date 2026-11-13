@@ -10,12 +10,13 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Unreal's Pause, Resume and Frame Skip for a simulation (doc 63 §11.10), on the server's own freeze — {@code /tick
- * freeze}, the one a state tree breakpoint makes — so the world is paused whoever paused it, and Resume lets either go
- * ({@code DebuggerCommands.cpp:998-1050}).
+ * Unreal's Pause, Resume and Frame Skip for a simulation ({@code FPlayWorldCommandCallbacks}; doc 63 §11.10), on the
+ * server's own freeze — {@code /tick freeze}, the one a state tree breakpoint makes — so the world is paused whoever
+ * paused it, and Resume lets either go, as Unreal's does (a state tree breakpoint there is a play-in-editor pause,
+ * {@code SStateTreeDebuggerView::OnBreakpointHit}).
  *
- * <p>⚠️ The whole server stands still, every world and everyone in it (the user's choice over freezing the sandbox alone,
- * 11-11), players themselves apart, as under {@code /tick freeze}. Unreal's pause stops the pawn too.
+ * <p>The whole server stands still, every world and everyone in it (the user's choice over freezing the sandbox alone),
+ * players themselves apart, as under {@code /tick freeze}. Unreal's pause stops the pawn too.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class SimulationPause {
@@ -54,7 +55,7 @@ public final class SimulationPause {
     /**
      * The last simulation over, its sandbox now only closing: a world frozen since the first began — paused, or stopped
      * at a breakpoint — goes on, as one started next starts running, as Unreal's does; one frozen before stays so.
-     * ⚠️ Decided now, not when the closing is done: a freeze made in between is not the simulation's.
+     * Decided now, not when the closing is done: a freeze made in between is not the simulation's.
      */
     static void over(MinecraftServer server) {
         Boolean was = frozenBefore;

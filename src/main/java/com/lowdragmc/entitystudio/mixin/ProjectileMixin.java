@@ -13,14 +13,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * <b>A projectile shot from a turned body's rotation goes where it looks</b> (doc 43).
+ * A projectile shot from a turned body's rotation goes where it looks (doc 43).
  *
- * <p>{@code shootFromRotation} — a bow, a trident, a snowball, an egg, an ender pearl — works the
- * direction out of the shooter's angles with its own trigonometry, the world's way up, and never asks
- * the entity which way it is looking. A turned body's angles are measured in its own frame, so from
- * a wall every shot went off at an angle to where the crosshair pointed. The direction is the same
- * arithmetic turned out of the body's frame; and of the shooter's own motion, what is carried is
- * vanilla's rule about its up — none of it along its up while it stands on something.
+ * <p>{@code shootFromRotation} (a bow, a trident, a snowball, an egg, an ender pearl) works the direction out of the
+ * shooter's angles with its own trigonometry, the world's way up, and never asks the entity which way it is looking. A
+ * turned body's angles are measured in its own frame, so from a wall every shot went off at an angle to the crosshair.
+ * The direction here is the same arithmetic turned out of the body's frame; of the shooter's own motion, vanilla's
+ * rule is kept about its up: none of it along its up while it stands on something.
  */
 @Mixin(Projectile.class)
 public abstract class ProjectileMixin {

@@ -25,46 +25,34 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Remote calls between the copies of a component</b> — doc 24 §6, the four rules of Unreal's
- * RPCs as one class:
+ * Remote calls between the copies of a component — doc 24 §6, Unreal's RPC rules as one class:
  *
- * <table>
- *   <tr><th>kind</th><th>called on</th><th>runs on</th></tr>
- *   <tr><td>{@code SERVER}</td><td>the client that <b>owns</b> the entity; on the server it runs
- *       locally; on any other client it is <b>absorbed</b></td><td>the server</td></tr>
- *   <tr><td>{@code CLIENT}</td><td>the server; sent to the player who <b>owns</b> the entity,
- *       dropped for one nobody owns</td><td>that client</td></tr>
- *   <tr><td>{@code MULTICAST}</td><td>the server; runs there too</td><td>every client told about
- *       the entity — the state channel's recipients</td></tr>
- * </table>
+ * <ul>
+ *   <li>{@code SERVER}: called on the client that owns the entity, runs on the server. Called on the server it runs
+ *       there; on any other client it is absorbed.
+ *   <li>{@code CLIENT}: called on the server, runs on the client of the player who owns the entity; with no owning
+ *       player it runs on the server.
+ *   <li>{@code MULTICAST}: called on the server, runs there and on every client told about the entity — the state
+ *       channel's recipients.
+ * </ul>
  *
- * <h2>Addressing</h2>
+ * <p>Addressed as {@code entityId · rpcShapeHash · slot · rpcIndex · args}. The slot numbers the components that
+ * declare calls, in tree order across every mount ({@link ESEntityRuntime#rpcSlots()}), and the hash folds their
+ * types and their schemas' digests, so a message from a copy whose trees or scripts differ is dropped rather than
+ * delivered to the wrong handler.
  *
- * <p>{@code entityId · rpcShapeHash · slot · rpcIndex · args}. The slot numbers the components
- * that declare calls, tree order across every mount ({@link ESEntityRuntime#rpcSlots()}), and the
- * hash folds their types and their schemas' digests, so a message from a copy whose trees or
- * scripts differ is dropped rather than delivered to the wrong handler.
+ * <p>Authorisation is a property of the message. The server accepts a call only from the connection whose player owns
+ * the entity ({@link ESEntityRuntime#owningPlayer}: Unreal's {@code GetNetOwningPlayer}, walked over the relationships
+ * Minecraft has), and only for a component on a mount with {@code CONTROL}, the rule the movement channel applies to
+ * an input packet ({@code MoveNetwork.input}). Unreal's {@code ShouldCallRemoteFunction} requires {@code bNetOwner};
+ * this is what owner means here. A validator that says no drops the call with a log line and does not disconnect.
  *
- * <h2>Authorisation is a property of the message</h2>
+ * <p>Owning is not being: a player may act through the body they drive and the entity they own, so a rideable
+ * scripted entity hands its rider the right to make its server calls. Whether a body should be ownable is the body's
+ * business, not this layer's.
  *
- * <p>The server accepts a call only from the connection whose player <b>owns</b> the entity
- * ({@link ESEntityRuntime#owningPlayer} — Unreal's {@code GetNetOwningPlayer}, walked over the
- * relationships Minecraft has), and only for a component on a mount with {@code CONTROL} — the same
- * rule the movement channel applies to an input packet ({@code MoveNetwork.input}), stated once
- * more here. Unreal's {@code ShouldCallRemoteFunction} requires {@code bNetOwner}; this is what
- * "owner" means for us. A validator that says no drops the call with a log line and does not
- * disconnect.
- *
- * <p>⚠️ <b>Owning is not the same as being.</b> A player may act through the body they are driving
- * and the entity they own, which is the point of the walk — and it means a rideable scripted entity
- * hands its rider the right to make its server calls. Whether a given body should be ownable is the
- * body's business, not this layer's.
- *
- * <h2>What is not here</h2>
- *
- * <p>No reliable/unreliable axis (TCP), and no blueprint-side validator (§9) — so an argument a
- * client chose (an {@code entity}, say) is a target a client chose, and a handler that acts on one
- * is trusting it.
+ * <p>No reliable / unreliable axis (TCP), and no validator on a script's calls, so an argument a client chose (an
+ * {@code entity}, say) is a target a client chose, and a handler that acts on one is trusting it.
  */
 public final class ESRpc {
 
@@ -110,10 +98,10 @@ public final class ESRpc {
         ESRpcSchema.Definition<ESComponent> definition = schema.get(index);
         Entity host = hostOf(component);
         if (host == null) {
-            // no entity behind the tree — the editor, a test's stub, a tree put in the level by itself — is
-            // replicated nowhere: every kind runs here. Unreal's for an actor with no remote role and no owner:
-            // a multicast runs locally only (Actor.cpp:5566), a call to its own side is local (:5585, :5592), and
-            // an authority with no owner runs the rest where it is called (:5627)
+            // no entity behind the tree (the editor, a test's stub, a tree put in the level by itself) is replicated
+            // nowhere: every kind runs here. Unreal's AActor::GetFunctionCallspace for an actor with no remote role and
+            // no owner: a multicast runs locally only, a call to its own side is local, and an authority with no owner
+            // runs the rest where it is called
             return execute(
                     component,
                     definition,
@@ -127,11 +115,10 @@ public final class ESRpc {
                     return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.SERVER));
                 }
                 if (!(ESEntityRuntime.owningPlayer(host) instanceof Player owner && owner.isLocalPlayer())) {
-                    // Unreal: a call with no owning connection is Absorbed — not an error, and
-                    // the normal fate of a server call made from a simulated copy. ⚠️ The same
-                    // question the server asks of the sender, and it has to be the same one: a
-                    // client that refused to send what the server would have accepted would make
-                    // an owned body's calls vanish with no warning on either side.
+                    // absorbed, as Unreal absorbs a call with no owning connection: not an error, the normal fate of a
+                    // server call made on a simulated copy. The same question the server asks of the sender, and it
+                    // must stay the same: a client refusing to send what the server would accept makes an owned
+                    // body's calls vanish with no warning on either side.
                     return false;
                 }
                 byte[] message = encode(component, host, index, definition, args);
@@ -152,9 +139,9 @@ public final class ESRpc {
                     return false;
                 }
                 if (!(ESEntityRuntime.owningPlayer(host) instanceof ServerPlayer player)) {
-                    // no player owns it — a mob, a thing the server spawned: the call runs here, on the server.
-                    // Unreal's "role authority object calling a client RPC locally (ie AI owned objects)"
-                    // (Actor.cpp:5627). It was dropped with a warning, which is stricter than Unreal
+                    // no player owns it (a mob, a thing the server spawned): runs here, on the server, as Unreal's
+                    // GetFunctionCallspace has an authority call a client RPC locally ("ie AI owned objects"). It was
+                    // dropped with a warning, which is stricter than Unreal
                     return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.CLIENT));
                 }
                 byte[] message = encode(component, host, index, definition, args);
@@ -175,8 +162,8 @@ public final class ESRpc {
                 if (ran == Outcome.REFUSED) {
                     return false; // the validator said no: nothing happened, so nobody is told
                 }
-                // ⚠️ A handler that threw is still broadcast: the server has decided the event
-                // happened, and the copies' handlers are not the one that failed
+                // a handler that threw is still broadcast: the server has decided the event happened, and the
+                // copies' handlers are not the one that failed
                 if (message == null) {
                     return false; // ran here, but nobody else was told — which is what "sent" asks
                 }
@@ -199,15 +186,13 @@ public final class ESRpc {
     /**
      * One call, waiting for the entity's tree.
      *
-     * <p><b>Why this exists.</b> Packets are handled <i>before</i> the entity tick, and the tree a
-     * call addresses is built <i>by</i> the entity tick — the same fact the state channel's inbox
-     * is built around ({@code ESEntityRuntime.inbox}). The two sides build their trees
-     * independently from the replicated mount list, so a client whose tick lands first runs its
-     * {@code Begin Play}, sends a Server RPC, and the server drops it for want of a tree it is
-     * about to build. Measured: the multi-process suite lost one call this way roughly one run in
-     * three, in whichever scenario happened to mount and call in the same breath.
+     * <p>Packets are handled before the entity tick, and the tree a call addresses is built by the entity tick — the
+     * fact the state channel's inbox is built around ({@code ESEntityRuntime.inbox}). The two sides build their trees
+     * independently from the replicated mount list, so a client whose tick lands first runs its {@code Begin Play},
+     * sends a Server RPC, and the server would drop it for want of a tree it is about to build. Not a theory: the
+     * multi-process suite lost a call this way in about one run in three.
      *
-     * <p>Held for {@link #PENDING_ATTEMPTS} of the entity's own ticks and then dropped, loudly.
+     * <p>Held for {@link #PENDING_ATTEMPTS} of the entity's own ticks, then dropped with a warning.
      */
     private record Pending(
             byte[] message, @Nullable ServerPlayer sender, Level level, int attemptsLeft, int ticksLeft) {}
@@ -291,10 +276,9 @@ public final class ESRpc {
     }
 
     /**
-     * Runs whatever was waiting for this entity's tree, now that the tick has built it.
-     *
-     * <p>Called from {@code ESLevelRuntime.tick}, on the side that ticked — the same place and the
-     * same tick the state inbox is drained on, so a call is late by nothing an author could see.
+     * Runs whatever was waiting for this entity's tree, now that the tick has built it. Called from
+     * {@code ESLevelRuntime.tick} on the side that ticked, where and when the state inbox is drained, so a call is late
+     * by nothing an author could see.
      */
     public static void deliverPending(Entity entity) {
         var pending = pendingFor(entity.level().isClientSide);
@@ -335,9 +319,9 @@ public final class ESRpc {
     }
 
     /**
-     * A call that came up from a client. Accepted only from the player who <b>owns</b> the entity
-     * ({@link ESEntityRuntime#owningPlayer}), on a component whose mount controls the host;
-     * everything else is dropped with one warning.
+     * A call that came up from a client. Accepted only from the player who owns the entity
+     * ({@link ESEntityRuntime#owningPlayer}), on a component whose mount controls the host; everything else is dropped
+     * with one warning.
      */
     public static void receiveOnServer(byte[] message, ServerPlayer sender) {
         receiveOnServer(message, sender, PENDING_ATTEMPTS);
@@ -350,14 +334,10 @@ public final class ESRpc {
         if (entity == null) {
             return; // gone before the call arrived
         }
-        // ⚠️ The one gate, and it is load-bearing: the message names the entity, and the call is
-        // resolved against THAT entity, so without this line anybody could call a server rpc on
-        // anybody's body. (Resolving against the sender instead would have made the gate look
-        // redundant — a mutation removing it survived until the resolve was moved to the message.)
-        //
-        // ⚠️⚠️ OWNS, not IS — Unreal's rule, and the same walk the sending side made
-        // ({@code ESEntityRuntime.owningPlayer}). A player may act through the body they ride and
-        // the minion they own; a player who owns neither still cannot touch it.
+        // The ownership gate, and it is load-bearing: the call is resolved against the entity the message names, so
+        // without this line anybody could call a server rpc on anybody's body. Owns, not is — Unreal's rule, and the
+        // same walk the sending side made (ESEntityRuntime.owningPlayer): a player may act through the body they ride
+        // and the minion they own; a player who owns neither still cannot touch it.
         if (ESEntityRuntime.owningPlayer(entity) != sender) {
             warnOnce(
                     "rpc-not-owner:" + sender.getGameProfile().getName(),
@@ -436,13 +416,10 @@ public final class ESRpc {
         int rpcIndex = in.varInt();
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         if (runtime == null) {
-            // ⚠️ Only once the waiting is over. A call that arrives one tick before the tree is
-            // built is normal and is held (see Pending); one that is still homeless after the
-            // entity has ticked is a real loss and has to be said out loud, or it vanishes with
-            // nothing in the log for anyone to act on.
-            // ⚠️ Keyed without the entity id (here and below): the set is never cleared, ids are
-            // never reused, and one prefab that fails the same way on every entity would grow it
-            // for the life of the process
+            // warned only once the waiting is over: a call that arrives a tick before its tree is normal and held
+            // (Pending); one still homeless after the entity has ticked is a real loss and must reach the log.
+            // Keyed without the entity id (here and below): the set is never cleared, ids are never reused, and one
+            // prefab failing the same way on every entity would grow it for the life of the process
             if (attemptsLeft <= 1) {
                 warnOnce(
                         "rpc-no-tree:" + entity.getType() + ":" + side,
@@ -453,11 +430,10 @@ public final class ESRpc {
             return null;
         }
         if (shape != runtime.rpcShapeHash()) {
-            // The two sides do not agree about which components declare calls. Dropped, as Unreal
-            // drops an rpc on an unresolved object — but said out loud, once per entity and shape:
-            // one script that resolves on only one side (a reference the server cannot read, a
-            // graph that failed to load) takes every call on the entity with it, the Java ones
-            // included, and a debug line would make that the one failure in this layer nobody sees.
+            // the two sides disagree about which components declare calls. Dropped, as Unreal drops an rpc on an
+            // unresolved object, but warned (once per entity type and pair of hashes): one script that resolves on
+            // one side only (a reference the server cannot read, a graph that failed to load) takes every call on
+            // the entity with it, the Java ones included, and a debug line would hide that.
             warnOnce(
                     "rpc-shape:" + entity.getType() + ":" + shape + ":" + runtime.rpcShapeHash(),
                     "rpc for entity {} dropped on the {}: the two sides disagree about which "
@@ -539,9 +515,8 @@ public final class ESRpc {
         definition.args().write(out, args);
         byte[] message = out.toByteArray();
         if (message.length > ESRpcPayload.MAX_MESSAGE) {
-            // checked where it is made, not only where it is read: over the limit the decoder
-            // throws, and a throw in a decoder closes the connection — this layer's promise is a
-            // log line and a dropped call (doc 24 §9)
+            // checked where it is made, not only where it is read: over the limit the decoder throws, and a throw in a
+            // decoder closes the connection, where this layer's promise is a log line and a dropped call (doc 24 §9)
             warnOnce(
                     "rpc-too-large:" + component.type() + ":" + definition.name(),
                     "rpc '{}' on {} was not sent: {} bytes, the most a message may carry is {}",
@@ -561,8 +536,8 @@ public final class ESRpc {
     }
 
     /**
-     * The arguments as the other end would decode them — through the codec even for a local run,
-     * so a value that would not survive the wire does not survive a single-player world either.
+     * The arguments as the other end would decode them: through the codec even for a local run, so a value that would
+     * not survive the wire does not survive a single-player world either.
      */
     private static Object[] copy(ESRpcSchema.Definition<ESComponent> definition, Object[] args) {
         return definition.args().read(encodeArgs(definition, args));

@@ -3,11 +3,12 @@ package com.lowdragmc.entitystudio;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
- * Client settings — things about this machine's video memory, not about the world.
+ * Client settings — what this machine spends (video memory, the physics its own copy of the level runs), not
+ * about the world.
  *
  * <p>A {@code CLIENT} config, so it lives in the player's own {@code config/} and never travels:
- * two players in one world may have very different cards, and nothing here changes what anybody
- * sees, only what it costs them.
+ * two players in one world may have very different machines, and nothing here changes the server's world,
+ * only what this machine shows and what that costs.
  */
 public final class ESClientConfig {
 
@@ -72,7 +73,7 @@ public final class ESClientConfig {
     /**
      * The deformation pool's ceiling in bytes.
      *
-     * <p>⚠️ Read through a guard rather than directly: a config value throws until its file has
+     * <p>Read through a guard rather than directly: a config value throws until its file has
      * loaded, and this is reachable from a render path that a test can reach earlier than that.
      */
     public static int deformPoolBudgetBytes() {

@@ -6,19 +6,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * <b>One event, and everybody who asked to hear it</b> — Unreal's multicast delegate, which is what
+ * One event, and everybody who asked to hear it — Unreal's multicast delegate, which is what
  * {@code OnComponentBeginOverlap}, {@code OnActorHit} and {@code OnTakeAnyDamage} are.
  * {@link #add} hands back the {@link Subscription} that takes the listener out again.
  *
- * <p>⚠️ A listener that subscribes or unsubscribes while it is being told — a trigger that switches
- * itself off, a handler that only wants the first call — changes the list for the <b>next</b>
+ * <p>A listener that subscribes or unsubscribes while it is being told — a trigger that switches
+ * itself off, a handler that only wants the first call — changes the list for the next
  * broadcast, never the one in progress: the array is replaced, not edited.
  *
- * <p>⚠️ One listener throwing does not stop the others hearing it — an exception, or a {@link LinkageError}: a
+ * <p>One listener throwing does not stop the others hearing it — an exception, or a {@link LinkageError}: a
  * listener reaching a class that is not there (an optional mod missing) is that listener broken and nothing else. Any
  * other {@code Error} goes on out.
  *
- * <p>⚠️ Each {@link #add} is its own slot, so one listener added twice is two subscriptions, and
+ * <p>Each {@link #add} is its own slot, so one listener added twice is two subscriptions, and
  * closing one of them — however many times — never takes out the other.
  */
 public final class MulticastDelegate<T> {

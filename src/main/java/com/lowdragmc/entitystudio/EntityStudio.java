@@ -48,9 +48,9 @@ public class EntityStudio {
 
     public EntityStudio(IEventBus modEventBus, ModContainer modContainer) {
         // CLIENT type, so a dedicated server never reads it and it never travels to one: what is in
-        // here is about this machine's video memory, not about the world.
+        // here is about what this machine spends (video memory, its own physics), not about the world.
         modContainer.registerConfig(ModConfig.Type.CLIENT, ESClientConfig.SPEC);
-        // SERVER type: the world's own work (navigation's threads and budget), owned by its admin
+        // SERVER type: the world's own work and rules (navigation, perception, the ragdoll limit), owned by its admin
         modContainer.registerConfig(ModConfig.Type.SERVER, ESServerConfig.SPEC);
         // Before anything can deserialize a prefab: LDLib2 memoizes the accessor it finds for a
         // type on first lookup, so registering after the first component is read would leave that
@@ -75,70 +75,58 @@ public class EntityStudio {
                     PrefabClass.register();
                     LayeredMoveClass.register();
                     MoverKinds.register();
-                    // ⚠️ Both dists, before a packet can arrive. A layered move travels as an index
-                    // into the registered list, so the two ends have to have registered the same
-                    // list — and registration by class-load does not give that: a client that has
-                    // never touched LinearVelocityMove has an empty registry and silently discards
-                    // every shove the server sends it. See LayeredMoves.bootstrap.
+                    // The registries below are filled here, on both dists, before a packet can arrive or an
+                    // asset be read — never by a class happening to load, which can leave the two sides with
+                    // different lists, or a registry still empty when it is first asked.
+                    // A layered move travels as an index into the registered list: a client that had never
+                    // touched LinearVelocityMove silently discarded every shove the server sent it.
                     LayeredMoves.bootstrap();
-                    // ⚠️ Same reason, same sentence, a different registry. A MoveState block also
-                    // registers by class-load, and MoveState's schema is built from that registry —
-                    // so a watcher that has never run a movement mode decodes a walking character
-                    // against a schema with no room for its legs, and animates it as airborne for
-                    // ever. See MoveStateBlocks.bootstrap.
+                    // MoveState's schema is built from this registry: a watcher that had never run a movement
+                    // mode decoded a walking character with no room for its legs, airborne for ever.
                     MoveStateBlocks.bootstrap();
-                    // and a movement base's kind, which a BaseRef carries as its place in the sorted list
+                    // a movement base's kind, which a BaseRef carries as its place in the sorted list
                     MovementBaseKinds.bootstrap();
-                    // ⚠️ And a third, whose exposure is the worst of the three: a MoveIntent block
-                    // is decoded by the SERVER, which never runs a producer and so has no reason to
-                    // have touched the class at all. See MoveIntentBlocks.bootstrap.
+                    // a MoveIntent block is decoded by the server, which never runs a producer and so has no
+                    // reason to have touched the class at all
                     MoveIntentBlocks.bootstrap();
-                    // ⚠️ And the instant effect channel, which travels the same way for the same
-                    // reason: an effect is an index into the registered list, so a teleport sent by
-                    // one side would arrive as whatever kind sits at that index on the other. See
-                    // InstantMoveEffects.bootstrap.
+                    // an instant effect is an index too: a teleport sent by one side would arrive as whatever
+                    // kind sits at that index on the other
                     InstantMoveEffects.bootstrap();
-                    // ⚠️ And the settings bundles. These do not replicate, so the hazard is not a
-                    // wire one — it is that a bundle registers by class-load, and a mover asked for
-                    // its settings before the class was touched would materialise nothing: an
-                    // Inspector missing a whole group and a prefab whose numbers silently do not
-                    // load. See MovementSettingsTypes.bootstrap.
+                    // settings bundles do not replicate, but a mover asked for its settings before the class
+                    // was touched materialises nothing: an Inspector missing a whole group and a prefab whose
+                    // numbers silently do not load
                     MovementSettingsTypes.bootstrap();
-                    // ⚠️ And the modifier channel. Same index-on-the-wire hazard again.
+                    // modifiers: an index on the wire again
                     MovementModifiers.bootstrap();
-                    // ⚠️ And one more of the same shape, one level up: a prefab the ENGINE builds in
-                    // code is addressed by name like any other, so a side that has not registered it
-                    // cannot build the tree a mount names — and the two ends then disagree about
-                    // whether a body is being driven. See BuiltInPrefabs.bootstrap.
+                    // a prefab built in code is addressed by name like any other: a side that has not
+                    // registered it cannot build the tree a mount names, and the two ends then disagree about
+                    // whether a body is being driven
                     BuiltInPrefabs.bootstrap();
                     BuiltInBlueprints.bootstrap();
                     // and Unreal's shipped layered moves, which a script names like a movement graph
                     BuiltInMoveGraphs.bootstrap();
-                    // ⚠️ And another, whose failure is the loudest: an rpc argument type's ID is
-                    // folded into the schema digest, and a digest mismatch makes the receiver drop
-                    // EVERY remote call on that entity — the Java ones too — with one warning. See
-                    // RpcArgTypes.bootstrap.
+                    // an rpc argument type's id is folded into the schema digest, and a digest mismatch makes
+                    // the receiver drop every remote call on that entity — the Java ones too — with one warning
                     RpcArgTypes.bootstrap();
                     EsRpcArgTypes.bootstrap();
-                    // ⚠️ And a seventh: a collision channel's BIT is its position in the sorted list
-                    // of registered ids, so a channel that registered lazily would renumber every
-                    // channel after it while volumes filtered with the old bits are still in the
-                    // world. See CollisionChannels.bootstrap. The profiles come with them — a
-                    // profile's table is built against the registered channels — and then every
+                    // a collision channel's bit is its position in the sorted list of registered ids, so one
+                    // registered lazily would renumber every channel after it while volumes filtered with the
+                    // old bits are still in the world (CollisionChannels.bootstrap). The profiles come with
+                    // them — a profile's table is built against the registered channels — and then every
                     // collision settings table in the library, which may add to both (doc 41 §3.6).
                     CollisionProfiles.bootstrap();
                     CollisionSettingsTables.load();
                     // and every team settings table: how teams take each other, and their friendly fire
                     TeamSettingsTables.load();
-                    // And the notify types both sides have — not for a wire, for the asset files: a
-                    // type that is not registered when a clip is read loads as an unknown notify
-                    // that never fires. The client adds its sound and effect types on its own side.
+                    // the notify types both sides have — not for a wire, for the asset files: a type that is
+                    // not registered when a clip is read loads as an unknown notify that never fires. The
+                    // client adds its sound and effect types on its own side.
                     RuntimeNotifyTypes.bootstrap();
-                    // And the state tree node types and schemas, the same way: a node type not registered when a
-                    // tree is read loads as an unknown node, and the tree does not compile
+                    // the state tree node types and schemas: a node type not registered when a tree is read
+                    // loads as an unknown node, and the tree does not compile
                     StateTreeBuiltins.bootstrap();
-                    // The kinds of texture source and of material, for the same reason: a material
-                    // read before its kind is registered keeps the binding but cannot draw it
+                    // the kinds of texture source and of material: a material read before its kind is
+                    // registered keeps the binding but cannot draw it
                     RuntimeMaterials.bootstrap();
                     // The tag vocabulary: the framework's own roots, then every table in the
                     // library. Both sides, so an asset read on either names tags that exist; the
@@ -160,7 +148,7 @@ public class EntityStudio {
                     ESPlayerVelocity.broadcastPlayerVelocity();
                     // The server's own library, with nothing that exists to be looked at. Installed
                     // on both physical sides because a single-player world is one process holding
-                    // an integrated server AND its client, and the two must not answer the same
+                    // an integrated server and its client, and the two must not answer the same
                     // question the same way.
                     ESAssets.installServer(ESAssets.forServer());
                 }));

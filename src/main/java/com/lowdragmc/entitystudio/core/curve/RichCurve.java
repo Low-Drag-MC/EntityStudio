@@ -7,7 +7,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A float curve of keys</b> — Unreal's {@code FRichCurve} with its {@code FRealCurve} base and the evaluation in
+ * A float curve of keys — Unreal's {@code FRichCurve} with its {@code FRealCurve} base and the evaluation in
  * {@code CurveEvaluation.cpp}, ported operation for operation in float as Unreal works it out: each key says how it goes on
  * to the next ({@link RichCurveInterpMode}), a cubic key's tangents are worked out ({@link RichCurveTangentMode#AUTO}) or set
  * by hand and may be weighted, and the curve says what it does before its first key and after its last
@@ -75,8 +75,8 @@ public final class RichCurve {
 
     /**
      * The same curve, field for field: the keys in the same order with all they hold — weights too — the default value and
-     * the extrapolation. Stricter than Unreal's {@code ==} ({@code RichCurve.cpp:1256-1277}, which leaves the weights and the
-     * default value out), so that a change to either is a change. A key itself is a handle and compares as itself.
+     * the extrapolation. Stricter than Unreal's {@code FRichCurve ==}, which leaves the weights and the default value out,
+     * so that a change to either is a change. A key itself is a handle and compares as itself.
      */
     @Override
     public boolean equals(Object o) {
@@ -132,8 +132,7 @@ public final class RichCurve {
         return "RichCurve" + keys;
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the
-    // keys
+    // ---- the keys ----
 
     /** The keys in time order — Unreal's {@code GetConstRefOfKeys}: change them through the curve. */
     public List<RichCurveKey> keys() {
@@ -189,8 +188,8 @@ public final class RichCurve {
     }
 
     /**
-     * Adds a key at {@code time} — Unreal's {@code AddKey} ({@code RichCurve.cpp:303-339}): Linear, Auto, not weighted, tangents
-     * 0, before any key already at that time. The tangents are not worked out again.
+     * Adds a key at {@code time} — Unreal's {@code AddKey}: Linear, Auto, not weighted, tangents 0, before any key already at
+     * that time. The tangents are not worked out again.
      */
     public RichCurveKey addKey(float time, float value) {
         RichCurveKey key = new RichCurveKey(time, value);
@@ -212,7 +211,7 @@ public final class RichCurve {
 
     /**
      * Replaces the keys with copies of {@code keys}, which must be in time order, and works the tangents out — Unreal's
-     * {@code SetKeys} ({@code RichCurve.cpp:349-362}). The default value and extrapolation stay.
+     * {@code SetKeys}. The default value and extrapolation stay.
      */
     public void setKeys(List<RichCurveKey> keys) {
         this.keys.clear();
@@ -231,7 +230,7 @@ public final class RichCurve {
         this.keys.addAll(keys);
     }
 
-    /** Takes {@code key} out and works the tangents out — Unreal's {@code DeleteKey} ({@code RichCurve.cpp:365-373}). */
+    /** Takes {@code key} out and works the tangents out — Unreal's {@code DeleteKey}. */
     public void deleteKey(RichCurveKey key) {
         int index = indexOf(key);
         if (index < 0) {
@@ -248,7 +247,7 @@ public final class RichCurve {
 
     /**
      * Gives the first key within {@code keyTimeTolerance} of {@code time} this value (nothing else of it changes), or adds one
-     * — Unreal's {@code UpdateOrAddKey} ({@code RichCurve.cpp:376-400}). The tangents are not worked out again.
+     * — Unreal's {@code UpdateOrAddKey}. The tangents are not worked out again.
      */
     public RichCurveKey updateOrAddKey(float time, float value, float keyTimeTolerance) {
         for (RichCurveKey key : keys) {
@@ -264,9 +263,9 @@ public final class RichCurve {
     }
 
     /**
-     * Moves {@code key} to {@code newTime} — Unreal's {@code SetKeyTime} ({@code RichCurve.cpp:403-417}): taken out (the
-     * tangents worked out without it), put back where that time goes, everything else of it as it was. So it keeps its old
-     * tangents and its new neighbours' are not worked out again.
+     * Moves {@code key} to {@code newTime} — Unreal's {@code SetKeyTime}: taken out (the tangents worked out without it), put
+     * back where that time goes, everything else of it as it was. So it keeps its old tangents and its new neighbours' are not
+     * worked out again.
      */
     public void setKeyTime(RichCurveKey key, float newTime) {
         if (!contains(key)) {
@@ -282,7 +281,7 @@ public final class RichCurve {
         setKeyValue(key, newValue, true);
     }
 
-    /** Unreal's {@code SetKeyValue} ({@code RichCurve.cpp:459-472}). */
+    /** Unreal's {@code SetKeyValue}. */
     public void setKeyValue(RichCurveKey key, float newValue, boolean autoSetTangents) {
         if (!contains(key)) {
             return;
@@ -298,7 +297,7 @@ public final class RichCurve {
         setKeyInterpMode(key, mode, true);
     }
 
-    /** Unreal's {@code SetKeyInterpMode} ({@code RichCurve.cpp:515-532}). */
+    /** Unreal's {@code SetKeyInterpMode}. */
     public void setKeyInterpMode(RichCurveKey key, RichCurveInterpMode mode, boolean autoSetTangents) {
         if (!contains(key)) {
             return;
@@ -314,7 +313,7 @@ public final class RichCurve {
         setKeyTangentMode(key, mode, true);
     }
 
-    /** Unreal's {@code SetKeyTangentMode} ({@code RichCurve.cpp:535-547}). */
+    /** Unreal's {@code SetKeyTangentMode}. */
     public void setKeyTangentMode(RichCurveKey key, RichCurveTangentMode mode, boolean autoSetTangents) {
         if (!contains(key)) {
             return;
@@ -330,7 +329,7 @@ public final class RichCurve {
         setKeyTangentWeightMode(key, mode, true);
     }
 
-    /** Unreal's {@code SetKeyTangentWeightMode} ({@code RichCurve.cpp:550-562}). */
+    /** Unreal's {@code SetKeyTangentWeightMode}. */
     public void setKeyTangentWeightMode(RichCurveKey key, RichCurveTangentWeightMode mode, boolean autoSetTangents) {
         if (!contains(key)) {
             return;
@@ -348,8 +347,8 @@ public final class RichCurve {
     }
 
     /**
-     * A key within {@code keyTimeTolerance} of {@code time}, or null — Unreal's {@code FindKey}: a binary search, so with
-     * several in reach it is whichever the search meets first ({@code RichCurve.cpp:431-457}).
+     * A key within {@code keyTimeTolerance} of {@code time}, or null — Unreal's {@code FindKey}: a binary search
+     * ({@code GetKeyIndex}), so with several in reach it is whichever the search meets first.
      */
     @Nullable
     public RichCurveKey findKey(float time, float keyTimeTolerance) {
@@ -367,7 +366,7 @@ public final class RichCurve {
         return keyIndex(time, keyTimeTolerance) >= 0;
     }
 
-    /** Unreal's {@code GetKeyIndex} ({@code RichCurve.cpp:431-457}). */
+    /** Unreal's {@code GetKeyIndex}. */
     private int keyIndex(float time, float keyTimeTolerance) {
         int start = 0;
         int end = keys.size() - 1;
@@ -396,8 +395,7 @@ public final class RichCurve {
     }
 
     /**
-     * Unreal's {@code IsConstant} ({@code RichCurve.cpp:485-502}): at most one key, or every value within {@code tolerance} of
-     * the first's and none cubic.
+     * Unreal's {@code IsConstant}: at most one key, or every value within {@code tolerance} of the first's and none cubic.
      */
     public boolean isConstant(float tolerance) {
         if (keys.size() <= 1) {
@@ -412,8 +410,7 @@ public final class RichCurve {
         return true;
     }
 
-    // ------------------------------------------------------------------------------------------------------------
-    // reading
+    // ---- reading ----
 
     /** {@link #eval(float, float)} with 0 as the default. */
     public float eval(float time) {
@@ -421,9 +418,8 @@ public final class RichCurve {
     }
 
     /**
-     * The curve's value at {@code time} — Unreal's {@code FRichCurve::Eval} ({@code RichCurve.cpp:1163-1253}) after its
-     * {@code RemapTimeValue} ({@code RichCurve.cpp:1104-1161}). With no keys, the default value, or {@code inDefaultValue}
-     * when that is not set.
+     * The curve's value at {@code time} — Unreal's {@code FRichCurve::Eval} after its {@code RemapTimeValue}. With no keys,
+     * the default value, or {@code inDefaultValue} when that is not set.
      */
     public float eval(float time, float inDefaultValue) {
         float inTime = time;
@@ -521,7 +517,7 @@ public final class RichCurve {
 
     /**
      * How many whole cycles {@code inTime} is outside [{@code minTime}, {@code maxTime}], not yet made positive — Unreal's
-     * {@code FRealCurve::CycleTime} ({@code RealCurve.cpp:7-34}) up to its {@code Abs}.
+     * {@code FRealCurve::CycleTime} up to its {@code Abs}.
      */
     private static int cycleCount(float minTime, float maxTime, float inTime) {
         float duration = maxTime - minTime;
@@ -551,7 +547,7 @@ public final class RichCurve {
         return inTime;
     }
 
-    /** Unreal's {@code GetTimeRange} ({@code RichCurve.cpp:587-599}): the first and last keys' times; (0, 0) with none. */
+    /** Unreal's {@code GetTimeRange}: the first and last keys' times; (0, 0) with none. */
     public Range timeRange() {
         if (keys.isEmpty()) {
             return new Range(0.0f, 0.0f);
@@ -560,9 +556,8 @@ public final class RichCurve {
     }
 
     /**
-     * Unreal's {@code GetValueRange} ({@code RichCurve.cpp:643-670}): the keys' values, and for each cubic segment where its
-     * value turns, looked for by stepping along it and closer in where the slope changes sign ({@code FeaturePointMethod},
-     * {@code RichCurve.cpp:604-640}); (0, 0) with no keys.
+     * Unreal's {@code GetValueRange}: the keys' values, and for each cubic segment where its value turns, looked for by
+     * stepping along it and closer in where the slope changes sign ({@code FeaturePointMethod}); (0, 0) with no keys.
      */
     public Range valueRange() {
         if (keys.isEmpty()) {
@@ -610,8 +605,7 @@ public final class RichCurve {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------
-    // tangents
+    // ---- tangents ----
 
     /** {@link #autoSetTangents(float)} with no tension, as every caller of Unreal's passes. */
     public void autoSetTangents() {
@@ -619,11 +613,10 @@ public final class RichCurve {
     }
 
     /**
-     * Works the tangents of the Auto keys out — Unreal's {@code AutoSetTangents} ({@code RichCurve.cpp:680-755}): an inner cubic
-     * Auto key's are the slope from its previous key to its next ({@code ComputeCurveTangent}, {@code InterpCurvePoint.h:200-301},
-     * no clamping), both the same; the first Auto key leaves flat and the last cubic Auto key arrives flat; an inner key that is
-     * not cubic Auto next to a Constant segment leaves flat — whatever its mode — and arrives flat unless the previous key is
-     * cubic.
+     * Works the tangents of the Auto keys out — Unreal's {@code AutoSetTangents}: an inner cubic Auto key's are the slope from
+     * its previous key to its next ({@code ComputeCurveTangent} in {@code InterpCurvePoint.h}, no clamping), both the same; the
+     * first Auto key leaves flat and the last cubic Auto key arrives flat; an inner key that is not cubic Auto next to a
+     * Constant segment leaves flat — whatever its mode — and arrives flat unless the previous key is cubic.
      */
     public void autoSetTangents(float tension) {
         for (int keyIndex = 0; keyIndex < keys.size(); keyIndex++) {
@@ -672,13 +665,12 @@ public final class RichCurve {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ one
-    // segment
+    // ---- one segment ----
 
     /**
-     * The value at {@code inTime} between two neighbouring keys — Unreal's {@code UE::Curves::EvalForTwoKeys}
-     * ({@code CurveEvaluation.cpp:205-250}): the first key's value when they share a time; a step for Constant; a line for
-     * Linear; otherwise the cubic through their tangents, weighted when either side is.
+     * The value at {@code inTime} between two neighbouring keys — Unreal's {@code UE::Curves::EvalForTwoKeys}: the first key's
+     * value when they share a time; a step for Constant; a line for Linear; otherwise the cubic through their tangents,
+     * weighted when either side is.
      */
     public static float evalForTwoKeys(RichCurveKey key1, RichCurveKey key2, float inTime) {
         final float diff = key2.time - key1.time;
@@ -714,7 +706,7 @@ public final class RichCurve {
         return key1.value;
     }
 
-    /** Unreal's {@code IsItNotWeighted} ({@code CurveEvaluation.cpp:193-197}): the first key's leaving side and the second's arriving side both plain. */
+    /** Unreal's {@code IsItNotWeighted}: the first key's leaving side and the second's arriving side both plain. */
     private static boolean isItNotWeighted(RichCurveKey key1, RichCurveKey key2) {
         return (key1.tangentWeightMode == RichCurveTangentWeightMode.WEIGHTED_NONE
                         || key1.tangentWeightMode == RichCurveTangentWeightMode.WEIGHTED_ARRIVE)
@@ -722,7 +714,7 @@ public final class RichCurve {
                         || key2.tangentWeightMode == RichCurveTangentWeightMode.WEIGHTED_LEAVE);
     }
 
-    /** Unreal's {@code BezierInterp} ({@code CurveEvaluation.h:25-36}): de Casteljau. */
+    /** Unreal's {@code BezierInterp}: de Casteljau. */
     static float bezierInterp(float p0, float p1, float p2, float p3, float alpha) {
         final float p01 = lerp(p0, p1, alpha);
         final float p12 = lerp(p1, p2, alpha);
@@ -733,9 +725,9 @@ public final class RichCurve {
     }
 
     /**
-     * A weighted cubic segment — Unreal's {@code WeightedEvalForTwoKeys} ({@code CurveEvaluation.cpp:93-191}): each handle
-     * points along its tangent, as long as its weight (a third of the chord along the tangent when that side is not weighted);
-     * the time {@code inTime} is solved for on the time cubic, and the value cubic read there.
+     * A weighted cubic segment — Unreal's {@code WeightedEvalForTwoKeys}: each handle points along its tangent, as long as its
+     * weight (a third of the chord along the tangent when that side is not weighted); the time {@code inTime} is solved for on
+     * the time cubic, and the value cubic read there.
      */
     static float weightedEvalForTwoKeys(
             float key1Value,
@@ -791,8 +783,7 @@ public final class RichCurve {
         final float normalizedX2 = dx2 / rangeX;
 
         // in double, for the root finding — into this thread's scratch, so that a weighted key read every frame
-        // allocates
-        // nothing (a pose is worked out on worker threads, each with its own)
+        // allocates nothing (a pose is worked out on worker threads, each with its own)
         double[][] scratch = WEIGHTED_SCRATCH.get();
         double[] coeff = scratch[0];
         double[] results = scratch[1];
@@ -823,8 +814,8 @@ public final class RichCurve {
     }
 
     /**
-     * Unreal's {@code BezierToPower} ({@code CurveEvaluation.cpp:81-91}): a cubic's Bezier control values as power
-     * coefficients, {@code coeff[i]} the one of {@code t^i}.
+     * Unreal's {@code BezierToPower}: a cubic's Bezier control values as power coefficients, {@code coeff[i]} the one of
+     * {@code t^i}.
      */
     static void bezierToPower(double a1, double b1, double c1, double d1, double[] coeff) {
         double a = b1 - a1;
@@ -838,8 +829,8 @@ public final class RichCurve {
     }
 
     /**
-     * The real roots of {@code coeff[3] t^3 + coeff[2] t^2 + coeff[1] t + coeff[0]} — Unreal's {@code SolveCubic}
-     * ({@code CurveEvaluation.cpp:10-79}, Cardano after Graphics Gems); how many it wrote into {@code solution}.
+     * The real roots of {@code coeff[3] t^3 + coeff[2] t^2 + coeff[1] t + coeff[0]} — Unreal's {@code SolveCubic} (Cardano
+     * after Graphics Gems); how many it wrote into {@code solution}.
      */
     static int solveCubic(double[] coeff, double[] solution) {
         int numSolutions;
@@ -892,8 +883,7 @@ public final class RichCurve {
         return numSolutions;
     }
 
-    // ------------------------------------------------------------------------------------------------------------
-    // Unreal's FMath
+    // ---- Unreal's FMath ----
 
     /** {@code SolveCubic}'s cube root: {@code pow} with a third, sign kept. */
     private static double cbrt(double x) {
@@ -937,7 +927,7 @@ public final class RichCurve {
     }
 
     /**
-     * {@code FMath::FloorToInt} for a float as Unreal's Windows build works it out ({@code UnrealPlatformMathSSE.h:86-91}): the
+     * {@code FMath::FloorToInt} for a float as Unreal's Windows build works it out ({@code UnrealPlatformMathSSE.h}): the
      * doubled value less a half, rounded to nearest even, halved — the floor for any time a curve meets; out of range (an
      * infinite or not-a-number cycle count) the instruction's integer indefinite, halved.
      */
@@ -947,7 +937,7 @@ public final class RichCurve {
         return i >> 1;
     }
 
-    /** {@code FMath::SinCos}'s sine for a float ({@code UnrealMathUtility.h:760-799}): Unreal's polynomial, not the library's. */
+    /** {@code FMath::SinCos}'s sine for a float: Unreal's polynomial, not the library's. */
     static float sin(float value) {
         float y = reducedAngle(value);
         float y2 = y * y;

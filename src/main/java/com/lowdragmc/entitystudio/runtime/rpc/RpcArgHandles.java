@@ -9,29 +9,21 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which of the registered argument types a blueprint can name</b>, and the pin each one is.
+ * Which registered argument types a blueprint can name, and the pin each one is.
  *
- * <p>A custom event's parameters may be any type the blackboard supports, because calling one is a
- * method call in this process — {@code Entity}, {@code Level} and the rest of KilaGraph's wire-only
- * handles included. A remote call is not: its arguments are bytes. So the list an RPC's parameter
- * rows offer is <b>the registered types that have a wire form</b>, which is a mechanically checkable
- * rule rather than a second list to keep in step — the same shape as the pose graph's
- * "{@code width() > 0} may enter an expression".
+ * <p>A custom event's parameters may be any type the blackboard supports, because calling one is a method call in this
+ * process — {@code Entity}, {@code Level} and the rest of KilaGraph's wire-only handles included. A remote call's
+ * arguments are bytes, so an RPC's parameter rows offer the registered types that have a wire form: a mechanically
+ * checkable rule rather than a second list to keep in step, as the pose graph's "{@code width() > 0} may enter an
+ * expression".
  *
- * <h2>⚠️ A type's pin is not always its carrier</h2>
- *
- * <p>{@code entity}, {@code object_ref} and {@code component_ref} travel as an id, a uuid and a slot
- * — and no author has one of those in hand. What they have is an {@code Entity}, an {@code ESObject}
- * and an {@code ESComponent}, which is what these pins are; the carrier is produced on the way out
- * (the type's own {@code coerce}, {@code EsRpcArgTypes}) and resolved on the way in
- * ({@link RpcArgPins#arrive}), so a graph sees the live thing at both ends and the wire still
- * carries an address rather than one side's object.
- *
- * <p>Which pin that is, is the type's own to say: it declares it through {@link RpcArgPins}, beside
- * the registration that already carries the outbound half. This class only asks. Everything else
- * has no pair to keep in step and takes the handle KilaGraph already has for its class.
- *
- * <p>{@link #typeOf} reads the same table backwards — one mapping, not two lists.
+ * <p>A type's pin is not always its carrier. {@code entity}, {@code object_ref} and {@code component_ref} travel as an
+ * entity id and uuids, and no author has those in hand: what they have is an {@code Entity}, an {@code ESObject} and
+ * an {@code ESComponent}, which is what these pins are. The carrier is made on the way out (the type's own
+ * {@code coerce}, {@code EsRpcArgTypes}) and resolved on the way in ({@link RpcArgPins#arrive}), so a graph sees the
+ * live thing at both ends and the wire still carries an address rather than one side's object. Which pin is the type's
+ * own to declare, through {@link RpcArgPins}; this class only asks, and every other type takes the handle KilaGraph
+ * has for its class. {@link #typeOf} reads the same table backwards — one mapping, not two lists.
  */
 public final class RpcArgHandles {
 
@@ -48,9 +40,9 @@ public final class RpcArgHandles {
         if (declared != null) {
             return declared;
         }
-        // ⚠️ KilaGraph's lookup, not fromType: a vector's handle is an OVERRIDE it registered
-        // (KGTypeHandles.registerOverride), so fromType(Vector3f.class) is a different handle from
-        // the one a Vector3f pin has — and a declaration would never match the type carrying it.
+        // KilaGraph's lookup, not fromType: a vector's handle is an override it registered
+        // (KGTypeHandles.registerOverride), so fromType(Vector3f.class) is a different handle from the one a Vector3f
+        // pin has, and a declaration would never match the type carrying it.
         return KGTypeHandles.handleFor(type.boxed());
     }
 

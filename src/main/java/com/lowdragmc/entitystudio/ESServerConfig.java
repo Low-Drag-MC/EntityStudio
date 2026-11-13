@@ -3,7 +3,8 @@ package com.lowdragmc.entitystudio;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
- * Server settings — how much of the machine the world's own work may use.
+ * Server settings — how much of the machine the world's own work may use (navigation, perception, physics), and a
+ * few rules that work follows (what perception hears, who counts as allied).
  *
  * <p>A {@code SERVER} config, so it lives in the world's {@code serverconfig/} and a dedicated server's
  * admin owns it.
@@ -24,7 +25,7 @@ public final class ESServerConfig {
     private static final ModConfigSpec.BooleanValue PERCEPTION_VANILLA_ALLIES;
     private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
 
-    /** Both sides' {@code maxMovingRagdolls}: each level holds its own, on each side */
+    /** Both sides' {@code maxMovingRagdolls}: each level holds its own, on each side. */
     static final int DEFAULT_MOVING_RAGDOLLS = 16;
 
     static final String[] MAX_MOVING_RAGDOLLS_COMMENT = {
@@ -198,7 +199,9 @@ public final class ESServerConfig {
         }
     }
 
-    /** Whether searches go by the region graph — proof, sealed goal, corridor and hierarchical test (doc 50 §5.12). */
+    /**
+     * Whether searches go by the region graph — proof, sealed goal, corridor and hierarchical test (doc 50 §5.12).
+     */
     public static boolean navigationRegionGraph() {
         try {
             return NAVIGATION_REGION_GRAPH.get();

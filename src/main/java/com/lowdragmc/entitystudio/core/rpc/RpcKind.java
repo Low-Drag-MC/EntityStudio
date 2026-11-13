@@ -9,18 +9,21 @@ package com.lowdragmc.entitystudio.core.rpc;
 public enum RpcKind {
 
     /**
-     * Called on a client, runs on the server. Only the connection that <b>owns</b> the entity may
-     * call it — the client steering the body — and a copy that does not own it has its call
-     * absorbed, as Unreal absorbs a call with no connection to send on.
+     * Called on a client, runs on the server. Only the client whose player owns the entity may call it
+     * ({@code ESEntityRuntime.owningPlayer}); on any other client the call is absorbed, as Unreal absorbs a call with
+     * no connection to send on.
      */
     SERVER,
 
-    /** Called on the server, runs on the client that owns the entity — its own player's client. */
+    /**
+     * Called on the server, runs on the client of the player who owns the entity. With no owning player it runs on
+     * the server, as Unreal runs one on an authority with no owner.
+     */
     CLIENT,
 
     /**
-     * Called on the server, runs on the server <b>and</b> on every client that is told about the
-     * entity — the same recipients component state goes to.
+     * Called on the server, runs on the server and on every client that is told about the entity — the same
+     * recipients component state goes to.
      */
     MULTICAST
 }

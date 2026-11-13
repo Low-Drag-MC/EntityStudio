@@ -9,16 +9,17 @@ import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the server reads off a motion warping component</b> — Unreal's three
- * {@code a.MotionWarping.Debug} switches as one reading ({@code MotionWarpingComponent.cpp:27-31, 565-662}):
- * the targets it carries, the switch-off conditions on them with what each last said, and the windows of
- * every montage the body is running with where each stands. The authority's, because the server's targets
- * are the ones every client is told and its conditions are the ones that act on them.
+ * What the server reads off a motion warping component — Unreal's three {@code a.MotionWarping.Debug} switches
+ * ({@code Debug}, {@code Debug.Target}, {@code Debug.SwitchOffCondition}, drawn in
+ * {@code UMotionWarpingComponent::ProcessRootMotionPreConvertToWorld}) as one reading: the targets it carries, the
+ * switch-off conditions on them with what each last said, and the windows of every montage the body is running with
+ * where each stands. The authority's, because the server's targets are the ones every client is told and its
+ * conditions are the ones that act on them.
  *
  * <p>Every piece of text in it was written by {@code core.warp.WarpListing}, as {@code /es warp} writes it.
  *
- * <p>⚠️ Every list is capped at {@link #LISTED}, here and in the codec: a script that adds a switch-off condition
- * every tick would otherwise send a reading that grows for as long as it runs.
+ * <p>Every list is capped at {@link #LISTED}, here and in the codec: a script that adds a switch-off condition every
+ * tick would otherwise send a reading that grows for as long as it runs.
  *
  * @param use        whether the body's movement reads this component at all
  * @param other      for {@link Use#ANOTHER_WINS}, the object the one that is read sits on; else empty
@@ -59,8 +60,8 @@ public record MotionWarpingDebugSnapshot(
         private static final Use[] VALUES = values();
 
         /**
-         * ⚠️ Throws on a number it does not know rather than guessing one: the reading that carried it is then
-         * dropped whole (ComponentReport decodes each reading on its own) — guessing {@code READ} would say a
+         * Throws on a number it does not know rather than guessing one: the reading that carried it is then dropped
+         * whole ({@code ComponentReport} decodes each reading on its own) — guessing {@code READ} would say a
          * component is read that may not be.
          */
         public static Use byOrdinal(int ordinal) {

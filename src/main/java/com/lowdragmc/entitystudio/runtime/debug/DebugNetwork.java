@@ -22,29 +22,24 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The server half of the debugger</b>: who is watching which components, and the slow tick that
- * answers them — a {@link ComponentReport} of each watched component, every {@link ComponentReading}
- * that applies to it in it.
+ * The server half of the debugger: who is watching which components, and the slow tick that answers them — a
+ * {@link ComponentReport} of each watched component, every {@link ComponentReading} that applies to it in it.
  *
- * <h2>⚠️⚠️ Gated, because a reading is information</h2>
+ * <p>Gated, because a reading is information. This channel hands a player the authority's view of another body — its
+ * cooldowns, what it is about to do, every tag it is carrying, what its mover was asked. That is a diagnostic in a
+ * single-player editor and an advantage on a server, so the subscription is refused unless the asker could have
+ * cheated their way to the same information anyway: a singleplayer host, or an operator. Unreal keeps the same
+ * information from players another way: its Gameplay Debugger is compiled out of Shipping and Test builds by default.
  *
- * <p>This channel hands a player the <b>authority's</b> view of another body — its cooldowns, what it
- * is about to do, every tag it is carrying, what its mover was asked. That is a diagnostic in a
- * single-player editor and an advantage on a server, so the subscription is refused unless the asker
- * could have cheated their way to the same information anyway: a singleplayer host, or an operator.
- * Unreal gates its Gameplay Debugger the same way and for the same reason.
- *
- * <h2>Why a tick and not a request per frame</h2>
- *
- * <p>A reading walks every attribute, every aggregator term, every effect, both tag layers and a
- * mover's whole state. At frame rate that is real work on the server thread for a window no one can
- * read that fast. {@value #PERIOD_TICKS} ticks is five readings a second, which is faster than an eye
- * and cheap enough to forget about — and only of the components somebody has open.
+ * <p>A slow tick, not a request per frame: a reading walks every attribute, every aggregator term, every effect, both
+ * tag layers and a mover's whole state. At frame rate that is real work on the server thread for a window no one can
+ * read that fast. {@value #PERIOD_TICKS} ticks is five readings a second, which is faster than an eye and cheap enough
+ * to forget about — and only of the components somebody has open.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class DebugNetwork {
 
-    /** Four ticks — five readings a second, which is faster than anybody reads a number. */
+    /** Five readings a second — see the class note. */
     public static final int PERIOD_TICKS = 4;
 
     /**
@@ -121,10 +116,10 @@ public final class DebugNetwork {
     }
 
     /**
-     * ⚠️ Said to them, not swallowed: somebody who opened the debugger and got an empty window deserves to
-     * know it was refused rather than broken. The panels are told every time (they would otherwise wait for
-     * ever — or, refused mid-session, go on showing the last numbers as live); the chat once a session — the
-     * subscription changes whenever F3+E's crosshair moves, and a line per change is spam.
+     * Said to them, not swallowed: somebody who opened the debugger and got an empty window deserves to know it was
+     * refused rather than broken. The panels are told every time (they would otherwise wait for ever — or, refused
+     * mid-session, go on showing the last numbers as live); the chat once a session — the subscription changes
+     * whenever F3+E's crosshair moves, and a line per change is spam.
      */
     private static DebugPayloads.Readings refuse(ServerPlayer asker) {
         if (TOLD.add(asker.getUUID())) {
@@ -137,15 +132,15 @@ public final class DebugNetwork {
     /**
      * Whether this player may be told the authority's view of other bodies.
      *
-     * <p>Singleplayer — including a world opened to LAN by its own host — or an operator. The same bar
-     * the game already uses for commands that would reveal as much.
+     * <p>Singleplayer — including a world opened to LAN by its own host — or an operator. The same bar the game already
+     * uses for commands that would reveal as much.
      */
     private static boolean mayDebug(ServerPlayer player) {
         return mayAt(player, ComponentCommand.DEBUGGER_PERMISSION);
     }
 
     /**
-     * The singleplayer world's own player, or an operator of {@code level}. ⚠️ A command past the debugger's own bar needs
+     * The singleplayer world's own player, or an operator of {@code level}. A command past the debugger's own bar needs
      * the level the vanilla command doing as much needs — a breakpoint freezes the world, which is {@code /tick}'s, 3.
      */
     private static boolean mayAt(ServerPlayer player, int level) {
@@ -175,17 +170,17 @@ public final class DebugNetwork {
     }
 
     /**
-     * What one watcher is sent this round: what they watch, read — or, when they may no longer debug (an
-     * operator {@code /deop}ed mid-session), a refusal, which also ends the subscription.
+     * What one watcher is sent this round: what they watch, read — or, when they may no longer debug (an operator
+     * {@code /deop}ed mid-session), a refusal, which also ends the subscription.
      */
     public static DebugPayloads.Readings answer(ServerPlayer asker, List<ComponentAddress> watched) {
         return mayDebug(asker) ? new DebugPayloads.Readings(read(asker.level(), watched), false) : refuse(asker);
     }
 
     /**
-     * Reads every component one player watches, in the level given — which the tick makes the
-     * asker's <b>own</b>. An entity id is a number a client can make up, and "read me entity 412 in
-     * the nether" is not a question this answers — it answers "not found".
+     * Reads every component one player watches, in the level given — which the tick makes the asker's own. An entity
+     * id is a number a client can make up, and "read me entity 412 in the nether" is not a question this answers — it
+     * answers "not found".
      */
     public static List<ComponentReport> read(Level level, List<ComponentAddress> watched) {
         List<ComponentReport> readings = new ArrayList<>(watched.size());
@@ -199,7 +194,7 @@ public final class DebugNetwork {
         return readings;
     }
 
-    /** ⚠️ A player who logs out stops being a watcher, or the map grows for the server's lifetime. */
+    /** A player who logs out stops being a watcher, or the map grows for the server's lifetime. */
     @SubscribeEvent
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         forget(event.getEntity().getUUID());

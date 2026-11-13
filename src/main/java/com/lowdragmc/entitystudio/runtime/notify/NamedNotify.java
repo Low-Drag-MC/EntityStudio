@@ -8,15 +8,14 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>A notify with a name and nothing else</b> — Unreal's skeleton notify, the kind "New Notify..."
- * creates ({@code SAnimNotifyPanel.cpp:1140}).
+ * A notify with a name and nothing else — Unreal's skeleton notify, the kind "New Notify..." creates
+ * ({@code SAnimNotifyTrack::FillNewNotifyMenu}).
  *
- * <p>It goes to the Animation Blueprint: Unreal looks for a function called
- * {@code AnimNotify_<Name>} on the {@code UAnimInstance} ({@code AnimInstance.cpp:2071-2124});
- * here the Event Graph's {@code On Anim Notify} entries with a matching (or empty) filter run.
- * Nothing on the actor, nothing on a script — those are other types. A player with no Event Graph
- * (the single-clip component, a server) has no {@link NamedNotifyTarget}, and the notify reaches
- * nobody, which is what an {@code AnimNotify_} function that was never written does.
+ * <p>It goes to the Animation Blueprint: Unreal looks for a function called {@code AnimNotify_<Name>} on the
+ * {@code UAnimInstance} ({@code UAnimInstance::TriggerSingleAnimNotify}); here the Event Graph's
+ * {@code On Anim Notify} entries with a matching (or empty) filter run. Nothing on the actor, nothing on a script —
+ * those are other types. A player with no Event Graph (the single-clip component, a server) has no
+ * {@link NamedNotifyTarget}, and the notify reaches nobody, as an {@code AnimNotify_} function never written does.
  */
 public final class NamedNotify extends ConfiguredInstantNotify implements RelabelableByName {
 

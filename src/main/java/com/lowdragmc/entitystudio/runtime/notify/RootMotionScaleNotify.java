@@ -12,9 +12,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Root Motion Scale</b> — Unreal's {@code UAnimNotifyState_MotionWarping} carrying a
- * {@code URootMotionModifier_Scale} ({@code RootMotionModifier.h:492-519}): the window over which
- * the animation's travel is multiplied, per axis in its own space. No target: a lunge that goes
+ * Root Motion Scale — Unreal's {@code UAnimNotifyState_MotionWarping} carrying a {@code URootMotionModifier_Scale}:
+ * the window over which the animation's travel is multiplied, per axis in its own space. No target: a lunge that goes
  * twice as far, a dodge that goes half.
  */
 public final class RootMotionScaleNotify extends ConfiguredStateNotify<Void> implements WarpWindowSource {
@@ -47,11 +46,8 @@ public final class RootMotionScaleNotify extends ConfiguredStateNotify<Void> imp
     }
 
     /**
-     * {@code ×2} when all three axes agree, {@code ×2/1/0.5} when they do not.
-     *
-     * <p>⚠️ Both arms of this used to read {@code s.x}, so a window that halved the vertical travel
-     * was drawn on the timeline as an ordinary uniform {@code ×2} and the only way to find out
-     * otherwise was to open its Details.
+     * {@code ×2} when all three axes agree, {@code ×2/1/0.5} when they do not — so a window that halves only the
+     * vertical travel does not read as a uniform {@code ×2} on the timeline.
      */
     @Override
     public String label() {

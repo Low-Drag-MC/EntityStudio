@@ -14,12 +14,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 
 /**
- * <b>A body's death, told to what is on it</b> (doc 52 §4.18.7): each {@link BodyDeath} on the dying body hears it — those
+ * A body's death, told to what is on it (doc 52 §4.18.7): each {@link BodyDeath} on the dying body hears it — those
  * that react first, then those that let the body go ({@link BodyDeath.Phase}) — and any one of them may keep the dead body in
  * the world a while: Minecraft takes it away a second after it died ({@code LivingEntity.tickDeath}), which a death animation
  * outlasts.
  *
- * <p>⚠️ At most {@link #MAX_HOLD_TICKS} past that second: a death ability that never ends must not leave a body behind for
+ * <p>At most {@link #MAX_HOLD_TICKS} past that second: a death ability that never ends must not leave a body behind for
  * good. Only {@code tickDeath} as {@code LivingEntity} has it is held — a body that writes its own (the ender dragon's) dies
  * its own way. A part that throws is said once and gone past: the others are told all the same.
  */
@@ -43,9 +43,8 @@ public final class BodyDeaths {
         if (body.level().isClientSide()) {
             return;
         }
-        // gathered first, as what one part does on hearing it may change the trees; one switched off or gone by the
-        // time
-        // its turn comes is not told
+        // gathered first, as what one part does on hearing it may change the trees; one switched off or gone by
+        // the time its turn comes is not told
         List<BodyDeath> parts = ESEntityRuntime.findAll(body, BodyDeath.class, new ArrayList<>());
         for (BodyDeath.Phase phase : BodyDeath.Phase.values()) {
             for (BodyDeath part : parts) {

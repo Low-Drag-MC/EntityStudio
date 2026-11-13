@@ -17,25 +17,23 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Collision Window</b> — a window on a clip or montage during which some of the prefab's volumes are
- * on (doc 41 §11.1): a shield raised for the guard, a grab volume for the frames of a grab, a trigger that
- * only exists in the air.
+ * Collision Window — a window on a clip or montage during which some of the prefab's volumes are on (doc 41 §11.1): a
+ * shield raised for the guard, a grab volume for the frames of a grab, a trigger that only exists in the air.
  *
- * <p>Which volumes: those on the object called {@link #under} and below it, of one of
- * {@link #objectTypes} — {@link ColliderComponent#find}, the same answer an Attack Window's Volumes mode
- * gets for the same two settings.
+ * <p>Which volumes: those on the object called {@link #under} and below it, of one of {@link #objectTypes} —
+ * {@link ColliderComponent#find}, the answer an Attack Window's Volumes mode gets for the same two settings.
  *
- * <p><b>Borrowed, not switched</b> (doc 41 §4.3): each volume is leased on at the window's start and the
- * lease is given back at its end — whichever way the window closes, an interrupted montage included. Two
- * windows over one shield (a guard blending into another) cannot switch each other off, and a script that
- * wrote the switch meanwhile keeps what it wrote.
+ * <p>Borrowed, not switched (doc 41 §4.3): each volume is leased on at the window's start and the lease given back at
+ * its end, whichever way the window closes, an interrupted montage included. Two windows over one shield (a guard
+ * blending into another) cannot switch each other off, and a script that wrote the switch meanwhile keeps what it
+ * wrote.
  *
- * <p><b>Local on every side that plays the animation</b>, as a volume's switch is: the server plays the
- * montage and lights its shield, the client that predicts it and the ones that replicate it light theirs.
+ * <p>Local on every side that plays the animation, as a volume's switch is: the server plays the montage and lights
+ * its shield, the client that predicts it and the ones that replicate it light theirs.
  *
- * <p>⚠️ Unreal has no such notify — every project writes one on {@code UAnimNotifyState} with
- * {@code SetCollisionEnabled} in {@code NotifyBegin} / {@code NotifyEnd}, and inherits the bug the lease
- * is for: two overlapping windows, and the first to end switches the volume off under the second.
+ * <p>Unreal has no such notify: every project writes one on {@code UAnimNotifyState} with {@code SetCollisionEnabled}
+ * in {@code NotifyBegin} / {@code NotifyEnd}, and inherits the bug the lease is for — of two overlapping windows, the
+ * first to end switches the volume off under the second.
  */
 public final class CollisionWindowNotify extends ConfiguredStateNotify<List<CollisionLease>> {
 

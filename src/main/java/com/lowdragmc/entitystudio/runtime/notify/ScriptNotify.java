@@ -12,16 +12,16 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A notify whose behaviour is a script</b> — Unreal's Blueprint {@code UAnimNotify} subclass.
- * The script asset is the class; this placement is its instance.
+ * A notify whose behaviour is a script — Unreal's Blueprint {@code UAnimNotify} subclass. The script asset is the
+ * class; this placement is its instance.
  *
- * <p>When it fires, the script is entered from its {@code Anim Notify} entries, with the animated
- * entity and the notify's name on the pins. {@link #name} is optional: it is what those entries
- * see and may filter on, and what the bar says; left empty, the bar says the script.
+ * <p>When it fires, the script is entered from its {@code Anim Notify} entries, with the animated entity and the
+ * notify's name on the pins. {@link #name} is optional: it is what those entries see and may filter on, and what the
+ * bar says; left empty, the bar says the script.
  *
- * <p><b>Runs in the editor's preview too</b>, with no entity on the pin: that is how an author sees
- * the script react while scrubbing, and a node that needs the entity answers its default there.
- * Uncheck the event's <i>Fire In Editor</i> to stop it.
+ * <p>Runs in the editor's preview too, with no entity on the pin: that is how an author sees the script react while
+ * scrubbing, and a node that needs the entity answers its default there. Uncheck the event's Fire In Editor to stop
+ * it.
  */
 public final class ScriptNotify extends ConfiguredInstantNotify implements RelabelableByName {
 

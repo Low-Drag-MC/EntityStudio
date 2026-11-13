@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An event a class declares</b> — Unreal's {@code BlueprintAssignable} multicast delegate property, and
+ * An event a class declares — Unreal's {@code BlueprintAssignable} multicast delegate property, and
  * the reflection that lets a Blueprint find it: what it is called, what it hands over, how a listener is
  * added to one object that has it, and what an author reads to know what it is for.
  *
@@ -74,7 +74,7 @@ public final class ESEvent<S, P> {
     }
 
     /**
-     * <b>Which sources a script on {@code listener} hears</b> — Unreal's "the component this event is bound
+     * Which sources a script on {@code listener} hears — Unreal's "the component this event is bound
      * to", for a script that is a component itself: its own object's, the tree's, the entity its tree rides.
      */
     public interface Locator<S> {
@@ -211,7 +211,7 @@ public final class ESEvent<S, P> {
      * Starts a declaration.
      *
      * @param id    namespaced and stable — what a saved node names; {@code entitystudio:collider/begin_overlap}
-     * @param label the translation key of its name — ⚠️ a literal at the call site, so the lang check sees it
+     * @param label the translation key of its name — a literal at the call site, so the lang check sees it
      */
     public static <S, P> Builder<S, P> builder(String id, String label, Class<S> sourceType, Class<P> payloadType) {
         return new Builder<>(id, label, sourceType, payloadType);
@@ -458,7 +458,7 @@ public final class ESEvent<S, P> {
         /**
          * One value a firing hands over, as a pin of the value's own type.
          *
-         * @param label ⚠️ a literal translation key, for the lang check
+         * @param label a literal translation key, for the lang check
          */
         public Builder<S, P> param(String name, Class<?> type, String label, Function<? super P, ?> value) {
             // the handle an annotated pin of that type gets, so a pin reads the same on every node

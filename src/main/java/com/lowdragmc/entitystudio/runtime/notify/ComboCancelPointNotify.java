@@ -9,20 +9,20 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Combo Cancel Point</b> — where a combo move playing this montage goes on to the next (doc 57 §11.14): a press made
- * before it waits for it, and the next move starts here; one made after goes on at once. And what the move holds through
- * its committed part it lets go of here ({@code ComboMove.committedTags}). Drawn on the timeline beside the combo windows,
+ * Combo Cancel Point — where a combo move playing this montage goes on to the next (doc 57 §11.14): a press made before
+ * it waits for it, and the next move starts here; one made after goes on at once. And what the move holds through its
+ * committed part it lets go of here ({@code ComboMove.committedTags}). Drawn on the timeline beside the combo windows,
  * the input lock and the interruptible windows it lines up with, rather than typed into the graph as a number.
  *
  * <p>Read by position off the montage's own track ({@code ComboWindows}), as the combo windows are; it does nothing as
  * the playhead crosses it. A montage with none plays out before what follows. Montage only: it is about the move, and a
  * clip is played by several.
  *
- * <p>⭐ <b>Several on one montage, by name</b> — two moves playing one montage, each going on at its own point: a move
- * picks one by its {@link #pointName} ({@code ComboMove.cancelPointName}), as a way on picks a combo window; one that
- * picks none goes on at the earliest.
+ * <p>Several on one montage, by name — two moves playing one montage, each going on at its own point: a move picks one
+ * by its {@link #pointName} ({@code ComboMove.cancelPointName}), as a way on picks a combo window; one that picks none
+ * goes on at the earliest.
  *
- * <p>⚠️ Ours: Unreal has no combo system (doc 33 §34); putting "where the next attack may go" on the montage as a notify
+ * <p>Ours: Unreal has no combo system (doc 33 §34); putting "where the next attack may go" on the montage as a notify
  * is how its combo set-ups usually do it.
  */
 public final class ComboCancelPointNotify extends ConfiguredInstantNotify implements ComboCancelPointSource {

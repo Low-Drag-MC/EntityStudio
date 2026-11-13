@@ -24,7 +24,7 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The Animation Blueprint a graph is running for</b> — Unreal's AnimInstance as {@code self} in its own graph: what an
+ * The Animation Blueprint a graph is running for — Unreal's AnimInstance as {@code self} in its own graph: what an
  * Event Graph asks about the blueprint itself rather than about a component, with no Target pin
  * ({@code AnimationBlueprintTargets.blueprint}). One per entity's run, pointed at its animation instance as the run
  * starts, so a call allocates nothing.
@@ -86,9 +86,9 @@ public final class AnimationBlueprintRun implements LatentHost, ScriptTaskHost {
      * blended, so one update behind a graph that reads it; 0 for a curve nothing plays.
      *
      * @param curveName the curve's name, as the clip names it
-     * @implNote Unreal reads the proxy's curves, filled during evaluation ({@code AnimInstance.cpp:2184-2193}), so its
-     * {@code BlueprintUpdateAnimation} sees the previous frame's too. A linear walk over a handful of interned names,
-     * which is what every per-frame reader of a curve does.
+     * @implNote Unreal's {@code UAnimInstance::GetCurveValue} reads the proxy's curves, filled during evaluation, so
+     * its {@code BlueprintUpdateAnimation} sees the previous frame's too. A linear walk over a handful of interned
+     * names, which is what every per-frame reader of a curve does.
      */
     @ScriptCallable(pure = true)
     public float getCurveValue(String curveName) {
@@ -181,7 +181,7 @@ public final class AnimationBlueprintRun implements LatentHost, ScriptTaskHost {
         return latentActions.get(node);
     }
 
-    /** ⚠️ Not once retired: nothing would ever take a wait started then back. */
+    /** Not once retired: nothing would ever take a wait started then back. */
     @Override
     public void putLatentAction(UUID node, @Nullable LatentAction action) {
         if (action == null) {

@@ -5,20 +5,16 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a component can be told to do from the other side of the wire</b>: its remote calls, by
- * index — Unreal's {@code FieldNetIndex} for RPC functions (doc 24 §6.2).
+ * A component's remote calls, by index — Unreal's {@code FieldNetIndex} for RPC functions (doc 24 §6.2).
  *
- * <p>Declared once per class through {@code ESComponent.defineRpcs}, the way {@code defineState}
- * declares replicated fields, or derived from a script's entry nodes by {@code ScriptComponent}.
- * Either way the index of a call is its position here, and a message carries that index rather
- * than a name. Two ends therefore have to hold the same list in the same order, and
- * {@link #digest()} folds every name and parameter list into the number the message also carries,
- * so a mismatch is dropped rather than misdelivered.
+ * <p>Declared once per class through {@code ESComponent.defineRpcs}, as {@code defineState} declares replicated
+ * fields, or derived from a script's entry nodes by {@code ScriptComponent}. A message carries a call's index, not its
+ * name, so both ends must hold the same list in the same order; {@link #digest()} folds every name, kind and parameter
+ * list into the number the message also carries, so a mismatch is dropped rather than misdelivered.
  *
- * <p>The handler and the optional validator are Java; a script's entries are wrapped into one
- * handler each by the component that owns the script. Validation failing drops the call with a
- * log line and does <b>not</b> disconnect anybody (§9: kicking is Unreal's answer and too heavy
- * for a mod).
+ * <p>Handlers and validators are Java; a script's entries are wrapped into one handler each by the component that owns
+ * the script. A failed validation drops the call with a log line and disconnects nobody (doc 24 §9: kicking is
+ * Unreal's answer, and too heavy for a mod).
  *
  * @param <T> the component type the handlers take
  */
@@ -103,8 +99,8 @@ public final class ESRpcSchema<T> {
     }
 
     /**
-     * Declares a component's calls in order. A name may be declared once; declaring it again is a
-     * programming error and says so, because the second one would silently never be reachable.
+     * Declares a component's calls in order. Declaring a name twice throws: the second would silently never be
+     * reachable.
      */
     public static class Builder<T> {
 
@@ -162,9 +158,9 @@ public final class ESRpcSchema<T> {
     }
 
     /**
-     * A narrowed builder writing through to the one it came from — {@link Builder#as} — so that a
-     * subclass's typed declarations land in the base class's list, in order, and the schema the
-     * component builds is the whole hierarchy's.
+     * A narrowed builder ({@link Builder#as}) writing through to the one it came from, so a subclass's typed
+     * declarations land in the base class's list, in order, and the schema the component builds is the whole
+     * hierarchy's.
      */
     private static final class View<T, S extends T> extends Builder<S> {
 

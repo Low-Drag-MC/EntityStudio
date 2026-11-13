@@ -19,19 +19,18 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Objects that can name themselves across the wire</b> — Unreal's {@code IsSupportedForNetworking}: what a grant came
- * from ({@code FGameplayAbilitySpec::SourceObject}, {@code GameplayAbilitySpec.h:209-211}) and an effect's source
- * ({@code FGameplayEffectContext::SourceObject}, sent when {@code bReplicateSourceObject}, {@code GameplayEffectTypes.h:334-337})
- * cross as something the other side finds again — an entity by its id, an item by its name, an object or a component of
- * an entity's tree by the entity, the mount and its ids there ({@link ComponentAddress}: one prefab can be mounted twice,
- * with the same ids in both). Anything no kind knows does not cross, and arrives as nothing, as an object Unreal cannot
- * send does — an item stack too, a value with no identity to find again, and an object a script made at runtime, whose
- * id is random on each side.
+ * Objects that can name themselves across the wire — Unreal's {@code IsSupportedForNetworking}. What a grant came from
+ * ({@code FGameplayAbilitySpec::SourceObject}) and an effect's source ({@code FGameplayEffectContext::SourceObject},
+ * sent when {@code bReplicateSourceObject}) cross as something the other side finds again: an entity by its id, an
+ * item by its name, an object or a component of an entity's tree by the entity, the mount and its ids there
+ * ({@link ComponentAddress}: one prefab can be mounted twice, with the same ids in both). Anything no kind knows does
+ * not cross and arrives as nothing, as an object Unreal cannot send does — an item stack too (a value with no identity
+ * to find again), and an object a script made at runtime, whose id is random on each side.
  *
- * <p>An open registry: a mod whose own objects can be found again on both sides — an equipment instance, a slot —
+ * <p>An open registry: a mod whose own objects can be found again on both sides (an equipment instance, a slot)
  * registers a kind, and every place that sends a source object sends it. Kinds registered later are asked first.
  *
- * <p>⚠️ Found again as it arrives: an entity the client does not have yet is nothing, and stays nothing — Unreal's
+ * <p>Found again as it arrives: an entity the client does not have yet is nothing, and stays nothing, where Unreal's
  * {@code NetGUID} resolves a late arrival afterwards.
  */
 public final class NetObjects {
@@ -210,8 +209,7 @@ public final class NetObjects {
                         .resolve(level);
             }
         });
-        // a value, not an identity: the move a combo is asked to start at (doc 57 §11.4) — by its name, the same on
-        // both
+        // a value, not an identity: the move a combo is asked to start at (doc 57 §11.4), by its name, the same on both
         // sides, so an activation sent to the other side starts where it was asked to
         register(new Kind() {
             @Override
@@ -244,7 +242,7 @@ public final class NetObjects {
     }
 
     /**
-     * The object of that uuid in that mount of that entity, on this side — the mount as well as the uuid: an object's
+     * The object of that uuid in that mount of that entity, on this side. The mount as well as the uuid: an object's
      * uuid is its prefab's, the same in every mount of one prefab ({@link ComponentAddress}).
      */
     @Nullable

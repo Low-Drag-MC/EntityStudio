@@ -6,7 +6,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * <b>Whatever armor the wearer has on in one slot</b>, drawn on a mesh whose UVs follow vanilla's
+ * Whatever armor the wearer has on in one slot, drawn on a mesh whose UVs follow vanilla's
  * armor texture layout — the built-in {@code es:equipped_armor} kind of material (design doc 48 §5.6).
  *
  * <p>What it draws is decided on the client, draw by draw, exactly as vanilla's

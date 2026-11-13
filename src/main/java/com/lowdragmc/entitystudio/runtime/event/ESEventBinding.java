@@ -9,7 +9,7 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An event heard, from Java, on whatever a script on an object would hear it on</b> — what
+ * An event heard, from Java, on whatever a script on an object would hear it on — what
  * {@link ESEvent#bind} hands back: the {@code Event} node's subscription without the graph. The sources are the
  * event's locator's answer for the listener — its own object's component, the named object's, the tree's, the
  * entity the tree rides.

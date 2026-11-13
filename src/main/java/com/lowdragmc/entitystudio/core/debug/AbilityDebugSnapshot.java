@@ -11,15 +11,13 @@ import net.minecraft.network.codec.StreamCodec;
  * One body's gameplay state, as a reading taken on the server — what the ability debugger draws, and the only form
  * it ever sees.
  *
- * <p>⚠️ Not read from the client's components: a client is never sent meta attributes, set-by-caller values,
- * captures, the local tag layer or which effects the server holds inhibited, and under Minimal (or Mixed, to anyone
- * but the owner) it holds no effects at all. In singleplayer, reading the integrated server's components from the
- * render thread would be a data race, so the same reading over the same channel serves both.
+ * <p>Not read from the client's components: a client is never sent meta attributes, set-by-caller values, captures,
+ * the local tag layer or which effects the server holds inhibited, and under Minimal (or Mixed, to anyone but the
+ * owner) it holds no effects at all. In singleplayer, reading the integrated server's components from the render
+ * thread would be a data race, so the same reading over the same channel serves both.
  *
- * <p>Read-only, as Unreal's GAS debug tools are.
- *
- * <p>Which component it is of travels in the envelope every reading of one component shares
- * ({@code ComponentReport}).
+ * <p>Read-only, as Unreal's GAS debug tools are. Which component it is of travels in the envelope every reading of one
+ * component shares ({@code ComponentReport}).
  *
  * @param cheats             the server's ability cheats as the reading was taken
  * @param attributes         every attribute, with what is acting on it
@@ -28,7 +26,6 @@ import net.minecraft.network.codec.StreamCodec;
  * @param tags               every tag held, and from which layer
  * @param blockedAbilityTags what may not start, counted — Unreal's {@code BlockedAbilityTags}, which its
  *                           {@code showdebug abilitysystem} lists beside the owned tags
- *                           ({@code AbilitySystemComponent.cpp:2741-2759})
  */
 public record AbilityDebugSnapshot(
         Cheats cheats,
@@ -42,10 +39,10 @@ public record AbilityDebugSnapshot(
     public static final int TASK_TEXT_CAP = 200;
 
     /**
-     * The ability cheats on the server — Unreal's {@code AbilitySystem.IgnoreCooldowns}, {@code AbilitySystem.IgnoreCosts}
-     * and {@code AbilitySystem.GlobalAbilityScale} ({@code AbilitySystemGlobals.cpp:39-42}). Server-wide, not this
-     * body's; on the reading because "why did that cost nothing" is asked looking at a body. Unreal's display has no
-     * line for them.
+     * The ability cheats on the server — Unreal's console variables {@code AbilitySystem.IgnoreCooldowns},
+     * {@code AbilitySystem.IgnoreCosts} and {@code AbilitySystem.GlobalAbilityScale}. Server-wide, not this body's; on
+     * the reading because "why did that cost nothing" is asked looking at a body. Unreal's display has no line for
+     * them.
      */
     public record Cheats(boolean ignoreCooldowns, boolean ignoreCosts, float globalAbilityScale) {
 
@@ -106,8 +103,8 @@ public record AbilityDebugSnapshot(
                 Modifier.STREAM_CODEC.apply(ByteBufCodecs.list());
 
         /**
-         * ⚠️ By hand because {@code StreamCodec.composite} stops at six fields and this has eight. The write and read
-         * order must match; only the round-trip test checks it.
+         * By hand because {@code StreamCodec.composite} stops at six fields and this has eight. The write and read
+         * order must match; only the round-trip test ({@code AbilityDebugGameTest}) checks it.
          */
         public static final StreamCodec<RegistryFriendlyByteBuf, Attribute> STREAM_CODEC = StreamCodec.of(
                 (buffer, value) -> {
@@ -137,8 +134,8 @@ public record AbilityDebugSnapshot(
     }
 
     /**
-     * One of an effect's own modifiers and what one stack of it is worth now — Unreal's {@code Mod:} line under each
-     * effect ({@code AbilitySystemComponent.cpp:2926-2941}), worked out whatever its tag requirements say, as Unreal's is.
+     * One of an effect's own modifiers and what one stack of it is worth now — the {@code Mod:} line under each effect
+     * in Unreal's {@code showdebug abilitysystem}, worked out whatever its tag requirements say, as Unreal's is.
      */
     public record EffectMod(String attribute, ModOp op, float magnitude) {
 
@@ -178,7 +175,7 @@ public record AbilityDebugSnapshot(
         private static final StreamCodec<RegistryFriendlyByteBuf, List<EffectMod>> MODS =
                 EffectMod.STREAM_CODEC.apply(ByteBufCodecs.list());
 
-        /** ⚠️ By hand, for the reason {@link Attribute#STREAM_CODEC} gives — twelve fields, six allowed. */
+        /** By hand, for the reason {@link Attribute#STREAM_CODEC} gives — twelve fields, six allowed. */
         public static final StreamCodec<RegistryFriendlyByteBuf, Effect> STREAM_CODEC = StreamCodec.of(
                 (buffer, value) -> {
                     buffer.writeVarInt(value.handle());
@@ -215,8 +212,8 @@ public record AbilityDebugSnapshot(
     }
 
     /**
-     * One run of an ability — Unreal's ability instance, how it stands with the other side and the tasks it is waiting on,
-     * each as it describes itself ({@code AbilitySystemComponent.cpp:3043-3062}).
+     * One run of an ability — Unreal's ability instance, how it stands with the other side and the tasks it is waiting
+     * on, each as it describes itself (as {@code showdebug abilitysystem} lists them).
      *
      * @param mode  Unreal's {@code ActivationMode}: Authority, Predicting, Confirmed…
      * @param tasks each running task's {@code GetDebugString}
@@ -236,8 +233,7 @@ public record AbilityDebugSnapshot(
     }
 
     /**
-     * What Unreal's {@code showdebug abilitysystem} says of each granted ability ({@code AbilitySystemComponent.cpp:
-     * 2987-3041}).
+     * What Unreal's {@code showdebug abilitysystem} says of each granted ability.
      *
      * @param activeCount       how many runs of it are going — Unreal's {@code ActiveCount}
      * @param blockedBy         why it cannot be activated right now, or empty when it can
@@ -247,7 +243,7 @@ public record AbilityDebugSnapshot(
      * @param cooldownRemaining seconds left on its cooldown; 0 for none, negative for one that never runs out
      * @param cooldownDuration  how long that cooldown is
      * @param grantingEffect    the handle of the effect that granted it, 0 for none — the {@code Granting Effect} of
-     *                          Unreal's Visual Logger snapshot ({@code AbilitySystemComponent.cpp:2041-2051})
+     *                          Unreal's Visual Logger snapshot ({@code UAbilitySystemComponent::GrabDebugSnapshot})
      * @param runs              each run going
      */
     public record Ability(
@@ -266,7 +262,7 @@ public record AbilityDebugSnapshot(
         private static final StreamCodec<RegistryFriendlyByteBuf, List<Run>> RUNS =
                 Run.STREAM_CODEC.apply(ByteBufCodecs.list());
 
-        /** ⚠️ By hand, for the reason {@link Attribute#STREAM_CODEC} gives — eleven fields, six allowed. */
+        /** By hand, for the reason {@link Attribute#STREAM_CODEC} gives — eleven fields, six allowed. */
         public static final StreamCodec<RegistryFriendlyByteBuf, Ability> STREAM_CODEC = StreamCodec.of(
                 (buffer, value) -> {
                     buffer.writeUtf(value.id());

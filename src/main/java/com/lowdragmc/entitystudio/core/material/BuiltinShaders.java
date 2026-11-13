@@ -14,7 +14,7 @@ import java.util.List;
  * of the same names.
  *
  * <p>The render-state defaults are an entity's: alpha under the cutoff is discarded and the back
- * faces are culled, so {@link BlendMode#CUTOUT} and two-sided <i>off</i>.
+ * faces are culled, so {@link BlendMode#CUTOUT} and two-sided off.
  */
 public final class BuiltinShaders {
 

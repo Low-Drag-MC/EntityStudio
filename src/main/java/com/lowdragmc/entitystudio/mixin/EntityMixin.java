@@ -30,46 +30,34 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Makes every entity an {@link IESEntity}, and gives every entity the proxy-smoothing path.
  *
- * <p>The interface is all defaults reading a data attachment, so this adds no field and no state to
- * {@code Entity} — an entity carrying nothing pays one map lookup on tick and nothing else. That is
- * the reason it can be applied this broadly: the alternative, a base class or a marker interface
- * mods opt into, would mean vanilla mobs could never wear EntityStudio content, and "attach a pair
- * of wings to a pig" is the case this whole layer exists for.
+ * <p>The interface is defaults reading a data attachment, and the only state this adds to {@code Entity} is the two
+ * fields below (a turned body's frame, a velocity held across one call), so an entity carrying nothing pays next to
+ * nothing. That is why it can be applied this broadly: a base class or a marker interface mods opt into would mean
+ * vanilla mobs could never wear EntityStudio content, and "wings on a pig" is the case this layer exists for. A mixin
+ * because nothing else can make a class you do not own implement an interface, or intercept {@code lerpTo} on one.
  *
- * <p><b>Why a mixin at all.</b> There is no other way to make a class you do not own implement an
- * interface, and no other way to intercept {@code lerpTo} on one.
+ * <p>Ticking is not done here. Injecting into {@code Entity.tick} misses eight vanilla families that override
+ * {@code tick()} without calling {@code super} ({@code Display}, {@code Interaction}, {@code Marker},
+ * {@code EndCrystal}, {@code BlockAttachedEntity} and so item frames and paintings, {@code FallingBlockEntity},
+ * {@code PrimedTnt}, {@code AbstractMinecart}): a mount on any of them was accepted, replicated, and then silently did
+ * nothing. {@code EntityTickEvent.Post} fires at the call site in {@code tickNonPassenger} and reaches all of them
+ * ({@code ESEntityTicker}).
  *
- * <p>Ticking is <b>not</b> done here. An earlier version injected into {@code Entity.tick}, which
- * looked equivalent and is not: eight vanilla families ({@code Display}, {@code Interaction},
- * {@code Marker}, {@code EndCrystal}, {@code BlockAttachedEntity} and so item frames and paintings,
- * {@code FallingBlockEntity}, {@code PrimedTnt}, {@code AbstractMinecart}) override {@code tick()}
- * and never call {@code super}, so mounting on any of them was accepted, replicated, and then
- * silently did nothing forever. {@code EntityTickEvent.Post} fires at the call site in
- * {@code tickNonPassenger} instead, which reaches all of them — see {@code ESEntityTicker}.
- *
- * <h2>⚠️ Vanilla's replicated position must not move a driven body, on any entity</h2>
- *
- * <p>This used to be an {@code @Override} on {@code StudioEntity} and nowhere else — which was
- * correct while our own entity class was the only thing that could carry a mover, and became a
- * <b>silent, severe bug</b> the moment a prefab could be mounted on anything: a <i>player</i>
- * wearing a character is the ordinary case. A driven body is drawn on a watching client from the
- * server's frames on our own channel ({@code MovementComponent.presentReplicated}); vanilla's
- * {@code lerpTo} running as well would ease the same body toward a position a frame older than
- * that, every few ticks — two answers drawing one body.
+ * <p>Vanilla's replicated position must not move a driven body, on any entity. This was once an override on
+ * {@code StudioEntity} only, which broke silently as soon as a prefab could be mounted on anything (a player wearing a
+ * character is the ordinary case): a watching client draws a driven body from the server's frames on our own channel
+ * ({@code MovementComponent.presentReplicated}), and vanilla's {@code lerpTo} would also ease it toward a position a
+ * frame older than that — two answers drawing one body.
  */
 @Mixin(Entity.class)
 public abstract class EntityMixin implements IESEntity {
 
     /**
-     * Hands a replicated position to whatever mover is driving this entity, and takes vanilla out of
-     * the loop while it does.
-     *
-     * <p>Cancelled rather than followed, because the mover decides what of it to take: an
-     * autonomous copy has already simulated past what this packet describes, and a watching copy is
-     * drawn from the server's frames instead — only the look angles in it are news to either.
-     *
-     * <p>Falls through to vanilla when there is no mover, which is every entity in the world bar a
-     * handful.
+     * Hands a replicated position to the mover driving this entity instead of vanilla. Cancelled rather than followed
+     * because the mover decides what to take: an autonomous copy has already simulated past this packet and a
+     * watching copy is drawn from the server's frames, so only the look angles are news to either. Without a mover
+     * (nearly every entity) vanilla runs. {@code LivingEntity.lerpTo} does not call super, so {@code LivingEntityMixin}
+     * repeats this.
      */
     @Inject(method = "lerpTo", at = @At("HEAD"), cancellable = true)
     private void entitystudio$moverTakesTheReplicatedPosition(
@@ -86,27 +74,20 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>What the blocks a body is standing in did to its velocity.</b>
+     * What the blocks a driven body stands in did to its velocity. {@code checkInsideBlocks} is where every block the
+     * entity overlaps touches it (bubble columns, honey, cobwebs, berry bushes, soul sand), each by writing
+     * {@code deltaMovement}; for a driven body that write has to become a layered move, or the mover overwrites it on
+     * the same tick.
      *
-     * <p>{@code checkInsideBlocks} is vanilla's own name for "every block this entity overlaps now
-     * gets to touch it": bubble columns, honey, cobwebs, berry bushes, soul sand's own push. Every
-     * one of them works by writing {@code deltaMovement}, and for a driven body that write has to
-     * become a layered move or it is simply overwritten by the mover on the same tick.
+     * <p>Not left to {@code MovementComponent.absorbExternalPush}, which diffs {@code deltaMovement} across the tick
+     * and catches what is written between ticks (knockback, explosions, fireworks, currents; doc 54 §9). These are
+     * written inside the mover's own {@code Entity.move}, so the baseline taken afterwards recorded them as the
+     * mover's own velocity and the push was lost: a player in a bubble column sank.
      *
-     * <h2>⚠️ Why here and not at the tick boundary</h2>
-     *
-     * <p>{@code MovementComponent.absorbExternalPush} already diffs {@code deltaMovement} across the
-     * tick, and it catches knockback, explosions, fireworks and currents — everything written <i>between</i>
-     * ticks, which the server decides (doc 54 §9). It could never catch these, because they are written <b>inside the mover's own
-     * {@code Entity.move}</b>: the mover published a velocity, vanilla edited it, and the baseline
-     * taken afterwards recorded the edit as the mover's own. The push was absorbed into the
-     * comparison instead of into the body. Measured: a player in a bubble column <b>sank</b>.
-     *
-     * <p>Bracketing this method and nothing else is what makes the answer exact rather than close.
-     * Vanilla's collision zeroing runs <i>before</i> it ({@code Entity.move}, the
-     * {@code horizontalCollision} branch) and the block speed multiplier runs <i>after</i> it — and
-     * the solver already models both, so folding either into a "push" would double-count it. What is
-     * left between the two is exactly the set of writes nothing else accounts for.
+     * <p>Bracketed this tightly so nothing is counted twice: vanilla's collision zeroing (the
+     * {@code horizontalCollision} branch of {@code Entity.move}) runs before it and the block speed multiplier after
+     * it, and the solver models both, so folding either into a push would count it twice. Not covered:
+     * {@code Block.stepOn}, which runs between the two and writes {@code deltaMovement} too (a slime block's damping).
      */
     @Unique
     private Vec3 entitystudio$beforeBlocksTouched;
@@ -127,10 +108,9 @@ public abstract class EntityMixin implements IESEntity {
     /**
      * {@inheritDoc}
      *
-     * <p><b>A rider is in its mount's frame</b> when it has none of its own: a body carried up a wall
-     * is carried turned — seated along the mount's up ({@link #entitystudio$seatedAlongTheMountsUp}),
-     * its eyes, its look, its box and its drawing all the mount's way up, and a camera riding it
-     * turned over with it ({@code GravityView} asks the same question).
+     * <p>A rider with no frame of its own is in its mount's: a body carried up a wall is carried turned — seated along
+     * the mount's up ({@link #entitystudio$seatedAlongTheMountsUp}), its eyes, look, box and drawing the mount's way
+     * up, and a camera riding it turned over with it ({@code GravityView} asks the same question).
      */
     @Override
     @Nullable
@@ -143,10 +123,9 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>A rider is seated along its turned mount's up</b> (doc 43): vanilla works the seat out as
-     * an offset turned by the mount's yaw about the world's up, and the rider's own attachment the
-     * same way — both are in the mount's frame when the mount stands in one, and are turned out of
-     * it here, the way they were worked out.
+     * A rider is seated along its turned mount's up (doc 43). Vanilla works out the seat, and the rider's own
+     * attachment point, as offsets turned by the mount's yaw about the world's up; when the mount stands in a frame
+     * both are in that frame, so they are turned out of it here.
      */
     @Inject(
             method =
@@ -184,14 +163,13 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>The eyes are up the body's up</b>, not up the world's. {@code getEyePosition} is where
-     * every look starts — the crosshair's ray, reach, line of sight, what a projectile is fired
-     * from — so a body standing on a wall with its eyes a metre and a half above its feet in the
-     * world's sense would be looking out of the wall.
+     * The eyes are along the body's up, not the world's. {@code getEyePosition} is where every look starts (the
+     * crosshair's ray, reach, line of sight, what a projectile is fired from), so a body on a wall with its eyes above
+     * its feet in the world's sense would look out of the wall.
      *
-     * <p>⚠️ {@code getEyeY()} is {@code final} and still the world's, and it has its own readers
-     * (drowning, {@code updateFluidOnEyes}, a mob's line of sight). Those are doc 43's list of
-     * what is still the world's up, and are fixed where they are met.
+     * <p>{@code getEyeY()} is {@code final} and still the world's, and has its own readers (drowning,
+     * {@code updateFluidOnEyes}, a mob's line of sight). They are on doc 43's list of what is still the world's up, and
+     * are fixed where they are met ({@link #entitystudio$theEyesHeight}, {@code LivingEntityMixin}'s line of sight).
      */
     @Inject(method = "getEyePosition()Lnet/minecraft/world/phys/Vec3;", at = @At("HEAD"), cancellable = true)
     private void entitystudio$eyesUpTheBodysUp(CallbackInfoReturnable<Vec3> callback) {
@@ -220,14 +198,13 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>A look is measured in the body's frame</b>: {@code xRot}/{@code yRot} are the control
-     * rotation, and on a turned body that is as its own up sees it (doc 43) — so the mouse turns
-     * about the body's up and the pitch clamp is against it, with nothing else changed. What the
-     * rest of the game reads as a direction in the world is turned out of that frame here, which is
-     * {@code getViewVector}, {@code getLookAngle} and {@code getUpVector} all at once.
+     * A look is measured in the body's frame: {@code xRot}/{@code yRot} are the control rotation, which on a turned
+     * body is as its own up sees it (doc 43), so the mouse turns about the body's up and the pitch clamp is against it
+     * with nothing else changed. Every direction the rest of the game reads is turned out of that frame here, which
+     * covers {@code getViewVector}, {@code getLookAngle} and {@code getUpVector} at once.
      *
-     * <p>⚠️ Vanilla AI computes look angles from world directions ({@code LookControl}), so a
-     * turned mob run by its own AI looks the wrong way — on doc 43's list with the rest of it.
+     * <p>Vanilla AI computes look angles from world directions ({@code LookControl}), so a turned mob run by its own AI
+     * looks the wrong way — on doc 43's list with the rest.
      */
     @Inject(method = "calculateViewVector", at = @At("RETURN"), cancellable = true)
     private void entitystudio$lookOutOfTheBodysFrame(float xRot, float yRot, CallbackInfoReturnable<Vec3> callback) {
@@ -242,15 +219,13 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>The box stands along the body's up</b> (doc 43, R9.4): a body on a wall is as tall as it is
-     * along the wall's normal, and everything that asks the entity for its box — another entity
-     * walking into it, an arrow, a sword, whether it fits somewhere — should find the body where it
-     * is drawn and swept. The box a turned body is swept with is turned ({@code OrientedMover}); this
-     * is the world box around it, which for a body on any of the six faces of a block is that same
-     * box exactly.
+     * The box stands along the body's up (doc 43, R9.4), so whatever asks the entity for its box (another entity
+     * walking into it, an arrow, a sword, whether it fits somewhere) finds the body where it is drawn and swept. The
+     * sweep itself uses a turned box ({@code OrientedMover}); this is the world box around it, which for a body on any
+     * of a block's six faces is that same box exactly.
      *
-     * <p>⚠️ {@code Entity}'s constructor calls this before anything could have turned the body, which
-     * is why the frame is read from a field that is simply null then.
+     * <p>{@code Entity}'s constructor calls this before anything could have turned the body, which is why the frame is
+     * read from a field that is simply null then.
      */
     @Inject(method = "makeBoundingBox", at = @At("RETURN"), cancellable = true)
     private void entitystudio$boxAlongTheBodysUp(CallbackInfoReturnable<AABB> callback) {
@@ -277,11 +252,10 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>The fluid over a turned body's eyes is the one at its eyes</b> (doc 43) — what drowning, a
-     * swimmer's breath and the fog under water all read ({@code updateFluidOnEyes}). Vanilla takes
-     * the feet's x and z and the eyes' height above them the world's way up: on a ceiling that is
-     * inside the ceiling, on a wall a body's length along it. Its fluid is still measured the world's
-     * way, as fluids are (see {@code MoveEnvSampler.sample}).
+     * The fluid over a turned body's eyes is the one at its eyes (doc 43): what drowning, a swimmer's breath and the
+     * fog under water read ({@code updateFluidOnEyes}). Vanilla takes the feet's x and z and the eyes' height above
+     * them the world's way up: on a ceiling that is inside the ceiling, on a wall a body's length along it. Its fluid
+     * is still measured the world's way, as fluids are ({@code MoveEnvSampler.sample}).
      */
     @WrapOperation(
             method = "updateFluidOnEyes",
@@ -306,14 +280,13 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>What a body stands on is under its feet along its down</b> (doc 43, R9.5). The one method
-     * behind {@code getOnPos}, {@code getOnPosLegacy} and {@code getBlockPosBelowThatAffectsMyMovement},
-     * so whatever asks the entity what it is standing on hears the wall a body stands on: the
-     * particles a sprint kicks up, the block an advancement's "stepping on" matches, the ground a
+     * What a body stands on is under its feet along its down (doc 43, R9.5). The one method behind {@code getOnPos},
+     * {@code getOnPosLegacy} and {@code getBlockPosBelowThatAffectsMyMovement}, so whatever asks what the entity stands
+     * on hears the wall it stands on: the particles a sprint kicks up, an advancement's "stepping on", the ground a
      * warden or a breeze reads.
      *
-     * <p>⚠️ Without vanilla's supporting block ({@code mainSupportingBlockPos}), which is found under
-     * the world box — for a turned body, under whatever it happens to be beside.
+     * <p>Without vanilla's supporting block ({@code mainSupportingBlockPos}): it is found under the world box, which
+     * for a turned body is under whatever it happens to be beside.
      */
     @Inject(method = "getOnPos(F)Lnet/minecraft/core/BlockPos;", at = @At("HEAD"), cancellable = true)
     private void entitystudio$standsOnWhatIsUnderItsFeet(float below, CallbackInfoReturnable<BlockPos> callback) {
@@ -327,13 +300,11 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>What the block a driven body lands on does to it</b> — a slime block's bounce, a bed's —
-     * reaches the mover ({@code EntityMovementTarget.landOn}).
-     *
-     * <p>The same shape of problem as {@link #entitystudio$absorbWhatTheBlocksDid} and a different
-     * moment: {@code updateEntityAfterFallOn} runs inside the mover's own {@code Entity.move} but
-     * before {@code checkInsideBlocks}, outside that bracket, so the bounce was recorded as the
-     * mover's own velocity and written over on the next tick.
+     * What the block a driven body lands on does to it (a slime block's bounce, a bed's) reaches the mover
+     * ({@code EntityMovementTarget.landOn}). The same problem as {@link #entitystudio$absorbWhatTheBlocksDid} at a
+     * different moment: {@code updateEntityAfterFallOn} runs inside the mover's own {@code Entity.move} but before
+     * {@code checkInsideBlocks}, outside that bracket, so the bounce was recorded as the mover's own velocity and
+     * written over on the next tick.
      */
     @WrapOperation(
             method = "move",
@@ -352,16 +323,16 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>Teammates are allies to vanilla too</b> (doc 52 §4.19.20): whatever asks Minecraft whether two entities are on
-     * one side hears our teams' answer where both are on one ({@code Teams.alliedByTeams}) — so a vanilla mob neither
-     * picks a teammate as its target nor turns on one that hurt it. Both of vanilla's ways of choosing a target ask this
-     * last: a goal's ({@code TargetGoal.canAttack}) and a brain's ({@code Sensor.isEntityAttackable}), each through
-     * {@code TargetingConditions.test}, which refuses an ally. A vanilla scoreboard team works the same way, and is what
-     * answers where either side is on no team of ours.
+     * Teammates are allies to vanilla too (doc 52 §4.19.20): where both entities are on a team of ours, Minecraft's
+     * "are these on one side" hears our answer ({@code Teams.alliedByTeams}), so a vanilla mob neither picks a
+     * teammate as its target nor turns on one that hurt it. Both of vanilla's ways of choosing a target ask this last —
+     * a goal's ({@code TargetGoal.canAttack}) and a brain's ({@code Sensor.isEntityAttackable}), each through
+     * {@code TargetingConditions.test}, which refuses an ally. Where either side is on no team of ours, vanilla's
+     * scoreboard team answers.
      *
-     * <p>⚠️ Here rather than turning a chosen target away afterwards ({@code LivingChangeTargetEvent}): a nearest-target
-     * goal that picks the teammate standing nearest, refused, picks it again the next tick, and never the enemy behind
-     * it. The two overrides that answer without coming here — a tamed animal by its owner, an illager by its kind — are
+     * <p>Here rather than turning a chosen target away afterwards ({@code LivingChangeTargetEvent}): a nearest-target
+     * goal refused the teammate standing nearest picks it again the next tick, and never the enemy behind it. The two
+     * overrides that answer without coming here (a tamed animal by its owner, an illager by its kind) are
      * {@code TamableAnimalMixin}'s and {@code AbstractIllagerMixin}'s.
      */
     @Inject(method = "isAlliedTo(Lnet/minecraft/world/entity/Entity;)Z", at = @At("HEAD"), cancellable = true)
@@ -373,10 +344,10 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>A driven body kicks up its run's dust by how fast it goes</b>, not by its sprint flag
-     * ({@code CharacterMovementComponent.kicksUpRunParticles}): the flag stays up against a wall and through a move that
-     * holds the body still, and vanilla asks nothing else. Only the sprint term is replaced — water, lava, crouching and
-     * being alive still decide as vanilla has them.
+     * A driven body kicks up its run's dust by how fast it goes, not by its sprint flag
+     * ({@code CharacterMovementComponent.kicksUpRunParticles}): the flag stays up against a wall and through a move
+     * that holds the body still, and vanilla asks nothing else. Only the sprint term is replaced; water, lava,
+     * crouching and being alive still decide as vanilla has them.
      */
     @ModifyExpressionValue(
             method = "canSpawnSprintParticle",

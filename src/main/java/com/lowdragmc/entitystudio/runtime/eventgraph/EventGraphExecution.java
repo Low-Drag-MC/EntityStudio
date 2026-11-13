@@ -25,22 +25,20 @@ import org.jetbrains.annotations.Nullable;
 /**
  * One entity's Event Graph: a script runner over a shared graph, its update run once per update.
  *
- * <p><b>The script's runner</b> ({@link EsScriptRunner}), as an ability's graph and a script's are run: what queues a
- * run asked for inside another, nests one that has to run there and then, and stops a recursion is one piece of code.
+ * <p>The script's runner ({@link EsScriptRunner}), as an ability's graph and a script's are run: what queues a run
+ * asked for inside another, nests one that has to run there and then, and stops a recursion is one piece of code.
  * What this adds is the blueprint's: the update's own entry and the memories it steps, its parameter block bound
  * around each run, the worker seal, and its host ({@link AnimationBlueprintRun}) — Unreal's AnimInstance, which owns
  * the waits, tasks and bound events of its graph.
  *
- * <p><b>Executor per entity, graph per blueprint.</b> KilaGraph's executor is explicitly not thread-safe and holds
- * this run's value slots, its memo generation and its per-node cross-frame state, so it belongs to one entity.
- * Everything structural — the slot layout, the resolved input sources, the dispatch tags — is cached against the
- * graph model and therefore shared. This is the shape KilaGraph's own benchmark uses, and it is why a second entity
- * costs slots rather than analysis.
+ * <p>Executor per entity, graph per blueprint. KilaGraph's executor is not thread-safe and holds this run's value
+ * slots, its memo generation and its per-node cross-frame state, so it belongs to one entity. Everything structural —
+ * the slot layout, the resolved input sources, the dispatch tags — is cached against the graph model and so shared:
+ * the shape KilaGraph's own benchmark uses, and why a second entity costs slots rather than analysis.
  *
- * <p><b>The graph is frozen.</b> A running blueprint is a fixed graph: nobody edits the asset a world entity is
- * playing. Freezing skips the structural freshness check KilaGraph otherwise runs on every top-level entry, which is
- * over half the per-run cost. The editor's preview does <i>not</i> take this path — it edits the graph it is running,
- * so it pays for the check.
+ * <p>The graph is frozen: nobody edits the asset a world entity is playing. Freezing skips the structural freshness
+ * check KilaGraph otherwise runs on every top-level entry, over half the per-run cost. The editor's preview does not
+ * take this path — it edits the graph it is running, so it pays for the check.
  */
 public final class EventGraphExecution implements EventGraphRunner {
 
@@ -83,12 +81,9 @@ public final class EventGraphExecution implements EventGraphRunner {
     private boolean begun;
 
     /**
-     * Whether the host is running frame work on worker threads at all.
-     *
-     * <p>Off by default and set by the client's parallel driver. Sealing a graph nobody is going to
-     * run concurrently would be a behaviour change bought for nothing: a sealed graph refuses to
-     * admit a node it does not have, and the whole point of the {@link #warmUp} check below is that
-     * we only make that trade when there is something to gain.
+     * Whether the host runs frame work on worker threads at all. Off by default, set by the client's parallel driver.
+     * Sealing a graph nobody runs concurrently would be a behaviour change bought for nothing: a sealed graph refuses
+     * to admit a node it does not have, a trade worth making only when there is something to gain ({@link #warmUp}).
      */
     private static volatile boolean workerExecutionAllowed;
 
@@ -123,8 +118,8 @@ public final class EventGraphExecution implements EventGraphRunner {
     /**
      * A runner for one entity, or {@code null} when there is no graph.
      *
-     * @param frozen whether the graph is guaranteed not to be edited while this runner lives.
-     *               False for an editor preview, which recompiles the document it is running.
+     * @param frozen whether the graph is guaranteed not to be edited while this runner lives; false for an editor
+     *               preview, which recompiles the document it is running
      */
     @Nullable
     public static EventGraphExecution create(@Nullable EsEventGraph graph, boolean frozen) {
@@ -157,19 +152,18 @@ public final class EventGraphExecution implements EventGraphRunner {
             return;
         }
         environment.bind(instance, deltaSeconds);
-        // ⚠️ Around the run, not inside it: a node resolves its cell once and reads through
-        // the reference afterwards, so this is once per variable per update rather than once
-        // per read. It is what lets KilaGraph's own variable machinery — a blackboard node, a
-        // subgraph's composition — see the same values ES's own Get/Set do (doc 39 V5).
+        // around the run, not inside it: a node resolves its cell once and reads through the reference afterwards, so
+        // this is once per variable per update rather than per read. It lets KilaGraph's own variable machinery — a
+        // blackboard node, a subgraph's composition — see the values ES's own Get/Set do (doc 39 V5)
         EventGraphVariables.seed(instance, environment.variables());
         runner.execute(environment.updateContext(), update, stepMemories);
     }
 
     /**
-     * Anything that remembers between updates advances every update, including on the frames its branch was not
-     * taken — otherwise "the value last frame" silently means "the value the last time this arm ran", which is a
-     * different and much less useful thing. One a statement already read this run answers from its memory without
-     * stepping again (EsEventNodes.Memory). Inside the update's run, before what it published is let go.
+     * Anything that remembers between updates advances every update, including on frames its branch was not taken —
+     * otherwise "the value last frame" silently means "the value the last time this arm ran". One a statement already
+     * read this run answers from its memory without stepping again (EsEventNodes.Memory). Inside the update's run,
+     * before what it published is let go.
      */
     private void stepMemories() {
         for (var port : graph.statefulOutputs()) {
@@ -258,8 +252,10 @@ public final class EventGraphExecution implements EventGraphRunner {
         runOwn(instance, layersEntries);
     }
 
-    /** ⚠️ And settled: what the executor kept for a wait no longer coming back — another entity's component, an
-     * event's payload — let go with it rather than held for as long as the component is off. */
+    /**
+     * Also settles the runner: what the executor kept for a wait no longer coming back — another entity's component,
+     * an event's payload — is let go with it rather than held for as long as the component is off.
+     */
     @Override
     public void retire(AnimGraphInstance instance) {
         events.unbind();
@@ -294,59 +290,48 @@ public final class EventGraphExecution implements EventGraphRunner {
     }
 
     /**
-     * Whether this runner may go to a worker — and, on the way to saying yes, the thing that makes
-     * it true.
+     * Whether this runner may go to a worker — and, on the way to saying yes, what makes it true.
      *
-     * <p><b>Called on the render thread, before anything forks</b>, which is not a nicety: sealing
-     * releases everything {@code build()} and the warm-up produced, and the workers' happens-before
-     * comes from the fork. Sealing during the fork would publish half of it.
+     * <p>Called on the render thread before anything forks, which is not a nicety: sealing releases everything
+     * {@code build()} and the warm-up produced, and the workers' happens-before comes from the fork. Sealing during the
+     * fork would publish half of it.
      *
-     * <h2>Why a graph cannot simply be run on a worker</h2>
+     * <p>Why a graph cannot simply run on a worker: KilaGraph resolves a graph's structure into a
+     * {@code PreparedGraph} shared by every executor over the same graph model — which is what makes a crowd playing
+     * one blueprint cheap — and that structure can still grow during a run: a pull that reaches a node the discovery
+     * pass did not see appends to it. One entity growing it while another reads it is a data race on an
+     * {@code IdentityHashMap}. {@code seal()} stops the growth, and a sealed graph asked for a node it does not have
+     * records {@code sealBreached()} instead of adding one. So: warm up serially, prove nothing was admitted, seal,
+     * then fork — after which every reader sees a structure that cannot change under it.
      *
-     * <p>KilaGraph resolves a graph's structure into a {@code PreparedGraph} that is <b>shared by
-     * every executor over the same graph model</b> — which is what makes a crowd of entities playing
-     * one blueprint cheap — and that structure can still <b>grow during a run</b>: a pull that
-     * reaches a node the discovery pass did not see appends to it. One entity growing it while
-     * another reads it is a data race on an {@code IdentityHashMap}.
-     *
-     * <p>{@code seal()} is KilaGraph's answer: the structure stops growing, and a sealed graph asked
-     * for a node it does not have records {@code sealBreached()} instead of adding one. So the
-     * sequence is <b>warm up serially, prove nothing was admitted, seal, then fork</b> — after which
-     * every reader sees a structure that cannot change under it.
-     *
-     * <h2>The two ways this answers no</h2>
+     * <p>The seal's two ways of answering no:
      *
      * <ul>
-     *   <li><b>{@code admitCount() != 0}</b> — this graph reached a node its build pass never saw, so
-     *       sealing it would be a bet rather than a statement. It stays on the render thread.</li>
-     *   <li><b>{@code sealBreached()}</b> — it happened anyway, on some frame, to some entity. The
-     *       seal is released and this runner never goes back. ⚠️ The frame that breached produced one
-     *       null where a value was expected, so <b>one frame of that entity's animation was wrong</b>.
-     *       Checked here, at the top of the next frame, rather than swept for after every join: this
-     *       is a pose, one bad frame of it is a flicker, and a per-frame sweep over every graph would
-     *       cost more than the failure it is looking for. A blueprint whose node set is incomplete is
-     *       a permanent fact and will be caught on its first occurrence either way.</li>
+     *   <li>{@code admitCount() != 0}: this graph reached a node its build pass never saw, so sealing it would be a bet
+     *       rather than a statement. It stays on the render thread.</li>
+     *   <li>{@code sealBreached()}: it happened anyway, on some frame, to some entity. The seal is released and this
+     *       runner does not go back. The breaching frame produced one null where a value was expected, so one frame of
+     *       that entity's animation was wrong. Checked here, at the top of the next frame, rather than swept for after
+     *       every join: one bad pose frame is a flicker, a per-frame sweep over every graph would cost more than the
+     *       failure, and an incomplete node set is permanent, so its first occurrence is caught either way.</li>
      * </ul>
      */
     @Override
     public boolean readyForWorker() {
-        // ⚠️ The host switch is checked FIRST, not only on the way in. A runner that sealed while
-        // parallel evaluation was on must go back to the render thread the moment it is turned off,
-        // or the switch only works for graphs that had not warmed up yet — which is the kind of
-        // half-off switch that looks like it works everywhere it is tested.
+        // the host switch first, every time: a runner that sealed while parallel evaluation was on must go back to the
+        // render thread the moment it is turned off, or the switch would only work for graphs not yet warmed up
         if (!workerExecutionAllowed || workerState == WorkerState.REFUSED) {
             return false;
         }
-        // ⚠️ Asked before the seal, because sealing is about the node set being COMPLETE and this is
-        // about what those nodes DO — a graph can be perfectly sealed and still place a block. This
-        // is Unreal's per-node question (FAnimNode_Base::CanUpdateInWorkerThread,
-        // AnimBlueprintCompiler.cpp:1053) and, like Unreal, the answer downgrades the graph to
-        // serial and names the node rather than refusing to run it: an author's graph must not stop
-        // working because it is honest about a node.
+        // before the seal: sealing is about the node set being complete, this about what the nodes do — a sealed
+        // graph can still place a block. Unreal's per-node question (FAnimNode_Base::CanUpdateInWorkerThread, asked
+        // in FAnimBlueprintCompilerContext::CopyTermDefaultsToDefaultObject), and as there the answer downgrades the
+        // graph to serial and names the node rather than refusing to run it: an author's graph must not stop working
+        // because it is honest about a node
         String unsafe = graph.unsafeNodeName();
         if (unsafe != null) {
-            // already logged once per graph by unsafeNodeName(); a crowd shares the graph and would
-            // otherwise log once per entity
+            // already logged once per graph by unsafeNodeName(); a crowd shares the graph and would otherwise log once
+            // per entity
             workerState = WorkerState.REFUSED;
             prepared = null;
             return false;
@@ -355,8 +340,7 @@ public final class EventGraphExecution implements EventGraphRunner {
             if (!prepared.sealBreached()) {
                 return true;
             }
-            // sticky, and unsealing is not optional — a sealed graph keeps answering null on the
-            // serial retry too
+            // sticky, and unsealing is not optional: a sealed graph keeps answering null on the serial retry too
             prepared.unseal();
             refuse("its prepared node set turned out to be incomplete (a sealed lookup missed)");
             return false;
@@ -369,8 +353,8 @@ public final class EventGraphExecution implements EventGraphRunner {
     private PreparedGraph prepared;
 
     /**
-     * One attempt to move from "has run at least once" to "sealed". Returns false while there is
-     * still nothing to seal, which is the ordinary answer on the first frame of an entity's life.
+     * One attempt to move from "has run at least once" to "sealed". False while there is still nothing to seal, the
+     * ordinary answer on the first frame of an entity's life.
      */
     private boolean warmUp() {
         var preparedGraph = executor.preparedGraph();
@@ -391,22 +375,21 @@ public final class EventGraphExecution implements EventGraphRunner {
     private void refuse(String why) {
         workerState = WorkerState.REFUSED;
         prepared = null;
-        // once per runner, and it is worth saying: it is the difference between this blueprint
-        // costing a share of a worker and costing the render thread
+        // once per runner, and worth saying: it is the difference between this blueprint costing a share of a worker
+        // and costing the render thread
         EntityStudio.LOGGER.warn("Event Graph stays on the render thread: {}", why);
     }
 
     /**
-     * Runs every notify entry that matches — the far end of a named notify an author placed on a
-     * clip: {@code On Anim Notify} for a point, the state begin / tick / end entries for a window.
+     * Runs every notify entry that matches — the far end of a named notify an author placed on a clip:
+     * {@code On Anim Notify} for a point, the state begin / tick / end entries for a window.
      *
-     * <p><b>On the game thread</b>, from {@code AnimGraphInstance.dispatchNotifies}, after the update
-     * that found the notify has been joined. The executor is this entity's own and nothing else is
-     * using it at that moment, so a handler that plays a sound or spawns a particle is on the one
-     * thread that may. Unreal fires {@code AnimNotify_<Name>} from the same place
-     * ({@code TriggerAnimNotifies}, game thread, after the parallel update).
+     * <p>On the game thread, from {@code AnimGraphInstance.dispatchNotifies}, after the update that found the notify
+     * has been joined. The executor is this entity's own and nothing else is using it then, so a handler that plays a
+     * sound or spawns a particle is on the one thread that may. Unreal fires {@code AnimNotify_<Name>} from the same
+     * place ({@code TriggerAnimNotifies}, game thread, after the parallel update).
      *
-     * <p>A notify is not a new <i>update</i> ({@link EsEvalEnvironment#run}): it is delivered after the update that
+     * <p>A notify is not a new update ({@link EsEvalEnvironment#run}): it is delivered after the update that
      * found it, so what it reads is this frame's, and a node that remembers answers it from memory rather than
      * stepping twice in one frame.
      */
@@ -419,8 +402,8 @@ public final class EventGraphExecution implements EventGraphRunner {
         if (handlers.isEmpty()) {
             return;
         }
-        // The host, but not the delta: a notify can be delivered on a frame `run` was skipped on
-        // (Update Rate Optimization), and it is emphatically not a new run.
+        // the host, not the delta: a notify can be delivered on a frame `run` was skipped on (Update Rate
+        // Optimization), and it is not a new run
         environment.bindHost(instance);
         NotifyFire outer = environment.currentFire();
         for (var notifyHandler : handlers) {
@@ -433,8 +416,8 @@ public final class EventGraphExecution implements EventGraphRunner {
             environment.bindFire(fire);
             try {
                 if (runner.isRunning()) {
-                    // ⚠️ Delivered from inside a run — a handler stopping a montage closes its windows on the spot:
-                    // nested, as Unreal calls AnimNotify_ at once. Queued, it would run after its delivery was let go.
+                    // delivered from inside a run (a handler stopping a montage closes its windows on the spot):
+                    // nested, as Unreal calls AnimNotify_ at once. Queued, it would run after its delivery was let go
                     runner.executeNow(environment.updateContext(), List.of(notifyHandler.node()));
                 } else {
                     handler.clear();
@@ -442,9 +425,9 @@ public final class EventGraphExecution implements EventGraphRunner {
                     runner.execute(environment.updateContext(), handler);
                 }
             } finally {
-                // Put back whatever happened: outside a dispatch "which notify" has no answer, and inside one
-                // it is the outer handler's — leaving this one behind would let a pin drawn in the editor, or the
-                // rest of an outer handler, report a delivery that is over.
+                // put back whatever happened: outside a dispatch "which notify" has no answer, and inside one it is the
+                // outer handler's; leaving this one behind would let a pin drawn in the editor, or the rest of an outer
+                // handler, report a delivery that is over
                 environment.bindFire(outer);
             }
         }
@@ -461,16 +444,14 @@ public final class EventGraphExecution implements EventGraphRunner {
     }
 
     /**
-     * Drops the prepared structure after the graph was edited under a frozen executor.
-     *
-     * <p>Only the editor needs this, and only because it is the one host that edits a graph while
-     * something is running it. Freezing a graph and then editing it produces wrong answers rather
+     * Drops the prepared structure after the graph was edited under a frozen executor. Only the editor needs this, as
+     * the one host that edits a graph while something runs it; editing a frozen graph produces wrong answers rather
      * than an error, so this is not optional on that path.
      */
     public void graphEdited() {
-        // ⚠️ Before invalidating, not after: the seal has to come off the instance this runner
-        // sealed, and invalidating drops the reference to it. A graph left sealed keeps answering
-        // null for anything the edit added, for ever, in every other executor over it.
+        // before invalidating, not after: the seal has to come off the instance this runner sealed, and invalidating
+        // drops the reference to it. A graph left sealed answers null for anything the edit added, for ever, in every
+        // other executor over it
         if (prepared != null) {
             prepared.unseal();
             prepared = null;

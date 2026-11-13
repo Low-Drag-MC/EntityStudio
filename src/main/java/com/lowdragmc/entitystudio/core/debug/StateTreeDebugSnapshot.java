@@ -20,9 +20,10 @@ import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the server read off a state tree for the debugger</b> (doc 55): the run as it is now, and what it did in the last
- * few ticks — Unreal's trace events (ue-debugger.md §1), each naming the state, node or transition it is about by its editor id
- * and the words the server has for it, so a client without the asset can still say what happened.
+ * What the server read off a state tree for the debugger (doc 55): the run as it is now, and what it did in the last
+ * few ticks — Unreal's trace events ({@code 52-research/ue-debugger.md} §1), each naming the state, node or transition
+ * it is about by its editor id and the words the server has for it, so a client without the asset can still say what
+ * happened.
  *
  * @param gameTime    the game tick it was read in
  * @param tree        the asset the component runs
@@ -112,8 +113,8 @@ public record StateTreeDebugSnapshot(
             List<Frame> frames) {}
 
     /**
-     * ⚠️ The elements go first, once, and the events name them by their place: a tick of a busy tree names the same few states
-     * and nodes dozens of times, and each would otherwise carry its id, its asset and its words every time.
+     * The elements go first, once, and the events name them by their place: a tick of a busy tree names the same few
+     * states and nodes dozens of times, and each would otherwise carry its id, its asset and its words every time.
      */
     public static final StreamCodec<RegistryFriendlyByteBuf, StateTreeDebugSnapshot> STREAM_CODEC =
             StreamCodec.of(StateTreeDebugSnapshot::write, StateTreeDebugSnapshot::read);

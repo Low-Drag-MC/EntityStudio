@@ -15,18 +15,16 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * <b>Tells navigation every block that changed in a loaded chunk</b> (doc 50 §4.3 ①).
+ * Tells navigation every block that changed in a loaded chunk (doc 50 §4.3 ①).
  *
- * <h2>⚠️ Why here and not on {@code ServerLevel.sendBlockUpdated}</h2>
+ * <p>Here and not on {@code ServerLevel.sendBlockUpdated}, which vanilla's own path cache is invalidated from and which
+ * misses real changes: it is only called for a set with flag 2 and only in a chunk at least BLOCK_TICKING, so a piston
+ * moving a block (flags 68), a structure placing its blocks (20) and a chunk not yet ticking all change the world
+ * without it. Every one of them comes through here, at the one line where the section's storage changes, with the
+ * state that was there and the state that is there now.
  *
- * <p>Vanilla's own path cache is invalidated from {@code sendBlockUpdated}, and that misses real
- * changes: it is only called for a set with flag 2 and only in a chunk at least BLOCK_TICKING — a piston
- * moving a block (flags 68), a structure placing its blocks (20), a chunk not yet ticking all change
- * the world without it. Every one of them comes through here, at the one line where the section's
- * storage changes, with the state that was there and the state that is there now.
- *
- * <p>{@code @WrapOperation} so the original call runs untouched and its answer is passed on as it
- * was; this only looks at it.
+ * <p>{@code @WrapOperation} so the original call runs untouched and its answer is passed on as it was; this only looks
+ * at it.
  */
 @Mixin(LevelChunk.class)
 public abstract class LevelChunkNavMixin {

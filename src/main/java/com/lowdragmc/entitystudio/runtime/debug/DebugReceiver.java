@@ -13,23 +13,23 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The client half</b>: the newest server reading of each watched component, and who wants them.
+ * The client half: the newest server reading of each watched component, and who wants them.
  *
- * <p>Every debug surface — {@code F3 + E}, a debugger window, a second debugger window — asks here
- * rather than reaching for a component, so they all show the same numbers from the same instant and
- * only one subscription goes to the server however many are open.
+ * <p>Every debug surface — {@code F3 + E}, a debugger window, a second debugger window — asks here rather than reaching
+ * for a component, so they all show the same numbers from the same instant and only one subscription goes to the
+ * server however many are open.
  *
- * <p>⚠️ <b>Not client-side state that gameplay may read.</b> This is a picture of the server taken a
- * moment ago; anything that acted on it would be acting on the past. It is for drawing.
+ * <p>Not client-side state that gameplay may read. This is a picture of the server taken a moment ago; anything that
+ * acted on it would be acting on the past. It is for drawing.
  */
 public final class DebugReceiver {
 
     /** component → the newest reading of it. */
     private static final Map<ComponentAddress, ComponentReport> LATEST = new LinkedHashMap<>();
     /**
-     * component → the readings that arrived lately, numbered — for a surface that keeps a history of them ({@link #since}).
-     * ⚠️ A client that stopped drawing for a moment (a screenshot taken, a world loaded) takes several in one frame, and the
-     * newest alone leaves the ones before it unseen.
+     * component → the readings that arrived lately, numbered — for a surface that keeps a history of them
+     * ({@link #since}). A client that stopped drawing for a moment (a screenshot taken, a world loaded) takes several
+     * in one frame, and the newest alone leaves the ones before it unseen.
      */
     private static final Map<ComponentAddress, ArrayDeque<NumberedReport>> RECENT = new HashMap<>();
     /** Six seconds of readings a component — a client stopped for longer than that misses some, and says so. */
@@ -64,8 +64,8 @@ public final class DebugReceiver {
     }
 
     /**
-     * One answer from the server. ⚠️ A refusal clears what was kept: refused mid-session (deopped), the last
-     * readings would otherwise go on being drawn as if they were live.
+     * One answer from the server. A refusal clears what was kept: refused mid-session (deopped), the last readings
+     * would otherwise go on being drawn as if they were live.
      */
     static void take(DebugPayloads.Readings payload) {
         refused = payload.refused();
@@ -83,9 +83,9 @@ public final class DebugReceiver {
     }
 
     /**
-     * Keeps a reading — <b>only of a component still asked about</b>. One the server sent before it
-     * heard the subscription change arrives after {@link #drainWanted} has let go of it, and kept, it
-     * would stay for good: nothing clears an empty subscription a second time.
+     * Keeps a reading — only of a component still asked about. One the server sent before it heard the subscription
+     * change arrives after {@link #drainWanted} has let go of it, and kept, it would stay for good: nothing clears an
+     * empty subscription a second time.
      */
     static void accept(ComponentReport reading) {
         if (sentSet.contains(reading.address())) {
@@ -141,9 +141,9 @@ public final class DebugReceiver {
     /**
      * Says a surface wants readings of {@code address} this frame.
      *
-     * <p>⚠️ <b>Per frame, and re-declared every frame.</b> A surface that stopped drawing would
-     * otherwise keep a subscription alive for ever; making the want expire means closing a window is
-     * the same event as looking away, and neither needs its own bookkeeping.
+     * <p>Per frame, and re-declared every frame. A surface that stopped drawing would otherwise keep a subscription
+     * alive for ever; making the want expire means closing a window is the same event as looking away, and neither
+     * needs its own bookkeeping.
      */
     public static void want(ComponentAddress address) {
         WANTED.add(address);
@@ -152,12 +152,12 @@ public final class DebugReceiver {
     /**
      * What the server should be told, or {@code null} when it already knows.
      *
-     * <p>⚠️ <b>This returns rather than sends</b>: {@code runtime} may not reference
-     * {@code net.minecraft.client} ({@code ArchitectureGuardTest}). Deciding what to send needs no
-     * {@code Minecraft}; sending does — {@code client.debug.DebugClient} does that.
+     * <p>Returns rather than sends: {@code runtime} may not reference {@code net.minecraft.client}
+     * ({@code ArchitectureGuardTest}). Deciding what to send needs no {@code Minecraft}; sending does —
+     * {@code client.debug.DebugClient} does that.
      *
-     * <p>⚠️ Only when it changed. The set is stable while somebody looks at one body, and a message a
-     * tick saying the same thing would be the most talkative thing this mod does.
+     * <p>Only when it changed. The set is stable while somebody looks at one body, and a message a tick saying the same
+     * thing would be the most talkative thing this mod does.
      */
     @Nullable
     public static List<ComponentAddress> drainWanted() {
@@ -165,11 +165,10 @@ public final class DebugReceiver {
             if (sent.isEmpty()) {
                 return null;
             }
-            // ⚠️⚠️ <b>Not on the first quiet tick.</b> A surface declares what it wants while it
-            // draws, and there are ordinary reasons for a tick to pass with no draw — the window lost
-            // focus, a screen opened over it, the GUI was hidden for a frame. Tearing the subscription
-            // down on the first one and rebuilding it on the next made the panel flicker empty and the
-            // channel chatter.
+            // Not on the first quiet tick. A surface declares what it wants while it draws, and a tick can pass
+            // with no draw for ordinary reasons — the window lost focus, a screen opened over it, the GUI was
+            // hidden for a frame. Tearing the subscription down on the first one and rebuilding it on the next made
+            // the panel flicker empty and the channel chatter.
             if (++idleTicks < IDLE_TICKS_BEFORE_DROP) {
                 return null;
             }
@@ -185,9 +184,9 @@ public final class DebugReceiver {
             wanted = new ArrayList<>(wanted.subList(0, DebugPayloads.MAX_WATCHED));
         }
         if (wanted.equals(sent)) {
-            // ⚠️ Unchanged, but refused: asked again now and then. The server says no to a set and keeps
-            // nothing, so without this a player made an operator after being refused would stay refused
-            // until they happened to look at something else.
+            // Unchanged, but refused: asked again now and then. The server says no to a set and keeps nothing, so
+            // without this a player made an operator after being refused would stay refused until they happened to
+            // look at something else.
             if (refused && ++refusedTicks >= REFUSED_RETRY_TICKS) {
                 refusedTicks = 0;
                 return sent;
@@ -206,7 +205,7 @@ public final class DebugReceiver {
         sentSet = new HashSet<>(sent);
     }
 
-    /** ⚠️ Leaving a world must not leave a subscription or a reading behind. */
+    /** Leaving a world must not leave a subscription or a reading behind. */
     public static void reset() {
         LATEST.clear();
         RECENT.clear();

@@ -20,29 +20,23 @@ import net.neoforged.neoforge.event.entity.EntityEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where a driven body's box comes from, and when it changes.</b> One place answers both, on
+ * Where a driven body's box comes from, and when it changes. One place answers both, on
  * both sides, so the two cannot drift apart.
  *
- * <h2>The answer</h2>
- *
- * <p>{@link #dimensionsFor}: the driving mover's {@link BodyShapeComponent}, the box of the row the
+ * <p>The answer, {@link #dimensionsFor}: the driving mover's {@link BodyShapeComponent}, the box of the row the
  * mover settled into, scaled by the entity's own scale — or null, meaning "vanilla's". Null is also the
  * answer for a pose that is not a movement stance at all: a sleeping or dying player keeps vanilla's
  * box, because {@code Pose} carries those alongside crouching and swimming, and taking the whole
- * field would take the bed with it (doc 28 §4.4, and the sixth time that shape has been met).
+ * field would take the bed with it (doc 28 §4.4).
  *
- * <h2>The hook</h2>
- *
- * <p>NeoForge fires {@code EntityEvent.Size} from {@code Entity.refreshDimensions()} — for a player
+ * <p>The hook: NeoForge fires {@code EntityEvent.Size} from {@code Entity.refreshDimensions()} — for a player
  * exactly as for a pig — and lets a listener replace the size. So the entity is never told what its
  * box is; it is asked again whenever it refreshes, and this listener answers. What is ours is to
- * <i>cause</i> a refresh when the answer changes: {@link #applyIfChanged} compares the answer with
+ * cause a refresh when the answer changes: {@link #applyIfChanged} compares the answer with
  * what the entity is wearing and refreshes only on a difference, which is what makes it safe to call
  * every tick.
  *
- * <h2>Growing needs room</h2>
- *
- * <p>{@link #settle} is Mover 2.0's {@code FStanceModifier::CanExpand()} as a pure function: a
+ * <p>Growing needs room: {@link #settle} is Mover 2.0's {@code FStanceModifier::CanExpand()} as a pure function: a
  * stance whose box would not fit where the body stands is not entered until it would, while
  * shrinking is always allowed. Pure so a test can hand it a world of its own choosing.
  */
@@ -114,7 +108,7 @@ public final class BodyShapes {
     /**
      * {@code ours}, carrying what hangs off the entity's own box — where it sits on a vehicle (a player 0.6 down into the
      * seat), where its riders sit, where its name shows — stretched as the box is, as vanilla's own scale stretches them.
-     * ⚠️ The shape's size alone puts them at a plain box's: a player wearing one rode a boat 0.6 high after a crouch.
+     * The shape's size alone puts them at a plain box's: a player wearing one rode a boat 0.6 high after a crouch.
      */
     private static EntityDimensions withItsOwnAttachments(EntityDimensions ours, EntityDimensions own) {
         if (own.width() <= 0 || own.height() <= 0) {
@@ -158,11 +152,9 @@ public final class BodyShapes {
     /**
      * Makes the shape's step height the one the body actually steps with, or takes ours back off.
      *
-     * <p>⚠️ Through the {@code STEP_HEIGHT} attribute and not through {@code MoveEnv.stepHeight},
-     * because the latter is <b>read by nothing</b>: stepping up is done inside {@code Entity.move},
-     * which the solver deliberately keeps ({@code collide} uses {@code maxUpStep()}), and that reads
-     * the attribute. The env field is the third "sampled every tick, consumed by nobody" field this
-     * project has found in the sampler (after {@code climbable} and {@code maxSpeed}). The attribute
+     * <p>Through the {@code STEP_HEIGHT} attribute and not through {@code MoveEnv.stepHeight}: stepping up is done
+     * inside {@code Entity.move}, which the solver deliberately keeps ({@code collide} uses {@code maxUpStep()}), and
+     * that reads the attribute; the env field is a reading sampled from {@code maxUpStep()}, not a control. The attribute
      * is synced, so the predicting client steps the same height the server does.
      *
      * <p>Written only when the amount changes: {@code addOrUpdateTransientModifier} marks the

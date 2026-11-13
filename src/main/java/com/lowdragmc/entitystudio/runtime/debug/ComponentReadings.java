@@ -19,15 +19,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every {@link ComponentReading} anyone has registered</b>, and which of them apply to a component.
+ * Every {@link ComponentReading} anyone has registered, and which of them apply to a component.
  *
- * <p>Global and append-only; registering an id twice hands back the first registration. Call
- * {@link #register} at common setup, on both sides — one the client lacks is skipped on the way in
- * ({@link ComponentReport#STREAM_CODEC}) rather than fatal, but also never shown.
+ * <p>Global and append-only; registering an id twice hands back the first registration. Call {@link #register} at
+ * common setup, on both sides — one the client lacks is skipped on the way in ({@link ComponentReport#STREAM_CODEC})
+ * rather than fatal, but also never shown.
  *
- * <p>Which readings apply to a class is worked out once per class and kept
- * ({@link DebugClassChain}), and forgotten whenever something registers — the same shape as
- * {@code MemberTargets}.
+ * <p>Which readings apply to a class is worked out once per class and kept ({@link DebugClassChain}), and forgotten
+ * whenever something registers — the same shape as {@code MemberTargets}.
  */
 public final class ComponentReadings {
 
@@ -37,8 +36,8 @@ public final class ComponentReadings {
     /** class → every reading that applies to it, base class first. Cleared by {@link #register}. */
     private static final Map<Class<?>, List<ComponentReading<?, ?>>> RESOLVED = new ConcurrentHashMap<>();
     /**
-     * {@link #BY_ID}, replaced whole on registration: the server thread collects and the client thread
-     * decodes, and neither should lock a map that stops changing once setup is over.
+     * {@link #BY_ID}, replaced whole on registration: the server thread collects and the client thread decodes, and
+     * neither should lock a map that stops changing once setup is over.
      */
     private static volatile Map<String, ComponentReading<?, ?>> byIdView = Map.of();
 
@@ -96,8 +95,8 @@ public final class ComponentReadings {
     }
 
     /**
-     * ⚠️ Resolves <b>and stores</b> under the registry's lock: stored outside it, a {@link #register} that
-     * cleared the cache between the two would have the stale list put straight back, for good.
+     * Resolves and stores under the registry's lock: stored outside it, a {@link #register} that cleared the cache
+     * between the two would have the stale list put straight back, for good.
      */
     private static synchronized List<ComponentReading<?, ?>> resolve(Class<?> type) {
         List<ComponentReading<?, ?>> cached = RESOLVED.get(type);
@@ -117,10 +116,10 @@ public final class ComponentReadings {
     }
 
     /**
-     * <b>Reads a component</b>, every reading that applies to it — on the server thread.
+     * Reads a component, every reading that applies to it — on the server thread.
      *
-     * <p>⚠️ A reading that throws costs its own entry and nothing else: this runs inside the server
-     * tick, and one mod's broken debugger must not stop the others' or the tick.
+     * <p>A reading that throws costs its own entry and nothing else: this runs inside the server tick, and one mod's
+     * broken debugger must not stop the others' or the tick.
      */
     public static ComponentReport collect(ComponentAddress address, ESComponent component) {
         Map<String, Object> readings = new LinkedHashMap<>();
@@ -131,8 +130,8 @@ public final class ComponentReadings {
                     readings.put(reading.id(), value);
                 }
             } catch (Exception | LinkageError e) {
-                // ⚠️ LinkageError too: this is the server tick, and another mod's reading that reaches for a
-                // class this side lacks (a client one, on a dedicated server) must cost its entry, not the tick
+                // LinkageError too: another mod's reading may reach for a class this side lacks (a client one, on a
+                // dedicated server), and that must cost its entry, not the tick
                 WarnOnce.warn(
                         "debug-read-" + reading.id(),
                         "the debugger's '{}' reading could not read {}: {}",

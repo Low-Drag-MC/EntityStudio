@@ -17,52 +17,40 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * <b>Minecraft's aiming, refined against our colliders</b> — doc 28 §5.
+ * Minecraft's aiming, refined against our colliders (doc 28 §5).
  *
- * <h2>Why here, and only here</h2>
- *
- * <p>This one helper is <b>every</b> vanilla path that asks "what did this line hit": an arrow and a
- * snowball reach it through {@code getHitResult}, and the crosshair — which is also melee's target —
- * reaches it from {@code GameRenderer.pick}. And it does both phases in one method: a broad phase
- * ({@code level.getEntities(box)}) and then one {@code aabb.clip} per candidate. So refining it
+ * <p>This one helper is every vanilla path that asks "what did this line hit": arrows and snowballs reach it through
+ * {@code getHitResult}, and the crosshair (also melee's target) from {@code GameRenderer.pick}. It does both phases in
+ * one method, a broad phase ({@code level.getEntities(box)}) and one {@code aabb.clip} per candidate, so refining it
  * refines everything aimed, in one place.
  *
- * <p>⚠️ <b>It also fixes the broad phase, which the narrow one alone could not.</b> A wing that
- * sticks out beyond the body's box means the body is not even returned by
- * {@code level.getEntities} — so a mixin that only replaced the per-entity {@code clip} would never
- * be asked about it. Our own cast starts from the broad phase inwards, over the collision world's
- * own tree, so a volume outside the body's box is found normally.
+ * <p>It also fixes the broad phase, which the narrow one alone could not: a wing sticking out past the body's box means
+ * {@code level.getEntities} does not even return the body, so a mixin replacing only the per-entity {@code clip} would
+ * never be asked about it. Our own cast runs over the collision world's own tree, so a volume outside the body's box
+ * is found normally.
  *
- * <p>⚠️ <b>Vanilla's answer is kept and compared, not replaced.</b> Most entities in the world have
- * no colliders at all and vanilla is the only one who knows about them; and where both answer, the
- * nearer one is the true one. Cancelling vanilla outright would make every ordinary mob unshootable
- * near a prefab.
+ * <p>Vanilla's answer is kept and compared, not replaced. Most entities have no colliders and only vanilla knows about
+ * them, and where both answer the nearer one is the true one; cancelling vanilla would make every ordinary mob
+ * unshootable near a prefab.
  *
- * <h2>Two overloads, two implementations</h2>
- *
- * <p>They are not each other's delegates — one carries a {@code distance} and the other an
- * {@code inflationAmount}, and each has its own loop. Both are hooked, because the first is what a
- * player's crosshair uses and the second is what everything thrown uses; hooking one would have made
- * the feature work for exactly half the ways to hit something.
+ * <p>Both overloads are hooked. They do not delegate to each other (one carries a {@code distance}, the other an
+ * {@code inflationAmount}, each with its own loop): the first is the crosshair's and the second everything thrown, so
+ * hooking one would cover half the ways to hit something.
  */
 @Mixin(ProjectileUtil.class)
 public class ProjectileUtilMixin {
 
     /**
-     * The crosshair's overload — {@code GameRenderer.pick}, and so melee's target too.
+     * The crosshair's overload: {@code GameRenderer.pick}, and so melee's target too.
      *
-     * <p>The {@code distance} argument is a squared reach vanilla uses to reject a hit that is too
-     * far, and nothing is done with it here because <b>the caller re-checks, twice</b>. Read from
-     * {@code GameRenderer.pick(Entity, double, double, float)}: the segment handed in is already cut
-     * to the longer of the two ranges, the entity answer is kept only when it is nearer than the
-     * block the same look already hit ({@code entityhitresult.getLocation().distanceToSqr(vec3) <
-     * d2}), and whatever survives goes through {@code filterHitResult(..., entityInteractionRange)},
-     * which turns anything out of reach into a miss. So a collider cannot be picked through a wall
-     * or beyond arm's length, and re-deriving vanilla's shrinking budget here would only be a second
-     * version of that rule to keep in step.
+     * <p>{@code distance} is a squared reach vanilla uses to reject a hit that is too far, and it is ignored here
+     * because the caller re-checks, twice. In {@code GameRenderer.pick} the segment handed in is already cut to the
+     * longer of the two ranges, the entity answer is kept only when it is nearer than the block the same look hit, and
+     * whatever survives goes through {@code filterHitResult(..., entityInteractionRange)}, which turns anything out of
+     * reach into a miss. So a collider cannot be picked through a wall or beyond arm's length, and re-deriving
+     * vanilla's shrinking budget here would be a second version of that rule to keep in step.
      *
-     * <p>⚠️ This overload's result <b>does</b> carry the true clip point, so it is the one thing
-     * measured directly — unlike the thrown one below.
+     * <p>This overload's result carries the true clip point, so it is measured directly, unlike the thrown one below.
      */
     @Inject(
             method = "getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;"
@@ -85,9 +73,9 @@ public class ProjectileUtilMixin {
     private static final AABB ENTITYSTUDIO$NOWHERE = new AABB(0, -1.0E9, 0, 0, -1.0E9, 0);
 
     /**
-     * <b>Precise first</b> (doc 41 §18 #5): an entity whose live volumes answer the aim is not tested
-     * as a box — its volumes are, through the RETURN hook. Without this vanilla's box around a
-     * humanoid always wins (it is met before any limb inside it) and the part is never known.
+     * Precise first (doc 41 §18 #5): an entity whose live volumes answer the aim is not tested as a box; its volumes
+     * are, through the RETURN hook. Without this vanilla's box around a humanoid always wins (it is met before any limb
+     * inside it) and the part is never known.
      */
     @WrapOperation(
             method = "getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;"
@@ -138,11 +126,11 @@ public class ProjectileUtilMixin {
     }
 
     /**
-     * Replaces vanilla's answer only when a collider was met sooner — and, for a thrown one, remembers
-     * where it met the target, so the damage it deals next names the part (doc 41 §8.5).
+     * Replaces vanilla's answer only when a collider was met sooner, and for a thrown one remembers where it met the
+     * target, so the damage it deals next names the part (doc 41 §8.5).
      *
-     * <p>⚠️ Strictly sooner. A body whose collider and whose own box are both on the line would
-     * otherwise flip between the two on rounding, and the hit location is what an arrow sticks at.
+     * <p>Strictly sooner: a body whose collider and own box are both on the line would otherwise flip between the two
+     * on rounding, and the hit location is what an arrow sticks at.
      *
      * @param inflation the thrown overload's inflation, or a negative number for the crosshair one —
      *                  see {@link #entitystudio$vanillaDistanceSqr}
@@ -167,8 +155,8 @@ public class ProjectileUtilMixin {
             }
             return;
         }
-        // ⚠️ Only a thrown one remembers where it met: its damage follows in this same tick. The
-        // crosshair's pick is the client's, and a swing is found again on the server (VanillaHits.onAttack).
+        // Only a thrown one remembers where it met: its damage follows in this same tick. The crosshair's pick is
+        // the client's, and a swing is found again on the server (VanillaHits.onAttack).
         if (thrown) {
             VanillaHits.aimed(
                     shooter,
@@ -179,21 +167,14 @@ public class ProjectileUtilMixin {
     /**
      * How far along the line vanilla's own answer really was.
      *
-     * <h2>⚠️ The thrown overload throws its hit location away</h2>
+     * <p>The thrown overload throws its hit location away: it ends with the one-argument
+     * {@code new EntityHitResult(entity)}, which fills the location in as {@code entity.position()}, the target's feet,
+     * not where the line met it. The crosshair overload keeps the clip point. Comparing a collider against the feet
+     * decides hits wrongly both ways: an arrow shot down at something below measures four blocks to the feet and one to
+     * the box it clipped, so a collider two blocks along looks nearer than a body vanilla met first and takes the hit
+     * off it — an arrow passing through one thing to strike another.
      *
-     * <p>It ends with {@code new EntityHitResult(entity)} — the one-argument constructor, which fills
-     * the location in as {@code entity.position()}: <b>the target's feet</b>, not where the line met
-     * it. The crosshair overload uses the two-argument one and keeps the clip point.
-     *
-     * <p>So asking a returned {@code EntityHitResult} where it was hit gives two different kinds of
-     * answer depending on which overload made it, and comparing a collider against the wrong one
-     * decides hits wrongly in both directions. An arrow shot downward at something standing below
-     * measures four blocks to the feet and one to the box it actually clipped: a collider two blocks
-     * along then looks nearer than a body vanilla met first, and takes the hit off it — visibly, as
-     * an arrow passing through one thing to strike another.
-     *
-     * <p>Recomputed here rather than worked around, with vanilla's own inflation, so the two answers
-     * are measured the same way.
+     * <p>Recomputed with vanilla's own inflation, so the two answers are measured the same way.
      */
     private static double entitystudio$vanillaDistanceSqr(
             EntityHitResult vanilla, Vec3 startVec, Vec3 endVec, float inflation) {

@@ -14,25 +14,24 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One component on one body, named the same way on both sides</b> — what the debugger subscribes
- * to and what a reading says it is a reading of.
+ * One component on one body, named the same way on both sides — what the debugger subscribes to and what a reading
+ * says it is a reading of. Each part is the narrowest thing that is the same on the server and on every client:
  *
- * <p>Each part is the narrowest thing that is the same on the server and on every client:
  * <ul>
- *   <li>{@code entityId} — the network id;</li>
- *   <li>{@code mountId} — a mount's id is unique on its entity and travels with the entity's mounts.
- *       The prefab is not enough: one prefab can be mounted twice;</li>
- *   <li>{@code object} — an object's uuid is unique in its tree and survives instantiation
- *       ({@code CopyPlan.SAME_IDS}), nested prefabs included (instance id XOR source id);</li>
- *   <li>{@code component} — a component's id is unique on its object.</li>
+ *   <li>{@code entityId}: the network id;
+ *   <li>{@code mountId}: unique on its entity and travels with the entity's mounts. The prefab is not enough: one
+ *       prefab can be mounted twice;
+ *   <li>{@code object}: the object's uuid, unique in its tree and kept through instantiation
+ *       ({@code CopyPlan.SAME_IDS}), nested prefabs included (instance id XOR source id);
+ *   <li>{@code component}: unique on its object.
  * </ul>
  *
- * <p>⚠️ <b>Not a replication slot.</b> Slots number only what replicates, are positional, and can
- * disagree for a tick while a tree is rebuilt; this has to name a mover nobody replicates as well.
+ * <p>Not a replication slot: slots number only what replicates, are positional, and can disagree for a tick while a
+ * tree is rebuilt; this has to name a mover nobody replicates as well.
  *
- * <p>⚠️ An object a script built at runtime with {@code new ESObject()}, and a component a script added at
- * runtime ({@code addComponent} gives it a fresh id), have a random id on each side, so they cannot be
- * addressed across them — the server answers "not found", which the debugger says rather than guessing.
+ * <p>An object a script built at runtime with {@code new ESObject()}, and a component a script added at runtime
+ * ({@code addComponent} gives it a fresh id), have a random id on each side, so they cannot be addressed across them —
+ * the server answers "not found", which the debugger says rather than guessing.
  */
 public record ComponentAddress(int entityId, String mountId, UUID object, UUID component) {
 

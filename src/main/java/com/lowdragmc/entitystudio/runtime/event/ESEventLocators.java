@@ -10,7 +10,7 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where a script finds what it listens to</b> — the {@link ESEvent.Locator}s the events share.
+ * Where a script finds what it listens to — the {@link ESEvent.Locator}s the events share.
  *
  * <p>A script is a component on one object of one tree, so "the capsule of this actor" is one of three
  * questions here: a component on the script's own object (or on the object of that name), every one in its

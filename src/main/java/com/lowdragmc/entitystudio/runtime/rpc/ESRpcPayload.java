@@ -7,9 +7,9 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * One remote call, either direction — the single payload of doc 24 §6.2. The addressing and the
- * arguments are inside {@code message}, written by {@link ESRpc}; this only carries bytes, the way
- * the state and movement payloads do, so the wire shape is one codec's business and not two.
+ * One remote call, either direction — the single payload of doc 24 §6.2. The addressing and the arguments are inside
+ * {@code message}, written by {@link ESRpc}; this only carries bytes, as the state and movement payloads do, so the
+ * wire shape is one codec's business, not two.
  */
 public record ESRpcPayload(byte[] message) implements CustomPacketPayload {
 

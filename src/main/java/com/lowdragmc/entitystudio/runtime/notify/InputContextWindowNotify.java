@@ -14,19 +14,19 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Input Context Window</b> — a span of a montage during which the player's keys mean what an input context says:
- * Unreal's {@code AddMappingContext} on the way in and {@code RemoveMappingContext} on the way out, which a project's
- * notify state or ability calls around a move. The context's priority decides: a key it binds is not seen by any
- * context below it, so a context that binds the item key to nothing swallows it for the span, and one that binds the
- * mouse buttons to something else makes them mean that.
+ * Input Context Window — a span of a montage during which the player's keys mean what an input context says: Unreal's
+ * {@code AddMappingContext} on the way in and {@code RemoveMappingContext} on the way out, which a project's notify
+ * state or ability calls around a move. The context's priority decides: a key it binds is not seen by any context below
+ * it, so a context that binds the item key to nothing swallows it for the span, and one that binds the mouse buttons to
+ * something else makes them mean that.
  *
- * <p>Beside the {@link InputLockWindowNotify}, and for a different job: that one takes fields out of what the body is
- * asked to do — a player's keys, an AI's path and a script alike, and on the wire — where this one changes what the
- * player's keys are, before anything is asked: an action it hides never fires at all, ability keys included.
+ * <p>Beside the {@link InputLockWindowNotify}, for a different job: that one takes fields out of what the body is asked
+ * to do — a player's keys, an AI's path and a script alike, and on the wire — where this one changes what the player's
+ * keys are, before anything is asked: an action it hides never fires at all, ability keys included.
  *
- * <p>⚠️ The local player's alone, on the machine with the keyboard, as {@link MappingContexts} is: on a server, a
- * watcher's copy or an AI's body it does nothing. Counted with every other request for the same context, so two
- * windows over one context and an ability that adds it too each give back their own.
+ * <p>The local player's alone, on the machine with the keyboard, as {@link MappingContexts} is: on a server, a
+ * watcher's copy or an AI's body it does nothing. Counted with every other request for the same context, so two windows
+ * over one context and an ability that adds it too each give back their own.
  */
 public final class InputContextWindowNotify extends ConfiguredStateNotify<InputContextWindowNotify.Added> {
 

@@ -11,12 +11,12 @@ import org.jetbrains.annotations.Nullable;
  * may decide. Unreal's {@code UMaterial} as seen from a {@code UMaterialInstance}; Unity's
  * {@code Shader} as seen from a {@code Material}.
  *
- * <p>This is the <b>contract</b>, not the program. The GLSL hangs off the same id on the client
+ * <p>This is the contract, not the program. The GLSL hangs off the same id on the client
  * ({@code client/material/ShaderPrograms}); nothing in {@code core} needs it, and a server holding a
  * prefab tree resolves materials without ever seeing a line of shader. Registered with
  * {@link Shaders} — the built-ins ({@link BuiltinShaders}) and an add-on's alike.
  *
- * <p><b>Two kinds of state, on purpose</b> (design doc 26 §C.6 ruling ④, doc 48 §5.3). Blend,
+ * <p>Two kinds of state, on purpose (design doc 26 §C.6 ruling ④, doc 48 §5.3). Blend,
  * two-sidedness and the cutoff are {@link #defaults()}: a material may override them, as Unreal's
  * {@code FMaterialInstanceBasePropertyOverrides} lets an instance. The depth test and depth write
  * belong to the shader alone — a material that could turn off depth testing would be a material that
@@ -34,7 +34,10 @@ public final class ShaderDescription {
     @Nullable
     private final String tintParam;
 
-    /** A shader with the entity pass's depth state — less-or-equal, written — whose tint is {@code Tint} if it declares one. */
+    /**
+     * A shader with the entity pass's depth state — less-or-equal, written — whose tint is {@code Tint} if it declares
+     * one.
+     */
     public ShaderDescription(String id, List<MaterialParam> params, RenderState defaults) {
         this(id, params, defaults, DepthTest.LEQUAL, true, BuiltinShaders.TINT);
     }

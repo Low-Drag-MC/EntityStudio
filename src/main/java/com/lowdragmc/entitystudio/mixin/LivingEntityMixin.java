@@ -23,42 +23,31 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Turns off vanilla's velocity integrator for a body an EntityStudio mover is driving.
  *
- * <p>{@code LivingEntity.travel} is the whole of vanilla's movement: gravity, drag, water and lava
- * physics, elytra, the walk speed attribute, and the {@code move(MoverType.SELF, …)} that applies
- * the result. Our solver produces the same kind of answer and applies it through the same
- * {@code move}, so with both running the body is integrated twice.
+ * <p>{@code LivingEntity.travel} is the whole of vanilla's movement (gravity, drag, water and lava physics, elytra,
+ * the walk speed attribute) and the {@code move(MoverType.SELF, …)} that applies it. Our solver produces the same
+ * kind of answer through the same {@code move}, so with both running the body is integrated twice.
  *
- * <p><b>Cancelling both sides is required, not symmetric politeness.</b> On the client the local
- * player runs {@code travel} from {@code aiStep}. On the server it is less obvious:
- * {@code ServerPlayer.tick()} does <i>not</i> call {@code super.tick()} — the {@code LivingEntity}
- * chain runs from {@code doTick()}, which the connection tick calls, after the level tick where our
- * mover ran. So the server would simulate the player with our solver, then integrate it again with
- * vanilla's, and the second one would be what {@code ServerEntity} broadcasts as the velocity.
+ * <p>Cancelling on both sides is required. On the client the local player runs {@code travel} from {@code aiStep}. On
+ * the server {@code ServerPlayer.tick()} does not call {@code super.tick()}: the {@code LivingEntity} chain runs from
+ * {@code doTick()}, which the connection tick calls after the level tick our mover ran in, so vanilla would integrate
+ * the player a second time and that would be what {@code ServerEntity} broadcasts as the velocity.
  *
- * <p><b>{@code calculateEntityAnimation} is the mover's</b> — it drives {@code walkAnimation}, the
- * limb swing every vanilla renderer reads, and it measures the stride as how far the entity has come
- * since the level last took its old position. ⚠️⚠️ That was "kept" here once, called from this
- * hook, and it never worked: the mover moves the body <i>after</i> the entity's own tick
- * ({@code EntityTickEvent.Post}), so at this point of every tick the entity has not moved yet and
- * the stride read 0 — every driven body drawn with vanilla's model walked with its legs still.
- * Measured: a driven pig walking a block and a half had a limb swing of 0.0. The mover now strides
- * the limbs itself once it has moved the body ({@code MovementComponent.strideVanillaLimbs}), and
- * vanilla's own calls — from {@code travel}, {@code RemotePlayer.tick} and the rest — are
- * {@link #entitystudio$strideIsTheMovers the mover's to skip}.
+ * <p>{@code calculateEntityAnimation} is the mover's too. It drives {@code walkAnimation}, the limb swing every vanilla
+ * renderer reads, and measures the stride as how far the entity has come since the level last took its old position.
+ * Calling it from this hook never worked: the mover moves the body after the entity's own tick
+ * ({@code EntityTickEvent.Post}), so here the entity had not moved yet, the stride read 0, and every driven body drawn
+ * with vanilla's model walked with its legs still. The mover now strides the limbs itself once it has moved the body
+ * ({@code MovementComponent.strideVanillaLimbs}), and vanilla's own calls (from {@code travel},
+ * {@code RemotePlayer.tick} and the rest) are skipped ({@link #entitystudio$strideIsTheMovers}).
  *
- * <h2>What this gives up</h2>
- *
- * <p>Everything else in {@code travel}, for driven bodies only — and this list used to be long.
- * <b>Elytra flight, creative flight, ladders, levitation, slow-falling, dolphin's grace, the
- * water-movement-efficiency attribute and the movement-speed attribute have all been reimplemented</b>
- * as modes and {@code MoveEnv} facts (README §6.8), so what is left is the block-slipperiness curve
- * (which {@code WalkingMode} models as a grip term rather than transcribing) and anything that
- * writes {@code deltaMovement} from the side — and that last one is no longer a gap either: such a
- * write becomes a layered move ({@code MovementComponent.absorbWorldPush} for what the body's own
- * move meets — bubble columns, slime — and {@code absorbExternalPush} for everything written between
- * ticks), so knockback, fireworks, explosions, currents and one entity shoving another all reach a
- * driven body again, put on the steering client's frames by the server (doc 54 §9). It is why this
- * class no longer carries a knockback injection.
+ * <p>What this gives up, for driven bodies only, is now short. Elytra and creative flight, ladders, levitation,
+ * slow-falling, dolphin's grace and the water-movement-efficiency and movement-speed attributes are reimplemented as
+ * modes and {@code MoveEnv} facts (README §6.8). What is left is the block-slipperiness curve, which
+ * {@code WalkingMode} models as a grip term rather than transcribing. Writes to {@code deltaMovement} from the side
+ * become layered moves ({@code MovementComponent.absorbWorldPush} for what the body's own move meets, such as bubble
+ * columns and slime; {@code absorbExternalPush} for everything written between ticks), so knockback, fireworks,
+ * explosions, currents and one entity shoving another all reach a driven body, put on the steering client's frames by
+ * the server (doc 54 §9). That is why this class carries no knockback injection.
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
@@ -89,9 +78,9 @@ public abstract class LivingEntityMixin {
     }
 
     /**
-     * <b>Line of sight is from eyes to eyes</b> (doc 43). Vanilla takes each body's feet and its eyes'
-     * height above them the world's way up, which for a body on a ceiling is inside the ceiling: it
-     * saw nothing and nothing saw it. Either body turned, both are asked where their eyes are.
+     * Line of sight is from eyes to eyes (doc 43). Vanilla takes each body's feet and its eyes' height above them the
+     * world's way up, which for a body on a ceiling is inside the ceiling: it saw nothing and nothing saw it. When
+     * either body is turned, both are asked where their eyes are.
      */
     @Inject(method = "hasLineOfSight", at = @At("HEAD"), cancellable = true)
     private void entitystudio$eyesToEyes(Entity other, CallbackInfoReturnable<Boolean> callback) {
@@ -114,11 +103,11 @@ public abstract class LivingEntityMixin {
     }
 
     /**
-     * <b>A teammate is no one to attack</b> (doc 52 §4.19.20) — Minecraft's own "can this one attack that one", which a
-     * goal asks of the target it already has every tick ({@code TargetGoal.canContinueToUse}) and a brain's fight asks
-     * before it keeps swinging ({@code StopAttackingIfTargetInvalid}). Vanilla's own check there is its scoreboard team
-     * alone, so a mob already after a body that joined its side kept after it — every blow refused. Choosing a target
-     * asks this too, ahead of the allies question ({@code TargetingConditions.test}).
+     * A teammate is no one to attack (doc 52 §4.19.20). Minecraft's own "can this one attack that one", which a goal
+     * asks of the target it already has every tick ({@code TargetGoal.canContinueToUse}) and a brain's fight asks
+     * before it keeps swinging ({@code StopAttackingIfTargetInvalid}). Vanilla checks only its scoreboard team there,
+     * so a mob already after a body that joined its side kept after it, every blow refused. Choosing a target asks this
+     * too, ahead of the allies question ({@code TargetingConditions.test}).
      */
     @Inject(method = "canAttack(Lnet/minecraft/world/entity/LivingEntity;)Z", at = @At("HEAD"), cancellable = true)
     private void entitystudio$noTeammateToAttack(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
@@ -128,9 +117,9 @@ public abstract class LivingEntityMixin {
     }
 
     /**
-     * <b>A driven body's stride is its mover's to step</b>, after it has moved the body — see the
-     * class javadoc. Every vanilla call reaches here before the move and would feed the limbs a
-     * stride of nothing, and a second one each tick besides.
+     * A driven body's stride is its mover's to step, after it has moved the body (see the class Javadoc). Every vanilla
+     * call reaches here before the move and would feed the limbs a stride of nothing, and a second one each tick
+     * besides.
      */
     @Inject(method = "calculateEntityAnimation", at = @At("HEAD"), cancellable = true)
     private void entitystudio$strideIsTheMovers(boolean includeHeight, CallbackInfo callback) {
@@ -140,44 +129,11 @@ public abstract class LivingEntityMixin {
     }
 
     /**
-     * <b>A driven body's facing is its mover's, whatever vanilla just decided.</b>
-     *
-     * <p>{@code LivingEntity.tick()} ends by working out a body angle from the direction the entity
-     * has travelled since last tick and easing {@code yBodyRot} toward it
-     * ({@code tickHeadTurn}, 21.1 lines 2496–2525). That rule and ours are answering the same
-     * question, and while they usually agree — a body walking forwards faces forwards — they
-     * disagree by exactly the interesting amount: a strafing character, a body held to the camera, a
-     * turn that has not finished. Two writers, no exception, and the loser is whoever ran first.
-     *
-     * <p><b>Which is why this is a re-assert and not a cancel.</b> On both clients and for every
-     * mob on the server, our mover already runs after this method returns — {@code EntityTickEvent}
-     * fires at the call site in {@code tickNonPassenger} — so we win by ordering and this injection
-     * is a no-op that writes the value that is already there. The case it exists for is the
-     * <b>server's player</b>: {@code ServerPlayer.tick()} does not call {@code super.tick()}; the
-     * {@code LivingEntity} chain runs from {@code doTick()}, which the connection tick calls
-     * <i>after</i> the level tick our mover ran in. So on the server, and only there, vanilla ran
-     * second and the server's own record of which way a player's body pointed was vanilla's guess —
-     * while every client had the mover's answer. That is a disagreement about a replicated value,
-     * discovered by reading rather than by a symptom, because nothing on the server reads
-     * {@code yBodyRot} today.
-     *
-     * <p>Cancelling {@code tickHeadTurn} instead would also work and costs more: it is
-     * {@code protected} and {@code Mob} overrides it (its {@code BodyRotationControl} is where a
-     * mob's body angle comes from), so it would take two injections to cover what one re-assert
-     * covers, and it would drop the {@code animStep} negation that makes a vanilla model's legs
-     * swing backwards when it walks backwards.
-     */
-    /**
-     * The replicated position goes to the mover, on a <b>living</b> entity too.
-     *
-     * <p>{@code EntityMixin} carries the same injection and it is not enough on its own:
-     * {@code LivingEntity.lerpTo} overrides {@code Entity.lerpTo} and does <b>not</b> call
-     * {@code super}, so an injection on the base class never runs for a mob or a player — which is
-     * every entity anybody actually wears a character prefab on. It is the identical trap
-     * {@code EntityMixin}'s own javadoc records for {@code Entity.tick}, met a second time.
-     *
-     * <p>What it costs when it is missing is on {@code EntityMixin}: vanilla eases a body we draw
-     * from the server's frames toward a position a frame older than those.
+     * The replicated position goes to the mover on a living entity too. {@code LivingEntity.lerpTo} overrides
+     * {@code Entity.lerpTo} without calling {@code super}, so {@code EntityMixin}'s injection never runs for a mob or a
+     * player, which is every entity anybody actually wears a character prefab on (the same trap {@code EntityMixin}
+     * records for {@code Entity.tick}). Without it vanilla eases a body we draw from the server's frames toward a
+     * position a frame older than those.
      */
     @Inject(method = "lerpTo", at = @At("HEAD"), cancellable = true)
     private void entitystudio$moverTakesTheReplicatedPosition(
@@ -191,6 +147,25 @@ public abstract class LivingEntityMixin {
         }
     }
 
+    /**
+     * A driven body's facing is its mover's, whatever vanilla just decided. {@code LivingEntity.tick()} ends by easing
+     * {@code yBodyRot} toward the direction travelled since last tick ({@code tickHeadTurn}). That rule and ours answer
+     * the same question and disagree exactly where it matters: a strafing character, a body held to the camera, a turn
+     * not finished. With two writers the one that ran first loses.
+     *
+     * <p>A re-assert, not a cancel. On clients and for every mob on the server our mover already runs after this method
+     * ({@code EntityTickEvent} fires at the call site in {@code tickNonPassenger}), so this writes the value already
+     * there. It exists for the server's player: {@code ServerPlayer.tick()} does not call {@code super.tick()}, and the
+     * {@code LivingEntity} chain runs from {@code doTick()}, which the connection tick calls after the level tick our
+     * mover ran in. So on the server alone vanilla ran second, and the server's record of which way a player's body
+     * pointed was vanilla's guess while every client had the mover's. The server reads it, e.g. for which side a hit
+     * came from ({@code EsDamage.angleFrom}).
+     *
+     * <p>Cancelling {@code tickHeadTurn} instead costs more: it is {@code protected} and {@code Mob} overrides it (its
+     * {@code BodyRotationControl} is where a mob's body angle comes from), so it would take two injections, and it
+     * would drop the {@code animStep} negation that makes a vanilla model's legs swing backwards when it walks
+     * backwards.
+     */
     @Inject(method = "tick", at = @At("TAIL"))
     private void entitystudio$moverOwnsTheBodyAngle(CallbackInfo callback) {
         LivingEntity self = (LivingEntity) (Object) this;
@@ -201,8 +176,8 @@ public abstract class LivingEntityMixin {
     }
 
     /**
-     * <b>A dead body something on it still holds stays</b> (doc 52 §4.18.7, {@code BodyDeaths}): the tick that would take it
-     * away counts on and takes nothing — as {@code tickDeath} does every tick before that one.
+     * A dead body that something on it still holds stays (doc 52 §4.18.7, {@code BodyDeaths}): the tick that would take
+     * it away counts on and takes nothing, as {@code tickDeath} does every tick before that one.
      */
     @Inject(method = "tickDeath", at = @At("HEAD"), cancellable = true)
     private void entitystudio$heldBodiesStay(CallbackInfo callback) {

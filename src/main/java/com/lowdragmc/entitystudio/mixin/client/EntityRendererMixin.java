@@ -18,21 +18,20 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * <b>A turned body's name still faces the camera</b> (doc 43, R9.6).
+ * A turned body's name still faces the camera (doc 43, R9.6).
  *
- * <p>{@code EntityRenderDispatcherMixin} draws a turned body inside its frame, and the name tag is
- * drawn there too — which is right for where it goes (above the head, along the body's up) and
- * wrong for which way it faces: {@code renderNameTag} turns it by the camera's orientation, a world
- * rotation, and inside the frame that is turned once more. So the frame is taken back out of it
- * here, and the tag faces the camera from above the body's head.
+ * <p>{@code EntityRenderDispatcherMixin} draws a turned body inside its frame, and the name tag is drawn there too:
+ * right for where it goes (above the head, along the body's up), wrong for which way it faces. {@code renderNameTag}
+ * turns it by the camera's orientation, a world rotation, which inside the frame is turned once more. So the frame is
+ * taken back out of it here, and the tag faces the camera from above the body's head.
  */
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererMixin {
 
     /**
-     * <b>An entity carrying prefabs is culled by where they draw</b> (doc 62): its own box grown by its renderers' bounds —
-     * a prop with no box of its own culled at all, a sword held past its holder's box not culled with the box. Vanilla's
-     * answer for everyone else.
+     * An entity carrying prefabs is culled by where they draw (doc 62): its own box grown by its renderers' bounds, so
+     * a prop with no box of its own is culled at all and a sword held past its holder's box is not culled with the
+     * box. Vanilla's answer for everyone else.
      */
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
     private void entitystudio$culledByWhereItDraws(

@@ -6,17 +6,16 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * <b>The order a component's debuggers are shown in</b> — base class first, the way Unity's Inspector
- * shows a component whose editor extends another's.
+ * The order a component's debuggers are shown in — base class first, the way Unity's Inspector shows a component whose
+ * editor extends another's.
  *
- * <p>Both registries resolve through this — what the server reads off a component
- * ({@link ComponentReadings}) and what a client draws for it — so the two can never disagree about
- * whether something registered for {@code MovementComponent} applies to a
- * {@code CharacterMovementComponent}.
+ * <p>Both registries resolve through this — what the server reads off a component ({@link ComponentReadings}) and what
+ * a client draws for it — so the two can never disagree about whether something registered for
+ * {@code MovementComponent} applies to a {@code CharacterMovementComponent}.
  *
- * <p>The rule: from the top of the class's superclass chain down to the class itself; at each level
- * first the interfaces that level adds (a super-interface before the interfaces extending it), then
- * the class. An interface met again further down is not repeated — it belongs where it first came in.
+ * <p>The rule: from the top of the class's superclass chain down to the class itself; at each level first the
+ * interfaces that level adds (a super-interface before the interfaces extending it), then the class. An interface met
+ * again further down is not repeated — it belongs where it first came in.
  */
 public final class DebugClassChain {
 

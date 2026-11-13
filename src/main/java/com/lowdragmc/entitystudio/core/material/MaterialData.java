@@ -6,9 +6,9 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The {@code es:shader} kind of {@link Material}: <b>a shader, the parameters this material sets on it,
- * and the render state it overrides</b> — Unreal's material instance over its parent, Unity's material
- * over its shader (design doc 26 §C, doc 48 §5.2).
+ * The {@code es:shader} kind of {@link Material}: a shader, the parameters this material sets on it, and the render state
+ * it overrides — Unreal's material instance over its parent, Unity's material over its shader (design doc 26 §C, doc 48
+ * §5.2).
  *
  * <p>Sparse on purpose. {@link #params} holds only what this material said; everything it did not
  * say is read from the shader's declaration at the moment of asking, so a shader whose author
@@ -16,10 +16,8 @@ import org.jetbrains.annotations.Nullable;
  * material instance exists to give. {@link #withParam} keeps it that way: a value equal to the
  * shader's default is agreement, not an override, and is not stored.
  *
- * <p>What this replaced was a fixed record — a texture name, a colour, a glTF alpha mode — that
- * was a material in name and a texture in fact: half its fields were read by nothing, and the
- * one thing the drawer keyed on was the texture. The reason for the change is P1: a shader an
- * author writes declares its own parameters, and a material has to be able to hold whatever they
+ * <p>Parameters by name rather than fixed fields (it replaced a record of a texture name, a colour and a glTF alpha mode)
+ * because a shader an author writes declares its own parameters (doc 26's P1), and a material has to hold whatever they
  * are without this class learning their names.
  *
  * <p>Pure data, {@code core}: no Minecraft, no client. The server holds prefab trees whose
@@ -35,7 +33,7 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
         implements Material {
 
     /**
-     * The built-in material that dresses a body in <b>the wearer's own skin</b>: a player's own
+     * The built-in material that dresses a body in the wearer's own skin: a player's own
      * on a player, the local player's on anything else — so a remote player shows their skin, and
      * the same prefab on a mob or in the editor shows the person looking. Its name and, as a
      * built-in, its reference.
@@ -43,7 +41,7 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
     public static final String PLAYER = "es_player";
 
     /**
-     * The built-in material that shows <b>the World UI on the renderer's own object</b> — a screen,
+     * The built-in material that shows the World UI on the renderer's own object — a screen,
      * a page, any mesh as the interface's surface. On the unlit shader, as Unreal's widget material
      * is — so the interface is drawn at its own brightness, not lit by the world.
      */

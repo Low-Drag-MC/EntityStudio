@@ -32,7 +32,7 @@ import org.slf4j.Logger;
  * Sandbox dimensions made and unmade at runtime (doc 63 §5.1), through NeoForge's {@code forgeGetWorldMap} /
  * {@code markWorldsDirty}. They are not in the world's settings, so nothing loads one again.
  *
- * <p>⚠️ Server thread only, and never from inside the server's loop over its levels.
+ * <p>Server thread only, and never from inside the server's loop over its levels.
  */
 @SuppressWarnings("deprecation")
 public final class Sandboxes {
@@ -76,9 +76,9 @@ public final class Sandboxes {
 
     /**
      * What is loaded of {@code source} written to its storage's queue, which a copy's reads see before it reaches the
-     * disk: a copy reads the save, and what the player just saw is newer. ⚠️ Not {@code ServerLevel.save}: without a
-     * flush a chunk is saved at most every ten seconds, and with one the server waits for the disk. Not at all while
-     * saving is off ({@code /save-off}, a backup running): the copy then shows the level as it was last saved.
+     * disk: a copy reads the save, and what the player just saw is newer. Not {@code ServerLevel.save}: without a flush
+     * a chunk is saved at most every ten seconds, and with one the server waits for the disk. Not at all while saving
+     * is off ({@code /save-off}, a backup running): the copy then shows the level as it was last saved.
      */
     private static void saveForCopy(ServerLevel source) {
         if (source.noSave) {
@@ -100,8 +100,8 @@ public final class Sandboxes {
     }
 
     /**
-     * ⚠️ A full chunk whatever is generating around it: generation holds every chunk near it (eleven chunks round a
-     * full one) for as long as it runs, and only ever reads a full one through a wrapper that drops its writes — so
+     * A full chunk whatever is generating around it: generation holds every chunk near it (eleven chunks round a full
+     * one) for as long as it runs, and only ever reads a full one through a wrapper that drops its writes — so
      * {@code isReadyForSaving}, which waits for that, would leave out most of what is near a player on the move. A
      * chunk still generating is written only when nothing is working on it, as its unload writes it.
      */
@@ -116,8 +116,8 @@ public final class Sandboxes {
     }
 
     /**
-     * The owner's lowest free number. ⚠️ Reused rather than counted up: NeoForge keeps a tick-time entry per dimension
-     * key for the server's life. A folder still on disk — a close that failed to delete it — is skipped, so a sandbox
+     * The owner's lowest free number. Reused rather than counted up: NeoForge keeps a tick-time entry per dimension key
+     * for the server's life. A folder still on disk — a close that failed to delete it — is skipped, so a sandbox
      * never opens on an old one's chunks.
      */
     private static ResourceKey<Level> freeKey(MinecraftServer server, ServerPlayer owner) {
@@ -170,8 +170,8 @@ public final class Sandboxes {
                 continue;
             }
             sandbox.getChunkSource().removeTicketsOnClosing();
-            // ⚠️ as stopServer does: the level's own tick leaves stale tickets while the world is frozen (/tick freeze,
-            // a state tree breakpoint), and the sandbox would wait out the timeout
+            // as stopServer does: the level's own tick leaves stale tickets while the world is frozen (/tick freeze, a
+            // state tree breakpoint), and the sandbox would wait out the timeout
             sandbox.getChunkSource().tick(() -> true, false);
             boolean idle = !sandbox.getChunkSource().chunkMap.hasWork();
             if (idle || Util.getMillis() - sandbox.closingSince() > CLOSE_TIMEOUT_MS) {

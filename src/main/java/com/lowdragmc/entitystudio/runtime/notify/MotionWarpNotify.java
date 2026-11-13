@@ -19,17 +19,15 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Motion Warping</b> — Unreal's {@code UAnimNotifyState_MotionWarping} carrying its default
- * {@code URootMotionModifier_SkewWarp} ({@code AnimNotifyState_MotionWarping.cpp:17}): the window of
- * an animation over which its root motion is bent so that it ends on the warp target named here.
- * The fields are the modifier's, one for one ({@code RootMotionModifier.h:353-418},
- * {@code RootMotionModifier_SkewWarp.h:48-55}); doc 34 §3.7 has the table.
+ * Motion Warping — Unreal's {@code UAnimNotifyState_MotionWarping} carrying its default
+ * {@code URootMotionModifier_SkewWarp} (made in its constructor): the window of an animation over which its root
+ * motion is bent so that it ends on the warp target named here. The fields are the modifier's, one for one
+ * ({@code URootMotionModifier_Warp}, {@code URootMotionModifier_SkewWarp}); doc 34 §3.7 has the table.
  *
- * <p><b>This notify's begin and end do nothing.</b> The window is found by the montage's root
- * motion move from the playhead's position, so that a replayed tick warps as the original did
- * (doc 34 §1.3, {@code core.warp.MotionWarping}); what a script hears as {@code On Warp Begin} comes
- * from there, not from here. Unreal's notify is the same: its callbacks are deliberately unused
- * ({@code AnimNotifyState_MotionWarping.h:22}).
+ * <p>This notify's begin and end do nothing. The window is found by the montage's root motion move from the
+ * playhead's position, so a replayed tick warps as the original did (doc 34 §1.3, {@code core.warp.MotionWarping});
+ * what a script hears as {@code On Warp Begin} comes from there. Unreal's notify is the same: its header notes that it
+ * does not use the notify callbacks.
  */
 public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implements WarpWindowSource, RelabelableByName {
 

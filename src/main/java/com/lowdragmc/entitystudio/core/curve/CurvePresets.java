@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * <b>The curve library's built-in shapes</b> (doc 53 §4) — what a curve field offers to copy in before an author has saved any
+ * The curve library's built-in shapes (doc 53 §4) — what a curve field offers to copy in before an author has saved any
  * curve of their own, as Photon's curve library does ({@code CurveResource.buildBuiltin}): rising and falling lines, smooth
  * steps, ease in / out, a bump and a dip, and the shapes of Unreal's blend options ({@link AlphaBlendOption}) over 0–1 — so a
  * Custom blend can start from the built-in shape it is replacing.

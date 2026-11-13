@@ -7,23 +7,22 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 /**
- * <b>One collider, as a reading</b> — what the debugger's Collider section draws.
+ * One collider, as a reading — what the debugger's Collider section draws.
  *
  * <p>Unreal's {@code showdebug collision} prints a primitive's collision and what it is overlapping
- * ({@code Actor.cpp:3603-3634}, off {@code OverlappingComponents}, {@code GetCollisionEnabled} and
- * {@code GetCollisionObjectType}). This carries the same and the three things that answer "why does this
- * blade not hit" here, none of which a volume shows anywhere else: whether it is on <b>because an attack window
- * borrows it</b>, <b>why it is out of the world</b>, and who it is told to ignore.
+ * ({@code AActor::DisplayDebug}, off {@code OverlappingComponents}, {@code GetCollisionEnabled} and
+ * {@code GetCollisionObjectType}). This carries the same and the three things that answer "why does this blade not
+ * hit" here, none of which a volume shows anywhere else: whether it is on because an attack window borrows it, why it
+ * is out of the world, and who it is told to ignore.
  *
- * <p>⚠️ <b>Taken on both sides, compared by the debugger.</b> A collider runs on every copy of its body and
- * nothing about it is replicated (Unreal's is not either), so a client's copy is not a stale echo of the
- * server's but a second simulation — and the one the server keeps is the one gameplay listens to. The server's
- * reading travels; the client takes the same reading of its own copy ({@code ColliderReading.of}) and the
- * debugger marks every fact the two disagree on. A joint posed on the client and not on a dedicated server is
- * the common one: "in the world" here, "no pose" there.
+ * <p>Taken on both sides, compared by the debugger. A collider runs on every copy of its body and nothing about it is
+ * replicated (Unreal's is not either), so a client's copy is not a stale echo of the server's but a second simulation
+ * — and the one the server keeps is the one gameplay listens to. The server's reading travels; the client takes the
+ * same reading of its own copy ({@code ColliderReading.of}) and the debugger marks every fact the two disagree on. A
+ * joint posed on the client and not on a dedicated server is the common one: "in the world" here, "no pose" there.
  *
- * <p>Already written out — names, not handles — because nothing reasons about it but a reader, and an entity
- * id is all that would survive the wire anyway.
+ * <p>Already written out — names, not handles — because nothing reasons about it but a reader, and an entity id is all
+ * that would survive the wire anyway.
  *
  * @param profile       the profile it follows, or {@code custom} once anything on it was edited
  * @param objectType    what it is — its channel
@@ -85,8 +84,8 @@ public record ColliderDebugSnapshot(
                 Other::new);
 
         /**
-         * ⚠️ On the record, not on the snapshot: a static of the outer class read from here would initialise
-         * it from inside this one's initialisation, and see this codec still null ({@code MoverDebugSnapshot}'s
+         * On the record, not on the snapshot: a static of the outer class read from here would initialise it from
+         * inside this one's initialisation, and see this codec still null ({@code MoverDebugSnapshot}'s
          * {@code Codecs} has the long version).
          */
         // capped where it is decoded as well as where it is built (LISTED is a constant: no initialisation reached)
@@ -102,7 +101,7 @@ public record ColliderDebugSnapshot(
     }
 
     /**
-     * ⚠️ By hand, because {@code StreamCodec.composite} stops at six fields and this has fifteen — the order below
+     * By hand, because {@code StreamCodec.composite} stops at six fields and this has fifteen — the order below
      * is the contract between the two halves, and {@code ColliderDebugGameTest}'s round trip is what checks it.
      */
     public static final StreamCodec<RegistryFriendlyByteBuf, ColliderDebugSnapshot> STREAM_CODEC = StreamCodec.of(

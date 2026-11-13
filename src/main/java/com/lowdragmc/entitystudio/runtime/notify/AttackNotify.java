@@ -35,35 +35,32 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Attack Window</b> — the notify state that decides whether a swing hits (design doc 32 §3.2, doc 41
- * §7): while it is open, its volumes are swept every tick and whatever they meet becomes a
- * {@link com.lowdragmc.entitystudio.runtime.combat.Hit}. Unreal ships no such notify — every project
- * writes one on {@code UAnimNotifyState} the same way (doc 32 §1.1) — and this is that one, with the
- * things those projects converge on built in: hit once per body, sweep between ticks, a wall stops it.
+ * Attack Window — the notify state that decides whether a swing hits (doc 32 §3.2, doc 41 §7): while it is open, its
+ * volumes are swept every tick and whatever they meet becomes a {@link com.lowdragmc.entitystudio.runtime.combat.Hit}.
+ * Unreal ships no such notify; every project writes one on {@code UAnimNotifyState} the same way (doc 32 §1.1), and
+ * this is that one with what those projects converge on built in: hit once per body, sweep between ticks, a wall stops
+ * it.
  *
- * <p>It is put together by {@link Attacks}, the same builder a script's {@code Attack Sweep} and Java
- * use, so the three are one pipeline.
+ * <p>Put together by {@link Attacks}, the builder a script's {@code Attack Sweep} and Java use, so the three are one
+ * pipeline.
  *
- * <p><b>Two kinds of volume</b> ({@link SourceMode}): the {@code Volumes} of the attacker's prefab of the
- * attack type — placed once, visible as gizmos, swapped with the weapon's branch — or a
- * {@link ShapeSource Shape} of the window's own on a bone, which goes into the world as a volume for as
- * long as the window is open (doc 41 §7.2).
+ * <p>Two kinds of volume ({@link SourceMode}): the {@code Volumes} of the attacker's prefab of the attack type —
+ * placed once, visible as gizmos, swapped with the weapon's branch — or a {@link ShapeSource Shape} of the window's
+ * own on a bone, in the world as a volume for as long as the window is open (doc 41 §7.2).
  *
- * <p><b>What a hit does</b> is on the window as its {@link AttackActions}: the effects applied to what it
- * hit, the Set By Caller numbers they read, the tags that say what this blow is, and the events it
- * sends. A hit with none of those is heard by its listeners and nothing more.
+ * <p>What a hit does is the window's {@link AttackActions}: the effects applied to what it hit, the Set By Caller
+ * numbers they read, the tags that say what this blow is, and the events it sends. A hit with none of those is heard
+ * by its listeners and nothing more.
  *
- * <p><b>Both sides run it; one side counts.</b> The server's hits carry {@code authority = true} and
- * only they run the actions; a client's own sweep of the same window is for what it may do alone — a
- * spark, a sound, a frame of hit-stop (doc 32 §3.5). An editor preview has no world to ask and opens no
- * window.
+ * <p>Both sides run it; one side counts. The server's hits carry {@code authority = true} and only they run the
+ * actions; a client's own sweep of the same window is for what it may do alone — a spark, a sound, a frame of
+ * hit-stop (doc 32 §3.5). An editor preview has no world to ask and opens no window.
  *
- * <p>⭐ <b>Except what the steering player sees land</b> (doc 32 §10): on a body a player steers, a window on a
- * montage that player's client plays too — predicted, or mirrored from a server-initiated run — sends the client's
- * hits up while the body is posed ({@link AttackReports}), and the server lands
- * each one it can bear out beside its own sweep's — the server's copy of the blade runs ahead of the body the
- * client's moves carry, and missed blows the player watched land. {@link AttackRules#produceHitsOnServer} turns it
- * off for a window.
+ * <p>Except what the steering player sees land (doc 32 §10): on a body a player steers, a window on a montage that
+ * player's client plays too — predicted, or mirrored from a server-initiated run — sends the client's hits up while
+ * the body is posed ({@link AttackReports}), and the server lands each one it can bear out beside its own sweep's. The
+ * server's copy of the blade runs ahead of the body the client's moves carry, and missed blows the player watched
+ * land. {@link AttackRules#produceHitsOnServer} turns it off for a window.
  */
 public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> implements RelabelableByName, PlacedNotify {
 
@@ -76,12 +73,12 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     /**
      * Where the attack volumes come from — see the class note.
      *
-     * <p>⚠️ The serialized names are <b>what is written to disk</b>, not decoration: LDLib2 keys an
-     * enum's persisted value off {@code getSerializedName()} when the constant is
-     * {@code StringRepresentable} ({@code syncdata.accessor.direct.EnumAccessor.getEnumName}), and reads
-     * a name it does not know back as <b>null</b>. {@code volumes} was {@code colliders} until doc 41
-     * renamed it, which {@link #load} maps back. Those lowercase words are also what the dropdown row
-     * reads — the configurator's accessor resolves a label the same way and never looks at the lang file.
+     * <p>The serialized names are what is written to disk, not decoration: LDLib2 keys a {@code StringRepresentable}
+     * enum's persisted value off {@code getSerializedName()}
+     * ({@code syncdata.accessor.direct.EnumAccessor.getEnumName}) and reads a name it does not know back as null.
+     * {@code volumes} was {@code colliders} until doc 41 renamed it, which {@link AttackNotify#load} maps back. The
+     * same words are what the dropdown row reads: the configurator's accessor resolves a label the same way and never
+     * looks at the lang file.
      */
     public enum SourceMode implements StringRepresentable {
         /** The volumes on the attacker's prefab of the attack type. */
@@ -102,13 +99,12 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     }
 
     /**
-     * <b>What swings</b> — the {@code Attack Volume} fold: which of the two sources, and that source's
-     * own settings and nothing else.
+     * What swings — the {@code Attack Volume} fold: which of the two sources, and that source's own settings and
+     * nothing else.
      *
-     * <p>⚠️ The rows are chosen by the mode <b>declaratively</b>: {@code @ConfigSelector}'s sub-builder
-     * runs the annotation walk over whichever of {@link #colliders} / {@link #shape} the mode names, so
-     * a row for the mode you are not in cannot be on screen and there is no hand-written rebuild to keep
-     * in step. (There was one, for exactly one round.)
+     * <p>The rows are chosen by the mode declaratively: {@code @ConfigSelector}'s sub-builder runs the annotation walk
+     * over whichever of {@link #colliders} / {@link #shape} the mode names, so a row for the other mode cannot be on
+     * screen and there is no hand-written rebuild to keep in step.
      */
     public static final class Volume {
 
@@ -117,9 +113,9 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         public SourceMode mode = SourceMode.VOLUMES;
 
         /**
-         * ⚠️ {@code @Persisted(subPersisted)} and not {@code @Configurable}: both sources are saved,
-         * always — an author who switches to Shape, tunes it, and switches back must find their type
-         * where they left it — but only the chosen one is <b>drawn</b> ({@link #rows}).
+         * {@code @Persisted(subPersisted)}, not {@code @Configurable}: both sources are always saved — an author who
+         * switches to Shape, tunes it and switches back must find their type where they left it — but only the chosen
+         * one is drawn ({@link #rows}).
          */
         @Persisted(subPersisted = true)
         public final Colliders colliders = new Colliders();
@@ -136,9 +132,8 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     /**
      * {@link SourceMode#VOLUMES}: which of the prefab's volumes swing.
      *
-     * <p>⚠️ {@link #under} answers the second report of this round — <i>"没法指定来自哪一个 collider
-     * 会是吗?就全身上下所有的 collider 都可以了?至少也要可以指定哪个 bone 下的 collider 吧"</i> — and it
-     * was right: a body with a hurt box on the off hand and a blade in the other swung both.
+     * <p>{@link #under} is the owner's ask ("至少也要可以指定哪个 bone 下的 collider 吧"): without it, a body with a hurt
+     * box on the off hand and a blade in the other swung both.
      */
     public static final class Colliders {
 
@@ -147,12 +142,11 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         public ChannelName channel = ChannelName.of(CollisionChannels.ATTACK_ID);
 
         /**
-         * The object whose subtree the volumes have to be in — a joint, or any object of the prefab.
-         * Empty is the whole prefab.
+         * The object whose subtree the volumes have to be in — a joint, or any object of the prefab. Empty is the
+         * whole prefab.
          *
-         * <p>⚠️ A <b>name</b>, not a reference: the window lives on a montage, which is played on
-         * whatever prefab has the animation, so the only portable way to point at an object is what it
-         * is called — the same reason a {@code BoneName} is a name.
+         * <p>A name, not a reference: the window lives on a montage, played on whatever prefab has the animation, so
+         * the only portable way to point at an object is what it is called — the reason a {@code BoneName} is a name.
          */
         @Configurable(name = "es.notify.attack.source_under", tips = "es.notify.attack.source_under.tips")
         public BoneName under = BoneName.EMPTY;
@@ -178,10 +172,9 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         public Vector3f rotation = new Vector3f();
 
         /**
-         * <b>What the shape is</b> — its collision preset, which is also what the swing asks as. A blade
-         * by default: dark until the window lights it, and seen by a shield's overlaps while it is lit.
-         *
-         * <p>⚠️ It used to ask as the Volumes mode's type, a row this mode does not even show.
+         * What the shape is — its collision preset, which is also what the swing asks as (not the Volumes mode's
+         * type, a row this mode does not show). A blade by default: dark until the window lights it, and seen by a
+         * shield's overlaps while it is lit.
          */
         @Configurable(name = "es.notify.attack.shape_profile", tips = "es.notify.attack.shape_profile.tips")
         public ProfileName profile = ProfileName.of(CollisionProfiles.ATTACK_VOLUME);
@@ -207,7 +200,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     /** Drawn as a fold of its own and saved by hand — {@link AttackActions} carries its own codec. */
     private AttackActions actions = new AttackActions();
 
-    /** The only constructor: {@link NotifyType} makes one and the author fills the rows in. */
+    /** The one {@link NotifyType} makes; the author fills the rows in. */
     public AttackNotify() {}
 
     public AttackNotify(String name) {
@@ -380,7 +373,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     // ---- inspector
 
     /**
-     * Four folds, in the order an author asks the questions: what swings, what it hits and how it
+     * The name, then three folds in the order an author asks the questions: what swings, what it hits and how it
      * counts, and what a hit does.
      */
     @Override
@@ -397,18 +390,15 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     // ---- placing the shape: what the viewport's gizmo drags ----
 
     /**
-     * <b>The inline shape, as something the editor's gizmo can place.</b>
+     * The inline shape, as something the editor's gizmo can place. {@link PlacedNotify} is what the clip and montage
+     * timelines look for on an inspected notify: the viewport hands it the transform gizmo, composed as
+     * {@code bone × offset × rotation}. The FX notifies implement it too, so an attack volume gets the same handling
+     * rather than an editor of its own — an author drags the damage volume onto the blade instead of typing three
+     * numbers and running the game to find out.
      *
-     * <p>{@link PlacedNotify} is the interface the clip and montage timelines look for when one notify
-     * is inspected: the viewport hands that notify the transform gizmo, composed as
-     * {@code bone × offset × rotation}. The FX notifies already implement it, so an attack volume gets
-     * the same handling by <b>being the same kind of thing</b> rather than by growing an editor of its
-     * own — an author drags the damage volume onto the blade instead of typing three numbers and
-     * running the game to find out.
-     *
-     * <p>⚠️ <b>Only meaningful in {@link SourceMode#SHAPE}.</b> In Volumes mode the volumes belong to the
-     * prefab's collider components, which have their own gizmos, and moving <i>this</i> offset would move
-     * nothing — so the timeline asks this before it offers the gizmo at all.
+     * <p>Only meaningful in {@link SourceMode#SHAPE}: in Volumes mode the volumes belong to the prefab's collider
+     * components, which have their own gizmos, and this offset would move nothing, so the timeline asks this before it
+     * offers the gizmo at all.
      */
     @Override
     public boolean isPlaced() {
@@ -436,18 +426,15 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     }
 
     /**
-     * <b>The shape's own size, as a scale.</b>
+     * The shape's own size, as a scale: a box's half extents, a sphere's radius on all three axes, a capsule's radius
+     * across and half height up.
      *
-     * <p>⚠️ There is no scale field, and adding one would have been the wrong answer twice over: the
-     * volume that is queried is the shape's own numbers, so a second multiplier beside them is a second
-     * source of truth, and an author dragging the gizmo's scale handle expects the <b>shape</b> to
-     * change — which is what the Inspector's rows would then fail to show.
+     * <p>No scale field: the queried volume is the shape's own numbers, so a multiplier beside them would be a second
+     * source of truth, and an author dragging the gizmo's scale handle expects the shape to change — which the
+     * Inspector's rows would then fail to show.
      *
-     * <p>So the scale <i>is</i> the size: a box's half extents, a sphere's radius on all three axes, a
-     * capsule's radius across and half height up.
-     *
-     * <p>⚠️ The returned vector is a view this notify owns and refills; writing to it does nothing.
-     * {@link #setScale} is the way in, as the interface says.
+     * <p>The returned vector is a view this notify owns and refills; writing to it does nothing. {@link #setScale} is
+     * the way in, as the interface says.
      */
     @Override
     public Vector3f scale() {
@@ -470,9 +457,9 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     }
 
     /**
-     * ⚠️ <b>Clamped to the same range the rows are drawn with</b> ({@link EsShape#MIN_RADIUS}). A gizmo is
-     * the one writer of these numbers that does not go through the configurator declaring their range,
-     * and dragging a scale handle to the volume's centre wrote a radius of 0.
+     * Clamped to the range the rows are drawn with ({@link EsShape#MIN_RADIUS}): a gizmo is the one writer of these
+     * numbers that does not go through the configurator declaring their range, and dragging a scale handle to the
+     * volume's centre wrote a radius of 0.
      */
     @Override
     public void setScale(Vector3f scale) {
@@ -483,8 +470,8 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
                         EsShape.clampRadius(Math.abs(scale.x)),
                         EsShape.clampRadius(Math.abs(scale.y)),
                         EsShape.clampRadius(Math.abs(scale.z)));
-            // ⚠️ The average of the three, not one axis: a sphere has one number and the gizmo has three
-            // handles, so dragging any of them has to grow it
+            // the average of the three, not one axis: a sphere has one number and the gizmo three handles, so
+            // dragging any of them has to grow it
             case SPHERE ->
                 shape.radius = EsShape.clampRadius((Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3f);
             case CAPSULE -> {
@@ -502,10 +489,10 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     @Override
     @Nullable
     public AttackWindow begin(NotifyContext ctx) {
-        // ⚠️ A window that hits is still a window: the montage's listeners and a Play Montage node's
-        // On Notify Begin / End pins hear it under its Name, exactly as a Montage Notify Window is
-        // heard. Without this an author who wanted "the blade is live" as well as the hits would have
-        // to place two notifies over the same moment and keep their names in step.
+        // a window that hits is still a window: the montage's listeners and a Play Montage node's On Notify Begin /
+        // End pins hear it under its Name, as a Montage Notify Window is heard. Otherwise an author who wanted "the
+        // blade is live" as well as the hits would place two notifies over the same moment and keep their names in
+        // step.
         MontageNotify.broadcast(ctx, name, true);
         ESObject owner = ctx.host() instanceof ESObject object ? object : null;
         PrefabInstance tree = owner == null ? null : owner.tree();
@@ -524,7 +511,8 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         } else {
             attack.volumes(sourceChannel(), sourceUnder());
         }
-        // ⭐ a body a player steers, on a montage that player predicted: what the player sees land, lands (doc 32 §10)
+        // a body a player steers, on a montage that player's client plays too: what the player sees land, lands
+        // (doc 32 §10)
         AttackReports reports = reported(ctx, tree, host);
         AttackReports.Outbox outbox = null;
         if (reports != null) {
@@ -552,15 +540,15 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     }
 
     /**
-     * <b>Whether this window's hits are reported</b> by the client that steers the body (doc 32 §10), and the
-     * component's reports if they are — null otherwise. Both sides answer it alike, from what both can see:
+     * Whether this window's hits are reported by the client that steers the body (doc 32 §10), and the component's
+     * reports if they are — null otherwise. Both sides answer it alike, from what both can see:
      * <ul>
      *   <li>not {@link AttackRules#produceHitsOnServer};</li>
-     *   <li>on a montage <b>both copies play under one key</b> — one the steering client predicted, or a
-     *       server-initiated run it mirrors (Unreal's ServerInitiated, whose client sends target data under the
-     *       server's key: {@code AbilitySystemComponent_Abilities.cpp:1895-1904, 2443-2447}). A play only the server
-     *       runs is the server's to decide, as a ServerOnly ability has no client run; a clip's window has no play to
-     *       name at all;</li>
+     *   <li>on a montage both copies play under one key — one the steering client predicted, or a server-initiated run
+     *       it mirrors (Unreal's ServerInitiated, whose client sends target data under the server's key:
+     *       {@code InternalTryActivateAbility}, {@code ClientActivateAbilitySucceedWithEventData}). A play only the
+     *       server runs is the server's to decide, as a ServerOnly ability has no client run; a clip's window has no
+     *       play to name at all;</li>
      *   <li>on a body a player steers, through a mount with {@code CONTROL} — the reports travel by a server call,
      *       which only such a mount may make;</li>
      *   <li>and this is the steering client, or the server: a watcher's copy reports nothing.</li>

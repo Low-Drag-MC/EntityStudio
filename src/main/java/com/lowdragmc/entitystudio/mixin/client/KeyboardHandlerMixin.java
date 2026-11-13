@@ -16,25 +16,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * <b>{@code F3 + E} shows the debug overlay, {@code F3 + R} the navigation, {@code F3 + V} what F3+B draws of ours</b>
- * (doc 50 §5.6, doc 56 §20.13) — more of the combos a Minecraft player already knows to try.
+ * {@code F3 + E} shows the debug overlay, {@code F3 + R} the navigation, {@code F3 + V} what F3+B draws of ours (doc 50
+ * §5.6, doc 56 §20.13): more of the combos a Minecraft player already knows to try.
  *
- * <p>⚠️ <b>Here and not on {@code InputEvent.Key}</b>, which is where this project handles every
- * other key. The reason is the last line of {@code handleDebugKeys}: returning true is what makes
- * vanilla set {@code handledDebugKey}, and that flag is what stops the debug <i>screen</i> from
- * opening when F3 is let go ({@code KeyboardHandler:447-448}). Handling the combo outside this
- * method means the overlay and the F3 screen both appear, every time.
+ * <p>Here and not on {@code InputEvent.Key}, where this project handles every other key: returning true from
+ * {@code handleDebugKeys} is what makes vanilla set {@code handledDebugKey}, and that flag is what stops the debug
+ * screen opening when F3 is let go. Handled outside this method, the combo would open the overlay and the F3 screen
+ * both, every time.
  *
- * <p>⚠️ <b>{@code E} is free in 1.21.1, and only just.</b> {@code handleDebugKeys} does not use it;
- * {@code handleChunkDebugKeys} does — {@code case 69} toggles {@code sectionPath} — but that method
- * has <b>no callers at all</b> in this version, so nothing reaches it. Worth re-checking on a
- * version bump rather than assuming: if Mojang wires that method back up, this steals a key.
- * {@code R} is used by neither ({@code P} is "pause on lost focus", {@code N} the spectator switch); {@code V} is
- * {@code handleChunkDebugKeys}'s too ({@code case 86}, the same caveat as {@code E}).
+ * <p>{@code E} is free in 1.21.1, only just. {@code handleDebugKeys} does not use it; {@code handleChunkDebugKeys} does
+ * ({@code case 69} toggles {@code sectionPath}) but has no callers in this version. Re-check on a version bump: if
+ * Mojang wires that method back up, this steals a key. {@code R} is used by neither ({@code P} is "pause on lost
+ * focus", {@code N} the spectator switch); {@code V} is {@code handleChunkDebugKeys}'s too ({@code case 86}, the same
+ * caveat as {@code E}).
  *
- * <p>⚠️ <b>A held key repeats, and vanilla hands the repeats to {@code handleDebugKeys} as presses</b> — its own
- * toggles flicker for as long as the combo is held. Ours are a message to the server each, so a repeat is taken as
- * handled and does nothing (G3c review R4); which action this is comes from {@code keyPress}, which knows it.
+ * <p>A held key repeats, and vanilla hands the repeats to {@code handleDebugKeys} as presses, so its own toggles
+ * flicker for as long as the combo is held. Ours are a message to the server each, so a repeat is taken as handled and
+ * does nothing; which action this is comes from {@code keyPress}, which knows it.
  */
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardHandlerMixin {
@@ -83,7 +81,7 @@ public abstract class KeyboardHandlerMixin {
                 default -> OutlineView.cycle();
             }
         }
-        // ⚠️ the RETURN inject above does not run for a method cancelled here
+        // the RETURN inject above does not run for a method cancelled here
         ClientKeyEdges.debugComboHandled(key);
         cir.setReturnValue(true);
     }

@@ -8,20 +8,19 @@ import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One copy of a script, as a reading</b> — what the debugger's Script section draws: where the copy stands,
- * every variable its graph declares and what it holds, and what it is waiting on.
+ * One copy of a script, as a reading — what the debugger's Script section draws: where the copy stands, every variable
+ * its graph declares and what it holds, and what it is waiting on.
  *
- * <p>⚠️ <b>Not only the server's answer.</b> A mover's or an ability system's reading is the authority's, and a
- * client's copy is a lesser one. A script runs on <b>every</b> copy of its body — the server's, the driver's and
- * each watcher's — and each has a variable store of its own (doc 24 §5). So a client builds the same record from
- * its own copy and the debugger lays the two side by side: a value one copy holds and the other does not is the
- * bug this is for — a branch behind {@code Switch Has Authority}, an rpc that never arrived, a {@code Delay} only
- * one side started. Unreal's Blueprint debugger watches one debug object at a time and leaves the comparison to
- * whoever switches between them.
+ * <p>Not only the server's answer. A mover's or an ability system's reading is the authority's, and a client's copy is
+ * a lesser one. A script runs on every copy of its body — the server's, the driver's and each watcher's — and each has
+ * a variable store of its own (doc 24 §5). So a client builds the same record from its own copy and the debugger lays
+ * the two side by side: a value one copy holds and the other does not is the bug this is for — a branch behind
+ * {@code Switch Has Authority}, an rpc that never arrived, a {@code Delay} only one side started. Unreal's Blueprint
+ * debugger watches one debug object at a time and leaves the comparison to whoever switches between them.
  *
- * <p>⚠️ <b>Values travel as text</b>, written by the one formatter both sides use ({@code ScriptReading.text}) and
- * cut at {@link #TEXT_CAP}: two copies compare by what a reader sees, and a value — an object, a body, a
- * component — has no other form both machines could agree on.
+ * <p>Values travel as text, written by the one formatter both sides use ({@code ScriptReading.text}) and cut at
+ * {@link #TEXT_CAP}: two copies compare by what a reader sees, and a value — an object, a body, a component — has no
+ * other form both machines could agree on.
  *
  * <p>Which component it is of is not here: it travels in the envelope every reading of one component shares
  * ({@code ComponentReport}).
@@ -103,7 +102,7 @@ public record ScriptDebugSnapshot(
                 STREAM_CODEC.apply(ByteBufCodecs.list(VARIABLE_CAP));
     }
 
-    /** ⚠️ In a holder of its own, for the reason {@code MoverDebugSnapshot.Codecs} gives. */
+    /** In a holder of its own, for the reason {@code MoverDebugSnapshot.Codecs} gives. */
     private static final class Codecs {
 
         static final StreamCodec<ByteBuf, List<String>> LATENT =
@@ -113,7 +112,7 @@ public record ScriptDebugSnapshot(
     }
 
     /**
-     * ⚠️ By hand, because {@code StreamCodec.composite} stops at six fields and this has eight — the order below is
+     * By hand, because {@code StreamCodec.composite} stops at six fields and this has eight — the order below is
      * the contract between the two halves, and the round trip in {@code ScriptDebugGameTest} is what checks it.
      */
     public static final StreamCodec<RegistryFriendlyByteBuf, ScriptDebugSnapshot> STREAM_CODEC = StreamCodec.of(

@@ -21,24 +21,20 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Lines drawn into a level for a while</b> — the part of Unreal's {@code DrawDebugHelpers} a
- * collision query draws with: {@code DrawDebugLine}, {@code DrawDebugPoint}, {@code DrawDebugBox} /
- * {@code Sphere} / {@code Capsule}, {@code DrawDebugDirectionalArrow} and
- * {@code FlushPersistentDebugLines}; and {@code DrawDebugString} / {@code FlushDebugStrings}, which a state tree's Debug
- * Text draws with.
+ * Lines drawn into a level for a while — the part of Unreal's {@code DrawDebugHelpers} a collision query draws with:
+ * {@code DrawDebugLine}, {@code DrawDebugPoint}, {@code DrawDebugBox} / {@code Sphere} / {@code Capsule},
+ * {@code DrawDebugDirectionalArrow} and {@code FlushPersistentDebugLines}; and {@code DrawDebugString} /
+ * {@code FlushDebugStrings}, which a state tree's Debug Text draws with.
  *
- * <p>Either side draws into the level it asked in. The local client draws what it can see: its own
- * level's lines and, in a game it hosts, the server level's of the same dimension — so a query a
- * server-side script asks with its debug switched on shows up for the player hosting, as it does in
- * Unreal's listen server. Nobody draws for a dedicated server.
+ * <p>Either side draws into the level it asked in. The local client draws what it can see: its own level's lines and,
+ * in a game it hosts, the server level's of the same dimension — so a query a server-side script asks with its debug
+ * switched on shows up for the player hosting, as it does in Unreal's listen server. Nobody draws for a dedicated
+ * server.
  *
- * <h2>How long a line lasts</h2>
- *
- * <p>Unreal's rule: a persistent line stays until flushed; any other for its life time in seconds,
- * and one with none for a single frame. A frame here is a <b>tick of the side that drew it</b> — a
- * server query asked every tick is on screen continuously, where "one render frame" would have it
- * flicker at twenty per second. The time is counted by that side's ticks, so a paused game keeps its
- * lines, as a paused Unreal world does.
+ * <p>How long a line lasts is Unreal's rule: a persistent line stays until flushed; any other for its life time in
+ * seconds, and one with none for a single frame. A frame here is a tick of the side that drew it — a server query asked
+ * every tick is on screen continuously, where "one render frame" would have it flicker at twenty per second. The time
+ * is counted by that side's ticks, so a paused game keeps its lines, as a paused Unreal world does.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class DebugDraw {
@@ -170,14 +166,15 @@ public final class DebugDraw {
     }
 
     /**
-     * Unreal's {@code DrawDebugString} ({@code DrawDebugHelpers.cpp:743-769}, {@code HUD.cpp:795-867}): {@code text} at
-     * {@code location} — from where {@code testBaseActor} stands now, when one is given (it does not follow the actor after),
-     * or at {@code location} itself — for {@code duration} seconds, or until {@link #flushDebugStrings} when negative; a
-     * string of no duration is still drawn once, as Unreal's gets one frame. Drawn over the world, facing whoever looks, the
-     * same size however far — Unreal's HUD projects it onto the screen. A transparent colour is white.
+     * Unreal's {@code DrawDebugString}, through {@code AHUD::AddDebugText}: {@code text} at {@code location} — from
+     * where {@code testBaseActor} stands now, when one is given (it does not follow the actor after), or at
+     * {@code location} itself — for {@code duration} seconds, or until {@link #flushDebugStrings} when negative; a
+     * string of no duration is still drawn once, as Unreal's gets one frame. Drawn over the world, facing whoever
+     * looks, the same size however far — Unreal's HUD projects it onto the screen. A transparent colour is white.
      *
-     * <p>As Unreal's: empty {@code text} takes away every string drawn from {@code testBaseActor} — with none, every string
-     * drawn at a place in the world; one actor keeps at most {@link #MAX_STRINGS_PER_ACTOR}, later ones not added.
+     * <p>As Unreal's: empty {@code text} takes away every string drawn from {@code testBaseActor} — with none, every
+     * string drawn at a place in the world; one actor keeps at most {@link #MAX_STRINGS_PER_ACTOR}, later ones not
+     * added.
      */
     public static void string(
             Level level,
@@ -306,8 +303,8 @@ public final class DebugDraw {
     }
 
     /**
-     * Ages every line of a level by one of its ticks, at the <b>start</b> of the tick: a line drawn
-     * during a tick is on screen until the next one begins, which is what one frame means here.
+     * Ages every line of a level by one of its ticks, at the start of the tick: a line drawn during a tick is on screen
+     * until the next one begins, which is what one frame means here.
      */
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Pre event) {
@@ -317,7 +314,7 @@ public final class DebugDraw {
             ArrayDeque<KeptText> texts = TEXT_BY_LEVEL.get(level);
             if (texts != null) {
                 texts.removeIf(each -> {
-                    // Unreal drops a string whose actor is gone (HUD.cpp:693-697)
+                    // Unreal drops a string whose actor is gone (AHUD::DrawDebugTextList)
                     if (each.base != null && each.base.isRemoved()) {
                         return true;
                     }

@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
 /**
- * <b>How long a query draws itself</b> — Unreal's {@code EDrawDebugTrace::Type}
- * ({@code KismetSystemLibrary.h:29–39}), the dropdown on every Kismet trace node.
+ * How long a query draws itself — Unreal's {@code EDrawDebugTrace::Type}, the dropdown on every Kismet trace node.
  */
 public enum DrawDebugTrace {
     /** Nothing is drawn. */

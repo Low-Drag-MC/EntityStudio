@@ -9,21 +9,19 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
 
 /**
- * <b>One mover, as a reading</b> — what the debugger's Mover panel draws.
+ * One mover, as a reading — what the debugger's Mover panel draws.
  *
- * <p>Unreal's {@code FGameplayDebuggerCategory_Mover::FRepData}: taken on the server and sent,
- * because what a watcher is told about a body is its replicated half — a mode, a velocity vanilla
- * broadcasts, the moves and modifiers — and not what it was asked to do, the world it was simulated
- * against, or who steers it. Unreal's carries the mode, the velocity and intent, the last input, and
- * each move, modifier and mode as a name; this carries the same and more, each for a question
- * somebody debugging a mover actually asks: which mode, since when and what may take it out of it;
- * how fast against how fast it may go; what the world under it said; and every
- * {@code MoveStateBlock}, by field name.
+ * <p>Unreal's {@code FGameplayDebuggerCategory_Mover::FRepData}: taken on the server and sent, because what a watcher
+ * is told about a body is its replicated half — a mode, a velocity vanilla broadcasts, the moves and modifiers — and
+ * not what it was asked to do, the world it was simulated against, or who steers it. Unreal's carries the mode, the
+ * velocity and intent, the last input, and each move, modifier and mode as a name; this carries the same and more,
+ * each for a question somebody debugging a mover actually asks: which mode, since when and what may take it out of it;
+ * how fast against how fast it may go; what the world under it said; and every {@code MoveStateBlock}, by field name.
  *
- * <p>⚠️ <b>Typed where the panel reasons about a value, named text where it only shows one.</b> The
- * state blocks ({@link #state}) and the input blocks ({@link Input#blocks}) are open registries — a
- * mod adds its own — so they are walked through their schemas into {@link Block}s and arrive as
- * names and values. Nothing here has to change for a block nobody has written yet to show up.
+ * <p>Typed where the panel reasons about a value, named text where it only shows one. The state blocks
+ * ({@link #state}) and the input blocks ({@link Input#blocks}) are open registries — a mod adds its own — so they are
+ * walked through their schemas into {@link Block}s and arrive as names and values. Nothing here has to change for a
+ * block nobody has written yet to show up.
  *
  * @param header    which mover this is and who steers it
  * @param mode      the mode it is in, its table and its rules
@@ -67,8 +65,7 @@ public record MoverDebugSnapshot(
      * Which mover and where it sits are the debugger's to say — it addresses one component — so the
      * header is only how this one is run.
      *
-     * @param driving whether it moves the body — false for one that only <b>observes</b> a body
-     *                something else is moving
+     * @param driving whether it moves the body — false for one that only observes a body something else is moving
      * @param role    its role on the server
      * @param driver  how it is run there, written out — simulated by the server, steered by a
      *                client's requests, or only observing
@@ -140,9 +137,9 @@ public record MoverDebugSnapshot(
             Vec velocity, float speed, float verticalSpeed, float maxSpeed, Vec intent, Vec orientation, Vec turnRate) {
 
         /**
-         * ⚠️ Written out by hand because {@code StreamCodec.composite} stops at six fields and this
-         * has seven — the order below is the contract between the two halves, and the round trip in
-         * {@code MoverDebugGameTest} is what checks it.
+         * Written out by hand because {@code StreamCodec.composite} stops at six fields and this has seven — the order
+         * below is the contract between the two halves, and the round trip in {@code MoverDebugGameTest} is what
+         * checks it.
          */
         public static final StreamCodec<ByteBuf, Motion> STREAM_CODEC = StreamCodec.of(
                 (buffer, value) -> {
@@ -180,7 +177,7 @@ public record MoverDebugSnapshot(
     public record Input(
             int tick, String type, Vec intent, int flags, String suggestedMode, Vec orientation, List<Block> blocks) {
 
-        /** ⚠️ By hand, for the reason {@link Motion#STREAM_CODEC} gives. */
+        /** By hand, for the reason {@link Motion#STREAM_CODEC} gives. */
         public static final StreamCodec<ByteBuf, Input> STREAM_CODEC = StreamCodec.of(
                 (buffer, value) -> {
                     ByteBufCodecs.VAR_INT.encode(buffer, value.tick());
@@ -224,7 +221,7 @@ public record MoverDebugSnapshot(
     public record Move(
             String type, String mix, float elapsed, float duration, int priority, String finish, List<String> tags) {
 
-        /** ⚠️ By hand, for the reason {@link Motion#STREAM_CODEC} gives. */
+        /** By hand, for the reason {@link Motion#STREAM_CODEC} gives. */
         public static final StreamCodec<ByteBuf, Move> STREAM_CODEC = StreamCodec.of(
                 (buffer, value) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buffer, value.type());
@@ -318,12 +315,11 @@ public record MoverDebugSnapshot(
     /**
      * The list codecs the records above share.
      *
-     * <p>⚠️ In a holder that reaches for nothing that reaches back. A static field of a nested record
-     * that read one of <i>this</i> class's own would initialise this class from inside the nested
-     * one's initialisation whenever the nested one happened to be touched first — and a list codec
-     * of {@link Modifier} kept here would then be built from a {@code Modifier.STREAM_CODEC} that is
-     * still null. So the lists of a record live on the record, and this holds only the two that
-     * depend on nothing above them.
+     * <p>In a holder that reaches for nothing that reaches back. A static field of a nested record that read one of
+     * this class's own would initialise this class from inside the nested one's initialisation whenever the nested one
+     * happened to be touched first — and a list codec of {@link Modifier} kept here would then be built from a
+     * {@code Modifier.STREAM_CODEC} that is still null. So the lists of a record live on the record, and this holds
+     * only the two that depend on nothing above them.
      */
     private static final class Codecs {
 
@@ -333,7 +329,7 @@ public record MoverDebugSnapshot(
         private Codecs() {}
     }
 
-    /** ⚠️ By hand, for the reason {@link Motion#STREAM_CODEC} gives — nine fields. */
+    /** By hand, for the reason {@link Motion#STREAM_CODEC} gives — nine fields. */
     public static final StreamCodec<RegistryFriendlyByteBuf, MoverDebugSnapshot> STREAM_CODEC = StreamCodec.of(
             (buffer, value) -> {
                 Header.STREAM_CODEC.encode(buffer, value.header());

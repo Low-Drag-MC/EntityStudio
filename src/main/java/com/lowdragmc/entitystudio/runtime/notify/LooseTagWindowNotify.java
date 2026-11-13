@@ -10,14 +10,14 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A window during which the body holds a tag</b> — what {@link TagWindowNotify} is, and what a window with a
- * narrower meaning is made of ({@link ComboWindowNotify}): the tag is held on the body's Ability System as a loose tag
- * from the window's start to its end, however the window closes.
+ * A window during which the body holds a tag — what {@link TagWindowNotify} is, and what a window with a narrower
+ * meaning is made of ({@link ComboWindowNotify}): the tag is held on the body's Ability System as a loose tag from the
+ * window's start to its end, however the window closes.
  *
- * <p><b>Local on every side that plays the animation</b> ({@link AbilitySystemComponent#addLooseTag}): the server
- * plays the montage, the owning client predicts it, the watchers replicate it, and each crosses the window itself.
- * Sending the tag as well would put a second copy on the side that already has it and add a round trip to the side that
- * does not need it.
+ * <p>Local on every side that plays the animation ({@link AbilitySystemComponent#addLooseTag}): the server plays the
+ * montage, the owning client predicts it, the watchers replicate it, and each crosses the window itself. Sending the
+ * tag as well would put a second copy on the side that already has it and add a round trip to the side that does not
+ * need it.
  */
 public abstract class LooseTagWindowNotify extends ConfiguredStateNotify<AbilitySystemComponent> {
 

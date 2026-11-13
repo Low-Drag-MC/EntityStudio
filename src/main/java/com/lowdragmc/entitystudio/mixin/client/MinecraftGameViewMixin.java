@@ -34,7 +34,7 @@ public abstract class MinecraftGameViewMixin {
         return GameViewInput.captured() ? null : screen;
     }
 
-    /** ⚠️ With a screen up the attack cooldown is set to 10000 every tick: no left click would ever attack or mine. */
+    /** With a screen up the attack cooldown is set to 10000 every tick, so no left click would ever attack or mine. */
     @WrapWithCondition(
             method = "tick",
             at =

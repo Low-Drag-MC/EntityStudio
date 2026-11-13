@@ -6,7 +6,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Three curves read together</b> — Unreal's {@code UCurveVector}: one {@link RichCurve} a component ({@code FloatCurves[3]}),
+ * Three curves read together — Unreal's {@code UCurveVector}: one {@link RichCurve} a component ({@code FloatCurves[3]}),
  * keyed apart if the author likes.
  */
 public final class VectorCurve {
@@ -35,8 +35,8 @@ public final class VectorCurve {
     }
 
     /**
-     * Unreal's {@code UCurveBase::GetTimeRange} ({@code CurveBase.cpp:21-40}): from the earliest to the latest of the three — a
-     * component with no keys counting as (0, 0), as there.
+     * Unreal's {@code UCurveBase::GetTimeRange}: from the earliest to the latest of the three — a component with no keys
+     * counting as (0, 0), as there.
      */
     public RichCurve.Range timeRange() {
         RichCurve.Range rx = x.timeRange();

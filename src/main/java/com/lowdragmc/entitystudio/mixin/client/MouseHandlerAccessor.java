@@ -6,22 +6,20 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * <b>Lets a scenario move the mouse.</b>
+ * Lets a scenario move the mouse, and the editor's Game view grab it ({@code GameViewInput}).
  *
- * <p>The only way into {@link MouseHandlerMixin} is through {@code MouseHandler.turnPlayer}, which is
- * private and reads its input from two private fields that GLFW's cursor callback fills. So the
- * takeover — the one piece of this whose failure mode is a client crash — had no automated coverage
- * at all: a uitest can hold a key through {@code ClientKeys}, but nothing it can do reaches a mouse.
+ * <p>The only way into {@link MouseHandlerMixin}, whose failure mode is a client crash, is
+ * {@code MouseHandler.turnPlayer}: private, and reading its input from two private fields that GLFW's cursor callback
+ * fills. A uitest can hold a key through {@code ClientKeys}, but without this nothing it does reaches a mouse.
  *
- * <p>⚠️ <b>{@code turnPlayer} directly, rather than {@code handleAccumulatedMovement}.</b> The public
- * method is gated on {@code isMouseGrabbed() && isWindowActive()}, and an automated run's window is
- * not reliably focused — so the honest-looking call is the one that would quietly do <i>nothing</i>
- * on some machines and report a pass. Everything below the gate is still vanilla's: the sensitivity
- * curve, cinematic smoothing, the spyglass factor, inverted-Y and the tutorial hook all run, and the
- * thing under test is the call at the end of them.
+ * <p>{@code turnPlayer} directly, rather than {@code handleAccumulatedMovement}: the public method is gated on
+ * {@code isMouseGrabbed() && isWindowActive()}, and an automated run's window is not reliably focused, so the
+ * honest-looking call would quietly do nothing on some machines and report a pass. Everything below the gate is still
+ * vanilla's (the sensitivity curve, cinematic smoothing, the spyglass factor, inverted-Y and the tutorial hook), and
+ * the thing under test is the call at the end of them.
  *
- * <p>An accessor rather than a second injection, for the reason {@code EntityTypeAccessor} gives: it
- * adds no branch to anything vanilla runs.
+ * <p>An accessor rather than a second injection, for the reason {@code EntityTypeAccessor} gives: it adds no branch
+ * to anything vanilla runs.
  */
 @Mixin(MouseHandler.class)
 public interface MouseHandlerAccessor {

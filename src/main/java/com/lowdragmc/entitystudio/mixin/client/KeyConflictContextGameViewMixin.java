@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * ({@link GameViewInput}). The in-game context is its negation, and both the key lookup ({@code KeyMappingLookup}) and
  * {@code KeyMapping.isDown} ask it: with the editor's screen up, no movement, attack or use key would ever be pressed.
  *
- * <p>⚠️ {@code $2} is GUI, the second constant with a body; checked again at run time, so a reordered enum patches
+ * <p>{@code $2} is GUI, the second constant with a body; checked again at run time, so a reordered enum patches
  * nothing rather than the wrong context.
  */
 @Mixin(targets = "net.neoforged.neoforge.client.settings.KeyConflictContext$2")

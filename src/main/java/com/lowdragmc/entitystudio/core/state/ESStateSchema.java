@@ -9,27 +9,25 @@ import org.joml.Vector3f;
 /**
  * What one kind of thing replicates, declared once.
  *
- * <p><b>A field is one line, and the line is the only place it appears.</b> The shape this replaces
- * needed four edits to add a replicated value — the field, the write, the read, and whatever noticed
- * it had changed — which is the reason {@code FSavedMove_Character} is the part of Unreal nobody
- * extends and the reason Mover 2.0 exists. Here the declaration carries the accessor pair, so a
- * getter and setter that disagree do not compile and a field that is written but never read cannot
- * happen.
+ * <p>A field is one line, and the line is the only place it appears. The shape this replaces needed four edits to add
+ * a replicated value — the field, the write, the read, and whatever noticed it had changed — which is the reason
+ * {@code FSavedMove_Character} is the part of Unreal nobody extends and the reason Mover 2.0 exists. Here the
+ * declaration carries the accessor pair, so a getter and setter that disagree do not compile and a field that is
+ * written but never read cannot happen.
  *
- * <p><b>Positional on the wire.</b> A field is a bit in a mask, not a name and a type tag. Both
- * sides run the same class, so the order is already agreed; sending it would be paying to say what
- * the receiver knows. That is the same bargain the component slot numbering makes, and the same one
- * Unreal makes — {@code SynchedEntityData} does the opposite and spends two bytes per field per
- * message on an id and a serialiser index.
+ * <p>Positional on the wire. A field is a bit in a mask, not a name and a type tag. Both sides run the same class, so
+ * the order is already agreed; sending it would be paying to say what the receiver knows. That is the same bargain the
+ * component slot numbering makes, and the same one Unreal makes — {@code SynchedEntityData} does the opposite and
+ * spends two bytes per field per message on an id and a serialiser index.
  *
- * <p><b>The mask is what makes the granularity per-field.</b> A component with forty fields that
- * moves one sends one, and pays a byte or two of mask for the privilege. What it does <i>not</i> pay
- * is a per-field dirty flag: a component declares itself dirty as a whole and
- * {@link #capture} compares each field against its {@link ESStateShadow} to find out which. So the
- * per-tick cost of a component that did not change stays one boolean, and the exactness of the wire
- * does not depend on anybody remembering to flag the right field.
+ * <p>The mask is what makes the granularity per-field. A component with forty fields that moves one sends one, and
+ * pays a byte or two of mask for it. What it does not pay is a per-field dirty flag: a component declares itself dirty
+ * as a whole and {@link #capture} compares each field against its {@link ESStateShadow} to find out which. So the
+ * per-tick cost of a component that did not change stays one boolean, and the exactness of the wire does not depend on
+ * anybody remembering to flag the right field.
  *
- * <h2>Declaring</h2>
+ * <p>Declaring:
+ *
  * <pre>{@code
  * static final ESStateSchema<CharacterMoveBlock> SCHEMA = ESStateSchema.<CharacterMoveBlock>builder()
  *         .bool("grounded", NET, b -> b.grounded, (b, v) -> b.grounded = v)
@@ -39,15 +37,15 @@ import org.joml.Vector3f;
  *         .build();
  * }</pre>
  *
- * <p>The flag argument says which channels a field belongs to. A field declared with no flags still
- * travels wherever the caller asks for {@link #allMask()} — which is what a rollback correction
- * does, because a replay has to reproduce state a watcher has no use for.
+ * <p>The flag argument says which channels a field belongs to. A field declared with no flags still travels wherever
+ * the caller asks for {@link #allMask()} — which is what a rollback correction does, because a replay has to reproduce
+ * state a watcher has no use for.
  *
- * <h2>Growing</h2>
- * Append. Field order is the wire format, so inserting one in the middle renumbers everything after
- * it; that is invisible over the network, where both sides always run the same build, and it is
- * caught on disk by the {@linkplain #digest digest}. Sixty-four fields is the ceiling — past that,
- * split the component, which is free because slots are per component.
+ * <p>Growing: append. Field order is the wire format, so inserting one in the middle renumbers everything after it.
+ * That is invisible over the network, where both sides run the same build (the {@linkplain #digest digest} catches
+ * the two ends' shapes differing because a block registered on one side and not yet on the other), and on disk, where
+ * a save is keyed by name ({@link ESStateValues}). Sixty-four fields is the ceiling — past that, split the component,
+ * which is free because slots are per component.
  */
 public final class ESStateSchema<T> {
 
@@ -55,17 +53,16 @@ public final class ESStateSchema<T> {
     public static final int MAX_FIELDS = 64;
 
     /**
-     * Bumped whenever something a schema is built <i>from</i> changes.
+     * Bumped whenever something a schema is built from changes.
      *
-     * <p>Most schemas are a fixed list of lines in one class and never move. Some are not: a mover's
-     * fields include every registered {@code MoveStateBlock}'s, and a block registers when its class
-     * is first loaded — which for a mode that only runs occasionally can be long after the first
-     * mover was built. Every cache of a built schema, and every {@link ESStateShadow} sized by one,
-     * compares this and rebuilds rather than describing a world that has since grown.
+     * <p>Most schemas are a fixed list of lines in one class and never move. Some are not: a mover's state and its
+     * requests are built from registered blocks ({@code MoveStateBlock}, {@code MoveIntentBlock}), and a block
+     * registers when its class is first loaded — which for a mode that only runs occasionally can be long after the
+     * first mover was built. Every cache of a built schema, and every {@link ESStateShadow} sized by one, compares this
+     * and rebuilds rather than describing a world that has since grown.
      *
-     * <p>In practice it settles during start-up and never moves again. A rebuild after that is
-     * correct but not free — every shadow it invalidates causes one full resend — so it is worth
-     * logging where it can be seen.
+     * <p>In practice it settles during start-up and never moves again. A rebuild after that is correct but not free —
+     * every shadow it invalidates causes one full resend — so it is worth logging where it can be seen.
      */
     private static volatile int generation;
 
@@ -169,10 +166,10 @@ public final class ESStateSchema<T> {
     /**
      * A fingerprint of the first {@code fieldCount} fields' names and shapes.
      *
-     * <p>Travels only where the two ends can legitimately differ — a save written by an older build,
-     * a full snapshot to a client joining — so that a schema that was reordered or retyped is
-     * <b>skipped and logged</b> rather than decoded into the wrong fields. Taken over a prefix, so
-     * that appending a field leaves every older save readable.
+     * <p>Travels only where the two ends can legitimately differ — a full snapshot, a movement correction, a batch of
+     * movement requests: same build, but not necessarily the same blocks registered yet — so that a schema the other
+     * end built differently is skipped and logged rather than decoded into the wrong fields. Taken over a prefix, so a
+     * reader whose schema has fields appended can still check a frame written with fewer.
      */
     public short digest(int fieldCount) {
         return prefixDigest[Math.clamp(fieldCount, 0, prefixDigest.length - 1)];
@@ -313,9 +310,9 @@ public final class ESStateSchema<T> {
         /**
          * The same builder, seen as taking the subclass.
          *
-         * <p>Declarations live on the class that owns the field, and a subclass's accessors are of
-         * course typed to the subclass, while the schema a component layer hands round is typed to
-         * the base. This puts the one cast in one place instead of two per field:
+         * <p>Declarations live on the class that owns the field, and a subclass's accessors are typed to the subclass,
+         * while the schema a component layer hands round is typed to the base. This puts the one cast in one place
+         * instead of two per field:
          *
          * <pre>{@code
          * @Override protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
@@ -348,8 +345,8 @@ public final class ESStateSchema<T> {
         }
 
         /**
-         * A float rounded to {@code 1/scale} before it is sent <b>and before it is compared</b>, so
-         * that noise below the quantum is not traffic.
+         * A float rounded to {@code 1/scale} before it is sent and before it is compared, so that noise below the
+         * quantum is not traffic.
          */
         public Builder<T> f32q(String name, int flags, float scale, FloatGetter<T> getter, FloatSetter<T> setter) {
             return add(new ESStateField.F32QField<>(name, flags, scale, getter, setter));

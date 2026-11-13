@@ -54,7 +54,7 @@ public final class MaterialType<M extends Material> {
         return read.apply(name, settings);
     }
 
-    /** The material's settings. ⚠️ Only for a material of this kind — {@link MaterialTypes#write} checks. */
+    /** The material's settings. Only for a material of this kind — {@link MaterialTypes#write} checks. */
     public CompoundTag write(M material) {
         return write.apply(material);
     }

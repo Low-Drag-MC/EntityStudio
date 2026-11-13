@@ -50,7 +50,7 @@ public final class Shaders {
     }
 
     /**
-     * The shader a material's reference means, <b>never null</b>: a reference to nothing — an empty
+     * The shader a material's reference means, never null: a reference to nothing — an empty
      * one, a shader that is not installed — reads as {@link BuiltinShaders#LIT}, so the material still
      * draws as an entity rather than not at all. What was named is kept on the material; only the
      * resolution falls back.

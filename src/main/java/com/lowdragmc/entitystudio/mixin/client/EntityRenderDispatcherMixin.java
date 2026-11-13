@@ -27,41 +27,31 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * <b>Draws a corrected body where it is catching up to, not where it has been snapped to</b> —
- * Unreal's {@code EMoverSmoothingMode::VisualComponentOffset}, for every entity rather than one.
+ * Draws a corrected body where it is catching up to, not where it was snapped to: Unreal's
+ * {@code EMoverSmoothingMode::VisualComponentOffset}, for every entity rather than one.
  *
- * <h2>⚠️⚠️⚠️ What this fixes, and why it looked like a movement bug</h2>
+ * <p>A mover takes vanilla out of the smoothing loop ({@code EntityMixin} cancels {@code lerpTo}), and a correction
+ * snaps the body to the server's answer and puts the difference on a decaying visual offset
+ * ({@code MovementComponent.noteVisualDisplacement}): the simulation is where the server says and only the drawing
+ * takes its time, as in Unreal. The offset used to be read only by {@code StudioEntityRenderer}, so a prefab on a
+ * player, or a mover lent to a vanilla mob, lost vanilla's smoothing with nothing put back and every packet landed as a
+ * hard jump; it looked like a movement bug ("every remote mover is stuttering").
  *
- * <p>A mover takes vanilla out of the smoothing loop ({@code EntityMixin} cancels {@code lerpTo}), and
- * a correction <b>snaps</b> the body to the server's answer and puts the difference on a decaying
- * visual offset ({@code MovementComponent.noteVisualDisplacement}). That is the right shape — the
- * simulation should be where the server says it is and only the drawing should take its time — and
- * it is what Unreal does.
+ * <p>The position, not the pose stack: the two are the same for the model but not for the shadow, the nameplate or
+ * anything else drawn from the passed-in coordinates, and the whole visual should move together, as offsetting a visual
+ * component does. {@code Entity.getX()} is not moved, so collision, ray tracing and the next prediction still read the
+ * corrected position; Unreal leaves the capsule corrected for the same reason.
  *
- * <p>But the offset was read by exactly one renderer, {@code StudioEntityRenderer}. So a prefab on a
- * <b>player</b>, or a mover lent to a <b>vanilla mob</b>, got vanilla's smoothing removed and nothing
- * put back: every packet landed as a hard jump. Reported as "every remote mover, montage or layered
- * move, is stuttering" — which is what it was, and it had nothing to do with either.
- *
- * <p>⚠️ The position and not the pose stack. These two are the same for the model, and they are not
- * the same for the shadow, the nameplate or anything else drawn from the passed-in coordinates —
- * which is the point: the whole visual moves together, exactly as offsetting a visual component
- * does. What is <b>not</b> moved is {@code Entity.getX()}, so collision, ray tracing and the next
- * prediction all still read the corrected position. Unreal leaves the capsule corrected for the same
- * reason.
- *
- * <p>⚠️ Three separate injections rather than one wrapper around the call, because a
- * {@code @ModifyVariable} carries no state between them — an injection that pushed a pose in one
- * place and popped it in another would unbalance the stack for the rest of the frame if anything
- * between them threw. The lookup they share is cached for one entity in {@link MoverVisualOffset},
- * so the three of them cost one.
+ * <p>Three {@code @ModifyVariable}s rather than a pose pushed before the call and popped after it, which would
+ * unbalance the stack for the rest of the frame if anything between them threw. The lookup they share is cached for
+ * one entity in {@link MoverVisualOffset}, so the three cost one.
  */
 @Mixin(EntityRenderDispatcher.class)
 public class EntityRenderDispatcherMixin {
 
-    // ⚠️ The handler takes the captured value followed by EVERY parameter of the target, in order,
-    // or the injection is refused when it is applied — which is at load time, not at compile time.
-    // `ordinal` counts within the doubles only: x is 0, y is 1, z is 2.
+    // The handler takes the captured value followed by every parameter of the target, in order, or the injection is
+    // refused when it is applied, which is at load time, not compile time. `ordinal` counts within the doubles only:
+    // x is 0, y is 1, z is 2.
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private double entitystudio$offsetX(
@@ -114,19 +104,17 @@ public class EntityRenderDispatcherMixin {
     private boolean shouldRenderShadow;
 
     /**
-     * <b>A turned body is drawn in its frame</b>, whoever draws it — the vanilla model with its
-     * layers and held items, and our meshes on top ({@code ESMountRenderer} draws them in the body's
-     * own angles for exactly this reason). The angles a renderer turns the body by — vanilla's
-     * {@code yBodyRot}, our three — are measured against the body's up, so turning the whole entity
-     * by that frame once, here, is what makes every one of them right.
+     * A turned body is drawn in its frame, whoever draws it: the vanilla model with its layers and held items, and our
+     * meshes on top ({@code ESMountRenderer} draws them in the body's own angles for this reason). The angles a
+     * renderer turns the body by (vanilla's {@code yBodyRot}, our three) are measured against the body's up, so turning
+     * the whole entity by that frame once, here, makes every one of them right.
      *
-     * <p>⚠️ <b>The renderer's own offset goes inside the frame</b>: it is the body's — a crouching
-     * player sinks 0.125 toward its feet — and applied in the world a player crouching on a wall
-     * would sink sideways. So the translation vanilla makes to {@code position + offset} is split
-     * round the turn.
+     * <p>The renderer's own offset goes inside the frame: it is the body's (a crouching player sinks 0.125 toward its
+     * feet), and applied in the world a player crouching on a wall would sink sideways. So the translation vanilla
+     * makes to {@code position + offset} is split round the turn.
      *
-     * <p>⚠️ Only in the world's pass. {@code shouldRenderShadow} is false exactly while something
-     * draws an entity into a screen — the inventory doll — and a doll is drawn upright.
+     * <p>Only in the world's pass. {@code shouldRenderShadow} is false exactly while something draws an entity into a
+     * screen (the inventory doll), and a doll is drawn upright.
      */
     @WrapOperation(
             method = "render",
@@ -182,11 +170,10 @@ public class EntityRenderDispatcherMixin {
     }
 
     /**
-     * <b>A turned body's shadow is cast along its down</b> ({@code TurnedShadow}), onto the wall or
-     * the ceiling it stands on. Vanilla's is cast straight down onto the blocks below the feet, which
-     * for a body on a wall is the ledge under it and for a body on a ceiling is its own head; and a
-     * body standing off the world's axes, or part way through turning, casts none — nothing is better
-     * than something in the wrong place.
+     * A turned body's shadow is cast along its down ({@code TurnedShadow}), onto the wall or ceiling it stands on.
+     * Vanilla's is cast straight down onto the blocks below the feet: for a body on a wall the ledge under it, for one
+     * on a ceiling its own head. A body standing off the world's axes, or part way through turning, casts none; nothing
+     * is better than something in the wrong place.
      */
     @WrapOperation(
             method = "render",

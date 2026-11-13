@@ -9,14 +9,14 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Combo Window</b> — a span of a move's montage in which a press goes on to the next move: a combo graph's link that
- * names the window ({@code ComboLink.window}) is taken only while it is open (doc 57 §11.3). Found by position, as the
+ * Combo Window — a span of a move's montage in which a press goes on to the next move: a combo graph's link that names
+ * the window ({@code ComboLink.window}) is taken only while it is open (doc 57 §11.3). Found by position, as the
  * interruptible window is ({@code ComboWindows}).
  *
- * <p>It may still hold a tag on the body while it is open, as it did before combo graphs, for anything that asks — a
+ * <p>It may also hold a tag on the body while it is open, for anything that asks — it is a
  * {@link LooseTagWindowNotify}; none by default.
  *
- * <p>⚠️ Ours: Unreal has no such notify; a project writes one, or uses Combo Graph's.
+ * <p>Ours: Unreal has no such notify; a project writes one, or uses Combo Graph's.
  */
 public final class ComboWindowNotify extends LooseTagWindowNotify implements ComboWindowSource {
 

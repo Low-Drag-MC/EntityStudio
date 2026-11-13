@@ -14,7 +14,7 @@ import net.minecraft.nbt.CompoundTag;
  * editor draws the rows from them and the asset file carries them, from one declaration (design doc 48
  * §5.2). What such a material draws is said on the client ({@code MaterialPassProviders}).
  *
- * <p><b>A value once loaded.</b> A material in the library is shared by every slot that references it;
+ * <p>A value once loaded. A material in the library is shared by every slot that references it;
  * the editor edits a {@link #copy()} and saving puts a new one in its place.
  */
 public abstract class ConfiguredMaterial implements Material, IConfigurable, IPersistedSerializable {

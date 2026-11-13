@@ -15,14 +15,12 @@ import org.jetbrains.annotations.Nullable;
 /**
  * One deserialised Event Graph per blueprint, shared by every entity playing it.
  *
- * <p><b>Sharing the graph is the whole performance story.</b> KilaGraph caches its prepared form —
- * the slot layout, the resolved input sources, the per-node dispatch tag — against the graph model's
- * identity, so a thousand entities pointing at one graph object build that structure once and then
- * only carry their own value slots. A thousand entities each deserialising their own copy would
- * build it a thousand times and share nothing.
+ * <p>Sharing the graph is the whole performance story: KilaGraph caches its prepared form — the slot layout, the
+ * resolved input sources, the per-node dispatch tag — against the graph model's identity, so a thousand entities
+ * pointing at one graph object build that structure once and then carry only their own value slots.
  *
- * <p>Keyed by reference and invalidated by tag identity, the same trick {@code SharedBindings} uses:
- * saving an asset produces a different tag instance, so an edit is noticed without diffing anything.
+ * <p>Keyed by reference and invalidated by tag identity, as {@code SharedBindings} is: saving an asset produces a
+ * different tag instance, so an edit is noticed without diffing anything.
  */
 public final class SharedEventGraphs {
 
@@ -35,10 +33,8 @@ public final class SharedEventGraphs {
     /**
      * The graph for a blueprint reference, deserialised once.
      *
-     * @param params the blueprint's compiled variable table — what the graph's Get/Set pins type
-     *               themselves against
-     * @return null when the tag does not describe a usable graph; the blueprint simply has no Event
-     * Graph, which is every blueprint that has not asked for one
+     * @param params the blueprint's compiled variable table, which the graph's Get/Set pins type themselves against
+     * @return null when the tag does not describe a usable graph; the blueprint then runs with no Event Graph
      */
     @Nullable
     public static synchronized EsEventGraph get(String ref, CompoundTag tag, ParameterTable params) {
@@ -52,11 +48,9 @@ public final class SharedEventGraphs {
     }
 
     /**
-     * A private copy, for a caller that must not share one.
-     *
-     * <p>The editor preview: it runs the document it is editing, so its graph is invalidated and
-     * rebuilt constantly. Putting that in the shared cache would hand every world entity playing the
-     * same blueprint a graph that keeps changing under a frozen executor — wrong answers, no error.
+     * A private copy, for a caller that must not share one: the editor preview, which runs the document it is editing,
+     * so its graph is rebuilt constantly. In the shared cache it would hand every world entity playing the same
+     * blueprint a graph that keeps changing under a frozen executor — wrong answers, no error.
      */
     @Nullable
     public static EsEventGraph deserializeStandalone(CompoundTag tag, ParameterTable params) {
@@ -66,13 +60,12 @@ public final class SharedEventGraphs {
     @Nullable
     private static EsEventGraph deserialize(CompoundTag tag, ParameterTable params) {
         try {
-            // Straight to the graph model rather than through GraphResource: the resource API's
-            // signatures name editor GUI types, and this path runs on a dedicated server too.
+            // straight to the graph model rather than through GraphResource: the resource API's signatures name editor
+            // GUI types, and this path runs on a dedicated server too
             EsEventGraph graph = new EsEventGraph(false);
-            // BEFORE deserialising, not after: a Get/Set node types its pin from the variable table
-            // while it is being defined, and deserialisation defines every node. Bind the table
-            // afterwards and every pin has already settled on Float — a vector arrives as its first
-            // component, silently, with a wire that still looks connected.
+            // before deserialising, not after: a Get/Set node types its pin from the variable table while it is being
+            // defined, and deserialisation defines every node. Bound afterwards, every pin has already settled on Float
+            // and a vector arrives as its first component, silently, over a wire that still looks connected
             graph.setVariableTypes(typesOf(params));
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), tag);
             graph.restoreFixedNodesAfterDeserialize();
@@ -88,12 +81,10 @@ public final class SharedEventGraphs {
     }
 
     /**
-     * Says so when a saved node's class is not on the graph anymore.
-     *
-     * <p>LDLib2 keeps such a node with a null implementation, and the executor neither runs it nor
-     * flows past it — so every statement after it stops, permanently, with nothing in the log. No
-     * fallback is attempted: an author fixes this in the editor, and a graph that quietly rewired
-     * itself would be harder to fix than one that stopped. The point is only that it is not silent.
+     * Says so when a saved node's class is not on the graph anymore. LDLib2 keeps such a node with a null
+     * implementation, and the executor neither runs it nor flows past it, so every statement after it stops for good
+     * with nothing in the log. No fallback is attempted: an author fixes this in the editor, and a graph that quietly
+     * rewired itself would be harder to fix than one that stopped. The point is only that it is not silent.
      */
     private static void warnAboutMissingNodes(EsEventGraph graph) {
         int missing = 0;
@@ -119,12 +110,9 @@ public final class SharedEventGraphs {
     }
 
     /**
-     * Drops everything.
-     *
-     * <p>An entry holds the event NBT, the graph, and through the graph's variable-type binding the
-     * first {@code ParameterTable} it was built with — and it also pins KilaGraph's prepared-graph
-     * cache key. Keyed by blueprint reference, so closing one project and opening another would
-     * otherwise keep every graph either of them ever loaded, forever.
+     * Drops everything. An entry holds the event NBT, the graph, through the graph's variable-type binding the first
+     * {@code ParameterTable} it was built with, and KilaGraph's prepared-graph cache key. Keyed by blueprint
+     * reference, so closing one project and opening another would otherwise keep every graph either ever loaded.
      */
     public static synchronized void clear() {
         CACHE.clear();

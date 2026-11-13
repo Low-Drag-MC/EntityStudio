@@ -17,9 +17,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
 
 /**
- * <b>How the debugger writes a number or a name</b> — one way, on both sides: a server reading that
- * formats a value ({@code MoverReading}) and a client debugger that formats another must not come to show
- * the same quantity two ways.
+ * How the debugger writes a number or a name — one way, on both sides: a server reading that formats a value
+ * ({@code MoverReading}) and a client debugger that formats another must not come to show the same quantity two ways.
  */
 public final class DebugText {
 
@@ -31,11 +30,9 @@ public final class DebugText {
     /**
      * An asset reference, short enough to read.
      *
-     * <p>⚠️ Shortened <b>here</b> and not in the reading. A library reference can be a whole file
-     * path — {@code file(./ldlib2/assets/…/debugdemoswing.es_ability.nbt)} — which is 70 characters
-     * of panel for a name of eleven, and the first screenshot of this overlay was mostly that. But
-     * the full reference is what an author would paste into a field, so a reading keeps it and only
-     * the drawing is abbreviated.
+     * <p>Shortened here and not in the reading. A library reference can be a whole file path —
+     * {@code file(./ldlib2/assets/…/name.es_ability.nbt)} — most of a panel's width for a short name. But the full
+     * reference is what an author would paste into a field, so a reading keeps it and only the drawing is abbreviated.
      */
     public static String shortId(String id) {
         DynamicMontage dynamic = DynamicMontage.parse(id);
@@ -82,7 +79,7 @@ public final class DebugText {
     }
 
     /**
-     * At most {@code max} characters, the last of them an ellipsis when anything was cut. ⚠️ Never between the
+     * At most {@code max} characters, the last of them an ellipsis when anything was cut. Never between the
      * two halves of a surrogate pair: the lone half goes over the wire as {@code ?}, and a client comparing its
      * own text with the server's then sees a difference that is not there.
      */
@@ -98,14 +95,14 @@ public final class DebugText {
     }
 
     /**
-     * <b>A value of whatever type, as the debugger writes it</b> — a script's variable, a blueprint's reference
-     * variable: what Unreal's watch writes for a property ({@code KismetDebugUtilities.cpp:2057-2190},
+     * A value of whatever type, as the debugger writes it — a script's variable, a blueprint's reference variable: what
+     * Unreal's watch writes for a property ({@code FKismetDebugUtilities::GetDebugInfoInternal},
      * {@code FPropertyInstanceInfo}), in this project's terms. {@code none} for nothing (Unreal's {@code None}); a
      * number as {@link #number}; an object of a tree by its name; a component as {@code type@object}; a body by
      * its own name, its prefab or its type, and its id; a vector as its columns; a list by its size and its first
      * few — where Unreal writes {@code Num=N} and lists the elements as children.
      *
-     * <p>⚠️ <b>The same text on every machine.</b> A script runs on every copy of its body and the debugger
+     * <p>The same text on every machine. A script runs on every copy of its body and the debugger
      * compares two copies by this text, so nothing in it may depend on the reader's language: a body is written by
      * its type's id, never by a translated name.
      */
@@ -172,9 +169,9 @@ public final class DebugText {
     }
 
     /**
-     * <b>A body, the same on every machine</b> — what a server reading and a client's own copy name it by, so the
-     * two can be compared: its own name, else the prefab a studio body is, else a player's, else its type's id.
-     * ⚠️ Not the type's translated name, which {@code DebugNames.entity} uses to label a row on screen: a server
+     * A body, the same on every machine — what a server reading and a client's own copy name it by, so the two can be
+     * compared: its own name, else the prefab a studio body is, else a player's, else its type's id. Not the type's
+     * translated name, which {@code DebugNames.entity} uses to label a row on screen: a server
      * reads in its language and a client in its own, and "Pig" ≠ "猪" is not a disagreement.
      */
     public static String entity(Entity entity) {

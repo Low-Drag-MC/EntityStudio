@@ -13,9 +13,9 @@ final class MoveWindowHosts {
     private MoveWindowHosts() {}
 
     /**
-     * The <b>driving</b> mover of the entity {@code host}'s tree hangs on, or null — a preview, which has no entity, or
-     * a body nothing moves. The driving one, as a montage's travel is queued on: a mover on a second prefab the entity
-     * wears only observes, and a lock taken there would hold back nothing.
+     * The driving mover of the entity {@code host}'s tree hangs on, or null — a preview, which has no entity, or a body
+     * nothing moves. The driving one, as a montage's travel is queued on: a mover on a second prefab the entity wears
+     * only observes, and a lock taken there would hold back nothing.
      */
     @Nullable
     static MovementComponent moverOf(@Nullable Object host) {

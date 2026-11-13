@@ -14,9 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * No portal works in a simulation's sandbox (doc 63 §5.2). ⚠️ Cancelling the trip is too late: {@code handlePortal}
- * works out the destination first, and a Nether portal's builds a portal in the real Nether when there is none. On the
- * client too: a portal the client player stands in closes whatever screen is up — the editor showing the simulation.
+ * No portal works in a simulation's sandbox (doc 63 §5.2). Cancelling the trip is too late: {@code handlePortal} works
+ * out the destination first, and a Nether portal's builds a portal in the real Nether when there is none. On the client
+ * too: a portal the client player stands in closes whatever screen is up, which is the editor showing the simulation.
  */
 @Mixin(Entity.class)
 public abstract class EntityPortalMixin {
@@ -28,7 +28,7 @@ public abstract class EntityPortalMixin {
         }
     }
 
-    /** ⚠️ Overrides of {@code canUsePortal} need not ask the one above — a thrown projectile's answers yes outright. */
+    /** Overrides of {@code canUsePortal} need not ask the one above: a thrown projectile's answers yes outright. */
     @Inject(method = "setAsInsidePortal", at = @At("HEAD"), cancellable = true)
     private void entitystudio$noPortalProcessInASandbox(Portal portal, BlockPos pos, CallbackInfo ci) {
         if (entitystudio$inASandbox()) {
