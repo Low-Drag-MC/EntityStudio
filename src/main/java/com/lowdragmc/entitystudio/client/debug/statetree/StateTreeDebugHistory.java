@@ -289,6 +289,21 @@ public final class StateTreeDebugHistory {
         return Math.max(now, lastTick == Long.MIN_VALUE ? now : lastTick);
     }
 
+    /** The oldest tick anything recorded is at, a stretch not recorded too; the server's now before anything is. */
+    public long firstTick() {
+        long first = nowTick();
+        if (!spans.isEmpty()) {
+            first = Math.min(first, spans.getFirst().tick());
+        }
+        if (!changes.isEmpty()) {
+            first = Math.min(first, changes.getFirst().tick());
+        }
+        if (!gaps.isEmpty()) {
+            first = Math.min(first, gaps.getFirst().from());
+        }
+        return first;
+    }
+
     public List<Event> events() {
         return events;
     }

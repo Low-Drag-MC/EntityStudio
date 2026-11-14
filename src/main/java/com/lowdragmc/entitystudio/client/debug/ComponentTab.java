@@ -5,12 +5,16 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.lowdraglib2.client.window.OsWindowManager;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.floating.FloatingViewWindow;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.List;
@@ -82,7 +86,6 @@ final class ComponentTab extends View {
         objectName();
         setTitle(componentName);
         setDynamicName(() -> title);
-        setFloatable(false);
         // its × closes it; the window lets go of it (onRemove runs before it leaves the pane)
         setCanRemove(true);
         setOnRemove(onClosed);
@@ -231,6 +234,18 @@ final class ComponentTab extends View {
     }
 
     /**
+     * Float offered only where a window of the system's own can be opened (not a fullscreen game). Where none can,
+     * LDLib2 floats a view into an in-game panel that is no pane and no part of the editor: a tab there would never
+     * read as in front, so never be updated, and closing it would leave the panel open and empty. Set as the menu is
+     * built: LDLib2's menu reads the field, and whether a window can be opened changes with the game's fullscreen.
+     */
+    @Override
+    protected TreeBuilder.Menu createTabMenu() {
+        setFloatable(OsWindowManager.isAvailable());
+        return super.createTabMenu();
+    }
+
+    /**
      * Whether this tab is on screen: the one its pane is showing, and that pane not hidden. Not only "selected": a
      * pane folded by its collapse button, or hidden behind another pane maximised, keeps its selected tab, which went
      * on updating, being read by the server and recording a blueprint with nobody able to see it. Both hide by
@@ -241,7 +256,8 @@ final class ComponentTab extends View {
      * selected is the tab's own answer; its pane folding or another maximising happened frames ago.
      */
     boolean isShowing() {
-        if (getViewContainer() == null || !getViewContainer().isViewSelected(this)) {
+        // a tab floated into a window of its own is in a pane there, and asked the same
+        if (getViewContainer() == null || !getViewContainer().isViewSelected(this) || inMinimisedWindow()) {
             return false;
         }
         for (UIElement at = getParent(); at != null; at = at.getParent()) {
@@ -250,6 +266,14 @@ final class ComponentTab extends View {
             }
         }
         return true;
+    }
+
+    /** Floated into a window of its own, and that window minimised: its elements are all still displayed. */
+    private boolean inMinimisedWindow() {
+        Editor editor = getEditor();
+        FloatingViewWindow window =
+                editor == null ? null : editor.getFloatingViews().windowOf(this);
+        return window != null && window.isOpen() && window.window().isIconified();
     }
 
     /**

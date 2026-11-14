@@ -18,11 +18,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -70,6 +73,11 @@ public final class DebugPanels {
 
         /** By a click or by {@link #select}, not by {@link #reselect}; null for none. */
         default void selected(@Nullable DebugHierarchyNode row) {}
+
+        /** A row right-clicked: whether a menu was opened for it. */
+        default boolean openMenu(DebugHierarchyNode row, UIEvent event) {
+            return false;
+        }
     }
 
     /**
@@ -100,6 +108,11 @@ public final class DebugPanels {
 
     private boolean revealNotifies = true;
 
+    /** What the bodies are filtered by, lower case; empty for none — see {@link #applyFilter}. */
+    private String filter = "";
+    /** Whether a row may be hidden by the filter now, so clearing it has rows to show again. */
+    private boolean filtering;
+
     public DebugPanels(Host host) {
         this.host = host;
         this.hierarchy = new TreeList<>(DebugHierarchyNode.root(host.listing()));
@@ -122,7 +135,34 @@ public final class DebugPanels {
         hierarchy.reloadList();
         hierarchyContent.layout(l -> l.widthPercent(100).heightPercent(100));
         hierarchyContent.addScrollViewChild(hierarchy);
+        // capture phase: before the tree's own row handling
+        hierarchyContent.addEventListener(
+                UIEvents.MOUSE_DOWN,
+                event -> {
+                    DebugHierarchyNode row = event.button == 1 ? rowOf(event.target) : null;
+                    if (row != null && host.openMenu(row, event)) {
+                        event.stopPropagation();
+                    }
+                },
+                true);
         LIVE.add(this);
+    }
+
+    /**
+     * The row an element clicked is in. Not the tree's hovered row: that changes only as the pointer moves, and rows
+     * shift under a still one (a body arriving rebuilds them all, the search hides some), so a right-click there
+     * named the body the row used to be.
+     */
+    @Nullable
+    private DebugHierarchyNode rowOf(@Nullable UIElement clicked) {
+        var rows = hierarchy.getNodeUIs().inverse();
+        for (UIElement at = clicked; at != null && at != hierarchy; at = at.getParent()) {
+            DebugHierarchyNode row = rows.get(at);
+            if (row != null) {
+                return row;
+            }
+        }
+        return null;
     }
 
     /** The Hierarchy, in its scroller — for the host to put in a pane. */
@@ -381,6 +421,27 @@ public final class DebugPanels {
         return !tabs.isEmpty();
     }
 
+    /**
+     * Where one of its tabs goes back to from a window of its own: beside the open tabs still in {@code dock}, else
+     * where the first tab goes if that is in {@code dock} too. Null for a view that is not one of its tabs, or with
+     * nowhere in {@code dock} for it: the first tab's place may be in a floating window — the very one closing.
+     */
+    @Nullable
+    public ViewContainer homeOf(View view, SplittableWindow dock) {
+        if (!tabs.containsValue(view)) {
+            return null;
+        }
+        List<View> docked = dock.getAllViews();
+        for (ComponentTab tab : tabs.values()) {
+            if (tab != view && docked.contains(tab)) {
+                return tab.getViewContainer();
+            }
+        }
+        ViewContainer first = host.containerForFirstTab();
+        SplittableWindow pane = first == null ? null : first.getWindow();
+        return pane != null && isWithin(pane, dock) ? first : null;
+    }
+
     /** Closes every tab, as their × do. */
     public void closeTabs() {
         List.copyOf(tabs.values()).forEach(ComponentTab::close);
@@ -560,6 +621,45 @@ public final class DebugPanels {
         keepUnfolded();
         keepRevealing();
         relabelRows();
+        applyFilter();
+    }
+
+    /** Shows only the bodies whose row says {@code text} (their name or {@code #id}), ignoring case; "" shows all. */
+    public void setFilter(String text) {
+        filter = text.trim().toLowerCase(Locale.ROOT);
+        applyFilter();
+    }
+
+    public String filter() {
+        return filter;
+    }
+
+    /**
+     * Hides the rows of the bodies the filter leaves out, everything under them with them. Hidden, not taken out of
+     * the tree: a row taken out loses its selection and whether it was unfolded, and typing a letter would empty the
+     * Inspector. Every tick: rows are built afresh whenever a body comes or goes.
+     */
+    private void applyFilter() {
+        if (filter.isEmpty() && !filtering) {
+            return;
+        }
+        filtering = !filter.isEmpty();
+        Map<Integer, Boolean> shown = new HashMap<>();
+        for (var row : hierarchy.getNodeUIs().entrySet()) {
+            DebugHierarchyNode node = row.getKey();
+            boolean show = !filtering
+                    || node.kind() == DebugHierarchyNode.Kind.ROOT
+                    || shown.computeIfAbsent(node.entityId(), id -> passes(node));
+            // set every time, not when isDisplayed differs: that answers from the last layout, and a filter typed
+            // and cleared within one left its rows hidden. Setting a style to what it is costs nothing
+            row.getValue().setDisplay(show);
+        }
+    }
+
+    private boolean passes(DebugHierarchyNode row) {
+        Entity entity = row.resolveEntity();
+        String label = entity == null ? "#" + row.entityId() : DebugNames.entity(entity) + "  #" + row.entityId();
+        return label.toLowerCase(Locale.ROOT).contains(filter);
     }
 
     /**
@@ -727,6 +827,12 @@ public final class DebugPanels {
         return tab == null ? List.of() : tab.sectionsForTests();
     }
 
+    /** One component's tab, or null. */
+    @Nullable
+    public View tabForTests(ComponentAddress address) {
+        return tabs.get(address);
+    }
+
     /** The pane one component's tab is in, or null. */
     @Nullable
     public ViewContainer containerForTests(ComponentAddress address) {
@@ -757,15 +863,20 @@ public final class DebugPanels {
         }
     }
 
+    /** One component's tab in its pane's tab bar — what a test right-clicks. */
+    @Nullable
+    public UIElement tabHeaderForTests(ComponentAddress address) {
+        ComponentTab tab = tabs.get(address);
+        ViewContainer container = tab == null ? null : tab.getViewContainer();
+        return container == null
+                ? null
+                : container.tabView.getTabContents().inverse().get(tab);
+    }
+
     /** One component's tab's × — what a test presses. */
     @Nullable
     public UIElement closeButtonForTests(ComponentAddress address) {
-        ComponentTab tab = tabs.get(address);
-        ViewContainer container = tab == null ? null : tab.getViewContainer();
-        if (container == null) {
-            return null;
-        }
-        var header = container.tabView.getTabContents().inverse().get(tab);
+        UIElement header = tabHeaderForTests(address);
         if (header == null) {
             return null;
         }

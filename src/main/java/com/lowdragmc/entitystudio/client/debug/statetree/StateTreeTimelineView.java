@@ -5,10 +5,12 @@ import com.lowdragmc.entitystudio.client.debug.statetree.StateTreeDebugHistory.W
 import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot.Event;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDebugSource;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Scroller;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.utils.ColorUtils;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -21,7 +23,12 @@ import net.minecraft.client.gui.GuiGraphics;
  * path, a diamond for each line the run logged, and the moment looked at a white line down the whole of it.
  *
  * <p>Click or drag to look at a moment (the live view stops following), right-drag to move along, Ctrl and the wheel
- * to zoom around the mouse, the wheel alone to move along: Unreal's slider's, the last one ours.
+ * to zoom around the mouse, the wheel alone to move along: Unreal's slider's, the last one ours. Under it a scrollbar
+ * over everything recorded, as the clip and montage timelines have, with a mark where the moment looked at is.
+ *
+ * <p>The view goes where it is moved and stays there. Live, it follows the run while its right end is at the run's
+ * now: moved back it stays while the run goes on, and brought to the end again it follows again. Looking back, it is
+ * brought to the moment looked at only when that moment changes (a step, a breakpoint) and is out of sight.
  *
  * <p>Not Unreal's in three places: a bar's label stays in sight when the bar begins left of the view, where Unreal's
  * scrolls off with its start (§6 #12); a stretch nothing was recorded in is drawn as one; and the time is the server's
@@ -49,6 +56,11 @@ public final class StateTreeTimelineView extends UIElement {
     private static final float RULER = 11;
     private static final float ROW = 13;
     private static final float GUTTER = 16;
+    /** The clip and montage timelines' scrollbar height. */
+    private static final float SCROLLBAR = 8;
+    /** How far past the run's now a view following it reaches: Unreal's 5 % lead. */
+    private static final double LEAD = 0.05;
+
     private static final float TEXT_SCALE = 0.6f;
     private static final int BACKGROUND = 0xFF1E1E1E;
     private static final int RULER_BACKGROUND = 0xFF2A2A2A;
@@ -64,10 +76,26 @@ public final class StateTreeTimelineView extends UIElement {
     private static final long FIRST_SPAN = 200;
 
     private final Host host;
+    /** What the run is drawn on — all of it but the scrollbar. */
+    private final UIElement canvas = new UIElement();
+
+    private final Scroller scrollbar = new Scroller.Horizontal();
+    /** What the scrollbar was last set to — see {@link #updateScrollbar}. */
+    private float lastRange = Float.NaN;
+
+    private float lastThumb = Float.NaN;
+    private boolean settingScrollbar;
     /** The view: its first tick and how many ticks it spans. */
     private double viewStart;
 
     private double viewSpan = FIRST_SPAN;
+    /** Live, whether the view follows the run: its right end at the run's now. */
+    private boolean following = true;
+
+    private boolean wasLive;
+    /** Looking back, the moment the view was last brought to — see {@link #follow}. */
+    private long broughtTo = Long.MIN_VALUE;
+
     private int dragButton = -1;
     private float dragFromX;
     private double dragFromStart;
@@ -78,9 +106,11 @@ public final class StateTreeTimelineView extends UIElement {
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
+            l.flexDirection(FlexDirection.COLUMN);
         });
-        style(style -> style.backgroundTexture(this::draw));
-        addEventListener(UIEvents.MOUSE_DOWN, e -> {
+        canvas.layout(l -> l.widthPercent(100).flex(1));
+        canvas.style(style -> style.backgroundTexture(this::draw));
+        canvas.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 0 || e.button == 1) {
                 dragButton = e.button;
                 dragFromX = e.x;
@@ -92,16 +122,32 @@ public final class StateTreeTimelineView extends UIElement {
                 e.stopPropagation();
             }
         });
-        addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
+        canvas.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
             if (dragButton == 0) {
                 host.scrubTo(tickAt(e.x));
             } else if (dragButton == 1) {
-                viewStart = dragFromStart - (e.x - dragFromX) / pixelsPerTick();
+                moved(dragFromStart - (e.x - dragFromX) / pixelsPerTick());
             }
         });
-        addEventListener(UIEvents.MOUSE_UP, e -> dragButton = -1);
-        addEventListener(UIEvents.DRAG_END, e -> dragButton = -1, true);
-        addEventListener(UIEvents.MOUSE_WHEEL, this::wheel);
+        canvas.addEventListener(UIEvents.MOUSE_UP, e -> dragButton = -1);
+        canvas.addEventListener(UIEvents.DRAG_END, e -> dragButton = -1, true);
+        canvas.addEventListener(UIEvents.MOUSE_WHEEL, this::wheel);
+
+        scrollbar.setId("es_st_debugger_timeline_scroll");
+        scrollbar.headButton.setDisplay(false);
+        scrollbar.tailButton.setDisplay(false);
+        scrollbar.setRange(0, 0.0001f).setValue(0f, false).setOnValueChanged(value -> {
+            if (settingScrollbar || !Float.isFinite(value)) {
+                return;
+            }
+            // the bar's range is not updated under a drag, and the run goes on: its right end is the run's now, not
+            // where now was when the drag began
+            moved(value >= scrollbar.getMaxValue() ? scrollTo() : scrollFrom() + value);
+        });
+        // under the track, not the gutter, so a tick is above the same place on both
+        scrollbar.layout(l -> l.height(SCROLLBAR).marginLeft(GUTTER).flexShrink(0));
+        scrollbar.scrollContainer.style(style -> style.overlayTexture(this::drawMarks));
+        addChildren(canvas, scrollbar);
     }
 
     private void wheel(UIEvent event) {
@@ -110,36 +156,112 @@ public final class StateTreeTimelineView extends UIElement {
             double anchor = tickAtExact(event.x);
             double factor = event.deltaY > 0 ? 1 / 1.1 : 1.1;
             viewSpan = Math.clamp(viewSpan * factor, 10, 20 * 60 * 30);
-            viewStart = anchor - (event.x - trackX()) / pixelsPerTick();
+            double start = anchor - (event.x - trackX()) / pixelsPerTick();
+            // zooming does not leave the run it follows
+            if (!(host.live() && following)) {
+                moved(start);
+            }
         } else {
-            viewStart -= Math.signum(event.deltaY) * viewSpan * 0.1;
+            moved(viewStart - Math.signum(event.deltaY) * viewSpan * 0.1);
         }
         event.stopPropagation();
     }
 
-    /** Where the view is: following the run, live, or kept as it was while somebody looks back. */
+    /** The view moved by hand: kept within what is recorded, and following the run live if it reaches its now. */
+    private void moved(double start) {
+        viewStart = Math.clamp(start, scrollFrom(), scrollTo());
+        following = viewStart >= scrollTo() - 0.5;
+    }
+
+    /** Where the view sits following the run: its right end a little past now. */
+    private double scrollTo() {
+        return host.history().nowTick() + viewSpan * LEAD - viewSpan;
+    }
+
+    /** The furthest back the view goes: the start of the recording, or where following puts it if that is further. */
+    private double scrollFrom() {
+        return Math.min(host.history().firstTick(), scrollTo());
+    }
+
+    /** Where the view is now — see the class's last paragraph. */
     private void follow() {
-        StateTreeDebugHistory history = host.history();
-        long now = history.nowTick();
-        if (host.live()) {
+        boolean live = host.live();
+        if (live && !wasLive) {
+            // "Live" pressed, or the history cleared
+            following = true;
+        }
+        wasLive = live;
+        if (live) {
+            broughtTo = Long.MIN_VALUE;
             // Unreal's view follows the cursor with a 5 % lead (SStateTreeDebuggerView::TrackCursor)
-            viewStart = now - viewSpan * 0.95;
+            if (following) {
+                viewStart = scrollTo();
+            }
         } else {
             long scrub = host.scrubTick();
-            double left = viewStart;
-            double right = viewStart + viewSpan;
-            if (scrub < left || scrub > right) {
-                viewStart = scrub - viewSpan * 0.5;
+            if (scrub != broughtTo) {
+                broughtTo = scrub;
+                if (scrub < viewStart || scrub > viewStart + viewSpan) {
+                    viewStart = scrub - viewSpan * 0.5;
+                }
             }
+        }
+        viewStart = Math.clamp(viewStart, scrollFrom(), scrollTo());
+        // all of it in sight (the history just cleared, say): nothing to scroll, so it follows
+        following |= live && viewStart >= scrollTo() - 0.5;
+        updateScrollbar();
+    }
+
+    /** The scrollbar over what is recorded, set only when it changed: setting it lays it out again. */
+    private void updateScrollbar() {
+        if (scrollbar.isDragging()) {
+            return;
+        }
+        double from = scrollFrom();
+        double total = scrollTo() + viewSpan - from;
+        float range = (float) Math.max(scrollTo() - from, 0.0001);
+        float value = (float) (viewStart - from);
+        float thumb = (float) Math.clamp(viewSpan / total * 100, 5, 99);
+        // a range set smaller than the value clamps it and says so, as if somebody had scrolled
+        settingScrollbar = true;
+        try {
+            if (range != lastRange) {
+                lastRange = range;
+                scrollbar.setRange(0, range);
+            }
+            if (scrollbar.getValue() != value) {
+                scrollbar.setValue(value, false);
+            }
+        } finally {
+            settingScrollbar = false;
+        }
+        if (thumb != lastThumb) {
+            lastThumb = thumb;
+            scrollbar.setScrollBarSize(thumb);
         }
     }
 
+    /** Where the moment looked at and the breakpoint's are, along the whole recording. */
+    private void drawMarks(
+            GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float w, float h, float partialTicks) {
+        double from = scrollFrom();
+        double total = scrollTo() + viewSpan - from;
+        if (total <= 0) {
+            return;
+        }
+        long hit = host.hitTick();
+        if (hit != Long.MIN_VALUE) {
+            DrawerHelper.drawSolidRect(graphics, x + (float) ((hit - from) / total * w) - 1, y, 3, h, 0xC0FF4040);
+        }
+        DrawerHelper.drawSolidRect(graphics, x + (float) ((host.scrubTick() - from) / total * w), y, 1, h, 0xFFFFFFFF);
+    }
+
     private float trackX() {
-        return getContentX() + GUTTER;
+        return canvas.getContentX() + GUTTER;
     }
 
     private float trackWidth() {
-        return Math.max(1, getContentWidth() - GUTTER);
+        return Math.max(1, canvas.getContentWidth() - GUTTER);
     }
 
     private double pixelsPerTick() {
@@ -162,9 +284,7 @@ public final class StateTreeTimelineView extends UIElement {
 
     private void draw(
             GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float w, float h, float partialTicks) {
-        if (dragButton != 1) {
-            follow();
-        }
+        follow();
         StateTreeDebugHistory history = host.history();
         Font font = Minecraft.getInstance().font;
         DrawerHelper.drawSolidRect(graphics, x, y, w, h, BACKGROUND);
@@ -289,8 +409,31 @@ public final class StateTreeTimelineView extends UIElement {
         return ColorUtils.HSBtoRGB((int) (random * 255f) / 256f, 196 / 255f, 196 / 255f, 1f);
     }
 
-    /** The rows it wants: the ruler and one a run. */
+    /** For a test: the first tick in view. */
+    public double viewStartForTests() {
+        return viewStart;
+    }
+
+    public double viewSpanForTests() {
+        return viewSpan;
+    }
+
+    /** For a test: whether, live, the view follows the run. */
+    public boolean followingForTests() {
+        return following;
+    }
+
+    /** For a test: zoomed to {@code span} ticks, its start kept — what Ctrl and the wheel do, without the notches. */
+    public void zoomForTests(double span) {
+        viewSpan = span;
+    }
+
+    public Scroller scrollbarForTests() {
+        return scrollbar;
+    }
+
+    /** The rows it wants: the ruler, one a run and the scrollbar. */
     public float preferredHeight() {
-        return RULER + 1 + ROW * Math.max(1, host.history().executions().size()) + 2;
+        return RULER + 1 + ROW * Math.max(1, host.history().executions().size()) + 2 + SCROLLBAR;
     }
 }

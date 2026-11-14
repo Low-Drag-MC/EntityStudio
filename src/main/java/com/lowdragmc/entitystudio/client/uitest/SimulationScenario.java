@@ -46,6 +46,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.floating.FloatingViewWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -1409,11 +1410,40 @@ public class SimulationScenario implements UIScenario {
                             && bodyShown(ctx).entity() == empty;
                 })
                 .step("put the drag source away", ctx -> element(ctx, EsUiTest.DRAG_SOURCE)
-                        .removeSelf())
-                .step("click its row", ctx -> clickRuntimeRow(ctx, carrying(ctx, EMPTY)))
-                .key(GLFW.GLFW_KEY_DELETE)
-                .timeoutMs(10_000)
-                .waitUntil("Delete takes it out", ctx -> carrying(ctx, EMPTY) == null);
+                        .removeSelf());
+        // the Runtime pane's search: bodies the text is not in hidden, and with them nothing lost
+        s.check(
+                        "both bodies listed",
+                        ctx -> runtimeRowShown(ctx, carrying(ctx, EMPTY)) && runtimeRowShown(ctx, firstBody(ctx)))
+                .typeInto("#es_runtime_search", "no body is called this")
+                .waitUntil(
+                        "every body's row hidden, the empty one still selected and in the Inspector",
+                        ctx -> !runtimeRowShown(ctx, carrying(ctx, EMPTY))
+                                && !runtimeRowShown(ctx, firstBody(ctx))
+                                && EsUiTest.editor(ctx).runtime.selectedEntity() == carrying(ctx, EMPTY)
+                                && bodyShown(ctx) != null)
+                .step("search for its number", ctx -> searchField(ctx)
+                        .setText("#" + carrying(ctx, EMPTY).getId(), true))
+                .waitUntil(
+                        "its row back, the first body's still hidden",
+                        ctx -> runtimeRowShown(ctx, carrying(ctx, EMPTY)) && !runtimeRowShown(ctx, firstBody(ctx)))
+                .typeInto("#es_runtime_search", "")
+                .waitUntil(
+                        "emptied, every row back",
+                        ctx -> EsUiTest.editor(ctx).runtime.filter().isEmpty()
+                                && runtimeRowShown(ctx, carrying(ctx, EMPTY))
+                                && runtimeRowShown(ctx, firstBody(ctx)))
+                // a body's row deleted from its right-click menu, as the Delete key does; a row under it offers none
+                .step(
+                        "right-click the empty body's mount row",
+                        ctx -> rightClickRow(ctx, mountRowOf(ctx, carrying(ctx, EMPTY))))
+                .settleMs(100)
+                .check(
+                        "no menu: only a body's own row has one",
+                        ctx -> ctx.query().select(".__menu_leaf-node__").list().isEmpty())
+                .step("right-click the empty body's row", ctx -> rightClickRuntimeRow(ctx, carrying(ctx, EMPTY)));
+        EsUiTest.clickMenuLeaf(s, "delete it from the menu", "Delete Body");
+        s.timeoutMs(10_000).waitUntil("the menu takes it out", ctx -> carrying(ctx, EMPTY) == null);
 
         // ---- played inside the Game view: clicked into, the game has the mouse and the keyboard; Esc gives them back
         s.step("the window has the focus, as under a player's hand", ctx -> {
@@ -1829,12 +1859,47 @@ public class SimulationScenario implements UIScenario {
                         "open the body's controls in a live tab",
                         ctx -> EsUiTest.editor(ctx).runtime.openForTests(controls(ctx)))
                 .check("open", ctx -> ctx.<ESEditor>get(EDITOR).runtime.hasTabs())
+                // floated from its tab's menu into a window of its own, updated there; docked back beside the
+                // Inspector,
+                // not into the Scene's pane (Editor#redockView's choice for a view it did not place)
+                .step("right-click its tab", ctx -> {
+                    var header = ElementBounds.of(
+                            EsUiTest.editor(ctx).runtime.tabHeaderForTests(ComponentAddress.of(controls(ctx))));
+                    ctx.input().moveTo(header.centerX(), header.centerY());
+                    ctx.input().mouseDown(header.centerX(), header.centerY(), Keys.MOUSE_RIGHT);
+                    ctx.input().mouseUp(header.centerX(), header.centerY(), Keys.MOUSE_RIGHT);
+                });
+        EsUiTest.clickMenuLeaf(s, "float it from the menu", "Float in New Window");
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "in a window of its own, in front there and updated",
+                        ctx -> floatingWindowOfControls(ctx) != null
+                                && EsUiTest.editor(ctx).runtime.isShowingForTests(ComponentAddress.of(controls(ctx))))
+                .step(
+                        "dock it back, as its window's Dock Back does",
+                        ctx -> EsUiTest.editor(ctx).getFloatingViews().dockBack(controlsTab(ctx)))
+                .waitUntil("beside the Inspector, in front and updated, its window gone", ctx -> {
+                    var editor = EsUiTest.editor(ctx);
+                    return controlsTab(ctx).getViewContainer() == editor.inspectorView.getViewContainer()
+                            && editor.runtime.isShowingForTests(ComponentAddress.of(controls(ctx)))
+                            && floatingWindowOfControls(ctx) == null;
+                })
+                // and an editor taken down with it floating lets go of it all the same, its window with it
+                .step(
+                        "float it again",
+                        ctx -> EsUiTest.editor(ctx).getFloatingViews().floatView(controlsTab(ctx)))
+                .timeoutMs(5_000)
+                .waitUntil("floated", ctx -> floatingWindowOfControls(ctx) != null)
                 .step("the game takes the editor's screen down, not putting it away", ctx -> ctx.mc()
                         .setScreen(null))
                 .waitUntil(
-                        "the editor gone, and its live tab let go of",
+                        "the editor gone, and its live tab let go of, no window of it left",
                         ctx -> ESEditor.current() == null
-                                && !ctx.<ESEditor>get(EDITOR).runtime.hasTabs())
+                                && !ctx.<ESEditor>get(EDITOR).runtime.hasTabs()
+                                && ctx.<ESEditor>get(EDITOR)
+                                        .getFloatingViews()
+                                        .allViews()
+                                        .isEmpty())
                 // stopped while a breakpoint holds the world: it goes on at once, as a new simulation starts running
                 .server(
                         "a breakpoint freezes the world",
@@ -2365,7 +2430,21 @@ public class SimulationScenario implements UIScenario {
                         who + ": picked, themselves in the Inspector",
                         ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == ctx.mc().player
                                 && bodyShown(ctx) != null
-                                && bodyShown(ctx).entity() == ctx.mc().player);
+                                && bodyShown(ctx).entity() == ctx.mc().player)
+                // a player is not deleted, from the menu as by the Delete key
+                .step(who + ": right-click their row", ctx -> rightClickRuntimeRow(ctx, ctx.mc().player))
+                .settleMs(100)
+                .check(
+                        who + ": no menu for it",
+                        ctx -> EsUiTest.editor(ctx)
+                                                .runtime
+                                                .rowForTests(runtimeRoot()
+                                                        .entity(ctx.mc().player.getId()))
+                                        != null
+                                && ctx.query()
+                                        .select(".__menu_leaf-node__")
+                                        .list()
+                                        .isEmpty());
         pressBound(s, ESEditorActions.SIMULATION_FOCUS);
         s.waitUntil(
                         who + ": F glides the camera to them, the picture drawn from there",
@@ -3028,6 +3107,52 @@ public class SimulationScenario implements UIScenario {
     /** A press and release on a body's row in the Runtime pane — what gives the pane the keyboard. */
     private static void clickRuntimeRow(TestContext ctx, Entity body) {
         clickRow(ctx, runtimeRoot().entity(body.getId()));
+    }
+
+    @Nullable
+    private static FloatingViewWindow floatingWindowOfControls(TestContext ctx) {
+        View tab = controlsTab(ctx);
+        return tab == null ? null : EsUiTest.editor(ctx).getFloatingViews().windowOf(tab);
+    }
+
+    @Nullable
+    private static View controlsTab(TestContext ctx) {
+        ESComponent controls = controls(ctx);
+        return controls == null ? null : EsUiTest.editor(ctx).runtime.tabForTests(ComponentAddress.of(controls));
+    }
+
+    private static void rightClickRuntimeRow(TestContext ctx, Entity body) {
+        rightClickRow(ctx, runtimeRoot().entity(body.getId()));
+    }
+
+    private static void rightClickRow(TestContext ctx, DebugHierarchyNode node) {
+        var row = ElementBounds.of(EsUiTest.editor(ctx).runtime.rowForTests(node));
+        ctx.input().moveTo(row.centerX(), row.centerY());
+        ctx.input().mouseDown(row.centerX(), row.centerY(), Keys.MOUSE_RIGHT);
+        ctx.input().mouseUp(row.centerX(), row.centerY(), Keys.MOUSE_RIGHT);
+    }
+
+    /** The row of a body's first mount — a row under the body's own. */
+    private static DebugHierarchyNode mountRowOf(TestContext ctx, Entity body) {
+        return runtimeRoot().entity(body.getId()).getChildren().getFirst();
+    }
+
+    @Nullable
+    private static Entity firstBody(TestContext ctx) {
+        return ctx.mc().level.getEntity(ctx.<Integer>get(FIRST_BODY));
+    }
+
+    /** Whether a body's row in the Runtime pane is there and not hidden by the search. */
+    private static boolean runtimeRowShown(TestContext ctx, @Nullable Entity body) {
+        UIElement row = body == null
+                ? null
+                : EsUiTest.editor(ctx).runtime.rowForTests(runtimeRoot().entity(body.getId()));
+        return row != null && row.isDisplayed();
+    }
+
+    private static TextField searchField(TestContext ctx) {
+        return (TextField)
+                ctx.query().select("#es_runtime_search").list().getFirst().element();
     }
 
     private static void clickRow(TestContext ctx, DebugHierarchyNode node) {

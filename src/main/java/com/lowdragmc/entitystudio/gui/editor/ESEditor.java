@@ -47,6 +47,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
@@ -54,7 +55,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
 import java.util.*;
@@ -113,6 +117,20 @@ public class ESEditor extends Editor {
         @Override
         public void selected(@Nullable DebugHierarchyNode row) {
             inspectRunning(row);
+        }
+
+        @Override
+        public boolean openMenu(DebugHierarchyNode row, UIEvent event) {
+            Entity body = row.kind() == DebugHierarchyNode.Kind.ENTITY ? row.resolveEntity() : null;
+            // what the Delete key takes, from its row
+            if (body == null || body instanceof Player || !SimulationState.active() || !ClientSimulation.canRequest()) {
+                return false;
+            }
+            int id = body.getId();
+            var menu = TreeBuilder.Menu.start();
+            menu.leaf(Icons.REMOVE_FILE, "es.runtime.delete", () -> ClientSimulation.requestRemove(id));
+            ESEditor.this.openMenu(runtime.hierarchyContent(), event.x, event.y, menu);
+            return true;
         }
     });
     /** Nested prefabs: placing, reverting, applying, unpacking — each on the History stack (doc 42 §6). */
@@ -210,6 +228,18 @@ public class ESEditor extends Editor {
                 onFinish.run();
             }
         });
+    }
+
+    /** A live tab docked back from a window of its own goes beside the Inspector, not into the Scene's pane. */
+    @Override
+    public void redockView(View view) {
+        ViewContainer home = runtime.homeOf(view, rootWindow);
+        if (home != null) {
+            home.addView(view);
+            home.selectView(view);
+        } else {
+            super.redockView(view);
+        }
     }
 
     /** Its window taken down for good: put away or moving to a window of its own, it is not told. */
@@ -639,8 +669,15 @@ public class ESEditor extends Editor {
         copy.layout(l -> l.height(14).flexShrink(0));
         copy.style(style -> style.tooltips(Component.translatable("es.simulation.copy.tips")))
                 .moveInlineAsDefault();
+        var search = new TextField();
+        search.setId("es_runtime_search");
+        search.setTextResponder(text -> runtime.setFilter(text == null ? "" : text));
+        search.textFieldStyle(style -> style.placeholder(Component.translatable("es.runtime.search")));
+        search.layout(l -> l.height(14).flexShrink(0));
+        search.style(style -> style.tooltips(Component.translatable("es.runtime.search.tips")))
+                .moveInlineAsDefault();
         runtime.hierarchyContent().layout(l -> l.heightAuto().flex(1).minHeight(0));
-        runtimeView.addChildren(copy, runtime.hierarchyContent());
+        runtimeView.addChildren(copy, search, runtime.hierarchyContent());
         this.leftWindow.getLeftTop().addView(runtimeView);
         this.leftWindow.getLeftTop().addView(runtimeSettingsView);
         this.leftWindow.getLeftTop().selectView(hierarchyView);
