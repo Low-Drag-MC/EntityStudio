@@ -15,6 +15,9 @@ import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -75,12 +78,14 @@ public final class MountDialog {
 
         Dialog dialog = new Dialog();
         dialog.setId("es_simulation_mount_dialog");
-        dialog.setTitle(
+        // not setTitle: its label is as wide as its text, and a long body name ran out of the window
+        Label title = oneLine(
                 onto == null
                         ? Component.translatable("es.simulation.mount.title.place")
-                                .getString()
-                        : Component.translatable("es.simulation.mount.title.onto", label(onto))
-                                .getString());
+                        : Component.translatable("es.simulation.mount.title.onto", label(onto)));
+        title.textStyle(style -> style.textAlignHorizontal(Horizontal.CENTER));
+        title.setId("es_simulation_mount_title");
+        dialog.titleBar.addChild(title);
         UIElement root = ui.ui.rootElement;
         // as tall as what it holds, so centred upright only once laid out; added before windowMode, whose listener
         // places the window on its first layout too (LDLib2 runs the last added first)
@@ -100,10 +105,9 @@ public final class MountDialog {
 
         UIElement body = new UIElement();
         body.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN).gapAll(2));
-        Label prefab = new Label();
-        prefab.setText(Component.translatable(
+        Label prefab = oneLine(Component.translatable(
                 "es.simulation.inspector.mount.prefab", drop.prefab().toString()));
-        prefab.layout(l -> l.widthPercent(100));
+        prefab.setId("es_simulation_mount_prefab");
         body.addChild(prefab);
         StringConfigurator idRow =
                 new StringConfigurator("es.simulation.mount.id", () -> id[0], v -> id[0] = v, id[0], true);
@@ -114,8 +118,10 @@ public final class MountDialog {
         for (Configurator row : wornRows(() -> flags[0], v -> flags[0] = v, () -> true, "es_simulation_mount_")) {
             body.addChild(row);
         }
+        // a sentence or two, with an id and a prefab in it: wrapped, as tall as it takes
         Label said = new Label();
         said.setId("es_simulation_mount_said");
+        said.textStyle(style -> style.adaptiveWidth(false).adaptiveHeight(true).textWrap(TextWrap.WRAP));
         said.layout(l -> l.widthPercent(100));
         body.addChild(said);
         dialog.addContent(body);
@@ -253,6 +259,17 @@ public final class MountDialog {
             }
         }
         return null;
+    }
+
+    /** A line as wide as the window, cut there and rolling while hovered when it is longer. */
+    private static Label oneLine(Component text) {
+        Label line = new Label();
+        line.setText(text);
+        line.textStyle(style ->
+                style.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
+        line.setOverflowVisible(false);
+        line.layout(l -> l.widthPercent(100));
+        return line;
     }
 
     private static String label(Entity entity) {

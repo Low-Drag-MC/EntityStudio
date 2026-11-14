@@ -34,7 +34,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
-import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.keymap.EditorAction;
@@ -125,8 +124,8 @@ public class ESEditor extends Editor {
         }
 
         /**
-         * A body's row: Delete, as its key does — not a player's. A mount's row: taken off — not a studio body's own,
-         * which is the body, and on a player only on themselves (doc 63 §11.24).
+         * A body's row: Delete, as its key does — not a player's. A mount's row: taken off, any — on a player only on
+         * themselves (doc 63 §11.24).
          */
         @Override
         public boolean openMenu(DebugHierarchyNode row, UIEvent event) {
@@ -139,7 +138,6 @@ public class ESEditor extends Editor {
             if (row.kind() == DebugHierarchyNode.Kind.ENTITY && !(body instanceof Player)) {
                 menu.leaf(Icons.REMOVE_FILE, "es.runtime.delete", () -> ClientSimulation.requestRemove(id));
             } else if (row.kind() == DebugHierarchyNode.Kind.MOUNT
-                    && !Simulations.isOwnBody(body, row.mountId())
                     && (!(body instanceof Player) || body == Minecraft.getInstance().player)) {
                 String mount = row.mountId();
                 menu.leaf(Icons.REMOVE_FILE, "es.runtime.unmount", () -> ClientSimulation.requestUnmount(id, mount));

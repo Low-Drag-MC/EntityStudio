@@ -328,17 +328,24 @@ public final class SimulationGameTest {
                                         && !Simulations.wear(
                                                 player, outside, new ESMount("hat", EMPTY, ESMountFlags.ADDITIVE)));
 
-                        assertTrue(helper, "not the body's own", !Simulations.takeOff(player, body, ESMount.BODY));
-                        assertTrue(
-                                helper,
-                                "which it still wears",
-                                IESEntity.of(body).esMounts().stream().anyMatch(m -> m.id().equals(ESMount.BODY)));
                         assertTrue(helper, "taken off", Simulations.takeOff(player, body, "wings"));
                         assertTrue(
                                 helper,
-                                "gone",
-                                IESEntity.of(body).esMounts().stream().noneMatch(m -> m.id().equals("wings")));
+                                "gone, the body still there",
+                                body.isAlive()
+                                        && IESEntity.of(body).esMounts().stream()
+                                                .noneMatch(m -> m.id().equals("wings")));
                         assertTrue(helper, "not twice", !Simulations.takeOff(player, body, "wings"));
+                        // its own too, the last it wears: the body stays, wearing nothing
+                        assertTrue(helper, "its own taken off too", Simulations.takeOff(player, body, ESMount.BODY));
+                        assertTrue(
+                                helper,
+                                "the body still there, wearing nothing",
+                                body.isAlive() && IESEntity.of(body).esMounts().isEmpty());
+                        assertTrue(
+                                helper,
+                                "something put on it again",
+                                Simulations.wear(player, body, new ESMount("again", EMPTY, ESMountFlags.ADDITIVE)));
                         assertTrue(helper, "off themselves", Simulations.takeOff(player, player, "hat"));
                         // "body" on what is not a studio body is a name like any, and comes off as any
                         assertTrue(
@@ -346,7 +353,10 @@ public final class SimulationGameTest {
                                 "a 'body' on themselves",
                                 Simulations.wear(
                                         player, player, new ESMount(ESMount.BODY, EMPTY, ESMountFlags.ADDITIVE)));
-                        assertTrue(helper, "comes off", Simulations.takeOff(player, player, ESMount.BODY));
+                        assertTrue(
+                                helper,
+                                "comes off, they stay",
+                                Simulations.takeOff(player, player, ESMount.BODY) && player.isAlive());
                         Simulations.stop(player);
                     } finally {
                         deop(player);

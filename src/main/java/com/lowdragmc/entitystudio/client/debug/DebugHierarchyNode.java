@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.debug;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -306,6 +307,14 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
                 found.add(entity(body.getId()));
             }
         }
+        if (listing == Listing.EVERYTHING) {
+            // a studio body wearing nothing has no runtime to be tracked by
+            for (Entity body : minecraft.level.entitiesForRendering()) {
+                if (body instanceof StudioBodied && body.isAlive() && ESEntityRuntime.of(body) == null) {
+                    found.add(entity(body.getId()));
+                }
+            }
+        }
         return found;
     }
 
@@ -353,12 +362,16 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         return new DebugHierarchyNode(Kind.OBJECT, parent, parent.mountId, object.uuid(), null);
     }
 
+    /**
+     * Listing everything: whatever wears something, and a studio body wearing nothing — it is a body all the same, one
+     * whose last mount was taken off in the editor, to put something on again or delete (doc 63 §11.24).
+     */
     public static boolean lists(Entity entity, Listing listing) {
         if (listing == Listing.DEBUGGABLE) {
             return hasDebugger(entity);
         }
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
-        return runtime != null && !runtime.isEmpty();
+        return runtime != null && !runtime.isEmpty() || entity instanceof StudioBodied;
     }
 
     /** Whether a body carries anything the debugger can show. */

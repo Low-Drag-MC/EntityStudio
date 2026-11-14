@@ -323,11 +323,6 @@ public final class Simulations {
                 mount);
     }
 
-    /** Whether the mount {@code id} is {@code entity}'s own prefab — a studio body's {@link ESMount#BODY}. */
-    public static boolean isOwnBody(Entity entity, String id) {
-        return entity instanceof StudioBodied && ESMount.BODY.equals(id);
-    }
-
     /** A mount id the editor may give: some text, at most {@link #MOUNT_ID_MAX} long, no space round it. */
     public static boolean isMountId(String id) {
         return !id.isBlank() && id.length() <= MOUNT_ID_MAX && id.equals(id.strip());
@@ -359,13 +354,14 @@ public final class Simulations {
     }
 
     /**
-     * The mount {@code id} taken off {@code entity} from {@code player}'s editor (doc 63 §11.24). Not a studio body's
-     * own: that is the body, which Delete takes away. On anything else "body" is a name like any.
+     * The mount {@code id} taken off {@code entity} from {@code player}'s editor (doc 63 §11.24), any of them — a studio
+     * body's own too, the body left as it is, wearing nothing; the Runtime pane lists it still, to put something on it
+     * again or delete it.
      *
      * @return whether it was
      */
     public static boolean takeOff(ServerPlayer player, Entity entity, String id) {
-        if (!mayChangeMounts(player, entity) || isOwnBody(entity, id)) {
+        if (!mayChangeMounts(player, entity)) {
             return false;
         }
         IESEntity es = IESEntity.of(entity);

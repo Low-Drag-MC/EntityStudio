@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -112,6 +113,10 @@ public final class DebugPanels {
     private DebugHierarchyNode revealing;
 
     private boolean revealNotifies = true;
+    /** When {@link #revealing} was asked for — see {@link #keepRevealing}. */
+    private long revealingSince;
+
+    private static final long WEARS_WAIT_MILLIS = 1000;
 
     /** What the bodies are filtered by, lower case; empty for none — see {@link #applyFilter}. */
     private String filter = "";
@@ -215,6 +220,7 @@ public final class DebugPanels {
     private void select(@Nullable DebugHierarchyNode row, boolean notify) {
         revealing = row;
         revealNotifies = notify;
+        revealingSince = System.currentTimeMillis();
         if (revealing == null) {
             hierarchy.setSelected(List.of(), notify);
         } else {
@@ -266,6 +272,14 @@ public final class DebugPanels {
             hierarchy.setSelected(List.of(row), revealNotifies);
         }
         if (!body || allUnfolded(row)) {
+            // a studio body arrives before what it wears does: wearing nothing yet, it is waited for a moment, or
+            // its rows come under it folded
+            if (body
+                    && entity instanceof StudioBodied
+                    && row.isLeaf()
+                    && System.currentTimeMillis() - revealingSince < WEARS_WAIT_MILLIS) {
+                return;
+            }
             revealing = null;
         }
     }

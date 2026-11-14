@@ -54,6 +54,7 @@ import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
@@ -135,6 +136,8 @@ public class SimulationScenario implements UIScenario {
     private static final String DRIVEN = "es.sim.driven";
     /** A prefab put on bodies, not put down: {@link #carrying} the empty one stays the empty body. */
     private static final String HAT = "es.sim.hat";
+    /** The body the empty prefab was dropped as, by id: wearing nothing it carries nothing to be found by. */
+    private static final String EMPTY_BODY = "es.sim.empty_body";
 
     private static final String BEFORE_DEATH = "es.sim.before_death";
     private static final String BODY = "es.sim.body";
@@ -1442,8 +1445,10 @@ public class SimulationScenario implements UIScenario {
         s.timeoutMs(10_000)
                 .waitUntil("there, listed and selected in the Runtime pane, itself in the Inspector", ctx -> {
                     Entity empty = carrying(ctx, EMPTY);
+                    // unfolded: the body arrives before what it wears, and was once revealed as an empty row
                     return empty != null
                             && EsUiTest.editor(ctx).runtime.selectedEntity() == empty
+                            && EsUiTest.editor(ctx).runtime.showsRowForTests(mountRowOf(ctx, empty))
                             && EsUiTest.editor(ctx)
                                     .runtime
                                     .showsRowForTests(runtimeRoot().entity(empty.getId()))
@@ -1474,17 +1479,41 @@ public class SimulationScenario implements UIScenario {
                         ctx -> EsUiTest.editor(ctx).runtime.filter().isEmpty()
                                 && runtimeRowShown(ctx, carrying(ctx, EMPTY))
                                 && runtimeRowShown(ctx, firstBody(ctx)))
-                // a body's row deleted from its right-click menu, as the Delete key does; a row under it offers none
+                // the one prefab a body dropped into the world wears comes off from its row's menu, the body left
+                // wearing
+                // nothing and listed still; then the body deleted from its own row's menu (doc 63 §11.24)
+                .step(
+                        "note the empty body",
+                        ctx -> ctx.put(EMPTY_BODY, carrying(ctx, EMPTY).getId()))
                 .step(
                         "right-click the empty body's mount row",
-                        ctx -> rightClickRow(ctx, mountRowOf(ctx, carrying(ctx, EMPTY))))
-                .settleMs(100)
-                .check(
-                        "no menu: only a body's own row has one",
-                        ctx -> ctx.query().select(".__menu_leaf-node__").list().isEmpty())
-                .step("right-click the empty body's row", ctx -> rightClickRuntimeRow(ctx, carrying(ctx, EMPTY)));
+                        ctx -> rightClickRow(ctx, mountRowOf(ctx, carrying(ctx, EMPTY))));
+        EsUiTest.clickMenuLeaf(s, "take it off from the menu", "Remove Mount");
+        s.step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(10_000)
+                .waitUntil("off, here and on the server; the body still there, listed, wearing nothing", ctx -> {
+                    Entity body = ctx.mc().level.getEntity(ctx.<Integer>get(EMPTY_BODY));
+                    if (body == null || carrying(ctx, EMPTY) != null) {
+                        return false;
+                    }
+                    UUID id = body.getUUID();
+                    var server = ctx.mc().getSingleplayerServer();
+                    return EsUiTest.editor(ctx)
+                                    .runtime
+                                    .showsRowForTests(runtimeRoot().entity(body.getId()))
+                            && serverSays(ctx, () -> Sandboxes.all(server).stream()
+                                    .map(sandbox -> sandbox.getEntity(id))
+                                    .filter(Objects::nonNull)
+                                    .anyMatch(entity -> entity.isAlive()
+                                            && IESEntity.of(entity).esMounts().isEmpty()));
+                })
+                .step(
+                        "right-click its row",
+                        ctx -> rightClickRuntimeRow(ctx, ctx.mc().level.getEntity(ctx.<Integer>get(EMPTY_BODY))));
         EsUiTest.clickMenuLeaf(s, "delete it from the menu", "Delete Body");
-        s.timeoutMs(10_000).waitUntil("the menu takes it out", ctx -> carrying(ctx, EMPTY) == null);
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the menu takes it out", ctx -> ctx.mc().level.getEntity(ctx.<Integer>get(EMPTY_BODY)) == null);
 
         // ---- a prefab dropped on a body is put on it (doc 63 §11.24): on its row in the Runtime pane, asked how
         // first;
@@ -1519,6 +1548,19 @@ public class SimulationScenario implements UIScenario {
                             && said instanceof Label label
                             && label.getText().getString().contains("uitest_simulation_hat");
                 })
+                // longer than the window is wide: the title and the prefab cut and rolled, the sentence wrapped
+                .check(
+                        "every line of it inside the window, cut there or wrapped",
+                        ctx -> insideMountDialog(ctx, "#es_simulation_mount_title")
+                                && insideMountDialog(ctx, "#es_simulation_mount_prefab")
+                                && insideMountDialog(ctx, "#es_simulation_mount_said")
+                                && rolls(ctx, "#es_simulation_mount_title")
+                                && rolls(ctx, "#es_simulation_mount_prefab")
+                                && ((Label) element(ctx, "#es_simulation_mount_said"))
+                                                .getTextStyle()
+                                                .textWrap()
+                                        == TextWrap.WRAP)
+                .screenshot("the mount dialog saying what it replaces")
                 .step("as its skin", ctx -> presetRow(ctx).selector.setSelected(MountPreset.SKIN, true))
                 .waitUntil(
                         "Skin: its own model hidden, nothing driven",
@@ -1581,11 +1623,10 @@ public class SimulationScenario implements UIScenario {
                             && hat.position().subtract(GameSelection.cameraAt()).dot(new Vec3(GameSelection.look())) > 0
                             && EsUiTest.editor(ctx).runtime.selectedEntity() == hat;
                 })
-                .step(
-                        "take it out again",
-                        ctx -> ClientSimulation.requestRemove(carrying(ctx, HAT).getId()))
-                .timeoutMs(10_000)
-                .waitUntil("gone", ctx -> carrying(ctx, HAT) == null);
+                // a body's row deleted from its right-click menu, as the Delete key does
+                .step("right-click its row", ctx -> rightClickRuntimeRow(ctx, carrying(ctx, HAT)));
+        EsUiTest.clickMenuLeaf(s, "delete it from the menu", "Delete Body");
+        s.timeoutMs(10_000).waitUntil("the menu takes it out", ctx -> carrying(ctx, HAT) == null);
         dropPrefab(
                 s,
                 "drag the hat over the first body in the picture",
@@ -3316,9 +3357,11 @@ public class SimulationScenario implements UIScenario {
         ctx.input().mouseUp(row.centerX(), row.centerY(), Keys.MOUSE_RIGHT);
     }
 
-    /** The row of a body's first mount — a row under the body's own. */
+    /** The row of a body's first mount — a row under the body's own; null while it wears nothing here. */
+    @Nullable
     private static DebugHierarchyNode mountRowOf(TestContext ctx, Entity body) {
-        return runtimeRoot().entity(body.getId()).getChildren().getFirst();
+        var mounts = runtimeRoot().entity(body.getId()).getChildren();
+        return mounts.isEmpty() ? null : mounts.getFirst();
     }
 
     @Nullable
@@ -3434,6 +3477,20 @@ public class SimulationScenario implements UIScenario {
         }
         var idField = (TextField) element(ctx, "#es_simulation_mount_id_field");
         return idField.getValue().equals(id) && presetRow(ctx).getValue() == preset;
+    }
+
+    /** Whether a line is cut at its own width and rolls while hovered, as a line too long for it must. */
+    private static boolean rolls(TestContext ctx, String selector) {
+        var line = (Label) element(ctx, selector);
+        return line.getTextStyle().textWrap() == TextWrap.HOVER_ROLL
+                && !line.getStyle().overflowVisible();
+    }
+
+    /** Whether a part of the mount dialog lies within its window, side to side. */
+    private static boolean insideMountDialog(TestContext ctx, String selector) {
+        var window = ElementBounds.of(((Dialog) element(ctx, "#es_simulation_mount_dialog")).overlay);
+        var part = ElementBounds.of(element(ctx, selector));
+        return part.width() > 0 && part.x() >= window.x() - 0.5f && part.right() <= window.right() + 0.5f;
     }
 
     @SuppressWarnings("unchecked")
