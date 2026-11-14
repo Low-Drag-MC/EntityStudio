@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
-import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -20,8 +19,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarat
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.util.*;
 import java.util.function.Consumer;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -44,7 +41,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public class AnimationBlueprint {
 
-    public static final String VARIABLES_TAG = "variables";
     public static final String MAIN_TAG = "main";
     public static final String PREVIEW_SOURCE_TAG = "previewSource";
     /** Written only when the subject is a prefab; a Source Model subject keeps the pre-record byte layout. */
@@ -545,84 +541,6 @@ public class AnimationBlueprint {
         }
         lastTranslationFailure = signature;
         return true;
-    }
-
-    // ---- serialization (the document's own two segments; the ir segment is added by the resource)
-
-    /**
-     * Migration only, and one way (design doc 39 §6). Nothing writes this segment any more — the variables are
-     * serialized with the Event Graph's model — so an older document's list is read here and turned into declarations.
-     * A document that already has declarations is left alone, or every variable would be duplicated.
-     *
-     * <p>Runs after the graph models are deserialized ({@code AnimationBlueprintResource}), since that is where the
-     * declarations end up.
-     */
-    public void loadVariables(ListTag list) {
-        if (list.isEmpty() || !variables().isEmpty()) {
-            return;
-        }
-        for (int i = 0; i < list.size(); i++) {
-            if (!(list.get(i) instanceof CompoundTag tag)) {
-                continue;
-            }
-            String name = tag.getString("name");
-            if (name.isEmpty()) {
-                continue;
-            }
-            // how many components the file recorded — the only evidence of an unknown type's width
-            int width;
-            if (tag.contains("width")) {
-                width = tag.getInt("width");
-            } else {
-                width = 1;
-                while (tag.contains("default" + width)) {
-                    width++;
-                }
-                if (tag.contains("defaultZ")) {
-                    width = Math.max(width, 3);
-                }
-            }
-            VarType type = parseType(tag.getString("type"), width);
-            TypeHandle handle = EsVarTypes.handleOf(type);
-            if (handle == null) {
-                EntityStudio.LOGGER.warn(
-                        "variable '{}' was declared as '{}', which nothing can "
-                                + "resolve — it was dropped rather than retyped",
-                        name,
-                        type.id());
-                continue;
-            }
-            float[] defaults = new float[type.width()];
-            for (int c = 0; c < defaults.length; c++) {
-                String key = c == 0 ? "default" : "default" + c;
-                defaults[c] = tag.contains(key) ? tag.getFloat(key) : tag.getFloat(c == 1 ? "defaultY" : "defaultZ");
-            }
-            // LOCAL, like a variable declared today: a rule depending on when a file was written would make
-            // two blueprints side by side behave differently with nothing on screen to say why.
-            var declaration = eventGraph.graphModel.createGraphVariableDeclaration(
-                    handle, name, ModifierFlags.NONE, VariableScope.LOCAL, null, Integer.MAX_VALUE, null, null, null);
-            if (declaration != null) {
-                EsVariableDefaults.write(declaration, type, defaults);
-            }
-        }
-    }
-
-    /**
-     * The type a pre-move document named.
-     *
-     * <p>The legacy spellings are checked first, by name, and that order is load-bearing: documents written while types
-     * were an enum stored the constant name, and {@code TypeHandle} answers every name ({@code "BOOL"} resolves to
-     * {@code TypeHandles$Unknown}). Resolving first turned a bool into a reference variable of an unknown type, which
-     * takes no float slot, so every node reading it went quiet.
-     */
-    private static VarType parseType(String raw, int width) {
-        return switch (raw) {
-            case "FLOAT" -> VarType.FLOAT;
-            case "INT" -> VarType.INT;
-            case "BOOL" -> VarType.BOOL;
-            case "VECTOR", "vector" -> VarType.VECTOR;
-            default -> EsVarTypes.recorded(raw, width);
-        };
     }
 
     private String uniqueName(String base) {

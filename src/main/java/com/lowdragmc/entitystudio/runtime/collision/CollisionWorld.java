@@ -57,8 +57,8 @@ public final class CollisionWorld {
 
     /**
      * The backend this machine has, decided once: {@link MineBox3DBackend} when its natives loaded, and
-     * {@link NoCollisionBackend} when they did not — a supported state rather than a failure, since a platform with no
-     * native build is an ordinary machine to run a server on.
+     * {@link NoCollisionBackend} when they did not. The natives are built for every platform, so that is a library that
+     * failed to load; the game keeps running with queries off rather than crashing, and the tests treat it as a failure.
      *
      * <p>The same when the library's classes are missing, not just its natives: a jar built without them shipped once,
      * and the {@code NoClassDefFoundError} took the game down on the first collider instead of turning queries off.

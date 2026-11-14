@@ -38,13 +38,11 @@ import net.minecraft.nbt.Tag;
  * The editor reads and writes all of it; the runtime loads {@code ir} (the pose graph), {@code event} (a KilaGraph
  * blueprint) and {@code exposed} (what a component may override) and never touches the edit-time models (doc 07 §7).
  *
- * <p>{@code variables} is read and never written: the variable table is the Event Graph's blackboard and travels
- * inside {@code event}; a document old enough to carry the standalone list is migrated once
- * ({@code AnimationBlueprint#loadVariables}) and saved without it. {@code exposed} is a projection of that table, as
- * {@code ir} is of the graphs: derived on every save, never edited. {@code layers} is edit-time only (a layer's
- * compiled form travels inside {@code ir}). A translation failure never loses the document: the {@code ir} segment
- * is simply absent and readers must tolerate that. Optional segments are omitted when empty, so a blueprint without
- * them keeps a byte-identical tag.
+ * <p>The variable table is the Event Graph's blackboard and travels inside {@code event}. {@code exposed} is a
+ * projection of that table, as {@code ir} is of the graphs: derived on every save, never edited. {@code layers} is
+ * edit-time only (a layer's compiled form travels inside {@code ir}). A translation failure never loses the document:
+ * the {@code ir} segment is simply absent and readers must tolerate that. Optional segments are omitted when empty, so
+ * a blueprint without them keeps a byte-identical tag.
  *
  * <p>Deliberately a plain {@link Resource} over {@code CompoundTag}, not a {@code GraphResource}: an ABP is a
  * container whose subgraphs are all local, so the cross-library subgraph resolver would be dead weight. Keeping the
@@ -99,10 +97,9 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
     /** The full asset tag for a blueprint, refreshing the {@code ir} segment from the front-end. */
     public CompoundTag serializeBlueprint(AnimationBlueprint blueprint) {
         CompoundTag root = new CompoundTag();
-        // No VARIABLES_TAG: the variables are the Event Graph's blackboard and go out with its model below; the old
-        // list beside them would be a second, stale table (the read side still migrates it, see the class javadoc).
-        // What does go out is a projection of every variable with its exposed / replicated flags, never read back into
-        // the document: it lets a component offer an override row before anything is running (ExposedVariables).
+        // The variables go out with the Event Graph's model below. This is a projection of every variable with its
+        // exposed / replicated flags, never read back into the document: it lets a component offer an override row
+        // before anything is running (ExposedVariables).
         ListTag exposed = ExposedVariables.write(blueprint.variables());
         if (!exposed.isEmpty()) {
             root.put(EXPOSED_TAG, exposed);
@@ -190,9 +187,8 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
             graph.restoreFixedNodesAfterDeserialize();
             blueprint.addLayer(new AbpLayer(layerTag.getString("name"), graph, inputs, false));
         }
-        blueprint.loadVariables(tag.getList(AnimationBlueprint.VARIABLES_TAG, Tag.TAG_COMPOUND));
-        // the graphs above were rebuilt before this table existed, so every variable node typed its
-        // pins against nothing; now that the types are known, let them define themselves properly
+        // each graph above was rebuilt before the tables its nodes type against (the Event Graph's blackboard, the
+        // layer table) were complete; now that they are, let the nodes define themselves properly
         blueprint.refreshVariableTypedNodes();
         String previewPrefab = tag.getString(AnimationBlueprint.PREVIEW_PREFAB_TAG);
         blueprint.setPreviewSubject(

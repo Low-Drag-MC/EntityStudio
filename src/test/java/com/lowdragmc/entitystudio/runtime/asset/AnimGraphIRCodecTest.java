@@ -143,6 +143,21 @@ public class AnimGraphIRCodecTest {
         assertGraphEquals(root, loaded);
     }
 
+    /** A variable that does not say its type is a malformed entry, not a Float. */
+    @Test
+    void aVariableWithoutATypeIdIsRejected() {
+        IRGraph graph = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
+                List.of(new IRNode(UUID.randomUUID(), "anim.output_pose", Map.of())),
+                List.of(),
+                List.of(new IRVariable("speed", VarType.INT, 3f)),
+                Map.of());
+        CompoundTag tag = AnimGraphIRCodec.write(graph);
+        tag.getList("variables", 10).getCompound(0).remove("typeId");
+        assertThrows(IllegalArgumentException.class, () -> AnimGraphIRCodec.read(tag));
+    }
+
     @Test
     void unsupportedOptionTypeRejected() {
         IRGraph bad = new IRGraph(

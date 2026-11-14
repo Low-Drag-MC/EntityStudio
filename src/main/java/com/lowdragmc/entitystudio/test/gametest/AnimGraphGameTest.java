@@ -58,7 +58,6 @@ import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -1163,75 +1162,6 @@ public final class AnimGraphGameTest {
         helper.succeed();
     }
 
-    /**
-     * A blueprint saved before the variables moved still opens with its variables (design doc 39 §6.1). The old asset
-     * carried a {@code variables} list of {@code {name, type, default}}; nothing writes it now, so this migration is
-     * all that keeps older blueprints' variables, and it is one way: the next save writes declarations and the list is
-     * gone. {@code "VECTOR"} is a spelling a plain lookup does not resolve — an enum constant name from before types
-     * had ids. Dropping it would take a variable off the table and leave every node reading it dangling.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void anAssetWrittenBeforeTheMoveStillOpensWithItsVariables(GameTestHelper helper) {
-        CompoundTag stored =
-                AnimationBlueprintResource.INSTANCE.serializeBlueprint(new AnimationBlueprint(new AnimGraph(true)));
-        ListTag old = new ListTag();
-        old.add(variableTag("Alpha", "float", 0.5f));
-        old.add(variableTag("Armed", "BOOL", 0f)); // the pre-id enum spelling
-        CompoundTag facing = variableTag("Facing", "VECTOR", 0f);
-        facing.putFloat("default1", 0f);
-        facing.putFloat("default2", 1f);
-        old.add(facing);
-        stored.put(AnimationBlueprint.VARIABLES_TAG, old);
-
-        AnimationBlueprint loaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(stored);
-        assertEq(helper, "every variable was migrated", 3, loaded.variables().size());
-        assertEq(helper, "Alpha kept its type", VarType.FLOAT, AnimationBlueprint.typeOf(loaded.variable("Alpha")));
-        assertEq(
-                helper,
-                "and its default",
-                0.5f,
-                EsVariableDefaults.read(loaded.variable("Alpha"), VarType.FLOAT)[0],
-                EPS);
-        assertEq(
-                helper,
-                "the enum spelling still resolves",
-                VarType.BOOL,
-                AnimationBlueprint.typeOf(loaded.variable("Armed")));
-        assertEq(
-                helper,
-                "so does the old vector spelling",
-                VarType.VECTOR,
-                AnimationBlueprint.typeOf(loaded.variable("Facing")));
-        assertEq(
-                helper,
-                "with every component, not just the first",
-                1f,
-                EsVariableDefaults.read(loaded.variable("Facing"), VarType.VECTOR)[2],
-                EPS);
-
-        // one way: the next save has declarations and no list
-        CompoundTag resaved = AnimationBlueprintResource.INSTANCE.serializeBlueprint(loaded);
-        assertTrue(helper, "the list is not written back", resaved.get(AnimationBlueprint.VARIABLES_TAG) == null);
-        assertEq(
-                helper,
-                "and re-reading does not duplicate them",
-                3,
-                AnimationBlueprintResource.INSTANCE
-                        .deserializeBlueprint(resaved)
-                        .variables()
-                        .size());
-        helper.succeed();
-    }
-
-    private static CompoundTag variableTag(String name, String type, float defaultValue) {
-        CompoundTag tag = new CompoundTag();
-        tag.putString("name", name);
-        tag.putString("type", type);
-        tag.putFloat("default", defaultValue);
-        return tag;
-    }
-
     // ---- the ABP asset: variables + nested graphs + behavior through one round trip
 
     @GameTest(template = "empty")
@@ -1239,13 +1169,8 @@ public final class AnimGraphGameTest {
     public static void blueprintRoundTrip(GameTestHelper helper) {
         AnimationBlueprint original = buildVariableDrivenBlueprint(helper);
         CompoundTag stored = AnimationBlueprintResource.INSTANCE.serializeBlueprint(original);
-        // No variables segment: the variables are the Event Graph's blackboard now and travel inside its model
-        // (design doc 39 §6); the old list beside them would be a second, stale table. That they come back (below) is
-        // satisfied through the event segment.
-        assertTrue(
-                helper,
-                "the retired variables segment is not written",
-                stored.get(AnimationBlueprint.VARIABLES_TAG) == null);
+        // the variables are the Event Graph's blackboard and travel inside its model (design doc 39 §6): that they come
+        // back (below) is satisfied through the event segment
         assertTrue(helper, "main segment present", stored.get(AnimationBlueprint.MAIN_TAG) instanceof CompoundTag);
         assertTrue(helper, "ir segment present", stored.get(AnimationBlueprintResource.IR_TAG) instanceof CompoundTag);
 

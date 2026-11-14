@@ -63,23 +63,19 @@ public final class CurveEditorSettings {
 
     /** Unreal's default: Selected Keys. */
     public static TangentVisibility tangentVisibility() {
-        TangentVisibility[] values = TangentVisibility.values();
-        int index = (int) EditorPrefs.number(TANGENT_VISIBILITY, TangentVisibility.SELECTED_KEYS.ordinal());
-        return index >= 0 && index < values.length ? values[index] : TangentVisibility.SELECTED_KEYS;
+        return EditorPrefs.choice(TANGENT_VISIBILITY, TangentVisibility.SELECTED_KEYS);
     }
 
     public static void setTangentVisibility(TangentVisibility visibility) {
-        EditorPrefs.setNumber(TANGENT_VISIBILITY, visibility.ordinal());
+        EditorPrefs.setChoice(TANGENT_VISIBILITY, visibility);
     }
 
     /** Unreal's default: none — a key drag moves both ways unless Shift locks it. */
     public static AxisSnap axisSnap() {
-        AxisSnap[] values = AxisSnap.values();
-        int index = (int) EditorPrefs.number(AXIS_SNAP, AxisSnap.NONE.ordinal());
-        return index >= 0 && index < values.length ? values[index] : AxisSnap.NONE;
+        return EditorPrefs.choice(AXIS_SNAP, AxisSnap.NONE);
     }
 
     public static void setAxisSnap(AxisSnap snap) {
-        EditorPrefs.setNumber(AXIS_SNAP, snap.ordinal());
+        EditorPrefs.setChoice(AXIS_SNAP, snap);
     }
 }

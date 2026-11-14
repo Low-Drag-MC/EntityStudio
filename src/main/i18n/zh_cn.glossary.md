@@ -20,7 +20,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 - 单独一个英文字母 / 轴名（A、B、X、Y、Z、W、R、G）不译。
 - **Actor 不译**（UE 中文版就保留 Actor）：`Sphere Overlap Actors` → `球体重叠 Actor`；说明文字里的 body 才是"身体"。
 - 事件节点：`Event X` → `事件X`（不加空格，= UE 的"事件开始运行"）；Begin Play / End Play → 开始运行 / 结束运行；Tick → 每刻。
-- `Queue X` → `排入X`；Details（面板）→ 细节；Set By Caller 保留英文（GAS 原名）。
+- `Queue X` → `排入X`（说明里 Mover 的 queue 动词也说「排入」，不用「排队」）；Details（面板）→ 细节（不用「详情」）；Set By Caller 保留英文（GAS 原名）。
 - 已定的个别词：montage segment → 区段；Anim Dynamics 的 Body → 刚体；Look At → 注视；collision Block → 阻挡（盾牌的 block 才是格挡）；
   Collision Profile / Preset → 预设；片段编辑器里的 duration → 时长（GAS 的仍是持续时间）；FOV → 视场角。
 - 预制体挂在实体上的 mount（`/es mount`、`body` 那种挂载位）→ 挂载点；骑乘关系的 mount → 骑乘。Timer → 定时器；Label → 标注（Tag 已是标签）；
@@ -44,12 +44,12 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | resource | 资源 |
 | source model | 源模型 |
 | component | 组件 |
-| object (ESObject) | 对象 |
+| object (ESObject) | 对象（不用「物体」） |
 | tree (object tree) | 对象树 |
 | entity | 实体 |
 | body (an entity's) | 身体 |
 | script | 脚本 |
-| graph | 图表 |
+| graph | 图表（不用单字「图」；资产名「连招图」除外） |
 | event graph | 事件图表 |
 | node | 节点 |
 | pin / port | 引脚 |
@@ -59,7 +59,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | function | 函数 |
 | property | 属性 |
 | variable | 变量 |
-| struct | 结构体 |
+| struct | 结构体（不用「结构」） |
 | member (script member) | 成员 |
 | target | 目标 |
 | self / owner | 自身 / 拥有者 |
@@ -74,21 +74,21 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | toolbar | 工具栏 |
 | asset browser / resource browser | 资源浏览器 |
 | library (node library) | 节点库 |
-| category | 分类 |
+| category | 分类（不用「类别」） |
 | default | 默认 |
-| enabled / disabled | 启用 / 禁用 |
-| tick | 刻（游戏刻）；"per tick" = 每刻 |
+| enabled / disabled | 启用 / 禁用（不用「停用」） |
+| tick | 刻（游戏刻）；"per tick" = 每刻，"next tick" = 下一刻（说明里不留英文 tick） |
 | frame | 帧 |
 | second(s) | 秒 |
 | block (Minecraft) | 方块（距离单位也是"格"：`1.5 blocks` = 1.5 格） |
 | item | 物品 |
 | player | 玩家 |
 | mob | 生物 |
-| world / level | 世界 |
+| world / level | 世界（不用「关卡」：level 的坐标系 = 世界坐标系，level 的物理 = 世界物理） |
 | dimension | 维度 |
 | vanilla | 原版 |
 | mod | 模组 |
-| server / client | 服务端 / 客户端 |
+| server / client | 服务端 / 客户端（不用「服务器」） |
 | authority | 权威端 |
 | owner (network) / owning client | 拥有者 / 拥有者客户端 |
 | simulated proxy | 模拟代理 |
@@ -105,10 +105,10 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | animation | 动画 |
 | animation clip / clip | 动画片段 / 片段 |
 | skeleton | 骨架 |
-| bone / joint | 骨骼 / 关节 |
+| bone / joint | 骨骼 / 关节（不用「骨头」） |
 | root (bone) | 根骨骼 |
 | socket | 插槽 |
-| mesh | 网格体 |
+| mesh | 网格体（Unreal 的 skeletal mesh = 骨骼网格体；导航网格、混合空间的网格不在此列） |
 | skinned mesh | 蒙皮网格体 |
 | material / shader / texture | 材质 / 着色器 / 纹理 |
 | renderer | 渲染器 |
@@ -133,7 +133,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | notify / notify state | 通知 / 通知状态 |
 | track | 轨道 |
 | playhead / timeline | 播放头 / 时间轴 |
-| play rate | 播放速率 |
+| play rate | 播放速率（不用「播放速度」） |
 | loop | 循环 |
 | morph target | 变形目标 |
 | IK / two bone IK / foot placement | IK / 双骨骼 IK / 脚部放置 |
@@ -164,7 +164,8 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | mount / rider / vehicle | 骑乘 / 骑手 / 载具 |
 | controller / player controller | 控制器 / 玩家控制器 |
 | control rotation | 控制旋转 |
-| camera / spring arm | 摄像机 / 弹簧臂 |
+| camera / spring arm | 摄像机 / 弹簧臂（不用「相机」） |
+| Jump Upwards Speed（检视面板的 Jump Speed 是同一属性） | 跳跃向上速度 |
 | Character Movement Component | 角色移动组件（UE 官方） |
 | Owning Movement（ABP 里未连线的 Target） | 所属 Mover |
 | ground speed / ground normal | 地面速度 / 地面法线（Get Velocity 已占「获取速度」） |
@@ -178,6 +179,23 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | Scaled X | 缩放后的X |
 | Collision Profile Name | 碰撞预设名称 |
 
+## 物理（物理资产 / 约束 / 刚体）
+
+检视面板字段和脚本成员（Set X / Get X / 引脚）同一个词；Rigid Body 节点和 Anim Dynamics 的同名字段也同一个词。
+
+| English | 中文 |
+|---|---|
+| constraint drive / motor（UE 的 Motor 也是它） | 驱动（不用「马达」）：angular drive = 角驱动，linear drive = 线性驱动，position / velocity drive = 位置驱动 / 速度驱动，SLERP / twist / swing drive = SLERP 驱动 / 扭转驱动 / 摆动驱动；Angular Drive Mode = 角驱动模式；`SetAllMotors…` → 「设置所有角…驱动」 |
+| angular / linear limits | 角度限位 / 线性限位 |
+| linear / angular breakable, break threshold | 线性可断裂 / 角度可断裂，线性断裂阈值 / 角度断裂阈值 |
+| projection（约束的 projection） | 投影纠正（投影纠正线性容差 / 角度容差 / 线性系数 / 角度系数） |
+| disable collision（约束两端） | 禁用碰撞 |
+| CCD（Use CCD / Allow CCD） | CCD 不译：使用 CCD / 允许 CCD |
+| mass scale / gravity scale | 质量倍率 / 重力倍率 |
+| override mass / Set Mass Override In Kg | 覆盖质量 / 设置覆盖质量（千克） |
+| linear damping / angular damping | 线性阻尼 / 角阻尼 |
+| Component Linear Acc / Vel Scale / Component Applied Linear Acc Clamp | 组件线性加速度缩放 / 组件线性速度缩放 / 组件施加线性加速度钳制 |
+
 ## 输入
 
 | English | 中文 |
@@ -189,6 +207,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | modifier (input) | 修饰器 |
 | dead zone | 死区 |
 | hold / tap / pressed / released | 按住 / 轻按 / 按下 / 松开 |
+| Time Held / Time Waited / Test Already Pressed / Test Already Released | 按住时间 / 等待时间 / 检测已按下 / 检测已松开 |
 
 ## 碰撞与命中
 
@@ -214,18 +233,19 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | gameplay effect (GE) | Gameplay 效果 / 效果 |
 | attribute / attribute set | 属性 / 属性集 |
 | gameplay tag / tag container / tag query | Gameplay 标签 / 标签容器 / 标签查询 |
-| gameplay cue | Gameplay 提示 |
+| gameplay cue / cue tag / cue notify | Gameplay 提示 / 提示标签 / 提示通知（资产类型、节点名、字段、说明都用它，不用「表现提示」、`GameplayCue` 或英文 cue；同一句里再提可简称「提示」）；样式 Burst / Looping → 一次性 / 持续 |
+| gameplay event / payload | Gameplay 事件 / 载荷 |
 | modifier (GE) | 修饰器 |
 | magnitude | 数值 |
 | execution (calculation) | 执行计算 |
-| duration / period / stack | 持续时间 / 周期 / 堆叠 |
+| duration / period / stack / stack count | 持续时间 / 周期 / 堆叠 / 堆叠层数（不用「叠层」） |
 | cooldown / cost | 冷却 / 消耗 |
 | spec / handle | 规格 / 句柄 |
 | ability task | 技能任务 |
 | activate / commit / cancel / end | 激活 / 提交 / 取消 / 结束 |
 | targeting / target data | 瞄准 / 目标数据 |
 | damage | 伤害 |
-| apply (an effect) / active (effect) | 应用 / 生效的（Active Handle = 生效句柄） |
+| apply (an effect) / applier / active (effect) | 应用 / 应用者、应用方 / 生效的（Active Handle = 生效句柄）；效果一律「应用」不用「施加」，「施加」只留给力、速度、倍率这类物理量 |
 | asset tag / granted tag | 资产标签 / 授予标签 |
 | inhibited / dormant / wake | 被抑制 / 被抑制 / 恢复 |
 | immunity | 免疫 |
@@ -234,6 +254,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | removal info / premature removal / removal policy | 移除信息 / 提前移除 / 移除策略 |
 | async task（任务节点上的 Async Task 引脚） | 异步任务 |
 | Wait X（技能任务） | 等待X；`_Query` 版本 → 「（查询）」 |
+| combo graph / combo move（doc 57，我们自己的） | 连招图 / 招式（资产名就叫「连招图」，不改成「图表」；连招节点上的 move 引脚是「招式」，Mover 的 move 才是「移动」） |
 
 ## AI 感知（doc 50 §6）
 
@@ -249,7 +270,8 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | Max Age（刺激） | 最长记忆时间（结构体里的 Age → 年龄） |
 | Sight Radius / Lose Sight Radius | 视线半径 / 失去视线半径 |
 | Touch / Team / Prediction（感官） | 触碰 / 队伍 / 预测 |
-| listener（感知的） | 监听者 |
+| listener（感知的） | 监听者（不用「感知者」） |
+| Successfully Sensed | 成功感知 |
 | Pawn（UE 的） | Pawn（不译；正文里说「活的身体」） |
 | sense asset（es_sense）/ Implementation | 感官资产（AI 感官）/ 实现 |
 | broadcaster / last known location / information age | 发出者 / 最后已知位置 / 信息年龄 |
@@ -263,3 +285,5 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | billboard | 广告牌 |
 | VFX / particle / effect (visual) | 视觉特效 / 粒子 / 特效 |
 | FX Asset / Play On Enable / Attached（FX 播放器；检视面板和成员同一个词） | 特效资产 / 启用时播放 / 附着 |
+| Attached / Attach To（特效、Gameplay 提示、声音都一样） | 附着 / 附着到（不用「跟随」「附加」） |
+| FX 的参数 slot（Set FX Float / Color） | 槽位（颜色槽位） |

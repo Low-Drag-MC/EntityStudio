@@ -72,7 +72,7 @@ public final class PhysicsViewOptions {
 
     /** UE's Collision Rendering Mode, or its Simulation Collision Rendering Mode */
     public static Bodies bodies(boolean simulating) {
-        return pick(Bodies.values(), EditorPrefs.number(BODIES + suffix(simulating), Bodies.SOLID.ordinal()));
+        return EditorPrefs.choice(BODIES + suffix(simulating), Bodies.SOLID);
     }
 
     public static void setBodies(Bodies mode) {
@@ -80,7 +80,7 @@ public final class PhysicsViewOptions {
     }
 
     public static void setBodies(boolean simulating, Bodies mode) {
-        EditorPrefs.setNumber(BODIES + suffix(simulating), mode.ordinal());
+        EditorPrefs.setChoice(BODIES + suffix(simulating), mode);
     }
 
     /** Ours (doc 56 §17.14.3): what is changed on one side changed on the other in the same step — Blender's X mirror */
@@ -158,11 +158,11 @@ public final class PhysicsViewOptions {
     }
 
     public static ColorBy colorBy() {
-        return pick(ColorBy.values(), EditorPrefs.number(COLOR_BY, ColorBy.BODY.ordinal()));
+        return EditorPrefs.choice(COLOR_BY, ColorBy.BODY);
     }
 
     public static void setColorBy(ColorBy colorBy) {
-        EditorPrefs.setNumber(COLOR_BY, colorBy.ordinal());
+        EditorPrefs.setChoice(COLOR_BY, colorBy);
     }
 
     public static boolean massLabels() {
@@ -207,7 +207,7 @@ public final class PhysicsViewOptions {
     /** While simulating UE's default is none: the joints are in the way of watching the bodies move */
     public static Constraints constraints(boolean simulating) {
         Constraints fallback = simulating ? Constraints.HIDDEN : Constraints.LIMITS;
-        return pick(Constraints.values(), EditorPrefs.number(CONSTRAINTS + suffix(simulating), fallback.ordinal()));
+        return EditorPrefs.choice(CONSTRAINTS + suffix(simulating), fallback);
     }
 
     public static void setConstraints(Constraints mode) {
@@ -215,7 +215,7 @@ public final class PhysicsViewOptions {
     }
 
     public static void setConstraints(boolean simulating, Constraints mode) {
-        EditorPrefs.setNumber(CONSTRAINTS + suffix(simulating), mode.ordinal());
+        EditorPrefs.setChoice(CONSTRAINTS + suffix(simulating), mode);
     }
 
     public static boolean constraintsSelectedOnly() {
@@ -251,10 +251,5 @@ public final class PhysicsViewOptions {
 
     public static void setConstraintScale(float scale) {
         EditorPrefs.setNumber(CONSTRAINT_SCALE, scale);
-    }
-
-    private static <E> E pick(E[] values, float stored) {
-        int at = Math.round(stored);
-        return values[at >= 0 && at < values.length ? at : 0];
     }
 }

@@ -281,21 +281,15 @@ public final class AnimGraphIRCodec {
     }
 
     /**
-     * Resolves a baked variable's type. A {@code type} byte is an ordinal into the enum the types once were, read only
-     * as a fallback and only for the four built-ins it could have named.
+     * A baked variable's type, resolved from its id rather than looked up in a registry: the width and the lane are
+     * derived from the TypeHandle the id names, and a type this side cannot resolve keeps the recorded width, so the
+     * parameter block stays laid out as the graph was compiled against. Degrading to Float would shift every later
+     * variable's slot.
      */
     private static VarType readType(CompoundTag varTag) {
-        if (varTag.contains("typeId")) {
-            // resolved, not looked up in a registry: the width and the lane are derived from the TypeHandle the id
-            // names, and a type this side cannot resolve keeps the recorded width, so the parameter block stays laid
-            // out as the graph was compiled against. Degrading to Float would shift every later variable's slot.
-            return EsVarTypes.recorded(varTag.getString("typeId"), recordedWidth(varTag));
+        if (!varTag.contains("typeId", Tag.TAG_STRING)) {
+            throw new IllegalArgumentException("IR variable '" + varTag.getString("name") + "' has no typeId");
         }
-        return switch (varTag.getByte("type")) {
-            case 1 -> VarType.INT;
-            case 2 -> VarType.BOOL;
-            case 3 -> VarType.VECTOR;
-            default -> VarType.FLOAT;
-        };
+        return EsVarTypes.recorded(varTag.getString("typeId"), recordedWidth(varTag));
     }
 }

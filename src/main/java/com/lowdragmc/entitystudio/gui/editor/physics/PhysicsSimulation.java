@@ -626,13 +626,12 @@ public final class PhysicsSimulation {
     /** Which motion, kept for the next session; each starts from where the model stood, none leaves it there. */
     public void setMotion(Motion motion) {
         this.motion = motion;
-        EditorPrefs.setNumber(MOTION, motion.ordinal());
+        EditorPrefs.setChoice(MOTION, motion);
         putDown();
     }
 
     public static Motion lastMotion() {
-        int at = Math.round(EditorPrefs.number(MOTION, 0));
-        return Motion.values()[at >= 0 && at < Motion.values().length ? at : 0];
+        return EditorPrefs.choice(MOTION, Motion.NONE);
     }
 
     /**

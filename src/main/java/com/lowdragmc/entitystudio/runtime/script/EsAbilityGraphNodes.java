@@ -222,7 +222,7 @@ public final class EsAbilityGraphNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         /** The move's name. */
-        @OutputPort
+        @OutputPort(display = "es.pin.combo_move")
         public String move;
         /** The name of the move it goes on from; empty for the first. */
         @OutputPort
@@ -247,7 +247,7 @@ public final class EsAbilityGraphNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         /** The move's name. */
-        @OutputPort
+        @OutputPort(display = "es.pin.combo_move")
         public String move;
         /** The name of the move it went on from; empty for the first. */
         @OutputPort
@@ -271,7 +271,7 @@ public final class EsAbilityGraphNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         /** The move's name. */
-        @OutputPort
+        @OutputPort(display = "es.pin.combo_move")
         public String move;
         /** The notify's name. */
         @OutputPort
@@ -296,7 +296,7 @@ public final class EsAbilityGraphNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         /** The move's name. */
-        @OutputPort
+        @OutputPort(display = "es.pin.combo_move")
         public String move;
         /** True when the ability was ended or cancelled under it, rather than the combo going on or playing out. */
         @OutputPort

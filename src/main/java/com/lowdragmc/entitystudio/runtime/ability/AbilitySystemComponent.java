@@ -2488,7 +2488,8 @@ public class AbilitySystemComponent extends ESComponent
      * @return whether the combo started at the move, or went on to it
      */
     @ScriptCallable(keywords = {"combo", "move", "activate combo"})
-    public boolean tryActivateComboAt(@Nullable GameplayTagContainer abilityTags, String move) {
+    public boolean tryActivateComboAt(
+            @Nullable GameplayTagContainer abilityTags, @ScriptPin(name = "Move") String move) {
         List<AbilitySpec> candidates = abilityTags == null || abilityTags.isEmpty()
                 ? List.copyOf(abilities).stream()
                         .filter(this::satisfiesTagRequirements)

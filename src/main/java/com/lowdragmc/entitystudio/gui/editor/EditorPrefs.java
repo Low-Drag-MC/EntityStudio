@@ -62,6 +62,28 @@ public final class EditorPrefs {
         save();
     }
 
+    /**
+     * One of an enum's constants, saved by name. The fallback when there is none or it names no constant: like every
+     * other setting here, a bad one is no reason to fail an editor.
+     */
+    public static <E extends Enum<E>> E choice(String key, E fallback) {
+        CompoundTag tag = tag();
+        if (tag.contains(key, Tag.TAG_STRING)) {
+            String name = tag.getString(key);
+            for (E constant : fallback.getDeclaringClass().getEnumConstants()) {
+                if (constant.name().equals(name)) {
+                    return constant;
+                }
+            }
+        }
+        return fallback;
+    }
+
+    public static void setChoice(String key, Enum<?> value) {
+        tag().putString(key, value.name());
+        save();
+    }
+
     /** A setting made of several values, as it was saved; empty when there is none. */
     public static CompoundTag compound(String key) {
         CompoundTag tag = tag();
