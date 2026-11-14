@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -14,7 +15,6 @@ import java.io.File;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -356,7 +356,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     @Nullable
     private T readResourceFromFile(File file) {
         try {
-            var nbt = NbtIo.read(file.toPath());
+            var nbt = NbtFiles.read(file.toPath());
             if (nbt != null && nbt.getString("type").equals(resourceInstance.resource.getName())) {
                 var resource =
                         resourceInstance.resource.deserializeResource(nbt.get("data"), Platform.getFrozenRegistry());

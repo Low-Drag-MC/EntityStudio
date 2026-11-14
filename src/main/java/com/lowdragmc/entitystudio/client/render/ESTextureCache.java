@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
@@ -23,7 +24,8 @@ import org.jetbrains.annotations.Nullable;
  * Falls back to the missing texture (checkerboard) when the file is absent or unreadable.
  */
 public final class ESTextureCache {
-    private static final Map<String, ResourceLocation> CACHE = new HashMap<>();
+    /** Concurrent: a preload asks from its worker whether a texture is in yet ({@link #prefetch}). */
+    private static final Map<String, ResourceLocation> CACHE = new ConcurrentHashMap<>();
     /** Failed lookups retry after a cooldown instead of being cached forever — the texture
      * file may simply not be written yet on first resolution (import race). */
     private static final Map<String, Long> MISS_UNTIL = new HashMap<>();
@@ -48,6 +50,39 @@ public final class ESTextureCache {
             MISS_UNTIL.remove(textureName);
         }
         return loaded;
+    }
+
+    /**
+     * Finds and decodes a texture now, on any thread, and hands back its upload for the render thread — what a preload
+     * does ahead of the first draw (doc 66), which would otherwise do all of it there. Null when it is in already or
+     * there is no such file; a miss is left for the draw to find, as it would have.
+     */
+    @Nullable
+    public static Runnable prefetch(String textureName) {
+        if (CACHE.containsKey(textureName)) {
+            return null;
+        }
+        File file = findTexture(textureName);
+        if (file == null) {
+            return null;
+        }
+        NativeImage image;
+        try (var in = new FileInputStream(file)) {
+            image = NativeImage.read(in);
+        } catch (Exception e) {
+            return null; // the draw reads it again and says why
+        }
+        return () -> {
+            if (CACHE.containsKey(textureName)) {
+                image.close();
+                return;
+            }
+            ResourceLocation location = ResourceLocation.fromNamespaceAndPath(
+                    EntityStudio.MODID, "preview/" + AssetNames.asciiPath(file.getName(), file.getAbsolutePath()));
+            Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
+            CACHE.put(textureName, location);
+            MISS_UNTIL.remove(textureName);
+        };
     }
 
     /** Drops all cached registrations, e.g. after a reimport overwrote texture files. */

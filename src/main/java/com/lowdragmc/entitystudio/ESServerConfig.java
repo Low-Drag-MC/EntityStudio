@@ -24,6 +24,13 @@ public final class ESServerConfig {
     private static final ModConfigSpec.BooleanValue PERCEPTION_REPORT_DAMAGE;
     private static final ModConfigSpec.BooleanValue PERCEPTION_VANILLA_ALLIES;
     private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
+    private static final ModConfigSpec.BooleanValue PRELOAD_ON_SPAWN;
+
+    static final String[] PRELOAD_ON_SPAWN_COMMENT = {
+        "When a prefab is first spawned, load in the background what it will only use later: the animations its",
+        "abilities play, the effects their notifies spawn, the prefabs they spawn, its scripts. Its first use then does",
+        "not stall. Off, each is loaded the moment it is first used."
+    };
 
     /** Both sides' {@code maxMovingRagdolls}: each level holds its own, on each side. */
     static final int DEFAULT_MOVING_RAGDOLLS = 16;
@@ -106,7 +113,19 @@ public final class ESServerConfig {
         MAX_MOVING_RAGDOLLS = builder.comment(MAX_MOVING_RAGDOLLS_COMMENT)
                 .defineInRange("maxMovingRagdolls", DEFAULT_MOVING_RAGDOLLS, 0, 1024);
         builder.pop();
+        builder.comment("Preloading").push("preload");
+        PRELOAD_ON_SPAWN = builder.comment(PRELOAD_ON_SPAWN_COMMENT).define("preloadOnSpawn", true);
+        builder.pop();
         SPEC = builder.build();
+    }
+
+    /** Whether a spawned prefab has what it uses later loaded in the background (doc 66 §5.3). */
+    public static boolean preloadOnSpawn() {
+        try {
+            return PRELOAD_ON_SPAWN.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true; // not loaded yet
+        }
     }
 
     /** How many ragdolls of a server level may move at once; 0 for no limit (doc 56 §20.13). */

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -20,7 +21,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -345,7 +345,7 @@ public final class PrefabBuilder {
             return null;
         }
         try {
-            CompoundTag wrapper = NbtIo.read(files[0].toPath());
+            CompoundTag wrapper = NbtFiles.read(files[0].toPath());
             if (wrapper != null && wrapper.contains("data")) {
                 return SkeletonCodec.read(wrapper.getCompound("data"));
             }
@@ -357,7 +357,7 @@ public final class PrefabBuilder {
 
     private static CompoundTag readManifestBindings(File cacheDir) {
         try {
-            CompoundTag manifest = NbtIo.read(new File(cacheDir, "manifest.nbt").toPath());
+            CompoundTag manifest = NbtFiles.read(new File(cacheDir, "manifest.nbt").toPath());
             if (manifest != null) {
                 return manifest.getCompound("meshMaterials");
             }

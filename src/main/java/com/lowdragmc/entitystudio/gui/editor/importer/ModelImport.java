@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -145,6 +146,7 @@ public final class ModelImport {
         if (written.stream().anyMatch(Written::replaced)) {
             // a mesh or a texture that was drawn from these files is cached on the GPU by identity
             ESRenderCaches.releaseAll();
+            ESPreload.reloaded(true);
         }
         return written;
     }

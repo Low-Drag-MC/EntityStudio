@@ -2,9 +2,11 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -140,7 +142,7 @@ public final class SourceCache {
             return false;
         }
         try {
-            CompoundTag manifest = NbtIo.read(new File(cacheDir(source.uuid()), "manifest.nbt").toPath());
+            CompoundTag manifest = NbtFiles.read(new File(cacheDir(source.uuid()), "manifest.nbt").toPath());
             return manifest != null
                     && manifest.contains("fileLength")
                     && manifest.getLong("fileLength") == file.length()
@@ -190,6 +192,8 @@ public final class SourceCache {
             // derived data changed: every render cache is keyed on the identity of a mesh or texture that has just been
             // rebuilt, so all of them are stale, not only the textures
             ESRenderCaches.releaseAll();
+            // and what is kept preloaded is warmed again
+            ESPreload.reloaded(true);
         }
         // new / changed files are picked up by the cache providers' own rescan, but a lookup in the next half second
         // would be answered from the index as it was before this parse (AssetLookup's refresh throttle), and "import,
@@ -214,7 +218,7 @@ public final class SourceCache {
 
     private static boolean isValid(File dir, String sourceHash, int settingsHash) {
         try {
-            CompoundTag manifest = NbtIo.read(new File(dir, "manifest.nbt").toPath());
+            CompoundTag manifest = NbtFiles.read(new File(dir, "manifest.nbt").toPath());
             return manifest != null
                     && manifest.getString("sourceHash").equals(sourceHash)
                     && manifest.getInt("settingsHash") == settingsHash;
@@ -301,7 +305,7 @@ public final class SourceCache {
     public static Map<ImportedKind, List<String>> contentsOf(SourceModel source) {
         Map<ImportedKind, List<String>> contents = new EnumMap<>(ImportedKind.class);
         try {
-            CompoundTag manifest = NbtIo.read(new File(cacheDir(source.uuid()), "manifest.nbt").toPath());
+            CompoundTag manifest = NbtFiles.read(new File(cacheDir(source.uuid()), "manifest.nbt").toPath());
             if (manifest == null || !manifest.contains("contents", Tag.TAG_COMPOUND)) {
                 return contents;
             }

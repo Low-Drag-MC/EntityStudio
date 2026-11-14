@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.client.notify.ClientSoundPlayback;
 import com.lowdragmc.entitystudio.client.prefab.ESClientComponents;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
+import com.lowdragmc.entitystudio.client.preload.ClientPreloads;
 import com.lowdragmc.entitystudio.client.render.*;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
@@ -173,6 +174,8 @@ public final class ESClientRuntime {
                 // and what a script's FX nodes reach on this side — a dedicated server installs
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
                 FxPlaybacks.install(ClientFxPlayback.INSTANCE);
+                // and what only this side preloads: Photon's effects, uploads, compiles (doc 66)
+                ClientPreloads.register();
                 // and the sounds common code plays — a cue's (doc 33 §29)
                 SoundPlaybacks.install(ClientSoundPlayback.INSTANCE);
                 // and the live interfaces a World UI's userWidget() and its script nodes reach — the

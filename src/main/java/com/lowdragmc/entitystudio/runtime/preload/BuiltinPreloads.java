@@ -1,0 +1,134 @@
+package com.lowdragmc.entitystudio.runtime.preload;
+
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
+import com.lowdragmc.entitystudio.runtime.asset.SenseCodec;
+import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
+import com.lowdragmc.entitystudio.runtime.cue.CueEffects;
+import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsSenseGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
+
+/**
+ * What the framework's own asset kinds and objects need in turn — both sides'. The client adds what only it does
+ * (uploads, compiles, Photon effects) from client setup.
+ */
+public final class BuiltinPreloads {
+
+    private BuiltinPreloads() {}
+
+    public static void register() {
+        // a montage plays its segments' clips and fires its notifies
+        Preloads.kind(ESAssetKinds.MONTAGE, (montage, ref, context) -> {
+            for (int track = 0; track < montage.slotTrackCount(); track++) {
+                for (MontageSegment segment : montage.slotTrack(track).segments()) {
+                    context.asset(ESAssetKinds.CLIP, segment.clipName());
+                }
+            }
+            for (int i = 0; i < montage.notifyCount(); i++) {
+                Preloads.walkObject(montage.notify(i).instance(), context);
+            }
+        });
+        // a clip its additive base and its own notifies
+        Preloads.kind(ESAssetKinds.CLIP, (clip, ref, context) -> {
+            context.asset(ESAssetKinds.CLIP, clip.additive().baseClipRef());
+            for (int i = 0; i < clip.notifyCount(); i++) {
+                Preloads.walkObject(clip.notify(i).instance(), context);
+            }
+        });
+        Preloads.kind(ESAssetKinds.BLEND_SPACE, (space, ref, context) -> {
+            for (int i = 0; i < space.sampleCount(); i++) {
+                context.asset(ESAssetKinds.CLIP, space.sample(i).clipName());
+            }
+        });
+
+        // an ability: its graph, what it costs and cools down with, the combo it runs
+        Preloads.kind(ESAssetKinds.ABILITY, (ability, ref, context) -> {
+            context.script(ability.graph(), EsAbilityGraph::new);
+            AbilitySettings settings = ability.settings();
+            context.asset(ESAssetKinds.EFFECT, settings.costEffect());
+            context.asset(ESAssetKinds.EFFECT, settings.cooldownEffect());
+            settings.additionalCosts().forEach(cost -> context.asset(ESAssetKinds.EFFECT, cost));
+            context.asset(ESAssetKinds.COMBO_GRAPH, settings.comboGraph());
+        });
+        Preloads.kind(ESAssetKinds.ABILITY_SET, (set, ref, context) -> set.abilities()
+                .forEach(entry -> context.asset(ESAssetKinds.ABILITY, entry.ability())));
+        Preloads.kind(ESAssetKinds.COMBO_GRAPH, (graph, ref, context) -> graph.moves()
+                .forEach(move -> context.asset(ESAssetKinds.MONTAGE, move.montage())));
+        Preloads.kind(ESAssetKinds.EFFECT, (effect, ref, context) -> {
+            effect.executions().forEach(execution -> context.asset(ESAssetKinds.CALCULATION, execution.calculation()));
+            effect.overflowEffects().forEach(overflow -> context.asset(ESAssetKinds.EFFECT, overflow));
+            effect.cues().forEach(cue -> cue.tags().forEach(tag -> cue(tag, context)));
+        });
+        Preloads.kind(ESAssetKinds.GAMEPLAY_CUE, (cue, ref, context) -> effects(cue, context));
+        Preloads.object(GameplayCueNotifies.Burst.class, (notify, context) -> cue(notify.gameplayCue(), context));
+        Preloads.object(GameplayCueNotifies.Looping.class, (notify, context) -> cue(notify.gameplayCue(), context));
+
+        // graphs, read for sharing on the thread that runs them
+        Preloads.kind(ESAssetKinds.SCRIPT, (graph, ref, context) -> context.script(graph, EsScriptGraph::new));
+        Preloads.kind(
+                ESAssetKinds.CALCULATION,
+                (payload, ref, context) -> context.script(CalculationCodec.graphOf(payload), EsCalculationGraph::new));
+        Preloads.kind(
+                ESAssetKinds.SENSE,
+                (payload, ref, context) -> context.script(SenseCodec.graphOf(payload), EsSenseGraph::new));
+        Preloads.kind(
+                ESAssetKinds.STATE_TREE_NODE,
+                (payload, ref, context) -> context.script(
+                        StateTreeNodeGraphCodec.graphOf(payload),
+                        EsStateTreeNodeGraph.factory(StateTreeNodeGraphCodec.settingsOf(payload).base)));
+        // a state tree and a movement graph are compiled where they run: the compile reads graphs
+        Preloads.kind(
+                ESAssetKinds.STATE_TREE, (tree, ref, context) -> context.asset(ESAssetKinds.COMPILED_STATE_TREE, ref));
+        Preloads.loadOnGameThread(ESAssetKinds.COMPILED_STATE_TREE);
+        Preloads.kind(ESAssetKinds.COMPILED_STATE_TREE, (tree, ref, context) -> {
+            for (int i = 0; i < tree.numNodes(); i++) {
+                Preloads.walkObject(tree.node(i), context);
+            }
+        });
+        Preloads.kind(
+                ESAssetKinds.MOVE_GRAPH, (graph, ref, context) -> context.asset(ESAssetKinds.COMPILED_MOVE_GRAPH, ref));
+        Preloads.loadOnGameThread(ESAssetKinds.COMPILED_MOVE_GRAPH);
+        // a UI template builds elements
+        Preloads.loadOnGameThread(ESAssetKinds.UI);
+
+        Preloads.object(AnimationBlueprintComponent.class, AnimationBlueprintComponent::preload);
+        Preloads.object(MeshRendererBase.class, (renderer, context) -> renderer.materialRefs()
+                .forEach(material -> context.asset(ESAssetKinds.MATERIAL, material)));
+    }
+
+    /** The cue that answers {@code tag} on this side, and what it shows. Cues play on clients only. */
+    private static void cue(GameplayTag tag, PreloadContext context) {
+        if (!context.clientSide() || tag == null || !tag.isValid()) {
+            return;
+        }
+        GameplayCueNotify notify = GameplayCueManager.notifyFor(context.library(), tag);
+        if (notify instanceof GameplayCueNotifyDef def) {
+            effects(def, context);
+        }
+    }
+
+    private static void effects(GameplayCueNotifyDef cue, PreloadContext context) {
+        for (CueEffects effects :
+                new CueEffects[] {cue.burst(), cue.application(), cue.looping(), cue.recurring(), cue.removal()}) {
+            if (effects == null) {
+                continue;
+            }
+            for (CueParticle particle : effects.particles()) {
+                context.fx(particle.fx());
+            }
+        }
+    }
+}

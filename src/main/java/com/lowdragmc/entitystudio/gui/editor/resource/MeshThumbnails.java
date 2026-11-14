@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.lowdraglib2.client.scene.FBOWorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -22,7 +23,6 @@ import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -255,7 +255,7 @@ public final class MeshThumbnails {
                         }
                         try {
                             // the library's own wrapper: {type, data}, the type checked as the provider checks it
-                            CompoundTag nbt = NbtIo.read(file.file.toPath());
+                            CompoundTag nbt = NbtFiles.read(file.file.toPath());
                             Mesh mesh = nbt != null
                                             && type.equals(nbt.getString("type"))
                                             && nbt.get("data") instanceof CompoundTag data

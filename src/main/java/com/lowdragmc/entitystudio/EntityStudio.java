@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchHooks;
 import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchWalker;
 import com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.preload.BuiltinPreloads;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.member.BuiltInMemberTargets;
@@ -122,6 +123,8 @@ public class EntityStudio {
                     // not registered when a clip is read loads as an unknown notify that never fires. The
                     // client adds its sound and effect types on its own side.
                     RuntimeNotifyTypes.bootstrap();
+                    // what each asset kind and component needs before its first use (doc 66)
+                    BuiltinPreloads.register();
                     // the state tree node types and schemas: a node type not registered when a tree is read
                     // loads as an unknown node, and the tree does not compile
                     StateTreeBuiltins.bootstrap();

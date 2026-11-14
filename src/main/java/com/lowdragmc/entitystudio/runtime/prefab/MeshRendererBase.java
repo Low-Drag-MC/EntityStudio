@@ -767,6 +767,21 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         retry.reset();
     }
 
+    /** Every material it names: its slots', the overlays on all of them and each slot's own. What a preload loads. */
+    public List<String> materialRefs() {
+        List<String> refs = new ArrayList<>();
+        for (String slot : materials) {
+            if (slot != null && !slot.isEmpty()) {
+                refs.add(slot);
+            }
+        }
+        refs.addAll(overlayMaterials);
+        for (SlotOverlays overlays : slotOverlays) {
+            refs.addAll(overlays.materials());
+        }
+        return refs;
+    }
+
     protected void resolve() {
         boolean same = mesh.ref().equals(resolvedFor);
         // materialsResolved, not just "the mesh resolved": the library indexes providers on its own schedule, so a

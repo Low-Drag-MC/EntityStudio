@@ -8,6 +8,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
@@ -25,9 +26,10 @@ import org.jetbrains.annotations.Nullable;
  * <p>Keyed by the saved tag's identity: saving an asset makes a new tag, so what was edited is read afresh, and a tag
  * nobody holds any more is dropped with the graph read from it.
  *
- * <p>One thread's: the first to ask for a graph owns it, and another thread asking reads a copy of its own, as before.
- * A graph prepared for running (KilaGraph's {@code PreparedGraph}) may not be shared across threads unsealed. Each side
- * reads its own tags, so this is not met in practice; a preload reading ahead names the thread it reads for.
+ * <p>Shared within a thread, one copy per thread that asks: a graph prepared for running (KilaGraph's
+ * {@code PreparedGraph}) may not be shared across threads unsealed, and one tag can be asked for from both sides — a
+ * world played alone looks a prefab class up in the client's library first, from the server thread. A preload reading
+ * ahead on a worker names the thread it reads for.
  */
 public final class SharedScriptGraphs {
 
@@ -50,18 +52,15 @@ public final class SharedScriptGraphs {
         sweep();
         Entry entry = GRAPHS.get(new Key(tag, null));
         if (entry == null) {
-            entry = GRAPHS.computeIfAbsent(new Key(tag, COLLECTED), key -> new Entry(owner));
+            entry = GRAPHS.computeIfAbsent(new Key(tag, COLLECTED), key -> new Entry());
         }
-        if (entry.owner != owner) {
-            return read(tag, factory.get());
-        }
-        return entry.graph(tag, factory);
+        return entry.graph(tag, factory, owner);
     }
 
-    /** Whether {@code tag}'s graph has been read for sharing, as any type. For tests. */
-    public static boolean isRead(CompoundTag tag) {
+    /** Whether {@code tag}'s graph has been read for sharing on {@code thread}, as any type. For tests. */
+    public static boolean isRead(CompoundTag tag, Thread thread) {
         Entry entry = GRAPHS.get(new Key(tag, null));
-        return entry != null && !entry.reads.isEmpty();
+        return entry != null && entry.isRead(thread);
     }
 
     private static EsScriptGraph read(CompoundTag tag, EsScriptGraph graph) {
@@ -104,15 +103,17 @@ public final class SharedScriptGraphs {
     /** One graph per type a tag was read as; a tag is in practice only ever read as the type that saved it. */
     private record Read(Supplier<?> factory, EsScriptGraph graph) {}
 
+    /** What one tag was read into, per thread: a thread gone (a server stopped) lets go of its copies. */
     private static final class Entry {
-        private final Thread owner;
-        private final List<Read> reads = new ArrayList<>(1);
+        private final Map<Thread, List<Read>> byThread = new WeakHashMap<>(2);
 
-        Entry(Thread owner) {
-            this.owner = owner;
+        synchronized boolean isRead(Thread thread) {
+            List<Read> reads = byThread.get(thread);
+            return reads != null && !reads.isEmpty();
         }
 
-        synchronized EsScriptGraph graph(CompoundTag tag, Supplier<? extends EsScriptGraph> factory) {
+        synchronized EsScriptGraph graph(CompoundTag tag, Supplier<? extends EsScriptGraph> factory, Thread owner) {
+            List<Read> reads = byThread.computeIfAbsent(owner, thread -> new ArrayList<>(1));
             for (Read read : reads) {
                 if (read.factory == factory) {
                     return read.graph;

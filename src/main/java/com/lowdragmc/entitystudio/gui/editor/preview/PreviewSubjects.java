@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.preview;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
@@ -17,7 +18,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -282,7 +282,7 @@ public final class PreviewSubjects {
             return null;
         }
         try {
-            CompoundTag wrapper = NbtIo.read(files[0].toPath());
+            CompoundTag wrapper = NbtFiles.read(files[0].toPath());
             return wrapper != null && wrapper.contains("data") ? SkeletonCodec.read(wrapper.getCompound("data")) : null;
         } catch (Exception e) {
             return null; // an unreadable cache entry is simply not a candidate

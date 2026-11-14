@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.lowdraglib2.LDLib2;
@@ -86,7 +87,7 @@ public final class AssetFile {
     @Nullable
     public static CompoundTag read(File file, String type) {
         try {
-            CompoundTag nbt = NbtIo.read(file.toPath());
+            CompoundTag nbt = NbtFiles.read(file.toPath());
             if (nbt == null || !type.equals(nbt.getString("type"))) {
                 return null;
             }

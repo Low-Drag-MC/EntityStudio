@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
@@ -27,7 +28,7 @@ public final class MontageFiles {
             return null;
         }
         try {
-            CompoundTag nbt = NbtIo.read(file.toPath());
+            CompoundTag nbt = NbtFiles.read(file.toPath());
             if (nbt == null || !nbt.contains("data", Tag.TAG_COMPOUND)) {
                 return null;
             }

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -30,6 +31,7 @@ public final class ESReloadNetwork {
      */
     private static void reload(ESReloadPrefabsPayload payload, IPayloadContext context) {
         ESAssets.reloaded();
+        ESPreload.reloaded(true);
         Player player = context.player();
         if (player != null) {
             ESLevelRuntime.reloadPrefabs(player.level());

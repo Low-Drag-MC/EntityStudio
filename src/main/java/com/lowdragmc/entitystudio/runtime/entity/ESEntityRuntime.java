@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.ESClientConfig;
+import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
@@ -10,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import java.util.*;
 import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
@@ -527,6 +530,17 @@ public final class ESEntityRuntime {
         return false;
     }
 
+    /**
+     * What a prefab just built here uses only later — the animations its abilities play, the effects their notifies
+     * spawn — loaded in the background, once a session (doc 66 §5.3; each side's config can switch it off).
+     */
+    private void preloadLater(ResourceLocation prefab) {
+        boolean client = entity.level().isClientSide();
+        if (client ? ESClientConfig.preloadOnSpawn() : ESServerConfig.preloadOnSpawn()) {
+            ESPreload.of(client).spawned(prefab);
+        }
+    }
+
     /** The building half of {@link #sync}: trees made, repointed or dropped to match the mounts; nothing ticked. */
     void build(ESMounts mounts) {
         boolean treesChanged = removeMountsThatAreGone(mounts);
@@ -559,6 +573,7 @@ public final class ESEntityRuntime {
             retries.remove(mount.id());
             failedFrom.remove(mount.id());
             builtFrom.put(mount.id(), mount.prefab());
+            preloadLater(mount.prefab());
             built.setEntity(this);
             instances.put(mount.id(), built);
             instancesChanged();

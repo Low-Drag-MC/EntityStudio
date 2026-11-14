@@ -16,6 +16,7 @@ public final class ESClientConfig {
     private static final ModConfigSpec.IntValue DEFORM_POOL_BUDGET_MIB;
     private static final ModConfigSpec.BooleanValue RIGID_BODY_NODES;
     private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
+    private static final ModConfigSpec.BooleanValue PRELOAD_ON_SPAWN;
 
     /** What {@link #deformPoolBudgetBytes()} answers before the config file has been read. */
     private static final int DEFAULT_BUDGET_MIB = 64;
@@ -47,7 +48,20 @@ public final class ESClientConfig {
         MAX_MOVING_RAGDOLLS = builder.comment(ESServerConfig.MAX_MOVING_RAGDOLLS_COMMENT)
                 .defineInRange("maxMovingRagdolls", ESServerConfig.DEFAULT_MOVING_RAGDOLLS, 0, 1024);
         builder.pop();
+        builder.comment("Preloading").push("preload");
+        PRELOAD_ON_SPAWN =
+                builder.comment(ESServerConfig.PRELOAD_ON_SPAWN_COMMENT).define("preloadOnSpawn", true);
+        builder.pop();
         SPEC = builder.build();
+    }
+
+    /** Whether a prefab arriving here has what it uses later loaded in the background (doc 66 §5.3). */
+    public static boolean preloadOnSpawn() {
+        try {
+            return PRELOAD_ON_SPAWN.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true; // not loaded yet
+        }
     }
 
     /** How many ragdolls of this client's level may move at once; 0 for no limit (doc 56 §20.13). */

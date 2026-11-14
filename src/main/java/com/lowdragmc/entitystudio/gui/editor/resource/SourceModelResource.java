@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportReport;
@@ -47,7 +48,6 @@ import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -577,7 +577,7 @@ public class SourceModelResource extends Resource<SourceModel> {
     @Nullable
     private static Object loadSubAsset(SubResourceEntry entry) {
         try {
-            CompoundTag wrapper = NbtIo.read(entry.file().toPath());
+            CompoundTag wrapper = NbtFiles.read(entry.file().toPath());
             if (wrapper == null) return null;
             // FileResourceProvider's on-disk wrapper: { type: <resource name>, data: <payload> }
             return entry.kind().decode(wrapper.getCompound("data"));

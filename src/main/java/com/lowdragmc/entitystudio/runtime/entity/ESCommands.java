@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavDebugCommands;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationCommands;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -306,6 +307,7 @@ public final class ESCommands {
     private static int reload(CommandContext<CommandSourceStack> context) {
         MinecraftServer server = context.getSource().getServer();
         ESAssets.reloaded();
+        ESPreload.reloaded(false);
         int reloaded = 0;
         for (ServerLevel level : server.getAllLevels()) {
             reloaded += ESLevelRuntime.reloadPrefabs(level);

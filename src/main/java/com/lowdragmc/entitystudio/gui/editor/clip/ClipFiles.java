@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
@@ -107,7 +108,7 @@ public final class ClipFiles {
             return null;
         }
         try {
-            CompoundTag nbt = NbtIo.read(file.toPath());
+            CompoundTag nbt = NbtFiles.read(file.toPath());
             if (nbt == null || !nbt.contains("data", Tag.TAG_COMPOUND)) {
                 return null;
             }

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter;
 import java.io.File;
@@ -69,7 +70,7 @@ public record PrefabFile(File file) {
             return null;
         }
         try {
-            return NbtIo.read(file.toPath());
+            return NbtFiles.read(file.toPath());
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to read prefab {}", file, e);
             return null;
