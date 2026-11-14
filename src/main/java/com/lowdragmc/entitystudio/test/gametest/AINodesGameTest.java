@@ -843,6 +843,15 @@ public final class AINodesGameTest {
                 model, NavigationLibrary.class, "isNavigationBeingBuilt", new Vector2f(3600, 200));
         NodeModel setBuilding = ESGameTestHelpers.setFrom(model, "building", building, MemberNodes.RESULT, 3600, 0);
         GraphAuthoring.wire(model, setRandom, "next", setBuilding, "trigger");
+        // high in the air: no ground within the default extent
+        Vec3 nowhere = at(helper, 8.5, DECK + 30, 5.5);
+        NodeModel miss = GraphAuthoring.addFunction(
+                model, NavigationLibrary.class, "projectPointToNavigation", new Vector2f(3900, 200));
+        GraphAuthoring.setInputConstant(miss, "point", vec(nowhere));
+        NodeModel setMissFound = ESGameTestHelpers.setFrom(model, "missFound", miss, "found", 3900, 0);
+        GraphAuthoring.wire(model, setBuilding, "next", setMissFound, "trigger");
+        NodeModel setMissAt = ESGameTestHelpers.setFrom(model, "missAt", miss, "projectedLocation", 4200, 0);
+        GraphAuthoring.wire(model, setMissFound, "next", setMissAt, "trigger");
         Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), true);
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
         helper.startSequence()
@@ -895,6 +904,16 @@ public final class AINodesGameTest {
                     helper.assertTrue(
                             Boolean.FALSE.equals(body.var("building")),
                             "nothing is being built: " + body.var("building"));
+                    helper.assertTrue(
+                            Boolean.FALSE.equals(body.var("missFound")),
+                            "nothing to stand on near a point high in the air");
+                    // the point given, as a script's float vector: half a block off at most this far out
+                    helper.assertTrue(
+                            body.var("missAt") instanceof Vector3f m
+                                    && Math.abs(m.x - nowhere.x) <= 1.0
+                                    && Math.abs(m.y - nowhere.y) <= 1.0
+                                    && Math.abs(m.z - nowhere.z) <= 1.0,
+                            "and the point given is handed back, not zero: " + body.var("missAt"));
                     body.entity.discard();
                 })
                 .thenSucceed();

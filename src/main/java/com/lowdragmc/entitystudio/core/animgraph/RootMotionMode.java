@@ -64,17 +64,4 @@ public enum RootMotionMode {
         }
         return DEFAULT;
     }
-
-    /** "Root Motion from Montages Only" — the label Unreal shows, built from the constant name. */
-    public String displayName() {
-        StringBuilder out = new StringBuilder();
-        for (String word : name().toLowerCase(Locale.ROOT).split("_")) {
-            if (!out.isEmpty()) {
-                out.append(' ');
-            }
-            // "from" stays lowercase, everything else is a word of the label
-            out.append("from".equals(word) ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1));
-        }
-        return out.toString();
-    }
 }

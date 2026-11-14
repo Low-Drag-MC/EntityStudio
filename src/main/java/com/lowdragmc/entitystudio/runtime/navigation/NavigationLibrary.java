@@ -46,7 +46,7 @@ public final class NavigationLibrary {
     /**
      * The place nearest a point, and whether there is one.
      *
-     * @param projectedLocation where a body would stand; zero when there is none
+     * @param projectedLocation where a body would stand; the point asked about when there is none
      * @param found             whether there is one
      */
     @ScriptStruct
@@ -94,15 +94,17 @@ public final class NavigationLibrary {
 
     /**
      * The place nearest {@code point} a body can stand: within {@code queryExtent} of it, the body's middle on the
-     * ground there. Not found, the place given back is zero.
+     * ground there. Not found, Found is false and {@code point} itself is given back.
      *
      * @param point       where to look round
      * @param filterClass which ground counts; blank for the default filter
      * @param queryExtent how far to look, half across and up / down in blocks; zero for the default, half a block
      *                    across and two and a half up and down
      * @param querier     whose size and abilities; unwired, a humanoid's
-     * @implNote Unreal's {@code Project Point to Navigation}: zero is what its projection that finds nothing gives
-     *           back, and the default extent is its {@code DefaultQueryExtent}.
+     * @implNote Unreal's {@code Project Point to Navigation}, whose default extent is its {@code DefaultQueryExtent}.
+     *           Its projection that finds nothing gives back zero, and with no navigation system the point given; here
+     *           both give back the point, as Get Random Reachable Point in Radius gives back its origin: zero is a
+     *           real place in a level, and a script that forgets to check Found would send a body there.
      */
     @ScriptCallable(
             pure = true,
@@ -123,7 +125,7 @@ public final class NavigationLibrary {
         double up = zero ? DEFAULT_EXTENT_UP : queryExtent.y();
         NavLocation at = system.projectPoint(agentOf(querier), filterOf(filterClass), vec(point), across, up);
         return at == null
-                ? new ProjectedPoint(new Vector3f(), false)
+                ? new ProjectedPoint(new Vector3f(point), false)
                 : new ProjectedPoint(new Vector3f((float) at.x(), (float) at.y(), (float) at.z()), true);
     }
 

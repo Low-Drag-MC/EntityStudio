@@ -531,7 +531,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
                     RootMotionMode.DEFAULT,
                     false,
                     List.of(RootMotionMode.values()),
-                    RootMotionMode::displayName);
+                    EnumAccessor::getEnumDisplayKey);
             mode.selector.layout(l -> l.widthPercent(100));
             mode.setTips(Component.translatable("es.abp.root_motion_mode.tip"));
             group.addConfigurator(ConfiguratorLayouts.shrinkLabel(mode));

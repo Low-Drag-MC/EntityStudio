@@ -77,6 +77,9 @@ public class PhysicsExampleScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
         // the simulation's scope, test motion and view are the editor's saved settings: put back whatever happens
         s.step("keep the editor's settings to put back", ctx -> ctx.put(PREFS, EditorPrefs.snapshot()));
+        // the shard's library entries for its source files, whichever scenarios ran in it before this one: a fresh
+        // shard has only the files, and the step below needs mc_man's entry to put aside
+        EsUiTest.reimportSources(s);
         // as a copied project folder has it (how the command first failed for the user): the file, no library entry
         s.step("mc_man's library entry put aside, its file left", ctx -> {
             for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {

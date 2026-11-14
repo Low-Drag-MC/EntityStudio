@@ -145,7 +145,7 @@ public class AbilityDocument implements IConfigurable {
                                 AbilityTrigger.Source.GAMEPLAY_EVENT,
                                 true,
                                 List.of(AbilityTrigger.Source.values()),
-                                AbilityTrigger.Source::name)
+                                EnumAccessor::getEnumDisplayKey)
                         .setTips("es.ability.trigger.source.tips"));
         return row;
     }
