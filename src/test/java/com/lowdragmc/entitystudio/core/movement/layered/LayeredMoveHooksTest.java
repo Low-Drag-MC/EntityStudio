@@ -11,12 +11,9 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>{@code onStart}/{@code onEnd}, and the thing they exist to make possible.</b>
- *
- * <p>The hooks are not presentation. A move that means "push me the way I am facing" has to read
- * the facing <b>at the moment it starts</b>, and until there was a hook the only way to express
- * that was for the caller to resolve the direction when it queued the move — so a body that turned
- * in between was pushed the way it used to face. That whole class of move was inexpressible.
+ * {@code onStart}/{@code onEnd}, and what they exist to make possible. The hooks are not presentation: a move that
+ * means "push me the way I am facing" has to read the facing at the moment it starts. Without a hook the caller has to
+ * resolve the direction when it queues the move, and a body that turned in between is pushed the way it used to face.
  */
 class LayeredMoveHooksTest {
 
@@ -34,7 +31,7 @@ class LayeredMoveHooksTest {
 
     // ---- the hooks themselves ----
 
-    /** ⭐ Once, on the move's first tick — not when it was added, and not again afterwards. */
+    /** Once, on the move's first tick: not when it was added, and not again afterwards. */
     @Test
     void startFiresOnceOnTheFirstTick() {
         Counting move = new Counting(1f);
@@ -64,8 +61,8 @@ class LayeredMoveHooksTest {
     }
 
     /**
-     * ⚠️ A cancelled move ends too, on the next generate — a frame it can be presented in. A cancel
-     * can arrive from a script or a hit handler, where there is no frame to hand the hook.
+     * A cancelled move ends too, on the next generate, a frame it can be presented in. A cancel can arrive from a
+     * script or a hit handler, where there is no frame to hand the hook.
      */
     @Test
     void aCancelledMoveStillEnds() {
@@ -82,12 +79,10 @@ class LayeredMoveHooksTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A replay does not start a move a second time.</b>
-     *
-     * <p>This is why {@code elapsed} is the test rather than a separate flag: it is already
-     * replicated and rolled back. A snapshot taken mid-move restores a non-zero elapsed, and the
-     * replay must not re-run {@code onStart} — for {@code LinearVelocityMove} that would rotate an
-     * already-world vector a second time, and the dash would come out sideways.
+     * A replay does not start a move a second time, which is why {@code elapsed} is the test rather than a separate
+     * flag: it is already replicated and rolled back. A snapshot taken mid-move restores a non-zero elapsed, and the
+     * replay must not re-run {@code onStart}; for {@code LinearVelocityMove} that would rotate an already-world vector
+     * a second time and the dash would come out sideways.
      */
     @Test
     void aReplayFromMidMoveDoesNotStartItAgain() {
@@ -112,11 +107,8 @@ class LayeredMoveHooksTest {
     // ---- what the hook buys: a move that reads the world when it starts ----
 
     /**
-     * ⭐⭐ <b>{@code START_RELATIVE} commits to the facing it had when it started.</b>
-     *
-     * <p>Queued while facing +Z and started after turning to face −X, it must go −X: the body
-     * turned before the move began, so the move begins in the new direction. Turning afterwards
-     * does not steer it.
+     * {@code START_RELATIVE} commits to the facing it had when it started. Queued while facing +Z and started after
+     * turning to face −X, it must go −X; turning afterwards does not steer it.
      */
     @Test
     void startRelativeResolvesAgainstTheFacingItStartedWith() {
@@ -130,14 +122,14 @@ class LayeredMoveHooksTest {
         assertEquals(-6f, out.velocity.x, 1e-4f, "it went the way the body faced when it started");
         assertEquals(0f, out.velocity.z, 1e-4f);
 
-        // and turning again does NOT steer it
+        // and turning again does not steer it
         state.yaw = 0f;
         generate(group);
         assertEquals(-6f, out.velocity.x, 1e-4f, "committed");
         assertEquals(0f, out.velocity.z, 1e-4f);
     }
 
-    /** ⚠️ And it is rewritten in world axes, so a replay cannot rotate it twice. */
+    /** And it is rewritten in world axes, so a replay cannot rotate it twice. */
     @Test
     void startRelativeBecomesWorldSoItIsNeverResolvedTwice() {
         LinearVelocityMove move = LinearVelocityMove.push(new Vector3f(0f, 0f, 6f), 10f, MoveMixMode.OVERRIDE_VELOCITY);
@@ -152,8 +144,8 @@ class LayeredMoveHooksTest {
     }
 
     /**
-     * ⭐⭐ <b>{@code ALWAYS_RELATIVE} follows the body every tick</b> — the mode a caller cannot
-     * emulate, because it means "always push me forwards" and a turning body curves.
+     * {@code ALWAYS_RELATIVE} follows the body every tick: the mode a caller cannot emulate, because it means "always
+     * push me forwards" and a turning body curves.
      */
     @Test
     void alwaysRelativeFollowsTheBody() {

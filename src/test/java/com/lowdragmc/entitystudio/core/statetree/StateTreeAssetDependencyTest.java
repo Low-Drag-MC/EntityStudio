@@ -21,7 +21,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A tree compiled again when a tree it links changes what it reads of it</b> (doc 52 §4.19.6, 2c-3): a compiled tree keeps
+ * A tree compiled again when a tree it links changes what it reads of it (doc 52 §4.19.6): a compiled tree keeps
  * what it read of each tree its Linked Asset states run — its schema and its root parameters — and is compiled again, its
  * states' parameters made the linked tree's again, once that changes; a save of the linked tree that changes none of it
  * compiles nothing again (the rest is read as the state is entered). Two trees linking each other follow each other and
@@ -119,7 +119,7 @@ class StateTreeAssetDependencyTest {
     }
 
     /**
-     * ⭐ A value each compile makes anew and Java's {@code equals} tells apart from an equal one — an array — reads the same
+     * A value each compile makes anew and Java's {@code equals} tells apart from an equal one — an array — reads the same
      * while its elements do (Unreal's {@code Identical}, {@link StateTreeStructs#valueEquals}): the linked tree saved with
      * something else changed keeps the tree linking it; an element changed compiles it again.
      */
@@ -150,7 +150,7 @@ class StateTreeAssetDependencyTest {
     }
 
     /**
-     * ⭐ Two trees linking each other (doc 52 §4.19.9): the one compiled inside the other's compile is handed it as it last
+     * Two trees linking each other (doc 52 §4.19.9): the one compiled inside the other's compile is handed it as it last
      * compiled — nothing, the first time, as Unreal's compiler manager only says the loop and goes on — and depends on it
      * all the same, so it is compiled again once the other is there; a change of one reaches the other. And they settle:
      * an array parameter on each, made anew by every compile, does not make them compile each other for ever.

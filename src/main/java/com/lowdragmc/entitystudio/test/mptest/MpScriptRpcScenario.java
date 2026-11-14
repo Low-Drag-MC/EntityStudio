@@ -12,18 +12,17 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A remote call round trip over a real connection</b> — doc 24 §6.3's multi-client half:
+ * A remote call round trip over a real connection: doc 24 §6.3's multi-client half.
  *
  * <ol>
- *   <li>every copy's {@code Begin Play} takes {@code Switch Has Authority}'s remote exit and calls
- *       {@code Server RPC "hello"} — the driver's is <b>sent</b>, the watcher's is <b>absorbed</b>,
- *       so the server runs it exactly once;</li>
- *   <li>the server's entry calls {@code Multicast RPC "shout"}, which runs on the server and on
- *       both clients.</li>
+ *   <li>each client copy's {@code Begin Play} takes {@code Switch Has Authority}'s remote exit and calls
+ *       {@code Server RPC "hello"}: the driver's is sent, the watcher's is absorbed, so the server runs it exactly
+ *       once;</li>
+ *   <li>the server's entry calls {@code Multicast RPC "shout"}, which runs on the server and on both clients.</li>
  * </ol>
  *
- * <p>The script reports through variables read on each process — nothing is fetched and compared
- * across processes, because what is being checked is precisely that each side did its own part.
+ * <p>The script reports through variables read on each process; nothing is fetched and compared across processes,
+ * because what is being checked is that each side did its own part.
  */
 @LDLRegister(
         name = "es_mp_script_rpc",

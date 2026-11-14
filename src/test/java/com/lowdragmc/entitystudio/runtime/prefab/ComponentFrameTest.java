@@ -9,25 +9,20 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The frame pass</b> — the second of the two clocks, and the half that had never been built.
- *
- * <p>Per-frame work used to be a client-side side table of singletons ({@code PrefabAnimators}) walked
- * recursively from inside the <i>renderer</i>. That shape gave away four things the tick pass had
- * already been given, and this is what having them back means:
+ * The frame pass, the second of the two clocks. Per-frame work was once a client-side table of singletons walked
+ * recursively from inside the renderer; as a pass it has what the tick pass has:
  *
  * <ul>
- *   <li>a class that does no frame work is <b>not in the list</b>, rather than reached and found to
- *       have no animator registered;</li>
+ *   <li>a class that does no frame work is not in the list;</li>
  *   <li>the list is flat and sorted by {@link ESComponentType#frameOrder(int)};</li>
  *   <li>there is a per-instance switch, as there is for the tick;</li>
- *   <li>"do nothing for something nobody is looking at" is a <b>declaration</b>
- *       ({@link ESComponentType.FrameVisibility}) rather than a consequence of the call sitting
- *       inside the renderer.</li>
+ *   <li>"do nothing for something nobody is looking at" is a declaration ({@link ESComponentType.FrameVisibility})
+ *       rather than a consequence of the call sitting inside the renderer.</li>
  * </ul>
  *
- * <p>⚠️ The two passes are independent on purpose, and the last test here is the one that says so: a
- * component may be in either, both or neither, and which is decided by which methods its class
- * overrides — never by a declaration that could disagree with the class.
+ * <p>The two passes are independent on purpose ({@link #aComponentCanTakePartInBoth}): a component may be in either,
+ * both or neither, decided by which methods its class overrides, never by a declaration that could disagree with the
+ * class.
  */
 class ComponentFrameTest {
 
@@ -61,7 +56,7 @@ class ComponentFrameTest {
         assertTrue(ticker.participatesInTick());
     }
 
-    /** ⚠️ The two passes do not have to agree, and this is the component that is in both. */
+    /** The two passes do not have to agree, and this is the component that is in both. */
     @Test
     void aComponentCanTakePartInBoth() {
         ESObject root = new ESObject("root");
@@ -80,7 +75,7 @@ class ComponentFrameTest {
     // ---- order ----
 
     /**
-     * Sorted by {@link ESComponentType#frameOrder(int)}, which is a <b>separate</b> number from the
+     * Sorted by {@link ESComponentType#frameOrder(int)}, which is a separate number from the
      * tick's — the two passes do different work and nothing says the right order is the same one.
      */
     @Test
@@ -123,10 +118,9 @@ class ComponentFrameTest {
     }
 
     /**
-     * ⚠️ <b>The saving that used to be a side effect.</b> Pose evaluation was called from inside the
-     * renderer, so an entity nobody was drawing did none — true, load-bearing (1726 of them cost 5.98
-     * of a 6.17 ms frame), and stated nowhere. Moving the pass onto its own driver would have silently
-     * given that up, so it became something a kind of component declares.
+     * The saving that used to be a side effect: pose evaluation ran inside the renderer, so an entity nobody drew did
+     * none, which was load-bearing (1726 of them cost 5.98 of a 6.17 ms frame) and stated nowhere. Moving the pass
+     * onto its own driver would have silently given that up, so it is something a kind of component declares.
      */
     @Test
     void aKindThatOnlyWorksWhenDrawnDoesNothingForSomethingUnseen() {

@@ -11,12 +11,9 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What counts as an impact, and which way it came from.</b>
- *
- * <p>The geometry is the whole of this class: vanilla reports a position rather than a normal, so
- * the direction an obstruction pushed back is <i>derived</i> from which axes lost travel. Getting
- * that wrong produces an event that fires at the right moment carrying a plausible vector pointing
- * the wrong way, which is not something a game test would notice.
+ * What counts as an impact, and which way it came from. Vanilla reports a position rather than a normal, so the
+ * direction an obstruction pushed back is derived from which axes lost travel. Getting that wrong fires the event at
+ * the right moment with a plausible vector pointing the wrong way, which a game test would not notice.
  */
 class ImpactRecorderTest {
 
@@ -61,7 +58,7 @@ class ImpactRecorderTest {
         assertFalse(impact.landing(), "a wall is not a landing");
     }
 
-    /** ⭐ A corner clipping two axes gives the diagonal, which is the true normal of that corner. */
+    /** A corner clipping two axes gives the diagonal, which is the true normal of that corner. */
     @Test
     void aCornerGivesTheDiagonal() {
         ImpactRecorder recorder = new ImpactRecorder();
@@ -75,11 +72,8 @@ class ImpactRecorderTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A body standing on the floor is not hitting anything.</b>
-     *
-     * <p>Gravity pulls it in and the floor stops it, on every single tick. Without this the event
-     * would fire twenty times a second for every body in the world that is not falling, which is
-     * not a noisy feature — it is an unusable one.
+     * A body standing on the floor is not hitting anything. Gravity pulls it in and the floor stops it every tick;
+     * without this the event would fire twenty times a second for every body not falling, which makes it unusable.
      */
     @Test
     void standingOnTheGroundIsNotAnImpact() {
@@ -91,13 +85,10 @@ class ImpactRecorderTest {
     }
 
     /**
-     * ⚠️ And the same body walking into a wall still reports the wall, floor or no floor.
-     *
-     * <p>⚠️⚠️ The floor stops the downward component <b>too</b> — that is what standing on it means
-     * — so this is the case where leaving the vertical axis in would tilt the wall's normal 45°
-     * upwards and inflate what the wall cost. An earlier version of this test let the body fall
-     * freely through its own tick, so the vertical axis was never clipped and the whole rule was
-     * untested.
+     * And the same body walking into a wall still reports the wall, floor or no floor. The floor stops the downward
+     * component too, so leaving the vertical axis in would tilt the wall's normal 45° upwards and inflate what the
+     * wall cost. The vertical axis must be clipped here (both collisions flagged); a body falling freely through its
+     * tick would leave the rule untested.
      */
     @Test
     void aGroundedBodyStillReportsAWall() {
@@ -158,8 +149,8 @@ class ImpactRecorderTest {
     }
 
     /**
-     * ⭐ A tick can sweep more than once — a mode change hands the rest of the tick to another mode
-     * — and what an author wants to hear about is the <b>worst</b> of them, not the last.
+     * A tick can sweep more than once — a mode change hands the rest of the tick to another mode
+     * — and what an author wants to hear about is the worst of them, not the last.
      */
     @Test
     void theWorstBumpOfTheTickIsTheOneReported() {
@@ -180,7 +171,7 @@ class ImpactRecorderTest {
     }
 
     /**
-     * ⭐ A body standing on the +x wall (doc 43): its floor is along its up, so what the wall it stands
+     * A body standing on the +x wall (doc 43): its floor is along its up, so what the wall it stands
      * on stops is the along-up part — not news, as a floor is not — and what stops it across its up
      * is reported with the normal as the world sees it.
      */

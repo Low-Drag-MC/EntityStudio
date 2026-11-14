@@ -34,15 +34,15 @@ import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The steering player's client reports its blows, over a real connection</b> (doc 32 §10): the sword character's
- * first light stage at a man standing in front of it, on a dedicated server with a driver and a watcher.
+ * The steering player's client reports its blows, over a real connection (doc 32 §10): the sword character's first
+ * light stage at a man standing in front of it, on a dedicated server with a driver and a watcher.
  *
  * <ul>
  *   <li>The driver's copy of the damage window sends what it lands ({@code AttackReports.Outbox}); the watcher's copy
- *       of the same window sends nothing — it does not steer the body.</li>
- *   <li>The server bears the driver's report out ({@link AttackReportEvent}) — what crossed the wire named the play by
+ *       of the same window sends nothing, as it does not steer the body.</li>
+ *   <li>The server bears the driver's report out ({@link AttackReportEvent}): what crossed the wire named the play by
  *       the key the driver predicted it under, and the window by the notify both sides deliver it as.</li>
- *   <li>And the man takes the blow <b>once</b>: the report and the server's own sweep of the same window go through one
+ *   <li>And the man takes the blow once: the report and the server's own sweep of the same window go through one
  *       ledger.</li>
  * </ul>
  *
@@ -65,7 +65,7 @@ public class MpAttackReportScenario implements MPScenario {
                     + "in the repository. Build it with `gradlew runParTest -PldTest=es_sword -PldTestJobs=1`, then re-run "
                     + "runMpTest with -PldMpSeedFrom=runs/uiTestShard0/ldlib2.";
 
-    /** ⚠️ Fields, not the scratch map: every server segment runs in the one server process (MpColliderHitScenario). */
+    /** Fields: every server segment runs in the one server process, so a field crosses between them. */
     private static volatile int manId = -1;
 
     private static final List<Boolean> borneOut = new CopyOnWriteArrayList<>();
@@ -144,7 +144,7 @@ public class MpAttackReportScenario implements MPScenario {
                     taken.clear();
                     Consumer<AttackReportEvent> listener = event -> {
                         if (event.hit().attacker() == driver && event.hit().target() == man) {
-                            // false: the server's own sweep had struck him already — the case that shows the one ledger
+                            // false: the server's own sweep had struck him already, the case that shows the one ledger
                             borneOut.add(event.hit().firstHitOnTarget());
                         }
                     };
@@ -186,7 +186,7 @@ public class MpAttackReportScenario implements MPScenario {
                     if (window == null) {
                         return false;
                     }
-                    // ⭐ the driver's copy reports; the watcher's, the same window on the same body, does not
+                    // the driver's copy reports; the watcher's, the same window on the same body, does not
                     ctx.put(SEEN_REPORTING, window.forward() instanceof AttackReports.Outbox);
                     ctx.log((isDriver(ctx) ? "driver" : "watcher") + " window reports: " + ctx.get(SEEN_REPORTING));
                     return true;
@@ -207,8 +207,8 @@ public class MpAttackReportScenario implements MPScenario {
             sc.check(
                     "the server bore out what the driver's client reported (first on him: " + borneOut + ")",
                     !borneOut.isEmpty());
-            // ⚠️ when the report came second (false above) this is the shared ledger at work; when it came first, the
-            // server's own sweep of the same blow was the one turned away — either way one blow
+            // when the report came second (false above) this is the shared ledger at work; when it came first, the
+            // server's own sweep of the same blow was the one turned away: either way one blow
             sc.check(
                     "one blow, not a blow and its report (" + taken + ", reported: "
                             + taken.stream().map(Hit::reported).toList() + ")",
@@ -248,7 +248,7 @@ public class MpAttackReportScenario implements MPScenario {
                 && EsMpStage.DRIVER_NAME.equals(player.getGameProfile().getName());
     }
 
-    /** The damage window open on the driver's body as this client has it — its own, or the proxy it draws. */
+    /** The damage window open on the driver's body as this client has it: its own, or the proxy it draws. */
     @Nullable
     private static AttackWindow driversWindow(TestContext ctx) {
         var driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);

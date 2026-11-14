@@ -14,7 +14,7 @@ import org.joml.Vector3fc;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A body's angles are measured against its up</b> (doc 43, R9.2): what goes in from the world is
+ * A body's angles are measured against its up (doc 43): what goes in from the world is
  * turned into that frame, and what comes out is turned back — so a mode that reasons in yaw, pitch
  * and roll reasons the same way standing on a wall.
  */
@@ -33,7 +33,7 @@ class GravityFrameTest {
         return state;
     }
 
-    /** ⭐ The world orientation is the angles turned by the body's frame. */
+    /** The world orientation is the angles turned by the body's frame. */
     @Test
     void theWorldOrientationIsTurnedByTheFrame() {
         MoveState state = onTheWall();
@@ -56,9 +56,9 @@ class GravityFrameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A body stepping onto the wall ahead ends up facing up it</b> — turned with its up by
-     * the shortest arc, and still upright in its new frame. The case the rule exists for: Unreal's
-     * would keep the world forward, which now points straight into the new floor.
+     * A body stepping onto the wall ahead ends up facing up it — turned with its up by the shortest arc, and still
+     * upright in its new frame. The case the rule exists for, and a deviation: Unreal's would keep the world
+     * forward, which now points straight into the new floor.
      */
     @Test
     void steppingOntoTheWallAheadFacesUpIt() {
@@ -78,7 +78,7 @@ class GravityFrameTest {
     }
 
     /**
-     * ⭐ A flip onto the ceiling turns about the body's own forward: it keeps looking where it looked,
+     * A flip onto the ceiling turns about the body's own forward: it keeps looking where it looked,
      * upside down — which is also what Unreal's projection leaves it doing.
      */
     @Test
@@ -132,7 +132,7 @@ class GravityFrameTest {
     }
 
     /**
-     * ⭐⭐ <b>Walking over the bottom of a planet does not spin the body.</b> The frame the angles
+     * Walking over the bottom of a planet does not spin the body. The frame the angles
      * are measured in is the shortest arc from the world's up, which whirls round as the up passes
      * under straight down; a body carried by the twist is carried smoothly through it. Here the
      * forward is along the axis the up turns about, so it must not move at all.

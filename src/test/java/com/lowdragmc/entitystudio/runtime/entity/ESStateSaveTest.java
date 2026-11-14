@@ -14,13 +14,12 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * The disk form: <b>named, so it survives the build that wrote it.</b>
+ * The disk form: named, so it survives the build that wrote it.
  *
- * <p>The wire is positional because both ends run the same build. A save is not in that position,
- * and the difference is the whole reason this is a second sink rather than the same bytes: with
- * positions, one reordered field silently invalidates every saved value of that component, and the
- * only way to notice is a fingerprint that then throws the lot away. With names, a rename costs
- * exactly the field that was renamed.
+ * <p>The wire is positional because both ends run the same build. A save is not in that position, which is the whole
+ * reason this is a second sink rather than the same bytes: with positions, one reordered field silently invalidates
+ * every saved value of that component, and the only way to notice is a fingerprint that then throws the lot away.
+ * With names, a rename costs exactly the field that was renamed.
  */
 class ESStateSaveTest {
 
@@ -94,10 +93,8 @@ class ESStateSaveTest {
     }
 
     /**
-     * <b>What is on disk is readable.</b>
-     *
-     * <p>Not a nicety: the alternative was a byte array, and the difference is whether working out
-     * why a boss came back in the wrong state is {@code /data get entity} or guesswork.
+     * What is on disk is readable. Not a nicety: the alternative was a byte array, and the difference is whether
+     * working out why a boss came back in the wrong state is {@code /data get entity} or guesswork.
      */
     @Test
     void theSavedTagIsNamedAndReadable() {
@@ -137,10 +134,8 @@ class ESStateSaveTest {
     }
 
     /**
-     * <b>A rename costs one field, not the component.</b>
-     *
-     * <p>This is the argument for names over positions, stated as a test. The positional form could
-     * only answer a changed shape by discarding every value in the slot.
+     * A rename costs one field, not the component: the argument for names over positions, stated as a test. The
+     * positional form could only answer a changed shape by discarding every value in the slot.
      */
     @Test
     void aRenamedFieldLosesOnlyItself() {

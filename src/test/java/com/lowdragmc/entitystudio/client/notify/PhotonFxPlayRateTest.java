@@ -23,14 +23,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>How fast a Photon FX notify plays its FX</b> — the notify's own Play Rate, and Unreal's
- * {@code bApplyRateScaleAsTimeDilation} taken from the montage that fired it
- * ({@link PhotonFxNotifies#rateFor}).
+ * How fast a Photon FX notify plays its FX — the notify's own Play Rate, and Unreal's
+ * {@code bApplyRateScaleAsTimeDilation} taken from the montage that fired it ({@link PhotonFxNotifies#rateFor}).
  *
- * <p>The arithmetic only: what the number <i>does</i> (Photon's {@code FXRuntime.setRate} scaling
- * both the particles and the FX's own timeline) needs a client and has no automated test. What is
- * here is the part that can be wrong quietly — reading the rate
- * off the wrong montage, or off a source that has none.
+ * <p>The arithmetic only: what the number does (Photon's {@code FXRuntime.setRate} scaling both the particles and
+ * the FX's own timeline) needs a client and has no automated test. Here is the part that can be wrong quietly —
+ * reading the rate off the wrong montage, or off a source that has none.
  */
 class PhotonFxPlayRateTest {
 
@@ -87,7 +85,7 @@ class PhotonFxPlayRateTest {
         assertEquals(1f, PhotonFxNotifies.rateFor(delivery(null, 0), new PlayPhotonFxNotify("photon:test")), 1e-6f);
     }
 
-    /** ⚠️ The two multiply: a half-speed FX in a double-speed montage is normal speed. */
+    /** The two multiply: a half-speed FX in a double-speed montage is normal speed. */
     @Test
     void followingTheAnimationMultipliesTheMontagesOwnRate() {
         Playing playing = playing(2f);
@@ -106,7 +104,7 @@ class PhotonFxPlayRateTest {
     }
 
     /**
-     * ⚠️ A clip player and a graph's sequence player deliver with instance id 0 and no rate in the
+     * A clip player and a graph's sequence player deliver with instance id 0 and no rate in the
      * plumbing, so there is nothing to multiply by — the switch reads 1 rather than guessing.
      */
     @Test
@@ -136,7 +134,7 @@ class PhotonFxPlayRateTest {
         assertEquals(1f, PhotonFxNotifies.rateFor(delivery(playing.player(), playing.instanceId() + 7), notify), 1e-6f);
     }
 
-    /** ⚠️ A montage played backwards is still an FX playing forwards — Unreal takes the absolute too. */
+    /** A montage played backwards is still an FX playing forwards — Unreal takes the absolute too. */
     @Test
     void aBackwardsMontageStillPlaysItsFxForwards() {
         Playing playing = playing(-2f);
@@ -148,10 +146,9 @@ class PhotonFxPlayRateTest {
     /**
      * Frozen is a rate; backwards is not one, and is not silently turned into forwards either.
      *
-     * <p>⚠️ Asserted on <b>both</b> types' setters and not only through {@code rateFor}: that method
-     * clamps as well, so a stored negative would never show up in the effective rate — and would
-     * still be what the file kept and what the Inspector row displayed. A mutation sweep found this
-     * test reading only the instant notify while the mutation was applied to the window one.
+     * <p>Asserted on both types' setters, not only through {@code rateFor}: that method clamps as well, so a stored
+     * negative would never show in the effective rate yet would be what the file kept and the Inspector row
+     * displayed. (This test once read only the instant notify, and a broken window setter went unseen.)
      */
     @Test
     void zeroIsAllowedAndNegativeIsClampedToFrozen() {
@@ -170,11 +167,9 @@ class PhotonFxPlayRateTest {
     }
 
     /**
-     * ⚠️ <b>Why both clamps exist.</b> The setter refuses a negative and so does the effective rate,
-     * which looks like one guard too many until you remember where a notify's fields also come
-     * from: a <b>file</b>. Loading writes the field through the accessors and never calls the setter,
-     * so a hand-edited or downgraded asset can carry -2 — and a negative handed to Photon would be
-     * a rate nothing downstream has a meaning for.
+     * Why both clamps exist: a notify's fields also come from a file, and loading writes them through the accessors
+     * without calling the setter, so a hand-edited or downgraded asset can carry -2, and a negative handed to Photon
+     * is a rate nothing downstream has a meaning for.
      */
     @Test
     void aNegativeRateThatCameFromAFileIsStillFrozenAndNotBackwards() {

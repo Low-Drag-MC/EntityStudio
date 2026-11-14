@@ -66,7 +66,7 @@ class BlendSpaceCodecTest {
     }
 
     /**
-     * ⚠️ A file from before smoothing had a type stored the time constant of an exponential. Read as
+     * A file from before smoothing had a type stored the time constant of an exponential. Read as
      * Unreal's Smoothing Time it would be e times snappier; it is converted instead, so the blend
      * space that was saved responds exactly as it did.
      */

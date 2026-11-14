@@ -13,21 +13,17 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Every {@code AssetRef} field an author edits has to say which library it picks from.</b>
+ * Every {@code AssetRef} field an author edits has to say which library it picks from.
  *
- * <p>{@code AssetRefAccessor} reads {@code @ESAssetRef} to choose the picker, and a field without
- * one falls back to {@code ESAssetKinds.MESH} — an arbitrary stand-in, as its own comment says. So
- * the failure is not "the row does not work": the row works, browses the wrong library, and offers
- * the author a list of meshes for a field that wants a blueprint. That is what the Layer Overlay
- * field did, and nothing said so.
+ * <p>{@code AssetRefAccessor} reads {@code @ESAssetRef} to choose the picker, and a field without one falls back to
+ * {@code ESAssetKinds.MESH}, an arbitrary stand-in. So the row works but browses the wrong library — meshes for a
+ * field that wants a blueprint, as the Layer Overlay field once did with nothing saying so.
  *
- * <p>⚠️ <b>Collections count.</b> {@code CollectionConfiguratorAccessor} hands the element accessor
- * the <i>list</i> field, so the annotation belongs on the list and is read for every row — which
- * also means a missing one is wrong in exactly the same way.
+ * <p>Collections count: {@code CollectionConfiguratorAccessor} hands the element accessor the list field, so the
+ * annotation belongs on the list, is read for every row, and a missing one is wrong the same way.
  *
- * <p>Source text rather than reflection, because reflection would mean constructing every component
- * to reach its class, and {@code ESCommonComponentsTest} documents at length why nothing may do
- * that.
+ * <p>Source text rather than reflection, because reflection would mean constructing every component to reach its
+ * class, and {@code ESCommonComponentsTest} says why nothing may do that.
  */
 class AssetRefAnnotationTest {
 
@@ -45,9 +41,8 @@ class AssetRefAnnotationTest {
             String text = Files.readString(file);
             Matcher matcher = FIELD.matcher(text);
             while (matcher.find()) {
-                // ⚠️ Comments stripped first. A substring check over the raw block is satisfied by a
-                // comment that merely mentions the annotation — which is how the first version of
-                // this test reported green while the field it was written for had none.
+                // Comments stripped first: a comment that merely mentions the annotation satisfied the substring
+                // check, and the first version of this test was green while the field it was written for had none.
                 String annotations = withoutComments(matcher.group(1));
                 if (!annotations.contains("@Configurable")) {
                     continue; // not an inspector row; nothing picks a library for it
@@ -63,11 +58,7 @@ class AssetRefAnnotationTest {
                         + offenders);
     }
 
-    /**
-     * ⚠️ The pattern has to actually match something. A regex that stopped matching any field would
-     * leave the check above green while inspecting nothing, which is the failure this whole file
-     * exists to prevent one level down.
-     */
+    /** The pattern has to match something: a regex that stopped matching would leave the check above green. */
     @Test
     void theScanFindsTheFieldsItIsMeantToCheck() throws IOException {
         int found = 0;

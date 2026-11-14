@@ -42,7 +42,7 @@ class HitLedgerTest {
         assertEquals(2, ledger.hits());
     }
 
-    /** ⚠️ The rule that is not a row: however many volumes of one body a sweep meets, one hit. */
+    /** The rule that is not a row: however many volumes of one body a sweep meets, one hit. */
     @Test
     void twoContactsOnOneTargetInOneTickAreOneHitEvenUnderATinyInterval() {
         HitLedger ledger = new HitLedger();
@@ -53,7 +53,7 @@ class HitLedgerTest {
     }
 
     /**
-     * ⚠️ The window's clock is a sum of tick steps, and in floats the sum of four 0.05s need not reach 0.2:
+     * The window's clock is a sum of tick steps, and in floats the sum of four 0.05s need not reach 0.2:
      * an interval of whole ticks has to come due on the tick it is due, however the steps add up.
      */
     @Test
@@ -104,9 +104,8 @@ class HitLedgerTest {
     }
 
     /**
-     * ⚠️ A window that runs for a hundred ticks and keeps grazing the same body must not cost a map
-     * entry per tick — the ledger is the one thing in the sweep loop that could allocate per
-     * contact.
+     * A window that runs for a hundred ticks and keeps grazing the same body must not cost a map entry per tick — the
+     * ledger is the one thing in the sweep loop that could allocate per contact.
      */
     @Test
     void aSeenTargetCostsNothingToRefuse() {

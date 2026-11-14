@@ -34,26 +34,19 @@ import org.junit.jupiter.api.Test;
  * not define, and checks it survives the whole path: declaration → parameter layout →
  * per-component defaults → expression.
  *
- * <p>⚠️ The type is <b>made, not registered</b>. There was a registry and three tests here about
- * it; it is gone (design doc 39 §4.1) — a type is a {@code TypeHandle} and its lane is derived from
- * the Java class, so nothing has to be told about one. {@code EsVarTypesTest} asserts the
- * derivation that replaced it.
+ * <p>The type is made, not registered: there is no type registry (design doc 39 §4.1) — a type is a
+ * {@code TypeHandle} and its lane is derived from the Java class, so nothing has to be told about one and there is
+ * no id to collide. {@code EsVarTypesTest} asserts that derivation.
  *
- * <h2>Why the host changed</h2>
+ * <p>The expression host is a pose graph value pin (Blend's alpha), one of the hosts {@code ExprCompiler} serves (the
+ * Event Graph is a KilaGraph blueprint and does not come through it). A value pin narrows its result to a single
+ * float, so the wide cases read their answer out of a {@link Probe} argument block instead of degrading to "check
+ * component 0".
  *
- * <p>The expression half of these tests used to hang off an Event Graph, which wrote the result
- * back into a variable the test read out of the parameter block. The Event Graph is a KilaGraph
- * blueprint now and has no such node; the host here is a <b>pose graph value pin</b> (Blend's
- * alpha), which is still one of the two islands {@code ExprCompiler} serves. A value pin narrows
- * its result to a single float, so the wide cases read their answer out of a {@link Probe}
- * argument block instead of degrading to "check component 0" — see {@link Probe}.
- *
- * <p>The last leg of the old path, <b>write a width-4 value back into a width-4 variable</b>, has
- * no equivalent left in {@code core}: nothing in the pose graph writes a variable. It moved to
- * {@code runtime/eventgraph/EsEventNodes}' Set Variable node (which spreads the incoming components
- * across {@code ParameterTable.widthOf}) and is not covered by this class any more. What is still
- * covered here is everything up to that point — the layout, the defaults, and the value arriving
- * at a consumer with all four components intact.
+ * <p>Not covered here: writing a width-4 value back into a width-4 variable. Nothing in the pose graph writes a
+ * variable; that is the Event Graph's Set Variable ({@code runtime/eventgraph/EsEventNodes}, which spreads the
+ * incoming components across {@code ParameterTable.widthOf}). Covered is everything up to that point — the layout,
+ * the defaults, and the value arriving at a consumer with all four components intact.
  */
 class CustomVarTypeTest {
 
@@ -81,14 +74,14 @@ class CustomVarTypeTest {
     /**
      * The observation point: a native function that records every component it is handed.
      *
-     * <p>Both hosts {@code ExprCompiler} still has narrow a value to ONE float — a value pin reads
+     * <p>A value pin and a transition rule both narrow a value to ONE float — a value pin reads
      * {@code regs[resultRegister()]}, a transition rule reads {@code > 0.5}. The entire point of
      * this class is that components 1..3 of a registered width-4 type are not quietly lost, so
      * asserting only the first one would turn every test below into a test of nothing. An argument
      * block is where a wide value is still wide.
      *
      * <p>It is also not the weaker check: {@code ExprCompiler.compileCall} refuses an argument whose
-     * width does not match the declaration, so a value that lost components fails the <i>compile</i>
+     * width does not match the declaration, so a value that lost components fails the compile
      * rather than an assertion.
      */
     private static final class Probe implements NativeFunction {
@@ -165,12 +158,6 @@ class CustomVarTypeTest {
         return AnimGraphBinding.bind(compileOk(ir), skeleton3(), resolver()).newInstance();
     }
 
-    // ⚠️ The two tests that were here asserted the registry: that a registered type was found by
-    // id and listed, and that registering an id twice was refused. There is no registry (doc 39
-    // §4.1) — a type is a TypeHandle and its lane is derived from the Java class, so nothing has to
-    // be told about one and there is no id to collide. EsVarTypesTest asserts the derivation that
-    // replaced them.
-
     @Test
     void aTypeMustHaveOneDefaultPerComponent() {
         assertThrows(
@@ -239,11 +226,8 @@ class CustomVarTypeTest {
     /**
      * A width-4 value stays four components wide all the way to its consumer.
      *
-     * <p>The old shape of this test wrote the result back into a width-4 variable and read the four
-     * slots out of the parameter block; the write-back node is gone with the Event Graph (see the
-     * class javadoc). What it was really guarding — that {@code Scale} on a width the compiler was
-     * never written for produces four scaled components rather than one scaled and three stale —
-     * is guarded here instead, one distinct expected number per component.
+     * <p>What it guards: {@code Scale} on a width the compiler was never written for produces four scaled components
+     * rather than one scaled and three stale — one distinct expected number per component.
      */
     @Test
     void aCustomWidthTravelsThroughAnExpressionWhole() {
@@ -327,15 +311,14 @@ class CustomVarTypeTest {
      * A document naming a type this build cannot resolve — the mod that defined it was removed.
      *
      * <p>Degrading it to Float is worse than it sounds: the next save writes {@code "float"} and the
-     * id, the width and every extra default are gone for good, so merely <i>opening</i> the file
+     * id, the width and every extra default are gone for good, so merely opening the file
      * without the mod corrupts it. Worse still at runtime, a narrower stand-in shifts every variable
      * after it onto the wrong slot.
      *
-     * <p>⚠️ <b>Where that decision is made moved.</b> It used to be {@code VarType.placeholder},
-     * which registered a stand-in — and then <i>refused</i> the real type when the mod came back.
-     * It is {@code EsVarTypes.recorded} now, keyed on the width the document wrote down, with no
-     * registry to poison; {@code EsVarTypesTest} asserts that half. This is still {@code core}'s
-     * half: what the parameter layout does with such a type once it has one.
+     * <p>The stand-in is made by {@code EsVarTypes.recorded}, keyed on the width the document wrote down, with no
+     * registry to poison (the old registered placeholder refused the real type when the mod came back);
+     * {@code EsVarTypesTest} asserts that half. This is {@code core}'s half: what the parameter layout does with such
+     * a type once it has one.
      */
     @Test
     void aTypeThisBuildCannotResolveKeepsItsIdentityAndItsWidth() {

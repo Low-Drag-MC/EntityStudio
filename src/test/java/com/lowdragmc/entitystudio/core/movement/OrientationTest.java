@@ -12,16 +12,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * <b>Angles have to survive a trip through a quaternion.</b>
+ * Angles have to survive a trip through a quaternion.
  *
- * <p>{@link Orientation#yawPitchRollOf} is the inverse of {@link Orientation#toQuaternion}, and the
- * only thing worth asserting about an inverse is that it is one. The failure it exists to stop is
- * quiet: a value an author typed comes back a few degrees off, or with its sign flipped, and what
- * they see is a camera pointing somewhere they did not aim it.
+ * <p>{@link Orientation#yawPitchRollOf} is the inverse of {@link Orientation#toQuaternion}, and the only thing worth
+ * asserting about an inverse is that it is one. The failure is quiet: a value an author typed comes back a few
+ * degrees off, or with its sign flipped, and they see a camera pointing somewhere they did not aim it.
  *
- * <p>⚠️ This project has been bitten by exactly this before — reading Euler angles off a quaternion
- * answers in the library's order and signs rather than in this class's convention, and reconciling
- * the two by trying things is how the value gets lost.
+ * <p>This has bitten the project before: reading Euler angles off a quaternion answers in the library's order and
+ * signs rather than this class's convention, and reconciling the two by trying things is how the value gets lost.
  */
 class OrientationTest {
 
@@ -59,7 +57,7 @@ class OrientationTest {
     }
 
     /**
-     * ⭐ The three are not interchangeable, which a round trip alone would not notice: an inverse
+     * The three are not interchangeable, which a round trip alone would not notice: an inverse
      * that returned {@code (roll, pitch, yaw)} round-trips perfectly against a
      * {@code toQuaternion} that read them in the same wrong order.
      */
@@ -74,7 +72,7 @@ class OrientationTest {
     }
 
     /**
-     * ⚠️ Straight up is where yaw and roll stop being distinguishable — they turn about the same
+     * Straight up is where yaw and roll stop being distinguishable — they turn about the same
      * axis — so the split is arbitrary and the only thing worth asserting is that the direction
      * still comes back. A version that returned NaN here would pass every case above.
      */

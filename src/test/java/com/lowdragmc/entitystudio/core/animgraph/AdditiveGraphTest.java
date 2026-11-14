@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  * Additive through the whole pipe: a clip marked additive, a sequence player that samples it as a
  * delta, and an Apply Additive node that puts it on a base pose — design doc 30 §3.3.
  *
- * <p>Asserted on the <b>posed skeleton</b> for the same reason the blend profile tests are: deltas
+ * <p>Asserted on the posed skeleton for the same reason the blend profile tests are: deltas
  * that are computed perfectly and then never applied look exactly like success.
  */
 class AdditiveGraphTest {
@@ -40,9 +40,9 @@ class AdditiveGraphTest {
     }
 
     /**
-     * root → spine → arm with the spine <b>half a unit along x in the bind pose</b>.
+     * root → spine → arm with the spine half a unit along x in the bind pose.
      *
-     * <p>⚠️ Not {@code skeleton3()}, whose bind pose is all zeroes — and a zero base pose makes an
+     * <p>Not {@code skeleton3()}, whose bind pose is all zeroes — and a zero base pose makes an
      * additive clip's delta equal to its own absolute value, so every assertion below would pass
      * just as well against a build that never subtracted the base pose at all. The offset is the
      * fixture's whole job.
@@ -120,7 +120,7 @@ class AdditiveGraphTest {
     }
 
     /**
-     * ⚠️ The <b>same clip</b> is a delta when marked additive and an absolute pose when not, and the
+     * The same clip is a delta when marked additive and an absolute pose when not, and the
      * node accumulates whatever it is handed either way — Unreal has no way to refuse the wrong kind
      * either (its {@code bExpectsAdditivePose} is a debug check, doc 30 §4). So the difference shows
      * up as a different number, which is what pins the subtraction: {@code 2 - 0.5} against {@code 2}.
@@ -155,10 +155,10 @@ class AdditiveGraphTest {
     }
 
     /**
-     * ⚠️⚠️ The distinguishing case, and the reason the two kinds are two nodes: the base pose turns
-     * the <b>spine</b> 90° about Y and the offset asks for 30° about <b>X</b> on the arm. Applied in
-     * mesh space that 30° is about X <i>of the rig</i>, so once it is carried back through the
-     * turned spine the arm's own rotation is 30° about <b>Z</b>. Applied in local space the very same
+     * The distinguishing case, and the reason the two kinds are two nodes: the base pose turns
+     * the spine 90° about Y and the offset asks for 30° about X on the arm. Applied in
+     * mesh space that 30° is about X of the rig, so once it is carried back through the
+     * turned spine the arm's own rotation is 30° about Z. Applied in local space the very same
      * delta stays 30° about X. Same magnitude, different axis — a fixture that turned everything
      * about one axis could not tell the two apart at all.
      */
@@ -203,7 +203,9 @@ class AdditiveGraphTest {
 
     // ============================================================ curves
 
-    /** An additive clip's curves are deltas as well — doc 30 §3.2, Unreal {@code AnimSequence.cpp:1922}. */
+    /**
+     * An additive clip's curves are deltas as well — doc 30 §3.2, Unreal's {@code UAnimSequence::GetBonePose_Additive}.
+     */
     @Test
     void anAdditiveClipsCurveIsADeltaFromItsBasesCurve() {
         Skeleton rig = skeleton3();

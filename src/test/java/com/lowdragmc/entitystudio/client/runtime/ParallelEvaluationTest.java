@@ -33,17 +33,14 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Evaluating a crowd on several threads produces exactly what evaluating it on one does.</b>
+ * Evaluating a crowd on several threads produces exactly what evaluating it on one does.
  *
- * <p>This is the test the parallel half was not allowed to ship without. The reason a hundred
- * entities can be evaluated at once is that they share an immutable binding and own everything
- * mutable — and "share an immutable binding" was an <i>assumption</i> until something checked it.
- * The half that is genuinely not safe to share, the Event Graph, is deliberately not in this path;
- * see {@code AnimGraphInstance.runEventGraphs}.
+ * <p>The test the parallel half was not allowed to ship without. A hundred entities can be evaluated at once because
+ * they share an immutable binding and own everything mutable — an assumption until something checked it. The Event
+ * Graph, genuinely not safe to share, is deliberately not in this path; see {@code AnimGraphInstance.runEventGraphs}.
  *
- * <p>Exact equality, not a tolerance: this is the same arithmetic in a different order of
- * <i>scheduling</i>, not a different order of operations, so anything but bit-identical output means
- * two animators reached each other. A tolerance here would hide precisely the bug being looked for.
+ * <p>Exact equality, not a tolerance: the same arithmetic in a different order of scheduling, not of operations, so
+ * anything but bit-identical output means two animators reached each other. A tolerance would hide that bug.
  */
 class ParallelEvaluationTest {
 
@@ -194,13 +191,12 @@ class ParallelEvaluationTest {
         }
     }
 
-    /** And it really was more than one thread, or the test above proves nothing. */
     /**
-     * ⚠️ <b>With a real amount of work in it</b>, and the first version of this test is why. Two
-     * hundred subjects of three joints each finish in tens of microseconds — one worker drained the
-     * whole queue before the others were even scheduled, and the test called that a bug in the pool.
-     * It was a bug in the test: a scheduler is allowed to decide one thread is enough for work that
-     * is over before it can hand it out. Spreading is only a meaningful claim about work that lasts.
+     * And it really was more than one thread, or the test above proves nothing.
+     *
+     * <p>With a real amount of work in it: two hundred subjects of three joints each finish in tens of microseconds,
+     * and one worker drained the queue before the others were scheduled — a scheduler may decide one thread is enough
+     * for work that is over before it can hand it out. Spreading is only a meaningful claim about work that lasts.
      */
     @Test
     void theWorkIsActuallySpreadOverThreads() {
@@ -240,9 +236,9 @@ class ParallelEvaluationTest {
     }
 
     /**
-     * ⚠️ One blueprint that throws must not take the rest of the slice with it. Those entities would
-     * freeze in whatever pose they happened to be in — which reads as a rendering bug, is nowhere
-     * near the blueprint that caused it, and would come and go as the pool sliced the list differently.
+     * One blueprint that throws must not take the rest of the slice with it. Those entities would freeze in whatever
+     * pose they were in — reading as a rendering bug, nowhere near the blueprint that caused it, coming and going as
+     * the pool sliced the list differently.
      */
     @Test
     void oneFailingSubjectDoesNotStopTheOthers() {

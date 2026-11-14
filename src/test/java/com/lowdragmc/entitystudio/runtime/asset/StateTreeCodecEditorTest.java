@@ -32,7 +32,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the editor adds to an {@code es_state_tree} file</b> ({@link StateTreeCodec}): the theme colours, a state's colour
+ * What the editor adds to an {@code es_state_tree} file ({@link StateTreeCodec}): the theme colours, a state's colour
  * and open row, the clipboard's copies with the bindings into them, a tree with nothing to fix written back the same, and
  * what is kept of a file this build cannot all read.
  */

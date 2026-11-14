@@ -10,10 +10,9 @@ import org.junit.jupiter.api.Test;
 /**
  * FABRIK, against the algorithm Unreal ships ({@code AnimationCore::SolveFabrik}).
  *
- * <p>What a chain solver has to get right is not "the tip ends up near the goal" — almost any
- * wrong implementation manages that — but that <b>the bones keep their lengths while it happens</b>.
- * A solver that stretches is the one that produces a leg reaching a step by growing a shin, and it
- * passes every distance-to-goal assertion ever written. So every test here checks the lengths too.
+ * <p>What a chain solver must get right is not "the tip ends up near the goal" (almost any wrong implementation
+ * manages that) but that the bones keep their lengths while it happens. A stretching solver reaches a step by growing
+ * a shin and passes every distance-to-goal assertion, so the tests here check the lengths too.
  */
 class FabrikTest {
 
@@ -49,11 +48,9 @@ class FabrikTest {
     }
 
     /**
-     * <b>Out of reach lays the chain in a straight line and does not iterate.</b>
-     *
-     * <p>Unreal branches before the loop for this, and the branch matters: iterating on an
-     * unreachable goal converges to the same straight line only after burning every iteration, and
-     * on the frame a character lunges past its own reach that is the whole budget of the node.
+     * Out of reach lays the chain in a straight line and does not iterate. Unreal branches before the loop for this,
+     * and it matters: iterating converges to the same line only after burning every iteration, the node's whole budget
+     * on the frame a character lunges past its reach.
      */
     @Test
     void aGoalOutOfReachStraightensTheChain() {
@@ -80,16 +77,12 @@ class FabrikTest {
     }
 
     /**
-     * <b>The convergence test is the tip's parent, not the tip.</b>
+     * The convergence test is on the tip's parent, not the tip. The tip is pinned on the goal for the whole loop, so
+     * its distance is zero by construction and a solver testing it exits after one iteration. This folds the chain
+     * through 180°, which needs several.
      *
-     * <p>The tip is pinned on the goal for the whole loop, so its distance to the goal is zero by
-     * construction — a solver that tests it exits after ONE iteration. This folds the chain through
-     * 180°, which needs several to resolve.
-     *
-     * <p>⚠️ What catches it is the <b>distance</b> assertion, not the length one. The backward pass
-     * restores every interior length on the way out and the trailing fix-up puts the tip exactly one
-     * bone from its parent, so a one-iteration solve still has perfect lengths — it is simply
-     * nowhere near the goal.
+     * <p>The distance assertion catches it, not the length one: the backward pass restores every interior length and
+     * the trailing fix-up puts the tip one bone from its parent, so a one-iteration solve still has perfect lengths.
      */
     @Test
     void theChainKeepsItsLengthsThroughAHardFold() {
@@ -119,16 +112,12 @@ class FabrikTest {
     }
 
     /**
-     * <b>The SHAPE the chain settles into, not only its lengths and its tip.</b>
+     * The shape the chain settles into, not only its lengths and tip. The forward pass puts each link its child's
+     * bone length from that child, the backward pass its own length from its parent. Using one length for both is an
+     * easy, invisible slip: the backward pass rewrites every position, so lengths and tip still come out right and only
+     * the pose in between differs (a third of a block at the elbow with bones of 0.2, 2 and 0.4).
      *
-     * <p>⚠️ The forward pass puts each link a <i>child</i>'s bone-length from that child, and the
-     * backward pass puts it its <i>own</i> length from its parent. Using one length for both is an
-     * easy slip and an invisible one: the backward pass rewrites every position anyway, so the
-     * bones still come out the right lengths and the tip still reaches — only the pose in between
-     * is different. With bones of 0.2, 2 and 0.4 the difference is a third of a block at the elbow.
-     *
-     * <p>The numbers are a measured regression pin, not a derivation: they are what this
-     * implementation produces, and they exist so that a change to the passes has to be deliberate.
+     * <p>The numbers are a measured regression pin, not a derivation, so a change to the passes has to be deliberate.
      */
     @Test
     void unevenBonesSettleIntoTheShapeTheTwoPassesGive() {

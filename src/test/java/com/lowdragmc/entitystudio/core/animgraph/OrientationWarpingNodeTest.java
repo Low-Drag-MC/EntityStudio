@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
  * Orientation Warping through the compiler, on the shape the node is written for: a root with a
  * spine of two bones above it and an IK foot root with two feet beside it.
  *
- * <p>Every test reads a bone's <b>forward</b> (its −Z in component space, which is forward for every
+ * <p>Every test reads a bone's forward (its −Z in component space, which is forward for every
  * model this project imports) and its position, because those are the two things the node trades
  * against each other: the lower body turns and the upper body does not.
  */
@@ -59,11 +59,11 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Which way round.</b> Every other test here says how far the bones turn; this one says
+     * Which way round. Every other test here says how far the bones turn; this one says
      * which side they turn to, and it is the only one that can fail when the sign is wrong — the
      * mistake that looks, from behind, exactly like a warp that works.
      *
-     * <p>The expected direction is <b>derived, not copied out of the solver</b>: {@code Calculate
+     * <p>The expected direction is derived, not copied out of the solver: {@code Calculate
      * Direction} and Unreal both report a positive angle when the body is travelling to its right,
      * and this project's own {@link Orientation#right} says a body's right is −X in the world. A rig
      * is authored facing the other way — {@code MODEL_HALF_TURN} is applied by {@code PrefabInstance}
@@ -107,7 +107,7 @@ class OrientationWarpingNodeTest {
         ModelPose pose = g.pose();
         assertVector(R2, 0f, -R2, g.forward(pose, "spine_01"), "half of the counter-turn, at the first bone");
 
-        // ⚠️ and on three, where the shares are a third each and the middle bone is the only place
+        // and on three, where the shares are a third each and the middle bone is the only place
         // the arithmetic can go wrong: 60° / 30° / 0, not 60° / 20° / 0
         LongSpineGraph three = new LongSpineGraph();
         three.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f));
@@ -125,7 +125,7 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * ⚠️ Each branch of a Y-shaped spine gives back a whole turn of its own — what
+     * Each branch of a Y-shaped spine gives back a whole turn of its own — what
      * {@code shareSpineWeights} means by dividing per chain rather than per array. The second branch
      * is the one that can go wrong: a running total carried over from the first leaves it flat, with
      * its tip still carrying the hips' turn and nothing above it to notice.
@@ -147,11 +147,11 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * ⚠️ The property that is easy to get backwards, and that I did: the IK foot root ends up turned
-     * by the <b>whole</b> angle at every split, not by {@code 1 − alpha} of it. Unreal turns the root
+     * The property that is easy to get backwards (it once was here): the IK foot root ends up turned
+     * by the whole angle at every split, not by {@code 1 − alpha} of it. Unreal turns the root
      * by {@code alpha} — which carries the foot root with it — and then turns the foot root again by
-     * {@code 1 − alpha}, so the two always add to one. The split decides <i>where the turn comes
-     * from</i> (rotating the body and unwinding the spine, or rotating the IK chain alone), never how
+     * {@code 1 − alpha}, so the two always add to one. The split decides where the turn comes
+     * from (rotating the body and unwinding the spine, or rotating the IK chain alone), never how
      * far the lower body ends up round. It has to be all of it: that is what "the feet face the way
      * the character is travelling" means.
      */
@@ -172,7 +172,7 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * ⚠️ The other half of the same trap: an IK foot is counter-turned by the <b>IK foot root's</b>
+     * The other half of the same trap: an IK foot is counter-turned by the IK foot root's
      * share only, not by the whole angle. Unreal's comment says why — "these match the root
      * orientation, so don't rotate them, just preserve root rotation" — so a foot follows the body
      * turning (which is the character turning) and ignores the extra turn given to the IK chain
@@ -229,7 +229,7 @@ class OrientationWarpingNodeTest {
                 feet.forward(feet.pose(), "root"),
                 "none of it on the body: the root never moves and only the IK chain turns");
 
-        // ⚠️ The gate: both ends produce the same lower body, so without this the pair above could
+        // The gate: both ends produce the same lower body, so without this the pair above could
         // be two spellings of one behaviour. The bone that tells them apart is the root.
         Graph half = new Graph();
         half.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0.5f));
@@ -238,7 +238,7 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * The same split, <b>wired</b>: Unreal's {@code DistributedBoneOrientationAlpha} is
+     * The same split, wired: Unreal's {@code DistributedBoneOrientationAlpha} is
      * {@code PinHiddenByDefault}, and a pinned one reads the variable every update, over whatever the
      * option says — here 0, which would leave the root where it is.
      */
@@ -319,7 +319,7 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * ⚠️⚠️ A root bone the rig has not is <b>not</b> the same as no root bone at all. Empty means
+     * A root bone the rig has not is not the same as no root bone at all. Empty means
      * joint 0, which is what Unreal does and is right for a rig with one root; a misspelling, or a
      * bone renamed in the modelling tool, must not land on the same joint — on an export with
      * several top-level bones, joint 0 is a helper nobody is skinned to, so the node would report an
@@ -409,9 +409,9 @@ class OrientationWarpingNodeTest {
 
     @Test
     void theAlphaIsNotAppliedTwice() {
-        // ⚠️ The node deliberately does NOT scale its angle by the alpha, because this project's
+        // The node deliberately does NOT scale its angle by the alpha, because this project's
         // base class blends the writes by it. If both did, a half-weight warp would come out at a
-        // quarter — which is the whole reason this test exists rather than a comment.
+        // quarter.
         Graph full = new Graph();
         full.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f));
         Vector3f atFull = full.forward(full.pose(), "root");
@@ -441,19 +441,16 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ The rig a real glTF export gives you: a helper bone at index 0, the body's root near the
-     * end, and the IK chain sorted <b>before</b> the spine. Two faults only this shape can show.
+     * The rig a real glTF export gives you: a helper bone at index 0, the body's root near the
+     * end, and the IK chain sorted before the spine.
      *
-     * <p><b>One:</b> Unreal turns compact pose index 0 because a {@code USkeleton} has exactly one
+     * <p>Unreal turns compact pose index 0 because a {@code USkeleton} has exactly one
      * root. Ours can have several top-level bones — on {@code hf_man} index 0 is {@code bei_L} and
      * the bone called {@code Root} is near the end — so copying the {@code 0} turns a helper nobody
      * is skinned to and leaves the body still, with nothing logged anywhere.
      *
-     * <p><b>Two:</b> the turns have to be applied parent first. The bones are gathered root, spine,
-     * IK foot root, feet; on a rig whose joint order disagrees with that, a bone would otherwise be
-     * turned before an ancestor whose delta it needs. On the tidy rig above the two orders happen to
-     * agree, so the sort was dead code that no test could see — a mutation that removed it survived,
-     * which is how this rig came to exist.
+     * <p>Applying the turns parent first is the next test's: here no gathered bone is an ancestor of one gathered
+     * before it, so this rig passes without the sort.
      */
     @Test
     void itFindsTheBodyOnARigWhoseRootIsNotTheFirstBone() {
@@ -473,11 +470,11 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * ⚠️⚠️ The turns must be applied <b>parent first</b>, and this is the rig that can tell.
+     * The turns must be applied parent first, and this is the rig that can tell.
      *
      * <p>The bones are gathered root, spine, IK foot root, feet — an order that happens to be
      * parent-first on any tidy rig, which is why removing the sort passed every other test here. It
-     * stops being parent-first the moment the IK foot root is an <b>ancestor</b> of the spine and the
+     * stops being parent-first the moment the IK foot root is an ancestor of the spine and the
      * root bone is something else: the spine is then turned against a pelvis that has not moved yet,
      * and the chest ends up somewhere nobody asked for.
      *
@@ -487,9 +484,8 @@ class OrientationWarpingNodeTest {
      */
     @Test
     void aPelvisThatIsAlsoTheIkFootRootIsTurnedBeforeTheSpineCountersIt() {
-        // ⚠️ alpha 0.5, not 0: at 0 the spine's share is 0 and it never enters the list at all, so
-        // the order it would have been in cannot be wrong. A fixture that leaves out the bone the
-        // test is about is the way the first version of this passed while the sort was deleted.
+        // alpha 0.5, not 0: at 0 the spine's share is 0 and it never enters the list at all, so the order it would have
+        // been in cannot be wrong — the first version of this test passed that way with the sort deleted.
         AncestorGraph g = new AncestorGraph();
         g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0.5f));
         ModelPose pose = g.pose();
@@ -645,7 +641,7 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Three spine bones</b>, which is the shortest chain on which "every bone gives back its
+     * Three spine bones, which is the shortest chain on which "every bone gives back its
      * own share of the same turn" and "every bone gives back a share of what the bone above it kept"
      * are different numbers — two is the one length at which the wrong one is right, and two is what
      * every other fixture here has. Unreal's own mannequin and Lyra both run {@code spine_01..03}.
@@ -694,10 +690,8 @@ class OrientationWarpingNodeTest {
     }
 
     /**
-     * ⚠️ Two spine chains out of one root — the shape {@code shareSpineWeights} says it supports
-     * ("a Y-shaped set … counter-turn each branch once rather than twice"). Each branch has to give
-     * back a whole turn of its own; a running total carried from the first branch into the second
-     * leaves the second one flat.
+     * Two spine chains out of one root — the shape {@code shareSpineWeights} says it supports
+     * ("a Y-shaped set … counter-turn each branch once rather than twice").
      */
     private static final class YSpineGraph extends Graph {
         YSpineGraph() {

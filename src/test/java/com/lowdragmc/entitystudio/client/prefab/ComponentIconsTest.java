@@ -12,17 +12,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What an object shows in the Hierarchy is its first component's icon.</b>
+ * What an object shows in the Hierarchy is its first component's icon.
  *
- * <p>The Hierarchy row used to choose between two textures with
- * {@code getComponent(SkinnedMeshRendererComponent.class) != null} — one kind of component it had
- * been told about, and everything else lumped together. This is the table that replaced it, and the
- * two answers worth pinning are the ones with logic in them: a type nobody gave an icon falls back
- * rather than drawing nothing, and an object with no components has no icon of its own to offer.
- *
- * <p>The "first component" rule is the other half: it is what makes the row follow
- * {@code ESObject.setComponentIndex}, so moving a component to the top is how an author says
- * "this is what this object is".
+ * <p>The two answers with logic in them are pinned: a type nobody gave an icon falls back rather than drawing
+ * nothing, and an object with no components has no icon of its own to offer. The "first component" rule makes the
+ * row follow {@code ESObject.setComponentIndex}, so moving a component to the top is how an author says "this is
+ * what this object is".
  */
 class ComponentIconsTest {
 

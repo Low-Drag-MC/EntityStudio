@@ -76,7 +76,7 @@ class GameplayTagTest {
         assertEquals("my-mod", tag.parent().leaf());
     }
 
-    /** {@code GameplayTagContainer.h:84-91}: "A.1".MatchesTag("A") is true, "A".MatchesTag("A.1") is false. */
+    /** Unreal's {@code FGameplayTag::MatchesTag} doc: "A.1".MatchesTag("A") is true, "A".MatchesTag("A.1") is false. */
     @Test
     void matchesIsHierarchicalAndOneWay() {
         GameplayTag a = GameplayTag.of("a");

@@ -11,10 +11,10 @@ import org.junit.jupiter.api.Test;
  * Which way a producer asks the body to face, and the one memory that decision is allowed to have —
  * {@code AMoverExamplesCharacter::ProduceInput}'s orientation block.
  *
- * <p>Pure arithmetic over a builder, so it is provable without a world — which matters here more
- * than usual, because every fault in this file presents as an <b>animation</b> problem. A body that
- * stops turning half way round, or that springs back to face the camera the moment a key comes up,
- * looks exactly like a blend tree with a bad transition, and that is where the day gets spent.
+ * <p>Pure arithmetic over a builder, so it is provable without a world — which matters more than usual, because every
+ * fault here presents as an animation problem. A body that stops turning half way round, or springs back to face the
+ * camera the moment a key comes up, looks exactly like a blend tree with a bad transition, and that is where the day
+ * gets spent.
  */
 class OrientationPolicyTest {
 
@@ -32,7 +32,7 @@ class OrientationPolicyTest {
     }
 
     /**
-     * The policy points the body along the push, in world terms, <b>as a unit direction</b> — the
+     * The policy points the body along the push, in world terms, as a unit direction — the
      * shape of Unreal's {@code OrientationIntent}.
      *
      * <p>The expectations come from Minecraft's convention rather than from reading the
@@ -78,12 +78,11 @@ class OrientationPolicyTest {
     }
 
     /**
-     * <b>Releasing the stick mid-turn does not stop the turn.</b> Unreal's
-     * {@code bMaintainLastInputOrientation}.
+     * Releasing the stick mid-turn does not stop the turn. Unreal's {@code bMaintainLastInputOrientation}.
      *
-     * <p>The whole feature is one branch and it is invisible in every test that holds a key down.
-     * With it off, the request goes from "face behind you" to "no intent" on the tick the key comes
-     * up and the solver leaves the body wherever the turn had got to.
+     * <p>The whole feature is one branch, invisible in every test that holds a key down. With it off, the request goes
+     * from "face behind you" to "no intent" on the tick the key comes up and the solver leaves the body wherever the
+     * turn had got to.
      */
     @Test
     void releasingTheStickKeepsTheLastDirectionAsked() {
@@ -111,12 +110,11 @@ class OrientationPolicyTest {
     }
 
     /**
-     * <b>The flag chooses between facing the travel and facing the camera</b> — Unreal's two
-     * branches, from the one method {@code AMoverExamplesCharacter::ProduceInput} puts them in.
+     * The flag chooses between facing the travel and facing the camera — Unreal's two branches, from the one method
+     * {@code AMoverExamplesCharacter::ProduceInput} puts them in.
      *
-     * <p>⚠️ Both halves in one test on purpose: the failure worth catching is not "one branch is
-     * wrong", it is <b>"the flag does nothing"</b>, and only a pair of opposite answers from the
-     * same input can see that.
+     * <p>Both halves in one test on purpose: the failure worth catching is not "one branch is wrong" but "the flag
+     * does nothing", and only a pair of opposite answers from the same input can see that.
      */
     @Test
     void theFlagChoosesBetweenFacingTheTravelAndFacingTheCamera() {
@@ -141,7 +139,7 @@ class OrientationPolicyTest {
     }
 
     /**
-     * <b>Facing the camera means all of it</b> — the control rotation's pitch goes into the intent,
+     * Facing the camera means all of it — the control rotation's pitch goes into the intent,
      * as {@code ControlRotation.Vector()} does there. Levelling it is the settings' call
      * ({@code shouldRemainVertical}), made by the solver, not here.
      */
@@ -156,7 +154,7 @@ class OrientationPolicyTest {
     }
 
     /**
-     * <b>With nothing looking, "face the camera" falls back to the travel.</b>
+     * With nothing looking, "face the camera" falls back to the travel.
      *
      * <p>The reason one prefab works both ways: a mob has no camera, so a flag that made it ask to
      * face a camera it does not have would pin every spawned copy to its spawn angle. Unreal never
@@ -206,9 +204,9 @@ class OrientationPolicyTest {
     }
 
     /**
-     * ⚠️ The direction that goes on the wire has to survive the server's sanitising <b>bit for
-     * bit</b>, or the two ends face a ulp apart and the server corrects a client that did nothing
-     * wrong. The client sanitises when it builds, the server again on receipt.
+     * The direction that goes on the wire has to survive the server's sanitising bit for bit, or the two ends face a
+     * ulp apart and the server corrects a client that did nothing wrong. The client sanitises when it builds, the
+     * server again on receipt.
      */
     @Test
     void whatTheClientBuildsIsWhatTheServerKeeps() {
@@ -226,7 +224,7 @@ class OrientationPolicyTest {
         }
     }
 
-    /** {@link MoveIntentBuilder#build} is the only place the orientation can be read back. */
+    /** The orientation the built request carries ({@link MoveIntentBuilder#build}). */
     private static Vector3f intent(MoveIntentBuilder out) {
         return new Vector3f(CharacterIntentBlock.of(out.build(0)).orientationIntent);
     }

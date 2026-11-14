@@ -115,12 +115,12 @@ class IKNodesTest {
     }
 
     /**
-     * ⚠️ "Bone space" is the <b>animation's</b> frame of the bone, not the frame the node's own
+     * "Bone space" is the animation's frame of the bone, not the frame the node's own
      * rotation just made — Unreal's {@code ConvertCSTransformToBoneSpace} reads the pose, and the
      * pose is not written until the node is done. So an additive translation in bone space after a
      * rotation still moves along the axes the animation had: that is what Unreal's "we apply scale
      * first, and rotation, and translation" amounts to, and why its comment says to translate
-     * <i>first</i> you need two nodes. (Which also makes the order of the three blocks in the code
+     * first you need two nodes. (Which also makes the order of the three blocks in the code
      * unobservable — the three channels are independent components of one relative transform.)
      */
     @Test
@@ -209,7 +209,7 @@ class IKNodesTest {
         assertVector(foot.x, foot.y, foot.z + 0.2f, rig.position(pose, "toe"), "the toe rides on an unturned foot");
     }
 
-    /** ⭐ hf_man's shape: no ankle joint, a marker where the shin's tail is. The tail reaches the goal. */
+    /** hf_man's shape: no ankle joint, a marker where the shin's tail is. The tail reaches the goal. */
     @Test
     void twoBoneIKReachesWithTheShinsTailOnATwoJointRig() {
         Rig rig = Rig.marker();
@@ -280,12 +280,12 @@ class IKNodesTest {
     }
 
     /**
-     * {@code bMaintainEffectorRelRot} replaces the end bone's <b>whole</b> transform with
-     * {@code EndBoneLocalTransform * LowerLimbCSTransform} ({@code AnimNode_TwoBoneIK.cpp:187}), so
-     * the end hangs off the solved shin at the length the animation gave it. ⚠️ Keeping the solved
-     * position and only taking the rotation agrees with that exactly while the limb is not
-     * stretched, which is every other test here — stretch it and Unreal's end bone stays short of
-     * the target while ours reached it.
+     * {@code bMaintainEffectorRelRot} replaces the end bone's whole transform with
+     * {@code EndBoneLocalTransform * LowerLimbCSTransform} (in
+     * {@code FAnimNode_TwoBoneIK::EvaluateSkeletalControl_AnyThread}), so the end hangs off the solved shin at the
+     * length the animation gave it. Keeping the solved position and only taking the rotation (what this once did)
+     * agrees with that exactly while the limb is not stretched, which is every other test here — stretch it and
+     * Unreal's end bone stays short of the target where that one reached it.
      */
     @Test
     void theEndBoneKeepsItsOwnLengthUnderAStretchedLimb() {
@@ -320,10 +320,10 @@ class IKNodesTest {
 
     /**
      * {@code BCS_ParentBoneSpace} carries a rotation, and it is the parent bone's: Unreal composes
-     * the whole transform ({@code InOutBoneSpaceTM *= ParentTM}, {@code AnimationRuntime.cpp:2560})
-     * from an identity, so what comes out is {@code ParentTM}'s own rotation. ⚠️ Left at the
-     * identity — as it was — {@code TakeRotationFromEffectorSpace} pinned the end bone to the rig's
-     * axes, which looks right only while the parent happens to be unrotated.
+     * the whole transform ({@code InOutBoneSpaceTM *= ParentTM}, in
+     * {@code FAnimationRuntime::ConvertBoneSpaceTransformToCS}) from an identity, so what comes out is
+     * {@code ParentTM}'s own rotation. Left at the identity, as it once was, {@code TakeRotationFromEffectorSpace}
+     * pinned the end bone to the rig's axes, which looks right only while the parent happens to be unrotated.
      */
     @Test
     void anEffectorInParentBoneSpaceCarriesItsParentsRotation() {
@@ -357,8 +357,8 @@ class IKNodesTest {
     }
 
     /**
-     * ⚠️ The test above cannot see the switch at all, and neither could any other: with the twist
-     * axis lying <b>along</b> the limb, the rotation from the old limb direction to the new one has
+     * The test above cannot see the switch at all, and neither could any other: with the twist
+     * axis lying along the limb, the rotation from the old limb direction to the new one has
      * its axis perpendicular to both, so it never carries a twist about that axis, and removing one
      * is a no-op on every input. A bone that twists about an axis across the limb — the way a rig
      * laid out along X does — is where the switch has anything to remove.
@@ -420,7 +420,7 @@ class IKNodesTest {
     // ------------------------------------------------------------------ FABRIK
 
     /**
-     * The whole point of the node: a chain of <b>four</b> bones reaches a goal Two Bone IK could
+     * The whole point of the node: a chain of four bones reaches a goal Two Bone IK could
      * not be pointed at, and every bone keeps its length while doing it.
      */
     @Test
@@ -438,7 +438,7 @@ class IKNodesTest {
     }
 
     /**
-     * ⚠️ <b>A zero-length bone rides its parent instead of entering the chain.</b> Its length is
+     * A zero-length bone rides its parent instead of entering the chain. Its length is
      * nothing to preserve and its direction is undefined — FABRIK divides by both. This rig has a
      * helper bone sitting exactly on {@code t2}, which is what a twist or attachment bone in the
      * middle of a chain looks like, and the solve has to come out finite and still reach.
@@ -455,7 +455,7 @@ class IKNodesTest {
         assertVector(t2.x, t2.y, t2.z, helper, "the helper stays on the bone it sits on");
         assertTrue(Float.isFinite(helper.x) && Float.isFinite(helper.y) && Float.isFinite(helper.z));
         assertBoneLengths(rig, pose);
-        // ⚠️ and t2 itself must have TURNED. Letting the zero-length bone into the chain leaves the
+        // and t2 itself must have TURNED. Letting the zero-length bone into the chain leaves the
         // link pair t2→helper with no direction between them, the rotation rebuild skips it, and t2
         // keeps the animation's rotation while its position moves — a bone in the right place whose
         // mesh faces the wrong way. Positions alone cannot see that.
@@ -486,11 +486,11 @@ class IKNodesTest {
     void fabrikTipCanTakeTheEffectorsRotation() {
         Rig rig = Rig.tail();
         // the effector read in the ik-style bone space of t1, whose rotation the tip then copies
-        // ⚠️ The effector is read in the SPACE OF A TURNED BONE, so the rotation it carries is not
+        // The effector is read in the SPACE OF A TURNED BONE, so the rotation it carries is not
         // the identity. Read in component space it would be — and then "took the effector's
         // rotation" and "left the incoming rotation alone" produce the same answer, which is a test
         // that cannot tell CopyFromTarget from KeepComponentSpaceRotation.
-        // ⚠️ t3 cancels t1, so the TIP comes in at the identity while the effector bone t1 is at 90°.
+        // t3 cancels t1, so the TIP comes in at the identity while the effector bone t1 is at 90°.
         // Without the cancellation the tip inherits t1's rotation and "took the target's" and "kept
         // its own" are the same answer — which is how the first version of this test passed with
         // CopyFromTarget doing nothing at all.
@@ -513,7 +513,7 @@ class IKNodesTest {
                         "t1"));
         ModelPose pose = turned.pose();
 
-        // ⚠️ compared against the effector bone as the ANIMATION had it, not as the pose ends up:
+        // compared against the effector bone as the ANIMATION had it, not as the pose ends up:
         // t1 is on the chain, so the solve turns it too, and the node read the effector's space
         // before doing so
         Graph before = new Graph(
@@ -570,7 +570,7 @@ class IKNodesTest {
     }
 
     /**
-     * ⚠️ <b>The per-joint limit is live with {@code enableRotationLimit} off.</b> Zero degrees per
+     * The per-joint limit is live with {@code enableRotationLimit} off. Zero degrees per
      * joint leaves the pose exactly as the animation had it — through the node, options and all,
      * which is the level the setting is actually read at.
      */
@@ -604,7 +604,7 @@ class IKNodesTest {
         Vector3f t2 = rig.position(pose, "t2");
         assertVector(t2.x, t2.y, t2.z, rig.position(pose, "helper"), "the helper stays on the bone it sits on");
         assertBoneLengths(rig, pose);
-        // ⚠️ The assertions above are both unfalsifiable on their own: the helper's bind
+        // The assertions above are both unfalsifiable on their own: the helper's bind
         // translation is zero so its position is t2's under ANY implementation (the base class
         // carries descendants), and turning joints cannot change bone lengths. What has teeth is
         // the ROTATION — Unreal assigns a zero-length child its parent link's whole transform, and
@@ -671,7 +671,7 @@ class IKNodesTest {
     }
 
     /**
-     * ⚠️ <b>The children come along.</b> Clamping a joint moves everything below it, and the base
+     * The children come along. Clamping a joint moves everything below it, and the base
      * class's re-walk is what makes that true — a limit that pulled a bone back and left its foot
      * where the animation had it would tear the leg apart.
      */
@@ -687,7 +687,7 @@ class IKNodesTest {
         assertVector(shin.x, shin.y - 0.5f, shin.z, rig.position(pose, "foot"), "the foot followed the shin back");
     }
 
-    /** ⚠️ REVIEW PROBE: two limited bones on one chain — does the second one still clamp? */
+    /** Two limited bones on one chain: the second one still clamps. */
     @Test
     void applyLimitsClampsTwoBonesOnTheSameChain() {
         Rig rig = Rig.tail();
@@ -732,7 +732,7 @@ class IKNodesTest {
      * The offset moves the whole range, so a limit can sit somewhere other than the bind pose.
      *
      * <p>A range of exactly zero pins the bone to its bind rotation; the same range offset by 30°
-     * pins it 30° away instead. ⚠️ Unreal drives this from a pin per frame and we do not (doc 36
+     * pins it 30° away instead. Unreal drives this from a pin per frame and we do not (doc 36
      * §4) — the value is authored, but it is the same arithmetic.
      */
     @Test
@@ -775,7 +775,7 @@ class IKNodesTest {
     }
 
     /**
-     * <b>Every handle at zero changes nothing.</b> The curve starts as the chain's own bind pose,
+     * Every handle at zero changes nothing. The curve starts as the chain's own bind pose,
      * so a freshly added node is safe to drop into a working graph — and a node that moved the
      * chain on the frame it was added would be unusable for exactly that reason.
      */
@@ -825,7 +825,7 @@ class IKNodesTest {
     }
 
     /**
-     * ⚠️ <b>Stretch 0 keeps the bone lengths, so a chain shorter than its curve stops early.</b>
+     * Stretch 0 keeps the bone lengths, so a chain shorter than its curve stops early.
      * This is the setting most likely to be misread as a bug: bending a curve makes it longer, and
      * without stretch the last bone no longer reaches the end of it.
      */
@@ -844,7 +844,7 @@ class IKNodesTest {
                 handleAt(0f, 0f, 0f),
                 handleAt(0f, 0f, 0f));
         ModelPose pose = g.pose();
-        // ⚠️ The liveness gate. 0.5 is the BIND spacing, so an assertion on the lengths alone
+        // The liveness gate. 0.5 is the BIND spacing, so an assertion on the lengths alone
         // passes on a node that did not run at all — a missing bone, a false isValidToEvaluate, a
         // gated alpha all look identical to a perfectly preserved chain.
         assertTrue(
@@ -880,7 +880,7 @@ class IKNodesTest {
                 handleAt(0f, 0f, 0f),
                 handleAt(0f, 0f, 0f));
 
-        // ⚠️ Measured as "how far down the curve the chain got", NOT as "the last bone is longer".
+        // Measured as "how far down the curve the chain got", NOT as "the last bone is longer".
         // Each step walks a STRAIGHT LINE of the bone's length from the previous bone and takes
         // where that crosses the curve — a chord, not an arc — so on a curve that bends hard the
         // chain covers less curve than its own length, and a stretched chain piles its last bones
@@ -895,9 +895,9 @@ class IKNodesTest {
     }
 
     /**
-     * <b>⚠️ At full alpha the node REPLACES the animation on its chain.</b>
+     * At full alpha the node REPLACES the animation on its chain.
      *
-     * <p>The curve is built from the <b>bind pose</b>, not from the incoming pose, so a chain the
+     * <p>The curve is built from the bind pose, not from the incoming pose, so a chain the
      * animation has bent is pulled back onto the rig's own shape. That is the node's contract and
      * the thing an author has to know before putting one downstream of a walk cycle — and it is
      * invisible in every test whose animation happens to match the bind pose.
@@ -931,17 +931,17 @@ class IKNodesTest {
     }
 
     /**
-     * <b>Fewer handles than bones</b> — {@code autoCalculateSpline} off, the path where the curve is
+     * Fewer handles than bones — {@code autoCalculateSpline} off, the path where the curve is
      * approximated by {@code pointCount} points sampled along a curve through the bones.
      *
-     * <p>⚠️ The path where a control point's index is NOT a bone's index, and the one that catches
+     * <p>The path where a control point's index is NOT a bone's index, and the one that catches
      * a node reading one array with the other's index. The rig's bones have distinct bind
      * rotations, so a point that took bone {@code i}'s rotation instead of its own sampled one
      * comes out visibly wrong at the tip.
      */
     @Test
     void splineIkWithFewerHandlesThanBonesStillLaysTheChainOnTheCurve() {
-        // ⚠️ the twisted rig, not the plain one: every bone here has its OWN bind rotation, which
+        // the twisted rig, not the plain one: every bone here has its OWN bind rotation, which
         // is what makes "point 2's sampled key" and "bone 2's bind rotation" two different values
         Rig rig = Rig.twistedTail();
         // the rig's own bind rotation for the LAST bone, read with no node in the graph at all
@@ -965,7 +965,7 @@ class IKNodesTest {
         assertTrue(
                 rig.position(pose, "t2").x > 0.05f,
                 "the chain followed the middle handle, got " + rig.position(pose, "t2"));
-        // ⚠️⚠️ And the curve's ROTATION keys are the SAMPLED ones, not bone i's.
+        // And the curve's ROTATION keys are the SAMPLED ones, not bone i's.
         //
         // The last bone is the one that can say so on its own: the direction correction and the
         // bind-offset are both the identity for it (SplineIk only sets them for i < last), so its
@@ -1004,7 +1004,7 @@ class IKNodesTest {
                         // the IK foot pitched 30° about X: a rotation the leg's twist cannot produce, so the
                         // foot can only have it by being given it
                         track("ik_foot", TrackPath.ROTATION, 0.25881905f, 0f, 0f, 0.96592583f),
-                        // ⚠️ a hint of bend at the KNEE so its side is defined: the shin turned 5° about X. Turning
+                        // a hint of bend at the KNEE so its side is defined: the shin turned 5° about X. Turning
                         // the thigh tilts the whole leg and leaves it straight, and a straight leg with no hinge
                         // axis has no bend direction — Unreal's solve degenerates on it, and so does ours
                         track("shin", TrackPath.ROTATION, 0.04361939f, 0f, 0f, 0.99904822f)));
@@ -1033,7 +1033,7 @@ class IKNodesTest {
         assertTrue(node.bound(g.instance).leg(0).wasModified());
     }
 
-    /** ⭐ The same on hf_man's shape: the FK foot is the marker, the leg is the shin's tail and up. */
+    /** The same on hf_man's shape: the FK foot is the marker, the leg is the shin's tail and up. */
     @Test
     void legIKOnATwoJointRigBendsTheShinSoItsTailReachesTheMarker() {
         Rig rig = Rig.marker();
@@ -1056,7 +1056,7 @@ class IKNodesTest {
     }
 
     /**
-     * ⭐ <b>The snow sword's shape: the foot is its own IK goal, and the shin carries it.</b> A goal written into it in
+     * The snow sword's shape: the foot is its own IK goal, and the shin carries it. A goal written into it in
      * the rig's space (Stride Warping, Foot Placement) leaves its own offset from the shin off the bind's; the solve
      * puts the shin's bind tail on the goal, and the foot has to go there with it. Left alone it hung off the solved
      * shin by the offset it was written at, short of its goal.
@@ -1091,7 +1091,7 @@ class IKNodesTest {
     }
 
     /**
-     * ⭐ hf_man's shape again: with no foot bone there is no knee twist correction, whatever the
+     * hf_man's shape again: with no foot bone there is no knee twist correction, whatever the
      * definition says. The correction turns the leg about hip→foot until the FK foot faces the way
      * the IK foot does; here the "FK foot" is the shin and the "IK foot" a marker facing wherever
      * the rigger left it, so the turn would be by an angle that means nothing — which walked
@@ -1176,7 +1176,7 @@ class IKNodesTest {
         assertVector(0f, 0f, -1f, forward, "and the foot faces where the IK foot faces");
     }
 
-    /** ⭐⭐ A frame with all three controls allocates nothing, measured against the same graph without them. */
+    /** A frame with all three controls allocates nothing, measured against the same graph without them. */
     @Test
     void aFrameOfTheThreeControlsAllocatesNothing() {
         ThreadMXBean threads = threadBean();
@@ -1285,10 +1285,10 @@ class IKNodesTest {
         }
 
         /**
-         * The same tail, but with a <b>different bind rotation on every bone</b> — a quarter turn
-         * about Z more at each step.
+         * A tail of five 0.5 segments and no helper, with a different bind rotation on every bone — 20° about Z
+         * more at each step.
          *
-         * <p>⚠️ Exists because {@link #tail} cannot see a whole class of defect: all its bind
+         * <p>Exists because {@link #tail} cannot see a whole class of defect: all its bind
          * rotations are the identity, so a node that reads bone 3's bind rotation where it should
          * read control point 3's produces exactly the right answer. A fixture that makes the
          * interesting case impossible is a fixture that certifies anything.

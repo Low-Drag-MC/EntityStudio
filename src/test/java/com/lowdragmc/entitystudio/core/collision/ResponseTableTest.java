@@ -11,7 +11,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A response table's three-step lookup and its masks</b> (doc 41 §3.2).
+ * A response table's three-step lookup and its masks (doc 41 §3.2).
  *
  * <p>Relative assertions only about bits: the channel registry is process-wide and other tests add
  * to it, which renumbers everything (see {@code CollisionChannelsTest}).
@@ -49,7 +49,7 @@ class ResponseTableTest {
     }
 
     /**
-     * ⭐ <b>The masks follow the registry</b>: a channel registered later renumbers the bits, and a
+     * The masks follow the registry: a channel registered later renumbers the bits, and a
      * mask cached before that would filter on the wrong ones.
      */
     @Test
@@ -60,7 +60,7 @@ class ResponseTableTest {
                 CollisionChannels.bit(CollisionChannels.TRIGGER_ID),
                 before & CollisionChannels.bit(CollisionChannels.TRIGGER_ID));
 
-        // ⚠️ must sort before "es:trigger", or nothing below it moves: "a..." < "es:..."
+        // must sort before "es:trigger", or nothing below it moves: "a..." < "es:..."
         CollisionChannels.register("a_estest:renumbers_the_table");
 
         assertNotEquals(before, table.blockMask(), "an earlier id moved the trigger's bit");
@@ -104,9 +104,9 @@ class ResponseTableTest {
     }
 
     /**
-     * ⭐ <b>A redirect said after a table was built reaches its rows</b> — a settings table saved in the
-     * editor renames a channel while every volume's table is already made. The row stayed under the old
-     * name, which nothing asks for, while the registry's comment said the version bump re-resolved it.
+     * A redirect said after a table was built reaches its rows — a settings table saved in the editor renames a
+     * channel while every volume's table is already made. The row once stayed under the old name, which nothing asks
+     * for, while the registry's comment said the version bump re-resolved it.
      */
     @Test
     void aRedirectSaidAfterTheTableWasBuiltReachesItsRows() {

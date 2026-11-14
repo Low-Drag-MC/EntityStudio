@@ -29,8 +29,8 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A watcher perceiving a player, watched from another machine</b> (doc 50 §6) — perception is the server's alone, and
- * what a client gets of it is the debugger's reading.
+ * A watcher perceiving a player, watched from another machine (doc 50 §6): perception is the server's alone, and what
+ * a client gets of it is the debugger's reading.
  *
  * <p>The watcher ({@link EsMpFixtures#WATCHER}, the perception example's brain on a body with no model) stands twelve
  * blocks along the stage looking south; the driver stands eight blocks behind it, then is put eight blocks in front.
@@ -39,12 +39,13 @@ import org.jetbrains.annotations.Nullable;
  * <p>What is checked:
  * <ul>
  *   <li>The server's copy sees the driver once in front, not before, and its script walks it to the driver.</li>
- *   <li>The watcher's client: its copy of the perception knows nothing, ever — it never listens.</li>
- *   <li>The debugger's reading of the server's copy reaches that client whole — its four senses and its level's, then the driver
- *       known by sight: the reading's codec runs only between two machines, never in a singleplayer world.</li>
+ *   <li>The watcher's client: its copy of the perception knows nothing, ever; it never listens.</li>
+ *   <li>The debugger's reading of the server's copy reaches that client whole (its four senses and its level's, then
+ *       the driver known by sight): the reading's codec runs only between two machines, never in a singleplayer
+ *       world.</li>
  * </ul>
  *
- * <p>⚠️ Everything goes back in the teardown: the body, the operator, the driver's place and game mode.
+ * <p>Everything goes back in the teardown: the body, the operator, the driver's place and game mode.
  */
 @LDLRegister(
         name = "es_mp_perception",
@@ -107,7 +108,7 @@ public class MpPerceptionScenario implements MPScenario {
                     && navigation.isSettled()
                     && navigation.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4) != null;
         });
-        // ⚠️ the driver, not "nothing": it sees 200 blocks, and a cow of the superflat's in its cone is seen too — its
+        // the driver, not "nothing": it sees 200 blocks, and a cow of the superflat's in its cone is seen too; its
         // script lets it be, but its perception has it
         s.server("behind it, the driver is not seen", sc -> {
             AIPerceptionComponent perception = serverPerception(sc);
@@ -253,9 +254,7 @@ public class MpPerceptionScenario implements MPScenario {
         return null;
     }
 
-    /**
-     * The newest reading of the server's copy — asked for again every call, as a debugger asks every frame it draws.
-     */
+    /** The newest reading of the server's copy, asked for again every call, as a debugger asks every frame it draws. */
     @Nullable
     private static PerceptionDebugSnapshot reading(TestContext ctx) {
         AIPerceptionComponent perception = clientPerception(ctx);

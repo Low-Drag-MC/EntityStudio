@@ -17,8 +17,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * Not Unreal's tests — {@code StateTreeReference.cpp} and {@code StateTreeReference.h:177-255}: a reference's parameters follow
- * its tree but for the ones set there, and the override table's add / remove.
+ * Not Unreal's tests — {@code StateTreeReference.cpp} and {@code FStateTreeReferenceOverrides}: a reference's parameters
+ * follow its tree but for the ones set there, and the override table's add / remove.
  */
 class StateTreeReferenceTest extends StateTreeTestBase {
 

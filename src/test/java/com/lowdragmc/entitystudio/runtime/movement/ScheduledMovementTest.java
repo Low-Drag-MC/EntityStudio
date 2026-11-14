@@ -18,7 +18,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Scheduling on the mover</b> — Unreal's {@code ScheduleInstantMovementEffect} and
+ * Scheduling on the mover — Unreal's {@code ScheduleInstantMovementEffect} and
  * {@code ScheduleLayeredMove}: the delay, the frame it counts from, a proxy refusing, the authority's
  * own kind refused anywhere else, and a predicting owner's own effect kept with its frame.
  *
@@ -97,7 +97,7 @@ class ScheduledMovementTest {
     }
 
     /**
-     * ⭐ The current frame plus the delay — Unreal's GetScheduledNetworkTime — and not a frame sooner;
+     * The current frame plus the delay — Unreal's GetScheduledNetworkTime — and not a frame sooner;
      * and once, not again on every frame after.
      */
     @Test
@@ -148,7 +148,7 @@ class ScheduledMovementTest {
         assertEquals(7.0, target.x, 1e-9);
     }
 
-    /** ⚠️ A proxy does not simulate, so it has nothing to schedule into — as it has nothing to queue into. */
+    /** A proxy does not simulate, so it has nothing to schedule into — as it has nothing to queue into. */
     @Test
     void aProxyCannotSchedule() {
         CharacterMovementComponent mover = mover();
@@ -159,7 +159,7 @@ class ScheduledMovementTest {
     }
 
     /**
-     * ⭐ <b>An authority's schedule is refused anywhere else</b> — Unreal's "No-ops silently if called
+     * An authority's schedule is refused anywhere else — Unreal's "No-ops silently if called
      * without authority": a client cannot schedule for the server, and a proxy does not simulate.
      */
     @Test
@@ -185,7 +185,7 @@ class ScheduledMovementTest {
     }
 
     /**
-     * ⭐ <b>A predicting owner's own effect is on the input of its frame</b>, which is what a replay
+     * A predicting owner's own effect is on the input of its frame, which is what a replay
      * runs again: the same recorded input, run twice from the same start, applies it twice alike —
      * and a copy of the input, which is how {@code ReplayBackend} records a frame, carries it.
      */

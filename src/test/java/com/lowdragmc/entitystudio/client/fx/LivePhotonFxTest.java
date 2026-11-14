@@ -114,11 +114,10 @@ class LivePhotonFxTest {
     }
 
     /**
-     * ⚠️ <b>{@code destroy()} is the only release.</b> The map used to be a {@code WeakHashMap} and
-     * the class said a tree dropped without {@code destroy()} took its list with it — which was
-     * false, because a registered handle reaches its anchor's object and so its own key, and a weak
-     * map cannot collect a key its value points at. It is a plain map now, so this is the whole of
-     * the release and it has to hold even for a registry that never held anything.
+     * {@code destroy()} is the only release. The map was once a {@code WeakHashMap} said to drop a tree's list with
+     * the tree, which was false: a registered handle reaches its anchor's object and so its own key, and a weak map
+     * cannot collect a key its value points at. As a plain map this is the whole release, and it has to hold even for
+     * a registry that never held anything.
      */
     @Test
     void anEmptyRegistryIsReleasedByTheTreesEndToo() {

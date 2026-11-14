@@ -13,8 +13,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The Outliner's rules</b> ({@link StateTreeEditorOutline}) — Unreal's {@code SCompactTreeView} search
- * ({@code SCompactTreeView.cpp:268-362}) and {@code GetLinkStates} ({@code StateTreeViewModel.cpp:870-913}).
+ * The Outliner's rules ({@link StateTreeEditorOutline}) — Unreal's {@code SCompactTreeView} search
+ * ({@code OnSearchBoxTextChanged}, {@code UpdateFilteredRoot}, {@code FilterStateItemChildren}) and
+ * {@code FStateTreeViewModel::GetLinkStates}.
  */
 class StateTreeEditorOutlineTest {
 

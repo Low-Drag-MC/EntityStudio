@@ -16,11 +16,9 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * An {@code .obj} on disk becoming assets — the whole importer, on real files.
  *
- * <p>What is under test here rather than in {@code ObjParserTest} is everything the parser
- * deliberately does not know: where the material library is, where a texture is, what the import
- * settings do to the vertices, and — the point of the whole exercise — that what comes out has
- * <b>no joint table</b>, so the renderer and the prefab builder both treat it as the static geometry
- * it is.
+ * <p>Here rather than in {@code ObjParserTest} is everything the parser deliberately does not know: where the
+ * material library and textures are, what the import settings do to the vertices, and — the point — that what comes
+ * out has no joint table, so the renderer and the prefab builder both treat it as the static geometry it is.
  */
 class ObjImporterTest {
 

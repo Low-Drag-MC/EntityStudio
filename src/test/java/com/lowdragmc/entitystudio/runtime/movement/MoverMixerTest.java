@@ -16,7 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The mover's mixer and its processing hook, reached the way a project reaches them</b> —
+ * The mover's mixer and its processing hook, reached the way a project reaches them —
  * {@code setMovementMixer}, a subclass's {@code createMovementMixer}, and
  * {@code bindProcessGeneratedMovement}. Each is asserted by what the mover's own tick does, and
  * again by what it predicts, since a trajectory that mixed by other rules would be one for a
@@ -68,7 +68,7 @@ class MoverMixerTest {
         assertTrue(pushedSideways(new CharacterMovementComponent(), 4) > 0.5f, "which adds a push");
     }
 
-    /** ⭐ Set on a mover, it is the one the mover's ticks mix with. */
+    /** Set on a mover, it is the one the mover's ticks mix with. */
     @Test
     void aMixerSetOnTheMoverIsTheOneItsTicksMixWith() {
         CharacterMovementComponent mover = new CharacterMovementComponent();
@@ -89,7 +89,7 @@ class MoverMixerTest {
         assertEquals(0f, pushedSideways(mover, 4), 1e-6f);
     }
 
-    /** ⭐ Bound, it has the last say over the mover's ticks; unbound, it has none. */
+    /** Bound, it has the last say over the mover's ticks; unbound, it has none. */
     @Test
     void aBoundProcessingHookHasTheLastSayUntilUnbound() {
         CharacterMovementComponent mover = new CharacterMovementComponent();
@@ -133,7 +133,7 @@ class MoverMixerTest {
     }
 
     /**
-     * ⭐ The mover tells the solver when an instant effect put the body in a mode this tick, so a
+     * The mover tells the solver when an instant effect put the body in a mode this tick, so a
      * jump's preferred air mode does not overrule it — Unreal's {@code bModeSetFromInstantEffect}.
      */
     @Test

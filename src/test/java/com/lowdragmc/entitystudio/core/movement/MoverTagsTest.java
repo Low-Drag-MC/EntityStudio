@@ -16,7 +16,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What tags a body holds, and what the simulation does by them</b> — Unreal's Mover tags (R10):
+ * What tags a body holds, and what the simulation does by them — Unreal's Mover tags:
  * each mode's own, the running features', the stance's and the external ones, and the two things the
  * simulation reads them for.
  */
@@ -110,7 +110,7 @@ class MoverTagsTest {
     }
 
     /**
-     * ⚠️ Every source is in the collection too, and a running move's is the one to watch: Unreal's
+     * Every source is in the collection too, and a running move's is the one to watch: Unreal's
      * layered moves answer {@code HasGameplayTag} and never add to {@code GetGameplayTags}, so a
      * montage is found by asking and missing from every tag event.
      */
@@ -207,9 +207,9 @@ class MoverTagsTest {
     }
 
     /**
-     * ⭐ Unreal's rule: a root motion move that would override everything keeps the mode's vertical
-     * when the state says so — falling does, so gravity goes on working
-     * ({@code MovementModeStateMachine.cpp:326-332}).
+     * Unreal's rule: a root motion move that would override everything keeps the mode's vertical when the state says
+     * so — falling does, so gravity goes on working ({@code UMovementModeStateMachine::OnSimulationTick}, the
+     * {@code Mover_SkipVerticalAnimRootMotion} downgrade).
      */
     @Test
     void rootMotionThatOverridesEverythingKeepsGravityInAFall() {
@@ -247,7 +247,7 @@ class MoverTagsTest {
     }
 
     /**
-     * ⚠️ And as it ends: a root motion move that kept the fall while it ran keeps it when it stops,
+     * And as it ends: a root motion move that kept the fall while it ran keeps it when it stops,
      * even told to stop the body — our rule for a move that leaves the vertical alone, which the
      * downgrade is. Unreal replaces the whole velocity there.
      */
@@ -301,9 +301,9 @@ class MoverTagsTest {
     }
 
     /**
-     * ⚠️ Added from outside, it holds nothing — ChaosMover's landing check asks the simulation's own
-     * tags ({@code ChaosMoverSimulation.cpp:1431-1463}), and an outside tag is not rolled back with the
-     * state, so a replay would land where the tick it replays did not.
+     * Added from outside, it holds nothing — ChaosMover's landing check asks the simulation's own tags
+     * ({@code UChaosMoverSimulation::HasGameplayTag}), and an outside tag is not rolled back with the state, so a
+     * replay would land where the tick it replays did not.
      */
     @Test
     void anOutsideDisableLandingIsNotReadByTheSimulation() {

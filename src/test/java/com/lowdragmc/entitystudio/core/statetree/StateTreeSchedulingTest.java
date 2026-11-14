@@ -21,9 +21,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>When a tree asks to be ticked</b> — ours, written against Unreal's {@code GetNextScheduledTick} (EC:409-570),
- * {@code CacheScheduledTickRequest} ({@code StateTreeExecutionTypes.cpp:135-175}) and {@code ScheduleNextTick}
- * (EC:945-954); no Unreal test asserts more than one case of it ({@code ue-test-suite.md} §4.4).
+ * When a tree asks to be ticked — ours, written against Unreal's {@code GetNextScheduledTick},
+ * {@code CacheScheduledTickRequest} and {@code ScheduleNextTick}; no Unreal test asserts more than one case of it
+ * ({@code ue-test-suite.md} §4.4).
  */
 class StateTreeSchedulingTest extends StateTreeTestBase {
 

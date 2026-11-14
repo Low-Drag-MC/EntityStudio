@@ -7,10 +7,9 @@ import org.junit.jupiter.api.Test;
 /**
  * The pool's bookkeeping, which is where a deformation pipeline quietly stops working.
  *
- * <p>A renderer that allocates badly does not draw wrong — it draws right until some number of
- * subjects have come and gone, and then starts refusing to deform, and the symptom is that
- * characters look slightly cheaper than they used to. None of that is visible in a screenshot, so
- * it is all here instead, where it is integer arithmetic.
+ * <p>A renderer that allocates badly draws right until some number of subjects have come and gone, then starts
+ * refusing to deform, and characters look slightly cheaper than they used to. No screenshot shows that, so it is
+ * pinned here, where it is integer arithmetic.
  */
 class DeformAllocatorTest {
 

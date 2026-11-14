@@ -8,11 +8,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The outline is the rim of the surface, whatever the shape.</b>
+ * The outline is the rim of the surface, whatever the shape.
  *
- * <p>The viewport tests hold the outline to the picture's bounds, which interior lines do not move:
- * an outline that drew every quad's four edges would pass them all and show a cylinder as a grid of
- * sixteen panels. These count the lines.
+ * <p>The viewport tests hold the outline to the picture's bounds, which interior lines do not move: an outline that
+ * drew every quad's four edges would pass them all and show a cylinder as a grid of sixteen panels. These count the
+ * lines.
  */
 class WorldUIGizmoTest {
 

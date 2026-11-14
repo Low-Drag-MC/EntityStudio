@@ -13,14 +13,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A tick where the mode changes hands is still one tick long</b> — for the layered moves too.
+ * A tick where the mode changes hands is still one tick long — for the layered moves too.
  *
- * <p>A slice is all the time that is left, so a mode that hands half of it on is followed by a
- * second slice of that half. The body is only moved for the time each mode spent; the layered
- * moves used to be aged by both slices whole, which is one and a half ticks, and the second slice
- * asked each move for a moment of its life it had not reached yet. Unreal starts the next sub-step
- * {@code SubstepUsedMs} later ({@code MovementModeStateMachine.cpp:525}), so a move's age there is
- * right by construction.
+ * <p>A slice is all the time that is left, so a mode that hands half of it on is followed by a second slice of that
+ * half. The body is only moved for the time each mode spent; the layered moves used to be aged by both slices whole
+ * (one and a half ticks), and the second slice asked each move for a moment of its life it had not reached yet.
+ * Unreal starts the next sub-step {@code SubstepUsedMs} later ({@code UMovementModeStateMachine::OnSimulationTick}),
+ * so a move's age there is right by construction.
  */
 class HandedBackTimeTest {
 
@@ -120,7 +119,7 @@ class HandedBackTimeTest {
     }
 
     /**
-     * ⭐ Aged by the tick, and asked on the second slice at the time the first one spent.
+     * Aged by the tick, and asked on the second slice at the time the first one spent.
      */
     @Test
     void aMoveIsAgedByTheTickNotByTheSlices() {
@@ -144,7 +143,7 @@ class HandedBackTimeTest {
     }
 
     /**
-     * ⚠️ A move whose first slice was handed back <b>whole</b> has run no time, but it has started —
+     * A move whose first slice was handed back whole has run no time, but it has started —
      * and it must not be started again on the next slice.
      */
     @Test
@@ -183,9 +182,9 @@ class HandedBackTimeTest {
     }
 
     /**
-     * ⚠️ A mode cannot hand on more than it was given — Unreal clamps what is handed on to the slice
-     * ({@code MovementModeStateMachine.cpp:452, 511}). Unclamped, the next mode ran five ticks inside
-     * one, and everything aged by the slices aged five ticks.
+     * A mode cannot hand on more than it was given — Unreal clamps what is handed on to the slice
+     * ({@code OnSimulationTick}'s {@code FMath::Clamp} of {@code RemainingMs}). Unclamped, the next mode ran five
+     * ticks inside one, and everything aged by the slices aged five ticks.
      */
     @Test
     void aModeCannotHandOnMoreThanItWasGiven() {
@@ -202,7 +201,7 @@ class HandedBackTimeTest {
     }
 
     /**
-     * ⚠️ Nor NaN, which turned the body by NaN and aged every move by it — for good, since nothing
+     * Nor NaN, which turned the body by NaN and aged every move by it — for good, since nothing
      * recovers from a NaN angle. Clamped in {@code FMath::Clamp}'s order, a NaN hands the whole
      * slice on, as it does in Unreal.
      */

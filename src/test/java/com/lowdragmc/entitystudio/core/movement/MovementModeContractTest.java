@@ -16,23 +16,20 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A movement mode or transition may own authored numbers. It may not own simulation state.</b>
+ * A movement mode or transition may own authored numbers. It may not own simulation state.
  *
- * <p>The distinction is the whole basis of rollback: a correction restores a {@link MoveState} and
- * replays the inputs since, so anything a mode remembered in a plain field survives the restore and
- * desynchronises — silently, because a mode that is slightly wrong still moves. Per-mover memory
- * belongs in a {@link MoveStateBlock}, which {@link MoveState#copyFrom} restores with the rest.
+ * <p>The distinction is the basis of rollback: a correction restores a {@link MoveState} and replays the inputs since,
+ * so anything a mode remembered in a plain field survives the restore and desynchronises — silently, because a mode
+ * that is slightly wrong still moves. Per-mover memory belongs in a {@link MoveStateBlock}, which
+ * {@link MoveState#copyFrom} restores with the rest.
  *
- * <p>Modes used to be final classes with a private constructor and a static {@code INSTANCE}, which
- * enforced this by making a field pointless. They are ordinary objects now — so that a boss can walk
- * faster than the zombie beside it and so the inspector has something to edit — and that enforcement
- * had to be replaced rather than dropped. This is the replacement, and it is the one place we are
- * deliberately stricter than Mover, which relies on the same rule being remembered by whoever writes
- * the next mode.
+ * <p>Modes used to be singletons, which enforced this by making a field pointless. They are ordinary objects now (so
+ * a boss can walk faster than the zombie beside it, and the inspector has something to edit), and this test replaces
+ * that enforcement — one of the places we are deliberately stricter than Mover, which relies on the rule being
+ * remembered by whoever writes the next mode.
  *
- * <p>An annotated field is exempt because it is <i>authored</i>: it is written when the component is
- * configured or deserialised and read-only for the duration of a tick, so a replay sees the same
- * value the original run did.
+ * <p>An annotated field is exempt because it is authored: written when the component is configured or deserialised
+ * and read-only for the duration of a tick, so a replay sees the same value the original run did.
  */
 class MovementModeContractTest {
 

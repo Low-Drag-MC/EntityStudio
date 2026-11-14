@@ -11,7 +11,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's numbers an effect is held to</b> (doc 33 §38d): the longest it may last ({@code MaxDurationMagnitude}),
+ * Unreal's numbers an effect is held to (doc 33 §38d): the longest it may last ({@code MaxDurationMagnitude}),
  * the chance it lands at the application's level ({@code ChanceToApplyToTarget}, a scalable float), and an
  * attribute-based magnitude's three numbers at the level and its attribute read through a curve
  * ({@code FAttributeBasedFloat}).
@@ -37,9 +37,9 @@ class EffectLimitsTest {
     // ---- the longest it may last ----
 
     /**
-     * ⭐⭐ <b>An application lasts no longer than its Max Duration</b> — Unreal's clamp as it lands
-     * ({@code GameplayEffect.cpp:4450-4472}): ten seconds asked for, six allowed; one asked for shorter, as it is; and
-     * none at all is no limit.
+     * An application lasts no longer than its Max Duration — Unreal's clamp as it lands, in
+     * {@code ApplyGameplayEffectSpec}: ten seconds asked for, six allowed; one asked for shorter, as it is; and none at
+     * all is no limit.
      */
     @Test
     void anApplicationLastsNoLongerThanItsMaxDuration() {
@@ -60,7 +60,7 @@ class EffectLimitsTest {
         assertEquals(10f, remaining(body), EPS, "no Max Duration, no limit");
     }
 
-    /** ⭐ <b>Any of the four forms, worked out as the duration is</b>: a scalable float at the application's level. */
+    /** Any of the four forms, worked out as the duration is: a scalable float at the application's level. */
     @Test
     void itIsWorkedOutAtTheApplicationsLevel() {
         Body body = new Body();
@@ -73,9 +73,9 @@ class EffectLimitsTest {
     }
 
     /**
-     * ⭐⭐ <b>A stack that extends it is held to the new application's Max Duration</b> — Unreal adds what is left and
-     * what the stack brings, then clamps ({@code :4444-4472}): six left and six more is twelve, held at ten; a later
-     * application whose own Max Duration is shorter than what is left takes time off.
+     * A stack that extends it is held to the new application's Max Duration — Unreal adds what is left and what the
+     * stack brings, then clamps ({@code ApplyGameplayEffectSpec}): six left and six more is twelve, held at ten; a
+     * later application whose own Max Duration is shorter than what is left takes time off.
      */
     @Test
     void aStackThatExtendsItIsHeldToTheNewApplicationsMaxDuration() {
@@ -105,9 +105,9 @@ class EffectLimitsTest {
     }
 
     /**
-     * ⭐⭐ <b>A clock started over as it runs out starts on the length it was last given</b> — an extended one's extended
-     * length, as Unreal restarts on the duration it stored ({@code GameplayEffect.cpp:5417-5432, 5476-5480}): six
-     * seconds, stacked with four left, is ten; when a stack runs out, the rest get ten again, not six.
+     * A clock started over as it runs out starts on the length it was last given — an extended one's extended length,
+     * as Unreal's {@code CheckDuration} restarts on the duration it stored: six seconds, stacked with four left, is
+     * ten; when a stack runs out, the rest get ten again, not six.
      */
     @Test
     void aClockStartedOverAsItRunsOutKeepsTheLengthItWasGiven() {
@@ -130,8 +130,8 @@ class EffectLimitsTest {
     }
 
     /**
-     * ⭐ <b>Refresh Duration starts the clock over even at one stack</b> — Unreal goes by the expiration policy whatever
-     * the count ({@code GameplayEffect.cpp:5410-5427}): nothing is removed.
+     * Refresh Duration starts the clock over even at one stack — Unreal's {@code CheckDuration} goes by the expiration
+     * policy whatever the count: nothing is removed.
      */
     @Test
     void refreshDurationStartsTheClockOverEvenAtOneStack() {
@@ -151,9 +151,9 @@ class EffectLimitsTest {
     }
 
     /**
-     * ⭐⭐ <b>A duration Set Duration locked outlasts a shorter Max Duration</b> — Unreal's clamp writes the spec's
-     * duration, which the lock keeps, and its expiry waits the locked duration out ({@code GameplayEffect.cpp:1928-1931,
-     * 5391, 5429-5432}): ten locked against a cap of four lasts ten.
+     * A duration Set Duration locked outlasts a shorter Max Duration — Unreal's clamp writes the spec's duration, which
+     * the lock keeps ({@code FGameplayEffectSpec::SetDuration}), and its expiry waits the locked duration out
+     * ({@code CheckDuration}): ten locked against a cap of four lasts ten.
      */
     @Test
     void aLockedDurationOutlastsAShorterMaxDuration() {
@@ -167,7 +167,7 @@ class EffectLimitsTest {
         assertEquals(3f, remaining(body), EPS, "a locked one under the cap, as it is");
     }
 
-    /** ⭐ <b>A stack that starts the clock over, and a clock started over as it runs out, are held to it too.</b> */
+    /** A stack that starts the clock over, and a clock started over as it runs out, are held to it too. */
     @Test
     void aClockStartedOverIsHeldToItToo() {
         Body body = new Body();
@@ -193,9 +193,8 @@ class EffectLimitsTest {
     // ---- the chance it lands ----
 
     /**
-     * ⭐⭐ <b>The chance at the application's level</b> — Unreal's {@code ChanceToApplyToTarget} is a scalable float
-     * ({@code ChanceToApplyGameplayEffectComponent.h:34}, {@code .cpp:26}): a quarter at level one turns a roll of a
-     * half away; three quarters at level three lets it through.
+     * The chance at the application's level — Unreal's {@code ChanceToApplyToTarget} is a scalable float, read at the
+     * spec's level: a quarter at level one turns a roll of a half away; three quarters at level three lets it through.
      */
     @Test
     void theChanceIsReadAtTheApplicationsLevel() {
@@ -209,7 +208,7 @@ class EffectLimitsTest {
         assertTrue(body.effects.apply(at(stun, 3), 0) > 0, "⭐ three quarters at level three: through");
     }
 
-    /** A roll exactly at the chance lands, as Unreal turns away only a roll above it ({@code .cpp:29}). */
+    /** A roll exactly at the chance lands: Unreal's {@code CanGameplayEffectApply} turns away only a roll above it. */
     @Test
     void aRollAtTheChanceLands() {
         Body body = new Body();
@@ -224,9 +223,9 @@ class EffectLimitsTest {
     // ---- an attribute-based magnitude's numbers ----
 
     /**
-     * ⭐⭐ <b>Its coefficient, pre-add and post-add scale with level</b>, each by its own curve — Unreal's three scalable
-     * floats ({@code GameplayEffect.h:152-162}, {@code GameplayEffect.cpp:1092}): at level three a coefficient of 2 × 3, a
-     * pre-add of 1 × 2 and a post-add of 0.5 × 5, off four attack power, make 6 × (2 + 4) + 2.5.
+     * Its coefficient, pre-add and post-add scale with level, each by its own curve — Unreal's three scalable floats on
+     * {@code FAttributeBasedFloat}: at level three a coefficient of 2 × 3, a pre-add of 1 × 2 and a post-add of 0.5 ×
+     * 5, off four attack power, make 6 × (2 + 4) + 2.5.
      */
     @Test
     void itsThreeNumbersScaleWithLevel() {
@@ -266,9 +265,10 @@ class EffectLimitsTest {
     // ---- an attribute through a curve ----
 
     /**
-     * ⭐⭐ <b>An attribute read through a curve</b> — Unreal's {@code AttributeCurve} ({@code GameplayEffect.cpp:1083-1091}):
-     * the captured value is looked up and what the curve gives is used, before the pre-add and the coefficient. Armour
-     * 40 reads as 0.6, halfway from 0.4 at 20 to 0.8 at 60; plus 0.1, times ten, is seven.
+     * An attribute read through a curve — Unreal's {@code AttributeCurve}, in
+     * {@code FAttributeBasedFloat::CalculateMagnitude}: the captured value is looked up and what the curve gives is
+     * used, before the pre-add and the coefficient. Armour 40 reads as 0.6, halfway from 0.4 at 20 to 0.8 at 60; plus
+     * 0.1, times ten, is seven.
      */
     @Test
     void anAttributeIsReadThroughItsCurve() {

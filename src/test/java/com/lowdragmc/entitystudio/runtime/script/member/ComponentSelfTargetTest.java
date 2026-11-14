@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unwired, a component target of the very kind running the graph is that component</b> — Unreal's self: an
+ * Unwired, a component target of the very kind running the graph is that component — Unreal's self: an
  * Animation Blueprint's graph acts on its own montages, a script on itself — not on the first of its kind found on the
  * object.
  */

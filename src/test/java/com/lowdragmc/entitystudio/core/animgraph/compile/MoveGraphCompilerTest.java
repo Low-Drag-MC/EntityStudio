@@ -21,13 +21,13 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>An authored movement graph, from IR to a moving body</b> — the whole of what a person drawing
+ * An authored movement graph, from IR to a moving body — the whole of what a person drawing
  * one is buying.
  *
  * <p>{@code GraphLayeredMoveTest} runs hand-assembled programs, which proves the runtime contract
- * with no compiler in the way. This proves the other half: that a <b>graph</b> becomes one of those
+ * with no compiler in the way. This proves the other half: that a graph becomes one of those
  * programs, and that the rules the compiler is responsible for — an unwired pin, a state variable
- * nobody set, a mode that does not exist — come out the way the notes say they do.
+ * nobody set, a variable nobody declared — come out the way the notes say they do.
  *
  * <p>The graphs are built as IR directly. That is the persisted form, so building it here rather
  * than driving the editor is testing what is actually saved, and it costs no UI.
@@ -121,7 +121,7 @@ class MoveGraphCompilerTest {
     }
 
     /**
-     * ⚠️ An unwired {@code contributed} means <b>yes</b>.
+     * An unwired {@code contributed} means yes.
      *
      * <p>A graph with a Proposed Move node in it means to propose something. Defaulting the other
      * way would make the common case wire a constant true, and forgetting it would produce a move
@@ -155,7 +155,7 @@ class MoveGraphCompilerTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>State, through the compiler</b>: a variable a {@code Set State} node advances, read
+     * State, through the compiler: a variable a {@code Set State} node advances, read
      * back the next tick.
      *
      * <p>This is the shape of Unreal's {@code MultiJump} keeping its remaining jumps, and it is the
@@ -194,9 +194,9 @@ class MoveGraphCompilerTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A state variable nobody sets keeps its value</b> rather than being cleared.
+     * A state variable nobody sets keeps its value rather than being cleared.
      *
-     * <p>The program answers the <i>whole</i> state block every tick, so a variable with no setter
+     * <p>The program answers the whole state block every tick, so a variable with no setter
      * has to compile to a read of itself. Without that, a graph updating one of its counters would
      * silently zero the others — which is the kind of thing nobody notices until the third one is
      * added.
@@ -236,10 +236,9 @@ class MoveGraphCompilerTest {
     }
 
     /**
-     * ⭐ <b>{@code Initial State} decides what an activation begins with</b> —
-     * {@code ULayeredMoveLogic::OnStart}.
+     * {@code Initial State} decides what an activation begins with — {@code ULayeredMoveLogic::OnStart}.
      *
-     * <p>⚠️ It runs on the first <b>tick</b> rather than when the move was queued, so that it sees a
+     * <p>It runs on the first tick rather than when the move was queued, so that it sees a
      * real frame. Here it reads one: the count starts at whatever the body's horizontal speed was
      * when the move first ran, which nothing knows at queue time.
      */
@@ -264,7 +263,7 @@ class MoveGraphCompilerTest {
     }
 
     /**
-     * ⚠️ With no {@code Initial State} node the variable's <b>declared default</b> stands, not zero.
+     * With no {@code Initial State} node the variable's declared default stands, not zero.
      *
      * <p>An author who typed a default meant it, and an activation is exactly where a default
      * applies. Zeroing it would make the default field on a state variable decorative.
@@ -286,7 +285,7 @@ class MoveGraphCompilerTest {
     }
 
     /**
-     * ⭐ <b>{@code Is Finished} ends the move on the graph's own terms</b>, ahead of its duration —
+     * {@code Is Finished} ends the move on the graph's own terms, ahead of its duration —
      * and it is the transition rule's own Result node, because it is the same question.
      */
     @Test
@@ -328,7 +327,7 @@ class MoveGraphCompilerTest {
     }
 
     /**
-     * ⚠️ Two nodes writing one state variable is a refusal, because only one of them could win and
+     * Two nodes writing one state variable is a refusal, because only one of them could win and
      * nothing on screen would say which.
      */
     @Test
@@ -342,7 +341,7 @@ class MoveGraphCompilerTest {
     }
 
     /**
-     * ⚠️ And so is writing a variable the graph never declared — a typo, or a rename that left the
+     * And so is writing a variable the graph never declared — a typo, or a rename that left the
      * node behind. Nothing would have looked for it, so nothing would have missed it.
      */
     @Test
@@ -368,7 +367,7 @@ class MoveGraphCompilerTest {
                 () -> "the message should name it: " + report.errors());
     }
 
-    /** ⚠️ And a movement reading is refused outside a movement graph — see the rule-graph precedent. */
+    /** And a movement reading is refused outside a movement graph — see the rule-graph precedent. */
     @Test
     void aMovementReadingIsRefusedInARuleGraph() {
         IRNode result = node(NodeTypeIds.RESULT, Map.of());

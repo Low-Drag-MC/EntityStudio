@@ -12,7 +12,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PropertyS
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's {@code StateTreePropertyPathTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.8). Unreal checks the kind and the
+ * Unreal's {@code StateTreePropertyPathTest.cpp}, ported ({@code ue-test-suite.md} §3.8). Unreal checks the kind and the
  * memory address of each "indirection" a path resolves to; Java resolves to fields and reads values, so those checks become
  * the number of steps, the classes a path goes through and the value read at its end.
  */
@@ -46,7 +46,7 @@ class StateTreePropertyPathTest extends StateTreeTestBase {
         assertNull(PropertyBindingPath.parse(null, "StructB..B"));
     }
 
-    /** Ours: the corners of Unreal's parser ({@code PropertyBindingPath.cpp:18-88}) that its tests do not reach. */
+    /** Ours: the corners of Unreal's parser ({@code FPropertyBindingPath::FromString}) that its tests do not reach. */
     @Test
     void parseAsUnrealDoes() {
         PropertyBindingPath trailing = PropertyBindingPath.parse(null, "A[1]B");

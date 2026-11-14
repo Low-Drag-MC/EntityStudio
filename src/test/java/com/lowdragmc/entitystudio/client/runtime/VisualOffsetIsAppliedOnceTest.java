@@ -12,25 +12,19 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The correction offset is applied in exactly one place.</b>
+ * The correction offset is applied in exactly one place. Guards both halves of a bug that was live for months and
+ * presented as neither.
  *
- * <p>This guards both halves of a bug that was live for months and presented as neither of them.
+ * <p>Too few: it used to be applied by {@code StudioEntityRenderer} alone, so a prefab on a player and a mover lent
+ * to a vanilla mob had vanilla's own smoothing removed (the mixins cancel {@code lerpTo}) and nothing put back. Every
+ * packet landed as a hard jump, reported as "every remote mover stutters" — which looked like a movement bug.
  *
- * <p><b>Too few:</b> it used to be applied by {@code StudioEntityRenderer} alone, so a prefab on a
- * player and a mover lent to a vanilla mob had vanilla's own smoothing removed ({@code EntityMixin}
- * cancels {@code lerpTo}) and nothing put back. Every packet landed as a hard jump, and it was
- * reported as "every remote mover stutters, montage or layered move" — a movement bug, which it was
- * not.
+ * <p>Too many: now that it is applied to the position every renderer is handed, a renderer that also applies it
+ * would offset a body twice. That overshoots and springs back, reading as "the smoothing is broken" — the harder of
+ * the two to diagnose, and the one a person would hit while fixing the first.
  *
- * <p><b>Too many:</b> now that it is applied to the position every renderer is handed, a renderer
- * that also applies it would offset a body twice. That overshoots and springs back, which reads as
- * "the smoothing is broken" rather than as "something is doing this twice" — the harder of the two
- * to diagnose, and the one a person would hit while trying to fix the first.
- *
- * <p>⚠️ A source scan rather than a behavioural test because the behaviour is a rendered pixel on a
- * client, and what actually goes wrong is an <b>extra caller</b> appearing. That is a question about
- * the source, so it is asked of the source — the same shape as
- * {@code MoveStateBlocksBootstrapTest}, which reads compiled classes for the same kind of reason.
+ * <p>A source scan because the behaviour is a rendered pixel on a client, and what goes wrong is an extra caller
+ * appearing — a question about the source, the same shape as {@code MoveStateBlocksBootstrapTest}.
  */
 class VisualOffsetIsAppliedOnceTest {
 
@@ -44,9 +38,8 @@ class VisualOffsetIsAppliedOnceTest {
         try (Stream<Path> files = Files.walk(root)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                 String path = file.toString().replace('\\', '/');
-                // ⚠️ Tests read it too, and they are right to — asserting what the offset is worth
-                // is not applying it. This is about the DRAW path, so that is what it looks at.
-                // (This module keeps its GameTests under src/main, so they need excluding by path.)
+                // Tests read it too, rightly: asserting what the offset is worth is not applying it. This is about
+                // the draw path. (GameTests live under src/main here, so they are excluded by path.)
                 if (path.contains("/test/gametest/") || path.contains("/test/mptest/")) {
                     continue;
                 }
@@ -63,7 +56,7 @@ class VisualOffsetIsAppliedOnceTest {
     }
 
     /**
-     * ⭐ One caller, and it is the shared one. A second name in this list is either a renderer that
+     * One caller, and it is the shared one. A second name in this list is either a renderer that
      * has started double-applying it, or a new path that should have gone through
      * {@link MoverVisualOffset} instead.
      */
@@ -81,9 +74,8 @@ class VisualOffsetIsAppliedOnceTest {
     }
 
     /**
-     * ⚠️ And the helper is actually reached from the render path. Without this the test above is
-     * satisfied by nobody applying the offset at all, which is the original bug wearing the fix's
-     * clothes.
+     * And the helper is actually reached from the render path. Without this the test above is satisfied by nobody
+     * applying the offset at all — the original bug.
      */
     @Test
     void andTheRenderPathReachesIt() throws IOException {

@@ -12,17 +12,16 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * <b>A jump and a double jump, pressed on a real client</b> — Unreal's shape: the character mover
- * decides a jump before the tick ({@code OnMoverPreSimulationTick}) from the key's edge, and a double
- * jump is a {@code MultiJumpMove} queued there.
+ * A jump and a double jump, pressed on a real client. Unreal's shape: the character mover decides a jump before the
+ * tick ({@code OnMoverPreSimulationTick}) from the key's edge, and a double jump is a {@code MultiJumpMove} queued
+ * there.
  *
- * <p>Nothing about either travels. The client works the jump out from its own request as it
- * predicts, and the server works the same jump out from the same request when it runs it — so the
- * two must agree without being told, and the check that they did is that the client is never
- * corrected, and that the server's copy went as high as the client's.
+ * <p>Nothing about either travels. The client works the jump out from its own request as it predicts, and the server
+ * works the same jump out from the same request when it runs it, so the two must agree without being told; the check
+ * that they did is that the client is never corrected, and that the server's copy went as high as the client's.
  *
- * <p>The server's copy is watched through a pre-simulation hook of its own, which the server runs
- * once for every request it simulates — the hook the jump comes from, put to a second use.
+ * <p>The server's copy is watched through a pre-simulation hook of its own, which the server runs once for every
+ * request it simulates: the hook the jump comes from, put to a second use.
  */
 @LDLRegister(
         name = "es_mp_jump",
@@ -36,7 +35,7 @@ public class MpJumpScenario implements MPScenario {
     private static final String PEAK = "es.mp.jump.peak";
     private static final String CLIENT_PEAK = "es.mp.jump.client_peak";
 
-    /** The server copy's highest point since {@link #watch} began — kept by the hook below. */
+    /** The server copy's highest point since {@link #watch} began, kept by the hook below. */
     private double serverPeak = Double.NEGATIVE_INFINITY;
 
     private final MovementComponent.PreSimulationListener tracker =

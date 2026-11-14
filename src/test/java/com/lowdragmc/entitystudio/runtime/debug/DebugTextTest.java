@@ -11,7 +11,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>How the debugger writes a value</b> — {@link DebugText#value}, which two copies of a script are compared by:
+ * How the debugger writes a value — {@link DebugText#value}, which two copies of a script are compared by:
  * the same value must come out as the same text, and nothing in it may depend on the reader's language.
  */
 class DebugTextTest {

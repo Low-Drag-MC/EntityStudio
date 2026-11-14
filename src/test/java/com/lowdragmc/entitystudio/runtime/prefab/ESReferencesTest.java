@@ -16,7 +16,7 @@ import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Re-pointing references on saved data</b> — the one mechanism that replaced every component's
+ * Re-pointing references on saved data — the one mechanism that replaced every component's
  * hand-written rewrite (doc 42 §2.6). What it must reach is anything a component can persist; what it
  * must not touch is anything that is not the id of an object being copied.
  */

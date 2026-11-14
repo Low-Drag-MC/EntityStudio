@@ -21,12 +21,12 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What an author can say through a request, and how each thing combines</b> — the fields a block declares
+ * What an author can say through a request, and how each thing combines — the fields a block declares
  * ({@link MoveInputField}), written through {@link MoveIntentBuilder#set}.
  *
- * <p>Each field's rule is a decision that could have gone the other way, so each gets an assertion; so does
- * the one thing that makes the fields more than a list of names — that a write is <b>recorded</b>, which is what
- * lets a cache several frames wrote be handed on field by field instead of guessed from its values.
+ * <p>Each field's rule is a decision that could have gone the other way, so each gets an assertion; so does what
+ * makes the fields more than a list of names — that a write is recorded, which lets a cache several frames wrote be
+ * handed on field by field instead of guessed from its values.
  */
 class MoveInputFieldTest {
 
@@ -129,7 +129,7 @@ class MoveInputFieldTest {
     }
 
     /**
-     * ⚠️ A zero facing is written, and it is "deliberately do not turn" — a different statement from not
+     * A zero facing is written, and it is "deliberately do not turn" — a different statement from not
      * writing one, which leaves the producer's policy to decide.
      */
     @Test
@@ -165,7 +165,7 @@ class MoveInputFieldTest {
     }
 
     /**
-     * ⚠️ The Java calls record too — a producer that says "walk forward" through {@code move()} wrote Move as
+     * The Java calls record too — a producer that says "walk forward" through {@code move()} wrote Move as
      * surely as a node that ticked it, and a cache written that way must be handed on the same way.
      */
     @Test
@@ -308,7 +308,7 @@ class MoveInputFieldTest {
     }
 
     /**
-     * ⚠️ A pin goes by {@code field_pin} outside a field of several, so two fields could give two pins one name — a
+     * A pin goes by {@code field_pin} outside a field of several, so two fields could give two pins one name — a
      * field {@code aim} with pins {@code x} and {@code y}, and a field called {@code aim_x}. Refused at the second.
      */
     @Test
@@ -374,7 +374,7 @@ class MoveInputFieldTest {
     }
 
     /**
-     * ⚠️ Every field an author is offered, and every mode a picker lists, has a name in the lang file — and every
+     * Every field an author is offered, and every mode a picker lists, has a name in the lang file — and every
      * field a meaning. The keys are built from ids, so {@code LangCoverageTest} — which reads literals — cannot see
      * them, and a missing one renders as {@code es.move_input.es_character.jump} in the checklist. Every block this
      * mod ships, not a list of them: the next one added is covered without anybody remembering to add it here.

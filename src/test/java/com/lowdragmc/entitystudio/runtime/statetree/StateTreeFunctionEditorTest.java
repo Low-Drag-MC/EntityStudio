@@ -25,7 +25,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Property functions as the editor makes them</b> (doc 52 §4.18.5) — Unreal's binding extension for functions
+ * Property functions as the editor makes them (doc 52 §4.18.5) — Unreal's binding extension for functions
  * ({@code StateTreeBindingExtension.cpp}): what the menu offers, a pick, the bound row's button and its inputs, Copy and
  * Paste Binding, and a file read back — with the built-in functions, as the game has them.
  */
@@ -154,10 +154,8 @@ class StateTreeFunctionEditorTest {
         assertEquals(StateTreeEditorBindings.Look.BOUND, shown.look());
         assertEquals("((0 * 3) + 2.5)", say(shown.text()), "the inner function's words in the outer's");
         // a bound function is no source of its own in the menu, functions being offered afresh — the Add's Right can
-        // read
-        // the Multiply bound into its Left (it comes before the Add, Unreal's IsPropertyFunctionOwnedByNode), and is
-        // not
-        // offered it
+        // read the Multiply bound into its Left (it comes before the Add, Unreal's IsPropertyFunctionOwnedByNode), and
+        // is not offered it
         assertTrue(
                 StateTreeEditorStructs.accessible(t.data(), add.id).stream()
                         .anyMatch(struct -> struct.id().equals(times.id)),

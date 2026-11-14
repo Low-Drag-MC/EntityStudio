@@ -77,7 +77,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>An {@code es_state_tree} file says the whole tree</b> ({@link StateTreeCodec}): every field of every state, transition and
+ * An {@code es_state_tree} file says the whole tree ({@link StateTreeCodec}): every field of every state, transition and
  * node comes back as it was written, a node's and its data's saved fields (and only those), parameters with their values,
  * bindings, a type the reader does not know kept as it was — and the tree read back compiles and runs as the one written.
  */

@@ -11,10 +11,10 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 
 /**
- * <b>A lock the server takes on a player reaches the machine that makes their input.</b>
+ * A lock the server takes on a player reaches the machine that makes their input.
  *
  * <p>A player's walk and view are made on their own client and only replayed on the server, so a lock taken on the
- * server's copy of their controller gates nothing — which is how {@code /es lock} once reported success and changed
+ * server's copy of their controller gates nothing, which is how {@code /es lock} once reported success and changed
  * nothing. Client Ignore Move / Look Input (doc 47) send it to that player instead. This is the whole trip: taken
  * from the server, it is held on the driver's own copy and not on the server's, so the driver's W goes nowhere; the
  * watcher's copy of the driver is not told; and Client Reset Ignore Input Flags lets the driver walk again.
@@ -59,7 +59,7 @@ public class MpInputLockScenario implements MPScenario {
         s.server("lock the driver's walk, from the server", sc -> {
             ControllerComponent controller = EsMpStage.driverController(sc);
             sc.check("the walk's lock was sent", controller.clientIgnoreMoveInput(true));
-            // ⭐ the server makes none of the driver's input: a lock held here is the one that gates nothing
+            // the server makes none of the driver's input: a lock held here is the one that gates nothing
             sc.check(
                     "the server's copy holds neither",
                     !controller.isMoveInputIgnored() && !controller.isLookInputIgnored());

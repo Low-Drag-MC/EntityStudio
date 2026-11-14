@@ -142,10 +142,9 @@ class NavRegionsTest {
         NavEntryProfiles.Interner interner = new NavEntryProfiles.Interner();
         NavTestWorld world = new NavTestWorld().ground();
         world.profiles = stairs(interner);
-        // a raised floor north of z = 4 a block up, a stair up to it walked from the south, a carpet on the low ground
-        // —
-        // all under ceilings a sixteenth short of two blocks over each floor: below the top band of headroom, where a
-        // block's rise is joined by nothing but a stair's front
+        // a raised floor north of z = 4 a block up, a stair up to it walked from the south, a carpet on the low
+        // ground — all under ceilings a sixteenth short of two blocks over each floor: below the top band of headroom,
+        // where a block's rise is joined by nothing but a stair's front
         long ceiling = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 14) | NavBlockInfo.COLLIDES;
         world.fill(-8, 1, -8, 40, 1, 3, STONE)
                 .fill(-8, 2, 4, 40, 2, 40, ceiling)
@@ -217,11 +216,10 @@ class NavRegionsTest {
     @Test
     void aTerracesCornerIsADiagonalOnlyForABodyThatStepsUpItsSides() {
         // two low quadrants, x, z ≤ 5 and x, z ≥ 6, meeting corner to corner at (5, 5) and (6, 6); the other two a
-        // block
-        // higher. The search takes a diagonal only between two sides it walks level into: a body that steps a block
-        // crosses the corner, one that steps half a block does not — the region graph says as much (doc 50 §5.12 G4c-2:
-        // it took the corner for any body's, and a way through the regions of terraced ground ended at one). Beams over
-        // the low quadrants keep them regions apart from the high ones
+        // block higher. The search takes a diagonal only between two sides it walks level into: a body that steps a
+        // block crosses the corner, one that steps half a block does not — the region graph says as much (doc 50 §5.12
+        // G4c-2: it took the corner for any body's, and a way through the regions of terraced ground ended at one).
+        // Beams over the low quadrants keep them regions apart from the high ones
         NavTestWorld world = new NavTestWorld()
                 .ground()
                 .fill(6, 1, -8, 40, 1, 5, STONE)
@@ -254,11 +252,10 @@ class NavRegionsTest {
     @Test
     void aStepAcrossFourSectionsCornerIsKeptWithItsSidesNotLookedAt() {
         // ground with its floor at y = 8; at the corner of four sections, (16, 16) nine sixteenths up and walled round
-        // but
-        // for the corner — got to only across it from (15, 15), its two sides nine down: for a body that steps nine and
-        // does not jump, each side a step and the corner level between them, and from a side to it eighteen, no step.
-        // The two sides lie in neither section the corner's edges are between: not looked at, they say nothing — taken
-        // for no cell, a way the search takes would be no edge
+        // but for the corner — got to only across it from (15, 15), its two sides nine down: for a body that steps nine
+        // and does not jump, each side a step and the corner level between them, and from a side to it eighteen, no
+        // step. The two sides lie in neither section the corner's edges are between: not looked at, they say nothing —
+        // taken for no cell, a way the search takes would be no edge
         long low = NavBlockInfo.of(NavBlockInfo.SOLID, 7, 0) | NavBlockInfo.COLLIDES;
         long high = NavBlockInfo.of(NavBlockInfo.SOLID, 9, 0) | NavBlockInfo.COLLIDES;
         NavTestWorld world = new NavTestWorld()
@@ -481,12 +478,10 @@ class NavRegionsTest {
     @Test
     void aBodySealedInIsStillSearchedForAgainWithTheLargerBudget() {
         // a corridor a block wide along x 0..50, walled in all round; the goal far east and far down, a block up from
-        // the
-        // bottom of the lowest section known, over one nobody has built — its projection reaches into that one (the
+        // the bottom of the lowest section known, over one nobody has built — its projection reaches into that one (the
         // search met ground not built, beside its goal), what is near enough to it does not (so the region graph can
         // still be asked). Short of it, the search goes again (doc 50 §5.8) with four times the nodes, and gets further
         // along the corridor. The region graph shows the body sealed in, not the goal: the second search must still run
-        // (G4a review S1)
         NavTestWorld world = new NavTestWorld();
         world.fill(0, 0, 0, 50, 0, 0, STONE)
                 .fill(-1, 1, -1, 51, 3, -1, STONE)
@@ -565,7 +560,7 @@ class NavRegionsTest {
         assertTrue(
                 after != before && after.matches(world.section(1, 0, 0)),
                 "worked out again against the new one, and kept in place of the old");
-        // ⚠️ the way through: the west ground into the gap, as only edges worked out again would know — the search that
+        // the way through: the west ground into the gap, as only edges worked out again would know — the search that
         // met the backward side would also have passed with the old ones, the east section's own being new
         int ground = regionAt(world, 12, 1, 0);
         int gap = regionAt(world, 16, 1, 0);
@@ -630,9 +625,8 @@ class NavRegionsTest {
     void aPartialPathToAPointInTheAirNoCellIsNearStopsNoSooner() {
         // a body in a U of walls three high, open to the south; the goal five blocks over the ground north of the U's
         // bottom wall, a point nothing stands near enough to be at — a move with no navigable end asked. The goal's
-        // side is
-        // nothing: shown sealed, the body's side gone through whole from its own region, not from nothing (review G4c-1
-        // H1 — from nothing, the bound was the radius, and the search stopped inside the U)
+        // side is nothing: shown sealed, the body's side gone through whole from its own region, not from nothing (from
+        // nothing, the bound was the radius, and the search once stopped inside the U)
         NavTestWorld world = new NavTestWorld()
                 .fill(-24, 0, -24, 40, 0, 40, STONE)
                 .fill(-20, 1, 10, 20, 3, 10, STONE)
@@ -649,10 +643,9 @@ class NavRegionsTest {
     @Test
     void aNearestPlaceNotReachedInWhatIsLeftIsSearchedForAsEver() {
         // a pillar in the middle of rings of wall three high, each open on one side, the sides taking turns: the
-        // nearest
-        // place to the goal on top, beside the pillar, is hundreds of blocks of corridor in. With a budget of 1024, the
-        // search for it has 512 left and does not get there — and the query is searched for again as it would have been
-        // without the region graph: the same path, the same nodes
+        // nearest place to the goal on top, beside the pillar, is hundreds of blocks of corridor in. With a budget of
+        // 1024, the search for it has 512 left and does not get there — and the query is searched for again as it would
+        // have been without the region graph: the same path, the same nodes
         NavTestWorld world = new NavTestWorld().ground().fill(16, 1, 16, 16, 4, 16, STONE);
         for (int d = 2; d <= 22; d += 2) {
             for (int i = -d; i <= d; i++) {
@@ -681,8 +674,7 @@ class NavRegionsTest {
     @Test
     void aPartialPathToAGoalWalledInFarOffGoesStraightOutsideTheWall() {
         // a room thirteen a side, walls three high and nothing over it — the tops of the walls on the goal's side too,
-        // a
-        // body there dropping in — in the far corner of a field 128 a side: when the search asks, it is nowhere near.
+        // a body there dropping in — in the far corner of a field 128 a side: when the search asks, it is nowhere near.
         // Every place the body gets to known (the field), it goes for the nearest of them, outside the wall, at once
         NavTestWorld world = new NavTestWorld();
         world.minSx = -1;
@@ -728,7 +720,7 @@ class NavRegionsTest {
         int stoppedEarly = 0;
         int wentNearest = 0;
         int crossings = 0;
-        // ⚠️ one search for every partial path with the region graph, as a worker's thread keeps one: what one query
+        // one search for every partial path with the region graph, as a worker's thread keeps one: what one query
         // leaves set must not change the next
         NavPathfinder shared = new NavPathfinder();
         int coarse = 0;
@@ -827,7 +819,7 @@ class NavRegionsTest {
                 stoppedEarly + wentNearest > 20,
                 "a partial path to a goal sealed off got with fewer nodes: the same" + " one stopped early "
                         + stoppedEarly + " times, the nearest place gone for " + wentNearest + " times");
-        // ⚠️ the coarse levels asked, not only made: both ends under whole cells of them — a level that is never whole
+        // the coarse levels asked, not only made: both ends under whole cells of them — a level that is never whole
         // would leave every query to the first level, and this test green
         assertTrue(coarse > 1000, "both ends under whole cells of the second level or above " + coarse + " times");
         assertTrue(deep > 300, "of the fourth or fifth " + deep + " times");
@@ -881,7 +873,7 @@ class NavRegionsTest {
                 // the corridor's way: got there in nodes the search alone spent going round elsewhere
                 return 4;
             }
-            // ⚠️ the very same search up to where it asks the region graph: another way only past it
+            // the very same search up to where it asks the region graph: another way only past it
             assertTrue(
                     without.path().explored() > PROVE_AFTER,
                     what + ": another way after " + without.path().explored() + " nodes");

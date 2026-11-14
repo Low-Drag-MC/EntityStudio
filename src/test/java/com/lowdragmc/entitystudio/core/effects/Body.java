@@ -13,14 +13,12 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A body, as the effect layer sees one</b> — no world.
- *
- * <p>That the whole effect layer can be exercised against this is the point of
- * {@link EffectComponent.EffectTarget} and the reason these tests run in milliseconds.
+ * A body as the effect layer sees one, with no world. That the whole effect layer can be exercised against this is the
+ * point of {@link EffectComponent.EffectTarget}, and why these tests run in milliseconds.
  *
  * <p>Its tags are counted as the real body's are — a holder each, in the runtime's own
- * {@link GameplayTagCountContainer} — and heard as they come and go the way it tells them: a tag its last holder lets go
- * of is gone, one another still holds is not.
+ * {@link GameplayTagCountContainer} — and heard as it tells them: a tag its last holder lets go of is gone, one another
+ * still holds is not.
  */
 final class Body implements EffectComponent.EffectTarget {
 
@@ -112,8 +110,7 @@ final class Body implements EffectComponent.EffectTarget {
     @Override
     public void removeTag(GameplayTag tag, int count) {
         // never below none, as the counts are: a release of what nobody holds is lost, so a grant that comes after it
-        // is
-        // held for good
+        // is held for good
         count(tag, -count);
         onTagRemoved.accept(tag);
     }

@@ -22,13 +22,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The actions every character already has: they exist without anybody authoring them, they mean
- * the same thing everywhere, and they cannot be taken away.</b>
+ * The actions every character already has: they exist without anybody authoring them, they mean the same thing
+ * everywhere, and they cannot be taken away.
  *
- * <p>They were authored into the project's folder once, by the example builder. That version existed
- * only if that code had run, wrote a fresh copy per call, could be deleted out from under a prefab
- * naming it, and could not be resolved by a client that had never opened the editor. Each of those
- * is asserted here, because each of them is silent: a missing action is an action that never fires.
+ * <p>When the example builder authored them into the project's folder, they existed only if that code had run, came
+ * as a fresh copy per call, could be deleted out from under a prefab naming them, and could not be resolved by a
+ * client that had never opened the editor. Each of those is asserted here, because each is silent: a missing action is
+ * an action that never fires.
  */
 class BuiltinInputsTest {
 
@@ -44,13 +44,12 @@ class BuiltinInputsTest {
     }
 
     /**
-     * ⚠️ <b>The same tag object every time, and this is not a micro-optimisation.</b>
+     * The same tag object every time, and this is not a micro-optimisation.
      *
-     * <p>{@code ESInputRuntime} decides an asset has been edited by comparing tag <i>identity</i>,
-     * and re-reading an action rebuilds its runtime — timers included. A built-in that answered a
-     * fresh copy per call would therefore look freshly edited on every tick, so every hold on one
-     * would restart every tick and none would ever complete. Nothing would be logged; "hold to go
-     * prone" would simply never fire.
+     * <p>{@code ESInputRuntime} decides an asset has been edited by comparing tag identity, and re-reading an action
+     * rebuilds its runtime — timers included. A built-in that answered a fresh copy per call would therefore look
+     * freshly edited on every tick, so every hold on one would restart every tick and none would ever complete.
+     * Nothing would be logged; "hold to go prone" would simply never fire.
      */
     @Test
     void aBuiltinAnswersTheSameObjectEveryTime() {
@@ -72,10 +71,10 @@ class BuiltinInputsTest {
     /**
      * Move is the shape a script expects it to be.
      *
-     * <p>⚠️ <b>Cumulative is the load-bearing half.</b> With the default rule (highest absolute)
-     * holding W and S leaves whichever key was folded in last deciding the direction — so the
-     * character walks off in one of them, and which one depends on the order the bindings happen to
-     * be in. Cancelling is what an author expects and it is a property of this asset alone.
+     * <p>Cumulative is the load-bearing half. With the default rule (highest absolute) holding W and S leaves
+     * whichever key was folded in last deciding the direction — so the character walks off in one of them, and which
+     * one depends on the order the bindings happen to be in. Cancelling is what an author expects and it is a property
+     * of this asset alone.
      */
     @Test
     void moveIsATwoDimensionalCumulativeAxis() {
@@ -111,12 +110,11 @@ class BuiltinInputsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The flight toggle is vanilla's double tap</b> — {@code LocalPlayer.aiStep}: the
-     * <b>second press</b> within seven ticks of the first ({@code jumpTriggerTime = 7}, counted down
-     * the tick it is set, so six), however long either is held. It was Unreal's Repeated Tap, which
-     * fires on the second <i>release</i> and only for presses let go within 0.2 s — so the way a
-     * Minecraft player flies up, a double tap with the second press held, did nothing at all.
-     * Reported as <i>"要间隔很长的空格才行，和mc原版完全不一样"</i>.
+     * The flight toggle is vanilla's double tap — {@code LocalPlayer.aiStep}: the second press within seven ticks of
+     * the first ({@code jumpTriggerTime = 7}, counted down the tick it is set, so six), however long either is held.
+     * It was Unreal's Repeated Tap, which fires on the second release and only for presses let go within 0.2 s — so
+     * the way a Minecraft player flies up, a double tap with the second press held, did nothing at all (reported as
+     * "needs a long gap between the presses, nothing like vanilla").
      */
     @Test
     void theFlightToggleIsVanillasDoubleTap() {
@@ -148,14 +146,13 @@ class BuiltinInputsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Every movement key is bound to a {@code vanilla:} mapping, not to a physical key.</b>
+     * Every movement key is bound to a {@code vanilla:} mapping, not to a physical key.
      *
-     * <p>This is the whole of "the player's own controls still work": a {@code KeyMapping} is where
-     * Minecraft keeps what this player bound, and where it detects two mods claiming one key. A
-     * {@code raw:} binding is invisible to both — it cannot be rebound in the options screen and it
-     * fires alongside whatever else is on that key. The two forms differ by one word in a string,
-     * they both work perfectly on the developer's machine, and only one of them respects a player
-     * who has moved W.
+     * <p>This is the whole of "the player's own controls still work": a {@code KeyMapping} is where Minecraft keeps
+     * what this player bound, and where it detects two mods claiming one key. A {@code raw:} binding is invisible to
+     * both — it cannot be rebound in the options screen and it fires alongside whatever else is on that key. The two
+     * forms differ by one word in a string, both work on the developer's machine, and only one of them respects a
+     * player who has moved W.
      */
     @Test
     void everyBuiltinBindingGoesThroughThePlayersOwnControls() {
@@ -173,24 +170,21 @@ class BuiltinInputsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The default controls bind no axis, and above all not {@link BuiltinInputs#LOOK}.</b>
-     *
-     * <p>Either choice would be wrong for somebody, silently:
+     * The default controls bind no axis, and above all not {@link BuiltinInputs#LOOK}. Either choice would be wrong
+     * for somebody, silently:
      *
      * <ul>
-     *   <li>{@code mouse.*} means <b>this context takes the camera over</b> — {@code MouseHandlerMixin}
-     *       stops vanilla turning the player the moment an active context mentions a mouse axis. Every
-     *       prefab that starts from these controls without writing a look handler would have a camera
-     *       that does not move.</li>
-     *   <li>{@code look.*} is what this <b>actually shipped</b> for a round, from before the mouse
-     *       could be taken at all. It reports the turn that already happened, so the obvious wiring —
-     *       Look straight into Add Control Rotation — adds the camera's own output back to it. The
-     *       steady state is about 1.18× with a tail after the mouse stops, which presents as "the
-     *       sensitivity is high" and not as a wiring fault.</li>
+     *   <li>{@code mouse.*} means this context takes the camera over — {@code MouseHandlerMixin} stops vanilla turning
+     *       the player the moment an active context mentions a mouse axis. Every prefab that starts from these
+     *       controls without writing a look handler would have a camera that does not move.</li>
+     *   <li>{@code look.*} once shipped here, from before the mouse could be taken at all. It reports the turn that
+     *       already happened, so the obvious wiring — Look straight into Add Control Rotation — adds the camera's own
+     *       output back to it: about 1.18× with a tail after the mouse stops, which presents as "the sensitivity is
+     *       high" and not as a wiring fault.</li>
      * </ul>
      *
-     * <p>So the action stays built in — it is a meaning a shared script has to be able to name — and
-     * what feeds it is the author's, once, visibly. {@code InputExample} is where that binding lives.
+     * <p>So the action stays built in — it is a meaning a shared script has to be able to name — and what feeds it is
+     * the author's, once, visibly. {@code InputExample} is where that binding lives.
      */
     @Test
     void theDefaultControlsLeaveLookToTheAuthor() {
@@ -228,7 +222,7 @@ class BuiltinInputsTest {
             assertNotNull(binding, key + " is not bound at all");
             assertEquals(BuiltinInputs.MOVE, binding.actionId(), key + " feeds the wrong action");
         }
-        // ⚠️ and three of them shape the value on the way in — that per-binding chain is the only
+        // and three of them shape the value on the way in — that per-binding chain is the only
         // reason one action can serve four keys, and a context codec that dropped it would leave
         // all four meaning "forward"
         long shaped = controls.bindings().stream()
@@ -239,11 +233,9 @@ class BuiltinInputsTest {
     }
 
     /**
-     * ⚠️ <b>A built-in cannot be shadowed by an authored asset of the same name.</b>
-     *
-     * <p>Otherwise a project that happened to contain something called {@code es:jump} would replace
-     * the action every shipped script names — on that project only, and with nothing to indicate
-     * why the same prefab behaves differently there.
+     * A built-in cannot be shadowed by an authored asset of the same name. Otherwise a project that happened to
+     * contain something called {@code es:jump} would replace the action every shipped script names — on that project
+     * only, and with nothing to indicate why the same prefab behaves differently there.
      */
     @Test
     void aBuiltinWinsOverTheLibrary() {
@@ -255,12 +247,9 @@ class BuiltinInputsTest {
     }
 
     /**
-     * ⚠️ <b>Built-ins resolve with no library installed at all</b> — a client that never opened the
-     * editor, a headless fixture, a dedicated server loading a prefab.
-     *
-     * <p>The version this replaced could not: the actions lived in the editor's asset folder, so
-     * resolving one meant the editor had been opened, and a prefab mounted on a fresh client bound
-     * nothing.
+     * Built-ins resolve with no library installed at all — a client that never opened the editor, a headless fixture,
+     * a dedicated server loading a prefab. When the actions lived in the editor's asset folder, a prefab mounted on a
+     * fresh client bound nothing.
      */
     @Test
     void builtinsResolveWithNoLibrary() {
@@ -276,22 +265,18 @@ class BuiltinInputsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A built-in's id is a resource NAME, and a resource name becomes a FILE name.</b>
+     * A built-in's id is a resource name, and a resource name becomes a file name.
      *
-     * <p>These are not registry ids like {@code es:walking} or {@code es:negate}, which only ever
-     * live inside a tag. A built-in is listed in the Resources panel, and the moment somebody uses
-     * Create Editable Copy the panel writes {@code <name>_copy} into a folder — so an id the
-     * filesystem will not take is a <b>crash</b>, in {@code FileResourceProvider.addResource}, three
-     * layers below anything that says "input".
+     * <p>These are not registry ids like {@code es:walking} or {@code es:negate}, which only ever live inside a tag. A
+     * built-in is listed in the Resources panel, and the moment somebody uses Create Editable Copy the panel writes
+     * {@code <name>_copy} into a folder — so an id the filesystem will not take is a crash, in
+     * {@code FileResourceProvider.addResource}, three layers below anything that says "input".
      *
-     * <p>⚠️ <b>The first version of this test asserted the wrong predicate and passed against the
-     * very bug it was written for.</b> It used {@code ResourceLocation.isAllowedInResourceLocation},
-     * which <b>permits a colon</b> — it validates {@code namespace:path} as one string. That is also
-     * why the panel's own name field accepted {@code es:move_copy} and handed it to
-     * {@code File.toPath()}.
-     *
-     * <p>So this asks the filesystem, with the call that actually threw: the name has to parse as a
-     * path <i>and</i> be a single element, since a {@code /} would silently mean a subdirectory.
+     * <p>Not {@code ResourceLocation.isAllowedInResourceLocation}: it permits a colon (it validates
+     * {@code namespace:path} as one string), so a test on it passed against the very bug — and it is also why the
+     * panel's own name field accepted {@code es:move_copy} and handed it to {@code File.toPath()}. So this asks the
+     * filesystem, with the call that actually threw: the name has to parse as a path and be a single element, since a
+     * {@code /} would silently mean a subdirectory.
      */
     @Test
     void everyBuiltinIdIsUsableAsAFileName() {

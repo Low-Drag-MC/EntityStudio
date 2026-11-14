@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** <b>What may shake or fly apart</b> (doc 56 §17.14, 2e-4): each kind found, with what a click on it selects. */
+/** What may shake or fly apart (doc 56 §17.14): each kind found, with what a click on it selects. */
 class PhysicsWarningsTest {
 
     @Test

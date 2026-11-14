@@ -19,13 +19,13 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A modifier's {@code onPreMovement}/{@code onPostMovement}</b> — Unreal's, around every sub-step
- * ({@code MovementModeStateMachine.cpp:290-294, 519-523}).
+ * A modifier's {@code onPreMovement}/{@code onPostMovement} — Unreal's, around every sub-step
+ * ({@code UMovementModeStateMachine::OnSimulationTick}).
  *
- * <p>What is pinned is <i>when</i> they run, because every wrong answer to that is invisible until a
- * modifier relies on it: once per tick instead of per slice, and a mode that hands half a tick on
- * runs its second half without them; around the mode only, and a slice a transition took has a pre
- * with no post; outside the simulation, and a write from a hook is one a correction cannot replay.
+ * <p>What is pinned is when they run, because every wrong answer is invisible until a modifier relies on it: once
+ * per tick instead of per slice, and a mode that hands half a tick on runs its second half without them; around the
+ * mode only, and a slice a transition took has a pre with no post; outside the simulation, and a write from a hook
+ * is one a correction cannot replay.
  */
 class ModifierHooksTest {
 
@@ -76,9 +76,8 @@ class ModifierHooksTest {
     }
 
     /**
-     * Crouches the body before every slice. ⚠️ Its own {@link #copy}: a snapshot is made of copies,
-     * and a copy that came back as the parent class would replay without the hook — which is the
-     * first thing this test caught, in itself.
+     * Crouches the body before every slice. Its own {@link #copy}: a snapshot is made of copies, and a copy that came
+     * back as the parent class would replay without the hook.
      */
     private static final class ForcesCrouch extends Recording {
         ForcesCrouch() {
@@ -161,7 +160,7 @@ class ModifierHooksTest {
     }
 
     /**
-     * ⭐ Per slice, not per tick: a mode that hands half the tick on is followed by a second slice,
+     * Per slice, not per tick: a mode that hands half the tick on is followed by a second slice,
      * and the modifier is around that one too, handed the half that is left.
      */
     @Test
@@ -173,7 +172,7 @@ class ModifierHooksTest {
     }
 
     /**
-     * ⚠️ A slice a transition took before the mode ran still ends with a post — Unreal fires both
+     * A slice a transition took before the mode ran still ends with a post — Unreal fires both
      * for every sub-step whatever happened in it, so a modifier that pairs them may rely on it.
      */
     @Test
@@ -209,9 +208,9 @@ class ModifierHooksTest {
      * A hook that cancels a modifier does not make the one after it miss its own: the loop walks a
      * copy of the active list, not the list a cancel removes from.
      *
-     * <p>⚠️ And the one cancelled still closes the slice it opened. Unreal takes the active list once
-     * per sub-step and hands both hooks that list ({@code MovementModeStateMachine.cpp:290,
-     * 520-523}); taken again for the post, the quitter had its pre and never its post.
+     * <p>And the one cancelled still closes the slice it opened. Unreal takes the active list once per sub-step and
+     * hands both hooks that list ({@code OnSimulationTick}); taken again for the post, the quitter had its pre and
+     * never its post.
      */
     @Test
     void aHookCancellingAModifierDoesNotSkipTheNextAndStillClosesItsSlice() {
@@ -231,9 +230,8 @@ class ModifierHooksTest {
     }
 
     /**
-     * ⚠️ The post of a slice whose mode asked for another is fired in the mode it asked for —
-     * Unreal advances to the next mode and then fires it ({@code MovementModeStateMachine.cpp:
-     * 516-523}), the same side of the change a transition's slice is on.
+     * The post of a slice whose mode asked for another is fired in the mode it asked for — Unreal advances to the next
+     * mode and then fires it ({@code OnSimulationTick}), the same side of the change a transition's slice is on.
      */
     @Test
     void thePostOfASliceThatChangedModeIsFiredInTheNewMode() {
@@ -252,7 +250,7 @@ class ModifierHooksTest {
     // ---- what they may do ----
 
     /**
-     * ⭐⭐ <b>A hook may write the state</b>, because it runs inside the simulation: a replay from
+     * A hook may write the state, because it runs inside the simulation: a replay from
      * the same snapshot runs it again and comes out the same. Here the hook forces a crouch, and the
      * walk that follows is a crouched walk.
      */

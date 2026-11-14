@@ -14,14 +14,14 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What a Java subclass of the player's input component can change, and what it cannot break.</b>
+ * What a Java subclass of the player's input component can change, and what it cannot break.
  *
- * <p>Unreal's shape: an entry that is not overridden ({@code ProduceInput_Implementation}), the
- * method that is ({@code OnProduceInput}), and — ours — the orientation block of that method split
- * out so a subclass that only faces differently keeps everything else.
+ * <p>Unreal's shape: an entry that is not overridden ({@code ProduceInput_Implementation}), the method that is
+ * ({@code OnProduceInput}), and — ours — the orientation block of that method split out so a subclass that only faces
+ * differently keeps everything else.
  *
- * <p>Driven through {@code externalIntent()}, which is what another object's script writes into:
- * it needs neither a world nor a keyboard, and it goes through the same drain a key does.
+ * <p>Driven through {@code externalIntent()}, which is what another object's script writes into: it needs neither a
+ * world nor a keyboard, and it goes through the same drain a key does.
  */
 class PlayerInputComponentHooksTest {
 
@@ -38,9 +38,8 @@ class PlayerInputComponentHooksTest {
     }
 
     /**
-     * ⭐ <b>Replacing the facing rule replaces the facing rule and nothing else.</b> The push, the
-     * look and the flags are still gathered by the component; only which way to face is the
-     * subclass's.
+     * Replacing the facing rule replaces the facing rule and nothing else. The push, the look and the flags are still
+     * gathered by the component; only which way to face is the subclass's.
      */
     @Test
     void aSubclassReplacesOnlyTheFacing() {
@@ -60,10 +59,10 @@ class PlayerInputComponentHooksTest {
     }
 
     /**
-     * ⭐ <b>A push this body's own handlers wrote is a person's keys</b> ({@code MoveFlags.TAPPED}), and a quick
-     * release and press of them is vanilla's double tap to sprint. A push another object's script wrote through the
-     * outside channel is not, and neither is a tick that only states the look (G3a review M1, M3). A component of its
-     * own for each, since a JUnit tick begins no frame and the handlers' last push would be gathered again.
+     * A push this body's own handlers wrote is a person's keys ({@code MoveFlags.TAPPED}), and a quick release and
+     * press of them is vanilla's double tap to sprint. A push another object's script wrote through the outside
+     * channel is not, and neither is a tick that only states the look. A component of its own for each, since a JUnit
+     * tick begins no frame and the handlers' last push would be gathered again.
      */
     @Test
     void onlyThisBodysOwnPushIsAPersonsKeys() {
@@ -142,9 +141,9 @@ class PlayerInputComponentHooksTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Declared through the base, a subclass keeps what makes the base work</b> — above all
-     * {@code FrameVisibility.ALWAYS}, without which nothing runs its scripts in first person, and
-     * the companions that make a freshly added one bind a key.
+     * Declared through the base, a subclass keeps what makes the base work — above all
+     * {@code FrameVisibility.ALWAYS}, without which nothing runs its scripts in first person, and the companions that
+     * make a freshly added one bind a key.
      */
     @Test
     void aSubclassDeclaredThroughTheBaseKeepsWhatTheBaseNeeds() {
@@ -167,9 +166,9 @@ class PlayerInputComponentHooksTest {
     }
 
     /**
-     * ⚠️ <b>A subclass that produces from Java alone is still counted as steering</b>, and a tick it
-     * says nothing for is still an interruption. The entry measures that on the builder rather than
-     * asking the subclass, so an override that never heard of the bookkeeping cannot break it.
+     * A subclass that produces from Java alone is still counted as steering, and a tick it says nothing for is still
+     * an interruption. The entry measures that on the builder rather than asking the subclass, so an override that
+     * never heard of the bookkeeping cannot break it.
      */
     @Test
     void interruptionsAreCountedHoweverTheSubclassProduces() {
@@ -204,7 +203,7 @@ class PlayerInputComponentHooksTest {
         assertEquals(
                 List.of(0, 4), interruptedBefore, "the first tick after the gap starts it again, and only that one");
 
-        // ⚠️ and a LONG gap is still one interruption: the hook hears "steering stopped", not
+        // and a long gap is still one interruption: the hook hears "steering stopped", not
         // "nothing this tick" twenty times a second
         speaking[0] = false;
         for (; tick[0] < 10; tick[0]++) {
@@ -220,10 +219,9 @@ class PlayerInputComponentHooksTest {
     }
 
     /**
-     * ⚠️ <b>Another producer's writes are not this one's.</b> Producers share one builder, so an
-     * earlier one has already written by the time this component is asked; "the builder was
-     * touched" is true either way, and only a count taken before and after tells whether it was
-     * <i>this</i> component that spoke.
+     * Another producer's writes are not this one's. Producers share one builder, so an earlier one has already
+     * written by the time this component is asked; "the builder was touched" is true either way, and only a count
+     * taken before and after tells whether it was this component that spoke.
      */
     @Test
     void anEarlierProducersWritesAreNotMistakenForThisOnes() {
@@ -250,7 +248,7 @@ class PlayerInputComponentHooksTest {
             out.flag(0, true); // somebody earlier in the tree said something first, every tick
             fromJava.produceInput(tick[0], out);
         }
-        // ⚠️ The gap has to be SEEN, not merely the start: a builder that only knew "touched"
+        // The gap has to be seen, not merely the start: a builder that only knew "touched"
         // would count this component as never having spoken, report the start once and then
         // nothing — which a test that stopped after the first four ticks could not tell apart.
         assertEquals(

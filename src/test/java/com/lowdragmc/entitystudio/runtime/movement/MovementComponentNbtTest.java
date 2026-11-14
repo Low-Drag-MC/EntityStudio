@@ -24,17 +24,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * A mover's authored numbers live in three places now, and all of them are new.
+ * A mover's authored numbers: the shared settings bundles, the modes' own and the transitions' own, all written by
+ * {@code MovementComponent.serializeAdditionalNBT} keyed by id, because they hang off the mover's settings and mode
+ * table rather than off a field the annotation parser could find.
  *
- * <p>The shared ones are a sub-configurable {@code SharedSettings}; the per-mode and per-transition
- * ones are written by {@code MovementComponent.serializeAdditionalNBT}, keyed by id, because both
- * hang off a table rather than off a field the annotation parser could find. None of these paths
- * existed before — every number used to be a plain field on {@code CharacterMovementComponent}
- * copied into the solver struct — so all of them are pinned here.
- *
- * <p>Asserted through behaviour rather than by reading the field back: the failure that matters is
- * "the author changed a number and the mover did not", and a test that only checks a field survived
- * the trip still passes when nothing reads it.
+ * <p>Asserted through behaviour where it can be rather than by reading the field back: the failure that matters is
+ * "the author changed a number and the mover did not", and a field that survived the trip still passes when nothing
+ * reads it.
  */
 class MovementComponentNbtTest {
 
@@ -44,14 +40,11 @@ class MovementComponentNbtTest {
     }
 
     /**
-     * <b>A mode's turn generator survives the round trip, kind and dials both.</b>
-     *
-     * <p>⚠️⚠️⚠️ The first version of this field broke <b>every</b> test in this class with
-     * {@code "No payload found for class TurnGenerator"} — a {@code @Configurable} field of a type
-     * LDLib2 has no accessor for takes the whole component's serialisation down with it, not just
-     * its own row. That is why the accessor exists ({@code ESAccessors}) and why this test does not
-     * stop at "the tag contains something": a generator that wrote its id and lost its numbers
-     * would leave a character turning at somebody else's speed, silently.
+     * A mode's turn generator survives the round trip, kind and dials both. A {@code @Configurable} field of a type
+     * LDLib2 has no accessor for takes the whole component's serialisation down with it ("No payload found for class
+     * TurnGenerator" broke every test here once), which is why {@code ESAccessors} registers one. Not stopping at "the
+     * tag contains something": a generator that kept its id and lost its numbers would turn a character at somebody
+     * else's speed, silently.
      */
     @Test
     void aModesTurnGeneratorSurvivesTheRoundTrip() {
@@ -75,7 +68,7 @@ class MovementComponentNbtTest {
         assertEquals(7f, back.pitchRate, 1e-4f);
     }
 
-    /** ⚠️ And an empty slot comes back empty, which is "turn by the mover's own rate". */
+    /** And an empty slot comes back empty, which is "turn by the mover's own rate". */
     @Test
     void aModeWithNoTurnGeneratorLoadsWithoutOne() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
@@ -101,8 +94,8 @@ class MovementComponentNbtTest {
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(tag);
 
-        // ⚠️ Read back by serialising the LOADED mover, not by trusting the tag we edited: that is
-        // the difference between "the bytes said 0.75" and "the mode is holding 0.75".
+        // Read back by serialising the loaded mover, not the edited tag: "the mode is holding 0.75", not "the bytes
+        // said 0.75".
         assertEquals(
                 0.75f,
                 modeTags(loaded.serialize()).getCompound(MovementModes.GLIDING).getFloat("steering"),
@@ -137,14 +130,9 @@ class MovementComponentNbtTest {
     }
 
     /**
-     * ⭐ A settings bundle's numbers travel under the bundle's id, and changing one changes what the
-     * body does.
-     *
-     * <p>The sprint multiplier, which used to be a field on the walking mode. ⚠️ Sprinting is set
-     * on the state because {@code maxSpeed()} answers for the stance the body is actually in — as
-     * Unreal's does ({@code IsCrouching() ? MaxWalkSpeedCrouched : MaxWalkSpeed}). It used to apply
-     * the sprint multiplier whatever the stance, which made it a ceiling the mode could never
-     * reach; this test read that value and so was the last thing holding it.
+     * A settings bundle's numbers travel under the bundle's id, and changing one (the sprint multiplier) changes what
+     * the body does. Sprinting is set on the state because {@code maxSpeed()} answers for the stance the body is in,
+     * as Unreal's does ({@code IsCrouching() ? MaxWalkSpeedCrouched : MaxWalkSpeed}).
      */
     @Test
     void aSettingsBundlesNumberSurvivesTheRoundTripAndChangesTheSpeed() {
@@ -173,12 +161,10 @@ class MovementComponentNbtTest {
     }
 
     /**
-     * ⭐ A bundle a <b>transition</b> declared travels and changes the transition's decision.
-     *
-     * <p>Asserted by making the mover swim in a puddle it would have walked through: the authored
-     * threshold is the only thing that changed. That the depth reaches the fluid rule at all is the
-     * point of {@code MoveTransition.sharedSettingsClasses()} — the number lives beside the swim
-     * speed, which is the feature it belongs to, and the rule that reads it declared it.
+     * A bundle a transition declared travels and changes the transition's decision: the mover swims in a puddle it
+     * would have walked through, with only the authored threshold changed. The depth reaches the fluid rule through
+     * {@code MoveTransition.sharedSettingsClasses()}: it lives beside the swim speed, the feature it belongs to, and
+     * the rule that reads it declared it.
      */
     @Test
     void aBundleATransitionDeclaredChangesItsDecision() {
@@ -207,8 +193,8 @@ class MovementComponentNbtTest {
     }
 
     /**
-     * ⚠️ A bundle absent from the tag keeps its own defaults, on the same terms a mode does — this
-     * is what a file written before the bundle existed looks like.
+     * A bundle absent from the tag keeps its own defaults, on the same terms a mode does: what a file written before
+     * the bundle existed looks like.
      */
     @Test
     void aBundleMissingFromTheTagKeepsItsDefaults() {
@@ -227,11 +213,9 @@ class MovementComponentNbtTest {
     }
 
     /**
-     * The shared block travels as a sub-configurable, with no hand-written copy in between.
-     *
-     * <p><b>A boolean is checked beside the speed and on purpose.</b> A flag set against its
-     * default that silently failed to persist comes back as the default — a plausible, playable,
-     * entirely wrong character, and nothing would throw.
+     * The character bundle's numbers survive the round trip. A boolean is checked beside the speed on purpose: a flag
+     * set against its default that silently failed to persist comes back as the default, a plausible, playable,
+     * entirely wrong character, and nothing throws.
      */
     @Test
     void theSharedSettingsSurviveTheRoundTrip() {
@@ -250,11 +234,8 @@ class MovementComponentNbtTest {
     }
 
     /**
-     * Something absent from the tag keeps its own default rather than being zeroed.
-     *
-     * <p>This is what a file written before the mode existed looks like, and the alternative —
-     * treating absent as zero — gives a mover a sprint multiplier of 0, which reads as "cannot move
-     * while sprinting" and nothing reports it.
+     * A mode absent from the tag (what a file written before the mode existed looks like) keeps its own defaults
+     * rather than being zeroed.
      */
     @Test
     void aModeMissingFromTheTagKeepsItsDefaults() {
@@ -271,11 +252,8 @@ class MovementComponentNbtTest {
     }
 
     /**
-     * ⭐ A rule put on a mode keeps <b>its own</b> numbers, under the mode's id — the same rule
-     * class is on four modes, and each placement is set on its own.
-     *
-     * <p>A flag set on walking's fluid rule comes back on walking's, and not on falling's: written
-     * under the rule id alone, the four placements would share one slot and the last one read would
+     * A rule put on a mode keeps its own numbers, under the mode's id: the same rule class is on four modes, each
+     * placement set on its own. Written under the rule id alone, the four would share one slot and the last read would
      * set them all.
      */
     @Test
@@ -300,9 +278,8 @@ class MovementComponentNbtTest {
     }
 
     /**
-     * ⭐ <b>A mode's tags come back</b> — one an author added to walking's, beside Unreal's, and
-     * falling's untouched. Asked of the loaded body, not of the bytes: a tag written and never read
-     * back into the mode would still be in the tag.
+     * A mode's tags come back: one an author added to walking's, beside Unreal's, and falling's untouched. Asked of the
+     * loaded body, not of the bytes: a tag written and never read back into the mode would still be in the tag.
      */
     @Test
     void aModesTagsComeBack() {
@@ -339,11 +316,8 @@ class MovementComponentNbtTest {
     }
 
     /**
-     * Runs the table's transitions against {@code env} and reports the mode that results.
-     *
-     * <p>Through the real solver rather than by calling {@code evaluate} directly, because the thing
-     * worth pinning is that a table-level rule reaches the state at all — a transition list nobody
-     * consulted would still return the right answer when asked.
+     * Runs the table's transitions against {@code env} and reports the resulting mode. Through the real solver rather
+     * than {@code evaluate}: a transition list nobody consulted would still answer right when asked directly.
      */
     private static String modeAfterATick(CharacterMovementComponent mover, MoveEnv env) {
         MoveState state = mover.state();

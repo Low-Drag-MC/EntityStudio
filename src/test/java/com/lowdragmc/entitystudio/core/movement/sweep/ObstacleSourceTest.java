@@ -10,9 +10,9 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Something else in a body's way</b> (doc 58 §16): a {@link BoxList}'s second source of obstacles — a physics mod's
- * rigid bodies — swept with the boxes, the earlier (or deeper) answer winning either way; and its normals, a rigid body's
- * own surface, left as they are rather than taken for a block's face.
+ * Something else in a body's way (doc 58 §16): a {@link BoxList}'s second source of obstacles, a physics mod's rigid
+ * bodies, swept with the boxes, the earlier (or deeper) answer winning either way; and its normals, a rigid body's own
+ * surface, left as they are rather than taken for a block's face.
  */
 class ObstacleSourceTest {
 

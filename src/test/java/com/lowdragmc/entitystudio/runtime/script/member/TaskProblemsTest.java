@@ -11,10 +11,10 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A task no node can place is said, not placed</b> (doc 33 §26.10) — what the build cannot refuse, because it spans
+ * A task no node can place is said, not placed (doc 33 §26.10) — what the build cannot refuse, because it spans
  * classes or turns on the target rules: {@link ScriptMembers#problemOf}.
  *
- * <p>⚠️ The fixtures' tables are written by hand, beside them, and carry no annotation: a table the build wrote is
+ * <p>The fixtures' tables are written by hand, beside them, and carry no annotation: a table the build wrote is
  * listed in every menu of a running game, and these are wrong on purpose.
  */
 class TaskProblemsTest {

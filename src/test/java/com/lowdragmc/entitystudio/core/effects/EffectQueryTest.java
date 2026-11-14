@@ -19,7 +19,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's {@code FGameplayEffectQuery}</b> ({@code GameplayEffect.cpp} {@code Matches}) and what a body does with it —
+ * Unreal's {@code FGameplayEffectQuery} ({@code Matches}) and what a body does with it —
  * finds, removes some stacks of, re-levels and re-numbers the effects on it; and the immunity and "removes other
  * effects" components asking a list of them (doc 33 §38b).
  */
@@ -54,9 +54,9 @@ class EffectQueryTest {
     // ---- matching ----
 
     /**
-     * ⭐ <b>Every part asks what Unreal's asks</b> ({@code GameplayEffect.cpp:6110-6205}): owning tags are asset and
-     * granted tags; effect tags asset tags alone; source spec tags what the application said of itself; source aggregate
-     * tags the applier's with those; the attribute a modifier; the source object by identity; the definition by name.
+     * Every part asks what Unreal's {@code FGameplayEffectQuery::Matches} asks: owning tags are asset and granted
+     * tags; effect tags asset tags alone; source spec tags what the application said of itself; source aggregate tags
+     * the applier's with those; the attribute a modifier; the source object by identity; the definition by name.
      */
     @Test
     void everyPartAsksWhatUnrealsAsks() {
@@ -126,7 +126,7 @@ class EffectQueryTest {
         assertTrue(EffectQuery.EMPTY.isEmpty() && EffectQuery.EMPTY.matches(spec), "the empty query: everything");
     }
 
-    /** ⭐ All parts must hold; handles it is told to ignore never match; a custom match is asked too. */
+    /** All parts must hold; handles it is told to ignore never match; a custom match is asked too. */
     @Test
     void allPartsMustHoldAndTheIgnoredNeverMatch() {
         Body body = new Body();
@@ -164,8 +164,8 @@ class EffectQueryTest {
     // ---- what a body does with one ----
 
     /**
-     * ⭐ <b>Removing by query takes off the stacks asked</b> — Unreal's {@code RemoveActiveEffects(Query,
-     * StacksToRemove)}: two of three, and all at -1; and counts every match, a count taken down included.
+     * Removing by query takes off the stacks asked — Unreal's {@code RemoveActiveEffects(Query, StacksToRemove)}: two
+     * of three, and all at -1; and counts every match, a count taken down included.
      */
     @Test
     void removingByQueryTakesOffTheStacksAsked() {
@@ -182,7 +182,7 @@ class EffectQueryTest {
     }
 
     /**
-     * ⭐ <b>A level set on an effect that is on is what its modifiers are worth from then</b> — Unreal's
+     * A level set on an effect that is on is what its modifiers are worth from then — Unreal's
      * {@code SetActiveGameplayEffectLevel}; its clock goes on as it was.
      */
     @Test
@@ -210,7 +210,7 @@ class EffectQueryTest {
     }
 
     /**
-     * ⭐ <b>A Set By Caller number set on an effect that is on is what it is worth from then</b> — Unreal's
+     * A Set By Caller number set on an effect that is on is what it is worth from then — Unreal's
      * {@code UpdateActiveGameplayEffectSetByCallerMagnitude}.
      */
     @Test
@@ -230,9 +230,10 @@ class EffectQueryTest {
     }
 
     /**
-     * ⭐ <b>Asleep, its numbers are worked out again all the same</b> — Unreal recalculates whatever the inhibition
-     * ({@code GameplayEffect.cpp:3870, 3883}): what a client is sent, and what it installs once it wakes, is the new
-     * number. And one stack of a modifier reads its worth whatever its tag requirements ({@code :2033-2046}).
+     * Asleep, its numbers are worked out again all the same — Unreal's {@code SetActiveGameplayEffectLevel} and
+     * {@code UpdateActiveGameplayEffectSetByCallerMagnitude} recalculate whatever the inhibition: what a client is
+     * sent, and what it installs once it wakes, is the new number. And one stack of a modifier reads its worth whatever
+     * its tag requirements, as {@code CalculateModifierMagnitudes} does.
      */
     @Test
     void asleepItsNumbersAreWorkedOutAgainAllTheSame() {
@@ -285,8 +286,9 @@ class EffectQueryTest {
     // ---- the two components that ask a list of them ----
 
     /**
-     * ⭐ <b>An immunity turns away what any of its queries names</b> — Unreal 5.8's {@code ImmunityQueries}
-     * ({@code ImmunityGameplayEffectComponent.cpp:63-70}); a query that asks nothing turns away nothing.
+     * An immunity turns away what any of its queries names — Unreal 5.8's {@code ImmunityQueries}, in
+     * {@code UImmunityGameplayEffectComponent::AllowGameplayEffectApplication}; a query that asks nothing turns away
+     * nothing.
      */
     @Test
     void anImmunityTurnsAwayWhatAnyOfItsQueriesNames() {
@@ -312,16 +314,15 @@ class EffectQueryTest {
     }
 
     /**
-     * ⭐ <b>Removing other effects takes off what any query names, never its own</b> — Unreal 5.8's
+     * Removing other effects takes off what any query names, never its own — Unreal 5.8's
      * {@code RemoveGameplayEffectQueries}, sparing its own definition for every query.
      */
     @Test
     void removingOtherEffectsTakesOffWhatAnyQueryNamesNeverItsOwn() {
         Body body = new Body();
-        // ⚠️ the cure changes health itself, so the SECOND query names it: Unreal spares its own only for the first,
-        // its
-        // handles moved into that one in the loop (RemoveOtherGameplayEffectComponent.cpp:38-48) — this is where ours
-        // and Unreal's differ
+        // the cure changes health itself, so the SECOND query names it. This is where ours and Unreal's differ: Unreal
+        // spares its own only for the first, its handles moved into that one in the loop
+        // (URemoveOtherGameplayEffectComponent::OnGameplayEffectApplied)
         EffectDef cure = EffectDef.builder("es:cure")
                 .lasting(10f)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, 1f))

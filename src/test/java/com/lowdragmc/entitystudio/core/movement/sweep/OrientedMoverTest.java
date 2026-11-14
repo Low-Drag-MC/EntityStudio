@@ -11,13 +11,11 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A turned body moved through the blocks</b> (doc 43, R9.4) — {@code Entity.move}'s answers, against
- * the body's up.
+ * A turned body moved through the blocks (doc 43): {@code Entity.move}'s answers, against the body's up.
  *
- * <p>⭐ Every case is written standing the world's way up and then run again in each of the six
- * frames a quarter turn apart — the world turned with it, which for blocks is still blocks. A body
- * standing on a wall has to do exactly what a body standing on a floor does, turned: that one
- * property covers the floor, the four walls and the ceiling at once.
+ * <p>Every case is written standing the world's way up and run again in each of the six frames a quarter turn apart,
+ * the world turned with it (which for blocks is still blocks). A body on a wall has to do exactly what a body on a
+ * floor does, turned: that one property covers the floor, the four walls and the ceiling at once.
  */
 class OrientedMoverTest {
 
@@ -116,7 +114,7 @@ class OrientedMoverTest {
     /** A floor under the feet: the top of the block the body stands on is y = 0. */
     private static final double[] FLOOR = {-8, -1, -8, 8, 0, 8};
 
-    /** ⭐ Walking along the floor, pressing into it as the walking mode does: all of it made, and on the ground. */
+    /** Walking along the floor, pressing into it as the walking mode does: all of it made, and on the ground. */
     @Test
     void walkingAlongTheFloor() {
         everyWayUp(new Case(new double[][] {FLOOR}, 0.2, -0.005, 0.1, 0.6, true), (up, a) -> {
@@ -131,14 +129,13 @@ class OrientedMoverTest {
     }
 
     /**
-     * ⭐⭐ Where a body lands it rests on the floor, not in it: the next move off the floor is all
-     * made, and meets nothing — a jump, a bounce.
+     * Where a body lands it rests on the floor, not in it: the next move off the floor (a jump, a bounce) is all made
+     * and meets nothing.
      *
-     * <p>It used to land a skin deep, and the move after began by being pushed out: it made a little
-     * more along its up than it asked, which is how a collision along up is told, and the solver
-     * dropped the upward velocity as it does for a head meeting a ceiling. Every jump and every
-     * bounce off a surface a turned body had landed on died after one tick — found by a slime wall
-     * that bounced a body half a block (doc 43, R9.5).
+     * <p>It once landed a skin deep, and the move after began by being pushed out: it made a little more along its up
+     * than it asked, which is how a collision along up is told, so the solver dropped the upward velocity as for a head
+     * meeting a ceiling. Every jump and bounce off a surface a turned body had landed on died after one tick (a slime
+     * wall bounced a body half a block).
      */
     @Test
     void aBodyThatLandedLeavesTheFloorFreely() {
@@ -253,7 +250,7 @@ class OrientedMoverTest {
         assertFalse(moveOver(block, new BodyBox(top, false), 0.4).steppedUp, "onto one that may not: no step");
     }
 
-    /** ⭐ A half-block step: climbed, and stood on. */
+    /** A half-block step: climbed, and stood on. */
     @Test
     void steppingUpAHalfBlock() {
         double[] step = {0.5, 0, -8, 3, 0.5, 8};
@@ -294,8 +291,8 @@ class OrientedMoverTest {
     }
 
     /**
-     * ⭐ A body leaning off the grid finds a block's top too steep to stand on: stood up 50° from the
-     * world's, a block top tips at 50° under it, past Unreal's 44.8° — so no step lands there.
+     * A body leaning off the grid finds a block's top too steep to stand on: stood up 50° from the world's, a block top
+     * tips at 50° under it, past Unreal's 44.8°, so no step lands there.
      */
     @Test
     void aBlockTopTooSteepIsNoStep() {
@@ -356,9 +353,9 @@ class OrientedMoverTest {
             assertEquals(0.4, a.mz, EPS, up + ": and all of the part along it");
             assertTrue(a.horizontal, up);
             assertTrue(a.onGround, up);
-            // ⚠️ by sliding, not by a step: a step up that finds nothing to climb slides along the
-            // wall on its own way across, gets further than a slide that stopped at the crease, and
-            // would pass everything above having hidden the crease being lost
+            // by sliding, not by a step: a step up that finds nothing to climb slides along the wall on its own way
+            // across, gets further than a slide that stopped at the crease, and would pass everything above having
+            // hidden the crease being lost
             assertFalse(a.stepped, up + ": along the crease, not over anything");
         });
     }

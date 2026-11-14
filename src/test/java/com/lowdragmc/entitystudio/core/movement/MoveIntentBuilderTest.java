@@ -10,11 +10,10 @@ import org.junit.jupiter.api.Test;
 /**
  * How several things asking for movement at once add up to one request.
  *
- * <p>The rules are stated on the class and each of them is a decision that could reasonably have
- * gone the other way, so each of them gets an assertion. The one that is not a matter of taste is
- * <b>where the clamp happens</b>: clamping per contribution rather than once at the end makes the
- * answer depend on the order producers ran in, and tree order is not something an author thinks
- * about while dragging objects around.
+ * <p>The rules are stated on the class and each could reasonably have gone the other way, so each gets an assertion.
+ * The one that is not a matter of taste is where the clamp happens: clamping per contribution rather than once at the
+ * end makes the answer depend on the order producers ran in, and tree order is not something an author thinks about
+ * while dragging objects around.
  */
 class MoveIntentBuilderTest {
 
@@ -149,13 +148,12 @@ class MoveIntentBuilderTest {
     }
 
     /**
-     * ⚠️ <b>Reading the builder must not turn it into a contribution.</b>
+     * Reading the builder must not turn it into a contribution.
      *
-     * <p>The readers answer from the character block, which is created lazily — so a reader written
-     * to go through the same accessor the writers do would mint it, and minting is what sets
-     * {@code touched}. The symptom would be every mover in the world reporting itself as steered as
-     * soon as anything asked it a question, which is the exact fault
-     * {@code gatherAndApply}'s branch exists to avoid.
+     * <p>The readers answer from the character block, which is created lazily — a reader going through the writers'
+     * accessor would mint it, and minting is what sets {@code touched}. Every mover in the world would then report
+     * itself steered as soon as anything asked it a question, the exact fault {@code gatherAndApply}'s branch exists
+     * to avoid.
      */
     @Test
     void readingTheBuilderIsNotAContribution() {

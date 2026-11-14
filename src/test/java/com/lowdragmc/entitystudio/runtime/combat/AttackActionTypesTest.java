@@ -10,7 +10,7 @@ import net.minecraft.nbt.ListTag;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-/** <b>Kinds of More Actions, by id</b> — what a file can say about them, and what registering can. */
+/** Kinds of More Actions, by id — what a file can say about them, and what registering can. */
 class AttackActionTypesTest {
 
     /** Two kinds of action, to register against each other. */
@@ -51,11 +51,9 @@ class AttackActionTypesTest {
     }
 
     /**
-     * ⭐ <b>A malformed id in a file costs that action, not the asset</b> — an empty or namespace-less
-     * {@code type} loads as an action kept for later, like any kind this build lacks.
-     *
-     * <p>⚠️ It threw from the kind's constructor, through nothing that caught it, and a clip or montage
-     * with {@code more:[{type:"grab"}]} lost every notify it had.
+     * A malformed id in a file costs that action, not the asset: an empty or namespace-less {@code type} loads as
+     * an action kept for later, like any kind this build lacks. It used to throw from the kind's constructor,
+     * uncaught, and a clip or montage with {@code more:[{type:"grab"}]} lost every notify it had.
      */
     @Test
     void aMalformedIdLoadsAsAnUnknownAction() {
@@ -81,9 +79,8 @@ class AttackActionTypesTest {
     }
 
     /**
-     * ⭐ <b>An id another class has is refused</b> — handing that kind back would save one class's
-     * actions under the id and load them as the other's, their fields gone. The same class twice is the
-     * same kind.
+     * An id another class has is refused: handing that kind back would save one class's actions under the id and
+     * load them as the other's, their fields gone. The same class twice is the same kind.
      */
     @Test
     void anIdAnotherClassHasIsRefused() {

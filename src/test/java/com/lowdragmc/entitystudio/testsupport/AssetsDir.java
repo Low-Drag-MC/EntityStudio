@@ -8,16 +8,14 @@ import java.nio.file.Path;
 /**
  * Points {@link LDLib2#getAssetsDir()} at a temporary directory for the duration of a test.
  *
- * <p>⚠️ <b>Why reflection and not the public call.</b> {@code getAssetsDir()} derives the folder
- * from {@code FMLLoader.getGamePath()} the first time it is asked, and outside a launched game
- * that is null — so every code path that resolves a {@code file(./ldlib2/assets/…)} reference
- * throws in a plain JUnit run, and the only tests that could be written for those paths were the
- * ones that stop before the folder is needed (a malformed reference, a null, a name with no
- * prefix). That is why {@code ScriptFileTest} was seven assertions that a reference is <b>not</b>
- * a file and not one that any reference is, which {@code return null;} satisfies completely.
+ * <p>Reflection, not the public call: {@code getAssetsDir()} derives the folder from the game path the first time
+ * it is asked, and outside a launched game there is none, so every path that resolves a
+ * {@code file(./ldlib2/assets/…)} reference throws in plain JUnit. Without this the only testable cases are the ones
+ * that stop before the folder is needed — {@code ScriptFileTest} was once only assertions that a reference is not a
+ * file, which {@code return null;} satisfies.
  *
- * <p>The field is memoised, so writing it is the same thing a launched game does once at startup;
- * nothing here changes the shape {@code AssetFile} reads, only where it looks.
+ * <p>The field is memoised, so writing it is what a launched game does once at startup; it changes only where
+ * {@code AssetFile} looks, not what it reads.
  */
 public final class AssetsDir {
 

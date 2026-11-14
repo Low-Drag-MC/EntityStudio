@@ -29,14 +29,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Modes put on and taken off a running mover</b> — Unreal's {@code AddMovementModeFromObject}
- * and {@code RemoveMovementMode}, and the registration both of them owe.
+ * Modes put on and taken off a running mover: Unreal's {@code AddMovementModeFromObject} and
+ * {@code RemoveMovementMode}, and the registration both owe.
  *
- * <p>What these pin is the bookkeeping around the table, because the table itself is simple and
- * the ways round it are not: a mode added without its settings reads null and does nothing; a mode
- * removed while the body is in it leaves a body in no mode, which the solver skips every tick of;
- * and a registration that is not paired with an unregistration is a mode that set itself up twice
- * or tore itself down never.
+ * <p>These pin the bookkeeping around the table: a mode added without its settings reads null and does nothing; a
+ * mode removed while the body is in it leaves a body in no mode, which the solver skips every tick of; and a
+ * registration not paired with an unregistration is a mode that set itself up twice or never tore itself down.
  */
 class RuntimeModesTest {
 
@@ -164,7 +162,7 @@ class RuntimeModesTest {
 
     // ---- adding ----
 
-    /** ⭐ Added, found, registered under its id — and the rules it brought with it. */
+    /** Added, found, registered under its id, and the rules it brought with it. */
     @Test
     void anAddedModeIsRegisteredWithItsRules() {
         List<String> events = new ArrayList<>();
@@ -200,7 +198,7 @@ class RuntimeModesTest {
     }
 
     /**
-     * ⚠️ Replacing the mode the body is <b>in</b>: out of the old, into the new, the body staying
+     * Replacing the mode the body is in: out of the old, into the new, the body staying
      * under the same id. Unreal swaps the object and nothing more, so its new mode's first tick is
      * one it was never activated for.
      */
@@ -249,7 +247,7 @@ class RuntimeModesTest {
     // ---- removing ----
 
     /**
-     * ⭐⭐ Removing the mode the body is <b>in</b> sends it to the starting mode, properly — out of
+     * Removing the mode the body is in sends it to the starting mode, properly — out of
      * the one going, into the one it lands in. Left where it was, the body would be in a mode that
      * no longer exists: the solver skips a tick like that, every tick, silently.
      */
@@ -269,7 +267,7 @@ class RuntimeModesTest {
     }
 
     /**
-     * ⚠️ And when the mode going <b>is</b> the starting mode, the body goes somewhere else — the
+     * And when the mode going is the starting mode, the body goes somewhere else — the
      * starting mode is exactly the one place it cannot be sent.
      */
     @Test
@@ -299,7 +297,7 @@ class RuntimeModesTest {
     }
 
     /**
-     * Registration and unregistration come in pairs for rules <b>added for the id</b> too: such a
+     * Registration and unregistration come in pairs for rules added for the id too: such a
      * rule stays on the table for the next mode under the id, but it cannot run while there is
      * none, so it is told it has left and told again when it is back.
      */
@@ -328,7 +326,7 @@ class RuntimeModesTest {
                 events);
     }
 
-    /** ⚠️ One rule object put on two modes is registered once, and outlives either of them. */
+    /** One rule object put on two modes is registered once, and outlives either of them. */
     @Test
     void aRuleOnTwoModesIsRegisteredOnceAndStaysWhileEitherRuns() {
         List<String> events = new ArrayList<>();
@@ -374,7 +372,7 @@ class RuntimeModesTest {
     }
 
     /**
-     * ⭐ A bundle a mode's <b>own</b> rule declares is installed — Unreal gathers the settings of the
+     * A bundle a mode's own rule declares is installed — Unreal gathers the settings of the
      * transitions on every mode, not only of the state machine's global ones. The fluid rule reads
      * the swim depth; put on walking, on a mover with no swimming mode to declare the bundle for it,
      * it would read null and never fire.
@@ -393,7 +391,7 @@ class RuntimeModesTest {
 
     // ---- building ----
 
-    /** ⭐ The modes {@code buildModes} puts are registered when the table is built — Unreal's
+    /** The modes {@code buildModes} puts are registered when the table is built — Unreal's
      * state machine hands each mode {@code OnRegistered} as it takes it. */
     @Test
     void theBuiltModesAreRegisteredOnceWhenTheTableIsBuilt() {

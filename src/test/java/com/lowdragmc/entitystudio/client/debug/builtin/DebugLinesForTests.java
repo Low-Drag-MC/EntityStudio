@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import java.util.List;
 
 /**
- * <b>Reading a debugger's lines in a test</b> — the few ways every debugger test looks at what a debugger said, once,
+ * Reading a debugger's lines in a test — the few ways every debugger test looks at what a debugger said, once,
  * so a failure prints the lines the same way in all of them.
  */
 final class DebugLinesForTests {

@@ -15,7 +15,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal 5.8's Additional Effects component</b> ({@code AdditionalEffectsGameplayEffectComponent.cpp}) — what an
+ * Unreal 5.8's Additional Effects component ({@code UAdditionalEffectsGameplayEffectComponent}) — what an
  * effect brings on application, under the applier's tags and made afresh or from the application, and what it brings as
  * it comes off by how it ended; what it brought that comes off with it; and a count taken down rather than the whole
  * effect (doc 33 §38a).
@@ -48,9 +48,9 @@ class AdditionalEffectsTest {
     // ---- on application ----
 
     /**
-     * ⭐ <b>What it brings on application waits for the applier's tags</b> — Unreal's {@code CanApply} on the captured
-     * source's actor tags ({@code .cpp:44}, {@code GameplayEffect.cpp:1507-1511}): an enraged attacker's strike brings
-     * the burn, a calm one's does not.
+     * What it brings on application waits for the applier's tags — Unreal's
+     * {@code FConditionalGameplayEffect::CanApply} on the captured source's actor tags: an enraged attacker's strike
+     * brings the burn, a calm one's does not.
      */
     @Test
     void whatItBringsOnApplicationWaitsForTheAppliersTags() {
@@ -73,9 +73,9 @@ class AdditionalEffectsTest {
     }
 
     /**
-     * ⭐ <b>Made from the application when the component says so</b> — Unreal's
-     * {@code bOnApplicationCopyDataFromOriginalSpec} and {@code InitializeFromLinkedSpec} ({@code .cpp:47-51}): the
-     * follow-up reads the application's Set By Caller numbers, where one made afresh reads none.
+     * Made from the application when the component says so — Unreal's {@code bOnApplicationCopyDataFromOriginalSpec}
+     * and {@code InitializeFromLinkedSpec}: the follow-up reads the application's Set By Caller numbers, where one made
+     * afresh reads none.
      */
     @Test
     void madeFromTheApplicationItReadsItsSetByCaller() {
@@ -101,8 +101,8 @@ class AdditionalEffectsTest {
     // ---- as it comes off ----
 
     /**
-     * ⭐⭐ <b>What comes on as it comes off goes by how it ended</b> — Unreal's {@code OnCompleteNormal} when it runs out,
-     * {@code OnCompletePrematurely} when it is taken off early, {@code OnCompleteAlways} either way ({@code .cpp:99-115}).
+     * What comes on as it comes off goes by how it ended — Unreal's {@code OnCompleteNormal} when it runs out,
+     * {@code OnCompletePrematurely} when it is taken off early, {@code OnCompleteAlways} either way.
      */
     @Test
     void whatComesOnAsItComesOffGoesByHowItEnded() {
@@ -138,9 +138,8 @@ class AdditionalEffectsTest {
     }
 
     /**
-     * ⭐⭐ <b>What it brought comes off with it, as many stacks as it says</b> — {@code RemoveGrantedEffectOnEnd} with
-     * {@code StackCountToRemove} ({@code .cpp:117-127}, {@code GameplayEffect.h:510-518}): two of three stacks; all of
-     * them at -1; none when it keeps its own lifetime.
+     * What it brought comes off with it, as many stacks as it says — Unreal's {@code RemoveGrantedEffectOnEnd} with
+     * {@code StackCountToRemove}: two of three stacks; all of them at -1; none when it keeps its own lifetime.
      */
     @Test
     void whatItBroughtComesOffWithItAsManyStacksAsItSays() {
@@ -182,8 +181,8 @@ class AdditionalEffectsTest {
     }
 
     /**
-     * ⚠️ As Unreal's, <b>every</b> effect of that definition on the body comes off — a query by definition
-     * ({@code .cpp:123-125}), not a list of what this one applied: a plate somebody else put on goes too.
+     * As Unreal's, every effect of that definition on the body comes off — a query by definition, not a list of what
+     * this one applied: a plate somebody else put on goes too.
      */
     @Test
     void everyEffectOfThatDefinitionComesOffWhoeverAppliedIt() {
@@ -213,10 +212,10 @@ class AdditionalEffectsTest {
     }
 
     /**
-     * ⭐⭐ <b>A removal that sets off another takes each stack once</b> — Unreal holds the list still while it takes
-     * effects off by query ({@code GameplayEffect.cpp:5697-5698}). The blessing comes off, and a stack of every slow with
-     * it: the newest slow, two stacks, loses one; the older one comes off whole and shatters, and the shatter takes off
-     * the ward under both — which must not bring the newest slow round again.
+     * A removal that sets off another takes each stack once — Unreal holds the list still while it takes effects off by
+     * query (the scope lock in {@code RemoveActiveEffects}). The blessing comes off, and a stack of every slow with it:
+     * the newest slow, two stacks, loses one; the older one comes off whole and shatters, and the shatter takes off the
+     * ward under both — which must not bring the newest slow round again.
      */
     @Test
     void aRemovalThatSetsOffAnotherTakesEachStackOnce() {
@@ -259,10 +258,10 @@ class AdditionalEffectsTest {
     }
 
     /**
-     * ⭐⭐ <b>What comes on as it comes off sees the applier as it is then</b> — Unreal reads the instigator's tags again
-     * for every spec it makes ({@code RecaptureSourceActorTags}, {@code GameplayEffect.cpp:1859-1863}), the linked one a
-     * removal brings included: the attacker who froze them calm and is enraged by the time the freeze breaks gets the
-     * shatter's enraged bonus. When the body cannot look the applier up, what the freeze captured stands.
+     * What comes on as it comes off sees the applier as it is then — Unreal reads the instigator's tags again for every
+     * spec it makes ({@code RecaptureSourceActorTags}), the linked one a removal brings included: the attacker who
+     * froze them calm and is enraged by the time the freeze breaks gets the shatter's enraged bonus. When the body
+     * cannot look the applier up, what the freeze captured stands.
      */
     @Test
     void whatComesOnAsItComesOffSeesTheApplierAsItIsThen() {
@@ -290,7 +289,10 @@ class AdditionalEffectsTest {
         assertEquals(15f, body.health(), EPS, "⭐⭐ enraged by the time it broke: the shatter's bonus");
     }
 
-    /** What comes off with it is the authority's to take off, as what comes on is ({@code .cpp:12-19}). */
+    /**
+     * What comes off with it is the authority's to take off, as what comes on is — Unreal binds the removal only on
+     * the authority ({@code OnActiveGameplayEffectAdded}).
+     */
     @Test
     void aCopyThatDoesNotDecideTakesNothingOff() {
         Body body = new Body();
@@ -314,10 +316,9 @@ class AdditionalEffectsTest {
     // ---- a count taken down ----
 
     /**
-     * ⭐ <b>Taking stacks off is not taking the effect off</b> — Unreal's {@code RemoveActiveGameplayEffect(Handle,
-     * StacksToRemove)} ({@code GameplayEffect.cpp:4834-4840}): fewer stacks, the modifiers worth fewer, the count's
-     * listeners told — and none of what a removal brings; as many or more stacks than it has, or none named, and the
-     * whole effect comes off.
+     * Taking stacks off is not taking the effect off — Unreal's {@code RemoveActiveGameplayEffect(Handle,
+     * StacksToRemove)}: fewer stacks, the modifiers worth fewer, the count's listeners told — and none of what a
+     * removal brings; as many or more stacks than it has, or none named, and the whole effect comes off.
      */
     @Test
     void takingStacksOffIsNotTakingTheEffectOff() {

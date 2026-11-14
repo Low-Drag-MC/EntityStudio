@@ -7,16 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Creative flight is switched on by a request now, not by vanilla's double tap</b> — doc 28 §4.
+ * Creative flight is switched on by a request, not by vanilla's double tap — doc 28 §4.
  *
- * <p>None of this was reachable before. The toggle lived in {@code LocalPlayer.aiStep}, behind a
- * keyboard and a client, so the only thing a test could do was set {@code Abilities.flying} and
- * watch the physics; whether a body <i>may decide</i> to fly, and what happens when it lands, were
- * vanilla's and untested here. They are the simulation's now, which means they are a pure function
- * of a state and a request.
- *
- * <p>The point of the move is the first test: a mover whose prefab binds nothing to the toggle has
- * no creative flight at all, however creative the player is.
+ * <p>The toggle used to live in {@code LocalPlayer.aiStep}, behind a keyboard and a client. It is the simulation's
+ * now, so whether a body may decide to fly, and what happens when it lands, are a pure function of a state and a
+ * request. The point of the move is the first test: a mover whose prefab binds nothing to the toggle has no creative
+ * flight at all, however creative the player is.
  */
 class FlightToggleTest {
 
@@ -35,9 +31,8 @@ class FlightToggleTest {
     }
 
     /**
-     * <b>The whole reason this moved.</b> A prefab that never asks does not fly, and nothing about
-     * the player says otherwise — this is what "an empty mover does nothing" has to mean for a
-     * body that happens to be a creative-mode player.
+     * The reason this moved. A prefab that never asks does not fly, and nothing about the player says otherwise —
+     * what "an empty mover does nothing" has to mean for a body that happens to be a creative-mode player.
      */
     @Test
     void aMoverThatNeverAsksNeverFliesHoweverCreativeThePlayerIs() {
@@ -50,12 +45,9 @@ class FlightToggleTest {
     }
 
     /**
-     * One tap takes off, the next one comes back down — with a tick of nothing between them,
-     * because that is what "the next one" means.
-     *
-     * <p>⚠️ Two asks with no gap are <b>one</b> hold and flip once; that is
-     * {@link #holdingTheRequestFlipsItOnceNotEveryTick}, and writing this test without the release
-     * is how I first convinced myself the toggle was broken.
+     * One tap takes off, the next one comes back down — with a tick of nothing between them, because that is what
+     * "the next one" means: two asks with no gap are one hold and flip once
+     * ({@link #holdingTheRequestFlipsItOnceNotEveryTick}). Without the release this test reads as a broken toggle.
      */
     @Test
     void aTapTakesOffAndTheNextOneComesBackDown() {
@@ -72,7 +64,7 @@ class FlightToggleTest {
     }
 
     /**
-     * ⚠️ <b>Held, not tapped.</b> An author may wire the request to a key rather than to a
+     * Held, not tapped. An author may wire the request to a key rather than to a
      * double-tap trigger, and a toggle applied once per tick would flip twenty times a second — the
      * body would flicker in and out of flight and no test that ran a single tick would see it.
      */
@@ -100,7 +92,7 @@ class FlightToggleTest {
     }
 
     /**
-     * <b>Permission is still vanilla's.</b> A survival player asking gets nothing — the request is
+     * Permission is still vanilla's. A survival player asking gets nothing — the request is
      * remembered, because it is the author's, but the rule that puts a body into flight asks the
      * game mode too.
      */
@@ -114,10 +106,8 @@ class FlightToggleTest {
     }
 
     /**
-     * Losing the permission mid-flight puts the body down and <b>forgets the decision</b>.
-     *
-     * <p>The second half matters: leaving the flag set would mean that switching back to creative
-     * later resumed flight out of nowhere, which is not what the last thing the player did said.
+     * Losing the permission mid-flight puts the body down and forgets the decision: left set, switching back to
+     * creative later would resume flight out of nowhere.
      */
     @Test
     void losingPermissionMidFlightClearsTheDecisionToo() {
@@ -132,7 +122,7 @@ class FlightToggleTest {
     }
 
     /**
-     * <b>Touching down ends it</b>, as vanilla's does — and it is the simulation that says so, so a
+     * Touching down ends it, as vanilla's does — and it is the simulation that says so, so a
      * replay lands the same way.
      */
     @Test

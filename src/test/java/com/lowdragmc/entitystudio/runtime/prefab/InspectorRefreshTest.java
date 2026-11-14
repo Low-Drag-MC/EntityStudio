@@ -14,39 +14,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Instantiating a prefab must not touch the editor.</b>
+ * Instantiating a prefab must not touch the editor. It once crashed the game: the client's entity tick copied a
+ * prefab, a component's {@code @ConfigSetter} ran during deserialization and called {@code InspectorRefresh.request()},
+ * and the editor's Inspector threw while being torn down from inside the entity tick.
  *
- * <p>The failure this pins crashed the game, and the path to it is entirely reasonable-looking at
- * every step:
+ * <p>The root is a property of LDLib2 that is easy to forget: a {@code @ConfigSetter} runs both when a person edits an
+ * inspector row and when {@code PersistedParser} reads a value out of NBT. Several components ask the editor to
+ * rebuild its panel from such a setter (correctly, for the first case), so every entity that mounted a prefab rebuilt
+ * the Inspector for an object unrelated to what was being instantiated.
  *
- * <pre>{@code
- * ClientLevel.tickEntities -> ESEntityTicker -> PrefabInstance.create -> ESObject.deepCopy
- *   -> ESComponent.deserialize -> @ConfigSetter -> SkinnedMeshRendererComponent.setRootBoneRef
- *     -> InspectorRefresh.request() -> ESEditor.onObjectSelected -> Inspector.clear()
- *       -> UIElement.removeChild -> ArrayIndexOutOfBoundsException
- * }</pre>
- *
- * <p>The root of it is a property of LDLib2 that is easy to forget: a {@code @ConfigSetter} runs
- * both when a person edits an inspector row and when {@code PersistedParser} reads a value out of
- * NBT. Six components ask the editor to rebuild its panel from such a setter — correctly, for the
- * first case — so every entity that mounted a prefab rebuilt the editor's Inspector, from inside the
- * client's entity tick, for an object that had nothing to do with what was being instantiated.
- *
- * <p>It was reachable the whole time and nothing had reached it, because until prefabs became the
- * editor's document there was no way to have an object selected in the Inspector <i>and</i> a
- * freshly-saved prefab to mount.
- *
- * <p>Asserted headlessly and without an editor: the handler is the inversion point, so a test can be
- * the editor.
+ * <p>Asserted headlessly: the handler is the inversion point, so a test can be the editor.
  */
 class InspectorRefreshTest {
 
     @BeforeAll
     static void registerAccessorsAndTypes() {
         HeadlessAccessors.registerAll();
-        // ⚠️ Without this ESComponents.create returns null, ESObject.copyInto DROPS the component
-        // with a warning, and every assertion below passes because nothing was copied. The first
-        // version of this file did exactly that and survived its own mutation test.
+        // Without this ESComponents.create returns null, ESObject.copyInto drops the component with a warning, and
+        // every assertion below passes because nothing was copied (an earlier version of this file did exactly that).
         ESComponents.register(SKINNED, SkinnedMeshRendererComponent::new);
     }
 
@@ -90,12 +75,9 @@ class InspectorRefreshTest {
     }
 
     /**
-     * <b>The path really is live.</b> Deserialising this component <i>does</i> reach the editor —
-     * which is the whole bug, and asserting it here is what stops the two tests below from passing
-     * because nothing happened.
-     *
-     * <p>Straight to {@code deserializeNBT}, bypassing {@code ESComponent.deserialize}: that is
-     * precisely the call the suppression wraps, so this is the un-suppressed control.
+     * The path really is live: deserialising this component does reach the editor, which stops the two tests below
+     * from passing because nothing happened. Straight to {@code deserializeNBT}, bypassing
+     * {@code ESComponent.deserialize}, which is the call the suppression wraps: this is the un-suppressed control.
      */
     @Test
     void deserialisingThisComponentReallyDoesReachTheEditor() {
@@ -111,11 +93,9 @@ class InspectorRefreshTest {
     }
 
     /**
-     * <b>The one that crashed.</b> Instantiating is a load, and a load is not an edit.
-     *
-     * <p>The copy is checked for content as well as the counter for zero: a component that failed
-     * to register is dropped by {@code copyInto} with only a warning, and an empty copy refreshes
-     * nothing either.
+     * The one that crashed: instantiating is a load, and a load is not an edit. The copy is checked for content as
+     * well as the counter for zero, because a component that failed to register is dropped by {@code copyInto} with
+     * only a warning, and an empty copy refreshes nothing either.
      */
     @Test
     void instantiatingAPrefabDoesNotTouchTheInspector() {
@@ -144,12 +124,9 @@ class InspectorRefreshTest {
     }
 
     /**
-     * The suppression is a depth, not a flag, and it unwinds.
-     *
-     * <p>Nesting is the ordinary case — a tree loads an object which loads a component — so a flag
-     * would be cleared by the innermost scope and let every enclosing one through. And a scope that
-     * did not unwind would silence the editor for the rest of the session, which is a much quieter
-     * failure than the crash it replaced.
+     * The suppression is a depth, not a flag, and it unwinds. Nesting is the ordinary case (a tree loads an object
+     * which loads a component), so a flag would be cleared by the innermost scope; and a scope that did not unwind
+     * would silence the editor for the rest of the session, a much quieter failure than the crash it replaced.
      */
     @Test
     void theSuppressionNestsAndUnwinds() {
@@ -170,18 +147,11 @@ class InspectorRefreshTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A load on another thread is not a load on this one</b> — and it used to be.
-     *
-     * <p>The depth was a process-wide {@code int}, while <b>both sides of a single-player game
-     * deserialize components</b>: the integrated server mounting a prefab on an entity, the client
-     * running the editor. So a server-thread load silenced a client-thread edit happening at the same
-     * moment — and, because two unsynchronised {@code ++}/{@code --} pairs lose an update, it could
-     * leave the depth permanently above zero, which silenced <b>every</b> refresh for the rest of the
-     * process. Exactly the quiet failure the test above warns about, reached by a route it did not
-     * cover.
-     *
-     * <p>Found by the {@code es_inspector} UI scenario, which is green on its own and red in a full
-     * run — the difference being whether a scenario that spawns entities has gone first.
+     * A load on another thread is not a load on this one. Both sides of a single-player game deserialize components
+     * (the integrated server mounting a prefab, the client running the editor). With a process-wide depth, a
+     * server-thread load silenced a client-thread edit at the same moment, and two unsynchronised {@code ++}/{@code --}
+     * pairs could lose an update and leave the depth above zero for good, silencing every refresh for the rest of the
+     * process: the quiet failure the test above warns about.
      */
     @Test
     void aLoadOnAnotherThreadDoesNotSilenceThisOne() throws Exception {
@@ -209,12 +179,9 @@ class InspectorRefreshTest {
     }
 
     /**
-     * ⚠️ <b>And the mirror of it: only the editor's own thread may rebuild the editor.</b>
-     *
-     * <p>The handler tears down and rebuilds UI elements, so running it from a simulation thread is
-     * the same crash this file was written for, one thread over. The rule used to hold by accident
-     * (one process-wide depth silenced everybody during any load); once that became per-thread it had
-     * to be said out loud.
+     * And the mirror of it: only the editor's own thread may rebuild the editor. The handler tears down and rebuilds
+     * UI elements, so running it from a simulation thread is the same crash, one thread over. Once the depth became
+     * per-thread this no longer held by accident and had to be said out loud.
      */
     @Test
     void aRequestFromAnotherThreadIsIgnored() throws Exception {

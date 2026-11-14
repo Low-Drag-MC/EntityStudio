@@ -20,7 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>F3+R's messages</b> (doc 50 §5.6): what the server writes is what the client reads — a message read wrong drops
+ * F3+R's messages (doc 50 §5.6): what the server writes is what the client reads — a message read wrong drops
  * the connection, so the largest the server makes are read back too — and the lines the debug view prints over a body
  * read as Unreal's.
  */

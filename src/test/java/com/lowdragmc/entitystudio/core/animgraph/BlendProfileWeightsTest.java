@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@link BlendProfileWeights} against Unreal's own wording for the two transition modes
- * ({@code BlendProfile.h:24-37}), because that wording is the specification: every number below is
- * an example Epic wrote down, not one this project invented.
+ * ({@code EBlendProfileMode} and {@code UBlendProfile::CalculateBoneWeight}), because that wording is the
+ * specification: every number below is an example Epic wrote down, not one this project invented.
  */
 class BlendProfileWeightsTest {
 
@@ -60,7 +60,7 @@ class BlendProfileWeightsTest {
     @Test
     void aFactorOfZeroArrivesInstantly() {
         // "A bone value of 0 means the bone will instantly transition into the target state."
-        // ⚠️ Including at alpha 0 — the first frame of the transition. This is exactly why
+        // Including at alpha 0 — the first frame of the transition. This is exactly why
         // StateMachineNode cannot keep its "alpha <= eps, just show the source" shortcut.
         assertEquals(1f, time(0f, 0f), EPS);
         assertEquals(1f, time(0f, 0.5f), EPS);
@@ -100,7 +100,7 @@ class BlendProfileWeightsTest {
 
     @Test
     void aWeightFactorIsClampedToOneWhereUnrealWouldNotBe() {
-        // ⚠️ The one deliberate departure. Unreal returns the raw product and normalises N per-bone
+        // The one deliberate departure. Unreal returns the raw product and normalises N per-bone
         // weights afterwards; LocalPose.blendPerJoint lerps exactly two poses, where >1 means PAST
         // the target — an extrapolated pose that overshoots and snaps back.
         assertEquals(1f, weight(2f, 0.8f), EPS);
@@ -134,16 +134,16 @@ class BlendProfileWeightsTest {
     // ------------------------------------------------------------------ which alpha gets eased
 
     /**
-     * ⚠️⚠️ The two modes ease <b>different</b> alphas, and it is Unreal's arrangement rather than a
-     * choice (see {@link BlendProfileWeights#boneAlpha}): a Time Factor divides the <b>linear</b>
+     * The two modes ease different alphas, and it is Unreal's arrangement rather than a
+     * choice (see {@link BlendProfileWeights#boneAlpha}): a Time Factor divides the linear
      * alpha and eases the result — a shorter blend of the same shape — while a Weight Factor scales
-     * the <b>eased</b> weight. The two disagree for every factor that is not 1, which is what makes
+     * the eased weight. The two disagree for every factor that is not 1, which is what makes
      * this assertable at all.
      */
     @Test
     void aTimeFactorEasesAfterDividingWhileAWeightFactorScalesTheEasedAlpha() {
         AlphaBlendOption cubic = AlphaBlendOption.HERMITE_CUBIC;
-        // ⚠️ 0.15, not 0.25: with factor 0.5 the quotient would be 0.5, and 0.5 is HermiteCubic's
+        // 0.15, not 0.25: with factor 0.5 the quotient would be 0.5, and 0.5 is HermiteCubic's
         // FIXED POINT — ease(0.5) == 0.5 — so the assertion could not tell "eases the quotient"
         // from "does not ease at all". 0.15 / 0.5 = 0.3, and ease(0.3) = 0.216.
         float linear = 0.15f;
@@ -186,10 +186,10 @@ class BlendProfileWeightsTest {
     }
 
     /**
-     * ⚠️⚠️ Unreal's begin-value term, which only a drawn curve can make visible:
+     * Unreal's begin-value term, which only a drawn curve can make visible:
      * {@code BoneWeight = ease(0) + ease(alpha / factor) * (1 - ease(0))}
-     * ({@code BlendProfile.cpp:434-445}). {@code ease(0)} is 0 for all fourteen built-in easings, so
-     * this test needs a curve whose <b>first key sits above zero</b> — otherwise the term is 0 and
+     * ({@code UBlendProfile::CalculateBoneWeight}). {@code ease(0)} is 0 for all fourteen built-in easings, so
+     * this test needs a curve whose first key sits above zero — otherwise the term is 0 and
      * dropping it entirely (which an earlier version of this file did, deliberately) passes.
      */
     @Test
@@ -208,7 +208,7 @@ class BlendProfileWeightsTest {
                 Math.abs(begin + boneAlpha * (1f - begin) - boneAlpha) > 1e-2f,
                 "and the term has to be worth something at this sample, or this proves nothing");
 
-        // ⚠️ the factor >= 1 fast path is Unreal's own and has NO begin term: it returns the
+        // the factor >= 1 fast path is Unreal's own and has NO begin term: it returns the
         // transition's eased alpha unchanged ("it will just follow the main weight")
         assertEquals(
                 custom.apply(0.25f, fromAThird),

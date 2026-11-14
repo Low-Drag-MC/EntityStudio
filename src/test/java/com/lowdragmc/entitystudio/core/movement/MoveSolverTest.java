@@ -20,9 +20,9 @@ import org.junit.jupiter.api.Test;
 /**
  * The movement solver, with no Minecraft anywhere near it.
  *
- * <p>That is the point of putting it in {@code core}: the thing client prediction will eventually
- * replay has to be provable without a world, a server or a clock. A test that needed any of those
- * would be testing something less than the property that matters.
+ * <p>That is the point of putting it in {@code core}: what client prediction replays has to be provable without a
+ * world, a server or a clock. A test that needed any of those would be testing something less than the property that
+ * matters.
  */
 class MoveSolverTest {
 
@@ -131,11 +131,10 @@ class MoveSolverTest {
     /**
      * A move that carries the body sideways must not delete the gravity the mode computed.
      *
-     * <p>⚠️ The case: a character rolls off a ledge. The montage's root motion owns the horizontal
-     * velocity for as long as it plays; if it owned the vertical too, the body would float across
-     * the gap and only start falling when the animation ended. Unreal keeps the vertical for the
-     * same reason — {@code ConstrainAnimRootMotionVelocity}, "we want to keep the effect of
-     * gravity".
+     * <p>The case: a character rolls off a ledge. The montage's root motion owns the horizontal velocity for as long
+     * as it plays; if it owned the vertical too, the body would float across the gap and only start falling when the
+     * animation ended. Unreal keeps the vertical for the same reason — {@code ConstrainAnimRootMotionVelocity}, "we
+     * want to keep the effect of gravity".
      */
     @Test
     void anOverrideThatKeepsTheVerticalLetsTheBodyFallWhileItCarriesIt() {
@@ -239,9 +238,8 @@ class MoveSolverTest {
     /**
      * Rolling back to an earlier state and replaying reproduces the later one exactly.
      *
-     * <p>This is the whole of client prediction expressed as a unit test, and the reason
-     * {@code MoveState} has to hold every piece of surviving state. If a mode ever keeps a field of
-     * its own, this is what goes red.
+     * <p>Client prediction expressed as a unit test, and the reason {@code MoveState} has to hold every piece of
+     * surviving state: if a mode ever keeps a field of its own, this is what goes red.
      */
     @Test
     void rollbackAndReplayReproducesTheSameState() {
@@ -406,10 +404,9 @@ class MoveSolverTest {
     }
 
     /**
-     * ⭐ <b>A jump from the ground leaves with the whole of its speed</b> — vanilla's 0.42 on the tick
-     * it jumps — and gravity pulls from the next tick. Unreal's falling takes the tick's gravity off
-     * before it moves, which would rise a third of a block less over the arc; see
-     * {@code FallingMode}'s take-off tick.
+     * A jump from the ground leaves with the whole of its speed — vanilla's 0.42 on the tick it jumps — and gravity
+     * pulls from the next tick. Unreal's falling takes the tick's gravity off before it moves, which would rise a
+     * third of a block less over the arc; see {@code FallingMode}'s take-off tick.
      */
     @Test
     void aJumpTakesOffWithTheWholeOfItsSpeed() {
@@ -433,7 +430,7 @@ class MoveSolverTest {
     }
 
     /**
-     * ⚠️ The take-off tick is only for a body that begins the tick on the ground: one already in the
+     * The take-off tick is only for a body that begins the tick on the ground: one already in the
      * air that is pushed upward is under gravity at once, as Unreal's falling always is.
      */
     @Test
@@ -455,8 +452,8 @@ class MoveSolverTest {
     }
 
     /**
-     * The jump key means nothing to the modes any more — a jump is decided before the tick, by the
-     * character mover — so holding it in the air is gravity and nothing else.
+     * The jump key means nothing to the modes — a jump is decided before the tick, by the character mover — so
+     * holding it in the air is gravity and nothing else.
      */
     @Test
     void holdingJumpInTheAirIsGravityAndNothingElse() {
@@ -480,10 +477,9 @@ class MoveSolverTest {
     /**
      * Walking square into a wall zeroes the horizontal velocity.
      *
-     * <p>Ours, not Minecraft's: the collider is vanilla's and this project deliberately does not
-     * reimplement it, but what we do with the answer is here. Left unhandled, a mover walking into
-     * a wall keeps a full walking velocity it is not achieving — and the animation blend reads that
-     * velocity, so the character runs on the spot at full speed.
+     * <p>Ours, not Minecraft's: the collider is vanilla's and deliberately not reimplemented, but what we do with the
+     * answer is here. Left unhandled, a mover walking into a wall keeps a full walking velocity it is not achieving —
+     * and the animation blend reads that velocity, so the character runs on the spot at full speed.
      */
     @Test
     void hittingAWallZeroesTheHorizontalVelocity() {
@@ -511,11 +507,10 @@ class MoveSolverTest {
     /**
      * Brushing a wall at an angle keeps the speed that got through.
      *
-     * <p>The counterpart to the test above, and the one that was missing: vanilla's {@code move}
-     * clips each axis separately, so the mover really does slide along the wall. Zeroing both axes
-     * meant the position slid while the velocity restarted from zero every single tick — the mover
-     * crawled along walls at a fraction of its speed and the locomotion blend flickered between
-     * standing and walking, with nothing in the code saying so.
+     * <p>The counterpart to the test above: vanilla's {@code move} clips each axis separately, so the mover really
+     * does slide along the wall. Zeroing both axes meant the position slid while the velocity restarted from zero
+     * every tick — the mover crawled along walls at a fraction of its speed and the locomotion blend flickered between
+     * standing and walking.
      */
     @Test
     void slidingAlongAWallKeepsTheSpeedThatGotThrough() {
@@ -547,10 +542,9 @@ class MoveSolverTest {
     /**
      * The same, in mid-air. Falling has its own copy of the collision handling.
      *
-     * <p>Written because nothing reached {@link com.lowdragmc.entitystudio.core.movement.modes.FallingMode}'s
-     * call site: deleting it outright left every JUnit test and all 74 GameTests green, while in
-     * game a character that jumps into a wall keeps a full run velocity for the rest of the fall and
-     * the locomotion blend plays a sprint against a wall face.
+     * <p>Written because nothing else reached {@link FallingMode}'s call site: deleting it left every JUnit test and
+     * GameTest green, while in game a character that jumps into a wall keeps a full run velocity for the rest of the
+     * fall and the locomotion blend plays a sprint against a wall face.
      */
     @Test
     void fallingIntoAWallAlsoKeepsOnlyWhatGotThrough() {
@@ -577,10 +571,10 @@ class MoveSolverTest {
     /**
      * A wall stops a mover travelling the other way too.
      *
-     * <p>Every other test here moves in +X/+Z, which leaves the sign handling in {@code slower}
-     * unpinned: rewriting it as {@code Math.min(asked, achieved)} passes all of them, and then a
-     * mover walking north keeps its full velocity straight into a wall — running on the spot at
-     * full speed, which is the exact symptom the collision handling exists to prevent.
+     * <p>Every other test here moves in +X/+Z, which leaves the sign handling in {@code MovementUtils.slower}
+     * unpinned: rewriting it as {@code Math.min(asked, achieved)} passes all of them, and then a mover walking north
+     * keeps its full velocity straight into a wall — running on the spot, the exact symptom the collision handling
+     * exists to prevent.
      */
     @Test
     void aWallStopsAMoverTravellingInNegativeAxes() {
@@ -598,9 +592,8 @@ class MoveSolverTest {
     /**
      * Jumping under a slab does not keep reporting a climb.
      *
-     * <p>The tell, when walking still jumped and lacked this clamp, was in the animation:
-     * {@code verticalSpeed()} reporting 8.4 blocks/s upward for an entity pinned against a ceiling
-     * that has not moved. The take-off tick is falling's now, and falling has always clamped.
+     * <p>Without the clamp {@code verticalSpeed()} reports 8.4 blocks/s upward for an entity pinned against a ceiling
+     * that has not moved, and the animation reads it. The take-off tick is falling's, and falling clamps.
      */
     @Test
     void jumpingIntoACeilingDoesNotKeepClimbing() {
@@ -637,10 +630,9 @@ class MoveSolverTest {
     /**
      * A table that forgets to name a starting mode still starts somewhere it has.
      *
-     * <p>{@link ModeTable}'s default is {@code es:falling}, which is right for legs and wrong for
-     * everything else. Now that any mover can build a table, a hovering boss whose {@code buildModes}
-     * omits {@code starting()} would point at a mode it does not have — and a mover pointing at a
-     * mode it does not have stays exactly where it is, with nothing thrown and nothing logged.
+     * <p>{@link ModeTable}'s default is {@code es:falling}, right for legs and wrong for everything else. A hovering
+     * boss whose {@code buildModes} omits {@code starting()} would point at a mode it does not have — and a mover
+     * pointing at a mode it does not have stays exactly where it is, with nothing thrown and nothing logged.
      */
     @Test
     void aTableThatNamesNoStartingModeUsesItsFirst() {
@@ -677,10 +669,9 @@ class MoveSolverTest {
     /**
      * A third-party mode plugs in without this package knowing it exists.
      *
-     * <p>The claim being tested is the one that motivated modes-as-objects: adding a movement mode
-     * costs one class and one registration, with no id budget and no central switch to edit. In
-     * Unreal the equivalent is {@code MOVE_Custom} plus edits in seven places, which is why almost
-     * nobody adds one.
+     * <p>The claim that motivated modes-as-objects: adding a movement mode costs one class and one registration, with
+     * no id budget and no central switch to edit. In Unreal's character movement the equivalent is {@code MOVE_Custom}
+     * plus edits in seven places, which is why almost nobody adds one.
      */
     @Test
     void aCustomModeNeedsNoChangeToTheCore() {
@@ -745,10 +736,9 @@ class MoveSolverTest {
     /**
      * Two independently written features keep their own state.
      *
-     * <p>The whole reason blocks replaced a shared {@code float[8]}. With hand-picked indices,
-     * a glide mode using slot 0 and a wall-run mode using slot 0 would overwrite each other — and
-     * the symptom would be a value quietly resetting, with nothing logged and nothing to grep for.
-     * Neither author can see the other's code, so "just agree on indices" is not available.
+     * <p>The reason blocks replaced a shared {@code float[8]}. With hand-picked indices, a glide mode and a wall-run
+     * mode both using slot 0 would overwrite each other — a value quietly resetting, with nothing logged and nothing
+     * to grep for. Neither author can see the other's code, so "just agree on indices" is not available.
      */
     @Test
     void twoFeaturesCannotCollideInTheStateBlock() {

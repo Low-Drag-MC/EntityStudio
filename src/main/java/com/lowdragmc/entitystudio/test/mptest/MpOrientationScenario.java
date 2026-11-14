@@ -20,43 +20,31 @@ import net.minecraft.world.entity.player.Player;
 import org.joml.Vector3f;
 
 /**
- * <b>What a third party sees of a body that is not facing where it is going.</b>
+ * What a third party sees of a body that is not facing where it is going.
  *
- * <p>This is the half of the orientation milestone a single process structurally cannot test. Solo,
- * the client that drives a mover is {@code AUTONOMOUS} and <i>refuses</i> the broadcast by design,
- * and the only other copy of the state is the integrated server's — in the same heap, a field lookup
- * away. So {@code MoveState.yaw/pitch/roll} being marked {@code NET} has, until now, never once been
- * observed to do anything: no packet carrying it has ever been decoded by a process that did not
- * already have the answer. The entire reason orientation is replicated is the copy on somebody
- * <i>else's</i> screen, and that copy did not exist.
+ * <p>A single process cannot test this. Solo, the client that drives a mover is {@code AUTONOMOUS} and refuses the
+ * broadcast by design, and the only other copy of the state is the integrated server's, in the same heap: no packet
+ * carrying the orientation is ever decoded by a process that did not already have the answer. Orientation is
+ * replicated for the copy on somebody else's screen, which only a second client has.
  *
- * <p>The arrangement: <b>A</b> wears a prefab that hands its movement to EntityStudio and holds the
- * strafe key. <b>B</b> stands off to the side watching, and every assertion about the body angle is
- * made on B's copy — not A's, and not the server's.
+ * <p>A wears a prefab that hands its movement to EntityStudio and holds the strafe key. B stands off to the side
+ * watching, and every assertion about the body angle is made on B's copy, not A's and not the server's.
  *
- * <p>It runs twice, against two prefabs differing in exactly one authored flag:
+ * <p>It runs twice, against two prefabs differing in exactly one authored flag (authored, never set at runtime: see
+ * {@link EsMpFixtures}):
  *
  * <ul>
- *   <li>{@code mp_strafe_locked} — {@code orientRotationToMovement = false}. The body faces the look, so a
- *       strafing character travels at a right angle to the way it points. This is the vanilla-like
- *       scheme, and the angle between the two <i>is</i> the strafe axis a 2D locomotion blend space
- *       is driven by.</li>
- *   <li>{@code mp_strafe_free} — {@code orientRotationToMovement = true}. The body turns to face where it goes,
- *       which is the third-person action-game scheme.</li>
+ *   <li>{@code mp_strafe_locked}, {@code orientRotationToMovement = false}: the body faces the look, so a strafing
+ *       character travels at a right angle to the way it points. The vanilla-like scheme, and the angle between the
+ *       two is the strafe axis a 2D locomotion blend space is driven by.</li>
+ *   <li>{@code mp_strafe_free}, {@code orientRotationToMovement = true}: the body turns to face where it goes, the
+ *       third-person action-game scheme.</li>
  * </ul>
  *
- * <p>Were orientation replication not working, B would draw A pointing along the travel direction in
- * <i>both</i> runs — because that is what {@code LivingEntity.tickHeadTurn} derives for any player it
- * is not told about, and it looks entirely plausible. Which is the point: the failure here is not a
- * crash or a missing entity, it is a <b>believable wrong angle</b>, and only a second client can tell
- * the two apart.
- *
- * <p><b>The facing rule is authored into the prefab, never set at runtime</b> — here there are
- * three processes, and one prefab is the one thing all three are sure to read alike.
- *
- * <p><b>Dist note.</b> Everything client-side is behind {@code EsMpClient}, named only from inside
- * step bodies: {@code define()} runs in the dedicated-server process too, and a helper signature
- * mentioning {@code LocalPlayer} would take a live run down rather than fail a check.
+ * <p>Were orientation replication not working, B would draw A pointing along the travel direction in both runs,
+ * because that is what {@code LivingEntity.tickHeadTurn} derives for any player it is not told about, and it looks
+ * entirely plausible. The failure is not a crash or a missing entity but a believable wrong angle, and only a second
+ * client can tell the two apart.
  */
 @LDLRegister(
         name = "es_mp_orientation",
@@ -73,7 +61,7 @@ public class MpOrientationScenario implements MPScenario {
     private static final String SERVER_SPEED = "es.mp.server_speed";
     private static final String SERVER_TRAVEL_YAW = "es.mp.server_travel_yaw";
 
-    /** The watcher's per-frame record of where it drew the driver — see the check that reads it. */
+    /** The watcher's per-frame record of where it drew the driver; see the check that reads it. */
     private static final String DRAWN_PATH = "es.mp.orientation.drawn";
 
     private static final String PATH_FRAME = "es.mp.orientation.path_frame";
@@ -90,9 +78,8 @@ public class MpOrientationScenario implements MPScenario {
 
     @Override
     public void define(MPScenarioBuilder s) {
-        // Every process authors the fixtures into its OWN library — see EsMpFixtures for why this is
-        // not a copy of my machine's assets. The server first, because a client that mounts before
-        // the server can resolve the id would be racing a 60-tick retry cooldown.
+        // Every process authors the fixtures into its own library (EsMpFixtures says why). The server first, because a
+        // client that mounts before the server can resolve the id would be racing a 60-tick retry cooldown.
         s.server("author the fixture prefabs on the server", sc -> {
             EsMpFixtures.install();
             sc.check("the server's library has the locked prefab", EsMpFixtures.has(EsMpFixtures.STRAFE_LOCKED));
@@ -106,8 +93,8 @@ public class MpOrientationScenario implements MPScenario {
                             EsMpFixtures.has(EsMpFixtures.STRAFE_LOCKED));
                 }));
 
-        // Six blocks behind: inside the driver's tracking range, so the mount attachment and the
-        // state deltas are genuinely sent, and far enough back for a shot of a whole body.
+        // Six blocks behind: inside the driver's tracking range, so the mount attachment and the state deltas are
+        // genuinely sent, and far enough back for a shot of a whole body.
         s.server("stand the driver facing +Z, the watcher behind them", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
 
@@ -123,12 +110,9 @@ public class MpOrientationScenario implements MPScenario {
     }
 
     /**
-     * One control scheme, end to end: mount it on the driver, strafe, and make the watcher answer
-     * for the angle.
-     *
-     * <p>Written as a helper because the two runs differ in exactly one asset id and everything else
-     * about them is identical — spelling both out in full would invite somebody to change one and
-     * not the other, which is the failure a two-scheme test is least able to notice.
+     * One control scheme, end to end: mount it on the driver, strafe, and make the watcher answer for the angle. A
+     * helper because the two runs differ in exactly one asset id; spelling both out would invite changing one and not
+     * the other, the failure a two-scheme test is least able to notice.
      */
     private static void run(MPScenarioBuilder s, String what, ResourceLocation prefab, String shot) {
         s.server("mount " + prefab.getPath() + " on the driver (" + what + ")", sc -> {
@@ -146,11 +130,9 @@ public class MpOrientationScenario implements MPScenario {
                     return mover != null && mover.role() == MovementRole.AUTONOMOUS;
                 }));
 
-        // ⚠️ The assertion the whole scenario is built around, and deliberately the first thing the
-        // watcher is asked. It never presses anything and never hears a correction: its copy of the
-        // driver exists because a mount attachment was replicated to a player watching the chunk,
-        // and its tree exists because its own library had the prefab. Both are one-process no-ops
-        // solo, and both are load-bearing here.
+        // Deliberately the first thing the watcher is asked. It never presses anything and never hears a correction:
+        // its copy of the driver exists because a mount attachment was replicated to a player watching the chunk, and
+        // its tree because its own library had the prefab. Both are no-ops in one process, and load-bearing here.
         s.client(EsMpStage.WATCHER, "the watcher builds its own copy of the driver's tree", b -> b.timeoutMs(25_000)
                 .waitUntil(
                         "the mount reaches the watcher", ctx -> EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME) != null)
@@ -162,14 +144,14 @@ public class MpOrientationScenario implements MPScenario {
                 }));
 
         s.client(EsMpStage.DRIVER, "the driver holds the strafe key", b -> b
-                // Behind the body, or the driver's own screenshot below is a picture of grass: MC
-                // draws no local player in first person, and neither does ESMountRenderer.
+                // Behind the body, or the driver's own screenshot below is a picture of grass: MC draws no local
+                // player in first person, and neither does ESMountRenderer.
                 .step("get behind the body", EsMpClient::thirdPerson)
                 .settleMs(STRAFE_MS)
                 .step("hold A", EsMpClient::holdLeft));
 
-        // Sampled on the server at a known point in the scenario rather than whenever a client step
-        // happens to fire — see MPScenarioBuilder.fetch.
+        // Sampled on the server at a known point in the scenario rather than whenever a client step happens to fire
+        // (MPScenarioBuilder.fetch).
         s.fetch(
                 SERVER_YAW,
                 "the body angle the server holds",
@@ -187,16 +169,12 @@ public class MpOrientationScenario implements MPScenario {
                 MpOrientationScenario::serverTravelYaw);
 
         /*
-         * ⭐ A steady-state reading from both ends, and the control for {@code es_mp_dodge}.
+         * A steady-state reading from both ends, logged: the control for es_mp_dodge. This prefab has no geometry and
+         * no collider, so if the example character walks at different speeds on the two ends while this one settles at
+         * its walk speed and agrees across the wire, the fault is the character's body rather than the mover.
          *
-         * That scenario found the example character walking at different speeds on the two ends and
-         * never reaching its own maxWalkSpeed. The prefab here has no geometry and no collider at
-         * all, so the two bodies differ in exactly that — if this one settles at its walk speed and
-         * agrees across the wire, the fault is the body rather than the mover, and the search is
-         * over the character's collider instead of over the solver.
-         *
-         * ⚠️ After the fetches, not before: the fetch above reads a speed the moment the key goes
-         * down, and several checks are written against that number.
+         * After the fetches, not before: the checks below are written against the numbers fetched STRAFE_MS into the
+         * strafe.
          */
         s.client(EsMpStage.DRIVER, "hold it long enough to reach a steady speed", b -> b.settleMs(1200)
                 .step(
@@ -207,20 +185,13 @@ public class MpOrientationScenario implements MPScenario {
                 sc -> sc.log("SERVER " + MoveDebug.terms(EsMpStage.driverMover(sc))));
 
         /*
-         * ⭐⭐⭐ <b>How evenly the WATCHER draws it</b>, measured rather than felt.
+         * How evenly the watcher draws it, measured rather than felt: a report by eye that the watcher's view had gone
+         * from smooth to stuttering had nothing here to agree or disagree with it.
          *
-         * This scenario has always shown two views of a strafing body and never put a number on
-         * either. Reported by eye: "以前观察者看感觉还挺丝滑，现在一卡一卡的" — and there was nothing
-         * here that could agree or disagree with that, which is the whole problem with a judgement
-         * that only exists in somebody's head.
-         *
-         * ⚠️ Sampled once per RENDERED frame, because what a person sees is frames and a poll is
-         * not one; and the DRAWN position, because {@code getX()} changes twenty times a second
-         * whatever the frame rate. MpProxyArcScenario records both lessons at length.
-         *
-         * ⚠️⚠️ Logged, not asserted, for the same reason the arc's smoothness reading is: headless
-         * and windowed disagree about frame pacing by roughly ten times. What IS asserted is the
-         * one thing that cannot be a frame-rate artefact — a body drawn travelling <b>backwards</b>
+         * Sampled once per rendered frame, at the drawn position rather than getX(), which changes twenty times a
+         * second whatever the frame rate (MpProxyArcScenario has both lessons). Logged, not asserted, for the same
+         * reason as the arc's smoothness: headless and windowed runs disagree about frame pacing by roughly ten times.
+         * What is asserted is the one thing that cannot be a frame-rate artefact: a body drawn travelling backwards
          * along a strafe it is holding.
          */
         s.client(EsMpStage.WATCHER, "how evenly this side draws the strafe", b -> {
@@ -264,8 +235,8 @@ public class MpOrientationScenario implements MPScenario {
                 ctx.put(WORST_BACKWARDS, worstBackwards);
                 return Math.abs(travelled) > 0.5;
             });
-            // ⭐ The one that is not a frame-rate artefact: a body being strafed one way and drawn
-            // going the other is this copy being dragged back, not this copy drawing coarsely.
+            // Not a frame-rate artefact: a body strafed one way and drawn going the other is this copy being dragged
+            // back, not this copy drawing coarsely.
             b.check(
                     "the watcher drew it travelling backwards along its own strafe",
                     ctx -> ctx.<Double>get(WORST_BACKWARDS) < 0.15);
@@ -278,10 +249,9 @@ public class MpOrientationScenario implements MPScenario {
                 return speed > 1.0;
             });
 
-            // The one that says orientation crossed the wire. This client did not simulate it and
-            // cannot have derived it: the driver's look direction is not something it is told
-            // separately, and facing the look the body angle is NOT the travel direction —
-            // deriving it the vanilla way would give an answer ninety degrees out.
+            // The one that says orientation crossed the wire. This client did not simulate it and cannot have derived
+            // it: it is not told the driver's look direction separately, and facing the look the body angle is not
+            // the travel direction, so deriving it the vanilla way would give an answer ninety degrees out.
             b.check("this copy holds the same body angle as the server", ctx -> {
                 var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
                 if (mover == null) {
@@ -293,10 +263,9 @@ public class MpOrientationScenario implements MPScenario {
                 return Math.abs(apart) < 5f;
             });
 
-            // And the number the world is DRAWN at. yBodyRot is what LivingEntityRenderer turns the
-            // model by; if it and the mover ever disagreed, every query would be right and the
-            // picture wrong — precisely the failure this milestone exists to make impossible, and
-            // one that is invisible from the machine doing the driving.
+            // And the number the world is drawn at: yBodyRot is what LivingEntityRenderer turns the model by. If it
+            // and the mover disagreed, every query would be right and the picture wrong, invisibly from the machine
+            // doing the driving.
             b.check("and the angle it is drawn at is the angle the mover holds", ctx -> {
                 var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
                 float drawn = EsMpClient.drawnBodyYaw(ctx, EsMpStage.DRIVER_NAME);
@@ -307,9 +276,8 @@ public class MpOrientationScenario implements MPScenario {
                 return Math.abs(Mth.wrapDegrees(drawn - mover.yaw())) < 1e-2f;
             });
 
-            // What the two schemes actually differ in, measured here: the angle between where the
-            // body points and where it travels. Ninety degrees is a sidestep, zero is a body that
-            // turned to face its travel.
+            // What the two schemes differ in: the angle between where the body points and where it travels. Ninety
+            // degrees is a sidestep, zero a body that turned to face its travel.
             boolean locked = prefab.equals(EsMpFixtures.STRAFE_LOCKED);
             b.check("the direction is what this leash means", ctx -> {
                 var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
@@ -328,9 +296,9 @@ public class MpOrientationScenario implements MPScenario {
             b.settleMs(300).screenshot(shot + "_watcher_sees_driver");
         });
 
-        // The same moment from the driver's own screen. Two pictures of one instant: what the person
-        // pressing the key sees, and what everybody else sees. Facing the look they disagree
-        // about which way the body points, and that disagreement is the feature.
+        // The same moment from the driver's own screen: what the person pressing the key sees beside what everybody
+        // else sees. Facing the look they disagree about which way the body points, and that disagreement is the
+        // feature.
         s.client(EsMpStage.DRIVER, "and the same moment from the driver's own screen", b -> b.screenshot(
                         shot + "_driver_own_view")
                 .step("release", EsMpClient::release)

@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
  * Which joints a mesh is actually skinned to — the question the clip editor's Skeleton Tree greys a
  * bone on, and Unreal's ({@code FSkeletonTreeBoneItem::IsBoneWeighted}).
  *
- * <p>⚠️ These exist because the real fixture cannot tell the answer apart from a wrong one. The
+ * <p>These exist because the real fixture cannot tell the answer apart from a wrong one. The
  * imported character's skin table happens to contain exactly the joints its vertices are bound to,
  * so "every joint in the table" and "every joint with a weight" are the same set there — a mutation
  * replacing one with the other left the whole client suite green. A hand-built mesh whose table

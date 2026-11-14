@@ -204,7 +204,7 @@ class MontagePlayerTest {
     }
 
     /**
-     * <b>A blend in and a blend out that follow a drawn curve</b> — Unreal's {@code CustomCurve} on the montage's
+     * A blend in and a blend out that follow a drawn curve — Unreal's {@code CustomCurve} on the montage's
      * {@code FAlphaBlendArgs}: Custom reads it, and the curve is carried by the blend the instance runs, on the way in
      * ({@code FAlphaBlend(const FAlphaBlendArgs&)}) and on the way out ({@code InitializeBlend}).
      */
@@ -243,7 +243,7 @@ class MontagePlayerTest {
     }
 
     /**
-     * How a play's root motion mixes in is on its instance <b>by the time anybody hears it started</b> —
+     * How a play's root motion mixes in is on its instance by the time anybody hears it started —
      * that is where the body's move is made — and a play that says nothing is Unreal's default.
      */
     @Test
@@ -386,9 +386,9 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⭐⭐⭐ The road a <b>replicated correction</b> takes into a new section, which used to be
-     * silent — see {@code MontagePlayer.setPositionOf} for what a frozen body under a lunging
-     * animation looked like, and {@code MontageReplication} for who calls this.
+     * The road a replicated correction takes into a new section, which used to be silent — see
+     * {@code MontagePlayer.setPositionOf} for what a frozen body under a lunging animation looked like, and
+     * {@code MontageReplication} for who calls this.
      */
     @Test
     void aPositionSetIntoAnotherSectionIsAnnouncedLikeAnyOtherSectionChange() {
@@ -413,8 +413,8 @@ class MontagePlayerTest {
         assertEquals("C", instance.currentSection());
         assertEquals(List.of("section:C:false"), recorder.events.subList(before, recorder.events.size()));
 
-        // ⚠️ And a correction WITHIN a section is not a section change — it must stay quiet, or
-        // every position nudge a record carries would re-anchor whatever is listening.
+        // and a correction WITHIN a section is not a section change — it must stay quiet, or every position nudge a
+        // record carries would re-anchor whatever is listening
         int quiet = recorder.events.size();
         assertTrue(player.setPositionOf(id, montage.sectionStart(2) + 0.05f, false));
         player.advance(0f);
@@ -484,11 +484,10 @@ class MontagePlayerTest {
 
     @Test
     void playedBackwardsTheAutoBlendOutAsksThePreviousLinkNotTheNextOne() {
-        // ⚠️ The gate that decides "there is nowhere further to go, start blending out" reads the
-        // link in the direction of travel. Both other backwards tests are blind to it: the
-        // three-cycle has a link both ways everywhere, and a default montage has one section and
-        // no links at all, so the two arrays are indistinguishable. Here they are not: B is linked
-        // to A, and nothing is linked to B.
+        // the gate that decides "there is nowhere further to go, start blending out" reads the link in the direction
+        // of travel. Both other backwards tests are blind to it: the three-cycle has a link both ways everywhere, and a
+        // default montage has one section and no links at all, so the two arrays are indistinguishable. Here they are
+        // not: B is linked to A, and nothing is linked to B
         Clip clip = clip("combo", 1f);
         Montage montage = simple(
                 clip,
@@ -559,13 +558,12 @@ class MontagePlayerTest {
     }
 
     /**
-     * <b>A branching point at the very start of a montage fires.</b>
+     * A branching point at the very start of a montage fires.
      *
-     * <p>⚠️ Unreal moves such a notify just <i>after</i> 0 ({@code AnimSequenceBase.cpp:813-824}),
-     * and that is the only direction that can work: a sub-stepper that begins at 0 and looks for
-     * markers in {@code (from, to]} can never report the instant 0 itself. An earlier round of this
-     * had the rule backwards and refused to follow Unreal at all, which left the first frame of a
-     * montage unable to carry a branching point — a combo window opening on frame one, say.
+     * <p>Unreal moves such a notify just after 0 ({@code CalculateOffsetForNotify}), and that is the only direction
+     * that can work: a sub-stepper that begins at 0 and looks for markers in {@code (from, to]} can never report the
+     * instant 0 itself. Not following Unreal here once left the first frame of a montage unable to carry a branching
+     * point — a combo window opening on frame one, say.
      */
     @Test
     void aBranchingPointAtTheStartOfAMontageStillFires() {
@@ -585,24 +583,22 @@ class MontagePlayerTest {
     }
 
     /**
-     * <b>A window that closes exactly where its section ends still gets to decide what comes next</b>
-     * — the combo window an author reaches for first (doc 24 §4.16).
+     * A window that closes exactly where its section ends still gets to decide what comes next — the combo window an
+     * author reaches for first (doc 24 §4.16).
      *
-     * <p>⚠️ The window's End and the section's boundary are the same instant, and the boundary is
-     * consumed <i>after</i> the events of the sub-step that reached it. Without Unreal's trigger
-     * offset ({@code CalculateOffsetFromSections}: a marker on a boundary fires {@code 1e-4} before
-     * it) the End lands on the sub-step that has already read the link, so the handler queues the
-     * next section one sub-step too late and the montage stops on the section it was in — the
-     * author's last frame of the window silently does nothing.
+     * <p>The window's End and the section's boundary are the same instant, and the boundary is consumed after the
+     * events of the sub-step that reached it. Without Unreal's trigger offset ({@code CalculateOffsetFromSections}: a
+     * marker on a boundary fires {@code 1e-4} before it) the End lands on the sub-step that has already read the link,
+     * so the handler queues the next section one sub-step too late and the montage stops on the section it was in —
+     * the author's last frame of the window silently does nothing.
      *
-     * <p>Auto blend-out is off so that the only thing this can be measuring is the order of the two
-     * events: with it on, the same montage would have begun blending out before the window even
-     * opened, which is a different (and authored) deadline.
+     * <p>Auto blend-out is off so that the only thing this can be measuring is the order of the two events: with it
+     * on, the same montage would have begun blending out before the window even opened, which is a different (and
+     * authored) deadline.
      *
-     * <p>⚠️⚠️ And the window has to <b>open and close exactly once</b>. The offset belongs to the
-     * notify, not to its marker: a version that moved only the marker closed the window on it and
-     * then found it open again on the boundary itself, so a script's window handler ran twice — a
-     * combo that queued two stages from one press, a damage window that judged two hits.
+     * <p>And the window has to open and close exactly once. The offset belongs to the notify, not to its marker: moving
+     * only the marker closed the window on it and then found it open again on the boundary itself, so a script's window
+     * handler ran twice — a combo that queued two stages from one press, a damage window that judged two hits.
      */
     @Test
     void aWindowClosingOnTheSectionBoundaryStillChoosesTheNextSection() {
@@ -770,11 +766,10 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ A branching-point window is the montage's to close, not the queue's. On a component the
-     * same dispatcher also drains the graph's queue every frame, and that queue never mentions a
-     * window the montage opened synchronously — step 2 of {@code dispatch} has to skip it, or every
-     * damage window closes on the first frame after it opens. A mutation that ended every
-     * un-touched window survived the whole notify table until this test existed.
+     * A branching-point window is the montage's to close, not the queue's. On a component the same dispatcher also
+     * drains the graph's queue every frame, and that queue never mentions a window the montage opened synchronously —
+     * step 2 of {@code dispatch} has to skip it, or every damage window closes on the first frame after it opens. No
+     * other notify test catches a dispatcher that ends every untouched window.
      */
     @Test
     void aBranchingWindowSurvivesAQueueDispatchThatNeverMentionedIt() {
@@ -833,18 +828,18 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ {@code onMontageEnded} is delivered <b>synchronously</b> from inside {@code terminateAll},
-     * and a listener is allowed to start the next montage from it — a script's On Blend Out is
-     * exactly that. The unconditional {@code instances.clear()} that used to follow the flush threw
-     * that instance away without terminating it: it never reported ended, and a branching-point
-     * window it had opened would have stayed open on a player nothing will ever advance again.
+     * {@code onMontageEnded} is delivered synchronously from inside {@code terminateAll}, and a listener is allowed to
+     * start the next montage from it — a script's On Blend Out is exactly that. The unconditional
+     * {@code instances.clear()} that used to follow the flush threw that instance away without terminating it: it
+     * never reported ended, and a branching-point window it had opened would have stayed open on a player nothing will
+     * ever advance again.
      */
     @Test
     void aMontageAListenerStartsWhileEverythingIsEndingIsEndedToo() {
         Clip attack = clip("attack", 1f);
         Clip recover = clip("recover", 1f);
         Montage montage = simple(attack, Montage.defaultSections());
-        // ⚠️ Another group, so the follow-up's own play cannot be what stops anything
+        // another group, so the follow-up's own play cannot be what stops anything
         Montage follow = montage(
                 "recover_m",
                 "Face",
@@ -942,9 +937,9 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ Relevance is what the last frame's graph update said, and only that. Unreal clears its
-     * slot weights every frame; keeping ours meant a slot whose node stopped being updated — a
-     * state machine branch went inactive — went on queueing its segments' notifies for ever.
+     * Relevance is what the last frame's graph update said, and only that. Unreal clears its slot weights every frame;
+     * keeping ours meant a slot whose node stopped being updated — a state machine branch went inactive — went on
+     * queueing its segments' notifies for ever.
      */
     @Test
     void slotRelevanceLastsOneFrameAndAnUnreportedSlotIsRelevant() {
@@ -976,9 +971,9 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ An instance holds the {@code Montage} it was played from, and saving in the editor hands
-     * out a new object for the same asset. Matching by identity alone made Is Playing / Stop /
-     * Get Position quietly stop finding a montage the character was visibly playing.
+     * An instance holds the {@code Montage} it was played from, and saving in the editor hands out a new object for
+     * the same asset. Matching by identity alone made Is Playing / Stop / Get Position quietly stop finding a montage
+     * the character was visibly playing.
      */
     @Test
     void aResavedAssetIsStillTheMontageThatIsPlaying() {
@@ -997,10 +992,9 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ <b>The flag, not the travel</b>: Unreal's {@code UAnimSequence::HasRootMotion} is
-     * {@code bEnableRootMotion} ({@code AnimSequence.h:407}). A clip whose root never moves — the
-     * importer gives it no track — but which offers root motion makes a root-motion montage all the
-     * same, with nothing to give: the body is held where it stands, which is how a stance is played.
+     * The flag, not the travel: Unreal's {@code UAnimSequence::HasRootMotion} is {@code bEnableRootMotion}. A clip
+     * whose root never moves — the importer gives it no track — but which offers root motion makes a root-motion
+     * montage all the same, with nothing to give: the body is held where it stands, which is how a stance is played.
      */
     @Test
     void anInPlaceClipThatOffersRootMotionMakesARootMotionMontageThatTravelsNowhere() {
@@ -1025,11 +1019,11 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⭐ <b>A branching window survives its montage changing clocks</b> — out to the tick's dispatcher
-     * and back, as a client's does when a hitch or F5 leaves the body undrawn: begun once, ended once.
-     * Through {@code adoptMontageWindows}, which is what the component calls, so the window and the
-     * player's sink cannot be moved apart. Moving only the window began it a second time where the
-     * player still sent its branching points, and never ended the one that moved.
+     * A branching window survives its montage changing clocks — out to the tick's dispatcher and back, as a client's
+     * does when a hitch or F5 leaves the body undrawn: begun once, ended once. Through {@code adoptMontageWindows},
+     * which is what the component calls, so the window and the player's sink cannot be moved apart. Moving only the
+     * window began it a second time where the player still sent its branching points, and never ended the one that
+     * moved.
      */
     @Test
     void aBranchingWindowTakenToTheOtherClockAndBackIsBegunOnceAndEndedOnce() {
@@ -1082,9 +1076,9 @@ class MontagePlayerTest {
         advance(off, 2);
         assertFalse(off.consumeRootMotion(delta));
 
-        // ⚠️ A root-motion clip on a later track makes a root-motion montage — Unreal's HasRootMotion asks
-        // every slot track (AnimMontage.cpp:931-941) — but its travel is read from the first alone
-        // (AnimMontage.cpp:958), so this one holds the body and moves it nowhere
+        // a root-motion clip on a later track makes a root-motion montage — Unreal's UAnimMontage::HasRootMotion asks
+        // every slot track — but its travel is read from the first alone (ExtractRootMotionFromTrackRange), so this one
+        // holds the body and moves it nowhere
         Montage secondSlotOnly = montage(
                 "m",
                 Montage.DEFAULT_GROUP,
@@ -1102,12 +1096,11 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ The rule the player keeps a root-motion instance for at all: two of them would both move
-     * the owner, so a second one stops the first ({@code MontagePlayer.play}).
+     * The rule the player keeps a root-motion instance for at all: two of them would both move the owner, so a second
+     * one stops the first ({@code MontagePlayer.play}).
      *
-     * <p>On <b>different groups</b>, deliberately. In the same group the play's own
-     * {@code stopAllInGroup} stops the first anyway, so the test would pass with the root-motion
-     * rule deleted outright — which is exactly what the assertion it replaced could not tell apart.
+     * <p>On different groups, deliberately. In the same group the play's own {@code stopAllInGroup} stops the first
+     * anyway, so the test would pass with the root-motion rule deleted outright.
      */
     @Test
     void aSecondRootMotionMontageStopsTheFirstEvenInAnotherGroup() {
@@ -1134,12 +1127,12 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ The per-segment gate, on a montage that <b>does</b> have root motion.
+     * The per-segment gate, on a montage that does have root motion.
      *
-     * <p>The test above only proves the instance-level one: a montage whose every clip declines
-     * never reaches the extraction at all, so deleting the per-segment check left it green. This
-     * is a montage where the first clip offers its travel and the second does not — the only shape
-     * in which the inner gate is the thing deciding.
+     * <p>{@code rootMotionTravelComesFromTheFirstSlotOnlyAndOnlyFromClipsThatEnableIt} only proves the instance-level
+     * one: a montage whose every clip declines never reaches the extraction at all, so deleting the per-segment check
+     * leaves it green. Here the first clip offers its travel and the second does not — the only shape in which the
+     * inner gate is the thing deciding.
      */
     @Test
     void aSegmentWhoseClipDeclinesContributesNothingEvenOnAMontageThatMoves() {
@@ -1318,11 +1311,10 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ The rate scales three separate things in the sub-stepper — how far one step moves
+     * The rate scales three separate things in the sub-stepper — how far one step moves
      * ({@code deltaMove = timeRemaining × subPlayRate}), what that distance costs in wall clock
-     * ({@code timeStep = deltaMove / subPlayRate}), and therefore what is banked. Every other test
-     * in this file plays at ±1, where all three are the identity: dropping {@code |playRate|} and
-     * moving by the sign alone leaves the whole file green.
+     * ({@code timeStep = deltaMove / subPlayRate}), and therefore what is banked. The tests above play at ±1, where
+     * all three are the identity: dropping {@code |playRate|} and moving by the sign alone leaves them green.
      */
     @Test
     void thePlayheadMovesAtThePlayRateRatherThanAtOneMontageSecondPerSecond() {
@@ -1349,8 +1341,8 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ Which wall-clock frame a boundary lands on is what an author hears: at double speed the
-     * chain into the next section happens after half as much real time, not after the same amount.
+     * Which wall-clock frame a boundary lands on is what an author hears: at double speed the chain into the next
+     * section happens after half as much real time, not after the same amount.
      */
     @Test
     void aSectionBoundaryIsCrossedAtTheWallClockInstantTheRatePutsItAt() {
@@ -1371,9 +1363,8 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ {@code GetRemainingPlayTimeToSectionEnd} divides by the rate, so the trigger is "a
-     * blend-out of <b>wall clock</b> left", not "a blend-out of montage left". At double speed a
-     * montage with half of itself to go is already out of time.
+     * {@code GetRemainingPlayTimeToSectionEnd} divides by the rate, so the trigger is "a blend-out of wall clock left",
+     * not "a blend-out of montage left". At double speed a montage with half of itself to go is already out of time.
      */
     @Test
     void theAutoBlendOutTriggerCountsPlaySecondsNotMontageSeconds() {
@@ -1418,14 +1409,13 @@ class MontagePlayerTest {
     }
 
     /**
-     * <b>No montage named = every active one</b>, which is Unreal's answer for a rate
-     * ({@code AnimInstance.cpp:3100-3111}: "If no Montage reference, do it on all active ones").
+     * No montage named = every active one, which is Unreal's answer for a rate ({@code Montage_SetPlayRate}: "If no
+     * Montage reference, do it on all active ones").
      *
-     * <p>⚠️ Deliberately different from its neighbours: {@code setPosition(null)} and
-     * {@code position(null)} act on <i>one</i> instance, because a place in one montage means
-     * nothing in another. "Two montages in slow motion" is a sentence that makes sense; "two
-     * montages at the same second" is not. Asserted with two groups playing at once — with one, the
-     * loop would be indistinguishable from the old "whichever active one is found first".
+     * <p>Deliberately different from its neighbours: {@code setPosition(null)} and {@code position(null)} act on one
+     * instance, because a place in one montage means nothing in another. "Two montages in slow motion" makes sense;
+     * "two montages at the same second" does not. Asserted with two groups playing at once — with one, the loop would
+     * be indistinguishable from "whichever active one is found first".
      */
     @Test
     void aRateWithNoMontageNamedReachesEveryPlayingOne() {
@@ -1450,7 +1440,7 @@ class MontagePlayerTest {
         assertEquals(0.5f, two.playRate(), 0f, "the second one too, not just the first found");
     }
 
-    /** {@code Montage_GetPlayRate}: what it is playing at, and <b>0</b> when it is not playing. */
+    /** {@code Montage_GetPlayRate}: what it is playing at, and 0 when it is not playing. */
     @Test
     void theRateCanBeReadBackAndNothingPlayingReadsZero() {
         Clip clip = clip("long", 4f);
@@ -1470,9 +1460,9 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️ Everything that changes what a replicated record would say bumps the version — that is
-     * what the component replicating montages asks instead of diffing records every tick. A rate,
-     * a pause and a wholesale terminate are all such changes and none of them used to say so.
+     * Everything that changes what a replicated record would say bumps the version — that is what the component
+     * replicating montages asks instead of diffing records every tick. A rate, a pause and a wholesale terminate are
+     * all such changes, and none of them used to say so.
      */
     @Test
     void aRateAPauseAndATerminateAreAllPublishedAsChanges() {
@@ -1505,17 +1495,16 @@ class MontagePlayerTest {
     // ---- named windows: what "may this be interrupted now" is read from ----
 
     /**
-     * ⚠️⚠️ <b>A named window is open until every play that opened it has closed it.</b>
+     * A named window is open until every play that opened it has closed it.
      *
-     * <p>Counted rather than a flag, because two plays may be inside a window of the same name at once
-     * — the light chain's stages are — and the first one to finish must not answer for the other. The
-     * failure that shape produces is a character that stops being interruptible while it still is, or
-     * stays interruptible for ever; neither throws and neither is visible in a log.
+     * <p>Counted rather than a flag, because two plays may be inside a window of the same name at once — the stages of
+     * a combo chain — and the first one to finish must not answer for the other. The failure that shape produces is a
+     * character that stops being interruptible while it still is, or stays interruptible for ever; neither throws and
+     * neither is visible in a log.
      *
-     * <p>The <b>wiring</b> (a montage really closing its windows when it is cut short) is
-     * {@code MontageScriptGameTest}'s; this is the arithmetic underneath it, including the two ways it
-     * can go wrong that no montage can produce on purpose: a close with no open, and a window with no
-     * name.
+     * <p>The wiring (a montage really closing its windows when it is cut short) is {@code MontageScriptGameTest}'s;
+     * this is the arithmetic underneath it, including the two ways it can go wrong that no montage can produce on
+     * purpose: a close with no open, and a window with no name.
      */
     @Test
     void aNamedWindowIsOpenUntilEveryPlayThatOpenedItHasClosedIt() {
@@ -1532,10 +1521,9 @@ class MontagePlayerTest {
         closeWindow(player, 2, "Window");
         assertFalse(player.isWindowOpen("Window"));
 
-        // ⚠️ A close nothing opened leaves it closed rather than owing an open — which is the state an
-        // abandoned dispatcher's end can arrive in. Both halves are asserted: without the first, a
-        // count driven to -1 would be invisible here, and the re-open below would be answering "open"
-        // off a count of zero while the window it belongs to is genuinely open.
+        // a close nothing opened leaves it closed rather than owing an open — the state an abandoned dispatcher's end
+        // can arrive in. Both halves are asserted: without the first, a count driven to -1 would be invisible here,
+        // and the re-open below would be answering "open" off a count of zero while its window is genuinely open
         closeWindow(player, 1, "Window");
         assertFalse(player.isWindowOpen("Window"), "a close with nothing open does not owe an open");
         openWindow(player, 1, "Window");
@@ -1546,11 +1534,10 @@ class MontagePlayerTest {
         openWindow(player, 3, "");
         assertFalse(player.isWindowOpen(""), "a window with no name is not a window");
 
-        // ⚠️⚠️ And nothing is open once nothing is playing, whatever the counts said. The ordinary
-        // path balances itself — a terminate ends the instance's windows and each END decrements —
-        // but terminateAll's give-up branch DROPS instances without terminating them, and a count
-        // left standing there would make this answer yes for ever: a character permanently
-        // interruptible with no montage on it, which nothing else in the game would explain.
+        // and nothing is open once nothing is playing, whatever the counts said. The ordinary path balances itself —
+        // a terminate ends the instance's windows and each END decrements — but terminateAll's give-up branch DROPS
+        // instances without terminating them, and a count left standing there would make this answer yes for ever: a
+        // character permanently interruptible with no montage on it, which nothing else in the game would explain
         openWindow(player, 4, "Window");
         assertTrue(player.isWindowOpen("Window"));
         player.terminateAll();
@@ -1560,20 +1547,17 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An instant Montage Notify does not open a window, however it is named.</b>
+     * An instant Montage Notify does not open a window, however it is named.
      *
-     * <p>Both notify types broadcast through the one funnel the count hangs off, and only one of them is
-     * a window: {@code Montage Notify} is an instant, so it fires once — Unreal's
-     * {@code OnPlayMontageNotifyBegin}, with nothing to answer it — and the {@code begin} flag is true
-     * for that single crossing.
+     * <p>Both notify types broadcast through the one funnel the count hangs off, and only one of them is a window:
+     * {@code Montage Notify} is an instant, so it fires once — Unreal's {@code OnPlayMontageNotifyBegin}, with nothing
+     * to answer it — and the {@code begin} flag is true for that single crossing.
      *
-     * <p>What counting it would do, and the reason this is a test: an author puts a plain Montage Notify
-     * named {@code CancelWindow} on any montage of the blueprint — it is offered in the same Add Notify
-     * menu, one row above the window — and from the first crossing onward {@code Montage In Window}
-     * answers yes for the rest of the entity's life. In the sword graph that turns the gate that blocks
-     * a key during an uncancellable montage permanently off, and makes holding a direction fire
-     * {@code Stop Montage} every frame, so nothing can play while walking. Nothing throws and nothing
-     * logs; the character just stops obeying its own graph.
+     * <p>What counting it would do: an author puts a plain Montage Notify named {@code CancelWindow} on any montage of
+     * the blueprint — it is offered in the same Add Notify menu, one row above the window — and from the first crossing
+     * onward {@code Montage In Window} answers yes for the rest of the entity's life. In a graph that gates a key on
+     * that window during an uncancellable montage, the gate is permanently off. Nothing throws and nothing logs; the
+     * character just stops obeying its own graph.
      */
     @Test
     void anInstantMontageNotifyOpensNoWindowWhateverItIsNamed() {
@@ -1602,21 +1586,18 @@ class MontagePlayerTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A window that ends exactly on a section boundary must NOT be open for a play that
-     * starts at that boundary.</b>
+     * A window that ends exactly on a section boundary must NOT be open for a play that starts at that boundary.
      *
-     * <p>{@code isWindowActive} is {@code pos > start && pos <= end} — half-open at the start and
-     * <b>closed at the end</b>, which is Unreal's own convention for branching points and is what makes
-     * a window whose end sits on a boundary close on its marker rather than one step late. The cost of
-     * that closed end is this case: a montage played <i>from</i> the later section begins at a position
-     * that is the earlier window's last instant.
+     * <p>{@code isWindowActive} is {@code pos > start && pos <= end} — half-open at the start and closed at the end,
+     * which is Unreal's own convention for branching points and is what makes a window whose end sits on a boundary
+     * close on its marker rather than one step late. The cost of that closed end is this case: a montage played from
+     * the later section begins at a position that is the earlier window's last instant.
      *
-     * <p>What it would break, and the reason this is a test rather than a comment: the sword example
-     * generates one {@code CancelWindow} per dodge section, the forward one ending exactly where the
-     * back one begins. A back dodge that opened the forward window on its first step would be
-     * cancellable from the instant it started — so holding a direction would drop the dodge on frame
-     * one, and a buffered attack press would be spent there. Both read as "the interrupt is broken",
-     * and neither points at a boundary.
+     * <p>What it would break: a dodge montage with a cancel window per direction's section, the forward one ending
+     * exactly where the back one begins. A back dodge that opened the forward window on its first step would be
+     * cancellable from the instant it started — so holding a direction would drop the dodge on frame one, and a
+     * buffered attack press would be spent there. Both read as "the interrupt is broken", and neither points at a
+     * boundary.
      */
     @Test
     void aWindowEndingOnASectionBoundaryIsNotOpenForAPlayThatStartsThere() {
@@ -1655,7 +1636,7 @@ class MontagePlayerTest {
     }
 
     /**
-     * The least a broadcast needs: which play it came from, and <b>which of its moments this is</b> —
+     * The least a broadcast needs: which play it came from, and which of its moments this is —
      * the phase is what tells a window's two ends from an instant's one crossing, so a helper that
      * always said BEGIN would make every close read as another open.
      */

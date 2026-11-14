@@ -70,12 +70,12 @@ class RpcArgsTest {
     }
 
     /**
-     * The types are a registry, so an add-on's own crosses the wire like a built-in — the whole
-     * point of the change. Registered here rather than mocked: the registry is the thing under test.
+     * The types are a registry, so an add-on's own crosses the wire like a built-in — the whole point of it. Registered
+     * here rather than mocked: the registry is the thing under test.
      *
-     * <p>⚠️ Registered <b>once</b> for the whole JVM. The registry is process-wide and has no
-     * unregister — a fixture that added its own on every call threw the second time the class ran
-     * in one JVM, and left the count off for anything else that reads {@code all()}.
+     * <p>Registered once for the whole JVM. The registry is process-wide and has no unregister — a fixture that added
+     * its own on every call threw the second time the class ran in one JVM, and left the count off for anything else
+     * that reads {@code all()}.
      */
     @Test
     void aTypeAnAddOnRegisteredCrossesLikeAnyOther() {
@@ -87,9 +87,8 @@ class RpcArgsTest {
     }
 
     /**
-     * ⚠️ The digest folds the type's <b>id</b>. Folding a registration index instead would make two
-     * sides with different mod sets disagree about a declaration they both hold, and a digest
-     * mismatch drops every remote call on the entity.
+     * The digest folds the type's id. Folding a registration index instead would make two sides with different mod sets
+     * disagree about a declaration they both hold, and a digest mismatch drops every remote call on the entity.
      */
     @Test
     void theDigestIsTheIdsAndNotTheRegistrationOrder() {
@@ -114,10 +113,10 @@ class RpcArgsTest {
     }
 
     /**
-     * ⚠️ A compound that does not decode reads as an empty one rather than throwing — this runs
-     * inside the packet handler, where every other refusal on the path is a log line and a dropped
-     * call, not an exception on the network thread. Nothing else reaches that arm: the "slip" test
-     * above exercises the <b>write</b>-side fallback, where the bad value never gets as far as NBT.
+     * A compound that does not decode reads as an empty one rather than throwing — this runs inside the packet handler,
+     * where every other refusal on the path is a log line and a dropped call, not an exception on the network thread.
+     * Nothing else reaches that arm: the "slip" test above exercises the write-side fallback, where the bad value never
+     * gets as far as NBT.
      */
     @Test
     void aCompoundThatDoesNotDecodeReadsAsEmptyAndDoesNotEatTheRestOfTheFrame() {

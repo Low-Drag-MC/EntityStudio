@@ -14,7 +14,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>When an effect's cues play</b> (doc 33 §29) — Unreal's {@code InvokeGameplayCueEvent} call sites, each read off a
+ * When an effect's cues play (doc 33 §29) — Unreal's {@code InvokeGameplayCueEvent} call sites, each read off a
  * log in order: going on and coming off, waking and sleeping, executing (behind its gate), a stack landing again, a
  * client's copy that arrives new or late, and a prediction the server's copy takes over.
  */

@@ -19,13 +19,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What an author typed has to come back exactly, including the numbers inside a trigger.</b>
+ * What an author typed has to come back exactly, including the numbers inside a trigger.
  *
- * <p>⚠️ Every failure this can catch is silent. A hold time that comes back as its default is an
- * action that fires immediately; a dropped {@code Negate} is a key that walks the wrong way; a
- * dropped dead zone is a stick that never quite centres. In every one of those the character still
- * moves, the log says nothing, and the asset on disk still <i>looks</i> right in the editor —
- * because the editor re-encodes what it decoded.
+ * <p>Every failure this can catch is silent. A hold time that comes back as its default is an action that fires
+ * immediately; a dropped {@code Negate} is a key that walks the wrong way; a dropped dead zone is a stick that never
+ * quite centres. In every one of those the character still moves, the log says nothing, and the asset on disk still
+ * looks right in the editor — because the editor re-encodes what it decoded.
  *
  * <p>The chain is only exercised end-to-end by the UI scenarios, and those would report every one of
  * these as "the movement feels wrong".
@@ -33,11 +32,10 @@ import org.junit.jupiter.api.Test;
 class InputCodecsTest {
 
     /**
-     * ⚠️ Without this every test here fails with {@code "No payload found for class float"} —
-     * a message about LDLib2 having no accessor for a primitive, which says nothing at all about
-     * whether the field was written. In a launched game the accessors are registered at mod init,
-     * which is why the whole chain works end to end in {@code es_player} while this file could not
-     * encode a single trigger.
+     * Without this every test here fails with {@code "No payload found for class float"} — a message about LDLib2
+     * having no accessor for a primitive, which says nothing about whether the field was written. In a launched game
+     * the accessors are registered at mod init, which is why the chain works there while this file could not encode a
+     * single trigger.
      */
     @BeforeAll
     static void registerAccessors() {
@@ -72,7 +70,7 @@ class InputCodecsTest {
                 assertInstanceOf(HoldTrigger.class, read.triggers().get(0));
         assertEquals(0.42f, readHold.holdSeconds, 1e-6f);
         assertTrue(readHold.oneShot);
-        // ⚠️ the inherited field too: it lives on InputTrigger, and a parser that only walked the
+        // the inherited field too: it lives on InputTrigger, and a parser that only walked the
         // declared class would drop every threshold an author ever set
         assertEquals(0.25f, readHold.actuationThreshold, 1e-6f);
 
@@ -95,11 +93,11 @@ class InputCodecsTest {
     }
 
     /**
-     * A context keeps its keys, its priority, and <b>each mapping's own</b> chain.
+     * A context keeps its keys, its priority, and each mapping's own chain.
      *
-     * <p>The per-mapping chain is the half worth asserting: it is what makes four keys feed one
-     * action, and a codec that hung the modifiers off the action instead would produce a Move that
-     * negates and swizzles <i>everything</i> — so W would strafe.
+     * <p>The per-mapping chain is the half worth asserting: it is what makes four keys feed one action, and a codec
+     * that hung the modifiers off the action instead would produce a Move that negates and swizzles everything — so W
+     * would strafe.
      */
     @Test
     void aContextKeepsItsBindingsAndTheirChains() {
@@ -139,12 +137,11 @@ class InputCodecsTest {
     }
 
     /**
-     * ⚠️ <b>What the context suppresses, and the perspective it is live in, survive the file.</b>
+     * What the context suppresses, and the perspective it is live in, survive the file.
      *
-     * <p>The two halves of the vanilla-interaction feature are asset fields, so a codec that forgot
-     * them would present as an author's suppression working until they reopened the world — and as
-     * vanilla's left click quietly coming back, which is indistinguishable from the feature not
-     * existing.
+     * <p>The two halves of the vanilla-interaction feature are asset fields, so a codec that forgot them would present
+     * as an author's suppression working until they reopened the world — and as vanilla's left click quietly coming
+     * back, which is indistinguishable from the feature not existing.
      */
     @Test
     void aContextKeepsItsPerspectiveAndWhatItSuppresses() {
@@ -156,7 +153,7 @@ class InputCodecsTest {
 
         assertEquals(PerspectiveFilter.THIRD_PERSON, read.perspective());
         assertEquals(EnumSet.of(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY), read.suppressed());
-        // ⚠️ The other side of the same assertion: a codec that wrote "all of them" or "none of them"
+        // The other side of the same assertion: a codec that wrote "all of them" or "none of them"
         // would satisfy the line above on a fixture that happened to suppress everything
         assertTrue(
                 !read.suppressed().contains(VanillaInteraction.USE_ITEM),
@@ -172,11 +169,9 @@ class InputCodecsTest {
     }
 
     /**
-     * ⚠️ <b>A suppression name this build does not know is dropped, not guessed.</b>
-     *
-     * <p>An asset authored against a later version, or a mod that added an interaction and went away.
-     * Falling back to any value at all would take a vanilla behaviour away somewhere nobody asked,
-     * which is the one failure mode this whole feature has to avoid.
+     * A suppression name this build does not know is dropped, not guessed — an asset authored against a later
+     * version, or a mod that added an interaction and went away. Falling back to any value at all would take a vanilla
+     * behaviour away somewhere nobody asked, which is the one failure mode this whole feature has to avoid.
      */
     @Test
     void anUnknownSuppressionNameIsDroppedAndTheRestSurvives() {
@@ -211,12 +206,11 @@ class InputCodecsTest {
     }
 
     /**
-     * ⚠️ An id nothing registered is <b>dropped, and the rest survives</b>.
+     * An id nothing registered is dropped, and the rest survives.
      *
-     * <p>A context authored against a mod that is no longer installed must still load: the other
-     * bindings are still meaningful, and refusing the whole asset would take a character's movement
-     * with it. Asserted by editing the tag directly, because there is no way to build an
-     * unregistered trigger through the API — which is the point.
+     * <p>A context authored against a mod that is no longer installed must still load: the other bindings are still
+     * meaningful, and refusing the whole asset would take a character's movement with it. Asserted by editing the tag
+     * directly, because there is no way to build an unregistered trigger through the API — which is the point.
      */
     @Test
     void anUnknownTriggerIsDroppedAndTheRestLoads() {

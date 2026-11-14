@@ -53,9 +53,8 @@ class ClipFilesTest {
     }
 
     /**
-     * ⭐ A folder of the author's own that is <b>called</b> {@code cache} is not the cache — nobody rebuilds it.
-     * This used to refuse every folder of that name, and one that merely has "cache" inside its name was
-     * only ever safe by luck.
+     * A folder of the author's own that is called {@code cache} is not the cache — nobody rebuilds it. Every folder
+     * of that name was once refused, and one merely with "cache" inside its name was only safe by luck.
      */
     @Test
     void aFolderThatIsOnlyNamedLikeTheCacheIsNotTheCache() {

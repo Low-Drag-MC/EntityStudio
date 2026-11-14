@@ -20,11 +20,10 @@ import org.junit.jupiter.api.Test;
 /**
  * Assembling a compiled graph from Java, with no blueprint, no IR and no compiler.
  *
- * <p><b>What this is actually proving.</b> The compiled graph was always a plain Java object tree —
- * what was missing was the bookkeeping: node constructors take a state slot, a clip slot and a sync
- * group index, and until {@link AnimGraphBuilder} the only code that knew how to issue those was
- * the compiler's private state. So the test that matters is end to end: slots out of the builder,
- * into node constructors, through binding, out as a pose.
+ * <p>The compiled graph is a plain Java object tree; what the builder adds is the bookkeeping. Node constructors
+ * take a state slot, a clip slot and a sync group index, and until {@link AnimGraphBuilder} only the compiler's
+ * private state could issue those. So the test that matters is end to end: slots out of the builder, into node
+ * constructors, through binding, out as a pose.
  */
 class AnimGraphBuilderTest {
 
@@ -40,19 +39,15 @@ class AnimGraphBuilderTest {
     }
 
     /**
-     * <b>The acceptance test for the whole line: the same graph, authored twice, has to move
-     * identically.</b> One side goes editor → IR → {@code AnimGraphCompiler}; the other is
-     * assembled straight out of {@link AnimGraphBuilder}. Both are bound to the same skeleton and
-     * clips and stepped together, and every joint of every frame is compared.
+     * The acceptance test: the same graph, authored twice, has to move identically. One side goes editor → IR →
+     * {@code AnimGraphCompiler}; the other is assembled straight out of {@link AnimGraphBuilder}. Both are bound to
+     * the same skeleton and clips and stepped together, and every joint of every frame is compared.
      *
-     * <p>⚠️ <b>The clips animate.</b> Constant clips would make this pass with a frozen playhead on
-     * either side — the thing most likely to differ between two assemblies, because the playhead is
-     * exactly what a state slot addresses. {@code linearX} moves, so a playhead that stalls, resets
-     * or runs at the wrong rate shows up immediately.
+     * <p>The clips animate. Constant clips would make this pass with a frozen playhead on either side — the thing
+     * most likely to differ between two assemblies, because the playhead is exactly what a state slot addresses.
      *
-     * <p>⚠️ <b>And the whole pose is compared, not the one joint the assertion is about.</b> A
-     * blend that is right on the spine and wrong on the arm is a real failure mode, and checking
-     * the joint you were thinking about is how it survives.
+     * <p>And the whole pose is compared, not one joint: a blend that is right on the spine and wrong on the arm is a
+     * real failure mode, and checking only the joint you were thinking about is how it survives.
      */
     @Test
     void aJavaAssembledGraphMovesIdenticallyToTheBlueprintCompiledOne() {
@@ -129,7 +124,7 @@ class AnimGraphBuilderTest {
                 poseMoved = true;
             }
         }
-        // ⚠️ Two graphs that both produce nothing agree perfectly. This is the gate that says the
+        // Two graphs that both produce nothing agree perfectly. This is the gate that says the
         // comparison above was comparing something.
         assertTrue(poseMoved, "the pose has to actually move for the comparison to mean anything");
     }
@@ -166,7 +161,7 @@ class AnimGraphBuilderTest {
     }
 
     /**
-     * ⚠️ The failure this catches is silent at run time: two players sharing one state slot share
+     * The failure this catches is silent at run time: two players sharing one state slot share
      * one playhead, so the graph runs, produces a pose, and is merely wrong. Hand-assembly is the
      * only way to make this mistake — the compiler always calls {@code nextStateSlot()} — which is
      * exactly why the check lives in {@code build()} rather than in the compiler.
@@ -208,9 +203,9 @@ class AnimGraphBuilderTest {
     }
 
     /**
-     * ⚠️ A reference occupies no slot in the float block, so there is no slot to hand back — and
+     * A reference occupies no slot in the float block, so there is no slot to hand back — and
      * the wrong answer here is not an obvious one. A running total would return the slot of the
-     * variable declared <i>after</i> it, and a caller would wire a pin to a neighbour's value: a
+     * variable declared after it, and a caller would wire a pin to a neighbour's value: a
      * graph that reads a plausible number from the wrong variable, for ever, silently.
      */
     @Test
@@ -232,7 +227,7 @@ class AnimGraphBuilderTest {
 
     /**
      * The Fast Path's precondition. {@code ValuePin.param} is only equivalent to running the
-     * program when the program is <b>exactly</b> one scalar parameter load — so this pins the
+     * program when the program is exactly one scalar parameter load — so this pins the
      * shape test rather than the pin, because a wrong answer here is a pin that silently reads the
      * wrong slot or drops the rest of an expression.
      */
@@ -260,10 +255,9 @@ class AnimGraphBuilderTest {
     /**
      * The four pin shapes all answer, and {@code dynamic} sees the instance it is running on.
      *
-     * <p>⚠️ The {@code noteExprRegisters} call below is not tidiness — leaving it out is how this
-     * test failed when it was first written. The register scratch array is sized once per instance
-     * at the maximum over every program in the graph, so a program the builder was never told
-     * about indexes past the end of a zero-length array on its first evaluation.
+     * <p>The {@code noteExprRegisters} call below is needed, not tidiness: the register scratch array is sized once
+     * per instance at the maximum over every program in the graph, so a program the builder was never told about
+     * indexes past the end of a zero-length array on its first evaluation.
      */
     @Test
     void everyPinShapeEvaluates() {

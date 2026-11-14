@@ -32,14 +32,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the input runtime keeps for the debugger</b> — the answer its rebuild ran on, which it used to throw
- * away: which binding is live, which a higher context masks and by what, which names an action that is not there,
- * which belongs to a context the perspective has switched off.
+ * What the input runtime keeps for the debugger — the answer its rebuild ran on: which binding is live, which a
+ * higher context masks and by what, which names an action that is not there, which belongs to a context the
+ * perspective has switched off.
  *
- * <p>Every one of those fails silently in play — a key that does nothing, with both assets looking right — which
- * is why the debugger shows them, and why the record it shows has to be the one the evaluation used rather than a
- * second working-out. Runnable without a game, as {@code ESInputRuntimeTest} is: every key is
- * {@linkplain ClientKeys#hold held} at a value, so nothing reaches for {@code Minecraft}.
+ * <p>Each fails silently in play — a key that does nothing, with both assets looking right — which is why the
+ * debugger shows them, and why the record must be the one the evaluation used rather than a second working-out.
+ * Runnable without a game, as {@code ESInputRuntimeTest} is: every key is {@linkplain ClientKeys#hold held} at a
+ * value, so nothing reaches for {@code Minecraft}.
  */
 class ESInputRuntimeDebugTest {
 
@@ -95,10 +95,10 @@ class ESInputRuntimeDebugTest {
     }
 
     /**
-     * ⭐ <b>Each binding as the rebuild decided it.</b> Space: the mount's, and the foot's masked by it — named, as
-     * Unreal's {@code OVERRIDDEN BY ctx:action} names it. C: ⚠️ the mount binds it to an action that does not exist,
-     * and the foot's prone is masked all the same — an unresolved binding still takes its key, which nothing but a
-     * log line ever said. And the aim's whole context is off in first person, masking nothing.
+     * Each binding as the rebuild decided it. Space: the mount's, and the foot's masked by it — named, as Unreal's
+     * {@code OVERRIDDEN BY ctx:action} names it. C: the mount binds it to an action that does not exist, and the
+     * foot's prone is masked all the same — an unresolved binding still takes its key, which nothing but a log line
+     * ever said. And the aim's whole context is off in first person, masking nothing.
      */
     @Test
     void theRebuildSaysWhatEachBindingIsAndWhoTookItsKey() {
@@ -173,7 +173,7 @@ class ESInputRuntimeDebugTest {
     }
 
     /**
-     * ⭐ <b>Held over, and then not.</b> A binding that goes live with its key already down is deaf to it until it
+     * Held over, and then not. A binding that goes live with its key already down is deaf to it until it
      * comes up (Unreal's {@code bShouldBeIgnored}) — the debugger says so while it lasts, because from the outside
      * it is a key that does nothing.
      */

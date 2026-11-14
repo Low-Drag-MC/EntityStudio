@@ -103,7 +103,7 @@ public class DebugWeightTest {
         IRNode idle = sm.add(NodeTypeIds.STATE, opts("name", "Idle"));
         IRNode walk = sm.add(NodeTypeIds.STATE, opts("name", "Walk"));
         sm.wire(entry, "out", idle, "in");
-        // ⚠️ LINEAR on purpose: this test is about the weight FOLLOWING the crossfade, and the
+        // LINEAR on purpose: this test is about the weight FOLLOWING the crossfade, and the
         // default blend mode is HermiteCubic (Unreal's), which would make the number a curve
         // reading rather than a statement about the slot
         sm.wire(idle, "out", walk, "in", Map.of("duration", 1f, "blendMode", "LINEAR"), "rule");
@@ -141,7 +141,7 @@ public class DebugWeightTest {
     }
 
     /**
-     * ⭐ <b>Every compile can be debugged; nothing records until something does</b> — Unreal's split: the
+     * Every compile can be debugged; nothing records until something does — Unreal's split: the
      * tables on every generated class, the recording only for the instance being debugged. An instance in
      * the world (the production path) has its slots and costs nothing until a debugger looks.
      */
@@ -162,7 +162,7 @@ public class DebugWeightTest {
         AnimGraphInstance instance =
                 AnimGraphBinding.bind(graph, skeleton3(), resolver(clips())).newInstance();
         instance.update(0.1f);
-        // ⚠️ that it has nowhere to record, not that it reads 0 — a weight table that is not there reads 0 too
+        // that it has nowhere to record, not that it reads 0 — a weight table that is not there reads 0 too
         assertFalse(instance.isDebugEnabled(), "nobody is debugging it, so it keeps no weight table");
 
         instance.acquireDebug();
@@ -196,7 +196,7 @@ public class DebugWeightTest {
     }
 
     /**
-     * ⭐ <b>A state machine, read the way the canvas reads it</b>: which machine a state belongs to, its
+     * A state machine, read the way the canvas reads it: which machine a state belongs to, its
      * states by index, the crossfades in flight with their progress, how long a state has run.
      */
     @Test
@@ -240,10 +240,9 @@ public class DebugWeightTest {
     }
 
     /**
-     * ⭐ <b>A layer called from two places is two players</b>, and the debugger reads the one that ran: the
-     * map keeps every copy, and the per-copy weight says which copy this frame's update reached. Reading
-     * the first copy — what the map kept before — showed a frozen playhead whenever the other call site was
-     * the one playing.
+     * A layer called from two places is two players, and the debugger reads the one that ran: the map keeps
+     * every copy, and the per-copy weight says which copy this frame's update reached. Reading the first copy,
+     * as the map once did, showed a frozen playhead whenever the other call site was the one playing.
      */
     @Test
     void aLayerCalledTwiceIsReadFromTheCopyThatRan() {
@@ -294,7 +293,7 @@ public class DebugWeightTest {
     }
 
     /**
-     * ⭐ <b>What a state's popup and the transition highlight say</b> ({@code AnimGraphDebug}) — Unreal's
+     * What a state's popup and the transition highlight say ({@code AnimGraphDebug}) — Unreal's
      * {@code FStateMachineStateDebugData}: each state's weight within its machine, a time for the current one
      * only, nothing for a state with no weight; and the crossfade in flight by its two states, the right way
      * round — the highlight is drawn on the line from one to the other, and backwards it lights the wrong one.
@@ -347,7 +346,7 @@ public class DebugWeightTest {
     }
 
     /**
-     * ⭐ <b>A machine in a layer called from both sides of a blend is two machines</b>, both running — and its
+     * A machine in a layer called from both sides of a blend is two machines, both running — and its
      * popups read the one carrying more weight, the rule the playhead follows. Reading whichever was compiled
      * first put the lighter side's time on screen whenever the heavier one was the other.
      */

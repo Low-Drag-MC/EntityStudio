@@ -9,14 +9,13 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A body put in a mode it may not be in moves, that tick, as if it had never been put there.</b>
+ * A body put in a mode it may not be in moves, that tick, as if it had never been put there.
  *
- * <p>How a body gets there is a request's suggested mode (Unreal's {@code SuggestedMovementMode}),
- * which the server simulates from and which a client fills in. Unreal queues it unchecked, and every
- * mode used to find out it should not be running only after it had moved the body: suggesting
- * flying every tick was a tick of flight every tick. Each mode now brings a rule that asks before it
- * moves, so the tick is the air mode's from its first slice — measured here against a body that
- * was in the air mode all along.
+ * <p>How a body gets there is a request's suggested mode (Unreal's {@code SuggestedMovementMode}), which the server
+ * simulates from and a client fills in. Unreal queues it unchecked, and a mode used to find out it should not be
+ * running only after it had moved the body: suggesting flying every tick was a tick of flight every tick. Each mode
+ * brings a rule that asks before it moves, so the tick is the air mode's from its first slice — measured here
+ * against a body that was in the air mode all along.
  */
 class LeaveRulesTest {
 
@@ -101,9 +100,9 @@ class LeaveRulesTest {
     }
 
     /**
-     * ⭐ <b>Walking off a step no deeper than the floor sweep distance walks down it</b> — Unreal's
-     * walking puts the body on the floor its check finds within {@code FloorSweepDistance}
-     * ({@code WalkingMode.cpp:265-283}); a deeper one is a fall.
+     * Walking off a step no deeper than the floor sweep distance walks down it — Unreal's walking puts the body on
+     * the floor its check finds within {@code FloorSweepDistance} ({@code UWalkingMode::SimulationTick}); a deeper
+     * one is a fall.
      */
     @Test
     void aStepWithinTheFloorSweepIsWalkedDownAndADeeperOneFallen() {
@@ -164,7 +163,7 @@ class LeaveRulesTest {
     }
 
     /**
-     * ⭐ <b>Flight the simulation asked for stays</b> — {@code Queue Next Mode}, a forced mode, a
+     * Flight the simulation asked for stays — {@code Queue Next Mode}, a forced mode, a
      * layered move's preferred mode ({@link MoveState#modeRequested}). That is Unreal's flying, a
      * mode with no way out of its own, and what a montage that rises is played in. The leave to fly
      * was only ever about a request's suggestion.
@@ -186,7 +185,7 @@ class LeaveRulesTest {
     }
 
     /**
-     * ⚠️⚠️ And a body the game had put in flight cannot be talked into it again by a client: the
+     * And a body the game had put in flight cannot be talked into it again by a client: the
      * question a suggestion is checked with is asked as a body that entered by suggestion — and the
      * body keeps its own answer afterwards.
      */

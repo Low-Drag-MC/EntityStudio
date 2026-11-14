@@ -21,9 +21,8 @@ import org.junit.jupiter.api.Timeout;
 /**
  * {@link ActiveEffects}: durations, periods, stacking, components and the inhibited state.
  *
- * <p>All of it without a world, because the layer was built so that it can be — a component acts on
- * an {@link EffectComponent.EffectTarget}, which this file implements in thirty lines. That is the
- * point of the interface and the reason the whole of the effect layer is testable in milliseconds.
+ * <p>All of it without a world: a component acts on an {@link EffectComponent.EffectTarget}, which the {@link Body}
+ * fixture implements. That is the point of the interface, and why the whole effect layer is testable in milliseconds.
  */
 class ActiveEffectsTest {
 
@@ -33,15 +32,13 @@ class ActiveEffectsTest {
     private static final GameplayTag CURED = GameplayTag.of("state.cured");
     private static final GameplayTag FIRE = GameplayTag.of("damage.fire");
 
-    // ⚠️ The body fixture is {@link Body}, in its own file — {@link ExecutionsTest} needs the same
-    // one, and a copy in the second file is a copy that drifts from the first.
+    // the body fixture is Body, in its own file: the other effect tests need the same one, and a copy drifts
 
     // ---- durations --------------------------------------------------------------------------
 
     /**
-     * ⚠️ The whole difference between the two durations, in one test: an instant effect moves the
-     * base and is gone; a lasting one holds a modifier and gives it back when it expires — without
-     * anything having had to remember what the value was before.
+     * The whole difference between the two durations: an instant effect moves the base and is gone; a lasting one
+     * holds a modifier and gives it back when it expires, without anything having had to remember the value before.
      */
     @Test
     void aLastingEffectHoldsItsModifierAndGivesItBackWhenItExpires() {
@@ -80,7 +77,7 @@ class ActiveEffectsTest {
 
     // ---- periods ----------------------------------------------------------------------------
 
-    /** A damage-over-time: ticks take health <b>permanently</b>, because a tick is an execution. */
+    /** A damage-over-time: ticks take health permanently, because a tick is an execution. */
     @Test
     void aPeriodicEffectExecutesOnItsOwnRhythmAndTakesHealthForGood() {
         Body body = new Body();
@@ -98,18 +95,17 @@ class ActiveEffectsTest {
         body.effects.tick(2.5f);
         assertEquals(12f, body.health(), EPS, "two more ticks in two and a half seconds");
 
-        // 2 more seconds: ticks at t=4 and t=5, and the duration runs out in the same frame.
-        // ⚠️ Six executions in all — at t=0 (on application), 1, 2, 3, 4 and 5 — which is what a
-        // one-second period over five seconds means when it fires on application as well.
+        // 2 more seconds: ticks at t=4 and t=5, and the duration runs out in the same frame. Six executions in all —
+        // t=0 (on application), 1, 2, 3, 4 and 5 — which is what a one-second period over five seconds means when it
+        // fires on application as well
         body.effects.tick(2f);
         assertTrue(body.effects.list().isEmpty(), "and then it ran out");
         assertEquals(8f, body.health(), EPS, "the health it took is gone for good");
     }
 
     /**
-     * ⚠️ A long frame must not swallow ticks. Without the {@code while}, one 3-second frame on a
-     * 1-second poison would do a third of the damage — which reads as "the poison is weaker when the
-     * server is busy" and is a nightmare to pin down.
+     * A long frame must not swallow ticks. Otherwise one 3-second frame on a 1-second poison would do a third of the
+     * damage — which reads as "the poison is weaker when the server is busy" and is a nightmare to pin down.
      */
     @Test
     void oneLongFrameFiresEveryTickItContains() {
@@ -142,9 +138,8 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ A stack is <b>one</b> effect whose modifiers are worth more — not two effects. The reading
-     * that tells them apart is the size of the list, and the arithmetic is Unreal's
-     * {@code bias + (magnitude − bias) × stacks}.
+     * A stack is one effect whose modifiers are worth more — not two effects. The reading that tells them apart is the
+     * size of the list, and the arithmetic is Unreal's {@code bias + (magnitude − bias) × stacks}.
      */
     @Test
     void aStackIsOneEffectWorthMore() {
@@ -166,11 +161,10 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Stacking a multiply, which is where the bias matters.</b> Found by a surviving mutant:
-     * every stacking test used {@link ModOp#ADD_BASE}, whose bias is 0, so
-     * {@code magnitude × stacks} and {@code bias + (magnitude − bias) × stacks} give the same answer
-     * and the arithmetic could not be wrong. A ×1.5 buff at two stacks is <b>×2.0</b> — the fraction
-     * doubles, not the multiplier.
+     * Stacking a multiply, which is where the bias matters. With {@link ModOp#ADD_BASE}, whose bias is 0,
+     * {@code magnitude × stacks} and {@code bias + (magnitude − bias) × stacks} give the same answer, so a stacking
+     * test on it cannot catch the wrong one. A ×1.5 buff at two stacks is ×2.0 — the fraction doubles, not the
+     * multiplier.
      */
     @Test
     void stackingAMultiplyTakesItsBiasOutFirst() {
@@ -193,9 +187,8 @@ class ActiveEffectsTest {
     }
 
     /**
-     * <b>Stacking a compound multiply raises it to the stack count</b> — Unreal's
-     * {@code ComputeStackedModifierMagnitude} ({@code GameplayEffectTypes.cpp:139-149}): three stacks of ×1.1 is
-     * ×1.331, where every other op multiplies what it adds.
+     * Stacking a compound multiply raises it to the stack count — Unreal's {@code ComputeStackedModifierMagnitude}:
+     * three stacks of ×1.1 is ×1.331, where every other op multiplies what it adds.
      */
     @Test
     void stackingACompoundMultiplyCompoundsIt() {
@@ -212,15 +205,13 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>One application worth three stacks</b> — Unreal's {@code Stacks} argument, and the
-     * shape that cannot be written as a loop.
+     * One application worth several stacks — Unreal's {@code Stacks} argument, and the shape that cannot be written as
+     * a loop.
      *
-     * <p>⚠️⚠️ <b>{@code EXTEND_DURATION} is the assertion, not the stack count.</b> Three separate
-     * applications also reach three stacks, so a test that only counted them would pass with this
-     * whole feature deleted and a {@code for} loop in its place. What differs is how many times the
-     * stacking policies were asked: three applications extend the clock three times, one application
-     * of three stacks extends it once. That is the difference, and it is the only reading that sees
-     * it.
+     * <p>{@code EXTEND_DURATION} is the assertion, not the stack count. Separate applications also reach three stacks,
+     * so a test that only counted them would pass with this feature deleted and a {@code for} loop in its place. What
+     * differs is how many times the stacking policies were asked: each application extends the clock once, however
+     * many stacks it brings.
      */
     @Test
     void oneApplicationCanBeWorthSeveralStacks() {
@@ -251,10 +242,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ The clamp on a <b>first</b> application, which is a different line from the one that clamps
-     * a stack arriving onto an existing effect (Unreal has both: {@code GameplayEffect.cpp:4369} and
-     * {@code :4256}). Without it one application could put a body past a limit every later
-     * application respects.
+     * The clamp on a first application, a different line from the one that clamps a stack arriving onto an existing
+     * effect (Unreal's {@code ApplyGameplayEffectSpec} has both). Without it one application could put a body past a
+     * limit every later application respects.
      */
     @Test
     void aFirstApplicationIsCappedByTheStackLimitToo() {
@@ -290,10 +280,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ An <b>instant</b> effect at three stacks is three times the modifier. Unreal's two execute
-     * paths both read {@code GetModifierMagnitude(idx)}, which factors the count in — so "hit for
-     * three stacks" and "hit three times" agree on the damage, and differ only in how often the
-     * stacking rules were asked (which for an instant effect is never).
+     * An instant effect at three stacks is three times the modifier. Unreal's two execute paths both read
+     * {@code GetModifierMagnitude(idx)}, which factors the count in — so "hit for three stacks" and "hit three times"
+     * agree on the damage, and differ only in how often the stacking rules were asked (for an instant effect, never).
      */
     @Test
     void anInstantEffectAtThreeStacksIsWorthThree() {
@@ -306,9 +295,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Unreal's {@code bFactorInStackCount}, off.</b> The stacks are still counted — they are
-     * what a finisher consumes — they just stop scaling the modifier. Without the flag an author has
-     * no way to say "five of these" without also saying "five times as strong".
+     * Unreal's {@code bFactorInStackCount}, off. The stacks are still counted — they are what a finisher consumes —
+     * they just stop scaling the modifier. Without the flag an author has no way to say "five of these" without also
+     * saying "five times as strong".
      */
     @Test
     void stacksNeedNotScaleTheModifier() {
@@ -341,7 +330,7 @@ class ActiveEffectsTest {
         assertEquals(2, body.effects.list().getFirst().stacks());
     }
 
-    /** ⚠️ Two appliers stack separately when the effect says {@code AGGREGATE_BY_SOURCE}. */
+    /** Two appliers stack separately when the effect says {@code AGGREGATE_BY_SOURCE}. */
     @Test
     void twoArchersPoisonIndependently() {
         Body body = new Body();
@@ -424,7 +413,7 @@ class ActiveEffectsTest {
         assertTrue(body.effects.list().isEmpty(), "and the last one takes the effect with it");
     }
 
-    // ---- a stack is the application that landed (Unreal replaces the spec, GameplayEffect.cpp:4280) ----------
+    // ---- a stack is the application that landed (Unreal's ApplyGameplayEffectSpec replaces the spec) ----------
 
     private static final GameplayTag AMOUNT = GameplayTag.of("data.test.amount");
     private static final GameplayTag MARKED = GameplayTag.of("state.marked");
@@ -439,9 +428,8 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ A second application stacks as <b>itself</b>: its Set By Caller number is what every stack is worth from
-     * then on. The stack used to keep the first application's spec for ever, so a stronger second hit stacked as the
-     * weaker first one.
+     * A second application stacks as itself: its Set By Caller number is what every stack is worth from then on. The
+     * stack used to keep the first application's spec for ever, so a stronger second hit stacked as the weaker first.
      */
     @Test
     void aStackIsWorthWhatTheApplicationThatLandedSays() {
@@ -497,7 +485,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ The tags an application grants on top of its effect's come off with the application they came with: a stack
+     * The tags an application grants on top of its effect's come off with the application they came with: a stack
      * from the fire totem after one from the frost totem leaves the body branded, not marked — and holding neither
      * once the effect is gone.
      */
@@ -524,9 +512,9 @@ class ActiveEffectsTest {
     // ---- overflow ---------------------------------------------------------------------------
 
     /**
-     * ⚠️⚠️ An overflow effect is linked to the stack that overflowed (Unreal's {@code InitializeFromLinkedSpec},
-     * {@code GameplayEffect.cpp:3711-3719}): it reads that stack's Set By Caller numbers — "at five stacks it bursts
-     * for the hit's damage" — where it used to read nothing and burst for zero.
+     * An overflow effect is linked to the stack that overflowed (Unreal's {@code InitializeFromLinkedSpec}, in
+     * {@code HandleActiveGameplayEffectStackOverflow}): it reads that stack's Set By Caller numbers — "at five stacks
+     * it bursts for the hit's damage" — where it used to read nothing and burst for zero.
      */
     @Test
     void anOverflowEffectReadsTheSetByCallerOfTheStackThatOverflowed() {
@@ -555,9 +543,9 @@ class ActiveEffectsTest {
     void anOverflowEffectCarriesTheOverflowingApplicationsTagsAsSourceTags() {
         Body body = new Body();
         List<Boolean> fromFire = new ArrayList<>();
-        // ⚠️ Read by a formula, which is handed the source's tags with the spec's in them — Unreal's
-        // FGameplayEffectCustomExecutionParameters (GameplayEffect.cpp:1665). Not by an instant modifier's tag
-        // requirement: Unreal asks that of the applier's own tags alone (:3116), see ActiveEffects.sourceTags
+        // read by a formula, which is handed the source's tags with the spec's in them — Unreal's
+        // FGameplayEffectCustomExecutionParameters. Not by an instant modifier's tag requirement: Unreal asks that of
+        // the applier's own tags alone (ExecuteActiveEffectsFrom), see ActiveEffects.sourceTags
         Executions.define(
                 "test:flare",
                 (context, output) -> fromFire.add(context.sourceTags().hasTag(FIRE)));
@@ -616,8 +604,8 @@ class ActiveEffectsTest {
     // ---- what an effect brings along, fresh or linked -------------------------------------------
 
     /**
-     * An effect a removal brings is linked to the effect that came off ({@code AdditionalEffectsGameplayEffectComponent
-     * .cpp:111}): "when the freeze wears off, slow by as much as the freeze was".
+     * An effect a removal brings is linked to the effect that came off (Unreal's Additional Effects component, in
+     * {@code OnActiveGameplayEffectRemoved}): "when the freeze wears off, slow by as much as the freeze was".
      */
     @Test
     void anEffectOnRemovalReadsTheSetByCallerOfTheEffectThatCameOff() {
@@ -637,8 +625,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ One an application brings is made afresh from the context and the level, as Unreal's {@code CreateSpec} does
-     * (the same file, {@code :54}) — not linked. So it reads none of the application's Set By Caller numbers.
+     * One an application brings is made afresh from the context and the level, as Unreal's {@code CreateSpec} does
+     * (same component, {@code OnGameplayEffectApplied}) — not linked. So it reads none of the application's Set By
+     * Caller numbers.
      */
     @Test
     void anEffectOnApplicationIsMadeAfreshAndReadsNoSetByCaller() {
@@ -714,9 +703,10 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ Reset is the period starting over as it does on application: an effect that executes on application
-     * executes again — on the next tick, as Unreal sets it (the period's first tick for the next frame,
-     * {@code GameplayEffect.cpp:4494-4507}) — and the next regular tick is a whole period after the stack.
+     * Reset is the period starting over as it does on application: an effect that executes on application executes
+     * again — on the next tick, as Unreal sets the period's first tick for the next frame
+     * ({@code SetTimerForNextTick} in {@code ApplyGameplayEffectSpec}) — and the next regular tick is a whole period
+     * after the stack.
      */
     @Test
     void aStackThatResetsThePeriodExecutesAgainOnTheNextTick() {
@@ -736,7 +726,7 @@ class ActiveEffectsTest {
         assertEquals(17f, body.health(), EPS, "a whole period after it");
     }
 
-    /** ⚠️ And owed to the effect, not to the stack: one taken off before the next tick does not bite. */
+    /** And owed to the effect, not to the stack: one taken off before the next tick does not bite. */
     @Test
     void anEffectTakenOffBeforeItsOwedTickDoesNotBite() {
         Body body = new Body();
@@ -750,7 +740,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ A periodic effect whose tick applies itself again: each stack owes one tick, so it bites once a tick rather
+     * A periodic effect whose tick applies itself again: each stack owes one tick, so it bites once a tick rather
      * than recursing — the bite used to run where the stack landed, and the stack it applied landed inside it.
      */
     @Test
@@ -787,7 +777,7 @@ class ActiveEffectsTest {
 
     /**
      * Nor does an inhibited one, as it lands or on the tick it would have owed — the periodic execution skips it
-     * (Unreal's {@code :4765}) — and waking does not pay it.
+     * (Unreal's {@code InternalExecutePeriodicGameplayEffect}) — and waking does not pay it.
      */
     @Test
     void anInhibitedStackNeitherBitesAsItLandsNorOnItsOwedTick() {
@@ -815,7 +805,7 @@ class ActiveEffectsTest {
     // ---- what a stack swaps, and what it must not touch ---------------------------------------------
 
     /**
-     * ⚠️⚠️ A tag both applications grant is never touched by the stack: a body's tags are heard as they change, so one
+     * A tag both applications grant is never touched by the stack: a body's tags are heard as they change, so one
      * that left and came back would cancel an ability that runs while it is held, and start it again, every stack.
      */
     @Test
@@ -915,8 +905,8 @@ class ActiveEffectsTest {
     // ---- overflow, as Unreal 5.8 has it ---------------------------------------------------------------
 
     /**
-     * ⚠️ An application that would take the stack past its limit overflows, not only one onto a stack already there —
-     * Unreal 5.8's HandleOverflowingStacksAlways ({@code GameplayEffect.cpp:79-90}). Let through, what fits lands.
+     * An application that would take the stack past its limit overflows, not only one onto a stack already there —
+     * Unreal 5.8's {@code HandleOverflowingStacksAlways}. Let through, what fits lands.
      */
     @Test
     void anApplicationCrossingTheLimitOverflows() {
@@ -935,7 +925,7 @@ class ActiveEffectsTest {
         assertEquals(3, body.effects.list().getFirst().stacks(), "and lands what fits");
     }
 
-    /** Denied short of the limit, what fits still lands — Unreal's ApplyRemainingStacksWhenOverflow ({@code :3708-3709}). */
+    /** Denied short of the limit, what fits still lands — Unreal's {@code ApplyRemainingStacksWhenOverflow}. */
     @Test
     void aDeniedApplicationShortOfTheLimitLandsWhatFits() {
         Body body = new Body();
@@ -992,8 +982,8 @@ class ActiveEffectsTest {
     }
 
     /**
-     * Clearing is the authority's: a client predicting the overflow does not take the stack off, as Unreal's does not
-     * ({@code :3721-3727}) — it is refused, and the authority's answer clears it.
+     * Clearing is the authority's: a client predicting the overflow does not take the stack off, as Unreal's
+     * {@code HandleActiveGameplayEffectStackOverflow} does not — it is refused, and the authority's answer clears it.
      */
     @Test
     void onlyTheAuthorityClearsAnOverflowingStack() {
@@ -1016,7 +1006,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ An overflow effect that takes the stack off — a detonation that cleanses — leaves nothing to land on: the
+     * An overflow effect that takes the stack off — a detonation that cleanses — leaves nothing to land on: the
      * application is refused and nothing it would have put on is left behind under a handle that is gone.
      */
     @Test
@@ -1040,7 +1030,7 @@ class ActiveEffectsTest {
         assertEquals(0f, body.armour(), EPS, "no modifier left under the gone handle");
     }
 
-    /** A stack that lands brings what it brings on application, as a first application does (Unreal's OnApplied, :1165). */
+    /** A stack that lands brings what it brings on application, as a first application does (Unreal's OnApplied). */
     @Test
     void aStackThatLandsAppliesItsEffectsOnApplication() {
         Body body = new Body();
@@ -1057,9 +1047,9 @@ class ActiveEffectsTest {
     // ---- a linked spec, field by field ----------------------------------------------------------------
 
     /**
-     * Unreal's {@code InitializeFromLinkedSpec} ({@code GameplayEffect.cpp:1738-1759}): the original's spec tags less
-     * its own asset tags carry on as source tags — never as the linked effect's asset tags, which immunity and removal
-     * read — and every Set By Caller number by tag and by name.
+     * Unreal's {@code InitializeFromLinkedSpec}: the original's spec tags less its own asset tags carry on as source
+     * tags — never as the linked effect's asset tags, which immunity and removal read — and every Set By Caller number
+     * by tag and by name.
      */
     @Test
     void aLinkedSpecCarriesTheOriginalsSpecTagsAsSourceTagsAndItsNumbers() {
@@ -1087,7 +1077,7 @@ class ActiveEffectsTest {
         assertEquals(2f, linked.callerMagnitudes().getByName("legacy"), EPS);
     }
 
-    /** ⚠️ Reset is the default, as Unreal's is ({@code GameplayEffect.cpp:193}) — for a built effect and a read one. */
+    /** Reset is the default, as in Unreal's {@code UGameplayEffect} constructor — for a built effect and a read one. */
     @Test
     void resetIsTheDefaultPeriodPolicy() {
         assertEquals(
@@ -1109,7 +1099,7 @@ class ActiveEffectsTest {
         assertTrue(last.sourceSpecTags().hasTagExact(FIRE));
     }
 
-    /** ⚠️ And a lasting effect made from a link keeps it: its own spec is a copy, and the copy has to take it along. */
+    /** And a lasting effect made from a link keeps it: its own spec is a copy, and the copy has to take it along. */
     @Test
     void aLastingLinkedEffectKeepsWhatItInherited() {
         Body body = new Body();
@@ -1129,8 +1119,8 @@ class ActiveEffectsTest {
 
     /**
      * What an effect inherits is a source tag, never an asset tag: an immunity or a cure asks the asset tags (Unreal's
-     * {@code GetAllAssetTags}, which the linked spec's {@code DynamicAssetTags} are left out of —
-     * {@code GameplayEffect.cpp:1738-1763}), so a fire blow's after-effect is not a fire effect.
+     * {@code GetAllAssetTags}, and {@code InitializeFromLinkedSpec} leaves the linked spec's {@code DynamicAssetTags}
+     * out), so a fire blow's after-effect is not a fire effect.
      */
     @Test
     void anInheritedTagIsNotWhatImmunityOrACureSees() {
@@ -1161,7 +1151,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ The period a stack starts over is the period this application works out — a caller's number can make it
+     * The period a stack starts over is the period this application works out — a caller's number can make it
      * another — and it is what the effect says its period is from then on (what crosses the wire).
      */
     @Test
@@ -1216,9 +1206,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ An overflow effect that puts this same effect on — a first application worth more than the limit, whose burst
-     * applies a stack of it — leaves one entry, not two side by side: Unreal's entry is there before its overflow is
-     * asked ({@code GameplayEffect.cpp:4310-4364}), so the nested application stacks, and so does this one.
+     * An overflow effect that puts this same effect on — a first application worth more than the limit, whose burst
+     * applies a stack of it — leaves one entry, not two side by side: in Unreal's {@code ApplyGameplayEffectSpec} the
+     * entry is there before its overflow is asked, so the nested application stacks, and so does this one.
      */
     @Test
     void anOverflowThatPutsTheSameEffectOnLeavesOneEntry() {
@@ -1236,9 +1226,9 @@ class ActiveEffectsTest {
     // ---- what a component does on application, and when -----------------------------------------------
 
     /**
-     * ⚠️⚠️ What a component does on application is for an application that landed: Unreal's {@code OnApplied} comes
-     * after its container took the stack ({@code AbilitySystemComponent.cpp:1080-1084}, {@code :1165}). A sixth hit a
-     * full, denying stack turns away cancels nobody's ability and cures nothing — it did both, refused or not.
+     * What a component does on application is for an application that landed: in Unreal's
+     * {@code ApplyGameplayEffectSpecToSelf}, {@code OnApplied} comes after its container took the stack. A sixth hit a
+     * full, denying stack turns away cancels nobody's ability and cures nothing — it once did both, refused or not.
      */
     @Test
     void aRefusedStackCancelsNothingAndCuresNothing() {
@@ -1266,7 +1256,8 @@ class ActiveEffectsTest {
 
     /**
      * Remove Other Effects never takes off its own effect — a stance that replaces other stances leaves the stack it
-     * landed on alone (Unreal ignores the handles of its own definition, {@code RemoveOtherGameplayEffectComponent.cpp:25-48}).
+     * landed on alone (Unreal ignores the handles of its own definition, in
+     * {@code URemoveOtherGameplayEffectComponent::OnGameplayEffectApplied}).
      */
     @Test
     void removeOtherEffectsSparesItsOwnEffect() {
@@ -1299,10 +1290,10 @@ class ActiveEffectsTest {
     // ---- what may happen while a stack lands ----------------------------------------------------------
 
     /**
-     * ⚠️ A stack that lands is an application that landed, even when what hears its new count takes the effect off —
+     * A stack that lands is an application that landed, even when what hears its new count takes the effect off —
      * "consumed at two stacks": it is told and brings what it brings, as a first application taken off as it lands is,
-     * and as Unreal's is (its container hands back the effect the removal is pending on, and its OnApplied and
-     * applied follow, {@code AbilitySystemComponent.cpp:1165-1170}).
+     * and as Unreal's is (its container hands back the effect the removal is pending on, and {@code OnApplied} and the
+     * applied delegate follow in {@code ApplyGameplayEffectSpecToSelf}).
      */
     @Test
     void aStackTakenOffAsItLandsStillLanded() {
@@ -1336,7 +1327,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ Taken off by what hears its modifiers move, mid-reinstall — a Wait Attribute Change that removes the effect —
+     * Taken off by what hears its modifiers move, mid-reinstall — a Wait Attribute Change that removes the effect —
      * it comes off once the stack is whole, and nothing is left installed under its handle. The removal used to be done
      * at once, and the reinstall went on regardless: an armour bonus for good.
      */
@@ -1358,7 +1349,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ A swap that a tag starts — the stack's new tag triggers an ability that applies the effect again, granting
+     * A swap that a tag starts — the stack's new tag triggers an ability that applies the effect again, granting
      * another — sees what is held then, and every tag ends held by what grants it. Swapped by the list, the nested one
      * took off a tag the outer had not put on yet, and the outer then put it on: held by nobody, for good.
      */
@@ -1402,7 +1393,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ A removal asked for while the stack swaps its tags — a cure that a new tag starts — waits until the swap is
+     * A removal asked for while the stack swaps its tags — a cure that a new tag starts — waits until the swap is
      * done: taken off half-swapped, it let go of tags it had not put on yet, and then put them on for good.
      */
     @Test
@@ -1430,10 +1421,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ "Consume it at two stacks and start again": an application while the effect is on its way off is an effect of
-     * its own, as Unreal's is — its iterator passes over one pending removal
-     * ({@code ActiveGameplayEffectIterator.h:125-129}). It landed on the one about to go, went with it, and — with no
-     * limit — heard its own count again, for ever.
+     * "Consume it at two stacks and start again": an application while the effect is on its way off is an effect of
+     * its own, as Unreal's is — its {@code FActiveGameplayEffectIterator} passes over one pending removal. It used to
+     * land on the one about to go, go with it, and — with no limit — hear its own count again, for ever.
      */
     @Test
     // a stack that lands on the one going off hears its count again — failed, not hung, if that comes back
@@ -1490,7 +1480,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ Every reinstall of the modifiers is one nothing takes the effect off part-way through — here a stack running
+     * Every reinstall of the modifiers is one nothing takes the effect off part-way through — here a stack running
      * out on its own (Remove Single Stack): a listener that ends the effect on the dip ends it once the stack is
      * reinstalled, and leaves nothing installed under its handle.
      */
@@ -1571,13 +1561,12 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The three states.</b> An ongoing requirement that stops being met <b>inhibits</b> the
-     * effect: its modifiers come out and it is still there, so that meeting the requirement again brings
-     * it back rather than restarting it. Treating this as removal gives a game where a stun resets every
-     * buff's timer.
+     * The three states. An ongoing requirement that stops being met inhibits the effect: its modifiers come out and it
+     * is still there, so that meeting the requirement again brings it back rather than restarting it. Treating this as
+     * removal gives a game where a stun resets every buff's timer.
      *
-     * <p>⚠️ Its clock runs on meanwhile — Unreal's duration timer is not touched by inhibition
-     * ({@code GameplayEffect.cpp:4584-4590}). It used to stop here, which Unreal never did.
+     * <p>Its clock runs on meanwhile — Unreal's duration timer is not touched by inhibition. It used to stop here,
+     * which Unreal never did.
      */
     @Test
     void anOngoingRequirementInhibitsRatherThanRemoving() {
@@ -1624,10 +1613,10 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⭐ <b>A tag requirement is asked again as its tags move, not on the next tick</b> — Unreal's component binds the
-     * tags as the effect goes on and answers each change there and then
-     * ({@code TargetTagRequirementsGameplayEffectComponent.cpp:88-97, 120-151}). A guard that holds only while its
-     * owner acts must hold from the first moment of the act: asked a tick later, a blow on that first tick got through.
+     * A tag requirement is asked again as its tags move, not on the next tick — Unreal's component binds the tags as
+     * the effect goes on ({@code OnActiveGameplayEffectAdded}) and answers each change there and then
+     * ({@code OnTagChanged}). A guard that holds only while its owner acts must hold from the first moment of the act:
+     * asked a tick later, a blow on that first tick got through.
      */
     @Test
     void aTagRequirementIsAskedAgainAsItsTagsMoveNotOnTheNextTick() {
@@ -1655,7 +1644,7 @@ class ActiveEffectsTest {
         assertEquals(0f, body.attributes.current(AttributeSets.ARMOR), EPS);
     }
 
-    /** ⭐ The removal requirement too: cured the moment the cure is held, and nothing left listening after. */
+    /** The removal requirement too: cured the moment the cure is held, and nothing left listening after. */
     @Test
     void aRemovalRequirementTakesItOffTheMomentItIsMetAndLeavesNothingListening() {
         Body body = new Body();
@@ -1695,8 +1684,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⭐ <b>A client's prediction is never cured by its tags</b> — the authority's to do (:31, 137) — but it sleeps and
-     * wakes by them as any copy does.
+     * A client's prediction is never cured by its tags — the authority's to do, as Unreal's
+     * {@code HaveRemovalRequirementsBeenMet} is asked with the authority flag — but it sleeps and wakes by them as any
+     * copy does.
      */
     @Test
     void aPredictionIsNotCuredByItsTagsButSleepsByThem() {
@@ -1732,9 +1722,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⭐ <b>A tag that moves while a stack lands is heard once it has landed</b> — Unreal answers every change as it comes
-     * ({@code TargetTagRequirementsGameplayEffectComponent.cpp:120-151}); here an effect that is going on is asked as soon
-     * as it is whole. Asked a tick later before, now never: a frenzy that exhausts its holder at its second stack slept
+     * A tag that moves while a stack lands is heard once it has landed — Unreal answers every change as it comes
+     * ({@code OnTagChanged}); here an effect that is going on is asked as soon as it is whole. It was once asked a tick
+     * later, and then, with tags heard as they move, never: a frenzy that exhausts its holder at its second stack slept
      * for none of it.
      */
     @Test
@@ -1768,8 +1758,8 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⭐ <b>What its tags change is announced as it is made</b>, as a tick's changes are by its return — once for each
-     * change, and not for a listened tag that moved without changing the answer.
+     * What its tags change is announced as it is made, as a tick's changes are by its return — once for each change,
+     * and not for a listened tag that moved without changing the answer.
      */
     @Test
     void whatItsTagsChangeIsAnnouncedOnceAndNothingElse() {
@@ -1807,9 +1797,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ <b>An effect whose waking moves a tag its own requirement reads does not wake and sleep without end</b>: an aura
-     * that grants what it may not be held with goes to sleep once, as it sees its own tag, and stays — where Unreal
-     * recurses until the stack gives out.
+     * An effect whose waking moves a tag its own requirement reads does not wake and sleep without end: an aura that
+     * grants what it may not be held with goes to sleep once, as it sees its own tag, and stays — where Unreal recurses
+     * until the stack gives out.
      */
     @Test
     void anEffectThatTripsItsOwnRequirementSettlesRatherThanRecursing() {
@@ -1831,9 +1821,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * <b>A dormant periodic effect's clock runs on and its ticks do nothing</b> — Unreal's
-     * {@code InternalExecutePeriodicGameplayEffect} ({@code GameplayEffect.cpp:4765}); on waking,
-     * {@link PeriodInhibitionPolicy} says whether the rhythm starts over ({@code :4641-4656}).
+     * A dormant periodic effect's clock runs on and its ticks do nothing — Unreal's
+     * {@code InternalExecutePeriodicGameplayEffect}; on waking, {@link PeriodInhibitionPolicy} says whether the rhythm
+     * starts over (Unreal's {@code AddActiveGameplayEffectGrantedTagsAndModifiers}).
      */
     @Test
     void aDormantPeriodicEffectKeepsItsRhythmOrStartsOverAsItSays() {
@@ -1854,8 +1844,8 @@ class ActiveEffectsTest {
                     .build();
             body.effects.apply(EffectSpec.of(poison), 0);
             body.effects.tick(0.5f);
-            // ⚠️ arriving awake is a waking too: every effect starts inhibited and is woken
-            // (GameplayEffect.cpp:4583-4590)
+            // arriving awake is a waking too: every effect starts inhibited and is woken, as in Unreal's
+            // InternalOnActiveGameplayEffectAdded
             float start = policy == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD ? 19f : 20f;
             assertEquals(start, body.health(), EPS, policy + ": only one kind bites on the tick after it arrives");
 
@@ -1882,9 +1872,8 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>And a dormant effect stops granting its tags.</b> Found by a surviving mutant: nothing
-     * checked this, so a suspended stun would have gone on stunning — which is the exact failure
-     * inhibition exists to avoid, hiding inside the mechanism meant to produce it.
+     * And a dormant effect stops granting its tags. Unchecked, a suspended stun would go on stunning — the exact
+     * failure inhibition exists to avoid, hiding inside the mechanism meant to produce it.
      */
     @Test
     void aDormantEffectStopsGrantingItsTags() {
@@ -1914,13 +1903,10 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>"No period" is a value, not an object.</b>
-     *
-     * <p>{@code isPeriodic()} asked {@code period != EffectMagnitude.ZERO} — a reference comparison
-     * on a record. {@code ZERO} is one particular {@code constant(0f)}; any other instance of the
-     * same value — one a codec read back, one a Java-built asset made — answered "periodic", and
-     * {@code tick} then clamped the period to a millisecond and executed it about a thousand times
-     * a second.
+     * "No period" is a value, not an object. {@code isPeriodic()} once asked {@code period != EffectMagnitude.ZERO}, a
+     * reference comparison on a record: any other instance of the same value — one a codec read back, one a Java-built
+     * asset made — answered "periodic", and {@code tick} then clamped the period to a millisecond and executed it about
+     * a thousand times a second.
      */
     @Test
     void aPeriodOfZeroIsNotPeriodicWhicheverInstanceItIs() {
@@ -1931,8 +1917,7 @@ class ActiveEffectsTest {
                 .build();
         EffectDef other = EffectDef.builder("es:other")
                 .lasting(10f)
-                // ⚠️ A different object of the same value — which is what everything but the
-                // constant itself hands in.
+                // a different object of the same value, which is what everything but the constant itself hands in
                 .every(EffectMagnitude.constant(0f), false)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
                 .build();
@@ -1953,12 +1938,10 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A period that is only known at runtime and comes out as nothing is said, not spun.</b>
-     *
-     * <p>This is the other half: a {@code SET_BY_CALLER} period IS a declared period, so the effect
-     * is periodic — but an ability that forgets to set it is an ordinary mistake, and the old code
-     * clamped the answer to a millisecond and executed about a thousand times a second on a body
-     * that was meant to be bitten once.
+     * A period that is only known at runtime and comes out as nothing is said, not spun. A {@code SET_BY_CALLER} period
+     * is a declared period, so the effect is periodic — but an ability that forgets to set it is an ordinary mistake,
+     * and clamping the answer to a millisecond executed about a thousand times a second on a body meant to be bitten
+     * once.
      */
     @Test
     void aPeriodTheCallerNeverSetDoesNotSpin() {
@@ -1970,7 +1953,7 @@ class ActiveEffectsTest {
         assertTrue(dot.isPeriodic(), "it declared a period, so it is periodic");
 
         Body body = new Body();
-        body.effects.apply(EffectSpec.of(dot), 0); // ⚠️ nobody sets data.tick_rate
+        body.effects.apply(EffectSpec.of(dot), 0); // nobody sets data.tick_rate
         float before = body.attributes.current(AttributeSets.HEALTH);
 
         body.effects.tick(1f);
@@ -1983,20 +1966,18 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>The same rule for an effect that is dormant from the first frame.</b>
+     * The same rule for an effect that is dormant from the first frame.
      *
-     * <p>The test above covers an aura that <i>becomes</i> dormant, and that path went through
-     * {@code setInhibited(effect, …)}, which tells the components. Applying to a body that already
-     * fails the requirement went through the <b>raw setter</b> instead, so
-     * {@code onInhibitionChanged} never fired: the tag was granted by {@code onAdded} and never
-     * taken back. Worse in both directions — {@code onRemoved} skips removal <i>because</i> the
-     * effect is inhibited, so the tag outlives the effect for ever; and if the stun wears off,
-     * {@code onInhibitionChanged(false)} adds a <b>second</b> count of a tag that was never removed.
+     * <p>{@code aDormantEffectStopsGrantingItsTags} covers an aura that becomes dormant, a path that tells the
+     * components. Applying to a body that already fails the requirement once went through a raw setter instead, so
+     * {@code onInhibitionChanged} never fired: the tag was granted by {@code onAdded} and never taken back. Worse both
+     * ways — {@code onRemoved} skips removal because the effect is inhibited, so the tag outlived the effect for ever;
+     * and if the stun wore off, {@code onInhibitionChanged(false)} added a second count of a tag never removed.
      */
     @Test
     void anEffectThatIsDormantFromTheStartGrantsNothingAndLeaksNothing() {
         Body body = new Body();
-        body.hold(STUNNED); // ⚠️ before the effect, which is the whole difference
+        body.hold(STUNNED); // before the effect, which is the whole difference
         EffectDef aura = EffectDef.builder("es:aura")
                 .infinite()
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(POISONED.name())))
@@ -2018,17 +1999,15 @@ class ActiveEffectsTest {
         body.effects.tick(0.1f);
         assertTrue(body.tags.hasTag(POISONED), "it grants when it wakes");
 
-        // ⚠️ This is the assertion that catches the double-grant: with the leak, waking added a
-        // second count on top of one that was never removed, and one removal left the other behind.
-        // ⚠️⚠️ This fixture's `tags` is a plain container, not the runtime's counting one, so the
-        // count itself is not visible here — what is visible is that ONE removal clears it.
+        // the assertion that catches the double grant: with the leak, waking added a second count on top of one that
+        // was never removed, and one removal left the other behind
         body.effects.remove(handle);
         assertFalse(body.tags.hasTag(POISONED), "and gives it back when it goes");
     }
 
     /**
-     * ⚠️ And the leak in its other form: an effect that is dormant from the start and is removed
-     * while still dormant must not leave its tag behind.
+     * And the leak in its other form: an effect that is dormant from the start and is removed while still dormant must
+     * not leave its tag behind.
      */
     @Test
     void removingAnEffectThatNeverWokeUpLeavesNothingBehind() {
@@ -2052,10 +2031,7 @@ class ActiveEffectsTest {
         assertFalse(body.tags.hasTag(POISONED), "⚠️ nothing was granted, so nothing is left over");
     }
 
-    /**
-     * ⚠️ And a dormant <b>immunity</b> does not protect — the same rule seen from the other side,
-     * and the other thing nothing checked.
-     */
+    /** And a dormant immunity does not protect — the same rule seen from the other side. */
     @Test
     void aDormantImmunityDoesNotProtect() {
         Body body = new Body();
@@ -2104,10 +2080,9 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⭐ <b>An effect that would be cured as it lands is refused</b> — Unreal's {@code CanGameplayEffectApply} asks the
-     * removal requirement too ({@code TargetTagRequirementsGameplayEffectComponent.cpp:31-34}): not applied, so nothing
-     * it does on application happens. Where taking it off is not this copy's to do — a client predicting — it is not
-     * asked, as Unreal's is not without authority.
+     * An effect that would be cured as it lands is refused — Unreal's {@code CanGameplayEffectApply} asks the removal
+     * requirement too: not applied, so nothing it does on application happens. Where taking it off is not this copy's
+     * to do — a client predicting — it is not asked, as Unreal's is not without authority.
      */
     @Test
     void anEffectTheTargetIsAlreadyCuredOfIsRefused() {
@@ -2133,7 +2108,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * <b>Every tag requirements component on an effect is heard</b>, as each of Unreal's binds its own tags: a second one's
+     * Every tag requirements component on an effect is heard, as each of Unreal's binds its own tags: a second one's
      * tag moving puts the effect to sleep and wakes it, and its removal requirement takes it off. Asleep while either is
      * unmet.
      */
@@ -2302,8 +2277,8 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ Snapshotting, which is the field nobody notices until a buff expires: a snapshotted
-     * capture is read when the spec is <b>made</b>, so buffing the archer afterwards changes nothing.
+     * Snapshotting, the field nobody notices until a buff expires: a snapshotted capture is read when the spec is made,
+     * so buffing the archer afterwards changes nothing.
      */
     @Test
     void aSnapshottedCaptureIsReadOnceAndALiveOneIsNot() {
@@ -2335,19 +2310,12 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A live capture is re-read while the effect is on the body.</b>
+     * A live capture is re-read while the effect is on the body.
      *
-     * <p>This is the assertion that was missing, and its absence is the third time this exact shape
-     * has cost this project a silent bug. The version before it built the effect, asserted
-     * {@code live.readsLiveAttributes()} and stopped — <b>never applying it, never buffing the
-     * source, never reading a number</b>. That boolean is derived straight from the
-     * {@code snapshot = false} the test itself had just set, so the expected value was produced by
-     * the field under test: an implementation in which live captures behave exactly like
-     * snapshotted ones passed it green, which is precisely what the implementation did.
-     *
-     * <p>⚠️ {@code EffectSpec}'s own javadoc holds up the previous two occurrences as a warning —
-     * "nothing noticed because {@code readsLive()} … had no callers at all". The fix for those added
-     * a wrapper one level up which also had no callers.
+     * <p>Applying it, moving the source and reading the number is the point. An earlier version asserted only
+     * {@code live.readsLiveAttributes()} — derived straight from the {@code snapshot = false} the test had just set, so
+     * the expected value came from the field under test — and an implementation in which live captures behaved exactly
+     * like snapshotted ones passed it green.
      */
     @Test
     void aLiveCaptureIsReReadWhileTheEffectIsOnTheBody() {
@@ -2380,8 +2348,8 @@ class ActiveEffectsTest {
                 EPS,
                 "⚠️ and follows the source, because this capture is NOT a snapshot");
 
-        // ⚠️ Down as well as up, and back to a value it has already had: an implementation that
-        // only ever re-added would leave two modifiers from one effect and read 18.
+        // down as well as up, and back to a value it has already had: an implementation that only ever re-added would
+        // leave two modifiers from one effect and read 18
         attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 2f);
         assertTrue(victim.effects.tick(1f), "the tick that moved it announces itself");
         assertEquals(
@@ -2390,10 +2358,9 @@ class ActiveEffectsTest {
                 EPS,
                 "and comes back down without stacking on itself");
 
-        // ⚠️⚠️ And a tick where nothing moved says so. This is not tidiness: `tick`'s return value
-        // is what the owner turns into a replication packet (the layer declares dirtiness rather
-        // than diffing), so an implementation that reinstalled unconditionally would put a packet
-        // on the wire, per live effect, per tick, for a number that had not changed.
+        // and a tick where nothing moved says so. Not tidiness: `tick`'s return value is what the owner turns into a
+        // replication packet (the layer declares dirtiness rather than diffing), so reinstalling unconditionally would
+        // put a packet on the wire, per live effect, per tick, for a number that had not changed
         assertFalse(victim.effects.tick(1f), "⚠️ a tick where the source did not move announces nothing");
     }
 
@@ -2412,7 +2379,7 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️ <b>A tag and a name spelled alike are two numbers</b> — Unreal's two tables
+     * A tag and a name spelled alike are two numbers — Unreal's two tables
      * ({@code SetByCallerTagMagnitudes} / {@code SetByCallerNameMagnitudes}): a magnitude asking by tag does not read
      * what was set by name, and one asking by name, Unreal's {@code DataName}, reads only that.
      */
@@ -2448,7 +2415,7 @@ class ActiveEffectsTest {
         assertEquals(16f, body.health(), EPS);
     }
 
-    /** ⚠️ A modifier whose tag filter is not met does not count — and counts again when it is. */
+    /** A modifier whose tag filter is not met does not count — and counts again when it is. */
     @Test
     void aTagFilteredModifierOnlyCountsWhileItsTagsAreThere() {
         Body body = new Body();
@@ -2483,11 +2450,10 @@ class ActiveEffectsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A tick has to say whether it did anything.</b> Our replication is announced, not
-     * diffed: the owner marks its state dirty when told to, and a periodic effect is the one thing
-     * that moves a replicated number with nobody calling a method on the component. A tick that
-     * answered false while it executed something would leave every other copy of the body frozen at
-     * the health it had when the poison landed — with no error anywhere, because the authority's own
+     * A tick has to say whether it did anything. Our replication is announced, not diffed: the owner marks its state
+     * dirty when told to, and a periodic effect is the one thing that moves a replicated number with nobody calling a
+     * method on the component. A tick that answered false while it executed something would leave every other copy of
+     * the body frozen at the health it had when the poison landed — with no error anywhere, because the authority's own
      * number is right.
      */
     @Test
@@ -2508,8 +2474,8 @@ class ActiveEffectsTest {
         assertFalse(body.effects.tick(0.5f), "quiet again between bites");
         assertTrue(body.effects.tick(0.5f), "second bite");
         assertEquals(18f, body.health(), EPS);
-        // ⚠️ True with no bite on it: expiry gives a lasting effect's modifiers back, which is a
-        // number moving for everyone watching just as much as a bite is.
+        // true with no bite on it: expiry gives a lasting effect's modifiers back, a number moving for everyone
+        // watching just as much as a bite is
         assertTrue(body.effects.tick(0.5f), "and the clock running out is a change too");
         assertTrue(body.effects.list().isEmpty(), "gone");
         assertFalse(body.effects.tick(0.5f), "and an empty body is quiet for good");

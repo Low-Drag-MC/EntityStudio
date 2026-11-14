@@ -30,23 +30,18 @@ import net.minecraft.world.entity.animal.Pig;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A circle on the ground, cast by one player and watched by another</b> — doc 41 §17.10's gate, across real
- * connections: the driver holds G for the wither queen's ultimate, aims its circle, puts it down with a left click;
- * the server hurts who was inside the vortex's burst and not who was past it; the watcher sees the cast and never
- * sees a circle.
+ * A circle on the ground, cast by one player and watched by another: doc 41 §17.10's gate, across real connections.
+ * The driver holds G for the wither queen's ultimate, aims its circle, puts it down with a left click; the server
+ * hurts who was inside the vortex's burst and not who was past it; the watcher sees the cast and never sees a circle.
  *
- * <p>What only this run can say: the aim crosses a real network — the driver's copy sends where it put the circle
- * ({@code server_set_replicated_target_data}), a dedicated server decodes it and runs its own copy on to the
- * damage — and the circle is the aiming player's alone (Unreal's reticle does not replicate).
+ * <p>What only this run can say: the aim crosses a real network (the driver's copy sends where it put the circle,
+ * {@code server_set_replicated_target_data}, and a dedicated server decodes it and runs its own copy on to the
+ * damage), and the circle is the aiming player's alone (Unreal's reticle does not replicate).
  *
- * <h2>⚠️ It needs the seeded library</h2>
- *
- * <p>The prefab is {@code es_ares_wither_queen}'s, built out of an imported model, so it has to be in each run
- * directory already:
+ * <p>It needs the seeded library: the prefab is {@code es_ares_wither_queen}'s, built out of an imported model, so it
+ * has to be in each run directory already, after a run of {@code es_ares_wither_queen} wrote it there:
  *
  * <pre>gradlew runMpTest -PldMpTest=es_mp_ground_aoe -PldMpSeedFrom=runs/uiTestShard0/ldlib2 -PldTestHeadless</pre>
- *
- * <p>after a run of {@code es_ares_wither_queen} wrote it there.
  */
 @LDLRegister(
         name = "es_mp_ground_aoe",
@@ -67,7 +62,7 @@ public class MpGroundAoeScenario implements MPScenario {
     /** How far either side of the circle's middle the two inside stand. */
     private static final double ASIDE = 1.8;
 
-    /** Every montage the WATCHER played, recorded by a listener rather than sampled. */
+    /** Every montage the watcher played, recorded by a listener rather than sampled. */
     private static final String WATCHER_SAW = "es.mp.aoe.watcher_saw";
 
     /** The three pigs, on the server: two inside the circle, one past it. */
@@ -85,8 +80,8 @@ public class MpGroundAoeScenario implements MPScenario {
 
     @Override
     public void define(MPScenarioBuilder s) {
-        // ⚠️ Past the burst: five blocks aside stood 5.8 from where the circle goes, inside her pull (6) and her burst
-        // (9) — the watcher was drawn in and killed, and every scenario after this one that needs a watcher lost it
+        // Past the burst: five blocks aside stood 5.8 from where the circle goes, inside her pull (6) and her burst
+        // (9); the watcher was drawn in and killed, and every scenario after this one that needs a watcher lost it
         s.server("stand the watcher off to the side", sc -> EsMpStage.stand(sc, -AresMoves.BLAST_RADIUS - 3, 2, 90f));
         s.serverSettle(20);
         s.server("mount the wither queen on the driver", sc -> {
@@ -145,7 +140,7 @@ public class MpGroundAoeScenario implements MPScenario {
                             });
                 }));
 
-        // ⚠️ Third person: the circle is aimed along the view, and her controls are third-person only
+        // third person: the circle is aimed along the view, and her controls are third-person only
         s.client(EsMpStage.DRIVER, "the driver aims a circle", b -> b.step(
                         "behind the shoulder", EsMpClient::thirdPerson)
                 .settleMs(400)
@@ -154,7 +149,7 @@ public class MpGroundAoeScenario implements MPScenario {
                 .step(
                         "look where it should go",
                         ctx -> EsMpClient.lookAtPoint(ctx, EsMpStage.X, EsMpStage.Y, EsMpStage.Z + AIM))
-                // ⚠️ A settle is the wait AFTER the next step: G held past the hold's threshold before it is let go
+                // a settle is the wait after the next step: G held past the hold's threshold before it is let go
                 .settleMs((int) (AresWitherQueenInput.HOLD_SECONDS * 1000) + 300)
                 .step("hold G", ctx -> EsMpClient.hold(ctx, AresWitherQueenInput.SKILL_KEY))
                 .step("let go", EsMpClient::release)
@@ -174,7 +169,7 @@ public class MpGroundAoeScenario implements MPScenario {
                 })
                 .screenshot("90_the_circle"));
         s.serverWaitUntil("the server runs the ultimate too, waiting for where it is put", sc -> anyActive(sc));
-        // ⭐ The circle is the aiming player's alone, as Unreal's reticle is: nothing is sent to anybody else
+        // The circle is the aiming player's alone, as Unreal's reticle is: nothing is sent to anybody else
         s.client(
                 EsMpStage.WATCHER,
                 "the watcher has no circle",
@@ -223,7 +218,7 @@ public class MpGroundAoeScenario implements MPScenario {
         return pig instanceof LivingEntity living && living.getHealth() < before.get(i) - 0.01f;
     }
 
-    /** Whether her ultimate runs on the server — found by its asset, which a library names in lower case. */
+    /** Whether her ultimate runs on the server, found by its asset, which a library names in lower case. */
     private static boolean anyActive(ServerContext sc) {
         AbilitySystemComponent system = system(sc);
         if (system == null) {

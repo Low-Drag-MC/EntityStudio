@@ -40,11 +40,9 @@ class InputModifierTest {
     }
 
     /**
-     * ⚠️ Radial rather than per-axis, and the diagonal is the reason.
-     *
-     * <p>Per-axis dead zones chamfer the corners: a stick pushed exactly diagonally has each
-     * component reduced, so the total comes out shorter than the same stick pushed along an axis.
-     * The character then runs measurably slower diagonally, which reads as a movement bug.
+     * Radial rather than per-axis, and the diagonal is the reason. Per-axis dead zones chamfer the corners: a stick
+     * pushed exactly diagonally has each component reduced, so the total comes out shorter than the same stick pushed
+     * along an axis, and the character runs measurably slower diagonally.
      */
     @Test
     void aRadialDeadZoneKeepsTheDiagonalFullLength() {
@@ -93,11 +91,11 @@ class InputModifierTest {
     }
 
     /**
-     * ⚠️ Smoothing has to be frame-rate independent, and the naive form is not.
+     * Smoothing has to be frame-rate independent, and the naive form is not.
      *
-     * <p>{@code value += (target - value) * speed * dt} reaches a different place after one 0.1 s
-     * step than after two 0.05 s ones, which for an input that both ends of a connection have to
-     * agree about is a divergence. The exponential form is identical either way.
+     * <p>{@code value += (target - value) * speed * dt} reaches a different place after one 0.1 s step than after two
+     * 0.05 s ones, and modifiers run once per rendered frame, so the same key would ease differently at different frame
+     * rates. The exponential form is identical either way.
      */
     @Test
     void smoothingReachesTheSamePlaceHoweverItIsStepped() {

@@ -9,10 +9,9 @@ import java.util.Map;
  * A playback that remembers what was written where — what a notify's drives can be watched through
  * without a client, a Photon runtime or a particle engine.
  *
- * <p>⚠️ Each write is kept as a <b>copy of its own channels</b>, {@code channels} of them. The array
- * handed to {@link #drive} is one scratch buffer shared by every drive of the window, so keeping the
- * reference would make every recorded write read as the last one, and keeping its whole length would
- * record cells that belong to a different property.
+ * <p>Each write is kept as a copy of its own channels, {@code channels} of them. The array handed to {@link #drive}
+ * is one scratch buffer shared by every drive of the window, so keeping the reference would make every recorded write
+ * read as the last one, and keeping its whole length would record cells that belong to a different property.
  */
 final class RecordingFx implements FxHandle {
 
@@ -20,8 +19,8 @@ final class RecordingFx implements FxHandle {
     final Map<String, Object> slots = new LinkedHashMap<>();
     float rate = 1f;
     /**
-     * An object this FX has not got, which {@link #drive} then says no to — one at a time, as a real
-     * one does: a drive is refused for <b>its own</b> object or property, and the others still land.
+     * An object this FX has not got, which {@link #drive} then says no to — one at a time, as a real one does: a
+     * drive is refused for its own object or property, and the others still land.
      */
     String refuses = "";
 

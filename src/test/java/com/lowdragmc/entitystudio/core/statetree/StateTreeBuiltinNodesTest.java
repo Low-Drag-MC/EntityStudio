@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's built-in nodes that need no world</b>, run in a tree — ours, against doc 52 research {@code ue-builtin-nodes.md}
+ * Unreal's built-in nodes that need no world, run in a tree — ours, against doc 52 research {@code ue-builtin-nodes.md}
  * (Unreal ships no test of any of them): the Delay task's wait and its scheduled tick; Enum, Distance and Name Compare; the
  * four gameplay tag conditions, Matches Tag and Matches Query inverted too.
  */

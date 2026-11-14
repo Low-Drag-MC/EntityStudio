@@ -108,7 +108,7 @@ class AttackNotifyTest {
     }
 
     /**
-     * ⚠️⚠️ A window saved before doc 41 carried one effect and a payload of string rows. The effect is
+     * A window saved before doc 41 carried one effect and a payload of string rows. The effect is
      * the first of the effects now, and a row whose value is a number is a Set By Caller under a tag of
      * its own name — which is what the effect's executions were reading it as. A row that is not a
      * number had only ever been read by a graph, which reads Set By Caller now, so it goes.
@@ -140,7 +140,7 @@ class AttackNotifyTest {
         return row;
     }
 
-    /** ⚠️ And a window saved since carries its actions and nothing is migrated over them. */
+    /** And a window saved since carries its actions and nothing is migrated over them. */
     @Test
     void aWindowWithActionsIgnoresAStalePayload() {
         AttackNotify notify = new AttackNotify("New");
@@ -157,7 +157,7 @@ class AttackNotifyTest {
     }
 
     /**
-     * ⚠️⚠️ {@code volumes} was {@code colliders} until doc 41 named it, and LDLib2 reads an enum name it
+     * {@code volumes} was {@code colliders} until doc 41 named it, and LDLib2 reads an enum name it
      * does not know back as null — a window that would then swing nothing and say nothing.
      */
     @Test
@@ -264,17 +264,16 @@ class AttackNotifyTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The gizmo cannot drag a volume outside the range its own Inspector row declares.</b>
+     * The gizmo cannot drag a volume outside the range its own Inspector row declares.
      *
-     * <p>A scale handle is the one writer of a shape's numbers that does not go through the
-     * configurator — so it was free to write what the row would refuse. Dragged to the volume's centre
-     * that is a radius of 0: {@code boundingRadius()} returns 0, the swept volume is a point that
-     * nothing can overlap, and the row shows a number outside the range it is drawn from. Which reads
-     * as "the attack stopped hitting" with a shape still drawn in the viewport, since a degenerate
-     * outline still looks like an outline at a glance.
+     * <p>A scale handle is the one writer of a shape's numbers that does not go through the configurator — so it was
+     * free to write what the row would refuse. Dragged to the volume's centre that is a radius of 0:
+     * {@code boundingRadius()} returns 0, the swept volume is a point that nothing can overlap, and the row shows a
+     * number outside the range it is drawn from. Which reads as "the attack stopped hitting" with a shape still drawn
+     * in the viewport, since a degenerate outline still looks like an outline at a glance.
      *
-     * <p>Round-tripped both ways as well: {@code scale()} then {@code setScale()} must leave a shape
-     * alone, or a gizmo appearing over a volume would resize it by being drawn.
+     * <p>Round-tripped both ways as well: {@code scale()} then {@code setScale()} must leave a shape alone, or a gizmo
+     * appearing over a volume would resize it by being drawn.
      */
     @Test
     void aScaleDragStaysInsideTheRangeTheRowsDeclare() {
@@ -292,14 +291,14 @@ class AttackNotifyTest {
             assertTrue(
                     shape.boundingRadius() > 0f,
                     kind + ": dragged to the centre it became a volume that cannot be hit");
-            // ⚠️ Compared as a float, because that is what the fields are: the range is declared in
+            // Compared as a float, because that is what the fields are: the range is declared in
             // doubles for the annotation, and (float) 0.01 is a hair below 0.01
             float min = (float) EsShape.MIN_RADIUS;
             assertTrue(shape.radius >= min, kind + ": a radius below its own minimum, " + shape.radius);
             assertTrue(
                     shape.halfExtents.minComponent() >= min,
                     kind + ": a box half extent below the minimum, " + shape.halfExtents);
-            // ⚠️ A capsule's half height may be zero — that one is a sphere, and its radius is still
+            // A capsule's half height may be zero — that one is a sphere, and its radius is still
             // holding it open. Only the sign is refused.
             assertTrue(shape.halfHeight >= 0f, kind + ": a negative half height");
 

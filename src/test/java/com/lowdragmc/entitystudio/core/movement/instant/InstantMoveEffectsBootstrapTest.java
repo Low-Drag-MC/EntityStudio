@@ -14,17 +14,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The same guard {@code LayeredMovesBootstrapTest} exists for, on the instant effect channel.</b>
+ * The guard {@code LayeredMovesBootstrapTest} is, on the instant effect channel. An effect travels as an index into
+ * the registered list and registration is a side effect of class-loading, so without an eager bootstrap the two ends
+ * of a connection can hold different orderings. On the layered move registry that produced no error of any kind (the
+ * client decoded every push the server sent as nothing); here it would be worse, as the indices would still resolve
+ * and a teleport would arrive as a jump.
  *
- * <p>An effect travels as an <b>index into the registered list</b> and registration is a side
- * effect of class-loading, so without an eager bootstrap the two ends of a connection can hold
- * different orderings. On the layered move registry that exact bug cost two hours and produced no
- * error of any kind — a server sent a push for two seconds and the client decoded every one of
- * them as nothing. Here it would be worse in one respect: the indices would still <i>resolve</i>,
- * so a teleport would arrive as a jump rather than being dropped.
- *
- * <p>The half a bootstrap always leaves behind is somebody adding a kind and forgetting to list it,
- * which is what the third test is for.
+ * <p>The half a bootstrap leaves behind is somebody adding a kind and forgetting to list it:
+ * {@link #everyInstantEffectInThisBuildIsRegisteredByBootstrap}.
  */
 class InstantMoveEffectsBootstrapTest {
 
@@ -52,15 +49,12 @@ class InstantMoveEffectsBootstrapTest {
     }
 
     /**
-     * <b>The list in {@code bootstrap()} covers every {@link InstantMoveEffect} that exists.</b>
+     * The list in {@code bootstrap()} covers every {@link InstantMoveEffect} that exists, read off the compiled classes
+     * because a hand-kept list is the thing being checked.
      *
-     * <p>Read off the compiled classes rather than a hand-kept list, because a hand-kept list is
-     * the thing being checked.
-     *
-     * <p>⚠️ Against what {@code bootstrap()} LISTED, not against the live registry: registration is
-     * a side effect of class-loading and the tests here load every kind they exercise, so asking
-     * the registry would answer yes for a kind nobody listed and this guard would pass with the bug
-     * still in place.
+     * <p>Against what {@code bootstrap()} listed, not the live registry: registration is a side effect of
+     * class-loading and the tests here load every kind they exercise, so the registry would answer yes for a kind
+     * nobody listed and this guard would pass with the bug in place.
      */
     @Test
     void everyInstantEffectInThisBuildIsRegisteredByBootstrap() throws Exception {

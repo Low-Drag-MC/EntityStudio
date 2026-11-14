@@ -11,7 +11,7 @@ import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What a node says, before the editor draws it</b> ({@link StateTreeText}): literal words, translation keys with their
+ * What a node says, before the editor draws it ({@link StateTreeText}): literal words, translation keys with their
  * arguments, parts one after another, the bold and subdued styles — and numbers as Unreal's {@code FText::AsNumber} writes
  * them: grouped by thousands, rounded half to even, between a least and a most number of fraction digits
  * ({@code ue-builtin-nodes.md} §0.3).

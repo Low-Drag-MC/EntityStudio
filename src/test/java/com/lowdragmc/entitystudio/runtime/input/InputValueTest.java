@@ -10,11 +10,9 @@ import org.junit.jupiter.api.Test;
 class InputValueTest {
 
     /**
-     * ⚠️ Narrowing <b>zeroes</b> the dropped components rather than leaving them.
-     *
-     * <p>Load-bearing because a modifier may write a component the action's type does not use — a
-     * swizzle is exactly that — and the next step in the chain would then work on a number nothing
-     * downstream will ever read.
+     * Narrowing zeroes the dropped components rather than leaving them. Load-bearing because a modifier may write a
+     * component the action's type does not use — a swizzle is exactly that — and the next step in the chain would
+     * then work on a number nothing downstream will ever read.
      */
     @Test
     void narrowingClearsWhatTheTypeDoesNotHave() {
@@ -25,10 +23,8 @@ class InputValueTest {
     }
 
     /**
-     * ⚠️ The magnitude counts only the components the type has.
-     *
-     * <p>A 1D value carrying rubbish in {@code y} must not read as actuated because of it — and
-     * rubbish is possible, since the components are only cleared on a conversion.
+     * The magnitude counts only the components the type has. A 1D value carrying rubbish in {@code y} must not read
+     * as actuated because of it — and rubbish is possible, since the components are only cleared on a conversion.
      */
     @Test
     void magnitudeIgnoresComponentsTheTypeDoesNotHave() {

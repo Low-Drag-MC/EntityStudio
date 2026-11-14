@@ -16,11 +16,7 @@ import org.junit.jupiter.api.Test;
 /** What gameplay decides and the graph reads by name (design doc 16 §2). */
 class AnimContextTest {
 
-    /**
-     * A reference type, made rather than registered — there is no registry for one to go in any
-     * more (design doc 39 §4.1), and none was ever needed: a reference type <i>is</i> its value
-     * class.
-     */
+    /** A reference type, made rather than registered: there is no registry for one (design doc 39 §4.1). */
     private static final VarType LIVE = VarType.reference("test:live_thing", "Live", Object.class, 0xFF0000FF);
 
     /** Records what a graph instance would have been told, without compiling a graph. */
@@ -101,8 +97,8 @@ class AnimContextTest {
     }
 
     /**
-     * One context serves every blueprint watching an entity, and a blueprint is entitled to care
-     * about only some of what gameplay offers — an unmatched name is not an error.
+     * One context serves every blueprint watching an entity, and a blueprint may care about only some of what
+     * gameplay offers: an unmatched name is not an error.
      */
     @Test
     void unmatchedNamesAreIgnoredNotReported() {
@@ -140,11 +136,9 @@ class AnimContextTest {
     }
 
     /**
-     * <b>Only what the author ticked goes on the wire</b> (design doc 39 §7).
-     *
-     * <p>This is what takes the type constraint off every other variable: a value that never
-     * crosses does not have to be encodable, so an untickable type is a perfectly good ABP
-     * variable — it simply stays on the side that set it.
+     * Only what the author ticked goes on the wire (design doc 39 §7). That takes the type constraint off every other
+     * variable: a value that never crosses need not be encodable, so an untickable type is a fine ABP variable that
+     * stays on the side that set it.
      */
     @Test
     void onlyTickedVariablesAreSent() {
@@ -158,14 +152,11 @@ class AnimContextTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Nothing goes until an author ticks it — including a number, including a context
-     * nobody has told anything.</b>
+     * Nothing goes until an author ticks it, including a number, including a context nobody has told anything.
      *
-     * <p>This used to be the opposite: untold meant "send every number", so that a blueprint written
-     * before the tick existed kept replicating what it used to. That fallback is gone on purpose. It
-     * made the default depend on <b>when the asset was last saved</b> — a blueprint the examples
-     * regenerate replicated nothing and one loaded from an older file replicated everything, side by
-     * side in one editor, with nothing on screen to say why. One rule now, and it is Unreal's.
+     * <p>Untold used to mean "send every number", for blueprints written before the tick existed. That fallback was
+     * removed on purpose: it made the default depend on when the asset was last saved, so two blueprints side by side
+     * in one editor disagreed with nothing on screen to say why. One rule now, and it is Unreal's.
      */
     @Test
     void nothingIsSentUntilSomebodyTicksIt() {
@@ -185,12 +176,9 @@ class AnimContextTest {
     }
 
     /**
-     * <b>A vector keeps every component</b> (design doc 39 §7, wire tag 3).
-     *
-     * <p>⚠️ The component that matters is the <b>last</b> one. The three scalar tags carry
-     * {@code numbers[0]} and nothing else, so a vector written through one of those arrives with
-     * its X intact and its Y and Z as zero — which looks like a working value right up until the
-     * character faces the wrong way.
+     * A vector keeps every component (design doc 39 §7, wire tag 3). The component that matters is the last one: the
+     * three scalar tags carry {@code numbers[0]} only, so a vector written through one arrives with X intact and Y, Z
+     * zero, which looks like a working value until the character faces the wrong way.
      */
     @Test
     void aVectorKeepsEveryComponentAcrossTheWire() {
@@ -207,11 +195,9 @@ class AnimContextTest {
     }
 
     /**
-     * A reader whose graph is not up yet consumes a <b>vector</b> exactly, too.
-     *
-     * <p>Its length is on the wire rather than taken from the type, so a reader that has never
-     * heard of the type still steps over precisely as many floats as were written — getting this
-     * wrong does not lose one value, it reads every value after it out of the middle of this one.
+     * A reader whose graph is not up yet consumes a vector exactly, too. Its length is on the wire rather than taken
+     * from the type, so a reader that has never heard of the type steps over exactly the floats written; getting it
+     * wrong reads every value after it out of the middle of this one.
      */
     @Test
     void aValueAfterAVectorIsStillReadCorrectly() {
@@ -238,9 +224,8 @@ class AnimContextTest {
     void theTableRoundTrips() {
         AnimContext sent = new AnimContext();
         sent.setFloat("Charge", 3.5f).setBool("IsRolling", true).setInt("Combo", 2);
-        // ⚠️ Asked for by name, because nothing is on the wire by default any more. This test is
-        // about the encoding — that a float, a bool and an int survive the trip — so it ticks all
-        // three rather than measuring the gate, which nothingIsSentUntilSomebodyTicksIt does.
+        // Ticked by name, since nothing is on the wire by default; this test is about the encoding, the gate is
+        // nothingIsSentUntilSomebodyTicksIt's.
         sent.setReplicated(Set.of("Charge", "IsRolling", "Combo"));
 
         var wire = new ESStateBytes();
@@ -254,21 +239,17 @@ class AnimContextTest {
     }
 
     /**
-     * ⚠️ <b>An object-valued variable is not written at all</b> — this table is the <i>runtime</i>
-     * value and an object id would name nothing on the other side (doc 39 §4.4).
-     *
-     * <p>This is not the same question as "can this variable be authored on a component and
-     * saved": that is the override layer, which is {@code ScriptVariableKinds} over the
-     * declaration's own codec, and it does not travel through here.
+     * An object-valued variable is not written at all: this table is the runtime value, and an object id would name
+     * nothing on the other side (doc 39 §4.4). Not the same question as "can it be authored on a component and
+     * saved": that is the override layer ({@code ScriptVariableKinds} over the declaration's own codec), which does
+     * not travel through here.
      */
     @Test
     void anObjectValueIsNeverWritten() {
         AnimContext sent = new AnimContext();
         sent.set("Target", AnimContext.Value.ofObject(LIVE, new Object()));
         sent.setFloat("Speed", 1f);
-        // ⚠️ BOTH ticked, which is the whole point: the author asked for the object as loudly as for
-        // the float, and it still does not go — nothing in this process has a form to send. A test
-        // that ticked only Speed would pass whether or not the guard existed.
+        // Both ticked: the object still does not go. Ticking only Speed would pass whether or not the guard existed.
         sent.setReplicated(Set.of("Target", "Speed"));
 
         var wire = new ESStateBytes();
@@ -293,9 +274,9 @@ class AnimContextTest {
     }
 
     /**
-     * ⚠️ A variable whose object nothing has supplied yet writes <b>nothing</b> rather than
-     * clearing what the graph already had — "the library has not answered" and "there is
-     * deliberately nothing here" arrive the same way, and only one of them is an instruction.
+     * A variable whose object nothing has supplied yet writes nothing rather than clearing what the graph already
+     * had: "the library has not answered" and "deliberately nothing here" arrive the same way, and only one of them
+     * is an instruction.
      */
     @Test
     void anAbsentObjectWritesNothing() {
@@ -308,18 +289,9 @@ class AnimContextTest {
     }
 
     /**
-     * <b>The same table has to write the same bytes.</b>
-     *
-     * <p>The variable table travels as one opaque field, so "did it change" is answered by encoding
-     * it and comparing — which means a write that varied would report a change every tick, send a
-     * message every tick, and look completely correct while doing it.
-     *
-     * <p>What this pins is that the encoding does not depend on the order the values were set in.
-     * It does <b>not</b> pin the sort in {@code writeSorted}: the tables are {@code HashMap}s, so
-     * iteration order is a function of the key set alone and removing the sort changes nothing here
-     * — verified by mutation. The sort is insurance against a table type or a key history that would
-     * make that untrue, and the reason it is worth keeping is that the failure it prevents is a
-     * message per entity per tick that looks entirely correct.
+     * The same table has to write the same bytes, whatever order the values were set in. "Did it change" is answered
+     * by encoding and comparing, so a write that varied would send a message every tick and look entirely correct.
+     * The values are kept in insertion order, so the sort in {@link AnimContext#write} is what makes this hold.
      */
     @Test
     void theSameTableWritesTheSameBytes() {

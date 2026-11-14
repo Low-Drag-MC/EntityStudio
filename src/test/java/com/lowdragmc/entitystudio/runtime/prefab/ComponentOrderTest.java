@@ -12,24 +12,20 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The order of an object's components is authored, and four things read it.</b>
- *
- * <p>Objects could be reordered from the day they existed ({@link ESObject#setSiblingIndex}).
- * Components could not be reordered <i>at all</i> — the only way to change the order was to remove
- * one and add it back, which {@linkplain ESComponent#onDestroy() ends} it. Meanwhile the order was
- * quietly deciding things:
+ * The order of an object's components is authored, and four things read it. Before components could be reordered
+ * (objects always could, {@link ESObject#setSiblingIndex}), the only way was to remove one and add it back, which
+ * {@linkplain ESComponent#onDestroy() ends} it. The order decides:
  *
  * <ul>
- *   <li>{@link ESObject#getComponent(Class)} answers with the <b>first</b> match;</li>
- *   <li>{@link ESUpdateList} sorts <b>stably</b> by {@link ESComponentType#tickOrder()}, so within one
- *       order this list <i>is</i> the tick order;</li>
+ *   <li>{@link ESObject#getComponent(Class)} answers with the first match;</li>
+ *   <li>{@link ESUpdateList} sorts stably by {@link ESComponentType#tickOrder()}, so within one order this list is the
+ *       tick order;</li>
  *   <li>it is the order written to NBT, and so the order read back;</li>
  *   <li>it is the order the Inspector stacks the groups in.</li>
  * </ul>
  *
- * <p>Each of those is asserted below, because "reordering works" is only interesting if reordering
- * <i>means</i> something — a test that moved a component and then checked the list would have passed
- * against an implementation that reordered nothing anyone reads.
+ * <p>The first three are asserted below: a test that moved a component and checked only the list would pass against
+ * an implementation that reordered nothing anyone reads.
  */
 class ComponentOrderTest {
 
@@ -83,7 +79,7 @@ class ComponentOrderTest {
     }
 
     /**
-     * ⚠️ The reason this is not cosmetic. Every consumer of {@code getComponent} in the codebase gets
+     * The reason this is not cosmetic. Every consumer of {@code getComponent} in the codebase gets
      * the first match, so the order decides which of two candidates the whole codebase sees.
      */
     @Test
@@ -128,7 +124,7 @@ class ComponentOrderTest {
     }
 
     /**
-     * ⚠️ <b>A reorder has to announce a shape change.</b> The ticking list and the replication slots
+     * A reorder has to announce a shape change. The ticking list and the replication slots
      * are both caches keyed on {@code structureEpoch}; a move that did not bump it would be applied
      * to the list the Inspector draws and to nothing else, and the next tick would run the old order.
      */

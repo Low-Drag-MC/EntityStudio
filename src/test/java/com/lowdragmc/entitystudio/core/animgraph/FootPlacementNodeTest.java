@@ -88,7 +88,7 @@ class FootPlacementNodeTest {
     /**
      * The probe finding nothing is not the end of it: Unreal falls back on the floor the movement
      * component says the body stands on, and only without one on the rig's own origin plane.
-     * ⚠️ Both halves need a ground that is <b>not</b> where the animation already has the foot, or
+     * Both halves need a ground that is not where the animation already has the foot, or
      * the assertion reads the same on a node that does nothing.
      */
     @Test
@@ -168,8 +168,8 @@ class FootPlacementNodeTest {
 
     /**
      * {@code SeparatingDistance}: a swinging foot may not cross the plane its own side of the body
-     * owns, so the legs do not scissor. ⚠️ Until this test the setting was only ever switched on in
-     * the allocation test, whose one assertion counts bytes.
+     * owns, so the legs do not scissor. The only other test that switches the setting on is the
+     * allocation test, whose one assertion counts bytes.
      */
     @Test
     void aSwingingFootIsHeldOnItsOwnSideOfTheBody() {
@@ -201,7 +201,7 @@ class FootPlacementNodeTest {
     // ------------------------------------------------------------------ the ground's tilt
 
     /**
-     * ⚠️ Every other test here stands on ground whose normal is up, and over that ground the whole
+     * Every other test here stands on ground whose normal is up, and over that ground the whole
      * of {@code AlignPlantToGround} — the turn onto the plane, the ankle's share of it, the spring
      * that carries the normal — is the identity. Tilt the ground and the foot has to turn with it.
      */
@@ -315,7 +315,7 @@ class FootPlacementNodeTest {
         Graph g = new Graph(Rig.ankle(), 0.8f);
         g.ground.height = 0f;
         g.ground.tiltedAcross(20f);
-        // ⚠️ The interpolators are how the compensation acts: it offsets them by the body's sudden
+        // The interpolators are how the compensation acts: it offsets them by the body's sudden
         // move and lets them solve it away. Switch interpolation off and every mode reads the same.
         g.footPlacement(Map.of("pelvisSettings/actorMovementCompensationMode", mode));
         g.pose();
@@ -416,7 +416,7 @@ class FootPlacementNodeTest {
     /**
      * {@code AlignmentAlpha}: a foot between the two speed thresholds is only partly given to the
      * ground, and the reach correction that pulls it back towards its hip is scaled by the same
-     * amount. ⚠️ Every other test here runs at alpha 1, where that factor is invisible.
+     * amount. Every other test here runs at alpha 1, where that factor is invisible.
      */
     @Test
     void aMovingFootGetsOnlyItsShareOfTheReachCorrection() {
@@ -530,9 +530,9 @@ class FootPlacementNodeTest {
     @Test
     void theMaxOffsetCapsTheDropAndTheFootStopsWhereTheLegRunsOut() {
         Graph capped = new Graph(Rig.ankle(), 0.8f);
-        capped.ground.height = -0.7f; // ⚠️ within the probe's reach of 1.0 below the foot; -0.9 would be a miss
+        capped.ground.height = -0.7f; // within the probe's reach of 1.0 below the foot; -0.9 would be a miss
         capped.footPlacement(Map.of("pelvisSettings/enableInterpolation", false));
-        // ⚠️ the cap is applied by the interpolator; off, the solve is only limited by the legs themselves
+        // the cap is applied by the interpolator; off, the solve is only limited by the legs themselves
         ModelPose pose = capped.pose();
         assertVector(0f, 0.3f, 0f, capped.rig.position(pose, "hips"), "the hips go down 0.7 to keep the 0.8 reach");
         assertVector(0f, -0.5f, 0f, capped.rig.position(pose, "ik_foot"));
@@ -558,7 +558,7 @@ class FootPlacementNodeTest {
         assertVector(0f, 0.5f, 0f, g.rig.position(pose, "ik_foot"));
     }
 
-    /** Doc 36 §6 I3's gate: one foot on the ground and one on a step below, the pelvis between them. */
+    /** One foot on the ground and one on a step below, the pelvis between them (doc 36 §6). */
     @Test
     void twoFeetOnDifferentStepsShareOnePelvis() {
         Graph g = new Graph(Rig.twoLegs(), 0.8f);
@@ -589,13 +589,14 @@ class FootPlacementNodeTest {
     }
 
     /**
-     * <b>The two bounds crossing</b>: one foot so far above the other that no pelvis height suits
+     * The two bounds crossing: one foot so far above the other that no pelvis height suits
      * both legs — the high leg's compression bound sits above the low leg's extension bound. The
      * compression bound wins, so the high leg keeps its pose and the low leg over-extends, for the
      * heel lift and the pull towards the hip to clean up. Unreal's
-     * {@code FMath::Clamp(X, MinOffsetMax, MaxOffsetMin)} (:1974) says the same.
+     * {@code FMath::Clamp(X, MinOffsetMax, MaxOffsetMin)} (in {@code FAnimNode_FootPlacement::SolvePelvis}) says the
+     * same.
      *
-     * <p>⚠️ This does not distinguish the two ways of spelling that clamp — the blend can never
+     * <p>This does not distinguish the two ways of spelling that clamp — the blend can never
      * land above the crossed bounds, so both spellings take the lower one (the note at the clamp
      * says why, and the mutation that swaps them survives). What it does pin is the crossed case
      * itself, which had no test: every other pelvis test leaves the bounds in order.
@@ -634,7 +635,7 @@ class FootPlacementNodeTest {
         // and down by what the held foot costs: the plant target is first pulled 0.075 towards the animation's
         // foot (half the 0.15 foot, HeelLiftRatio), leaving it 0.065 out from the shifted hip; a 0.92 reach then
         // meets the hip's vertical at 0.9977 above the foot's 0.08, half a millimetre under that by the nudge
-        // ⚠️ a tolerance tighter than the nudge itself, or this sentence is not being tested: the
+        // a tolerance tighter than the nudge itself, or this sentence is not being tested: the
         // half-millimetre Unreal takes off the lowest leg's wish is four times smaller than EPS
         assertEquals(0.9972f, g.rig.position(pose, "hips").y, 2e-4f, "the heel lifts before the hips drop");
 
@@ -728,7 +729,7 @@ class FootPlacementNodeTest {
     }
 
     /**
-     * ⭐ This project's rule, not Unreal's (doc 36 §4): an in-place walk under a body the mover
+     * This project's rule, not Unreal's (doc 36 §4): an in-place walk under a body the mover
      * carries. The animation slides the foot back under the body at the body's own speed, so the
      * foot is still in the world — and Graph mode reads the body's speed off the mover. Unreal adds
      * the graph's root motion instead, which such a clip has none of, and would count the foot as
@@ -776,7 +777,7 @@ class FootPlacementNodeTest {
 
     /**
      * Unreal's {@code SuddenMotionOnly}: the body steps up a block and the pelvis is held in the
-     * world for the spring to catch up. ⚠️ Unreal's default, not ours: a Minecraft step is a whole
+     * world for the spring to catch up. Unreal's default, not ours: a Minecraft step is a whole
      * block, and a pelvis held a block under the body folds the legs into it (doc 36 §4), so the
      * default follows the body and this mode has to be asked for.
      */
@@ -795,8 +796,8 @@ class FootPlacementNodeTest {
         g.rigToWorld.translation(0f, 0.3f, 0f);
         g.ground.height = 0.3f;
         float held = g.rig.position(g.pose(), "hips").y;
-        // ⚠️ close around the whole step, not a window a third of a block wide: the compensation
-        // halved, or two thirds of it, used to land inside the old one
+        // close around the whole step, not a window a third of a block wide: the compensation
+        // halved, or two thirds of it, would land inside that
         assertEquals(1f - 0.3f + 0.008f, held, 0.02f, "the pelvis stayed in the world as the body rose: " + held);
         for (int i = 0; i < 120; i++) {
             g.frame();
@@ -916,7 +917,7 @@ class FootPlacementNodeTest {
         float height;
         DoubleUnaryOperator heightAt;
         /**
-         * The ground's normal where it is hit — up unless a test tilts it. ⚠️ Left up, everything the
+         * The ground's normal where it is hit — up unless a test tilts it. Left up, everything the
          * node does with the ground's rotation (the twist correction, the ankle twist reduction, the
          * normal's spring, the replant angle) is the identity, and no assertion about the placed foot
          * can tell those apart from doing nothing.
@@ -936,7 +937,7 @@ class FootPlacementNodeTest {
 
         /**
          * Tilts the ground about x by {@code degrees} — a slope running away from the foot, along
-         * the rig's z. For these rigs that is a <b>swing</b> of the foot: side to side about an axis
+         * the rig's z. For these rigs that is a swing of the foot: side to side about an axis
          * across it, which the alignment keeps whole.
          */
         TestGround tiltedAcross(float degrees) {
@@ -947,7 +948,7 @@ class FootPlacementNodeTest {
 
         /**
          * Tilts the ground about z by {@code degrees} — a slope running sideways, across the rig's x.
-         * ⚠️ For these rigs the foot's forward axis is z, so this tilt is entirely <b>ankle twist</b>,
+         * For these rigs the foot's forward axis is z, so this tilt is entirely ankle twist,
          * and the node hands {@code AnkleTwistReduction} of it back.
          */
         TestGround tiltedAlong(float degrees) {

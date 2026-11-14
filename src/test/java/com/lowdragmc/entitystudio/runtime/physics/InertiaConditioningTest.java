@@ -10,7 +10,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-/** <b>UE's inertia conditioning</b>: Chaos's formula, worked by hand on the bodies it is for and the ones it leaves be. */
+/** UE's inertia conditioning: Chaos's formula, worked by hand on the bodies it is for and the ones it leaves be. */
 class InertiaConditioningTest {
 
     @Test

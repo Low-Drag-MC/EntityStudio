@@ -15,25 +15,17 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Every node an author can place says what it is.</b>
+ * Every node an author can place says what it is.
  *
- * <h2>⚠️⚠️⚠️ The state this exists to stop coming back</h2>
+ * <p>Exists for a report from the editor, "move graph 的 nodes 除了 move 下的有 node description，其他都没有": five
+ * nodes of sixty-one had a description, because having one meant overriding {@code createDescriptionUI()} and
+ * hand-building a {@code TextElement}. The fix was structural — {@code AnimEditorNode} routes at KilaGraph's
+ * {@code NodeDescriptions}, so documenting a node is writing a lang key — and this keeps it done: a new node with no
+ * text fails here rather than shipping blank.
  *
- * <p>Reported from the editor: <i>"move graph 的 nodes 除了 move 下的有 node description，其他都没有"</i>.
- * It was worse than that — <b>five nodes out of sixty-one</b> had a description, across the
- * animation blueprint, the transition rules, the state machines and the movement graph. Not because
- * nobody had written the text, but because having any meant overriding
- * {@code createDescriptionUI()} and hand-building a {@code TextElement}: fifty-six nodes reasonably
- * did not, and the palette for three whole graph types explained nothing.
- *
- * <p>The fix was structural — {@code AnimEditorNode} now routes at KilaGraph's
- * {@code NodeDescriptions}, so documenting a node is writing a lang key — and this is what keeps it
- * done. A node added next month with no text fails here rather than shipping blank.
- *
- * <p>⚠️ It asks for the <b>summary</b> only. A tooltip is the line the panel leads with and the one
- * the hover shows, so it is the piece that is never optional; paragraphs, per-pin lines, notes and
- * examples are all worth having and none of them can be demanded of every node without inviting
- * somebody to write filler to satisfy a test.
+ * <p>Asks for the summary only. The tooltip is the line the panel leads with and the hover shows, so it is never
+ * optional; paragraphs, per-pin lines, notes and examples cannot be demanded of every node without inviting filler
+ * written to satisfy a test.
  */
 class NodeDescriptionsTest {
 
@@ -67,18 +59,13 @@ class NodeDescriptionsTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>And something renders it.</b> The text above is worth nothing on its own: for the
-     * whole of this editor's life it existed for five nodes and displayed for five nodes, because
-     * showing any meant a node overriding {@code createDescriptionUI()} and building its own UI.
-     * The shared base routing at KilaGraph's assembler is what turned "document a node" into "write
-     * a lang key", and deleting that one method puts every panel in three graph types back to blank
-     * with every assertion above still green.
+     * And something renders it. The text is worth nothing on its own: deleting the shared base's routing at
+     * KilaGraph's assembler puts every panel in three graph types back to blank with every assertion above still
+     * green.
      *
-     * <p>⚠️ A source check, and the reason is worth knowing rather than apologising for: the panel
-     * is built out of <b>translations</b> — {@code NodeDescriptions} asks whether each key exists —
-     * and a dedicated server has no language file. A GameTest for this was written and reported all
-     * 127 nodes as blank, correctly. The behavioural version of this assertion belongs in a client
-     * scenario; this is the half that can be had for free.
+     * <p>A source check on purpose: the panel is built from translations ({@code NodeDescriptions} asks whether each
+     * key exists) and a dedicated server has no language file — a GameTest for this reported all 127 nodes as blank,
+     * correctly. The behavioural version belongs in a client scenario; this is the half that comes free.
      */
     @Test
     void theSharedBaseIsWhatBuildsThePanel() throws IOException {
@@ -108,11 +95,9 @@ class NodeDescriptionsTest {
     }
 
     /**
-     * The files that declare palette nodes for the graph editors.
-     *
-     * <p>⚠️ Scoped to the two {@code nodes} packages rather than to every {@code @NodeAttribute} in
-     * the repository, because the script graph's nodes are a different mechanism with a different
-     * key shape already ({@code kg.node.es_…}), and {@code LangCoverageTest} covers those.
+     * The files that declare palette nodes for the graph editors. Scoped to the two {@code nodes} packages because
+     * the script graph's nodes are a different mechanism with a different key shape ({@code kg.node.es_…}), which
+     * {@code LangCoverageTest} covers.
      */
     private static boolean isEditorNodeSource(Path source) {
         String path = source.toString().replace('\\', '/');

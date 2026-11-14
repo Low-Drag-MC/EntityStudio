@@ -16,53 +16,41 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * <b>A roll steered while it is happening</b> — the case {@code es_mp_dodge} deliberately does not
- * cover, and the one where the two simulations have the most to disagree about.
+ * A roll steered while it is happening: the case {@code es_mp_dodge} deliberately does not cover, and the one where
+ * the two simulations have the most to disagree about.
  *
- * <h2>Why a straight roll proves nothing about a steered one</h2>
+ * <p>A straight roll proves nothing about a steered one. A montage's travel is rotated into the world by the body's
+ * facing on the tick it is applied ({@code MontageRootMotionMove}: {@code rotateY(MODEL_HALF_TURN - state.yaw)}).
+ * While the facing is constant that is one multiplication both ends do identically. Turn the view during the roll and
+ * the facing is a different number on every tick, each multiplying that tick's slice of travel, so the path is an arc
+ * and any disagreement about the facing at tick n is baked into every step after it.
  *
- * <p>A montage's travel is rotated into the world by the body's facing <b>on the tick it is
- * applied</b> ({@code MontageRootMotionMove}: {@code rotateY(MODEL_HALF_TURN - state.yaw)}). While
- * the facing is constant that is one multiplication both ends do identically, and a straight roll
- * lands where a straight roll lands. Turn the view during the roll and the facing becomes a
- * <b>different number on every tick of it</b>, each one multiplying that tick's slice of travel —
- * so the path is an arc, and any disagreement about the facing at tick <i>n</i> is baked into every
- * step after it. The landing point is the integral of thirteen small disagreements rather than one.
+ * <p>And the facing is not something the server is told: it recomputes it from the look angle that rides along in the
+ * request ({@code CharacterIntentBlock.yaw}) and its own copy of the turn rules. So this tests that reconstruction
+ * under the one input that makes it hard.
  *
- * <p>⭐ And the facing is not something the server is told: it is something the server
- * <b>recomputes</b>, from the look angle that rides along in the request
- * ({@code CharacterIntentBlock.yaw}) and its own copy of the turn rules. So this is a real test of
- * that reconstruction under the one input that makes it hard.
+ * <p>The assertion is the correction count. The two ends live in separate processes, so no single step can compare
+ * their positions, and it does not need to: a correction is the disagreement. After each move the server compares the
+ * owner's claim with its own result ({@code ServerPrediction.correctionFor}: position within a tolerance, mode,
+ * modifiers) and throws the body back when they part, and a facing rebuilt differently fans the paths apart until they
+ * do. Zero corrections through a steered roll is the strongest statement available, and the one a player would feel
+ * the absence of.
  *
- * <h2>What is asserted, and why it is the correction count</h2>
+ * <p>Measured against a control window of the same walk with the same view sweep and no roll in it, for
+ * {@code es_mp_dodge}'s reason: a roll measured on top of a body that is already drifting measures the drift.
  *
- * <p>The two ends live in separate processes, so no single step can compare their positions. It
- * does not need to: <b>a correction is the disagreement</b>. The server compares its own state
- * against the owner's every tick — {@code MoveState.matches}, which includes yaw by <i>exact</i>
- * float equality — and throws the body back when they part. Zero corrections through a steered roll
- * is the strongest statement available and the one a player would feel the absence of.
- *
- * <p>⚠️ Measured against a control window of the same walk with the same view sweep and no roll in
- * it, for {@code es_mp_dodge}'s reason: a roll measured on top of a body that is already drifting
- * measures the drift.
- *
- * <h2>How this is known to be able to fail</h2>
- *
- * <p>A correction-count assertion passes very easily, so it was checked against two deliberate
- * defects rather than trusted:
+ * <p>A correction-count assertion passes very easily, so it was checked against two deliberate defects:
  *
  * <ul>
- *   <li>⚠️ <b>Stopping the server taking the look angle out of the request</b> ({@code
- *       MoveIntent.applyTo}'s {@code setControlRotation}) leaves this <b>green</b>, and that is
- *       correct rather than a hole: {@code CharacterIntentBlock.worldPush} rotates forward/strafe
- *       into the world by the request's own yaw, so the push already carries the look. With
- *       {@code orientToMovement} on — which this character uses — the facing follows the push, and
- *       the control rotation is only consulted for the other branch and for the leash.</li>
- *   <li>⭐ <b>Rounding the request's yaw to 15° on the server only</b> (in {@code ServerPrediction},
- *       just before {@code applyTo}) turns it <b>red</b>: 5/7, with both preconditions still green
- *       — the roll still travelled and still turned — and both correction counts failing. That is
- *       the shape of the real defect this exists for, and the only way to produce it is to make the
- *       two ends reconstruct the facing differently.</li>
+ *   <li>Stopping the server taking the look angle out of the request ({@code MoveIntent.applyTo}'s
+ *       {@code setControlRotation}) leaves this green, correctly: {@code CharacterIntentBlock.worldPush} rotates
+ *       forward/strafe into the world by the request's own yaw, so the push already carries the look. With
+ *       {@code orientToMovement} on, as this character has it, the facing follows the push, and the control rotation
+ *       is only consulted for the other branch and for the leash.</li>
+ *   <li>Rounding the request's yaw to 15° on the server only (in {@code ServerPrediction}, just before
+ *       {@code applyTo}) turns it red, with both preconditions still green (the roll still travelled and turned) and
+ *       both correction counts failing: the shape of the real defect, which only two ends reconstructing the facing
+ *       differently can produce.</li>
  * </ul>
  */
 @LDLRegister(
@@ -75,7 +63,7 @@ public class MpSteeredDodgeScenario implements MPScenario {
     private static final ResourceLocation CHARACTER = PrefabLoader.defaultId("character");
     private static final String MOUNT = "body";
 
-    /** Long enough that the roll is a tap made WHILE walking — see {@code CharacterScenario}. */
+    /** Long enough that the roll is a tap made while walking: see {@code MpDodgeScenario.rollOnce}. */
     private static final int WALK_BEFORE_ROLL_MS = 700;
 
     /** Degrees per sweep step, and how many. Twelve times eight is most of a right angle. */
@@ -89,7 +77,7 @@ public class MpSteeredDodgeScenario implements MPScenario {
                     + "`gradlew runParTest -PldTest=es_character -PldTestJobs=1`, then re-run runMpTest "
                     + "with -PldMpSeedFrom=runs/uiTestShard0/ldlib2.";
 
-    /** Read in server steps, which run in the server process — hence fields rather than context keys. */
+    /** Read in server steps, which run in the server process; hence fields rather than context keys. */
     private double serverStartX;
 
     private double serverStartZ;
@@ -115,7 +103,7 @@ public class MpSteeredDodgeScenario implements MPScenario {
         s.serverSettle(20);
         s.server("mount the character on the driver", sc -> {
             EsMpStage.resetDriver(sc);
-            // another scenario's prefab left on means two movers driving one body — see es_mp_dodge
+            // another scenario's prefab left on could be the mover picked to drive the body: see es_mp_dodge
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
             EsMpStage.mount(sc, MOUNT, CHARACTER, "replace");
         });
@@ -131,8 +119,7 @@ public class MpSteeredDodgeScenario implements MPScenario {
                 .settleMs(400));
 
         s.client(EsMpStage.DRIVER, "the driver takes the controls", b -> b
-                // third person, and not a preference: Minecraft draws no local player in first
-                // person, so nothing advances the montage — see es_mp_dodge's class comment
+                // third person, and not a preference: see es_mp_dodge's class comment
                 .step("behind the shoulder", EsMpClient::thirdPerson)
                 .timeoutMs(25_000)
                 .waitUntil("its mover is the one predicting", ctx -> EsMpClient.ownMover(ctx) != null)
@@ -142,11 +129,9 @@ public class MpSteeredDodgeScenario implements MPScenario {
         rollAndSteer(s, "warm up the clips with one roll nobody is counting");
 
         /*
-         * ⭐ The control: the same walk and the same view sweep, with no roll in it.
-         *
-         * ⚠️ The sweep has to be in the control too. Turning while walking already changes the
-         * facing every tick, so a control that walked straight would leave this scenario unable to
-         * tell "steering a roll desynchronises the ends" from "steering does".
+         * The control: the same walk and the same view sweep, with no roll in it. The sweep has to be in the control
+         * too: turning while walking already changes the facing every tick, so a control that walked straight could
+         * not tell "steering a roll desynchronises the ends" from "steering does".
          */
         s.client(EsMpStage.DRIVER, "walk and turn, with no roll anywhere near it", b -> {
             b.step("hands off", EsMpClient::release)
@@ -209,21 +194,14 @@ public class MpSteeredDodgeScenario implements MPScenario {
                     + turned + " degrees, and corrected it " + corrections
                     + " time(s); the same walk and sweep with no roll cost " + sweptWalkCorrections);
 
-            // ⚠️ Both preconditions first: a roll that moved nobody, or one the view sweep never
-            // actually turned, would make the correction count trivially zero — and the check below
-            // has to be about agreement, not about nothing having happened.
+            // Both preconditions first: a roll that moved nobody, or one the view sweep never turned, would make the
+            // correction count trivially zero, and the check below has to be about agreement.
             sc.check("the server carried the body through the roll at all", carried > 0.5);
             sc.check("and the body really was turned while it was carried, not rolled straight", turned > 30f);
             sc.check("a plain swept walk needs no corrections either", sweptWalkCorrections == 0);
-            /*
-             * ⭐⭐⭐ The check this scenario exists for.
-             *
-             * The facing is a different number on every tick of the roll, and every one of them
-             * multiplies that tick's slice of root motion travel. If the server rebuilt the facing
-             * from the request even slightly differently from the client that predicted it, the
-             * paths would fan apart and the body would be thrown back — which is what a player sees
-             * as the end of a roll not being where they rolled to.
-             */
+            // The check this scenario exists for: had the server rebuilt the facing even slightly differently from the
+            // client that predicted it, the paths would fan apart and the body be thrown back, which a player sees as
+            // the end of a roll not being where they rolled to.
             sc.check("the server had to correct the driver during a steered roll", corrections == 0);
             // both rolls' travel, borne out by the server's own play of each
             EsMpStage.checkMontageClaims(sc, 2);
@@ -244,16 +222,13 @@ public class MpSteeredDodgeScenario implements MPScenario {
     }
 
     /**
-     * One roll with the view swept through it: tap V while W stays down, then turn continuously
-     * from the moment the montage starts until it ends by itself.
+     * One roll with the view swept through it: tap V while W stays down, then turn from the moment the montage starts
+     * until it ends by itself.
      *
-     * <p>⚠️ <b>Everything up first, every time.</b> W held continuously from before the previous
-     * roll leaves the dodge's chord already satisfied, so tapping V again is not the edge the action
-     * triggers on and the second roll never happens — {@code es_mp_dodge} records the same trap.
+     * <p>Everything up first, every time, for the chord trap {@code MpDodgeScenario.rollOnce} records.
      *
-     * <p>⚠️⚠️ The sweep starts <b>after</b> the roll has been confirmed to be running, not at the
-     * tap. Turning first would steer the walk that precedes the montage and make the interesting
-     * window shorter than the assertion assumes.
+     * <p>The sweep starts after the roll is confirmed running, not at the tap: turning first would steer the walk that
+     * precedes the montage and make the interesting window shorter than the assertion assumes.
      */
     private static void rollAndSteer(MPScenarioBuilder s, String what) {
         s.client(EsMpStage.DRIVER, what, b -> {
@@ -281,11 +256,8 @@ public class MpSteeredDodgeScenario implements MPScenario {
     private static final String SAID_NO_ROLL = "es.mp.steered_dodge.said_no_roll";
 
     /**
-     * {@link #rolling} with the montage list attached, once, when the answer is no.
-     *
-     * <p>⚠️⚠️⚠️ Once. A {@code waitUntil} predicate is polled every <b>frame</b>, and logging from
-     * inside one grew a report without bound and ate a whole multi-process run's budget — see
-     * {@code MpDodgeScenario}, which learned it the hard way.
+     * {@link #rolling} with the montage list attached, once, when the answer is no: a {@code waitUntil} predicate is
+     * polled every frame (see {@code MpDodgeScenario.rollingAndSaying}).
      */
     private static boolean rollingAndSaying(TestContext ctx) {
         if (rolling(ctx)) {

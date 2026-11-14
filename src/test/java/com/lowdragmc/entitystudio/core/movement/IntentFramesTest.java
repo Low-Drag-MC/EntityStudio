@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>How the frames since the last tick become the tick's request</b> ({@link IntentFrames}) — the rule the body's
+ * How the frames since the last tick become the tick's request ({@link IntentFrames}) — the rule the body's
  * own handlers and every other object's writes into it are both held to.
  *
  * <p>Each assertion is a way the rule has already been, or could be, wrong: a push scaled by the frame rate, a tap
@@ -88,7 +88,7 @@ class IntentFramesTest {
     }
 
     /**
-     * ⚠️ A key held in the last frame is still held on a tick no frame fell in — below 20 fps a tick can have none.
+     * A key held in the last frame is still held on a tick no frame fell in — below 20 fps a tick can have none.
      * Read as released, a crouch stands up for a tick and goes down again.
      */
     @Test
@@ -117,7 +117,7 @@ class IntentFramesTest {
     // ---- writes from outside ----
 
     /**
-     * ⚠️ Another object pushing this body every frame of its own pushes it as far at any frame rate — the writes
+     * Another object pushing this body every frame of its own pushes it as far at any frame rate — the writes
      * are filed by the frame they arrive in, so three frames of half a push are half a push.
      */
     @Test

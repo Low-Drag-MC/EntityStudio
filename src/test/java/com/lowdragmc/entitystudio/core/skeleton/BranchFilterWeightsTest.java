@@ -6,23 +6,21 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unreal's {@code FAnimationRuntime::CreateMaskWeights} ({@code AnimationRuntime.cpp:2421}),
- * asserted on the numbers its own arithmetic produces:
+ * Unreal's {@code FAnimationRuntime::CreateMaskWeights}, asserted on the numbers its own arithmetic produces:
  *
  * <pre>
  * increasePerDepth = blendDepth != 0 ? 1 / blendDepth : 1
  * weight[bone] = clamp(weight[bone] + increasePerDepth * (depthBelowNamedBone + 1), 0, 1)
  * </pre>
  *
- * <p>⚠️ Two things this pins that the previous implementation got wrong, silently:
+ * <p>Two things this pins that were once silently wrong:
  *
  * <ul>
- *   <li><b>{@code BlendDepth} is a falloff length</b>, not a flag. It used to be collapsed to
- *       {@code depth >= 0 ? 1 : 0}, so {@code spine:3} — Unreal's own idiom for a soft shoulder —
- *       produced a hard edge and a compiler warning saying so.</li>
- *   <li><b>Entries accumulate</b> rather than the later one winning. That is what makes a negative
- *       depth an exclusion at all, and it is why a branch filter is not expressible as a
- *       {@link BlendProfile}, whose entries overwrite.</li>
+ *   <li>{@code BlendDepth} is a falloff length, not a flag. It used to be collapsed to {@code depth >= 0 ? 1 : 0}, so
+ *       {@code spine:3} — Unreal's own idiom for a soft shoulder — produced a hard edge and a compiler warning saying
+ *       so.</li>
+ *   <li>Entries accumulate rather than the later one winning. That is what makes a negative depth an exclusion at all,
+ *       and it is why a branch filter is not expressible as a {@link BlendProfile}, whose entries overwrite.</li>
  * </ul>
  */
 class BranchFilterWeightsTest {
@@ -65,8 +63,8 @@ class BranchFilterWeightsTest {
 
     @Test
     void depthThreeRampsInOverThreeJoints() {
-        // ⚠️ The numbers Unreal computes: 1/3 at the named bone, 2/3 one below, 3/3 two below.
-        // The old implementation gave 1, 1, 1 — a hard edge where the author asked for a falloff.
+        // the numbers Unreal computes: 1/3 at the named bone, 2/3 one below, 3/3 two below — not 1, 1, 1, a hard edge
+        // where the author asked for a falloff
         float[] w = filter(new String[] {"arm_l"}, new int[] {3});
         assertEquals(1f / 3f, weight(w, "arm_l"), EPS);
         assertEquals(2f / 3f, weight(w, "forearm_l"), EPS);
@@ -83,8 +81,7 @@ class BranchFilterWeightsTest {
 
     @Test
     void depthOneIsTheSameAsZero() {
-        // increasePerDepth = 1/1 = 1, so the named bone already reaches 1 — which is why nothing
-        // an author wrote before this change could have been affected by it
+        // increasePerDepth = 1/1 = 1, so the named bone already reaches 1
         float[] one = filter(new String[] {"arm_l"}, new int[] {1});
         float[] zero = filter(new String[] {"arm_l"}, new int[] {0});
         assertEquals(zero[0], one[0], EPS);
@@ -103,9 +100,8 @@ class BranchFilterWeightsTest {
 
     @Test
     void entriesAccumulateRatherThanTheLastOneWinning() {
-        // ⚠️ The difference from BlendProfile, and the reason a branch filter is not one. Two
-        // entries at depth 2 each contribute 0.5 to the named bone, so it ends at 1 — a
-        // later-wins expansion would leave it at 0.5.
+        // the difference from BlendProfile, and the reason a branch filter is not one. Two entries at depth 2 each
+        // contribute 0.5 to the named bone, so it ends at 1 — a later-wins expansion would leave it at 0.5
         float[] w = filter(new String[] {"arm_l", "arm_l"}, new int[] {2, 2});
         assertEquals(1f, weight(w, "arm_l"), EPS);
     }

@@ -18,9 +18,8 @@ import org.junit.jupiter.api.Test;
  * What a {@link TimedPhotonFxNotify} animates on its FX: the list of {@link FxPropertyDrive}s, where
  * the window's progress comes from, and that both survive the file.
  *
- * <p>This is where Unreal's {@code TimedNiagaraEffectAdvanced} half used to be tested — a progress
- * float and named pose curves pushed into Niagara user parameters. Neither exists any more; see
- * {@link FxPropertyDrive} for what took their place and why.
+ * <p>Drives replaced the {@code TimedNiagaraEffectAdvanced}-style progress float and pose curves pushed into user
+ * parameters; {@link FxPropertyDrive} says why.
  */
 class TimedPhotonFxDrivesTest {
 
@@ -63,9 +62,8 @@ class TimedPhotonFxDrivesTest {
     }
 
     /**
-     * ⚠️ One scratch array serves every drive of the window, and a narrow drive leaves the cells past
-     * its own channels holding the <b>previous</b> drive's values. What each drive writes is its own
-     * channels and no more.
+     * One scratch array serves every drive of the window, and a narrow drive leaves the cells past its own channels
+     * holding the previous drive's values. What each drive writes is its own channels and no more.
      */
     @Test
     void aNarrowDriveAfterAWideOneDoesNotInheritItsChannels() {
@@ -86,10 +84,9 @@ class TimedPhotonFxDrivesTest {
     /**
      * The sampling room grows for a drive wider than a vector, rather than truncating it.
      *
-     * <p>⚠️ A <b>colour</b> is the wide one in practice — four cells, five for an HDR one — and it is
-     * the reason this is not a fixed three. It cannot be built here: a colour animation holds a
-     * Photon function, whose static initialiser wants a Minecraft registry
-     * ({@code FxColorDrive}). What a width of five does to the scratch is the same either way.
+     * <p>A colour is the wide one in practice — four cells, five for HDR — and why this is not a fixed three. It
+     * cannot be built here: a colour animation ({@code FxColorDrive}) holds a Photon function whose static
+     * initialiser wants a Minecraft registry. A width of five does the same to the scratch either way.
      */
     @Test
     void aDriveWiderThanAVectorIsPushedWhole() {
@@ -117,12 +114,11 @@ class TimedPhotonFxDrivesTest {
     }
 
     /**
-     * An FX that has no such object says no to <b>that</b> drive, and the window carries on with the
-     * rest of them.
+     * An FX that has no such object says no to that drive, and the window carries on with the rest.
      *
-     * <p>⚠️ "Nothing was written" would be the test double's own doing — it refuses before it
-     * records. What is production behaviour, and what this asserts, is that the loop does not stop at
-     * the refusal: an author who renames one object in an FX keeps the other rows.
+     * <p>"Nothing was written" would be the test double's own doing (it refuses before it records). The production
+     * behaviour asserted is that the loop does not stop at the refusal: an author who renames one object in an FX
+     * keeps the other rows.
      */
     @Test
     void aDriveTheFxCannotAnswerForDoesNotStopTheRest() {
@@ -202,10 +198,9 @@ class TimedPhotonFxDrivesTest {
      * A fresh notify follows the bone for the whole window, as a Timed Effect always has — and holds
      * no Photon object at all while it says so.
      *
-     * <p>⚠️ That is the only half of this field a headless test can reach. Photon's
-     * {@code NumberFunction} builds a codec from a Minecraft registry in its static initialiser, so
-     * constructing a constant or a curve here throws before the assertion runs; what an author writes
-     * into the field is not covered by any automated test.
+     * <p>The only half of this field a headless test can reach: Photon's {@code NumberFunction} builds a codec from a
+     * Minecraft registry in its static initialiser, so constructing a constant or curve here throws. What an author
+     * writes into the field is not covered by any automated test.
      */
     @Test
     void attachedIsOneAcrossTheWindowByDefault() {

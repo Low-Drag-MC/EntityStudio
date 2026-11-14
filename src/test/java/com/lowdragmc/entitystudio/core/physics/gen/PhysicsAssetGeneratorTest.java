@@ -20,7 +20,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Generating a physics asset</b> (doc 56 §17.5): the hull, the fitted shapes, the humanoid's names and joints, the
+ * Generating a physics asset (doc 56 §17.5): the hull, the fitted shapes, the humanoid's names and joints, the
  * whole asset from a block humanoid and a braid, generating again over hand edits, and limits read off animations.
  */
 class PhysicsAssetGeneratorTest {
@@ -122,8 +122,7 @@ class PhysicsAssetGeneratorTest {
     @Test
     void aTurnedLimbWithASquareSectionIsBoxedExactlyByItsTriangles() {
         // a block limb 4×12×4 turned 30° about its own long axis: its principal axes cannot tell which way round the
-        // square
-        // section is, its faces can
+        // square section is, its faces can
         Quaternionf q = new Quaternionf().rotateY((float) Math.toRadians(30)).rotateZ((float) Math.toRadians(10));
         float[][] box = turnedBox(0.125f, 0.375f, 0.125f, q, new Vector3f(0.1f, -0.3f, 0.05f));
         ShapeFitter.Box fitted = ShapeFitter.box(box[0], 8, ints(box[1]), true);
@@ -395,8 +394,8 @@ class PhysicsAssetGeneratorTest {
         PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
         assertTrue(asset.bodies.stream().allMatch(body -> body.shapes.get(0).kind == PhysicsShape.Kind.CAPSULE));
         assertTrue(asset.collisionGroups.isEmpty());
-        // the legs are flush side by side: UE's last pass keeps the overlapping pair apart; the head is far from the
-        // legs
+        // the legs are flush side by side: UE's last pass keeps the overlapping pair apart; the head is far from
+        // the legs
         assertFalse(asset.collides("leftLeg", "rightLeg", null), "the legs overlap in the bind pose");
         assertTrue(asset.collides("head", "leftLeg", null), "the head and a leg do not");
     }
@@ -588,8 +587,7 @@ class PhysicsAssetGeneratorTest {
         return new Track(joint, TrackPath.ROTATION, Interpolation.LINEAR, times, values);
     }
 
-    // ---- overlap
-    // -----------------------------------------------------------------------------------------------------
+    // ---- overlap ---------------------------------------------------------------------------------------------------
 
     @Test
     void shapesOverlapExactlyAsTheirKindsAre() {

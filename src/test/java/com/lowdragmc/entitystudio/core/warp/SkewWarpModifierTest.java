@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  */
 class SkewWarpModifierTest {
 
-    // ---- the arithmetic (RootMotionModifier_SkewWarp.cpp:31-135) ----
+    // ---- the arithmetic (Unreal's URootMotionModifier_SkewWarp::WarpTranslation) ----
 
     @Test
     void theWholeRemainingTravelWarpsExactlyOntoTheTarget() {
@@ -88,7 +88,7 @@ class SkewWarpModifierTest {
         assertEquals(0f, nowhere.length(), "a target at the body: stand still");
     }
 
-    // ---- the modifier on a body (RootMotionModifier_SkewWarp.cpp:137-274) ----
+    // ---- the modifier on a body (Unreal's URootMotionModifier_SkewWarp::ProcessRootMotion) ----
 
     /** A 1 s lunge of 4 model units along +x, one warp window over the whole of it. */
     private static WarpFixtures.Body lunge(RootMotionModifier modifier, float windowStart, float windowLength) {
@@ -156,11 +156,10 @@ class SkewWarpModifierTest {
         climbing.run(1f, 0.05f);
         assertEquals(3f, climbing.position.y, EPS, "unless asked");
 
-        // ⚠️ And the height the animation still has to climb AFTER the window, which
-        // subtractRemainingRootMotion takes off the target: with the vertical ignored that is not
-        // a height to aim UNDER either. Unreal's bIgnoreZAxis puts the target at the body's own
-        // height every tick, so the window's climb is warped away along with everything else
-        // vertical — the body arrives at its own height, not a block under it
+        // And the height the animation still has to climb after the window, which subtractRemainingRootMotion takes
+        // off the target: with the vertical ignored that is not a height to aim under either. Unreal's bIgnoreZAxis
+        // puts the target at the body's own height every tick, so the window's climb is warped away with everything
+        // else vertical and the body arrives at its own height, not a block under it
         Clip climb = WarpFixtures.travel("climb", 1f, 4f, 2f, 0f);
         Montage montage = WarpFixtures.montage(
                 new NotifyEvent[] {
@@ -237,8 +236,8 @@ class SkewWarpModifierTest {
         eased.yaw = 180f;
         eased.targets.addOrUpdate(WarpTarget.at("target", 2f, 0f, 0f));
         eased.run(0.25f, 0.05f);
-        // ⚠️ Well under the linear 0.5, not just under it: linear lands at 0.4999 in floats and
-        // "under 0.5" was true of an easing that did nothing
+        // Well under the linear 0.5, not just under it: linear lands at 0.4999 in floats, so "under 0.5" is true of an
+        // easing that does nothing
         assertTrue(eased.position.x < 0.4f, "slow start: " + eased.position.x);
         eased.run(1f, 0.05f);
         assertEquals(2f, eased.position.x, EPS);

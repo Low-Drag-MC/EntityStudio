@@ -17,13 +17,12 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Where a body is, and what it is standing on</b> — {@link MoveState}'s transform, which is
- * stored relative to the movement base and read in world space.
+ * Where a body is, and what it is standing on — {@link MoveState}'s transform, which is stored relative to the
+ * movement base and read in world space.
  *
- * <p>The conversion has four cases that are each easy to get exactly backwards: attaching, detaching,
- * a base that turns, and a base that stops existing — and a fifth since bases turn every way: a
- * deck that pitches or rolls. Each moves a body by a lot when wrong and by nothing at all in a test
- * that only ever uses a base at the origin facing north.
+ * <p>The conversion has five cases that are each easy to get exactly backwards: attaching, detaching, a base that
+ * turns, a deck that pitches or rolls, and a base that stops existing. Each moves a body by a lot when wrong and by
+ * nothing at all in a test that only ever uses a base at the origin facing north.
  */
 class MoveStateLocationTest {
 
@@ -125,10 +124,9 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️ <b>Standing on something is not a teleport.</b> Attaching to a base re-expresses where the
-     * body is; it does not move it. Writing this the other way round — keeping the stored numbers
-     * and changing what they mean — puts the body at the base's position plus wherever it happened
-     * to be in the world, which on a platform out at x = 200 is off the map.
+     * Standing on something is not a teleport. Attaching to a base re-expresses where the body is; it does not move
+     * it. The other way round — keeping the stored numbers and changing what they mean — puts the body at the base's
+     * position plus wherever it happened to be in the world, which on a platform out at x = 200 is off the map.
      */
     @Test
     void attachingToABaseKeepsTheBodyWhereItIs() {
@@ -160,9 +158,8 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>This is what being carried is.</b> The offset from the platform does not change; the
-     * platform's transform does; so the world location answers somewhere else. There is no velocity
-     * anywhere in it.
+     * This is what being carried is. The offset from the platform does not change; the platform's transform does; so
+     * the world location answers somewhere else. There is no velocity anywhere in it.
      */
     @Test
     void aBaseThatMovesCarriesTheBody() {
@@ -178,11 +175,9 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>And a base that turns swings the body around it.</b>
-     *
-     * <p>The half no carried velocity can express. A body two blocks along +X from the middle of a
-     * platform that turns a quarter turn ends up two blocks along +Z — Minecraft's yaw, where 90°
-     * takes +X to +Z (see {@link Orientation}).
+     * And a base that turns swings the body around it — the half no carried velocity can express. A body two blocks
+     * along +X from the middle of a platform that turns a quarter turn ends up two blocks along +Z — Minecraft's yaw,
+     * where 90° takes +X to +Z (see {@link Orientation}).
      */
     @Test
     void aBaseThatTurnsSwingsTheBodyAroundIt() {
@@ -197,7 +192,7 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A deck that pitches lifts what stands on its far end</b> — the rotation a yaw-only base
+     * A deck that pitches lifts what stands on its far end — the rotation a yaw-only base
      * could not hold. A ramp hinged at the origin raises its far end (+Z) a quarter turn, −90° about
      * +X; a body a block above it and two along ends two up and one back.
      */
@@ -227,7 +222,7 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️ <b>Any rotation at all keeps the body where it is when it attaches</b>, and putting the same
+     * Any rotation at all keeps the body where it is when it attaches, and putting the same
      * world location back after a round trip through the base's frame changes nothing: the
      * conversion is the transpose of the rotation, which a sign slip anywhere would break for all but
      * the rotations a hand-picked test happens to use.
@@ -274,12 +269,11 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A platform destroyed under a rider leaves the rider standing there</b>, not at the
-     * world origin.
+     * A platform destroyed under a rider leaves the rider standing there, not at the world origin.
      *
-     * <p>Unreal's {@code UpdateCurrentMovementBase} clears the base fields and leaves the location —
-     * which is base-relative — meaning something else entirely. Here that is a body teleported to
-     * within a few blocks of (0, 0, 0) the instant a boat is broken under it.
+     * <p>Unreal's {@code UpdateCurrentMovementBase} clears the base fields and leaves the location — which is
+     * base-relative — meaning something else entirely. Here that would be a body teleported to within a few blocks of
+     * (0, 0, 0) the instant a boat is broken under it.
      */
     @Test
     void aBaseThatGoesAwayLeavesTheBodyWhereItWas() {
@@ -296,11 +290,10 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️ <b>Re-attaching a decoded state does not move the body.</b> A correction arrives with a
-     * reference and a captured pose and no live object; finding the object again is recognising the
-     * base the state was already measured against, not stepping onto a new one. Written as
-     * {@code setMovementBase} — the obvious thing — it re-measures against the platform's
-     * <i>present</i> pose, which discards exactly the travel the correction was about.
+     * Re-attaching a decoded state does not move the body. A correction arrives with a reference and a captured pose
+     * and no live object; finding the object again is recognising the base the state was already measured against,
+     * not stepping onto a new one. Written as {@code setMovementBase} — the obvious thing — it re-measures against the
+     * platform's present pose, which discards exactly the travel the correction was about.
      */
     @Test
     void resolvingABaseDoesNotRemeasureAgainstIt() {
@@ -321,10 +314,10 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A correction is decoded over a state that is already holding a platform</b>, and the
-     * reference is what travels — the live object cannot. Keeping the one we happened to be holding
-     * gives a corrected client a body carried by the boat it <i>used</i> to be standing on, with the
-     * reference saying otherwise and nothing in between disagreeing loudly enough to notice.
+     * A correction is decoded over a state that is already holding a platform, and the reference is what travels —
+     * the live object cannot. Keeping the one we happened to be holding gives a corrected client a body carried by the
+     * boat it used to be standing on, with the reference saying otherwise and nothing disagreeing loudly enough to
+     * notice.
      */
     @Test
     void decodingOverALiveStateForgetsThePlatformItWasHolding() {
@@ -365,7 +358,7 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️ A base is the kind, the key <b>and</b> the part: two bones of one giant are two bases, and
+     * A base is the kind, the key and the part: two bones of one giant are two bases, and
      * the same number in two kinds is two different things.
      */
     @Test
@@ -382,7 +375,7 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️ <b>A step is a world-space displacement even on a turned base.</b> Added to the stored
+     * A step is a world-space displacement even on a turned base. Added to the stored
      * numbers directly it would be applied along the platform's axes, so a body walking north on a
      * boat that has turned 90° would walk west instead — smoothly, and only when the boat is
      * turned.
@@ -400,12 +393,11 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Out where a float cannot name a coordinate.</b>
+     * Out where a float cannot name a coordinate.
      *
-     * <p>A Minecraft coordinate runs to 30,000,000 and a float has 24 bits of mantissa: one float
-     * step out there is two blocks. The plane constraint learned this by failing every game test by
-     * half a block, because GameTest places its structures at coordinates like 10,875,603. A
-     * location that a tick of walking cannot move is not a location.
+     * <p>A Minecraft coordinate runs to 30,000,000 and a float has 24 bits of mantissa: one float step out there is
+     * two blocks. The plane constraint once failed every GameTest by half a block this way, because GameTest places
+     * its structures at coordinates like 10,875,603. A location that a tick of walking cannot move is not a location.
      */
     @Test
     void theLocationSurvivesFarFromSpawn() {
@@ -470,7 +462,7 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>All of it actually travels.</b> A correction is the only message where our number for
+     * All of it actually travels. A correction is the only message where our number for
      * where a body is, is the authority — so a location that stayed in memory would be a correction
      * that told the client to go back to (0, 0, 0).
      */
@@ -498,7 +490,7 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A copy and the wire keep the captured rotation to the bit</b>, for any rotation: a replay compares states
+     * A copy and the wire keep the captured rotation to the bit, for any rotation: a replay compares states
      * exactly. Normalising a quaternion again is not a no-op in floating point — about a third of random rotations
      * move a bit — so the rotation is normalised once, when a kind hands it over, and never after.
      */
@@ -538,7 +530,7 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⭐ <b>In the air off a base the body is measured against it and not carried</b>: re-captured, it keeps its place in
+     * In the air off a base the body is measured against it and not carried: re-captured, it keeps its place in
      * the world and its place on the base follows; caught up (a correction, a watched body), it keeps its place on the
      * base. Landing, it is carried again.
      */
@@ -587,7 +579,7 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⭐ <b>A correction's place on a base, put where this end saw the base</b>: the server's place on the deck kept, its
+     * A correction's place on a base, put where this end saw the base: the server's place on the deck kept, its
      * capture of the deck replaced by this client's of the same moment — so the body lands on the deck this client
      * draws. A state on another base is left as it came.
      */
@@ -632,8 +624,8 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️ <b>Far from spawn as well</b>, which is the case a {@code vec3f} would have passed the test
-     * above and failed here. GameTest places its structures at coordinates like 10,875,603.
+     * Far from spawn as well: a {@code vec3f} on the wire would pass the test above and fail here. GameTest places
+     * its structures at coordinates like 10,875,603.
      */
     @Test
     void theWireCarriesACoordinateAFloatCouldNotHold() {
@@ -646,9 +638,8 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⭐ <b>A replay that ended up somewhere else is a replay that failed</b>, and now says so.
-     * Before the state had a location, two states could compare identical while the two bodies
-     * stood a block apart.
+     * A replay that ended up somewhere else is a replay that failed. Before the state had a location, two states could
+     * compare identical while the two bodies stood a block apart.
      */
     @Test
     void twoStatesInDifferentPlacesDoNotMatch() {
@@ -658,8 +649,8 @@ class MoveStateLocationTest {
     }
 
     /**
-     * ⚠️ And two states at the same world position measured against <b>different moments of the same
-     * platform's travel</b> do not match either: they say different things about where on the
+     * And two states at the same world position measured against different moments of the same platform's travel do
+     * not match either: they say different things about where on the
      * platform the body is, which is what a correction is about. A turn alone is a different moment.
      */
     @Test

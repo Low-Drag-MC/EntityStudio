@@ -77,8 +77,8 @@ class MotionWarpingIntentBlockTest {
     }
 
     /**
-     * <b>What the warp reads arrives</b>: name, transform, pause bits and entity, and the frame the client drew at — and
-     * a present, empty set stays present and empty, which says "I have none" rather than "resolve your own".
+     * What the warp reads arrives: name, transform, pause bits and entity, and the frame the client drew at. A present,
+     * empty set stays present and empty, which says "I have none" rather than "resolve your own".
      */
     @Test
     void whatTheWarpReadsCrossesTheWire() {
@@ -128,8 +128,8 @@ class MotionWarpingIntentBlockTest {
     }
 
     /**
-     * <b>A target the server has its own of is the client's while it is no further off than the body could have
-     * gone</b> — and the server's own past that.
+     * A target the server has its own of is the client's while it is no further off than the body could have gone,
+     * and the server's own past that.
      */
     @Test
     void aClientTargetIsTakenWithinHowFarItsBodyWent() {
@@ -146,9 +146,9 @@ class MotionWarpingIntentBlockTest {
     }
 
     /**
-     * <b>A target the server has none of is the client's only on the body it follows</b> — what the steering client
-     * aimed at, which only it looks for: within the margin and an offset's worth of where the server has that body,
-     * else dropped, not trusted.
+     * A target the server has none of (what the steering client aimed at, which only it looks for) is the client's only
+     * on the body it follows: within the margin and an offset's worth of where the server has that body, else dropped,
+     * not trusted.
      */
     @Test
     void aTargetTheServerHasNoneOfIsHeldToItsBody() {
@@ -167,10 +167,10 @@ class MotionWarpingIntentBlockTest {
     }
 
     /**
-     * ⭐ <b>A place the client aimed at is taken as it says, as far as the body would go for it</b> (doc 54 §10) — the
-     * way a key asked for, where nothing was found to go for. It used to be dropped, there being nothing to hold it to,
-     * and that put the two ends of a lunge on two headings whenever only the server found something. Where the body has
-     * nothing to let go of a target of that name at, it still is: held to nothing, it would carry the body anywhere.
+     * A place the client aimed at (the way a key asked for, where nothing was found to go for) is taken as it says, as
+     * far as the body would go for it (doc 54 §10). Dropping it, with nothing to hold it to, put the two ends of a
+     * lunge on two headings whenever only the server found something. Where the body has nothing to let go of a target
+     * of that name at, it is still dropped: held to nothing, it would carry the body anywhere.
      */
     @Test
     void aPlaceIsTheClientsAsFarAsTheBodyWouldGoForIt() {
@@ -190,7 +190,7 @@ class MotionWarpingIntentBlockTest {
         assertNull(out.find("Way"), "and a place nothing here can let go of, however near: dropped");
     }
 
-    /** <b>Whatever the client's target, it goes no further than the body would go for one</b> — ours stands, if any. */
+    /** Whatever the client's target, it goes no further than the body would go for one; ours stands, if any. */
     @Test
     void aTargetPastWhereTheBodyLetsGoIsNotTheClients() {
         MotionWarpingIntentBlock.Judge judge = server(Map.of(7, new Body(20.0, 2.0)), 10.0);
@@ -205,7 +205,7 @@ class MotionWarpingIntentBlockTest {
         assertEquals(9.5 - 1.4, out.find("Target").x(), 1e-6, "ours");
     }
 
-    /** <b>A target only the server has is not the tick's</b>: the client simulated without it. */
+    /** A target only the server has is not the tick's: the client simulated without it. */
     @Test
     void aTargetOnlyTheServerHasIsDropped() {
         WarpTargetSet ours = set(following("Target", 7, 20.0), WarpTarget.at("Grab", 5, 0, 0, 0f));

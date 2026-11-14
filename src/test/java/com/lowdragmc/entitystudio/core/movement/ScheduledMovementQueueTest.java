@@ -16,7 +16,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Effects and moves waiting for a frame</b> — Unreal's scheduled queues, with the one thing
+ * Effects and moves waiting for a frame — Unreal's scheduled queues, with the one thing
  * Unreal's lose kept: a replay runs an entry again on exactly the frame it ran on.
  */
 class ScheduledMovementQueueTest {
@@ -49,7 +49,7 @@ class ScheduledMovementQueueTest {
         return LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 1f, MoveMixMode.ADDITIVE_VELOCITY);
     }
 
-    /** ⭐ On its frame, and not before or after. */
+    /** On its frame, and not before or after. */
     @Test
     void anEntryRunsOnItsFrame() {
         ScheduledMovementQueue queue = new ScheduledMovementQueue();
@@ -72,7 +72,7 @@ class ScheduledMovementQueueTest {
     }
 
     /**
-     * ⭐⭐ A replay runs it again on the frame it ran on — and only there. A correction needs nothing
+     * A replay runs it again on the frame it ran on — and only there. A correction needs nothing
      * from the queue.
      */
     @Test
@@ -92,7 +92,7 @@ class ScheduledMovementQueueTest {
     }
 
     /**
-     * ⚠️⚠️ But a frame run again without being replayed runs nothing that ran on it: a server whose
+     * But a frame run again without being replayed runs nothing that ran on it: a server whose
      * driver has gone quiet runs the body as the last request, tick after tick, and what ran on that
      * request relaunched the body on every one of them.
      */
@@ -109,7 +109,7 @@ class ScheduledMovementQueueTest {
     }
 
     /**
-     * ⭐ A correction covering an arrival that came late with it: the server's state already has it,
+     * A correction covering an arrival that came late with it: the server's state already has it,
      * so the replay the correction makes does not run it again.
      */
     @Test
@@ -155,7 +155,7 @@ class ScheduledMovementQueueTest {
     }
 
     /**
-     * ⭐ Copies out, so what a frame does to a move — its elapsed time — cannot reach the replay of
+     * Copies out, so what a frame does to a move — its elapsed time — cannot reach the replay of
      * that frame, which has to start the move afresh.
      */
     @Test
@@ -237,8 +237,8 @@ class ScheduledMovementQueueTest {
     }
 
     /**
-     * ⚠️ By what is waiting. What ran is kept for as long as a replay could reach it, and counting
-     * that refused every schedule after the 32nd in a few seconds of play.
+     * By what is waiting. What ran is kept for as long as a replay could reach it, and counting that refused every
+     * schedule after the 32nd in a few seconds of play.
      */
     @Test
     void theBoundIsOnWhatIsWaitingNotOnWhatIsKept() {

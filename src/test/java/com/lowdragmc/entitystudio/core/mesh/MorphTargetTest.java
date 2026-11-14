@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Morph targets as an asset — design doc 31 §3.1/§3.2: sparse storage, a file that grows nothing
- * for a mesh without them, and ⚠️ the delta bake, which is the one piece of arithmetic here that a
+ * for a mesh without them, and the delta bake, which is the one piece of arithmetic here that a
  * reasonable person gets wrong.
  */
 class MorphTargetTest {

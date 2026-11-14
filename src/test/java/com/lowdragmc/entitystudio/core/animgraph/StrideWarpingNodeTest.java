@@ -55,7 +55,7 @@ class StrideWarpingNodeTest {
         ModelPose pose = g.pose();
         assertVector(-0.2f, 0f, -0.6f, g.position(pose, "ik_l"), "the forward foot twice as far forward");
         assertVector(0.2f, 0f, 0.6f, g.position(pose, "ik_r"), "and the trailing foot twice as far back");
-        // ⚠️ across the stride nothing moves: the scaling is along one direction, not a dilation
+        // across the stride nothing moves: the scaling is along one direction, not a dilation
         assertEquals(2f, g.node().bound(g.instance).strideScale(), EPS);
     }
 
@@ -79,7 +79,7 @@ class StrideWarpingNodeTest {
 
     /**
      * The scaling happens along one direction and no other: a stride declared across the body finds
-     * no distance to scale in a stride that runs along it, and the feet stay where they were. ⚠️ A
+     * no distance to scale in a stride that runs along it, and the feet stay where they were. A
      * node that scaled radially — the mistake this shape of code invites — would double both.
      */
     @Test
@@ -92,7 +92,7 @@ class StrideWarpingNodeTest {
     }
 
     /**
-     * ⚠️ On flat ground the thigh may as well not be dropped onto the floor at all: the drop is
+     * On flat ground the thigh may as well not be dropped onto the floor at all: the drop is
      * along gravity, the scaling is along a horizontal stride, and a change that is entirely
      * vertical does not move a horizontal projection. Tilt the floor and the stride tilts with it,
      * and then where the thigh lands decides where the foot goes.
@@ -202,8 +202,8 @@ class StrideWarpingNodeTest {
     }
 
     /**
-     * ⭐ <b>Under the default mode too.</b> Unreal samples a sequence's root motion into the pose's attributes whatever
-     * the blueprint's root motion mode ({@code AnimSequence.cpp:1702-1712}), and Graph mode reads it there; the mode
+     * Under the default mode too. Unreal samples a sequence's root motion into the pose's attributes whatever the
+     * blueprint's root motion mode ({@code UAnimSequence::GetAnimationPose}), and Graph mode reads it there; the mode
      * decides only whether the body moves by it. Ours handed the graph only what drove the owner, so under Montages
      * Only, the default and what every character here runs, Graph mode found nothing and held at 1.
      */
@@ -220,8 +220,9 @@ class StrideWarpingNodeTest {
 
     /**
      * Graph mode strides where the animation goes, whatever the direction pin says
-     * ({@code AnimNode_StrideWarping.cpp:116-122}): a clip travelling sideways is a stride across the body, which a
-     * stride along it has nothing to scale on. A four-way walk blended at 45° strides along its own diagonal.
+     * ({@code FAnimNode_StrideWarping::EvaluateSkeletalControl_AnyThread}): a clip travelling sideways is a stride
+     * across the body, which a stride along it has nothing to scale on. A four-way walk blended at 45° strides along
+     * its own diagonal.
      */
     @Test
     void graphModeStridesAlongTheAnimationsOwnTravel() {
@@ -239,14 +240,14 @@ class StrideWarpingNodeTest {
         assertVector(-0.2f, 0f, -0.3f, sideways.position(pose, "ik_l"), "a forward stride has nothing across it");
         assertVector(0.2f, 0f, 0.3f, sideways.position(pose, "ik_r"));
 
-        // ⚠️ the control: the same clip in Manual mode keeps the pin's forward, and doubles the forward stride
+        // the control: the same clip in Manual mode keeps the pin's forward, and doubles the forward stride
         Graph manual = new Graph(3f, 1f, 0f, RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
         manual.strideWarping(with(SCALING_ONLY, "pin.strideScale", 2f));
         assertVector(-0.2f, 0f, -0.6f, manual.position(manual.pose(), "ik_l"), "the pin's direction, scaled");
     }
 
     /**
-     * ⭐ <b>The travel of its own branch, at full weight</b> — Unreal's attribute as it reaches the node. A graph's
+     * The travel of its own branch, at full weight — Unreal's attribute as it reaches the node. A graph's
      * travel is one sum weighted by everything above each player, so read whole, a warp under a blend that gives its
      * branch half the pose read half the speed and doubled the stride (4 here, where the right answer is 2): every
      * slot fading the walk out for a montage did that to the legs for as long as it faded.
@@ -287,7 +288,7 @@ class StrideWarpingNodeTest {
         assertEquals(2f, node.bound(instance).strideScale(), 0.05f, "six over three, half the pose or not");
     }
 
-    /** ⚠️ The hf_man and spider walks are authored in place: this is the case they hit. */
+    /** The hf_man and spider walks are authored in place: this is the case they hit. */
     @Test
     void graphModeOnAClipWithNoRootMotionDoesNothingAtAll() {
         Graph g = new Graph(); // no root motion track

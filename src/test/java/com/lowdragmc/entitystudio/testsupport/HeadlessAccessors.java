@@ -13,16 +13,13 @@ import org.joml.Vector3f;
 /**
  * Makes annotation-driven serialization work in a plain JUnit run.
  *
- * <p>LDLib2's own {@code AccessorRegistries.init()} <b>cannot</b> run outside a launched game: it
- * registers a resource-path accessor whose auto-registry walks {@code ModList}, which is null
- * without FML. So a headless test that serializes a {@code @Configurable float} fails with
- * "No payload found for class float" — not because anything is wrong, but because the registry is
- * empty.
+ * <p>LDLib2's own {@code AccessorRegistries.init()} cannot run outside a launched game: it registers a resource-path
+ * accessor whose auto-registry walks {@code ModList}, which is null without FML. A headless test serializing a
+ * {@code @Configurable float} then fails with "No payload found for class float" only because the registry is empty.
  *
- * <p>What is registered here is a subset of what the game registers, with the <b>same codecs</b>, so
- * the NBT a test sees is byte-for-byte what the game would write. Adding a type here is fine; giving
- * one a different codec than {@code AccessorRegistries.init} uses would make these tests pin a shape
- * the game does not produce, which is worse than having no test.
+ * <p>A subset of what the game registers, with the same codecs, so the NBT a test sees is byte-for-byte what the
+ * game writes. Adding a type is fine; giving one a different codec than {@code AccessorRegistries.init} would make
+ * tests pin a shape the game does not produce, which is worse than no test.
  */
 public final class HeadlessAccessors {
 
@@ -39,10 +36,9 @@ public final class HeadlessAccessors {
                 PrimitiveAccessor.of(Codec.INT, ByteBufCodecs.VAR_INT, int.class, Integer.class));
         AccessorRegistries.registerAccessor(
                 PrimitiveAccessor.of(Codec.FLOAT, ByteBufCodecs.FLOAT, float.class, Float.class));
-        // ⚠️ A double is not a bigger float here: nothing in this project persisted one until a
-        // plane constraint needed a world coordinate a float cannot name, and the first thing that
-        // did failed with "No payload found for class double" — in the tests only, because the game
-        // registers it (AccessorRegistries.init line 245) and this list did not.
+        // A double needs its own entry: the first persisted one (a plane constraint's world coordinate) failed with
+        // "No payload found for class double" in the tests only, because AccessorRegistries.init registers it and
+        // this list did not.
         AccessorRegistries.registerAccessor(
                 PrimitiveAccessor.of(Codec.DOUBLE, ByteBufCodecs.DOUBLE, double.class, Double.class));
         AccessorRegistries.registerAccessor(
@@ -56,8 +52,8 @@ public final class HeadlessAccessors {
                 .streamCodec(ByteBufCodecs.VECTOR3F)
                 .copyMark(Vector3f::new)
                 .build());
-        // enums, for whatever a settings struct declares. The same instance the game
-        // registers (AccessorRegistries.init line 247), not a stand-in
+        // enums, for whatever a settings struct declares: the same accessor AccessorRegistries.init registers, not a
+        // stand-in
         AccessorRegistries.registerAccessor(new EnumAccessor());
         ESAccessors.registerAll();
     }

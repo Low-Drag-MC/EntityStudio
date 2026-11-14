@@ -23,11 +23,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Walking on a wall, predicted</b> (doc 43, R9.4), across a real connection: the server pulls the
- * driver at a wall of stone, the driver lands on it and walks along it with the keyboard — and the
- * server never corrects it. The client runs its turned sweep ahead of the server and the server runs
- * the same one when the requests arrive, each against the blocks it has; agreeing on every tick is
- * what a correction count of zero says.
+ * Walking on a wall, predicted (doc 43), across a real connection: the server pulls the driver at a wall of stone,
+ * the driver lands on it and walks along it with the keyboard, and the server never corrects it. The client runs its
+ * turned sweep ahead of the server and the server runs the same one when the requests arrive, each against the blocks
+ * it has; agreeing on every tick is what a correction count of zero says.
  *
  * <p>And the watcher's copy of the driver stands on the wall too, drawn in its frame.
  */

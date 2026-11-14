@@ -137,8 +137,8 @@ class GltfImporterTest {
      * joint node itself and a reference cube parented under that joint (rigid attachments — a
      * helmet's shape). The floor is the animator's, the other two are the character's.
      *
-     * <p>⚠️ Before this rule every mesh in the file came in, and a character imported from a Blender
-     * scene arrived standing on its own 15×15 floor.
+     * <p>Before this rule every mesh in the file came in, and a character imported from a Blender scene arrived
+     * standing on its own 15×15 floor.
      */
     @Test
     void aSkeletalImportLeavesSceneOutButKeepsWhatHangsUnderAJoint() throws IOException {
@@ -171,9 +171,8 @@ class GltfImporterTest {
                 "the skinned body is imported: " + names);
         assertEquals(
                 3, result.meshes().size(), "the body, the joint's own mesh and the helmet, not the floor: " + names);
-        // ⚠️ the two rigid ones are bound to the joint they hang from. They used to come in as static
-        // meshes frozen at the bind pose — "rides with the character" in the comment, standing still
-        // in the game while the head turned under the helmet.
+        // the two rigid ones are bound to the joint they hang from. They once came in as static meshes frozen at the
+        // bind pose, standing still in the game while the head turned under the helmet.
         for (Mesh mesh : result.meshes()) {
             assertTrue(mesh.isSkinned(), mesh.name() + " moves with the rig");
         }
@@ -190,9 +189,8 @@ class GltfImporterTest {
                                 && issue.message().contains("Floor")),
                 "and the floor is reported, not silently dropped: " + result.issues());
 
-        // ⚠️ Slots are each mesh's own. The helmet is painted with the file's second material;
-        // numbered across the file its one slot was 1, and every renderer that carried the helmet
-        // grew a phantom first slot nothing filled (hf_man's weapon showed three for two).
+        // Slots are each mesh's own. The helmet is painted with the file's second material; numbered across the file
+        // its one slot was 1, and every renderer carrying the helmet grew a phantom first slot nothing filled.
         for (Mesh mesh : result.meshes()) {
             assertEquals(1, mesh.materialSlotCount(), mesh.name() + " has exactly the one slot its primitive uses");
             assertEquals(0, mesh.submesh(0).materialSlot(), mesh.name() + "'s slot is numbered from zero");
@@ -262,11 +260,9 @@ class GltfImporterTest {
     private static final String SKINNED_NODE = "{\"name\": \"MeshNode\", \"mesh\": 0, \"skin\": 0}";
 
     /**
-     * <b>An armature and its takes, with no skinned mesh beside it, still imports its clips.</b>
-     *
-     * <p>⚠️ The skeleton only ever came from a skin, so this file — the usual shape of an animation
-     * exported on its own — imported as a static model and dropped every clip, saying so in one
-     * warning among the rest of the report.
+     * An armature and its takes, with no skinned mesh beside it, still imports its clips. When the skeleton only came
+     * from a skin, this file — the usual shape of an animation exported on its own — imported as a static model and
+     * dropped every clip, saying so in one warning among the rest of the report.
      */
     @Test
     void aFileWithNoSkinTakesItsSkeletonFromTheNodesItAnimates() throws IOException {
@@ -302,12 +298,12 @@ class GltfImporterTest {
     }
 
     /**
-     * <b>A model of rigid parts that the file animates node by node</b> — Blockbench's shape: no skin,
-     * a part under a node that turns, and a part that nothing moves.
+     * A model of rigid parts that the file animates node by node — Blockbench's shape: no skin, a part under a node
+     * that turns, and a part that nothing moves.
      *
-     * <p>The part under the animated node is bound to it whole, so it turns with it; before, it came
-     * in as geometry frozen at its bind position. The part nothing moves stays a static mesh, and it
-     * is not taken for a scene prop: without a skin there is no armature for it to be beside.
+     * <p>The part under the animated node is bound to it whole, so it turns with it (it once came in frozen at its
+     * bind position). The part nothing moves stays a static mesh, and is not taken for a scene prop: without a skin
+     * there is no armature for it to be beside.
      */
     @Test
     void aRigidPartUnderAnAnimatedNodeIsBoundToItAndAStillPartStays() throws IOException {
@@ -388,14 +384,13 @@ class GltfImporterTest {
     }
 
     /**
-     * <b>The scale goes through the rig; the facing goes on the root.</b>
+     * The scale goes through the rig; the facing goes on the root.
      *
-     * <p>⚠️ This asserted the opposite about the scale — that the root joint carried it and non-root
-     * locals were untouched — and it was the shape of that bake that made every length downstream a
-     * conversion away from meaning anything: a bone was eighteen exporter units long while a collider
-     * radius beside it was in blocks. Unreal's {@code ImportUniformScale} goes into the geometry and
-     * the skeleton, which is why a UE skeleton's bones are in centimetres rather than a hundred on a
-     * scaled root. The facing stays where it was: a rotation is only meaningful once, at the top.
+     * <p>This once asserted the opposite about the scale (the root joint carried it, non-root locals untouched), and
+     * that bake made every length downstream a conversion away from meaning anything: a bone eighteen exporter units
+     * long beside a collider radius in blocks. Unreal's {@code ImportUniformScale} goes into the geometry and the
+     * skeleton, which is why a UE skeleton's bones are in centimetres rather than a hundred on a scaled root. The
+     * facing stays on the root: a rotation is only meaningful once, at the top.
      */
     @Test
     void bakesScaleThroughTheRigAndFacingIntoTheRootJoint() throws IOException {
@@ -421,13 +416,12 @@ class GltfImporterTest {
     }
 
     /**
-     * <b>The fit is the scale, worked out from the model instead of typed.</b>
+     * The fit is the scale, worked out from the model instead of typed.
      *
-     * <p>Unity's Scale Factor and Unreal's {@code ImportUniformScale} are a number the author has to
-     * know; glTF carries no unit convention, so for most files they do not. Asked for a height
-     * instead, the importer measures what it converted and converts it again at the factor that
-     * lands on it — and it has to reach the geometry, not just the skeleton, which is what the
-     * second assertion is for.
+     * <p>Unity's Scale Factor and Unreal's {@code ImportUniformScale} are a number the author has to know; glTF carries
+     * no unit convention, so for most files they do not. Asked for a height instead, the importer measures what it
+     * converted and converts it again at the factor that lands on it — reaching the geometry, not just the skeleton,
+     * which is what the second assertion is for.
      */
     @Test
     void fitsTheModelToAHeightInBlocks() throws IOException {
@@ -442,9 +436,8 @@ class GltfImporterTest {
 
         // the geometry itself, because the fit reaches it now
         assertEquals(4f, height(fitted), 1e-3f, "the mesh is brought to the asked-for height");
-        // ⚠️ …and the rig with it, with nothing left on the root. A fit that moved the vertices and
-        // left the bind pose behind is a model at the right size whose skinning is eighty times out,
-        // which draws as a collapsed mess rather than as a wrong number.
+        // …and the rig with it, nothing left on the root. A fit that moved the vertices and left the bind pose behind
+        // is a model at the right size whose skinning is eighty times out: a collapsed mess, not a wrong number.
         LocalPose bind = new LocalPose(fitted.skeleton().jointCount());
         fitted.skeleton().copyBindPoseTo(bind);
         Vector3f scale = new Vector3f();
@@ -480,8 +473,8 @@ class GltfImporterTest {
      * A game rig: {@code IK} sits at the top level beside {@code Root}, carries no skin weight and
      * is animated in every clip, as IK targets are. The character's travel is Root's.
      *
-     * <p>⚠️ Under the rule this replaces, the IK target made the animated joints "not one
-     * hierarchy" and no clip of such a rig ever got its root motion — silently.
+     * <p>Under the rule this replaced, the IK target made the animated joints "not one hierarchy" and no clip of such a
+     * rig ever got its root motion — silently.
      */
     private Path writeIkRigGltf() throws IOException {
         ByteBuffer buffer = ByteBuffer.allocate(352).order(ByteOrder.LITTLE_ENDIAN);

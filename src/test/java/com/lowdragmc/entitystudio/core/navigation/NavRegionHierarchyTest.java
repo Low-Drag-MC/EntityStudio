@@ -213,9 +213,8 @@ class NavRegionHierarchyTest {
     @Test
     void anIslandOfPatchedGroundAndABridgeToIt() {
         // the GameTest's island, smaller: a lake ring three deep round an island, shore and island both patched — a
-        // rail
-        // on every other two by two, hundreds of regions a side, so the first level shows nothing — and a bridge built
-        // across later
+        // rail on every other two by two, hundreds of regions a side, so the first level shows nothing — and a bridge
+        // built across later
         NavTestWorld world = new NavTestWorld();
         patchedIsland(world, -8, 56, 4, 44, 10, 38, -3, 0);
         NavPathQuery across = query(NON_SWIMMER, 0.5, 1.0, 27.5, 24.5, 1.0, 26.5);
@@ -253,11 +252,10 @@ class NavRegionHierarchyTest {
     void aPartialPathToTheIslandEndsOnTheShoreNearestItAtOnce() {
         // NavigationRegionGameTest's island: a field 127 a side on the floor of the world, built round it a section and
         // no further, and nothing past that. A body that cannot swim, taking a partial path: the island is sealed off
-        // at
-        // the third level, and the body's side gone through whole there — the edge of what is built a step past the
-        // field's, the third level's cell beside it half unknown but the half next to the field built (review: a coarse
-        // cell missing a child's part is looked into, not taken unknown whole). The search stops where it has already
-        // been, on the shore nearest the island, as soon as it asks
+        // at the third level, and the body's side gone through whole there — the edge of what is built a step past the
+        // field's, the third level's cell beside it half unknown but the half next to the field built (a coarse cell
+        // missing a child's part is looked into, not taken unknown whole). The search stops where it has already been,
+        // on the shore nearest the island, as soon as it asks
         NavTestWorld world = new NavTestWorld();
         world.minSx = -1;
         world.maxSx = 8;
@@ -320,8 +318,7 @@ class NavRegionHierarchyTest {
     @Test
     void aCoarseLevelShowsOutOfReachOnTheFloorOfTheWorld() {
         // the island on the world's floor: the sections below the ground are outside the world — known to hold nothing
-        // at
-        // every level, not ground nobody knows, or no group near the floor would ever show anything
+        // at every level, not ground nobody knows, or no group near the floor would ever show anything
         NavTestWorld world = new NavTestWorld();
         world.worldMinSy = -2;
         patchedIsland(world, -8, 56, 4, 44, 10, 38, -32, -29);
@@ -384,8 +381,7 @@ class NavRegionHierarchyTest {
     @Test
     void theFourthAndFifthLevelsAreWholeBetweenTheFloorAndTheTopOfTheWorld() {
         // ground 240 a side in the middle of 256 known, a river across it, both banks rough; the world six sections
-        // high.
-        // ⚠️ not to the edge of what is known: a bank there could go on into ground nobody knows, and shows nothing
+        // high. Not to the edge of what is known: a bank there could go on into ground nobody knows, and shows nothing
         NavTestWorld world = new NavTestWorld();
         world.minSx = 0;
         world.maxSx = 15;
@@ -542,8 +538,7 @@ class NavRegionHierarchyTest {
     void aCellIsNeverMadeWithHolesWhereItsChildrenWereNotMadeInTime() {
         // asked for on the spot with too little time for all it is made of: not made, and every cell under it marked.
         // Something under it changes before the next rebuild: it is made again whole — its children not made never
-        // taken
-        // for ground nobody built, a cell with holes handed out as new and never made again (review)
+        // taken for ground nobody built. What this guards: a cell with holes handed out as new and never made again
         NavTestWorld world = new NavTestWorld().ground();
         NavRegionHierarchy hierarchy = new NavRegionHierarchy();
         world.hierarchy = hierarchy;
@@ -589,7 +584,7 @@ class NavRegionHierarchyTest {
     void aCellASearchMadeIsNotMadeAgainUnderTheCellMadeOfIt() {
         // one search out of time marks a cell; another makes it on the spot, and the cell over it of it. The rebuild
         // that comes for the mark must leave it: made again in its place, the cell over it — still up to date — would
-        // hold a child that is not there, and never be usable until something under it changed (review)
+        // hold a child that is not there, and never be usable until something under it changed
         NavTestWorld world = new NavTestWorld().ground();
         NavRegionHierarchy hierarchy = new NavRegionHierarchy();
         world.hierarchy = hierarchy;

@@ -9,7 +9,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import org.junit.jupiter.api.Test;
 
-/** {@link EffectApplication}: the instant path, which is the whole of M1's effect layer. */
+/** {@link EffectApplication}: an instant effect applied straight to attributes, with no body. */
 class EffectApplicationTest {
 
     private static final float EPS = 1e-5f;
@@ -22,7 +22,6 @@ class EffectApplicationTest {
         return container;
     }
 
-    /** The sixty-minute loop, in one test: three applications of a −1 effect and it is dead. */
     @Test
     void threeApplicationsOfAMinusOneEffectTakeThreeHealth() {
         AttributeContainer target = owner();
@@ -38,8 +37,8 @@ class EffectApplicationTest {
     }
 
     /**
-     * ⚠️ An instant effect moves the <b>base</b>. If it added a modifier instead, it would be undone
-     * the moment anything recomputed — which is the difference between damage and a buff.
+     * An instant effect moves the base. A modifier would be undone the moment anything recomputed — the difference
+     * between damage and a buff.
      */
     @Test
     void anInstantEffectMovesTheBaseAndLeavesNoModifierBehind() {
@@ -51,9 +50,8 @@ class EffectApplicationTest {
     }
 
     /**
-     * ⚠️⚠️ The instant arithmetic is <b>not</b> the aggregation formula. A {@code 1.5} multiply here
-     * is ×1.5 outright; the same number as a lasting modifier would mean "+50% into a shared pile"
-     * and two of them would give ×2.0, not ×2.25.
+     * The instant arithmetic is not the aggregation formula. A {@code 1.5} multiply here is ×1.5 outright; as a lasting
+     * modifier it would mean "+50% into a shared pile", and two of them would give ×2.0, not ×2.25.
      */
     @Test
     void theInstantArithmeticIsNotTheAggregationOne() {
@@ -66,8 +64,8 @@ class EffectApplicationTest {
     }
 
     /**
-     * ⚠️ And its divide-by-zero rule is the <b>other</b> one: the line does nothing, quietly. The
-     * aggregation path substitutes 1 and warns. Both are Unreal's; the asymmetry is real and copied.
+     * And its divide-by-zero rule is the other one: the line quietly does nothing, where the aggregation path
+     * substitutes 1 and warns. Both are Unreal's; the asymmetry is copied.
      */
     @Test
     void anInstantDivideByZeroDoesNothingRatherThanSubstitutingOne() {
@@ -86,7 +84,7 @@ class EffectApplicationTest {
         assertEquals(15f, target.current(AttributeSets.HEALTH), EPS, "the line it could apply still applied");
     }
 
-    /** ⚠️ Refused out loud: a ten-second buff that silently became permanent looks like balance. */
+    /** Refused out loud: a ten-second buff that silently became permanent looks like balance. */
     @Test
     void aLastingEffectIsRefusedRatherThanAppliedAsInstant() {
         AttributeContainer target = owner();

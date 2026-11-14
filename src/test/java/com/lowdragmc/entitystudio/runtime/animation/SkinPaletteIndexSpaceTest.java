@@ -9,9 +9,8 @@ import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
 /**
- * A palette is indexed by the <b>mesh's</b> skin joint list, in the mesh's own order — not by
- * skeleton joint, and not by tree order. Getting that wrong draws a scrambled character with no
- * error anywhere, which is why the ordering is asserted rather than assumed.
+ * A palette is indexed by the mesh's skin joint list, in the mesh's own order, not by skeleton joint and not by tree
+ * order. Getting that wrong draws a scrambled character with no error anywhere.
  */
 class SkinPaletteIndexSpaceTest {
 
@@ -33,11 +32,8 @@ class SkinPaletteIndexSpaceTest {
     }
 
     /**
-     * Too few matrices is an error, not a partial fill.
-     *
-     * <p>Filling half the palette leaves the previous frame's matrices in the rest, and a mesh that
-     * tears along a bone boundary reads as a pose bug — you would look at the animation for a day
-     * before looking at the array length.
+     * Too few matrices is an error, not a partial fill: filling half the palette leaves the previous frame's matrices
+     * in the rest, and a mesh that tears along a bone boundary reads as a pose bug, not as a wrong array length.
      */
     @Test
     void refusesAShortBoneArrayInsteadOfLeavingStaleMatrices() {
@@ -45,7 +41,10 @@ class SkinPaletteIndexSpaceTest {
         assertThrows(IllegalArgumentException.class, () -> palette.update(new Matrix4f[] {new Matrix4f()}));
     }
 
-    /** An unbound bone is identity, supplied by the renderer — the palette does not guess. */
+    /**
+     * Every entry is rewritten on each update, whatever a previous frame left. An unbound bone is identity, supplied
+     * by the renderer: the palette does not guess.
+     */
     @Test
     void everyEntryIsRewrittenEveryUpdate() {
         SkinPalette palette = new SkinPalette(mesh("root", "hand"));

@@ -22,28 +22,18 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What {@code includeChildren} and entry order mean once the skeleton is actually posed</b>, on a
- * rig that has more than one branch.
+ * What {@code includeChildren} and entry order mean once the skeleton is actually posed, on a rig that has more
+ * than one branch.
  *
- * <h2>⚠️ Why this exists separately from {@link BlendProfileGraphTest}</h2>
+ * <p>Separate from {@link BlendProfileGraphTest} because every other graph-level test runs on the chain
+ * {@code skeleton3()} ({@code root → spine → arm}). There {@code arm} is a leaf, so {@code includeChildren} on it
+ * reaches nothing extra; "everything below {@code spine}" and "{@code arm}" are the same set, so expanding subtrees
+ * and ignoring the flag give the same answer; and a bone outside the subtree can only be an ancestor, a much weaker
+ * witness than a sibling limb. An implementation that dropped {@code includeChildren} between the compiler and the
+ * pose passed the entire graph suite: the flag was proved only against {@code BlendProfile.expand} in isolation.
  *
- * <p>Every other graph-level test runs on {@code skeleton3()}, which is the chain
- * {@code root → spine → arm}. On a chain:
- *
- * <ul>
- *   <li>{@code arm} is a leaf, so {@code includeChildren} on it reaches <b>nothing extra</b>;</li>
- *   <li>"everything below {@code spine}" and "{@code arm}" are the same set, so a table that
- *       expanded subtrees and one that ignored the flag give the same answer; and</li>
- *   <li>a bone "outside the subtree" can only be an <b>ancestor</b>, which is a much weaker witness
- *       than a sibling limb.</li>
- * </ul>
- *
- * <p>So an implementation that dropped {@code includeChildren} between the compiler and the pose
- * passed the entire graph suite. The flag was proved only against {@code BlendProfile.expand} in
- * isolation — which is the half that was never in doubt.
- *
- * <p>Everything here is therefore asserted on a <b>posed humanoid</b>: a named bone, a descendant of
- * it, and a bone on the other arm, in one assertion each.
+ * <p>So everything here is asserted on a posed humanoid: a named bone, a descendant of it, and a bone on the other
+ * arm, one assertion each.
  */
 class BlendProfileSubtreeGraphTest {
 
@@ -73,7 +63,7 @@ class BlendProfileSubtreeGraphTest {
         return new Skeleton(joints, new LocalPose(joints.length), byName);
     }
 
-    /** One clip putting the same translation-x on <b>every</b> bone, so any of them can be read. */
+    /** One clip putting the same translation-x on every bone, so any of them can be read. */
     private static Clip everyBone(String name, float value) {
         Track[] tracks = new Track[BONES.length];
         for (int i = 0; i < BONES.length; i++) {
@@ -114,7 +104,7 @@ class BlendProfileSubtreeGraphTest {
     }
 
     private static AnimGraphInstance layerOver(BlendProfile mask) {
-        // ⚠️ 2 and 8, not 0 and 1: with a base of 0 a mask weight of anything times the layer looks
+        // 2 and 8, not 0 and 1: with a base of 0 a mask weight of anything times the layer looks
         // the same as "the layer replaced it", and several wrong blends land on 0 or 1 by accident.
         AnimGraphInstance instance = AnimGraphBinding.bind(
                         compileOk(masked(mask.name())),
@@ -151,7 +141,7 @@ class BlendProfileSubtreeGraphTest {
 
     @Test
     void theWholeArmExceptTheHand() {
-        // ⚠️ The shape the whole ordered-entry design exists for, and the one an author reaches for
+        // The shape the whole ordered-entry design exists for, and the one an author reaches for
         // first. Nothing else in the suite poses it: order is tested against expand(), and the graph
         // tests have no rig deep enough to have an "except" on.
         BlendProfile mask = new BlendProfile(

@@ -10,7 +10,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
-/** <b>Which pairs collide, asked for all of them at once</b>: the same answer as asking one pair at a time. */
+/** Which pairs collide, asked for all of them at once: the same answer as asking one pair at a time. */
 class PhysicsAssetPairsTest {
 
     @Test

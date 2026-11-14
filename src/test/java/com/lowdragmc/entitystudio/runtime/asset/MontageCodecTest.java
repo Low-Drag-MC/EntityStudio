@@ -85,17 +85,13 @@ class MontageCodecTest {
     }
 
     /**
-     * <b>Tags survive the file, and a {@code #tag} filter is only as good as that.</b>
+     * Tags survive the file, and a {@code #tag} filter is only as good as that. Its own test because the round trip
+     * above uses a constructor that takes no tags: deleting them from {@code MontageCodec} once left every test green
+     * while every tag an author typed was lost on save, and a {@code #tag} filter that matches nothing never fires.
      *
-     * <p>⚠️ Its own test because the round trip above is built from a constructor that takes none,
-     * so "everything survives" did not include them: deleting the tags from {@code MontageCodec}
-     * left every test green while every tag an author typed was lost on save — and a {@code #tag}
-     * montage filter that matches nothing does not complain, it just never fires.
-     *
-     * <p>What comes back is the <b>normalised</b> form (a {@code GameplayTagContainer}: trimmed,
-     * lower-cased, de-duplicated, blanks dropped), which is the same set the filter asks, so this
-     * asserts the pair rather than the writer alone. A name that is not a tag is dropped, not kept
-     * as junk and not fatal.
+     * <p>What comes back is the normalised form (a {@code GameplayTagContainer}: trimmed, lower-cased, de-duplicated,
+     * blanks dropped), the same set the filter asks, so this asserts the pair rather than the writer alone. A name
+     * that is not a tag is dropped, not kept as junk and not fatal.
      */
     @Test
     void tagsSurviveTheRoundTripInTheFormAFilterCompares() {
@@ -194,12 +190,10 @@ class MontageCodecTest {
     }
 
     /**
-     * ⚠️ A file that lists <b>no</b> sections — hand-written, or written before the editor insisted
-     * on one — is given the default section rather than read as having none. A montage with no
-     * section at 0 has no section under its playhead either, which the sub-stepper reads as
-     * {@code INVALID_SECTION} and answers by blending straight out: the montage would play for
-     * exactly zero sub-steps with nothing saying why. Unreal's {@code EnsureStartingSection} is the
-     * same rule in the same place.
+     * A file that lists no sections (hand-written, or older than the editor insisting on one) is given the default
+     * section rather than read as having none. With no section at 0 there is none under the playhead, which the
+     * sub-stepper reads as {@code INVALID_SECTION} and answers by blending straight out: zero sub-steps played, with
+     * nothing saying why. Unreal's {@code EnsureStartingSection} is the same rule in the same place.
      */
     @Test
     void aFileThatListsNoSectionsIsGivenTheDefaultOne() {

@@ -62,8 +62,8 @@ class WarpTargetTest {
 
     @Test
     void aSideOffsetTowardTheOwnerIsFrozenWhereItWasFirstSeen() {
-        // ⚠️ Unreal's CacheOffset: the line from the target to the body swings as the body closes
-        // in, and a side offset that swung with it would slide the target around the enemy.
+        // Unreal's CacheOffset: the line from the target to the body swings as the body closes in, and a side offset
+        // that swung with it would slide the target around the enemy.
         WarpTarget target =
                 WarpTarget.following("t", 7, "", true, OffsetDirection.TARGET_TO_OWNER, new Vector3f(1f, 0f, 2f), 0f);
         // body due −z of the target: the target-to-owner line points −z (yaw 180), right is +x

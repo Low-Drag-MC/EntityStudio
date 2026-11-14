@@ -49,7 +49,7 @@ class MorphDeformerTest {
         assertEquals(1f, deform(0.5f, 0f)[0][4], EPS);
     }
 
-    /** ⚠️ Two shapes on one vertex <b>add</b>: that is what makes expressions composable. */
+    /** Two shapes on one vertex add: that is what makes expressions composable. */
     @Test
     void twoShapesOnOneVertexAddUp() {
         float[][] out = deform(1f, 1f);
@@ -66,7 +66,7 @@ class MorphDeformerTest {
     }
 
     /**
-     * ⚠️ Normals are renormalised where a shape moved them — an accumulated normal is not a unit
+     * Normals are renormalised where a shape moved them — an accumulated normal is not a unit
      * vector, and lighting that drifts as a weight comes up is the symptom.
      */
     @Test

@@ -19,8 +19,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The one place the notify's {@code 0..1} and the timeline's seconds agree</b> — what the drive
- * row edits through (doc 27 §10).
+ * The one place the notify's {@code 0..1} and the timeline's seconds agree — what the drive row edits through
+ * (doc 27 §10).
  *
  * <p>Every assertion here is about that conversion holding in both directions and under the two
  * things that move it: a key dragged (seconds in, progress out) and the window itself moved or
@@ -94,9 +94,8 @@ class FxDriveChannelTest {
     }
 
     /**
-     * ⚠️ The envelope belongs to the <b>window</b>, so moving the notify carries the keys with it and
-     * stretching it stretches them. That is the whole reason the notify stores progress rather than
-     * seconds, and it is what a re-read has to deliver.
+     * The envelope belongs to the window, so moving the notify carries the keys with it and stretching it stretches
+     * them — the reason the notify stores progress rather than seconds, and what a re-read has to deliver.
      */
     @Test
     void movingTheWindowCarriesTheKeysAndStretchingItStretchesThem() {
@@ -176,13 +175,12 @@ class FxDriveChannelTest {
     }
 
     /**
-     * ⚠️ A key outside the window is not a key that fires late, it is a key with nowhere to go: the
-     * curve is sampled over the window's {@code 0..1} and nothing else.
+     * A key outside the window is not a key that fires late but one with nowhere to go: the curve is sampled over the
+     * window's {@code 0..1} and nothing else.
      *
-     * <p>A <b>drag</b> is clamped — a key that exists, pushed against the edge — and an
-     * <b>insert</b> is refused. Clamping an insert would land it on the boundary key and overwrite
-     * the value the author put there, which is what a double-click in the graph left of the window,
-     * or a paste with the playhead outside it, would otherwise do.
+     * <p>A drag is clamped (a key that exists, pushed against the edge) and an insert is refused: clamping an insert
+     * would land it on the boundary key and overwrite the author's value there — what a double-click in the graph left
+     * of the window, or a paste with the playhead outside it, would otherwise do.
      */
     @Test
     void aKeyCannotBeDraggedOutOfTheWindowNorInsertedOutsideIt() {
@@ -202,7 +200,7 @@ class FxDriveChannelTest {
     }
 
     /**
-     * ⚠️ A property animation always holds a value. An empty channel has nothing to write every tick
+     * A property animation always holds a value. An empty channel has nothing to write every tick
      * and a {@link ClipCurve} cannot be built without a key, so the last removal is refused rather
      * than leaving a row that looks deletable and an exception at the next save.
      */
@@ -237,7 +235,7 @@ class FxDriveChannelTest {
     // ---- identity ----
 
     /**
-     * ⚠️ The same channel object across rebuilds. The timeline's rows are value objects made fresh on
+     * The same channel object across rebuilds. The timeline's rows are value objects made fresh on
      * every rebuild, but the undo stack holds {@code Map<KeyChannel, snapshot>} — a row that handed
      * out a new channel each time would undo into an orphan.
      */
@@ -249,7 +247,7 @@ class FxDriveChannelTest {
     }
 
     /**
-     * ⚠️ A channel that outlives the animation it was made for must not write into whatever lands
+     * A channel that outlives the animation it was made for must not write into whatever lands
      * on its index. Channels are kept across rebuilds, so this is the normal case: remove one of two
      * property animations, add another, and the next edit anywhere would otherwise put the removed
      * one's keys into the new one.

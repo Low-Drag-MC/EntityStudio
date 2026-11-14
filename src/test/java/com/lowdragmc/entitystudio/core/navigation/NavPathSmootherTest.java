@@ -14,7 +14,7 @@ import java.util.function.BiPredicate;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Straightening, the straight walk, and the other questions</b> (doc 50 §5.2): a path across open ground
+ * Straightening, the straight walk, and the other questions (doc 50 §5.2): a path across open ground
  * is one line, a corner is rounded and not cut, ground the search went round is not cut across, jumps and
  * doors keep their ends; a raycast stops where a body would; a point is put on the nearest floor; a random
  * reachable place is reachable.
@@ -162,8 +162,8 @@ class NavPathSmootherTest {
     void aHillTwoBlocksHighBetweenLevelEndsIsNotOneLine() {
         // half-slab steps up a hill two blocks high and down again: walked, every step within a step — but a line
         // straight over it from level ground to level ground has the body two blocks above both its ends at the top,
-        // which path following calls off the path as surely as a dip a block deep (maze review: the envelope's other
-        // half had no test)
+        // which path following calls off the path as surely as a dip a block deep (the envelope's other half had no
+        // test)
         NavTestWorld world = new NavTestWorld()
                 .ground()
                 .fill(4, 1, -8, 4, 1, 40, NavTestWorld.BOTTOM_SLAB)

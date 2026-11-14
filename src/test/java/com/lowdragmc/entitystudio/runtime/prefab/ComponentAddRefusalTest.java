@@ -13,23 +13,17 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>One predicate decides whether a component may be added, and both callers ask it.</b>
- *
- * <p>{@link ESObject#addComponent} refuses some adds; the Inspector's Add Component list has to know
- * which, or it offers an entry that is picked and then silently dropped. It used to answer that
- * question with a <i>second</i> predicate written in the menu — <b>and the two had already drifted
- * apart</b>: the menu compared {@code getClass()} while the tree compares
- * {@link ESComponent#componentType()}.
- *
- * <p>Those differ in <b>both</b> directions, and this class is the two directions:
+ * One predicate decides whether a component may be added, and both callers ask it. {@link ESObject#addComponent}
+ * refuses some adds; the Inspector's Add Component list has to know which, or it offers an entry that is picked and
+ * silently dropped. A second predicate in the menu had drifted: it compared {@code getClass()} while the tree compares
+ * {@link ESComponent#componentType()}, which differ both ways:
  * <ul>
- *   <li>two ids can share a class — the menu withheld the second, though adding it works;</li>
- *   <li>a subclass can keep its parent's id — the menu offered the second, and the add dropped it.</li>
+ *   <li>two ids can share a class (the menu withheld the second, though adding it works);</li>
+ *   <li>a subclass can keep its parent's id (the menu offered the second, and the add dropped it).</li>
  * </ul>
  *
- * <p>⚠️ What this can pin is that {@link ESObject#addRefusalReason} predicts {@code addComponent}
- * exactly. That the <i>menu</i> asks it rather than reinventing it is not visible from here, and is
- * not covered by an automated test.
+ * <p>This pins that {@link ESObject#addRefusalReason} predicts {@code addComponent} exactly. That the menu asks it
+ * rather than reinventing it is not visible from here and has no automated test.
  */
 class ComponentAddRefusalTest {
 
@@ -63,11 +57,8 @@ class ComponentAddRefusalTest {
     }
 
     /**
-     * <b>Two ids sharing one class are two kinds of component.</b>
-     *
-     * <p>The class-based predicate withheld this one: the object has a {@code Twin} already, so the
-     * menu would not offer {@code refusal_twin_b} — while {@code addComponent} would have taken it
-     * happily. The entry was missing and nothing said why.
+     * Two ids sharing one class are two kinds of component. A class-based predicate withholds this one (the object
+     * already has a {@code Twin}) while {@code addComponent} would take it: an entry missing with nothing saying why.
      */
     @Test
     void twoIdsSharingOneClassAreTwoKinds() {
@@ -81,11 +72,9 @@ class ComponentAddRefusalTest {
     }
 
     /**
-     * <b>A subclass that keeps its parent's id is the same kind of component.</b>
-     *
-     * <p>The other direction of the same drift: the class predicate saw two classes and offered the
-     * second, and then {@code addComponent} — which compares types — dropped it. A click that did
-     * nothing, with a warning in the log nobody was looking at.
+     * A subclass that keeps its parent's id is the same kind of component. The other direction: a class predicate sees
+     * two classes and offers the second, then {@code addComponent}, comparing types, drops it, a click that does
+     * nothing.
      */
     @Test
     void aSubclassKeepingItsParentsIdIsTheSameKind() {

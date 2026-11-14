@@ -32,14 +32,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Which settings bundles a mover ends up carrying</b> — Unreal's {@code RefreshSharedSettings},
- * and the whole reason settings are a collection rather than one struct.
+ * Which settings bundles a mover ends up carrying: Unreal's {@code RefreshSharedSettings}, and the reason settings
+ * are a collection rather than one struct.
  *
- * <p>The claim being pinned is not "the numbers are right", it is <b>"a mover carries exactly what
- * its modes asked for"</b>. Get it wrong in one direction and a mode reads null and silently does
- * nothing; get it wrong in the other and a flying sword ships a swim speed in its Inspector, on
- * disk, and in every prefab anybody makes from it — which is the eighty-property struct this design
- * exists to avoid, arrived at one field at a time.
+ * <p>The claim pinned is "a mover carries exactly what its modes asked for", not "the numbers are right". Wrong one
+ * way, a mode reads null and silently does nothing; wrong the other, a flying sword ships a swim speed in its
+ * Inspector, on disk and in every prefab made from it, the eighty-property struct this design exists to avoid.
  */
 class SharedSettingsRefreshTest {
 
@@ -69,8 +67,8 @@ class SharedSettingsRefreshTest {
     // ---- a project extending the character bundle ----
 
     /**
-     * A body whose <b>component</b> asks for the extension — installed before the modes, which then
-     * ask for the base and must be handed the extension rather than a second, plain bundle.
+     * A body whose component asks for the extension, installed before the modes, which then ask for the base and must
+     * be handed the extension rather than a second, plain bundle.
      */
     private static final class ExtendedByTheBody extends MovementComponent {
         @Override
@@ -90,8 +88,8 @@ class SharedSettingsRefreshTest {
     }
 
     /**
-     * A body where a <b>mode added after walking</b> asks for the extension — installed after the
-     * base, which it has to replace rather than sit beside.
+     * A body where a mode added after walking asks for the extension, installed after the base, which it has to
+     * replace rather than sit beside.
      */
     private static final class ExtendedByALaterMode extends MovementComponent {
         @Override
@@ -144,10 +142,7 @@ class SharedSettingsRefreshTest {
         return componentTag.getCompound("_additional").getCompound(MovementComponent.SETTINGS_KEY);
     }
 
-    /**
-     * ⭐⭐⭐ <b>One character bundle, of the project's class</b>, when the body declared it before
-     * its modes declared the base.
-     */
+    /** One character bundle, of the project's class, when the body declared it before its modes declared the base. */
     @Test
     void anExtensionTheBodyDeclaresIsItsOneCharacterBundle() {
         ExtendedByTheBody body = new ExtendedByTheBody();
@@ -156,7 +151,7 @@ class SharedSettingsRefreshTest {
         assertEquals(1, characterBundles(body), "not a plain one beside it for walking to read");
     }
 
-    /** ⭐⭐ And when a mode added <i>after</i> walking declared it — the order Unreal gets wrong. */
+    /** And when a mode added after walking declared it: the order Unreal gets wrong. */
     @Test
     void anExtensionALaterModeDeclaresReplacesTheBase() {
         ExtendedByALaterMode body = new ExtendedByALaterMode();
@@ -166,9 +161,8 @@ class SharedSettingsRefreshTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The shipped modes read the base's numbers off the project's instance.</b> The whole
-     * point of the extension: walking never heard of {@code Grappling}, asks for the character
-     * bundle, and walks at the speed set on the project's.
+     * The shipped modes read the base's numbers off the project's instance, the point of the extension: walking never
+     * heard of {@code Grappling}, asks for the character bundle, and walks at the speed set on the project's.
      */
     @Test
     void theShippedModesReadTheBaseNumbersOffTheExtension() {
@@ -181,10 +175,8 @@ class SharedSettingsRefreshTest {
     }
 
     /**
-     * ⭐⭐ <b>Saved under the bundle's own id, with the extension's number in the same place.</b>
-     *
-     * <p>Under {@code es:character_movement}, the slot, and not under the class's id: see the next
-     * two, which is what that buys.
+     * Saved under the bundle's own id, with the extension's number in the same place: under
+     * {@code es:character_movement}, the slot, not the class's id. The next two are what that buys.
      */
     @Test
     void anExtensionSavesUnderTheBundlesIdAndComesBackWhole() {
@@ -208,8 +200,8 @@ class SharedSettingsRefreshTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A prefab saved before the extension existed still loads into a mover that has it.</b>
-     * Keyed by the class, the author's walk speed would be silently back at its default.
+     * A prefab saved before the extension existed still loads into a mover that has it. Keyed by the class, the
+     * author's walk speed would be silently back at its default.
      */
     @Test
     void aPlainPrefabLoadsIntoAnExtendedMover() {
@@ -227,7 +219,7 @@ class SharedSettingsRefreshTest {
                 "and the number the old prefab never had starts at its default");
     }
 
-    /** ⚠️ And the other way: taking the extension away keeps every base number the author set. */
+    /** And the other way: taking the extension away keeps every base number the author set. */
     @Test
     void anExtendedPrefabLoadsIntoAPlainMover() {
         ExtendedByTheBody extended = new ExtendedByTheBody();
@@ -259,10 +251,8 @@ class SharedSettingsRefreshTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>And a mover that cannot swim carries no swimming numbers at all.</b>
-     *
-     * <p>Not in memory, not in the Inspector, not on disk, and not in a prefab an author makes from
-     * it. This is the line a single shared struct cannot draw.
+     * And a mover that cannot swim carries no swimming numbers at all: not in memory, the Inspector, on disk or in a
+     * prefab made from it. The line a single shared struct cannot draw.
      */
     @Test
     void aMoverWithNoWaterModeCarriesNoWaterNumbers() {
@@ -275,8 +265,8 @@ class SharedSettingsRefreshTest {
     }
 
     /**
-     * ⚠️ The planar constraint comes from the <b>component</b>, not from any mode — Unreal keeps it
-     * on the component too. A mover with no ground mode at all still has one.
+     * The planar constraint comes from the component, not from any mode; Unreal keeps it on the component too. A mover
+     * with no ground mode at all still has one.
      */
     @Test
     void thePlanarConstraintIsTheBodysRatherThanAnyModes() {
@@ -288,14 +278,12 @@ class SharedSettingsRefreshTest {
     }
 
     /**
-     * ⚠️ <b>A refresh starts from nothing</b>, so a bundle nothing declares any more is gone —
-     * rather than lingering with numbers an author cannot see and the simulation still reads.
+     * A refresh starts from nothing, so a bundle nothing declares any more is gone rather than lingering with numbers
+     * an author cannot see and the simulation still reads.
      *
-     * <p>Nothing calls it twice today: the mode table is built once and cached, so the clear is
-     * unobservable in shipped code. It is asserted anyway because the method is a
-     * {@code protected} extension point named <i>refresh</i>, and a refresh that accumulated
-     * would be a trap laid for whoever first calls it a second time — which is what R5 and R10
-     * both eventually will.
+     * <p>Nothing calls it twice today (the mode table is built once and cached), so the clear is unobservable in
+     * shipped code. Asserted anyway: it is a {@code protected} extension point named refresh, and one that accumulated
+     * would be a trap for whoever first calls it a second time.
      */
     @Test
     void refreshingStartsFromNothing() {
@@ -312,8 +300,8 @@ class SharedSettingsRefreshTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Every bundle a mover carries can say what it is called</b>, because the Inspector
-     * draws a group per bundle and a display name nobody set is a group headed by a blank.
+     * Every bundle a mover carries can say what it is called: the Inspector draws a group per bundle, and a display
+     * name nobody set is a group headed by a blank.
      */
     @Test
     void everyBundleHasADisplayName() {
@@ -326,10 +314,9 @@ class SharedSettingsRefreshTest {
     }
 
     /**
-     * ⚠️ Asking for the settings <b>builds the table first</b>. Without that, a caller that reached
-     * for a walk speed on a freshly constructed component would be answered null — and "the
-     * settings are empty until something else happens to touch the modes" is not a rule anybody
-     * would guess, or find, or report as anything other than "movement does nothing".
+     * Asking for the settings builds the table first. Otherwise a caller reaching for a walk speed on a freshly
+     * constructed component would get null, and "the settings are empty until something touches the modes" is not a
+     * rule anybody would guess; it would be reported as "movement does nothing".
      */
     @Test
     void theSettingsAreThereBeforeAnythingElseTouchesTheMover() {

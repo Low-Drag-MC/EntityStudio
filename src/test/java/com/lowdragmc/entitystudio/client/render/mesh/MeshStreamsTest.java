@@ -13,11 +13,9 @@ import org.junit.jupiter.api.Test;
 /**
  * The split of a mesh into three GPU streams — every byte of it, without a graphics context.
  *
- * <p>This is where the arithmetic of the refactor lives, and it is the kind of arithmetic that
- * fails quietly: a stride off by four draws a model made of noise, a weight quantisation that sums
- * to 256 inflates a character by half a percent, and a byte order read back through the same buffer
- * that wrote it agrees with itself no matter what GL would have made of it. None of those show up
- * as an exception and none of them show up in a check count.
+ * <p>Arithmetic that fails quietly: a stride off by four draws a model made of noise, a weight quantisation summing
+ * to 256 inflates a character by half a percent, and a byte order read back through the buffer that wrote it agrees
+ * with itself whatever GL would make of it. None of those throws.
  */
 class MeshStreamsTest {
 
@@ -349,9 +347,8 @@ class MeshStreamsTest {
 
     @Test
     void centroidsRunAcrossEverySubmeshInSectionOrder() {
-        // ⚠️ The layout a sort indexes into: one entry per triangle of the whole mesh, submeshes
-        // concatenated in the order the sections are. A per-submesh array would need the caller to
-        // know which is which, and that is exactly the bookkeeping the section offsets already do.
+        // The layout a sort indexes into: one entry per triangle of the whole mesh, submeshes concatenated in section
+        // order. A per-submesh array would need the caller to know which is which — the section offsets' job already.
         MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false), submesh(1, false, false)));
 
         assertEquals(6, streams.centroids().length, "two triangles now");

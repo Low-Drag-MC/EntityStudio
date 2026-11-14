@@ -12,7 +12,7 @@ import net.minecraft.nbt.StringTag;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What an override is</b>: the changes between a source value and an edited one — as narrow as
+ * What an override is: the changes between a source value and an edited one — as narrow as
  * the edit, because everything the override does not cover must keep following the source
  * (doc 42 §5).
  */

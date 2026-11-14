@@ -16,7 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The blackboards as the mover keeps them</b> — {@code simBlackboard()}, forgotten on a
+ * The blackboards as the mover keeps them: {@code simBlackboard()}, forgotten on a
  * correction, the floor forgotten on a teleport, {@code tryGetFloorCheckHitResult}; and
  * {@code rollbackBlackboard()}, with a mode set by an effect recorded on it, wound back by a
  * correction and started again by a new backend.
@@ -119,7 +119,7 @@ class MoverBlackboardTest {
         return input;
     }
 
-    /** ⭐ A correction forgets the board — what it held described the timeline thrown away. */
+    /** A correction forgets the board: what it held described the timeline thrown away. */
     @Test
     void aCorrectionForgetsTheBoard() {
         CharacterMovementComponent mover = new CharacterMovementComponent();
@@ -133,7 +133,7 @@ class MoverBlackboardTest {
     }
 
     /**
-     * ⭐ A teleport forgets the floor, before the mode is asked — a mode that read the board would
+     * A teleport forgets the floor, before the mode is asked — a mode that read the board would
      * otherwise believe it was still standing where it left.
      */
     @Test
@@ -173,7 +173,7 @@ class MoverBlackboardTest {
     }
 
     /**
-     * ⭐⭐ <b>A correction winds the rollback board back, instead of forgetting it</b> — the reason
+     * A correction winds the rollback board back, instead of forgetting it — the reason
      * Unreal keeps the change record there. A change made on frame 3 survives a rollback to frame 4,
      * where it was already the last change; a rollback to frame 3 erases it, since frame 3 is about
      * to be run again and will write it again if it happens again.
@@ -211,7 +211,7 @@ class MoverBlackboardTest {
     }
 
     /**
-     * ⭐ A new backend starts the board again: its frames are the backend's numbering, and a fresh
+     * A new backend starts the board again: its frames are the backend's numbering, and a fresh
      * {@link ReplayBackend} counts from zero where the one before counted game ticks.
      */
     @Test
@@ -256,9 +256,9 @@ class MoverBlackboardTest {
     }
 
     /**
-     * ⭐ A mode declares its entries on the mover's rollback blackboard when it is registered —
-     * Unreal hands {@code OnRegistered} the simulation context for exactly that
-     * ({@code SimpleWalkingMode.cpp:14-22}) — and the board is this mover's.
+     * A mode declares its entries on the mover's rollback blackboard when it is registered —
+     * Unreal hands {@code OnRegistered} the simulation context for exactly that (as
+     * {@code USimpleWalkingMode::OnRegistered} uses it) — and the board is this mover's.
      */
     @Test
     void aModeDeclaresItsEntriesWhenRegistered() {
@@ -315,7 +315,7 @@ class MoverBlackboardTest {
         assertEquals(new ModeChangeRecord("test:reader", MovementModes.FALLING, 9), seen[0]);
     }
 
-    /** ⭐ Copied out, as Unreal's out-parameter is — a caller writing to it changes nothing. */
+    /** Copied out, as Unreal's out-parameter is: a caller writing to it changes nothing. */
     @Test
     void theFloorIsCopiedOut() {
         CharacterMovementComponent mover = new CharacterMovementComponent();

@@ -76,9 +76,9 @@ class FxPropertyDriveTest {
     }
 
     /**
-     * ⚠️ The width goes with the values, and a drive too wide for the room it is given writes
-     * nothing: the cells past a drive's own channels hold <b>another drive's</b> last value, so a
-     * three-channel property let through with two would follow curves on x and y and noise on z.
+     * The width goes with the values, and a drive too wide for the room it is given writes nothing: the cells past a
+     * drive's own channels hold another drive's last value, so a three-channel property let through with two would
+     * follow curves on x and y and noise on z.
      */
     @Test
     void aDriveIsNotWrittenThroughAScratchTooSmallForIt() {
@@ -129,9 +129,9 @@ class FxPropertyDriveTest {
     }
 
     /**
-     * ⚠️ Read back through {@link FxDrive#loadAll}, which is the door the notify uses and the one
-     * that decides <b>which kind</b> of animation a tag is. A keyframed one must not be taken for a
-     * colour: the colour class holds a Photon function and cannot even be loaded here.
+     * Read back through {@link FxDrive#loadAll}, the door the notify uses and the one that decides which kind of
+     * animation a tag is. A keyframed one must not be taken for a colour: the colour class holds a Photon function
+     * and cannot even be loaded here.
      */
     @Test
     void aListOfDrivesSurvivesTheFileInOrder() {
@@ -192,7 +192,7 @@ class FxPropertyDriveTest {
         assertEquals("whatever", FxProperties.propertyLabel("whatever"), "a path with neither prefix");
     }
 
-    /** ⚠️ A record hands out its array by reference; these curves are a saved notify's own state. */
+    /** A record hands out its array by reference; these curves are a saved notify's own state. */
     @Test
     void theCurvesCannotBeReachedThroughTheRecord() {
         ClipCurve[] authored = {ramp(0f, 1f)};

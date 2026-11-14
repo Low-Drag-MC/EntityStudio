@@ -10,21 +10,18 @@ import org.junit.jupiter.api.Test;
 /**
  * A name out of a model file survives becoming a file name, unless a filesystem really refuses it.
  *
- * <p>The test that would have caught the fault this class was written for is
- * {@link #nonAsciiNamesSurvive}: the previous implementation was an ASCII allowlist, so a model
- * with fourteen Chinese animation names produced fourteen files called {@code _}, {@code ___2},
- * {@code ___3}… — destroyed, and then collided, so which clip got which number depended on the
- * order they were imported in.
+ * <p>The fault this class was written for, caught by {@link #nonAsciiNamesSurvive}: the previous implementation was an
+ * ASCII allowlist, so a model with fourteen Chinese animation names produced fourteen files called {@code _},
+ * {@code ___2}, {@code ___3}… — destroyed, and then collided, so which clip got which number depended on the order they
+ * were imported in.
  */
 class AssetNamesTest {
 
     /**
-     * <b>The one that matters.</b> Names in any script keep their identity and stay distinct.
-     *
-     * <p>Distinctness is asserted separately from correctness because the two failed differently:
-     * an allowlist keeps the names distinct in the <i>library</i> (a numeric suffix is appended)
-     * while making them meaningless and order-dependent on <i>disk</i>. A test that only checked
-     * "the names differ" would have passed against the fault.
+     * The one that matters: names in any script keep their identity and stay distinct. Distinctness is asserted
+     * separately from correctness because the two failed differently: an allowlist keeps the names distinct in the
+     * library (a numeric suffix is appended) while making them meaningless and order-dependent on disk. A test that only
+     * checked "the names differ" would have passed against the fault.
      */
     @Test
     void nonAsciiNamesSurvive() {
@@ -70,7 +67,7 @@ class AssetNamesTest {
     }
 
     /**
-     * The MS-DOS device names, which Windows refuses <b>with any extension</b> — {@code CON} plus
+     * The MS-DOS device names, which Windows refuses with any extension — {@code CON} plus
      * {@code .es_animation.nbt} is still {@code CON}.
      */
     @Test
@@ -82,14 +79,11 @@ class AssetNamesTest {
     }
 
     /**
-     * <b>Writing a name and asking for it back agree.</b>
-     *
-     * <p>The other half of the same fault, and the one that was still live after the first fix:
-     * {@code SourceCache} wrote a texture through a lowercasing ASCII allowlist while
-     * {@code ESTextureCache} looked it up under the model's raw name. "Merlin" was written as
-     * "merlin.png" and asked for as "Merlin.png" — which a case-insensitive filesystem forgives,
-     * so it worked on Windows and lost every texture on Linux. Idempotence is what makes one
-     * function usable on both sides.
+     * Writing a name and asking for it back agree. The other half of the same fault, still live after the first fix:
+     * {@code SourceCache} wrote a texture through a lowercasing ASCII allowlist while {@code ESTextureCache} looked it
+     * up under the model's raw name. "Merlin" was written as "merlin.png" and asked for as "Merlin.png" — which a
+     * case-insensitive filesystem forgives, so it worked on Windows and lost every texture on Linux. Idempotence is what
+     * makes one function usable on both sides.
      */
     @Test
     void sanitisingIsIdempotent() {
@@ -101,11 +95,9 @@ class AssetNamesTest {
     }
 
     /**
-     * Case is kept, so the same name means the same file on a case-sensitive filesystem.
-     *
-     * <p>Lowercasing looks harmless and is not: it is a second rule, and the moment only one side
-     * applies it the two disagree on every name with a capital in it — silently, and only on
-     * Linux.
+     * Case is kept, so the same name means the same file on a case-sensitive filesystem. Lowercasing looks harmless and
+     * is not: it is a second rule, and the moment only one side applies it the two disagree on every name with a capital
+     * in it — silently, and only on Linux.
      */
     @Test
     void caseIsNotChanged() {
@@ -114,14 +106,11 @@ class AssetNamesTest {
     }
 
     /**
-     * <b>Asking for a file goes through the rule that wrote it, first.</b>
-     *
-     * <p>The fault: {@code ESTextureCache} reduced the name to lowercase ASCII <i>before</i> it
-     * looked, so a texture called {@code 大黑蜘蛛} was searched for as {@code ____} while the
-     * importer had written {@code 大黑蜘蛛.png}. Every model with a non-ASCII texture name rendered
-     * untextured, which reads as a material or shader problem and sent the search nowhere near a
-     * file name. The older forms stay in the list — a cache on disk from before is still a cache —
-     * but they come after.
+     * Asking for a file goes through the rule that wrote it, first. The fault: {@code ESTextureCache} reduced the name to
+     * lowercase ASCII before it looked, so a texture called {@code 大黑蜘蛛} was searched for as {@code ____} while the
+     * importer had written {@code 大黑蜘蛛.png}. Every model with a non-ASCII texture name rendered untextured, which reads
+     * as a material or shader problem and sent the search nowhere near a file name. The older forms stay in the list — a
+     * cache on disk from before is still a cache — but they come after.
      */
     @Test
     void theCurrentNameIsAskedForFirstAndTheOldOnesStillWork() {
@@ -140,12 +129,10 @@ class AssetNamesTest {
     }
 
     /**
-     * Two textures whose names are both non-ASCII get two different {@code ResourceLocation}s.
-     *
-     * <p>A location can only hold {@code [a-z0-9_.-/]}, so the name has to be reduced there — and
-     * the reduction maps every all-Chinese name onto the same underscores. Registering a texture
-     * under a location that exists REPLACES it, so without a qualifier two models would share one
-     * skin, each one looking right depending on which loaded last.
+     * Two textures whose names are both non-ASCII get two different {@code ResourceLocation}s. A location can only hold
+     * {@code [a-z0-9_.-/]}, so the name has to be reduced there — and the reduction maps every all-Chinese name onto the
+     * same underscores. Registering a texture under a location that exists REPLACES it, so without a qualifier two
+     * models would share one skin, each one looking right depending on which loaded last.
      */
     @Test
     void reducedTextureNamesDoNotCollide() {

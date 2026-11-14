@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 /**
  * {@link StudioProfiler#watchSpikes}: the frame recorder behind {@code /entitystudio_spikes}.
  *
- * <p>What is worth pinning is the <b>switch</b>, not the arithmetic: the whole point of the feature
- * is that it is off unless asked and that off is not a cheaper path through the same code.
+ * <p>What is worth pinning is the switch, not the arithmetic: the whole point of the feature is that it is off
+ * unless asked and that off is not a cheaper path through the same code.
  */
 class StudioProfilerSpikeTest {
 
@@ -20,7 +20,7 @@ class StudioProfilerSpikeTest {
         StudioProfiler.watchSpikes(0);
     }
 
-    /** ⚠️ The default, and the thing a reviewer should be able to check in one line. */
+    /** The default, and the thing a reviewer should be able to check in one line. */
     @Test
     void nothingIsWatchedUntilSomebodyAsks() {
         assertFalse(StudioProfiler.watchingSpikes());
@@ -43,7 +43,7 @@ class StudioProfilerSpikeTest {
         assertEquals(1, spikes.size());
         var spike = spikes.getFirst();
         assertTrue(spike.wallMs() >= 5, "the frame's own wall clock: " + spike.wallMs());
-        // ⭐ and our share of it, which is the number that says whether to keep looking here at all
+        // and our share of it, which is the number that says whether to keep looking here at all
         assertTrue(
                 spike.ourMs() >= 0 && spike.ourMs() <= spike.wallMs(),
                 "our share is part of the frame, not a second measurement: " + spike);

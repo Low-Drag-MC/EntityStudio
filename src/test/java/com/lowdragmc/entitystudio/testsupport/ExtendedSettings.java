@@ -7,7 +7,7 @@ import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettin
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>What a project writes to put its own numbers beside the character ones</b> — the extension
+ * What a project writes to put its own numbers beside the character ones — the extension
  * {@code CharacterMovementSettings} exists to allow, written the way its javadoc says to.
  *
  * <p>Test-only, and shared by the core and the runtime tests because the claim spans both: the

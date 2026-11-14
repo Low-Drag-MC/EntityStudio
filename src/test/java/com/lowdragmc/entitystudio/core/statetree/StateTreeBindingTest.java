@@ -35,8 +35,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's {@code StateTreeBindingTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.4) — BD-03 with the property
- * functions ({@code StateTreePropertyFunctionTest}). ⏳ BD-05..BD-08 and the reference half of BD-12 need property
+ * Unreal's {@code StateTreeBindingTest.cpp}, ported ({@code ue-test-suite.md} §3.4) — BD-03 with the property functions
+ * ({@code StateTreePropertyFunctionTest}). Not ported yet: BD-05..BD-08 and the reference half of BD-12 need property
  * references; BD-11 needs struct references (which Unreal is deprecating). BD-02 and BD-04 are ported for the one kind of
  * object reference Java has.
  */
@@ -446,7 +446,7 @@ class StateTreeBindingTest extends StateTreeTestBase {
                         .then("Tree1GlobalTaskC", "TriggerTransitions88")
                         .then("Tree1GlobalTaskB", "TriggerTransitions88"),
                 "2nd Tick should tick tasks");
-        // ours: only tasks that affect transitions are asked (EC:5889, 5923)
+        // ours: only tasks that affect transitions are asked, as Unreal's TriggerTransitions
         for (String plain : new String[] {"Tree1GlobalTaskA", "Tree1StateRootTaskA", "Tree1StateATaskA"}) {
             assertNoLog(exec, exec.expect(plain, "TriggerTransitions88"), plain + " does not affect transitions");
         }
@@ -551,8 +551,8 @@ class StateTreeBindingTest extends StateTreeTestBase {
 
         StateTree tree = compile(data);
 
-        // the copies of each task's output batch, sorted by where they are on the task: Unreal checks its copy types
-        // here
+        // the copies of each task's output batch, sorted by where they are on the task: Unreal checks its copy
+        // types here
         StateTreeNodeBase compiledA = tree.node(tree.nodeIndexOf(taskA.id));
         List<StateTreePropertyBindings.Copy> copiesA = tree.bindings().batchCopies(compiledA.outputBindingsBatch);
         assertEquals(4, copiesA.size(), "TaskA should have 4 output bindings");
@@ -589,8 +589,9 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /**
-     * Ours: a task whose Tick fails does not copy its outputs (EC:5010-5014; Enter alike, EC:3860), so a transition testing the
-     * bound parameter in the same tick still reads what Enter copied. The tree is {@link #failingOutputTree}'s.
+     * Ours: a task whose Tick fails does not copy its outputs (Unreal's {@code TickTasks}; Enter alike,
+     * {@code EnterState}), so a transition testing the bound parameter in the same tick still reads what Enter copied.
+     * The tree is {@link #failingOutputTree}'s.
      */
     @Test
     void outputsOfAFailedTickAreNotCopied() {
@@ -692,10 +693,10 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:3787-3796 and L.7 of {@code 52-research/ue-linked-states.md}: a Linked state selected
-     * again as a new instance (Reselected State Creates New States) has its selection-time copy land in the instance it
-     * replaces and starts from its defaults — what its subtree reads is right only because entering it copies its parameter
-     * bindings again.
+     * Not one of Unreal's tests — {@code EnterState} and L.7 of {@code 52-research/ue-linked-states.md}: a Linked state
+     * selected again as a new instance (Reselected State Creates New States) has its selection-time copy land in the
+     * instance it replaces and starts from its defaults — what its subtree reads is right only because entering it copies
+     * its parameter bindings again.
      */
     @Test
     void aLinkedStateMadeAgainCopiesItsParameterBindingsAsItIsEntered() {
@@ -728,8 +729,9 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:3302-3311: a Linked state's parameter bindings are copied again before anything
-     * exits, so the subtree's tasks leave with what the Linked state reads now, not what it read when it was selected.
+     * Not one of Unreal's tests — {@code CopyAllBindingsOnActiveInstances}: a Linked state's parameter bindings are copied
+     * again before anything exits, so the subtree's tasks leave with what the Linked state reads now, not what it read when
+     * it was selected.
      */
     @Test
     void aLinkedStatesParameterBindingsAreCopiedAgainBeforeItsSubtreeExits() {
@@ -760,7 +762,7 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — the shape of LK-08's Linked half (LT:1327-1378): what the Linked state's parameter binding
+     * Not one of Unreal's tests — the shape of LK-08's Linked half: what the Linked state's parameter binding
      * copies is what every state of its subtree reads — the subtree's root and a state below it, their enter conditions while
      * they are being selected and their tasks once entered.
      */
@@ -828,7 +830,7 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /**
-     * BD-16 {@code System.StateTree.Binding.GlobalParameter} (BT:2187-2321): "root parameters" are each asset's own — read
+     * BD-16 {@code System.StateTree.Binding.GlobalParameter}: "root parameters" are each asset's own — read
      * from a linked subtree's frame in the tree that runs, and from a linked subtree's frame inside a linked asset, whose
      * root parameters are the Linked Asset state's.
      */

@@ -11,18 +11,15 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * What the clip editor's viewport does with a clip's extracted travel — Unreal's three
- * {@code ProcessRootMotion} settings ({@code AnimViewportShowCommands.cpp:18-20}).
+ * What the clip editor's viewport does with a clip's extracted travel — Unreal's three {@code ProcessRootMotion}
+ * settings ({@code AnimViewportShowCommands}).
  *
- * <p>Worth its own file because the failure this whole feature exists to fix was <b>silence</b>:
- * import lifts a clip's horizontal travel into a {@link RootMotionTrack}, the editor previewed with
- * a component that never consumed one, and nothing drew the curve — so a clip that walks across a
- * room and a clip that walks on the spot were the same picture. A mode that quietly resolves to
- * "don't move" would put it straight back, and nothing about the viewport would look wrong.
- *
- * <p>⚠️ That is not hypothetical. The first version of {@code offset} was handed the normalized
- * playhead instead of raw playback time, which made every lap boundary contribute a delta of
- * <i>minus</i> a whole lap; {@link #loopKeepsGoingOverManyLaps} caught it summing to exactly zero.
+ * <p>The failure this feature exists to fix was silence: import lifts a clip's horizontal travel into a
+ * {@link RootMotionTrack}, the editor previewed with a component that never consumed one, and a clip walking across a
+ * room looked the same as one walking on the spot. A mode that quietly resolves to "don't move" would put it back with
+ * nothing in the viewport looking wrong — as the first {@code offset} did, handed the normalized playhead instead of
+ * raw time, so every lap boundary contributed minus a whole lap ({@link #loopKeepsGoingOverManyLaps} caught it
+ * summing to exactly zero).
  */
 class RootMotionPreviewTest {
 
@@ -31,10 +28,9 @@ class RootMotionPreviewTest {
     /**
      * A one-second looping clip travelling from x=10 to x=14.
      *
-     * <p>⚠️ It starts at 10, not at 0. The importer pins the travel curve at whatever the root
-     * joint's first key was, which for a rig authored away from the origin is not the origin — and
-     * a mode using the absolute position would agree with one using the offset from the start, if
-     * this fixture began at zero.
+     * <p>It starts at 10, not 0: the importer pins the travel curve at the root joint's first key, which for a rig
+     * authored away from the origin is not the origin, and from zero a mode using the absolute position would agree
+     * with one using the offset from the start.
      */
     private static Clip clip(boolean loop) {
         Track pose = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
@@ -90,11 +86,9 @@ class RootMotionPreviewTest {
     }
 
     /**
-     * ⚠️ The mode's whole name: raw time past the end wraps, so the second lap retraces the first.
-     *
-     * <p>Asserted through raw time above the duration rather than by resetting the clock, because
-     * that is what the component actually feeds it — {@code AnimationComponent.getTime} keeps
-     * counting past the duration on a looping clip.
+     * The mode's whole name: raw time past the end wraps, so the second lap retraces the first. Asserted through raw
+     * time above the duration rather than by resetting the clock, because that is what the component feeds it —
+     * {@code AnimationComponent.getTime} keeps counting past the duration on a looping clip.
      */
     @Test
     void loopAndResetRetracesTheSamePathEveryLap() {
@@ -113,7 +107,7 @@ class RootMotionPreviewTest {
      * teleporting backwards.
      *
      * <p>The case that separates "consume continually" from "sample the curve": across the loop
-     * point the wrapped positions go 3.6 → 0.4, which as a plain difference is <b>-3.2</b>. The
+     * point the wrapped positions go 3.6 → 0.4, which as a plain difference is -3.2. The
      * delta actually owed is 0.4 + (4 - 3.6) = 0.8, which is what the lap count adds back.
      */
     @Test

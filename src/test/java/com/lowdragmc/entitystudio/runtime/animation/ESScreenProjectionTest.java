@@ -47,14 +47,10 @@ class ESScreenProjectionTest {
     }
 
     /**
-     * ⚠️ <b>The unit trap, and the reason this class exists rather than a transcribed formula.</b>
-     *
-     * <p>Unreal guards its divide with {@code max(1.0f, DistSqr)}, where 1.0 is one square
-     * <i>centimetre</i>. Copied literally into a game measured in blocks it becomes one square metre,
-     * which flattens everything within a block of the camera onto the same value — so a small prefab
-     * held up to the face would measure as a distant one and animate at a third rate while filling
-     * the screen. That is a bug with no symptom other than "it looks slightly wrong up close", which
-     * is why it gets a test rather than a comment.
+     * The unit trap, and why this class exists rather than a transcribed formula. Unreal guards its divide with
+     * {@code max(1.0f, DistSqr)}, one square centimetre. Copied literally into blocks it becomes one square metre,
+     * flattening everything within a block of the camera onto one value, so a small prefab held up to the face would
+     * animate at a third rate while filling the screen: a bug whose only symptom is "slightly wrong up close".
      */
     @Test
     void somethingSmallRightInFrontOfTheCameraStillFillsTheScreen() {
@@ -75,7 +71,10 @@ class ESScreenProjectionTest {
         assertTrue(Float.isFinite(value) && value > 1f, "got " + value);
     }
 
-    /** Nothing measured yet is not the same as very small — see the caller contract. */
+    /**
+     * Nothing measured yet returns zero, which reads as "too small to matter"; telling the two apart is the caller's
+     * job (see {@code radiusSquared}).
+     */
     @Test
     void anUnmeasuredViewMeasuresNothing() {
         assertEquals(0f, ESScreenProjection.radiusSquared(0, 0, 5, PLAYER, 0f));
@@ -83,18 +82,12 @@ class ESScreenProjectionTest {
     }
 
     /**
-     * <b>Where Unreal's default tiers actually fall, in blocks.</b>
-     *
-     * <p>Pinned rather than described, because the thresholds are unitless and it took a calculation
-     * to find out what they mean here — and the answer is more aggressive than it sounds. A
-     * player-sized entity at Minecraft's default field of view keeps full rate only inside about
-     * <b>1.3 blocks</b>, is one-in-two out to about <b>1.9</b>, and is one-in-three past that. Which
-     * is to say: <i>almost everything a player ever looks at runs at a third rate, interpolated</i>.
-     * That is Unreal's shipped default at Unreal's scale too — 0.24 corresponds to a character
-     * spanning the whole viewport — and it is why the interpolation half is not optional.
-     *
-     * <p>If these ever feel wrong, {@code ESUpdateRate.setThresholds} is the knob; this test is where
-     * to see what moving it costs.
+     * Where Unreal's default tiers fall, in blocks; pinned because the thresholds are unitless. A player-sized entity
+     * at Minecraft's default field of view keeps full rate only inside about 1.3 blocks, is one-in-two out to about
+     * 1.9, and one-in-three past that: almost everything a player looks at runs at a third rate, interpolated. That is
+     * Unreal's shipped default at its own scale too (0.24 is a character spanning the viewport), and why the
+     * interpolation half is not optional. {@code ESUpdateRate.setThresholds} is the knob; this shows what moving it
+     * costs.
      */
     @Test
     void theDefaultTiersAreWhereUnrealPutsThem() {

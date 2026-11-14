@@ -84,8 +84,8 @@ class FxPlayerComponentTest {
         player.stop(true);
         assertFalse(player.isPlaying());
         assertNull(player.instance());
-        // ⚠️ existing(), not of(): of() would MAKE the registry and then report it empty, which is
-        // the same answer for "nothing registered" and for "nothing ever asked"
+        // existing(), not of(): of() would make the registry and report it empty, the same answer for "nothing
+        // registered" and "nothing ever asked"
         assertNull(LivePhotonFx.existing(tree), "no registry was ever made for this tree");
     }
 

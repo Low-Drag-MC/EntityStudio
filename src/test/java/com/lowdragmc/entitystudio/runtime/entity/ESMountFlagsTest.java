@@ -16,12 +16,11 @@ import org.junit.jupiter.api.Test;
 class ESMountFlagsTest {
 
     /**
-     * <b>Nothing said means nothing done.</b>
+     * Nothing said means nothing done.
      *
-     * <p>The property the whole design rests on: every bit is an opt-in departure, so the zero value
-     * is the quiet case rather than a mount that does nothing at all. Get this wrong and the codec's
-     * missing-field default, the command's no-argument default and a mod's {@code new ESMount(...)}
-     * all land somewhere surprising at once.
+     * <p>The property the whole design rests on: every bit is an opt-in departure, so the zero value is the quiet case
+     * rather than a mount that does nothing at all. Get this wrong and the codec's missing-field default, the
+     * command's no-argument default and a mod's {@code new ESMount(...)} all land somewhere surprising at once.
      */
     @Test
     void zeroIsTheQuietCaseAndNotAnInertOne() {
@@ -70,12 +69,11 @@ class ESMountFlagsTest {
     }
 
     /**
-     * <b>A person's typo is refused; a file's unknown bit is not.</b>
+     * A person's typo is refused; a file's unknown bit is not.
      *
-     * <p>The two directions are deliberately different and it is worth a test saying so, because
-     * "be lenient" reads as a virtue and is the wrong answer on exactly one of these. A silent
-     * fallback at the command line answers "mounted (additive)" to a misspelled {@code replace} and
-     * the author concludes the flag does not work.
+     * <p>The two directions are deliberately different: "be lenient" is the wrong answer on exactly one of them. A
+     * silent fallback at the command line answers "mounted (additive)" to a misspelled {@code replace} and the author
+     * concludes the flag does not work.
      */
     @Test
     void aTypoIsRefusedAndAnUnknownBitIsNot() {
@@ -108,13 +106,11 @@ class ESMountFlagsTest {
     }
 
     /**
-     * <b>The extension point has to survive the wire, or it is not one.</b>
+     * The extension point has to survive the wire, or it is not one.
      *
-     * <p>This test caught a real mistake in its own first draft: {@link ESMountFlags#CUSTOM_0} is
-     * {@code 1 << 8}, and {@code ESMount.STREAM_CODEC} was sending the flags as a {@code BYTE} —
-     * so a third party's bit would have been offered, accepted, persisted, and then <b>silently
-     * dropped</b> the moment it crossed a connection. Offering a broken extension point is worse
-     * than offering none. The codec is a varint now, which costs the same single byte for every
+     * <p>{@link ESMountFlags#CUSTOM_0} is {@code 1 << 8}, and a first draft of {@code ESMount.STREAM_CODEC} sent the
+     * flags as a {@code BYTE}: a third party's bit would have been offered, accepted, persisted, and then silently
+     * dropped the moment it crossed a connection. The codec is a varint, which costs the same single byte for every
      * value this mod produces.
      */
     @Test

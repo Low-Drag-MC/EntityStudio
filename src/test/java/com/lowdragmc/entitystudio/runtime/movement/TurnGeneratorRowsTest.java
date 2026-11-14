@@ -17,14 +17,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The Inspector's side of the turn generator slot</b> — that an author can reach it at all.
- *
- * <p>⚠️⚠️⚠️ This exists because of the failure this project keeps repeating: the mechanism built
- * and the way to reach it left out. {@code Is Finished} compiled, was documented and was tested,
- * and no author could place it because it was registered for the wrong graph type; the mixer's
- * rules were transcribed and the mixer itself was hardcoded. A picker nothing can call is the same
- * shape, and no scenario proves otherwise — opening the editor draws whatever rows exist without
- * anybody asserting which.
+ * The Inspector's side of the turn generator slot: that an author can reach it at all. It guards a failure this
+ * project has repeated, the mechanism built and the way to reach it left out (a node registered for the wrong graph
+ * type, a mixer whose rules were transcribed but which was hardcoded). No scenario covers it: opening the editor
+ * draws whatever rows exist without anybody asserting which.
  */
 class TurnGeneratorRowsTest {
 
@@ -53,10 +49,9 @@ class TurnGeneratorRowsTest {
     }
 
     /**
-     * ⭐⭐⭐ The one that is easy to get wrong and hard to see. The selector calls its setter every
-     * time the group is rebuilt, and editing one of the nested dials <b>is</b> a rebuild — so a
-     * setter that installs a fresh generator unconditionally throws away the number just typed, and
-     * the symptom is a field that will not hold a value.
+     * Easy to get wrong and hard to see: the selector calls its setter every time the group is rebuilt, and editing a
+     * nested dial is a rebuild, so a setter that installs a fresh generator unconditionally throws away the number
+     * just typed; the symptom is a field that will not hold a value.
      */
     @Test
     void rebuildingWithTheSameKindKeepsTheDialsThatWereEdited() {
@@ -81,13 +76,10 @@ class TurnGeneratorRowsTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A caller outside this package can reach the mode it wants to tune</b> — Unreal's
-     * {@code FindMode_Mutable(FName)}, and the reason it is public there too.
-     *
-     * <p>⚠️ Written after the example that fills the slot would not compile: {@code modes()} is
-     * protected, so the Java API this whole feature rests on was reachable from inside the movement
-     * package and nowhere else. A plug-point only its own package can plug into is the failure this
-     * project keeps repeating, one level up from the usual place.
+     * A caller outside this package can reach the mode it wants to tune: Unreal's {@code FindMode_Mutable(FName)},
+     * public there for the same reason. {@code modes()} is protected, so without {@code findMode} the Java API this
+     * feature rests on would be reachable only from inside the movement package (an example once failed to compile
+     * on exactly that).
      */
     @Test
     void aModeCanBeFoundAndTunedFromOutsideTheMovementPackage() {
@@ -108,13 +100,10 @@ class TurnGeneratorRowsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Every kind in the picker has a name somebody can read.</b>
-     *
-     * <p>The label key is <b>built from the id</b> — {@code es:linear} → {@code es.movement.turn.es_linear}
-     * — so a generator another mod registers gets one without an edit to {@code TurnGeneratorRows}.
-     * The price is that {@code LangCoverageTest} cannot see these at all: it scans string literals,
-     * and a concatenated key is invisible to it. A shipped kind with no entry would draw its raw id
-     * in the dropdown, which reads as a broken build rather than a missing translation.
+     * Every kind in the picker has a name somebody can read. The label key is built from the id
+     * ({@code es:linear} → {@code es.movement.turn.es_linear}), so a generator another mod registers gets one without
+     * an edit to {@code TurnGeneratorRows}. The price is that {@code LangCoverageTest}, which scans string literals,
+     * cannot see these keys; a shipped kind with no entry would draw its raw id in the dropdown.
      */
     @Test
     void everyKindInThePickerHasALabel() throws IOException {

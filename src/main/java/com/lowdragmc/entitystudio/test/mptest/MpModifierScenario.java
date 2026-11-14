@@ -13,18 +13,17 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 
 /**
- * <b>A slow the server put on a standing player reaches the client predicting it.</b>
+ * A slow the server put on a standing player reaches the client predicting it.
  *
- * <p>The driver is {@code AUTONOMOUS}: it refuses the ordinary broadcast, so a correction is the only
- * way anything the server decided reaches it. And the server corrected only a client that was
- * somewhere else — a slow on a body standing still moves it nowhere, so the claim of where it stood
- * always agreed and the client never heard of the slow at all. It walked off at full speed, was
- * corrected back every few ticks, and did so for as long as the slow lasted.
+ * <p>The driver is {@code AUTONOMOUS}: it refuses the ordinary broadcast, so a correction is the only way anything the
+ * server decided reaches it. When the server corrected only a client that was somewhere else, a slow on a body
+ * standing still moved it nowhere, the claim of where it stood always agreed, and the client never heard of the slow:
+ * it walked off at full speed and was corrected back every few ticks for as long as the slow lasted.
  *
- * <p>What makes it reach the client now is Unreal's {@code ShouldReconcile}: the claim says which
- * modifiers the body is under, and a difference is a disagreement like a position is. What this
- * checks beyond "it arrived" is the other half of that bargain — that once it has, the two ends
- * agree about it, rather than correcting each other for ever over a number they compute differently.
+ * <p>What makes it reach the client is Unreal's {@code ShouldReconcile}: the claim says which modifiers the body is
+ * under, and a difference is a disagreement like a position is. Beyond "it arrived", this checks the other half of
+ * that bargain: once it has, the two ends agree about it, rather than correcting each other for ever over a number they
+ * compute differently.
  */
 @LDLRegister(
         name = "es_mp_modifier",
@@ -66,8 +65,8 @@ public class MpModifierScenario implements MPScenario {
                 })
                 .settleMs(500));
 
-        // ⚠️ On the SERVER and nowhere else, and on a body standing still: the client cannot guess
-        // it, and no position will ever disagree about it
+        // On the server and nowhere else, and on a body standing still: the client cannot guess it, and no position
+        // will ever disagree about it
         s.server("slow the driver, on the server only", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
             mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged(TAG));
@@ -87,9 +86,9 @@ public class MpModifierScenario implements MPScenario {
                 .step("hold W", EsMpClient::holdForward)
                 .settleMs(1_500));
 
-        // ⭐ R10: a watcher's copy of the driver holds the slow's tag. Nothing sends tags — they are
-        // worked out on each copy from the state that travels, so this is the modifier's tags
-        // crossing the wire inside it, and the mode's arriving as the mode
+        // A watcher's copy of the driver holds the slow's tag. Nothing sends tags: they are worked out on each copy
+        // from the state that travels, so this is the modifier's tags crossing the wire inside it, and the mode's
+        // arriving as the mode
         s.client(EsMpStage.WATCHER, "the watcher's copy of the driver holds the slow's tag", b -> b.timeoutMs(5_000)
                 .waitUntil("under the slow, so holding its tag", ctx -> {
                     MovementComponent mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
@@ -118,9 +117,9 @@ public class MpModifierScenario implements MPScenario {
                 ctx.log("walking: server " + server + ", here " + here);
                 return Math.abs(here - server) < 0.3;
             });
-            // ⭐ The claim is a number both ends work out for themselves. If they worked it out
-            // differently — a kind numbered differently on each side — every request would disagree
-            // and the body would be corrected on every cooldown for as long as the slow lasted
+            // The claim is a number both ends work out for themselves. If they worked it out differently (a kind
+            // numbered differently on each side), every request would disagree and the body would be corrected on
+            // every cooldown for as long as the slow lasted
             b.check("without being corrected while it walks", ctx -> {
                 MovementComponent mover = EsMpClient.ownMover(ctx);
                 int before = ctx.get(CORRECTIONS);

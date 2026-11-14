@@ -37,7 +37,7 @@ class MulticastDelegateTest {
     }
 
     /**
-     * ⚠️ One listener added twice is two subscriptions: closing the first — twice — leaves the second.
+     * One listener added twice is two subscriptions: closing the first — twice — leaves the second.
      * Taking out "the first slot holding this listener" would take the second one on the repeat close.
      */
     @Test
@@ -55,7 +55,7 @@ class MulticastDelegateTest {
     }
 
     /**
-     * ⚠️ A listener that unsubscribes itself — or another — from inside the event changes the NEXT
+     * A listener that unsubscribes itself — or another — from inside the event changes the NEXT
      * broadcast, not this one: the one in progress still reaches everybody who was there when it
      * started.
      */
@@ -86,7 +86,7 @@ class MulticastDelegateTest {
         assertEquals(List.of("b"), heard);
     }
 
-    /** ⚠️ Nor one reaching a class that is not there — an optional mod missing is that listener broken, and no more. */
+    /** Nor one reaching a class that is not there — an optional mod missing is that listener broken, and no more. */
     @Test
     void oneListenerMissingAClassDoesNotSilenceTheRest() {
         MulticastDelegate<String> delegate = new MulticastDelegate<>();
@@ -108,7 +108,7 @@ class MulticastDelegateTest {
     }
 
     /**
-     * ⭐ A listener that throws a checked exception it never declared — Kotlin has no checked exceptions, so a mod
+     * A listener that throws a checked exception it never declared — Kotlin has no checked exceptions, so a mod
      * written in it does — is caught like any other: the listeners after it still hear.
      */
     @Test
@@ -121,7 +121,7 @@ class MulticastDelegateTest {
         assertEquals(List.of("after"), heard);
     }
 
-    /** ⭐ Of two throws, an Error nobody should catch leads whenever it came; a missing class does not. */
+    /** Of two throws, an Error nobody should catch leads whenever it came; a missing class does not. */
     @Test
     void anErrorNobodyShouldCatchLeadsWhereverItCame() {
         RuntimeException plain = new IllegalStateException("plain");

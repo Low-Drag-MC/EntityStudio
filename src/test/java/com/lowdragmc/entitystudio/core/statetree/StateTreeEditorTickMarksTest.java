@@ -16,9 +16,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The editor's tick marks</b> ({@link StateTreeEditorTickMarks}) — Unreal's state-row flag
- * ({@code SStateTreeViewRow.cpp:1166-1276}) and task-header mark ({@code StateTreeEditorNodeDetails.cpp:752-837}): the first
- * reason a compiled state ticks, in Unreal's order; a task's from its compiled copy, else as edited.
+ * The editor's tick marks ({@link StateTreeEditorTickMarks}) — Unreal's state-row flag
+ * ({@code SStateTreeViewRow::MakeFlagsWidget}) and task-header mark
+ * ({@code FStateTreeEditorNodeDetails::MakeFlagsWidget}): the first reason a compiled state ticks, in Unreal's order; a
+ * task's from its compiled copy, else as edited.
  */
 class StateTreeEditorTickMarksTest extends StateTreeTestBase {
 
@@ -79,7 +80,7 @@ class StateTreeEditorTickMarksTest extends StateTreeTestBase {
         assertEquals(StateMark.EVENT_TRANSITION, StateTreeEditorTickMarks.stateMark(compile(event), onEvent.id));
     }
 
-    /** Two reasons at once: the one Unreal checks first wins ({@code SStateTreeViewRow.cpp:1166-1268}). */
+    /** Two reasons at once: the one Unreal checks first wins ({@code SStateTreeViewRow::MakeFlagsWidget}). */
     @Test
     void withTwoReasonsTheEarlierInUnrealsOrderWins() {
         StateTreeEditorData both = newEditorData();

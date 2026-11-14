@@ -20,12 +20,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The wire and disk form of component state.
+ * The wire form of component state (the disk form is {@code ESStateSaveTest}'s).
  *
- * <p>Everything here is true of an ordered list of components, with no tree, no entity and no
- * server — which is why {@code ESStateWire} takes exactly that. Where the order comes from is
- * {@code ESEntityRuntime}, and it is one loop; what this class has to get right is the
- * framing and the masking, and both fail silently when they are wrong.
+ * <p>Everything here is true of an ordered list of components, with no tree, no entity and no server — which is why
+ * {@code ESStateWire} takes exactly that. Where the order comes from is {@code ESEntityRuntime}, and it is one loop;
+ * what this class has to get right is the framing and the masking, and both fail silently when they are wrong.
  */
 class ESStateWireTest {
 
@@ -87,11 +86,10 @@ class ESStateWireTest {
     }
 
     /**
-     * <b>The point of the whole exercise: a component that moved one field sends one field.</b>
-     *
-     * <p>What this replaced sent every field of every component of the entity whenever any of them
-     * changed. Asserted on the bytes rather than only on the result, because a message that happened
-     * to carry both would still round-trip correctly — it would just cost what it used to.
+     * The point of the whole exercise: a component that moved one field sends one field (what this replaced sent
+     * every field of every component whenever any changed). Asserted on the bytes rather than only on the result,
+     * because a message that happened to carry both would still round-trip correctly — it would just cost what it
+     * used to.
      */
     @Test
     void onlyTheFieldChangedIsSent() {
@@ -121,16 +119,15 @@ class ESStateWireTest {
     }
 
     /**
-     * <b>A component that is predicting these values refuses the broadcast — and only that slot.</b>
+     * A component that is predicting these values refuses the broadcast — and only that slot.
      *
-     * <p>A broadcast says "this is how it is" and left the server a round trip ago. A copy that is
-     * predicting has already simulated past it, and applying it replaces predicted state with stale
-     * state <i>without</i> rolling back and replaying — so the movement mode goes backwards while
-     * the position stays where the prediction put it. Corrections are the channel that does the job
-     * properly, and they only go to the one copy that is driving.
+     * <p>A broadcast says "this is how it is" and left the server a round trip ago. A copy that is predicting has
+     * already simulated past it, and applying it replaces predicted state with stale state without rolling back and
+     * replaying — so the movement mode goes backwards while the position stays where the prediction put it.
+     * Corrections are the channel that does the job properly, and they only go to the one copy that is driving.
      *
-     * <p>The refusal has to be per slot, which is what the frame length is for: an animation
-     * blueprint on the same entity is not predicting anything and must still be told.
+     * <p>The refusal has to be per slot, which is what the frame length is for: an animation blueprint on the same
+     * entity is not predicting anything and must still be told.
      */
     @Test
     void aPredictingComponentRefusesTheBroadcastWithoutBlockingTheSlotAfterIt() {
@@ -165,11 +162,9 @@ class ESStateWireTest {
     }
 
     /**
-     * <b>Identical state must produce identical bytes.</b>
-     *
-     * <p>Change detection is a comparison against what was last published, so a write that varied —
-     * a map iterated in hash order, a float formatted differently — would replicate every entity
-     * every tick for ever and nothing would look wrong.
+     * Identical state must produce identical bytes. Change detection is a comparison against what was last
+     * published, so a write that varied — a map iterated in hash order, a float formatted differently — would
+     * replicate every entity every tick for ever and nothing would look wrong.
      */
     @Test
     void theSameStateWritesTheSameBytes() {
@@ -185,12 +180,12 @@ class ESStateWireTest {
     }
 
     /**
-     * <b>A receiver with fewer slots keeps what it can and says it is incomplete.</b>
+     * A receiver with fewer slots keeps what it can and says it is incomplete.
      *
-     * <p>The case that actually happens: a mount arrived, its state was sent, and the tree it
-     * belongs to is built on the tick after. Abandoning the whole message at the first missing slot
-     * would lose the components that <i>are</i> there, and reporting success would mean the receiver
-     * never asks for the rest — so the state would be missing until it changed again.
+     * <p>The case that actually happens: a mount arrived, its state was sent, and the tree it belongs to is built on
+     * the tick after. Abandoning the whole message at the first missing slot would lose the components that are there,
+     * and reporting success would mean the receiver never asks for the rest — so the state would be missing until it
+     * changed again.
      */
     @Test
     void aShortSlotListTakesWhatItCanAndReportsIncomplete() {
@@ -236,12 +231,12 @@ class ESStateWireTest {
     // ---- the shape fingerprint, which travels only in a full snapshot ----
 
     /**
-     * <b>A full snapshot written against a shape this build does not share is skipped.</b>
+     * A full snapshot written against a shape this build does not share is skipped.
      *
-     * <p>The one failure this format can still have is putting one field's bytes into another's, and
-     * it is the one it must never have quietly. Client and server run the same build, so a delta
-     * needs no self-description — but they do not necessarily <i>load the same classes at the same
-     * moment</i>, and a schema built one field short would decode every later field one step out.
+     * <p>The one failure this format can still have is putting one field's bytes into another's, and it is the one it
+     * must never have quietly. Client and server run the same build, so a delta needs no self-description — but they
+     * do not necessarily load the same classes at the same moment, and a schema built one field short would decode
+     * every later field one step out.
      */
     @Test
     void aFullSnapshotAgainstAnotherShapeIsSkippedNotDecoded() {

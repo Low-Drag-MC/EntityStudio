@@ -25,7 +25,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What a mover can be asked about the features running on it</b> — Unreal's
+ * What a mover can be asked about the features running on it — Unreal's
  * {@code IsModifierActiveOrQueued}, {@code FindMovementModifier}, {@code FindMovementModifierByType}
  * and {@code FindActiveLayeredMoveByType} — and the context the modifiers' hooks are handed when the
  * mover runs a tick.
@@ -63,7 +63,7 @@ class MoverQueriesTest {
     }
 
     /**
-     * ⚠️ A <b>copy</b>: written from outside the simulation, the running one would change in a way no
+     * A copy: written from outside the simulation, the running one would change in a way no
      * snapshot recorded — Unreal hands back a {@code const} pointer, or a copy from Blueprint.
      */
     @Test
@@ -92,7 +92,7 @@ class MoverQueriesTest {
     }
 
     /**
-     * A layered move is found once it is <b>running</b> — Unreal's {@code FindActiveLayeredMoveByType}
+     * A layered move is found once it is running — Unreal's {@code FindActiveLayeredMoveByType}
      * does not look in the queue — and is found as a copy.
      */
     @Test
@@ -149,7 +149,7 @@ class MoverQueriesTest {
     }
 
     /**
-     * ⭐ The mover tells its modifiers' hooks when a tick is a replay — {@code MoveEnv.resimulating},
+     * The mover tells its modifiers' hooks when a tick is a replay — {@code MoveEnv.resimulating},
      * the flag every other replay-sensitive thing on the mover already reads. Without it a hook that
      * plays a sound plays it once per replayed tick.
      */
@@ -272,9 +272,9 @@ class MoverQueriesTest {
     }
 
     /**
-     * ⚠️ A mode the request suggests is not a mode an instant effect set: Unreal queues it before the
+     * A mode the request suggests is not a mode an instant effect set: Unreal queues it before the
      * tick and advances into it at the top, outside ApplyInstantEffects
-     * ({@code KinematicActorSimulation.cpp:370-377}), so a layered move's preferred mode still
+     * ({@code UKinematicActorSimulation::OnPreSimulationAdvance}), so a layered move's preferred mode still
      * overrules it on its first slice. Counted as an effect's, the suggestion blocked the preference.
      */
     @Test
@@ -295,7 +295,7 @@ class MoverQueriesTest {
     }
 
     /**
-     * ⚠️ An instant effect reads the settings as the running modifiers leave them — Unreal's read
+     * An instant effect reads the settings as the running modifiers leave them — Unreal's read
      * the component's, which its modifiers write — and not the author's. A jump under a modifier that
      * sends the body's air elsewhere jumped into the author's air mode.
      */

@@ -198,9 +198,9 @@ class AttackWindowTest {
     }
 
     /**
-     * ⚠️ A blade that has not moved is <b>overlapped</b>, never swept through a segment of zero
-     * length — the backend has no direction to cast along. It happens on every window's first
-     * tick, because the dispatcher delivers BEGIN and TICK in one call.
+     * A blade that has not moved is overlapped, never swept through a segment of zero length — the backend has no
+     * direction to cast along. It happens on every window's first tick, because the dispatcher delivers BEGIN and
+     * TICK in one call.
      */
     @Test
     void aBladeThatHasNotMovedIsOverlappedRatherThanSweptThroughNothing() {
@@ -343,7 +343,7 @@ class AttackWindowTest {
         assertTrue(hits.get(0).blocked(), "the shield case: a hit the script can answer with a parry");
     }
 
-    /** ⚠️ The class note's chord: a big turn between two samples is swept in pieces. */
+    /** The chord in {@link AttackWindow}'s class note: a big turn between two samples is swept in pieces. */
     @Test
     void aFastTurnIsSweptInSubstepsWithInterpolatedPositionsAndRotations() {
         Puppet blade = new Puppet().at(0, 0, 0);
@@ -391,9 +391,8 @@ class AttackWindowTest {
     }
 
     /**
-     * The count follows the <b>short way round</b>, which is the way the slerp goes: two
-     * orientations are never more than a half turn apart, so a "359°" swing is a one-degree one
-     * and six pieces is the most a tick can take.
+     * The count follows the short way round, which is the way the slerp goes: two orientations are never more than a
+     * half turn apart, so a "359°" swing is a one-degree one and six pieces is the most a tick can take.
      */
     @Test
     void theTurnIsSubsteppedByThirtyDegreesTheShortWayRound() {
@@ -459,7 +458,7 @@ class AttackWindowTest {
         assertEquals("overlap", query.asked.get(0).kind());
     }
 
-    /** ⚠️ Doc 32 §3.7: a tick in which the blade meets nothing allocates nothing. */
+    /** A tick in which the blade meets nothing allocates nothing (doc 32 §3.7). */
     @Test
     void aTickThatMeetsNothingAllocatesNothing() {
         var threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
@@ -556,10 +555,10 @@ class AttackWindowTest {
     }
 
     /**
-     * ⭐ <b>A swing is swept along its arc</b>: 150° in one tick, the pieces cast from place to place round the circle
-     * the blade drew — every end a radius out — and a body standing on that circle half way round is met. The straight
-     * line between the two ticks passes 0.39 from the middle and misses it: the snow sword's war art, drawn through a
-     * man its sweep passed by (2026-10-03).
+     * A swing is swept along its arc: 150° in one tick, the pieces cast from place to place round the circle the
+     * blade drew — every end a radius out — and a body standing on that circle half way round is met. The straight
+     * line between the two ticks passes 0.39 from the middle and misses it, as a war art's swing once passed through
+     * a man without hitting him.
      */
     @Test
     void aSwingThatFollowsItsPoseIsSweptRoundTheArc() {
@@ -598,7 +597,7 @@ class AttackWindowTest {
     }
 
     /**
-     * ⚠️ Following costs no casts: the pieces are the straight sweep's, turn for turn — two for 60°, and one, swept
+     * Following costs no casts: the pieces are the straight sweep's, turn for turn — two for 60°, and one, swept
      * straight either way, for a turn of 30° or less.
      */
     @Test
@@ -632,7 +631,7 @@ class AttackWindowTest {
     }
 
     /**
-     * ⚠️ A source whose in-between does not end where its own sample is — two captures out of step with the sweep's
+     * A source whose in-between does not end where its own sample is — two captures out of step with the sweep's
      * samples — is swept straight, not along a path that would end somewhere else.
      */
     @Test
@@ -720,7 +719,7 @@ class AttackWindowTest {
         return window;
     }
 
-    /** ⭐ The steering client's half: every hit the window lands is forwarded, with the source that met it. */
+    /** The steering client's half: every hit the window lands is forwarded, with the source that met it. */
     @Test
     void aWindowForwardsEveryHitItLandsWithTheSourceThatMetIt() {
         Puppet left = new Puppet().at(0, 0, 0);
@@ -767,8 +766,8 @@ class AttackWindowTest {
     }
 
     /**
-     * ⭐⭐ <b>A report lands where this side finds the same body</b> — looked for around the reported point, through
-     * the window's own query — and lands as the client saw it: its point, its fraction; this side's part.
+     * A report lands where this side finds the same body — looked for around the reported point, through the window's
+     * own query — and lands as the client saw it: its point, its fraction; this side's part.
      */
     @Test
     void aReportLandsWhereThisSideFindsTheSameBodyAtThePointTheClientSaw() {
@@ -819,7 +818,7 @@ class AttackWindowTest {
         assertTrue(hits.isEmpty());
     }
 
-    /** ⭐ One ledger: a body this side's own sweep struck is not struck again by the report of the same blow. */
+    /** One ledger: a body this side's own sweep struck is not struck again by the report of the same blow. */
     @Test
     void aReportAndTheWindowsOwnSweepGoThroughOneLedger() {
         Puppet blade = new Puppet().at(0, 0, 0);
@@ -899,7 +898,7 @@ class AttackWindowTest {
     }
 
     /**
-     * ⚠️ A client wrote every number of a report: the point is checked, and the rest either is a number that can be
+     * A client wrote every number of a report: the point is checked, and the rest either is a number that can be
      * or is this side's own — a normal that is no direction, a fraction past one, a trace that is not a line.
      */
     @Test
@@ -955,7 +954,7 @@ class AttackWindowTest {
         assertEquals(0.25f, hits.get(1).result().time(), 1e-6f);
     }
 
-    /** ⚠️ The server's copy goes on sweeping while it takes reports — the first-person case, doc 32 §10.5. */
+    /** The server's copy goes on sweeping while it takes reports — the first-person case, doc 32 §10.5. */
     @Test
     void aWindowThatTakesReportsStillSweepsItsOwnCopy() {
         Puppet blade = new Puppet().at(0, 0, 0);

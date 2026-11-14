@@ -20,11 +20,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Everything that draws a random number</b> — ours, written against Unreal's {@code FRandomStream} ({@code RandomStream.h}),
- * {@code SelectStateInternal_TrySelectChildrenAtRandom} / {@code …AtRandomWeightedByUtility} (EC:7954-7998, 8076-8148),
- * {@code FStateTreeRandomTimeDuration::GetRandomDuration} ({@code StateTreeTypes.h:574-579}) and
- * {@code FStateTreeRandomCondition} ({@code StateTreeCommonConditions.cpp:435-445}). No Unreal test seeds a tree or draws
- * ({@code ue-test-suite.md} §4.4); a seeded tree here must draw what Unreal's would.
+ * Everything that draws a random number — ours, written against Unreal's {@code FRandomStream} ({@code RandomStream.h}),
+ * {@code SelectStateInternal_TrySelectChildrenAtRandom} / {@code …AtRandomWeightedByUtility},
+ * {@code FStateTreeRandomTimeDuration::GetRandomDuration} and {@code FStateTreeRandomCondition::TestCondition}. No Unreal
+ * test seeds a tree or draws ({@code ue-test-suite.md} §4.4); a seeded tree here must draw what Unreal's would.
  */
 class StateTreeRandomTest extends StateTreeTestBase {
 

@@ -30,10 +30,10 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
 /**
- * <b>A predicting player standing on a MineBox3D rigid deck the server moves</b> (doc 58-3a): MineBox3D told the player
- * is the server's to move and EntityStudio's to carry ({@code EntityAuthority}, the carrier), the deck found through
- * MineBox3D's base, and the same two-ends behaviour as on a boat — the claim compared on the deck, so no correction;
- * the watcher drawing the rider on the deck's replica as it has the replica; a jump on the deck uncorrected.
+ * A predicting player standing on a MineBox3D rigid deck the server moves (doc 58 §13): MineBox3D told the player is
+ * the server's to move and EntityStudio's to carry ({@code EntityAuthority}, the carrier), the deck found through
+ * MineBox3D's base, and the same two-ends behaviour as on a boat: the claim compared on the deck, so no correction; the
+ * watcher drawing the rider on the deck's replica as it has the replica; a jump on the deck uncorrected.
  */
 @LDLRegister(
         name = "es_mp_rigid_deck",

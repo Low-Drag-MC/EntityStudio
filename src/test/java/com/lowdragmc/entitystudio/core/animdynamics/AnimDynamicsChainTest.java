@@ -20,24 +20,16 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The Anim Dynamics solver, on its own</b>.
+ * The Anim Dynamics solver on its own. It is arithmetic over arrays (no level, native library, thread or registry),
+ * which is the point of not using a physics engine: a tail that does not fall, falls through the body, never settles
+ * or flies off after a teleport is a number checked here in milliseconds rather than a screenshot.
  *
- * <p>⚠️ A unit test, which is the whole point of not using a physics engine. The solver is arithmetic
- * over arrays: no level, no native library, no thread, no registry. Every behaviour a player would
- * complain about — a tail that does not fall, one that falls through the body, one that never settles,
- * one that flies off after a teleport — is a number that can be checked here in milliseconds instead
- * of a screenshot somebody has to look at.
+ * <p>The rig: a root, then a three-bone chain along +X in half-block steps. Along X rather than the gravity axis on
+ * purpose: a chain hanging straight down is at an equilibrium, and whether it topples is then decided by
+ * floating-point noise rather than by the solver.
  *
- * <h2>The rig under test</h2>
- *
- * <p>Four joints: a root, then a three-bone chain running along <b>+X</b> in half-block steps. Along
- * X rather than along the gravity axis on purpose — a chain hanging straight down a vertical gravity
- * is at an equilibrium, and whether it topples is then decided by floating-point noise rather than by
- * the solver.
- *
- * <p>The per-body setup is one prototype row with no bone on it — the cone opened right up and a
- * thin link — which every bone of the chain borrows, exactly as a node authored with one row runs.
- * Tests about the per-body table build their own rows.
+ * <p>Every bone borrows one prototype row with no bone on it (cone opened right up, a thin link), as a node authored
+ * with one row runs. Tests about the per-body table build their own rows.
  */
 class AnimDynamicsChainTest {
 
@@ -109,8 +101,8 @@ class AnimDynamicsChainTest {
             Vector3f gravity) {
         int frames = Math.round(seconds * 60f);
         for (int i = 0; i < frames; i++) {
-            // ⚠️ The animated pose is recomputed each frame, exactly as the real frame does: the
-            // chain must be stepped against the animation, never against its own previous output.
+            // The animated pose is recomputed each frame, as the real frame does: the chain must be stepped
+            // against the animation, never against its own previous output.
             pose.computeFrom(skeleton, local);
             chain.step(1f / 60f, pose, settings, gravity, NONE, NONE, NONE, colliders);
             chain.writeInto(skeleton, pose, local);
@@ -126,17 +118,13 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A simulated chain is still the same bones.</b>
+     * A simulated chain is still the same bones. The joints are held by {@code positionNailed}, so every bone must
+     * come out of the solver the length it went in at: a chain is a rig, not a rope, and a skinned mesh stretches
+     * with it. Checked on the pose rather than the bodies, because that is what the renderer and every reader sees.
      *
-     * <p>The joints are held by {@code positionNailed}, so every bone has to come out of the solver
-     * the length it went in at: a chain is a rig, not a rope, and a skinned mesh stretches with it.
-     * Checked on the <b>pose</b> rather than on the bodies, because that is what the renderer and
-     * every other reader sees.
-     *
-     * <p>⚠️⚠️⚠️ <b>At garment scale, which is where this stops being free.</b> The angular spring is an
-     * explicit force integrated per substep and a body's inertia goes with the <i>square</i> of its
-     * bone, so the same constant that is gentle on a tail is violent on a hem and the chain comes
-     * apart. Measured on this fixture at 32 blocks/s², as a multiple of the bone it should be:
+     * <p>At garment scale this stops being free. The angular spring is an explicit force integrated per substep and a
+     * body's inertia goes with the square of its bone, so a constant gentle on a tail is violent on a hem and the
+     * chain comes apart. Measured on this fixture at 32 blocks/s², as a multiple of the bone it should be:
      *
      * <pre>
      *   bone 0.16, 60 Hz:   spring 30 → 1.02x    45 → 1.54x    60 → 8.8x
@@ -145,10 +133,10 @@ class AnimDynamicsChainTest {
      *   bone 0.10, 120 Hz:  spring 30 → 1.01x
      * </pre>
      *
-     * <p>So the cure for a chain that comes apart is a shorter step, not a softer spring — which is
-     * why the skirt example's twelve chains run at 120 Hz. This test pins the two corners that recipe
-     * stands on; the ones above it are a note rather than an assertion, because asserting that
-     * something explodes would freeze the wart.
+     * <p>So the cure for a chain that comes apart is a shorter step, not a softer spring, which is why the skirt
+     * example's chains run above the default 60 Hz (at 240 now; {@code SkirtExample.SUBSTEP_HZ} says why 120 stopped
+     * being enough once the character walked). This pins the two 120 Hz corners; the rows that come apart are a note
+     * rather than an assertion, because asserting that something explodes would freeze the wart.
      */
     @Test
     void aSimulatedChainKeepsItsBoneLengthsAtGarmentScale() {
@@ -184,10 +172,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>It falls.</b>
-     *
-     * <p>The one behaviour the whole feature is: a chain held out sideways, with nothing holding it
-     * up, ends up hanging. Everything else here is about it doing so <i>tidily</i>.
+     * It falls: a chain held out sideways with nothing holding it up ends up hanging. The one behaviour the feature
+     * is; everything else here is about it doing so tidily.
      */
     @Test
     void aFreeChainFallsUnderGravity() {
@@ -203,17 +189,13 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Stiffness holds it up.</b>
+     * Stiffness holds it up. The cone is a wall gravity leans on: with nothing else a chain sags to the limit and
+     * stays there, a broken tail rather than a swinging one. Unreal's answer is an angular spring
+     * ({@code bAngularSpring} / {@code AngularSpringConstant}, off by default), a torque back towards the pose
+     * proportional to how far off it is.
      *
-     * <p>The cone is a wall and gravity leans on it: with nothing else, a chain sags to the limit and
-     * stays there, which looks like a broken tail rather than a swinging one. Unreal's answer is an
-     * angular spring ({@code bAngularSpring} / {@code AngularSpringConstant}, off by default), a
-     * torque back towards the pose proportional to how far off it is — and it is the difference
-     * between a tail that follows a walk cycle and one that hangs off the animal.
-     *
-     * <p>⚠️ Measured against the SAME chain with the spring off, not against a number: how far a
-     * chain sags depends on the cone, the damping and the bone length, so "it ends up above −0.9"
-     * would be a statement about this fixture rather than about the spring.
+     * <p>Measured against the same chain with the spring off, not against a number: how far a chain sags depends on
+     * the cone, damping and bone length, so "it ends up above −0.9" would be about this fixture, not the spring.
      */
     @Test
     void stiffnessHoldsTheChainNearTheAnimation() {
@@ -236,12 +218,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>And turning it up holds it closer.</b>
-     *
-     * <p>The one property that makes the number tunable at all: an author turns it up until the
-     * chain follows the animation as closely as the look wants. A spring that helped but did not
-     * <i>keep</i> helping — because the cone took over, or because the solver saturated — would
-     * leave them turning a knob that has stopped doing anything, which is worse than no knob.
+     * And turning it up holds it closer, which is what makes the number tunable: a spring that helped but stopped
+     * helping (the cone took over, the solver saturated) would leave an author turning a knob that does nothing.
      */
     @Test
     void moreStiffnessSagsLess() {
@@ -262,26 +240,20 @@ class AnimDynamicsChainTest {
         for (int i = 1; i < sag.length; i++) {
             assertTrue(sag[i] < sag[i - 1] - 0.01f, "each step up holds the tip higher than the last: " + seen);
         }
-        // ⚠️ And the range is USEFUL, not merely ordered: off, the tip hangs most of the chain's
-        // own length; at the value the fox demo is authored with it is within a tenth of it. A
-        // spring that only ever moved the tip by a hair would satisfy the loop above and would be
-        // a knob an author could not reach a look with. Chain length here is 3 × BONE.
+        // And the range is useful, not merely ordered: off, the tip hangs most of the chain's length (3 × BONE); at
+        // the fox example's 120 it is within a tenth of it. A spring that only moved the tip by a hair would pass the
+        // loop above.
         assertTrue(sag[0] > 1.5f * 0.5f, "off, it hangs: " + seen);
         assertTrue(sag[2] < 1.5f * 0.1f, "at 120 it holds within a tenth of its length: " + seen);
     }
 
     /**
-     * ⭐⭐⭐ <b>Every link's cone is measured from the ANIMATION, not from the link above it.</b>
+     * Every link's cone is measured from the animation, not from the link above it. Against the parent body, three
+     * 30° links compose into 90° of fold and nothing pulls the chain back towards the pose: the tail curls up and
+     * wanders, as was reported ("it knots and drifts"). Against the animated bone, 30° means what an author reads: this
+     * bone may be up to 30° from where the animation has it, however many links the chain has.
      *
-     * <p>The difference is what a tail looks like. Measured against the parent <i>body</i>, three
-     * 30° links compose into 90° of fold and nothing anywhere pulls the chain back towards the pose
-     * — the tail curls up on itself and then wanders, which is exactly the "it knots and drifts"
-     * this was reported as. Measured against the animated bone, 30° means what an author reads it
-     * as: this bone may be up to 30° from where the animation has it, and the chain as a whole
-     * cannot leave the pose by more than that however many links it has.
-     *
-     * <p>⚠️ No spring here on purpose. With one, the cone would not be the only thing holding the
-     * chain and a folded chain could still be dragged back, so this would pass either way.
+     * <p>No spring on purpose: with one, a folded chain could still be dragged back and this would pass either way.
      */
     @Test
     void aConeIsMeasuredFromTheAnimationNotFromTheLinkAbove() {
@@ -291,9 +263,8 @@ class AnimDynamicsChainTest {
 
         run(chain(settings), settings, 2f, null);
 
-        // The animated chain runs along +X. Held against the animation the whole thing leans to the
-        // cone and no further — the tip comes to rest about 31° below the pose. Composed link by
-        // link it is 30° then 60°, which puts the tip at 45°.
+        // Held against the animation the whole chain leans to the cone and no further: the tip rests about 31° below
+        // the pose. Composed link by link it would be 30° then 60°, the tip at 45°.
         Vector3f tip = tip(pose);
         float droop = (float) Math.toDegrees(Math.atan2(-tip.y, tip.x));
         assertTrue(
@@ -305,35 +276,32 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>A planar limit is a floor</b> — Unreal's {@code PlanarLimits}, through the whole
-     * authoring path: a plane bound to a bone, read off the pose by {@code AnimDynamicsSim} each
-     * frame, and handed to the solver as the one-sided constraint it already had. The chain is
-     * dropped onto it and must land on it rather than fall through — and must actually land, so
-     * that a plane that held the chain up by mistake would fail too.
+     * A planar limit is a floor: Unreal's {@code PlanarLimits}, through the whole authoring path (a plane bound to a
+     * bone, read off the pose by {@code AnimDynamicsSim} each frame, handed to the solver as a one-sided constraint).
+     * The chain must land on it rather than fall through, and must actually land, so a plane that held it up by
+     * mistake fails too.
      */
     @Test
     void aPlanarLimitIsAFloor() {
         AnimDynamicsSettings settings = free();
         AnimDynamicsSim sim = new AnimDynamicsSim();
         sim.measure(new Matrix4f(), new Matrix4f(), 9.8f, settings);
-        // ⚠️ Below the first link's reach and above the second's. A plane constrains body CENTRES
-        // (Unreal's ConstrainPlanar does the same), so a floor closer than the first link would
-        // hold the centres up while the joints between them hung below it — a jammed chain, not a
-        // resting one. Free, the tip joint hangs at −1.0; on this floor the last link lies along
-        // it and the joint above it ends up around −0.82.
+        // Below the first link's reach and above the second's. A plane constrains body centres (as Unreal's
+        // ConstrainPlanar does), so a floor closer than the first link would hold the centres up while the joints
+        // hung below it: a jammed chain, not a resting one. Free, the tip joint hangs at −1.0; on this floor the last
+        // link lies along it and the joint above ends up around −0.82.
         List<AnimPhysPlanarLimit> floor = List.of(new AnimPhysPlanarLimit("root", 0f, -0.8f, 0f, 0f, 1f, 0f));
         for (int i = 0; i < 120; i++) {
-            // ⚠️ against the ANIMATION each frame — the bind pose here — never against the chain's
-            // own previous output, exactly as the node hands the source pose in fresh every frame
+            // against the animation (the bind pose) each frame, never the chain's own previous output, as the node
+            // hands the source pose in fresh every frame
             skeleton.copyBindPoseTo(local);
             pose.computeFrom(skeleton, local);
             assertTrue(
                     sim.apply(1f / 60f, skeleton, pose, local, "tail1", "tail3", settings, bodies, List.of(), floor),
                     "the chain built and stepped");
         }
-        // ⚠️ Read off the BODIES, which is what the plane constrains — a joint between two links
-        // can sit below a floor the links' centres are resting on. Free, the last body's centre
-        // hangs at −1.25.
+        // Read off the bodies, which is what the plane constrains: a joint between two links can sit below a floor
+        // their centres rest on. Free, the last body's centre hangs at −1.25.
         AnimDynamicsChain chain = sim.chain();
         float lowest = Float.POSITIVE_INFINITY;
         for (int i = 0; i < chain.bodyCount(); i++) {
@@ -347,18 +315,13 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The same authored numbers look the same on a rig of a different size.</b>
+     * The same authored numbers look the same on a rig of a different size. glTF carries no unit convention, so one
+     * rig's model space can be a hundred times another's; {@code copyScaledInto} (with
+     * {@code AnimPhysBodyDefinition.scaled} for per-body lengths) is what spares the author knowing which.
+     * {@link AnimDynamicsSettings#angularSpringConstant} is an angular momentum carrying the length squared, and it
+     * once went unconverted: the identical settings hung differently, which reads as the setting not working.
      *
-     * <p>glTF carries no unit convention, so one rig's model space is a hundred times another's, and
-     * {@code copyScaledInto} — with {@code AnimPhysBodyDefinition.scaled} for the per-body lengths —
-     * is what stops an author having to know which. A length is easy to see being converted;
-     * {@link AnimDynamicsSettings#angularSpringConstant} is an angular momentum and carries the
-     * length <i>squared</i>, and it went unconverted at first — on a rig in its own units the tail
-     * would have hung a different amount from the identical settings, which reads as the setting
-     * not working rather than as a unit slipping.
-     *
-     * <p>Measured as a <b>fraction of the chain's own length</b>, because that is what "looks the
-     * same" means for something judged by eye.
+     * <p>Measured as a fraction of the chain's own length, since that is what "looks the same" means by eye.
      */
     @Test
     void theSettingsMeanTheSameThingOnARigOfAnotherSize() {
@@ -413,10 +376,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>And it stays attached.</b>
-     *
-     * <p>The chain's root bone is nailed to wherever the animation put it. A chain that fell off
-     * would pass the test above perfectly.
+     * And it stays attached: the chain's root bone is nailed to wherever the animation put it. A chain that fell off
+     * would pass {@link #aFreeChainFallsUnderGravity} perfectly.
      */
     @Test
     void theChainStaysAttachedToItsRoot() {
@@ -436,11 +397,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The cone limit holds.</b>
-     *
-     * <p>The parameter an author reaches for first, and the one that is meaningless if it is not
-     * enforced: a tight cone must produce a stiff chain that barely droops, where {@link #freeBody()}
-     * lets the same chain fall all the way over.
+     * The cone limit holds: a tight cone gives a stiff chain that barely droops, where {@link #freeBody()} lets the
+     * same chain fall all the way over.
      */
     @Test
     void aTightConeKeepsTheChainStraight() {
@@ -456,17 +414,13 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>It settles.</b>
+     * It settles. A solver that never comes to rest is the classic failure of this kind of chain, and invisible in a
+     * screenshot: the tail never stops shivering. Damping is what stops it, and this says the damping reaches the
+     * solver.
      *
-     * <p>A solver that never comes to rest is the classic failure of this kind of chain and it is
-     * invisible in a screenshot: the tail simply never stops shivering. Damping is what stops it, and
-     * this is what says the damping is reaching the solver.
-     *
-     * <p>⚠️ Written as <b>decay</b> rather than as an absolute threshold, after the first version
-     * measured at six seconds and failed by two centimetres. Measured over twenty seconds this chain
-     * goes 0.61 → 0.024 → 0.0005 → 0.00001 blocks off centre, which is a textbook exponential and
-     * exactly right; a fixed cut-off just picks an arbitrary point on that curve and calls anything
-     * to the left of it a bug.
+     * <p>Written as decay rather than an absolute threshold: over twenty seconds this chain goes 0.61 → 0.024 →
+     * 0.0005 → 0.00001 blocks off centre, a textbook exponential, and a fixed cut-off just picks a point on that curve
+     * (a six-second fixed-threshold version failed by two centimetres).
      */
     @Test
     void itComesToRest() {
@@ -478,13 +432,10 @@ class AnimDynamicsChainTest {
         run(chain, settings, 0.25f, null);
         float early = earlyFrom.distance(tip(pose));
 
-        // ⚠️ Twenty seconds, not six, and the length is the assertion. A real swing decays
-        // exponentially — measured over twenty seconds this chain goes 0.61 → 0.024 → 0.0005 →
-        // 0.00001 blocks off centre — so by now honest motion is a hundredth of a millimetre per
-        // quarter second. Bias-driven residual does not decay at all: it is a steady shiver that
-        // gravity refills every step, and it sat at a centimetre per quarter second at six seconds
-        // and would still be there at sixty. A mutation sweep found the shorter version of this test
-        // passing with the bias-removal pass deleted — the exact bug it was written to catch.
+        // Twenty seconds, not six, and the length is the assertion. By now honest motion is a hundredth of a
+        // millimetre per quarter second; residual driven by the constraint bias does not decay at all (a steady
+        // shiver gravity refills every step, a centimetre per quarter second at six seconds and still there at
+        // sixty). A six-second decay version passed with the bias-removal pass deleted, the bug it exists to catch.
         run(chain, settings, 19f, null);
         Vector3f lateFrom = tip(pose);
         run(chain, settings, 0.25f, null);
@@ -496,12 +447,10 @@ class AnimDynamicsChainTest {
         assertTrue(late < 0.0005f, "and is now imperceptible: " + lateFrom + " -> " + lateTo);
         assertEquals(-1.0f, lateTo.y, 0.02f, "hanging straight down, at " + lateTo);
 
-        // ⚠️⚠️ <b>At rest means no momentum</b>, and that is a different claim from "it has stopped
-        // moving much". A chain whose constraints keep injecting correction velocity settles to a
-        // position and never settles to a <i>stillness</i>: the solver hands it speed on every step
-        // and the damping takes it back on the next, for ever. Watching the position cannot see that
-        // — the movement it produces does eventually decay below any threshold worth writing — and
-        // two mutation entries survived a position-only version of this test for exactly that reason.
+        // At rest means no momentum, a different claim from "it has stopped moving much". A chain whose constraints
+        // keep injecting correction velocity settles to a position but never to stillness: the solver hands it
+        // speed every step and the damping takes it back the next. The position cannot see that (the movement does
+        // decay below any threshold worth writing), and two mutations survived a position-only version.
         float momentum = 0f;
         for (int i = 0; i < chain.bodyCount(); i++) {
             momentum += chain.body(i).linearMomentum.length();
@@ -510,18 +459,14 @@ class AnimDynamicsChainTest {
         assertTrue(momentum < 1.0E-4f, "the bodies carry no momentum left: " + momentum);
     }
 
-    /**
-     * ⭐⭐⭐ <b>A sphere limit pushes it out</b> — this is P2, and the whole of "the braid does not go
-     * through the head".
-     */
+    /** A sphere limit pushes it out: the whole of "the braid does not go through the head". */
     @Test
     void aSphereLimitKeepsTheChainOutOfIt() {
         AnimDynamicsSettings settings = free();
         AnimDynamicsChain chain = chain(settings);
         AnimDynamicsColliders colliders = new AnimDynamicsColliders();
-        // ⚠️ Sitting in the hanging chain's way, but a little off its axis: a sphere centred exactly
-        // on the rest line leaves the chain no reason to prefer one side, and which way it goes is
-        // then decided by rounding rather than by the solver.
+        // In the hanging chain's way but a little off its axis: centred exactly on the rest line, which side the
+        // chain goes is decided by rounding rather than by the solver.
         Vector3f centre = new Vector3f(0.15f, -0.7f, 0f);
         float radius = 0.45f;
 
@@ -563,11 +508,9 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>A teleport snaps rather than stretches.</b>
-     *
-     * <p>The catch-all. Changing dimension, mounting, or the model being swapped all look the same to
-     * the solver: the anchor is suddenly somewhere else entirely. Left to the constraints, the chain
-     * is dragged across that gap over the next second — visibly, and across the whole map.
+     * A teleport snaps rather than stretches. Changing dimension, mounting or a swapped model all look the same to the
+     * solver: the anchor is suddenly somewhere else. Left to the constraints, the chain would be dragged across that
+     * gap over the next second, visibly.
      */
     @Test
     void aTeleportSnapsTheChainBackToTheAnimation() {
@@ -587,11 +530,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>Everything hanging off the chain moves with it.</b>
-     *
-     * <p>{@code ModelPose} is fully composed, so writing a bone leaves its descendants holding
-     * matrices derived from where that bone used to be. A tail ending at a leaf hides this
-     * completely; a bell on the end of it does not.
+     * Everything hanging off the chain moves with it. {@code ModelPose} is fully composed, so writing a bone leaves its
+     * descendants holding matrices from where it used to be; a tail ending at a leaf hides this, a bell on it does not.
      */
     @Test
     void aBoneHangingOffTheChainFollowsIt() {
@@ -630,18 +570,14 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Starting to turn throws the chain sideways</b> — "转身辫子会甩", and the whole reason the
-     * fictitious forces are ported at all.
+     * Starting to turn throws the chain sideways ("转身辫子会甩"), the reason the fictitious forces are ported at all.
+     * The simulation runs in the rig's own space, so a character spinning where it stands has not moved as far as the
+     * solver can see; without this term {@code simSpaceAngularAlpha} would be a setting that does nothing.
      *
-     * <p>The simulation runs in the rig's own space, so a character that spins where it stands has
-     * not moved as far as the solver can see, and a chain would sit perfectly still. Without this
-     * term {@code simSpaceAngularAlpha} would be a setting that does nothing.
-     *
-     * <p>⚠️ The force that matters is <b>Euler</b>, {@code -α × r}, which needs an angular
-     * <i>acceleration</i> — a character beginning or ending a turn. A constant spin gives only
-     * centrifugal, which for a chain lying along its own radius points straight down its length and
-     * moves it nowhere. The first version of this test asserted sideways motion under a constant spin
-     * and measured 1.3 cm of Coriolis, which is the solver being right and the test being wrong.
+     * <p>The force that matters is Euler, {@code -α × r}, which needs an angular acceleration (beginning or ending a
+     * turn). A constant spin gives only centrifugal, which for a chain along its own radius points down its length and
+     * moves it nowhere: asserting sideways motion under a constant spin measured only 1.3 cm of Coriolis, the test
+     * being wrong rather than the solver.
      */
     @Test
     void startingToTurnThrowsTheChainSideways() {
@@ -660,18 +596,15 @@ class AnimDynamicsChainTest {
 
         Vector3f tip = tip(pose);
         assertTrue(Math.abs(tip.z) > 0.15f, "the chain was left behind by the turn, tip at " + tip);
-        // ⚠️ It must LAG, not lead, and which way that is takes working out rather than guessing:
-        // turning about +Y carries the rig's own +X axis towards -Z, so a chain lying along +X and
-        // failing to keep up is left behind at +Z. Asserted because a sign error here would give a
-        // braid that swings the wrong way — which reads as "the animation is odd", not as a bug.
+        // It must lag, not lead: turning about +Y carries the rig's +X axis towards -Z, so a chain along +X failing to
+        // keep up is left behind at +Z. A sign error here swings the braid the wrong way, which reads as "the
+        // animation is odd", not as a bug.
         assertTrue(tip.z > 0f, "trailing the turn rather than leading it, tip at " + tip);
 
-        // and with the response switched off entirely, nothing happens at all
+        // and with no turn injected, nothing happens at all
         //
-        // ⚠️ The pose is put back first. `writeInto` wrote the bent chain into it, and a second chain
-        // built from that starts already bent — which made this control "fail" with exactly the
-        // first chain's answer, and looked for a moment like the injection being impossible to turn
-        // off. The shared pose is the test harness, not the solver.
+        // The pose is put back first: `writeInto` wrote the bent chain into it, and a chain built from that starts
+        // already bent, so this control would report the first chain's answer.
         pose.computeFrom(skeleton, local);
         AnimDynamicsChain still = chain(settings);
         for (int i = 0; i < 15; i++) {
@@ -718,10 +651,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * <b>An empty tip name follows the rig down to the leaf.</b>
-     *
-     * <p>The friendly default: an author who names the top of a braid should not also have to find
-     * the name of the last bone in it.
+     * An empty tip name follows the rig down to the leaf, so an author who names the top of a braid need not also find
+     * its last bone.
      */
     @Test
     void anEmptyTipFollowsTheChainToItsLeaf() {
@@ -732,9 +663,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * <b>The editor and the solver agree about which bones the chain is</b> — the editor keeps one
-     * body row per bone through the same call, so a disagreement would be a row for a bone the
-     * solver never simulates.
+     * The editor and the solver agree about which bones the chain is: the editor keeps one body row per bone through
+     * the same call, so a disagreement would be a row for a bone the solver never simulates.
      */
     @Test
     void chainJointsIsTheOneAnswerToWhichBonesTheChainIs() {
@@ -753,9 +683,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>With the chain off, the bound bone is the whole simulation</b> — Unreal's
-     * {@code bChain} false: one body, on one bone, and everything under it follows that bone the
-     * way it would follow any animated bone. A pouch, a bell, an earring.
+     * With the chain off (Unreal's {@code bChain} false) the bound bone is the whole simulation: one body, and
+     * everything under it follows that bone as it would any animated bone. A pouch, a bell, an earring.
      */
     @Test
     void chainOffSimulatesTheBoundBoneAlone() {
@@ -776,10 +705,9 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>Each bone finds its own row; a bone without one borrows the first</b> — the prototype
-     * rule of Unreal's {@code UpdateChainPhysicsBodyDefinitions}, applied at build time so that a
-     * node authored with one row runs the whole chain on it, and a node with rows for some bones
-     * runs the others on the first.
+     * Each bone finds its own row and a bone without one borrows the first: the prototype rule of Unreal's
+     * {@code UpdateChainPhysicsBodyDefinitions}, applied at build time, so a node authored with one row runs the whole
+     * chain on it.
      */
     @Test
     void aBodyFindsItsOwnRowAndTheRestBorrowTheFirst() {
@@ -802,10 +730,9 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A cone is that body's own</b> — the whole point of a table with a row per bone. The
-     * first link is free to hang and the two below it are held within five degrees of the
-     * animation, so the chain hangs one link down and then runs on horizontally: a shape no single
-     * cone can make, and one a lookup that handed every bone the same row would never produce.
+     * A cone is that body's own, the point of a row per bone. The first link hangs free and the two below are held
+     * within five degrees of the animation, so the chain hangs one link down and runs on horizontally: a shape no
+     * single cone makes, and one a lookup handing every bone the same row would never produce.
      */
     @Test
     void aPerBodyConeIsThatBodysOwn() {
@@ -828,10 +755,9 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>An angular range bounds the swing per axis</b> — Unreal's {@code Angular} constraint
-     * type ({@code ConstrainAngularRange}): the bone runs along X, gravity swings it about Z, and the
-     * Z range is what it comes to rest against — thirty degrees holds like a thirty-degree cone,
-     * eighty lets it hang.
+     * An angular range bounds the swing per axis (Unreal's {@code Angular} type, {@code ConstrainAngularRange}): the
+     * bone runs along X, gravity swings it about Z, and it rests against the Z range. Thirty degrees holds like a
+     * thirty-degree cone; eighty lets it hang.
      */
     @Test
     void anAngularRangeBoundsTheSwingPerAxis() {
@@ -856,10 +782,10 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>…and drives twist back to nothing</b>, which a cone cannot: a cone only says how far the
-     * bone's axis may lean, and a link spun about its own length is inside every cone. Unreal's
-     * range always locks the twist ({@code TargetTwist = JointBias · 2 · −Twist / dt}, whatever the
-     * limits say about the twist axis), and so does this.
+     * An angular range also drives twist back to nothing, which a cone cannot: a cone only bounds how far the axis
+     * leans, and a link spun about its own length is inside every cone. Unreal's range always locks the twist
+     * ({@code TargetTwist = JointBias · 2 · −Twist / dt}, whatever the limits say about the twist axis), and so does
+     * ours.
      */
     @Test
     void anAngularRangeDrivesTwistBackToZero() {
@@ -870,7 +796,7 @@ class AnimDynamicsChainTest {
         ranged.angularLimitsMax.set(180f, 180f, 180f);
         assertTrue(twistAfterASpinOf60Degrees(ranged) < 5f, "the twist is driven back");
 
-        // ⚠️ the control: a cone, however wide, has nothing to say about twist and leaves it
+        // the control: a cone, however wide, has nothing to say about twist and leaves it
         assertTrue(twistAfterASpinOf60Degrees(freeBody()) > 50f, "a cone leaves the twist where it was");
     }
 
@@ -894,10 +820,9 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>A free axis slides, and the linear spring is what brings it back</b> — Unreal's
-     * {@code Linear … Limit Type = Free} with {@code bLinearSpring}. With the joint's Y axis freed
-     * the whole chain simply falls away from its bone; with the spring on it hangs a little below and
-     * stays there.
+     * A free axis slides and the linear spring brings it back (Unreal's {@code Linear … Limit Type = Free} with
+     * {@code bLinearSpring}): with the joint's Y freed the chain falls away from its bone; with the spring on it hangs
+     * a little below and stays there.
      */
     @Test
     void aFreeAxisSlidesAndTheLinearSpringBringsItBack() {
@@ -920,9 +845,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⭐⭐ <b>A limited axis slides within its range and no further</b> — Unreal's
-     * {@code ConstrainAlongDirection} with a range: the joint may drop a fifth of a block along its
-     * Y and is caught there.
+     * A limited axis slides within its range and no further (Unreal's {@code ConstrainAlongDirection} with a range):
+     * the joint may drop a fifth of a block along its Y and is caught there.
      */
     @Test
     void aLimitedAxisSlidesOnlyWithinItsRange() {
@@ -938,8 +862,8 @@ class AnimDynamicsChainTest {
         assertEquals(-0.2f, root.y, 0.06f, "the root joint dropped to the end of its range, at " + root);
         assertEquals(0f, root.x, 0.03f, "and slid along nothing else, at " + root);
 
-        // ⚠️ and INSIDE the range nothing holds it: weightless, a joint allowed a fifth of a block
-        // either way stays where the animation put it, where a lock driven to either end would not
+        // and inside the range nothing holds it: weightless, a joint allowed a fifth of a block either way stays
+        // where the animation put it, where a lock driven to either end would not
         skeleton.copyBindPoseTo(local);
         pose.computeFrom(skeleton, local);
         sliding.linearAxesMin.set(0f, -0.2f, 0f);
@@ -950,9 +874,8 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * <b>An authored box, offset and collision type are used exactly as typed</b> — Unreal's
-     * {@code BoxExtents}, {@code LocalJointOffset} and {@code CollisionType}, where a zero box and a
-     * zero offset mean "fit the body to the bone".
+     * An authored box, offset and collision type are used as typed (Unreal's {@code BoxExtents},
+     * {@code LocalJointOffset}, {@code CollisionType}); a zero box and zero offset mean "fit the body to the bone".
      */
     @Test
     void authoredBoxOffsetAndCollisionTypeAreUsedAsTyped() {
@@ -1041,23 +964,17 @@ class AnimDynamicsChainTest {
     }
 
     /**
-     * ⚠️ <b>The same wall-clock time produces the same result at any frame rate.</b>
-     *
-     * <p>The reason for the fixed substep and the time debt. A chain that settles differently at 144
-     * fps than at 30 is not a bug anybody reports — it is judged entirely by eye — so it has to be
-     * asserted rather than noticed.
+     * The same wall-clock time produces the same result at any frame rate: the reason for the fixed substep and the
+     * time debt. A chain that settles differently at 144 fps than at 30 is judged by eye and never reported, so it has
+     * to be asserted.
      */
     @Test
     void theFrameRateDoesNotChangeWhereItEndsUp() {
         AnimDynamicsSettings settings = free();
-        // ⚠️⚠️ <b>Exactly the same total time on both sides</b>, and twelve times apart in rate, and
-        // measured mid-swing.
-        //
-        // Two nearby rates two seconds into the fall agree whatever the solver does, because by then
-        // the chain is hanging and there is nothing left to disagree about — a sweep found the first
-        // version of this passing with the fixed substep deleted entirely. And the second version
-        // compared 8 frames of 1/15 against 120 of 1/240, which is 0.533 seconds against 0.5: it
-        // "failed" by measuring two different amounts of simulation.
+        // Exactly the same total time on both sides, twelve times apart in rate, measured mid-swing. Two nearby
+        // rates two seconds into the fall agree whatever the solver does (the chain is hanging by then); that
+        // version passed with the fixed substep deleted. And unequal totals (8 × 1/15 = 0.533 s against 0.5) fail by
+        // measuring two different amounts of simulation.
         Vector3f at240 = tipAfter(settings, 1f / 240f, 120); // 0.5 s
         Vector3f at20 = tipAfter(settings, 1f / 20f, 10); // 0.5 s
 

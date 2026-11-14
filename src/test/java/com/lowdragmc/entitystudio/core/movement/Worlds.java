@@ -3,11 +3,10 @@ package com.lowdragmc.entitystudio.core.movement;
 import org.joml.Vector3f;
 
 /**
- * The three worlds a solver test needs, and the table a vanilla-shaped character carries.
+ * The worlds a solver test needs, and the table a vanilla-shaped character carries.
  *
- * <p>Shared because every mode test wants the same ones and because the interesting one — a wall
- * that reports a horizontal collision without stopping the body — is easy to write subtly wrong, and
- * a climbing test against a wrong wall passes for the wrong reason.
+ * <p>Shared because every mode test wants the same ones, and because a wall is easy to write subtly wrong: a
+ * climbing test against a wrong wall passes for the wrong reason.
  */
 final class Worlds {
 
@@ -30,9 +29,8 @@ final class Worlds {
     /**
      * A wall the body is pressed against: horizontal travel is refused, vertical is free.
      *
-     * <p>This is what "pressing into a ladder" looks like to the solver, and it has to refuse the
-     * horizontal movement as well as report the flag — a wall that reports a collision and then lets
-     * the body through would let a climbing test pass while measuring a body flying sideways.
+     * <p>"Pressing into a ladder" to the solver. It refuses the horizontal movement as well as reporting the flag: a
+     * wall that lets the body through would let a climbing test pass while measuring a body flying sideways.
      */
     static final MoveExecutor WALL = (delta, out) -> {
         out.reset();
@@ -41,13 +39,11 @@ final class Worlds {
     };
 
     /**
-     * The foot of a ladder: a floor underneath <b>and</b> a wall in front.
+     * The foot of a ladder: a floor underneath and a wall in front.
      *
-     * <p>Every climb starts here, and it is the one arrangement {@link #WALL} cannot express —
-     * standing on something is a <i>vertical</i> collision, because the body tried to sink and was
-     * refused. A mode that treats a vertical collision as "something above me, do not haul" is
-     * therefore a mode that can never leave the ground, and it looks perfectly correct in a world
-     * that only reports walls.
+     * <p>Every climb starts here, and {@link #WALL} cannot express it: standing on something is a vertical collision
+     * (the body tried to sink and was refused). A mode that treats a vertical collision as "something above me, do
+     * not haul" can never leave the ground, and looks perfectly correct in a world that only reports walls.
      */
     static final MoveExecutor LADDER_FOOT = (delta, out) -> {
         out.reset();
@@ -58,9 +54,8 @@ final class Worlds {
     };
 
     /**
-     * Everything a vanilla player can do — <b>the same table</b> {@code CharacterMovementComponent}
-     * builds, not a copy of it. This used to spell the list out again, which is two lists to keep in
-     * step and a test suite that goes on passing against the one the game no longer uses.
+     * Everything a vanilla player can do — the same table {@code CharacterMovementComponent} builds, not a copy: a
+     * second list would drift, and the suite would go on passing against one the game no longer uses.
      */
     static ModeTable characterTable() {
         return MovementModes.character(new ModeTable());
@@ -114,17 +109,15 @@ final class Worlds {
     /**
      * A mover already in {@code mode}, with the legged block it would have by then.
      *
-     * <p>⚠️ Allocating the block matters. {@code MoveState.observeInput} deliberately visits only
-     * blocks that <b>already exist</b> — so that a flying sword never carries a jump budget — which
-     * means a state fresh out of {@code new} has no stance on its very first solved tick: the block
-     * is created part-way through, by the first mode that asks for it, with {@code crouching} still
-     * false. Every real mover is past that by the time it reaches a ladder (its starting mode is
-     * falling, and falling allocates the block on tick one), so a test that starts from a virgin
-     * state is measuring a tick no character ever experiences.
+     * <p>Allocating the block matters. {@code MoveState.observeInput} visits only blocks that already exist (so a
+     * flying sword never carries a jump budget), so a state fresh out of {@code new} has no stance on its first
+     * solved tick: the block is created part-way through, by the first mode that asks, with {@code crouching} still
+     * false. Every real mover is past that by the time it reaches a ladder (it starts falling, and falling allocates
+     * the block on tick one), so a test starting from a virgin state measures a tick no character experiences.
      *
-     * <p>⚠️ And a walker is <b>standing</b>: walking hands the body to the air mode the tick it finds
-     * nothing underfoot, so no walker ever starts a tick ungrounded — and one that does is put in the
-     * air before it moves ({@code LeaveGroundTransition}).
+     * <p>And a walker is standing: walking hands the body to the air mode the tick it finds nothing underfoot, so no
+     * walker starts a tick ungrounded — one that does is put in the air before it moves
+     * ({@code LeaveGroundTransition}).
      */
     static MoveState in(String mode) {
         MoveState state = new MoveState();

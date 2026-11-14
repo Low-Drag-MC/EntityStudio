@@ -10,7 +10,7 @@ import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Navigation links</b> (doc 60 §3.2): where an end lands, the search crossing them — which ways, for whom, at what
+ * Navigation links (doc 60 §3.2): where an end lands, the search crossing them — which ways, for whom, at what
  * cost — the path's link points, and the region graph naming every step across one the search takes (doc 50 G4a).
  */
 class NavLinkTest {
@@ -297,7 +297,7 @@ class NavLinkTest {
     /**
      * A pit walled in, its floor reached only by a link off a plateau whose far end is projected fifty-six blocks down:
      * that end lands three sections under its point, and the coarse level the proof goes by — 2, the world two sections
-     * deep in z leaving level 3 incomplete — still has the link (review H1: it looked only a section round the point).
+     * deep in z leaving level 3 incomplete — still has the link (it once looked only a section round the point).
      */
     @Test
     void anEndProjectedFarDownIsTheCoarseLevelsToo() {
@@ -351,7 +351,7 @@ class NavLinkTest {
     }
 
     /**
-     * ⭐ <b>Random ground and random links</b>: wherever the search reaches cell by cell, the region graph — the
+     * Random ground and random links: wherever the search reaches cell by cell, the region graph — the
      * sections' regions and the coarser levels — never shows out of reach (doc 50 G4a, doc 60 §3.2).
      */
     @Test

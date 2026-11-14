@@ -15,7 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The editor's parameter edits</b> ({@link StateTreeEditorOps}, the parameters section, and {@link StateTreePropertyBag}) —
+ * The editor's parameter edits ({@link StateTreeEditorOps}, the parameters section, and {@link StateTreePropertyBag}) —
  * Unreal's property bag details ({@code ue-editor.md} §2.4–§2.5): a new property's name and type, what a name may be and how it
  * is cleaned, a rename that keeps the property's id and takes the bindings with it, a new type that keeps what value it can,
  * moving, and the ids a copy keeps; a Linked or Linked Asset state's parameters following what it links, as the tree is
@@ -270,7 +270,8 @@ class StateTreeParameterOpsTest {
         assertFalse(StateTreeEditorOps.isParameterNameValid("$x"));
     }
 
-    // ---- a Linked or Linked Asset state's parameters (Unreal's StateTreeState.cpp:482-553, 658-673) ----
+    // ---- a Linked or Linked Asset state's parameters (Unreal's UStateTreeState::UpdateParametersFromLinkedSubtree,
+    // GetDefaultParameters, SetLinkedState) ----
 
     /** Root → Linked (a task on it, then linked) · Subtree with P = 10 and Q = 1. */
     private static StateTreeEditorData linkedTree() {
@@ -391,11 +392,12 @@ class StateTreeParameterOpsTest {
         assertTrue(linked.parameterOverrides.isEmpty());
     }
 
-    // ---- linked states as the tree is edited (doc 52 §4.19.6, 2c-1) ----
+    // ---- linked states as the tree is edited (doc 52 §4.19.6) ----
 
     /**
-     * Unreal's {@code UpdateLinkedStateParameters} (StateTreeEditingSubsystem.cpp:283-296): validating the tree makes a Linked
-     * state's parameters what its subtree has now — one added, one renamed (its override and value kept, by id).
+     * Unreal's {@code UpdateLinkedStateParameters} (in {@code UStateTreeEditingSubsystem::ValidateStateTree}): validating
+     * the tree makes a Linked state's parameters what its subtree has now — one added, one renamed (its override and value
+     * kept, by id).
      */
     @Test
     void validatingMakesALinkedStatesParametersItsSubtreesAgain() {
@@ -413,9 +415,9 @@ class StateTreeParameterOpsTest {
     }
 
     /**
-     * Unreal makes a Linked state follow its subtree's parameters as they change (OnStateParametersChanged,
-     * StateTreeEditorMode.cpp:137-158), before the edit's validation drops the bindings that no longer resolve: a binding into
-     * a parameter the subtree took away goes with that same validation.
+     * Unreal makes a Linked state follow its subtree's parameters as they change
+     * ({@code UStateTreeEditorMode::OnStateParametersChanged}), before the edit's validation drops the bindings that no
+     * longer resolve: a binding into a parameter the subtree took away goes with that same validation.
      */
     @Test
     void aBindingIntoAParameterTheSubtreeTookAwayGoesWithTheSameValidation() {
@@ -432,7 +434,7 @@ class StateTreeParameterOpsTest {
     /**
      * The same for a Linked Asset state whose asset compiled without a parameter it is bound into: one validation — the
      * editor's, or the game's before it compiles the tree — and the tree compiles; Unreal's re-syncs as the asset compiles
-     * (StateTreeState.cpp:115-121), before the tree's next validation.
+     * ({@code UStateTreeState::OnTreeCompiled}), before the tree's next validation.
      */
     @Test
     void aTreeWhoseLinkedAssetLostABoundParameterCompilesAfterOneValidation() {
@@ -458,8 +460,8 @@ class StateTreeParameterOpsTest {
     }
 
     /**
-     * A Linked Asset state's parameters are its asset's root parameters as it compiles now ({@code GetDefaultParameters},
-     * StateTreeState.cpp:545-551): picked, and again as the tree is validated once the asset has others.
+     * A Linked Asset state's parameters are its asset's root parameters as it compiles now ({@code GetDefaultParameters}):
+     * picked, and again as the tree is validated once the asset has others.
      */
     @Test
     void aLinkedAssetStatesParametersAreItsAssetsAndFollowItsNextCompile() {
@@ -485,7 +487,7 @@ class StateTreeParameterOpsTest {
 
     /**
      * Unreal's reset arrow on a linked state's parameter ({@code FPropertyBagInstanceDataDetails::IsDefaultValue} /
-     * {@code ResetToDefault}, PropertyBagDetails.cpp:2455-2540): only a parameter set here has one, back to the value it
+     * {@code ResetToDefault}): only a parameter set here has one, back to the value it
      * follows — not the type's — and an element of a list has none; a state's own parameter keeps its type's default.
      */
     @Test
@@ -529,8 +531,8 @@ class StateTreeParameterOpsTest {
 
     /**
      * What turns a Linked Asset state's linked override off — the compiler's {@code bCanOverrideLinkedAssetAtRuntime} and the
-     * Details warning (StateTreeStateDetails.cpp:513-534): a tag, and a binding into one of its structs to or from its
-     * parameters; not without a tag, not on a Linked state.
+     * Details warning ({@code HandleDisableLinkedAssetOverrideVisibility}): a tag, and a binding into one of its structs to
+     * or from its parameters; not without a tag, not on a Linked state.
      */
     @Test
     void aTaggedLinkedAssetStatesOverrideIsOffOnceABindingTouchesItsParameters() {
@@ -568,10 +570,10 @@ class StateTreeParameterOpsTest {
     }
 
     /**
-     * ⚠️ Not Unreal's: a Linked Asset state whose asset is named but not found now — not on this side, not compiling, being
+     * Not Unreal's: a Linked Asset state whose asset is named but not found now — not on this side, not compiling, being
      * compiled further up — keeps its parameters and overrides through validation, where Unreal's pointer is null only once
-     * the asset is gone; a Linked state whose subtree is gone has none, as Unreal's (StateTreeState.cpp:489-492), its link
-     * keeping the id and name it had.
+     * the asset is gone; a Linked state whose subtree is gone has none, as Unreal's
+     * ({@code UpdateParametersFromLinkedSubtree}), its link keeping the id and name it had.
      */
     @Test
     void aLinkedAssetNotFoundNowKeepsItsParametersAndALinkedStateWhoseSubtreeIsGoneHasNone() {
@@ -608,7 +610,7 @@ class StateTreeParameterOpsTest {
     }
 
     /**
-     * ⚠️ The same through the edits (2c-2 review): while its asset is not found, a Linked Asset state's override switched off
+     * The same through the edits: while its asset is not found, a Linked Asset state's override switched off
      * keeps its value and leaves the others — only the binding into exactly it goes — and the same asset picked again
      * changes nothing; another asset not found is Unreal's null pointer: none. Another one found gives its parameters, an
      * override of a property with the same id kept (Unreal's {@code MigrateToNewBagInstanceWithOverrides} — a copied asset's).
@@ -667,8 +669,9 @@ class StateTreeParameterOpsTest {
     }
 
     /**
-     * {@code StateTreeState.cpp:125-148, 228-239}: a Linked Asset state made a plain one loses the asset's parameters and its
-     * overrides; a state with parameters of its own made Linked or Linked Asset with nothing to link has none.
+     * Unreal's {@code UStateTreeState::PreEditChange} and {@code PostEditChangeChainProperty}: a Linked Asset state made a
+     * plain one loses the asset's parameters and its overrides; a state with parameters of its own made Linked or Linked
+     * Asset with nothing to link has none.
      */
     @Test
     void aStateLeavingOrEnteringALinkedTypeTakesWhatItLinksOrNothing() {

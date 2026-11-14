@@ -10,7 +10,7 @@ import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The search's rules</b> (doc 50 §5.2), on sections built by the real builder from blocks written by
+ * The search's rules (doc 50 §5.2), on sections built by the real builder from blocks written by
  * hand — one test per row of what a body can and cannot do.
  */
 class NavPathfinderTest {
@@ -288,7 +288,7 @@ class NavPathfinderTest {
     void aSwimmerClimbsOutOntoABankLevelWithTheWaterButNotOneHigher() {
         // the same channel with both banks level with the water (their tops the water block's top): the near one is
         // dropped from, the far one climbed out onto as vanilla's swimmer does (SwimmingMode.climbOut, doc 50
-        // §4.10 ②) — a walk out of the water, sixteen up, that costs a jump's air time; PARTIAL until the mover could
+        // §4.10 ②) — a walk out of the water, sixteen up, that costs a jump's air time
         NavTestWorld world = new NavTestWorld().ground();
         world.fill(5, -1, -8, 7, 0, 40, WATER).fill(5, -2, -8, 7, -2, 40, STONE);
         NavPathfinder.Result across = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
@@ -329,8 +329,8 @@ class NavPathfinderTest {
 
     @Test
     void aVineOverTheWaterIsNeitherABankNorAWall() {
-        // the same channel with vines hanging over all of it, their lowest a block above the water (G3a review N1):
-        // no bank to climb out onto, and nothing at all to a body that cannot hold on to them — it drops through them
+        // the same channel with vines hanging over all of it, their lowest a block above the water: no bank to climb
+        // out onto, and nothing at all to a body that cannot hold on to them — it drops through them
         // into the water from the near bank, swims under them, and climbs out onto the far one
         long vine = NavBlockInfo.of(NavBlockInfo.CLIMBABLE, 0, 0);
         NavTestWorld world = new NavTestWorld().ground();
@@ -450,7 +450,7 @@ class NavPathfinderTest {
 
     /**
      * Up a stair into ground not built yet, the section at the body's own height built beside it: the way goes on into
-     * the one above — what the column was looked through for a floor found not built (doc 50 §5.8 review C9, U6).
+     * the one above — what the column was looked through for a floor found not built (doc 50 §5.8).
      */
     @Test
     void aWayUpIntoGroundNotBuiltIsHeadedOnTo() {
@@ -470,7 +470,7 @@ class NavPathfinderTest {
         assertEquals(63.0, path.y(path.size() - 1), 1.0E-9);
     }
 
-    /** A body wider than a block goes on into ground not built yet as a narrow one does (doc 50 §5.8 review U6). */
+    /** A body wider than a block goes on into ground not built yet as a narrow one does (doc 50 §5.8). */
     @Test
     void aWideBodyHeadsOnIntoGroundNotBuiltToo() {
         NavTestWorld world = new NavTestWorld().ground();
@@ -481,13 +481,13 @@ class NavPathfinderTest {
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         NavPath path = result.path();
         assertTrue(path.isFrontier(), "a way on, through ground not built");
-        // its footprint over x 14 and 15, the last columns built: on from there, not a column short (review V9)
+        // its footprint over x 14 and 15, the last columns built: on from there, not a column short
         assertEquals(15.0, path.x(path.size() - 1), 1.0E-9, "from the last place it stands on built ground");
     }
 
     /**
      * Up a slope into ground not built yet, for a body two blocks wide: on into the section above, as a narrow body
-     * goes (doc 50 §5.8 review V5 — its way on looked at its own height only, and stopped at the top of what is built).
+     * goes (doc 50 §5.8). Its way on once looked at its own height only, and stopped at the top of what is built.
      */
     @Test
     void aWideBodyGoesUpIntoGroundNotBuiltToo() {
@@ -509,11 +509,11 @@ class NavPathfinderTest {
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         NavPath path = result.path();
         assertTrue(path.isFrontier(), "a way on, up into ground not built");
-        // which top step it goes on from is a tie the cost sums break (review F5): what it goes on into is the point
+        // which top step it goes on from is a tie the cost sums break: what it goes on into is the point
         assertEquals(4, unbuiltSectionY(path), "into the section above");
     }
 
-    /** Down a slope into ground not built yet, for a body two blocks wide: on into the section below (review F5). */
+    /** Down a slope into ground not built yet, for a body two blocks wide: on into the section below. */
     @Test
     void aWideBodyGoesDownIntoGroundNotBuiltToo() {
         // half a block a column down from -28 at x 10: -32 by x 18, the foot of what is built (sections down to
@@ -539,7 +539,7 @@ class NavPathfinderTest {
     /**
      * Off a cliff, for a wide body that drops a long way: on into the nearest section below that is not built, not the
      * farthest it could drop into — that one is out of the way a search goes on through ground not built, a section
-     * up or down from the start's and the goal's (doc 50 §5.8 review F2).
+     * up or down from the start's and the goal's (doc 50 §5.8).
      */
     @Test
     void aWideBodyThatDropsFarGoesOnIntoTheNearestSectionBelow() {
@@ -568,7 +568,7 @@ class NavPathfinderTest {
 
     /**
      * A search out of nodes on its way through ground not built yet goes on along the best guess it had open — a
-     * frontier path — not back to the built ground nearest the goal (doc 50 §5.8 review C3: round a wall, its foot).
+     * frontier path — not back to the built ground nearest the goal, which round a wall is its foot (doc 50 §5.8).
      */
     @Test
     void aSearchOutOfNodesInGroundNotBuiltGoesOnAlongItsBestGuess() {
@@ -583,9 +583,9 @@ class NavPathfinderTest {
 
     /**
      * A goal in built ground behind a wall the built ground does not get round, by unbuilt ground: the search in built
-     * ground cannot reach it, so a second goes on through what is not built — round the wall's end (doc 50 §5.8
-     * review T1: nothing else tests that second search). With all of the ground round the goal built, there is nothing
-     * to guess at, and no second search.
+     * ground cannot reach it, so a second goes on through what is not built — round the wall's end (doc 50 §5.8;
+     * nothing else tests that second search). With all of the ground round the goal built, there is nothing to guess
+     * at, and no second search.
      */
     @Test
     void aGoalTheBuiltGroundCannotReachIsSearchedForAgainThroughGroundNotBuilt() {
@@ -606,11 +606,11 @@ class NavPathfinderTest {
         assertEquals(NavPathfinder.Status.PARTIAL, control.status());
         assertFalse(control.path().isFrontier(), "as near as there is a way, and no guess");
         // and no second search: the first stops at its budget, the 4992 cells west of the wall more than it — a second
-        // would have gone through them all, and more (review T1 control: a frontier never comes of it either way)
+        // would have gone through them all, and more (a frontier never comes of it either way)
         assertEquals(NavQueryFilter.defaults().maxSearchNodes(), control.path().explored(), "one search");
 
         // on the server's own thread, one budget for both searches: the first went through the 3328 cells west of the
-        // wall, more than half of it — the second would not get past them — so there is none (review D5)
+        // wall, more than half of it — the second would not get past them — so there is none
         NavPathfinder serverThread = new NavPathfinder();
         serverThread.setOptimisticNodes(1);
         NavPathfinder.Result spare = serverThread.find(world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 25.5, 1.0, 0.5));
@@ -620,10 +620,10 @@ class NavPathfinderTest {
     }
 
     /**
-     * <b>An end just past a ledge's edge is the ledge's</b>, a start there too — Unreal puts both ends of a search on
-     * the mesh within its query extent ({@code findNearestPoly}, {@code DefaultQueryExtent} 50, 50, 250): a body held up
-     * by a ledge's edge, its middle over a three-block drop (G3c obstacle course: a body following somebody who stood
-     * there gave up). Nothing within the extent is still nothing.
+     * An end just past a ledge's edge is the ledge's, a start there too — Unreal puts both ends of a search on the mesh
+     * within its query extent ({@code findNearestPoly}, {@code DefaultQueryExtent} 50, 50, 250): a body held up by a
+     * ledge's edge, its middle over a three-block drop (on the obstacle course a body following somebody who stood there
+     * gave up). Nothing within the extent is still nothing.
      */
     @Test
     void anEndJustPastALedgesEdgeIsTheLedges() {
@@ -687,8 +687,7 @@ class NavPathfinderTest {
         world.maxSx = 1;
         world.maxSz = 1;
         // the goal by the built ground's south-east corner (+z is south), behind the wall: round its west end through
-        // what is built,
-        // or — shorter, as a guess — east off the built ground and back
+        // what is built, or — shorter, as a guess — east off the built ground and back
         NavPathfinder.Result result = find(world, WALKER, 0.5, 1.0, 0.5, 25.5, 1.0, 28.5);
         assertEquals(NavPathfinder.Status.SUCCESS, result.status(), "the whole way, through built ground");
         NavPath path = result.path();
@@ -719,7 +718,7 @@ class NavPathfinderTest {
                 find(world, WALKER, 0.5, 0.5, 5.5, 0.5).status());
     }
 
-    // ---- what is under a higher floor is not hidden by it (G2 review S1) ----
+    // ---- what is under a higher floor is not hidden by it ----
 
     @Test
     void aShutGateIsOpenedByThoseWhoCanNotJumpedOnto() {
@@ -736,7 +735,7 @@ class NavPathfinderTest {
                 NavPathfinder.Status.PARTIAL,
                 find(world, noGates, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
                 "a body that does not open gates stays this side");
-        // an add-on's gate kept for redstone: nobody's hand opens it (§5.10 second commit review 1)
+        // an add-on's gate kept for redstone: nobody's hand opens it
         world.set(5, 1, 0, gate & ~NavBlockInfo.BY_HAND);
         assertEquals(
                 NavPathfinder.Status.PARTIAL,
@@ -777,7 +776,7 @@ class NavPathfinderTest {
                 "too tall to pass under, and the slab's top is out of reach");
     }
 
-    // ---- water deep enough to go under (G2 review S4) ----
+    // ---- water deep enough to go under ----
 
     /** Ground at y = 0; a channel x 5..7 three blocks of water deep, its banks level with its bottom. */
     private static NavTestWorld deepChannel() {
@@ -808,7 +807,7 @@ class NavPathfinderTest {
                 "a body that neither swims nor walks under water does not cross");
     }
 
-    // ---- the rest of the G2 review's cases ----
+    // ---- more of what a body can and cannot do ----
 
     private static long oakDoor(int facing, boolean open) {
         return NavBlockInfo.withFacing(
@@ -964,7 +963,7 @@ class NavPathfinderTest {
     @Test
     void aSwimmerJumpsUpIntoWaterItSwims() {
         // a pool whose bed is a block above the ground, across the whole map: jumped up into, swum, dropped out of —
-        // a jump into water a body swims is no walk along the bottom (§5.10 review S1)
+        // a jump into water a body swims is no walk along the bottom
         NavTestWorld world =
                 new NavTestWorld().ground().fill(5, 1, -8, 7, 1, 40, STONE).fill(5, 2, -8, 7, 2, 40, WATER);
         NavPathfinder.Result across = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
@@ -1130,7 +1129,7 @@ class NavPathfinderTest {
     @Test
     void aDoorIsGoneThroughAlongItsAxisNeverClimbedUpInto() {
         // an iron door standing on a scaffolding tower: nobody's hand opens it, and climbing the tower up into it is no
-        // way in either — it is gone through along its axis or not at all (§5.10 review S3)
+        // way in either — it is gone through along its axis or not at all
         long scaffold = NavBlockInfo.of(NavBlockInfo.SCAFFOLDING, 16, 0) | NavBlockInfo.COLLIDES;
         long iron = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES, 3);
         NavTestWorld world = new NavTestWorld()
@@ -1558,7 +1557,7 @@ class NavPathfinderTest {
         world.fill(-60, 0, -60, 79, 0, 79, STONE).fill(75, 1, 75, 75, 5, 75, STONE);
         NavQueryFilter budget =
                 NavQueryFilter.defaults().toBuilder().maxSearchNodes(16_300).build();
-        // ⚠️ cell by cell alone: the region graph shows the pillar's top sealed off and stops the search at its foot
+        // cell by cell alone: the region graph shows the pillar's top sealed off and stops the search at its foot
         // (doc 50 §5.12 G4c) — a few hundred nodes, not the sixteen thousand this is about
         NavPathfinder finder = new NavPathfinder();
         finder.setRegionGraph(false);

@@ -14,7 +14,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What every edit is followed by</b> ({@link StateTreeEditorValidation}) — Unreal's {@code ValidateStateTree}, step by
+ * What every edit is followed by ({@link StateTreeEditorValidation}) — Unreal's {@code ValidateStateTree}, step by
  * step: parents set again, duplicated ids made unique with their bindings copied, bindings into what is gone dropped and the
  * rest kept, link names caught up, what the schema forbids cleared, the theme kept whole. Research {@code ue-editor.md} §8.5.
  */

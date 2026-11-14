@@ -12,9 +12,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A velocity asked for rather than a direction</b> — Unreal's {@code EMoveInputType::Velocity},
- * and the branch of {@code UMovementUtils::ComputeVelocity} that reads it
- * ({@code MovementUtils.cpp:41-63}).
+ * A velocity asked for rather than a direction — Unreal's {@code EMoveInputType::Velocity}, and the branch of
+ * {@code UMovementUtils::ComputeVelocity} that reads it.
  *
  * <p>Three rules, each tested where it can be told apart from its neighbours: the velocity is capped
  * at the mode's own top speed; it is accelerated to only when the settings say so
@@ -78,7 +77,7 @@ class VelocityInputTest {
     /**
      * Off, the body has the velocity on the next tick — Unreal's "just set velocity directly".
      *
-     * <p>⚠️ Four blocks a second, which one tick of acceleration cannot reach: at two, accelerating
+     * <p>Four blocks a second, which one tick of acceleration cannot reach: at two, accelerating
      * and taking it outright both arrive in a tick, and this could not tell them apart.
      */
     @Test
@@ -115,7 +114,7 @@ class VelocityInputTest {
     }
 
     /**
-     * ⭐ <b>Even accelerating, a body already going faster is brought down at once</b> — "so we don't
+     * Even accelerating, a body already going faster is brought down at once — "so we don't
      * slide through the destination if we can't brake fast enough". Braked instead, a path follower
      * asking for 1 block a second from 4 would still be doing more than one a tick later.
      */

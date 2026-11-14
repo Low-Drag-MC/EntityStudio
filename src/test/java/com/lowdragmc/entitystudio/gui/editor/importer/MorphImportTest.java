@@ -21,8 +21,8 @@ import org.junit.jupiter.api.io.TempDir;
  * test is the real {@code targets} / {@code extras.targetNames} path rather than a re-derivation of
  * it. One shape moves a single vertex, the other moves nothing at all.
  *
- * <p>⚠️ The mesh here is <b>unskinned</b> on purpose: that is the path where the importer bakes, and
- * therefore the only one where the "a delta is a vector, not a point" rule can be caught.
+ * <p>The mesh is unskinned on purpose: that is the path where the importer bakes, and so the only one where the "a
+ * delta is a vector, not a point" rule can be caught.
  */
 class MorphImportTest {
 
@@ -97,7 +97,7 @@ class MorphImportTest {
 
     /** @param scale the import scale, which is the half of the bake this test cares about */
     private ImportResult importWith(float scale, boolean rotate) throws IOException {
-        // ⚠️ fitHeight 0: this test measures the bake that `scale` asks for, and a fit height would
+        // fitHeight 0: this test measures the bake that `scale` asks for, and a fit height would
         // compute a scale of its own from the model's size instead (ImportSettings.fitHeight)
         ImportResult result = new GltfImporter()
                 .importModel(writeMorphGltf().toFile(), new ImportSettings(scale, rotate, false, false, 0f));
@@ -133,11 +133,10 @@ class MorphImportTest {
     }
 
     /**
-     * ⚠️⚠️ The rule this whole test file exists for. The node sits ten units along X and the import
-     * scale is two, so a vertex at {@code (1,0,0)} lands at {@code (22,0,0)} — while the shape that
-     * moved it one unit must come out at <b>two</b> units, not twelve. Anything that treats the delta
-     * as a point puts the node's offset into every shape, and the mesh flies apart the moment a
-     * weight goes above zero.
+     * The rule this file exists for. The node sits ten units along X and the import scale is two, so a vertex at
+     * {@code (1,0,0)} lands at {@code (22,0,0)} — while the shape that moved it one unit must come out at two units,
+     * not twelve. Treating the delta as a point puts the node's offset into every shape, and the mesh flies apart the
+     * moment a weight goes above zero.
      */
     @Test
     void theBakeScalesTheDeltaWithoutMovingIt() throws IOException {

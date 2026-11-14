@@ -11,7 +11,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A compiler message says which state it is about</b> — Unreal's {@code FStateTreeCompilerLogStateScope}, which the editor's
+ * A compiler message says which state it is about — Unreal's {@code FStateTreeCompilerLogStateScope}, which the editor's
  * Compiler Results use to select the state a message is clicked for: what is said while a state is made, while its tasks and
  * parameters are, while its transitions are and while its considerations are carries the state; what is said about the tree
  * itself, after the states, carries none.

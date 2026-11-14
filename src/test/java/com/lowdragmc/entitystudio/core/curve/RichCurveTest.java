@@ -48,8 +48,7 @@ class RichCurveTest {
         return curve;
     }
 
-    // ------------------------------------------------------------------------------------------------------ no keys,
-    // one key
+    // ---- no keys, one key ----
 
     @Test
     void aCurveWithNoKeysReadsTheCallersDefaultUnlessItHasOneOfItsOwn() {
@@ -78,8 +77,7 @@ class RichCurveTest {
         assertFalse(curve.isEmpty());
     }
 
-    // ------------------------------------------------------------------------------------------------------ one
-    // segment
+    // ---- one segment ----
 
     @Test
     void aLinearSegmentIsAStraightLine() {
@@ -147,8 +145,7 @@ class RichCurveTest {
         assertEquals(7f, last.eval(1f));
     }
 
-    // ------------------------------------------------------------------------------------------------------
-    // extrapolation
+    // ---- extrapolation ----
 
     @Test
     void constantExtrapolationHoldsTheEndValues() {
@@ -266,8 +263,7 @@ class RichCurveTest {
         assertEquals(Integer.MIN_VALUE >> 1, RichCurve.floorToInt(Float.NaN));
     }
 
-    // ------------------------------------------------------------------------------------------------------ weighted
-    // tangents
+    // ---- weighted tangents ----
 
     /**
      * A line y = t with the first key's leaving side weighted a third of the chord along its tangent ({@code √2 / 3}): the
@@ -385,8 +381,7 @@ class RichCurveTest {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------ automatic
-    // tangents
+    // ---- automatic tangents ----
 
     /** (0,0) (1,2) (3,6), all cubic Auto: the inner one is ((2 - 0) + (6 - 2)) / (3 - 0) = 2 both ways; the ends are flat. */
     @Test
@@ -483,8 +478,7 @@ class RichCurveTest {
         assertEquals(3f, curve.key(1).leaveTangent);
     }
 
-    // ------------------------------------------------------------------------------------------------------ key
-    // operations
+    // ---- key operations ----
 
     @Test
     void addingAKeyDoesNotWorkTheTangentsOutAndSettingAValueDoes() {
@@ -634,7 +628,7 @@ class RichCurveTest {
         assertTrue(curve(RichCurveInterpMode.LINEAR, 0f, 3f, 1f, 3.1f).isConstant(0.2f));
     }
 
-    // ------------------------------------------------------------------------------------------------------ ranges
+    // ---- ranges ----
 
     @Test
     void theTimeRangeIsTheEndKeys() {
@@ -662,8 +656,7 @@ class RichCurveTest {
         assertEquals(new RichCurve.Range(0f, 0f), hill.valueRange(), "only cubic segments are looked along");
     }
 
-    // ------------------------------------------------------------------------------------------------------ keys and
-    // copies
+    // ---- keys and copies ----
 
     @Test
     void keysCompareAsUnrealsDo() {

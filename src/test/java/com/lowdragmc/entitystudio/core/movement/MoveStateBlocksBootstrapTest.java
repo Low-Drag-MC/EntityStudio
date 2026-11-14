@@ -12,25 +12,21 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Every move-state block must be registered before a packet can arrive, and the list that does it
- * must be complete.</b>
+ * Every move-state block must be registered before a packet can arrive, and the list that does it must be complete.
  *
- * <p>⚠️ The bug this exists for is only visible with two clients, and it was reported as an animation
- * problem. A block registers as a side effect of its declaring class loading —
- * {@code CharacterMoveBlock.TYPE} is touched the first time a {@code WalkingMode} runs — and
- * {@link MoveState#schema()} is built from {@link MoveStateBlocks#sorted()}. A <b>watcher never runs
- * a mode</b>: it is told the answer. So its schema was short, the state message describing a walking
- * character was decoded against it, the block was never allocated, {@code isGrounded()} answered
- * false for ever, and the animation blueprint put a walking body into its in-air state. On screen:
- * a model that drifts without animating. Nothing threw and nothing was logged — the shape digest
- * that would have caught it is only written on a <i>full</i> message, and a delta carries no shape.
+ * <p>The bug this exists for is only visible with two clients, and was reported as an animation problem. A block
+ * registers as a side effect of its declaring class loading — {@code CharacterMoveBlock.TYPE} is touched the first
+ * time a {@code WalkingMode} runs — and {@link MoveState#schema()} is built from {@link MoveStateBlocks#sorted()}. A
+ * watcher never runs a mode: it is told the answer. So its schema was short, the state message describing a walking
+ * character was decoded against it, the block was never allocated, {@code isGrounded()} answered false for ever, and
+ * the animation blueprint put a walking body into its in-air state: a model that drifts without animating. Nothing
+ * threw and nothing was logged — the shape digest that would have caught it is only written on a full message, and
+ * a delta carries no shape.
  *
- * <p>{@link MoveStateBlocks#bootstrap()} fixes it by registering eagerly at common setup. This test
- * covers the half a fix like that always leaves behind: <b>somebody adds a second block and forgets
- * to list it</b>, which brings the silent failure straight back. It is deliberately the same test
- * {@code LayeredMovesBootstrapTest} is, because the two registries had the same latent fault and one
- * of them was fixed a round earlier — the javadoc there even said this class "has the same shape and
- * is protected only by accident", which turned out to be the whole story.
+ * <p>{@link MoveStateBlocks#bootstrap()} fixes it by registering eagerly at common setup. This test covers the half
+ * such a fix leaves behind: somebody adds a block and forgets to list it, which brings the silent failure straight
+ * back. Deliberately the same test as {@code LayeredMovesBootstrapTest}: the two registries had the same latent
+ * fault.
  */
 class MoveStateBlocksBootstrapTest {
 
@@ -45,11 +41,10 @@ class MoveStateBlocksBootstrapTest {
     }
 
     /**
-     * ⚠️ <b>The one that fails when somebody adds a block and forgets the list.</b>
+     * The one that fails when somebody adds a block and forgets the list.
      *
-     * <p>Reads the compiled classes rather than trusting the registry: asking the registry what it
-     * contains after touching everything would answer "everything", which is the question that
-     * cannot fail.
+     * <p>Reads the compiled classes rather than trusting the registry: asking the registry what it contains after
+     * touching everything would answer "everything", which cannot fail.
      */
     @Test
     void everyDeclaredBlockIsInTheBootstrapList() {
@@ -68,7 +63,7 @@ class MoveStateBlocksBootstrapTest {
                 if (!MoveStateBlockType.class.isAssignableFrom(field.getType())) {
                     continue;
                 }
-                // ⚠️ Static only — see the note on the same line in MoveIntentBlocksBootstrapTest:
+                // Static only — see the note on the same line in MoveIntentBlocksBootstrapTest:
                 // an instance field of this type reaches Field.get(null), which throws NPE and is
                 // not one of the exceptions caught below.
                 if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {

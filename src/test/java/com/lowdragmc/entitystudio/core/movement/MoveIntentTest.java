@@ -18,21 +18,20 @@ import org.joml.Vector3fc;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A request is a collection of blocks, and the point of that is that somebody else can add one.</b>
+ * A request is a collection of blocks, and the point of that is that somebody else can add one.
  *
- * <p>So the tests here are mostly written from the position of a third party: a block this package
- * has never heard of is declared below, and every assertion is about it surviving the trip a request
- * makes — authored, recorded, encoded, decoded, handed to the solver, replayed. That is deliberate.
- * A test that only exercised {@link CharacterIntentBlock} would pass just as happily on a
- * {@code MoveIntent} with six fixed fields, which is exactly the design this replaced.
+ * <p>So the tests are mostly written from a third party's position, deliberately: a block this package has never
+ * heard of is declared below, and the assertions are about it surviving the trip a request makes — authored,
+ * recorded, encoded, decoded, handed to the solver, replayed. A test that only exercised {@link CharacterIntentBlock}
+ * would pass just as happily on a {@code MoveIntent} with six fixed fields, the design this replaced.
  */
 class MoveIntentTest {
 
     /**
-     * A block nothing in {@code core} knows about — <b>the whole extension point, as a test double.</b>
+     * A block nothing in {@code core} knows about — the whole extension point, as a test double.
      *
-     * <p>Registered once, statically, exactly the way a mod would. It is deliberately not a
-     * variation on the character block: it has a bool and a float and no relationship to legs.
+     * <p>Registered once, statically, exactly the way a mod would. Deliberately not a variation on the character
+     * block: a bool and a float and no relationship to legs.
      */
     static final class ParryBlock implements MoveIntentBlock {
 
@@ -73,12 +72,10 @@ class MoveIntentTest {
     }
 
     /**
-     * ⚠️ <b>The one that would have failed against the old design, and it is the reason for all of
-     * this.</b>
+     * The one that would fail against a request of fixed fields, and the reason for all of this.
      *
-     * <p>A block declared outside this package is written by the same schema the character block is,
-     * comes back with its values, and needed no edit to {@link MoveIntent}, to {@code MoveBatch}'s
-     * encoder or to the wire format to do it.
+     * <p>A block declared outside this package is written by the same schema the character block is, comes back with
+     * its values, and needed no edit to {@link MoveIntent}, to {@code MoveBatch}'s encoder or to the wire format.
      */
     @Test
     void aThirdPartyBlockSurvivesTheWire() {
@@ -100,10 +97,9 @@ class MoveIntentTest {
     /**
      * A request that carries nothing decodes as a request that asks for nothing.
      *
-     * <p>Absence is not a case on the wire — every field is written every time, a block nobody
-     * allocated writing its defaults — which is the decision {@code MoveStateCodec} already records.
-     * What has to hold is that the two forms are <i>equivalent</i>, and that is what
-     * {@link MoveIntent#matches} says.
+     * <p>Absence is not a case on the wire — every field is written every time, a block nobody allocated writing its
+     * defaults — the decision {@code MoveStateCodec} records. What has to hold is that the two forms are equivalent,
+     * which is what {@link MoveIntent#matches} says.
      */
     @Test
     void anEmptyRequestRoundTripsAsEquivalent() {
@@ -128,7 +124,7 @@ class MoveIntentTest {
     }
 
     /**
-     * ⚠️ A block the source does not carry must be <b>cleared</b>, not left standing.
+     * A block the source does not carry must be cleared, not left standing.
      *
      * <p>A recorded move is replayed by copying it back over the live one. Keeping a block the
      * replayed request never had would reproduce a button that was not held, and it would do so only
@@ -181,11 +177,11 @@ class MoveIntentTest {
     }
 
     /**
-     * ⚠️ <b>Every button reaches the mover.</b>
+     * Every button reaches the mover.
      *
-     * <p>{@link MoveIntent#applyTo} used to set four named flags, so a button added later could be
-     * authored, recorded and sent and then silently stop at the mover's door. {@code LOOK} is the
-     * deliberate exception — the call above it is the authoritative statement of that.
+     * <p>{@link MoveIntent#applyTo} used to set four named flags, so a button added later could be authored, recorded
+     * and sent and then silently stop at the mover's door. {@code LOOK} is the deliberate exception:
+     * {@code setControlRotation} is the authoritative statement of it.
      */
     @Test
     void applyingHandsOverEveryFlagAndEveryBlock() {
@@ -211,7 +207,7 @@ class MoveIntentTest {
     }
 
     /**
-     * <b>The facing a producer decided crosses the wire and reaches the mover</b> — the whole of
+     * The facing a producer decided crosses the wire and reaches the mover — the whole of
      * how an orientation intent gets from the client's producer to the server's solver, which never
      * sees the producer or its flags.
      */
@@ -231,10 +227,10 @@ class MoveIntentTest {
         assertEquals(-0.8f, target.orientation.z, 1e-6f);
     }
 
-    // ---- R4: the rest of Unreal's character inputs ----
+    // ---- the rest of Unreal's character inputs ----
 
     /**
-     * A velocity input crosses the wire and reaches the mover as a velocity — <b>zero included</b>,
+     * A velocity input crosses the wire and reaches the mover as a velocity — zero included,
      * which is "stop" and not "nothing asked", so it may not be dropped the way an idle stick is.
      */
     @Test
@@ -271,8 +267,8 @@ class MoveIntentTest {
     }
 
     /**
-     * ⭐⭐ <b>A base-relative request means the same thing on the deck however far the deck has
-     * turned by the time it is simulated.</b> Made relative against a base facing 30°, applied
+     * A base-relative request means the same thing on the deck however far the deck has turned by the time it is
+     * simulated. Made relative against a base facing 30°, applied
      * against the same base now facing 120°: every direction in it has turned the 90° the base
      * did, and nothing else has.
      */

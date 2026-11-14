@@ -15,19 +15,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Which components tick, in what order, how often, and with how much time.</b>
- *
- * <p>The tick used to be a recursive walk over the tree ({@code ESObject.tickSubtree}) that called
- * every component it found. That is not a cost problem — the walk pruned on
- * {@code hasComponentsInSubtree} and a 25-bone entity only ever visited three or four objects — it is
- * an <i>expressiveness</i> problem: a walk cannot put a component of one prefab before a component of
- * another, and it has nowhere to record that a kind of component has no tick at all.
- *
- * <p>So the walk became {@link ESUpdateList}, and this is what it has to be true of.
+ * Which components tick, in what order, how often, and with how much time: what {@link ESUpdateList} has to be true
+ * of. It replaced a recursive walk over the tree, not for cost but because a walk cannot put a component of one
+ * prefab before a component of another, and has nowhere to record that a kind of component has no tick at all.
  */
 class ComponentTickTest {
 
-    /** {@code ESComponent.enabled} is a {@code @Configurable boolean}; see {@code HeadlessAccessors}. */
+    /** {@code ESComponent.enabled} is a {@code @Persisted boolean}; see {@code HeadlessAccessors}. */
     @BeforeAll
     static void registerAccessors() {
         HeadlessAccessors.registerAll();
@@ -77,11 +71,7 @@ class ComponentTickTest {
         public void deserialize(CompoundTag tag) {}
     }
 
-    /**
-     * A component that <b>does not override {@code updateTick}</b> — which is now the whole of "this
-     * kind does not tick". It counts the calls it would receive, so the assertion is that it received
-     * none rather than that it was declared out.
-     */
+    /** A component that does not override {@code updateTick}, which is the whole of "this kind does not tick". */
     static final class Silent extends ESComponent {
         static final String TYPE = "es_test_silent";
 
@@ -104,12 +94,9 @@ class ComponentTickTest {
     // ---- the list, and what is in it ----
 
     /**
-     * A tree with no owner does not tick, and there is no longer a way to make it.
-     *
-     * <p>{@code ESObject.tickSubtree} was public and gated on nothing but the object's own flag, so a
-     * half-built tree — one being deserialized, one part-way through a deep copy — could be advanced
-     * by anything holding a reference to a node. Now the only entry point is the object that owns the
-     * tree, and a tree is only owned once it is whole.
+     * A tree with no owner does not tick, and there is no way to make it: the only entry point is the object that owns
+     * the tree, and a tree is owned only once it is whole. A tick reachable from any node once let a half-built tree
+     * (being deserialized, part-way through a copy) be advanced.
      */
     @Test
     void onlyTheOwnerOfATreeCanTickIt() {
@@ -125,13 +112,10 @@ class ComponentTickTest {
     }
 
     /**
-     * <b>A class that does not override {@code updateTick} is not in the list at all.</b>
-     *
-     * <p>Unreal's {@code bCanEverTick = false}: the tick function is never registered, so there is
-     * nothing to skip per tick either. Ours is not declared but read off the class
-     * ({@link ESComponent#participatesInTick()}), so it cannot disagree with the class the way a
-     * declaration could — five types used to say {@code neverTicks()} and a reflection test existed
-     * to check that they meant it.
+     * A class that does not override {@code updateTick} is not in the list at all: Unreal's
+     * {@code bCanEverTick = false}, where the tick function is never registered. Ours is read off the class
+     * ({@link ESComponent#participatesInTick()}) rather than declared, so it cannot disagree with the class the way a
+     * declaration could.
      */
     @Test
     void aClassThatDoesNotOverrideTheHookIsNotTicked() {
@@ -149,12 +133,9 @@ class ComponentTickTest {
     }
 
     /**
-     * ⚠️ <b>Registration has nothing to do with it.</b>
-     *
-     * <p>Taking part used to be a property of the <i>type</i>, which meant an unregistered id — what
-     * every component a test builds inline has — had to default to "ticks" or none of them would ever
-     * run. Reading it off the class makes registered and unregistered the same rule, and this is the
-     * case that used to need the exception.
+     * Registration has nothing to do with it. Read off the class, registered and unregistered ids (what every
+     * component a test builds inline has) follow the same rule; as a property of the type, an unregistered id needed an
+     * exception defaulting it to "ticks".
      */
     @Test
     void anUnregisteredKindTicksIfItsClassOverridesTheHook() {
@@ -169,12 +150,9 @@ class ComponentTickTest {
     }
 
     /**
-     * The list is rebuilt from {@link ESObject#structureEpoch()}, so nothing has to remember to
-     * invalidate it — and every path that can change what is in a subtree has to bump that.
-     *
-     * <p>This is {@code ESObjectTest.theComponentSkipSurvivesEveryStructuralChange} moved to where the
-     * walk went. It is the same four paths, and a missed one is still the same silent failure: a
-     * component that is in the tree, is switched on, and never runs.
+     * The list is rebuilt from {@link ESObject#structureEpoch()}, so nothing has to remember to invalidate it, and
+     * every path that can change what is in a subtree has to bump that. A missed one is a silent failure: a component
+     * in the tree, switched on, that never runs.
      */
     @Test
     void everyStructuralChangeReachesTheList() {
@@ -210,12 +188,9 @@ class ComponentTickTest {
     }
 
     /**
-     * A component that arrives <b>during</b> a tick first runs on the next one.
-     *
-     * <p>A real change from the walk, which was live and would have reached it in the same tick. This
-     * is the better definition and it is worth pinning rather than tolerating: what runs this tick is
-     * decided once, at the top of the tick, instead of by where in a traversal somebody happened to
-     * add something. Nested prefabs are what does this — one level per tick.
+     * A component that arrives during a tick first runs on the next one (the old live walk reached it in the same
+     * tick). Pinned as the better definition: what runs this tick is decided once, at the top of the tick, not by
+     * where in a traversal something was added. Nested prefabs do this, one level per tick.
      */
     @Test
     void aComponentAddedDuringATickRunsOnTheNextOne() {
@@ -242,11 +217,9 @@ class ComponentTickTest {
     }
 
     /**
-     * A component that leaves the tree mid-tick is not ticked, even though the array still names it.
-     *
-     * <p>The list is a snapshot and is deliberately not re-derived to cope with this. It does not have
-     * to be: leaving a tree pushes {@code onDisable} through the subtree, and the flag that push
-     * maintains is the flag {@code pollTick} gates on. That is the whole reason the snapshot is safe.
+     * A component that leaves the tree mid-tick is not ticked, even though the array still names it. The list is a
+     * snapshot, deliberately not re-derived for this: leaving a tree pushes {@code onDisable} through the subtree, and
+     * the flag that push maintains is the one {@code pollTick} gates on. That is why the snapshot is safe.
      */
     @Test
     void aComponentRemovedDuringATickDoesNotStillGetIt() {
@@ -274,14 +247,11 @@ class ComponentTickTest {
     // ---- order ----
 
     /**
-     * <b>Tick order spans every mount, which is the whole reason the list is flat.</b>
+     * Tick order spans every mount, which is why the list is flat. A boss's mover has to run before the blueprint on
+     * its wings reads it, and the wings are a different prefab; no traversal of either tree can express that.
      *
-     * <p>A boss's mover has to run before the blueprint on its wings reads it, and the wings are a
-     * different prefab. No traversal of either tree can express that — whichever prefab happened to be
-     * attached first would win, and nothing would report that it went the wrong way.
-     *
-     * <p>Built here out of two roots in the <i>wrong</i> document order on purpose: the late one
-     * declares the earlier tick order, so an implementation that kept document order fails.
+     * <p>Two roots in the wrong document order on purpose: the late one declares the earlier tick order, so an
+     * implementation that kept document order fails.
      */
     @Test
     void tickOrderBeatsDocumentOrderAndSpansTrees() {
@@ -366,10 +336,8 @@ class ComponentTickTest {
     }
 
     /**
-     * Setting the interval to what it already is does nothing.
-     *
-     * <p>Not a micro-optimisation — it is what lets a component write {@code setTickInterval(RETRY)}
-     * from inside every attempt without rescheduling itself to never.
+     * Setting the interval to what it already is does nothing, which lets a component write
+     * {@code setTickInterval(RETRY)} from inside every attempt without rescheduling itself to never.
      */
     @Test
     void reassertingAnIntervalFromInsideTheTickDoesNotStarveIt() {

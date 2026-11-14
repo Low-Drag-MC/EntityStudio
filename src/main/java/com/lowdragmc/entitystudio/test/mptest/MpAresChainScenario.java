@@ -25,20 +25,19 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The Wither Queen's chain, watched from the other machine.</b>
+ * The Wither Queen's chain, watched from the other machine.
  *
- * <p>Every move of hers is a Gameplay Ability the driver's client predicts and the server runs, and
- * whose montage the server replicates to everybody else. So what a second player sees is the whole
- * claim: the four stages of Normal A in order, each one taking over from the one before — decided by
- * tags on the driver's copy and again on the server's — then a skill, then the block going up and,
- * when the key is let go, coming down, then a dodge in the direction the driver's keys said.
+ * <p>Every move of hers is a Gameplay Ability the driver's client predicts and the server runs, and whose montage the
+ * server replicates to everybody else. So what a second player sees is the whole claim: the four stages of Normal A in
+ * order, each taking over from the one before (decided by tags on the driver's copy and again on the server's), then a
+ * skill, then the block going up and, when the key is let go, coming down, then a dodge in the direction the driver's
+ * keys said.
  *
- * <p>⭐ And the server's check on the travel. A queued stage starts on the driver at the frame the
- * stage before hands over, and on the server at the same frame of the server's own copy of it; the
- * driver's request to be moved by it has to find the server's play already there, or the server
- * refuses the travel and the two copies of her part ways.
+ * <p>And the server's check on the travel. A queued stage starts on the driver at the frame the stage before hands
+ * over, and on the server at the same frame of the server's own copy; the driver's request to be moved by it has to
+ * find the server's play already there, or the server refuses the travel and the two copies of her part ways.
  *
- * <p>⚠️ Seeded: the prefab is written by {@code es_ares_wither_queen} into a library this run copies.
+ * <p>Seeded: the prefab is written by {@code es_ares_wither_queen} into a library this run copies.
  */
 @LDLRegister(
         name = "es_mp_ares_chain",
@@ -84,10 +83,9 @@ public class MpAresChainScenario implements MPScenario {
                     Map<String, String> sections = new ConcurrentHashMap<>();
                     ctx.put(STARTS, starts);
                     ctx.put(SECTIONS, sections);
-                    // ⚠️ Heard as each one starts, not polled for. A dodge is on this copy for a few
-                    // frames — played at the server's position when its record arrives, stopped when
-                    // the next says it is over — and a poll that only began after a key press and a
-                    // barrier sometimes found it already gone
+                    // Heard as each one starts, not polled for: a dodge is on this copy for a few frames (played at the
+                    // server's position when its record arrives, stopped when the next says it is over), and a poll
+                    // that only began after a key press and a barrier sometimes found it already gone
                     blueprintOn(ctx).montages().addListener(new MontageListener() {
                         @Override
                         public void onMontageStarted(MontageInstance instance) {
@@ -194,10 +192,9 @@ public class MpAresChainScenario implements MPScenario {
     }
 
     /**
-     * Waits until the watcher has seen {@code move} start. ⚠️ On the watcher and by the move rather
-     * than a fixed sleep: the next tap has to land while this move is playing, and the watcher is the
-     * copy that was never told which key was pressed. Read off what its listener heard, so a move
-     * already over by the time this looks still counts.
+     * Waits until the watcher has seen {@code move} start. On the watcher and by the move rather than a fixed sleep:
+     * the next tap has to land while this move is playing, and the watcher is the copy that was never told which key
+     * was pressed. Read off what its listener heard, so a move already over by the time this looks still counts.
      */
     private static void awaitOnWatcher(MPScenarioBuilder s, String move) {
         s.client(EsMpStage.WATCHER, "the watcher sees " + move, b -> b.timeoutMs(20_000)
@@ -205,14 +202,14 @@ public class MpAresChainScenario implements MPScenario {
                         .contains(move)));
     }
 
-    /** The driver's animation component as this client has it — the proxy it draws. */
+    /** The driver's animation component as this client has it: the proxy it draws. */
     @Nullable
     private static AnimationBlueprintComponent blueprintOn(TestContext ctx) {
         Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
         return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
     }
 
-    /** ⚠️ {@code isActive()}: a montage cut by the next keeps reporting itself while it fades. */
+    /** {@code isActive()}: a montage cut by the next keeps reporting itself while it fades. */
     @Nullable
     private static MontageInstance activeOn(TestContext ctx, String montageName) {
         AnimationBlueprintComponent blueprint = blueprintOn(ctx);

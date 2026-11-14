@@ -140,20 +140,14 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A montage owns the body's facing for as long as it plays — even when its animation
-     * does not turn at all.</b>
+     * A montage owns the body's facing for as long as it plays, even when its animation does not turn at all. This is
+     * how "the camera cannot steer my character in the middle of an attack" is expressed, and Unreal needs no switch
+     * for it: the extraction returns a whole transform, a clip that does not rotate yields a zero angular velocity,
+     * and the mixer takes an override's angular velocity whole ({@code UMovementMixer::MixLayeredMove}). So the mode's
+     * turn is replaced by nothing and the body holds its heading.
      *
-     * <p>This is how "the camera cannot steer my character in the middle of an attack" is
-     * expressed, and it has no switch in Unreal because it does not need one: the extraction
-     * returns a whole transform, a clip that does not rotate yields a <b>zero</b> angular velocity,
-     * and an override's angular velocity is taken whole by the mixer
-     * ({@code MovementMixer.cpp:80-92}). So the mode's turn is replaced by nothing, and the body
-     * holds its heading.
-     *
-     * <p>⚠️⚠️ This assertion is the <b>opposite</b> of the one that stood here, which required a
-     * clip with no heading to propose nothing so that the mode kept turning. That was a workaround
-     * for the other half being missing — the move produced no angular velocity at all then — and
-     * it is what made the feature above impossible. See the note in {@code generateMove}.
+     * <p>Requiring a clip with no heading to propose nothing, so the mode kept turning, was once a workaround and is
+     * what made this impossible; see the note in {@code generateMove}.
      */
     @Test
     void aMontageHoldsTheFacingEvenWhenItsClipDoesNotTurn() {
@@ -183,23 +177,20 @@ class MontageRootMotionMoveTest {
         generate(group, 0.05f);
         assertTrue(out.hasAngularVelocity, "this one really does turn");
         assertTrue(Math.abs(out.angularYaw) > 1f, "and by a real amount, got " + out.angularYaw);
-        // ⚠️ And that the turn is an ANIMATION's. This move is the only thing that says so, and it
-        // is the one thing SharedSettings.characterMovement().allowTurnDuringRootMotion tests for — unmarked, the
-        // opt-in
-        // that lets a player keep steering during an attack would be about a kind of move that
-        // never occurs, and would silently do nothing with every assertion above still green.
+        // And that the turn is an animation's. Only this move says so, and it is what allowTurnDuringRootMotion tests
+        // for: unmarked, the opt-in that lets a player keep steering during an attack would silently do nothing with
+        // every assertion above still green.
         assertTrue(out.angularIsRootMotion, "and it came out of a clip");
     }
 
     /**
-     * ⭐⭐⭐ <b>A clip that turns as it travels carries the body along the root's own path</b> —
-     * straight, when the root went straight while it turned.
+     * A clip that turns as it travels carries the body along the root's own path: straight, when the root went
+     * straight while it turned.
      *
-     * <p>⚠️ The travel is in the heading the clip has turned the body to so far, as Unreal extracts
-     * it ({@code AnimSequence.cpp:1653}). Taken in the clip's space instead, the facing it is turned
-     * by already holds every degree turned so far, and the lunge comes out an arc — a quarter turn
-     * puts it three blocks from here. That arc was hf_man's finisher going backwards through its spin
-     * and missing what it was swung at.
+     * <p>The travel is in the heading the clip has turned the body to so far, as Unreal extracts it (relative, in
+     * {@code UAnimSequence::ExtractRootMotionFromRange}). Taken in the clip's space instead, the facing it is turned
+     * by already holds every degree turned so far and the lunge comes out an arc, a quarter turn putting it three
+     * blocks from here; that arc once sent a finisher backwards through its spin, missing what it was swung at.
      */
     @Test
     void aClipThatTurnsAsItTravelsCarriesTheBodyAlongTheRootsOwnPath() {
@@ -222,9 +213,9 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * And across a segment boundary: travel after a turn is in the heading the turn left — Unreal's
-     * {@code FRootMotionMovementParams::Accumulate} ({@code AnimationAsset.h:744}), which is what a
-     * warp window reading ahead over several segments gets.
+     * And across a segment boundary: travel after a turn is in the heading the turn left, as Unreal's
+     * {@code FRootMotionMovementParams::Accumulate}, which is what a warp window reading ahead over several segments
+     * gets.
      */
     @Test
     void travelAfterATurnIsInTheHeadingTheTurnLeft() {
@@ -282,9 +273,8 @@ class MontageRootMotionMoveTest {
         // two segments: the first offers its travel, the second does not
         Clip offered = lunge("offered", 4f, true);
         Clip declined = lunge("declined", 40f, false);
-        // ⚠️ Two SEGMENTS, one section: the clamp in the move is per section, so reading across a
-        // segment boundary — which is what a light chain cut out of one take does every stage — is
-        // untouched by it. That is the distinction, and this is where it is asserted.
+        // Two segments, one section: the clamp in the move is per section, so reading across a segment boundary
+        // (what a light chain cut out of one take does every stage) is untouched by it.
         Montage asset = montage(offered, declined);
         env.assets = library(asset, offered, declined);
         LayeredMoveGroup group = new LayeredMoveGroup();
@@ -307,19 +297,14 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>It stops at the edge of the section it was anchored in.</b>
+     * It stops at the edge of the section it was anchored in. The position here is linear and a montage's is not: one
+     * that reaches the end of a section with nothing linked from it parks there and blends out, while this would walk
+     * on into the next segment and carry the body by a clip nothing is playing. Reported as an attack stepping back
+     * after it ended, which was not in its animation: it was the next section's.
      *
-     * <p>The position here is linear and a montage's is not: one that reaches the end of a section
-     * with nothing linked from it <b>parks</b> there and blends out, while this would walk on into
-     * the next segment and carry the body by a clip nothing is playing.
-     *
-     * <p>Reported on the withered example's heavy — four attacks laid end to end as four sections,
-     * where the clip after {@code attacka2} opens by hopping backwards: <i>"attacka2 放完后会往后退
-     * 一步，为啥啊？动画里面似乎没有这个东西"</i>. It was not in the animation. It was the next one's.
-     *
-     * <p>⚠️ The section is read from {@link MontageRootMotionMove#startPosition}, so a move anchored
-     * in the <b>second</b> section is clamped to that one — which is what a chain that continues
-     * gets, because every section change re-anchors ({@code AnimationBlueprintComponent}).
+     * <p>The section is read from {@link MontageRootMotionMove#startPosition}, so a move anchored in the second
+     * section is clamped to that one, which is what a chain that continues gets: every section change re-anchors
+     * ({@code AnimationBlueprintComponent}).
      */
     @Test
     void itStopsAtTheEdgeOfTheSectionItWasAnchoredInRatherThanReadingTheNextOne() {
@@ -359,8 +344,8 @@ class MontageRootMotionMoveTest {
         generate(group, 0.05f);
         assertEquals(0f, out.velocity.x, EPS);
 
-        // the control: a move anchored IN the second section reads it, which is what a chain that
-        // continued past the boundary is given
+        // the control: a move anchored in the second section reads it, which is what a chain that continued past the
+        // boundary is given
         LayeredMoveGroup continued = new LayeredMoveGroup();
         continued.add(MontageRootMotionMove.of("lib:m", 1f, 1f, asset, 1f));
         generate(continued, 0.05f);
@@ -397,9 +382,9 @@ class MontageRootMotionMoveTest {
 
     @Test
     void aClipsUnitsAreTurnedIntoBlocksByTheModelScale() {
-        // ⚠️ A clip's root motion is in the MESH's units. An imported fox is a hundred units tall,
-        // so its travel has to be scaled by what the renderer scales the prefab by, or the body
-        // goes a hundred and forty times too far while the mesh lunges normally.
+        // A clip's root motion is in the mesh's units. An imported fox is a hundred units tall, so its travel has to
+        // be scaled by what the renderer scales the prefab by, or the body goes a hundred and forty times too far
+        // while the mesh lunges normally.
         Clip lunge = lunge("lunge", 4f, true);
         Montage asset = montage(lunge);
         env.assets = library(asset, lunge);
@@ -421,10 +406,9 @@ class MontageRootMotionMoveTest {
         LayeredMoveGroup group = new LayeredMoveGroup();
         MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0.25f, 1.5f, lasting(2f), 0.75f);
         move.elapsed = 0.15f;
-        // ⚠️ The shared half of the frame used to be asserted against the constructor's own
-        // defaults: duration and priority were never read back at all, and the finish settings were
-        // the constructor's stop(), which is three zeros — a read that skipped the vector entirely
-        // would have produced the same three zeros from readBase's maintain().
+        // Not the constructor's defaults, or the shared half of the frame is never really read back: the
+        // constructor's stop() is three zeros, and a read that skipped the vector would produce the same three zeros
+        // from readBase's maintain().
         move.priority = 3;
         move.finish.settleAt(0.5f, -1f, 2f);
         group.add(move);
@@ -454,10 +438,9 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⚠️ The presence bit the other way round. This move's constructor calls {@code finish.stop()},
-     * so a freshly decoded one is {@code SET} before a byte has been read — {@code readBase} has to
-     * clear it first, or a sender that dropped its finish settings would find them still standing
-     * on the other side.
+     * The presence bit the other way round. This move's constructor calls {@code finish.stop()}, so a freshly decoded
+     * one is {@code SET} before a byte has been read; {@code readBase} has to clear it first, or a sender that dropped
+     * its finish settings would find them still standing on the other side.
      */
     @Test
     void aMoveThatLeftItsFinishSettingsBehindArrivesWithoutThem() {
@@ -484,23 +467,17 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The mesh's montage may not change the travel by so much as one tick.</b> This is the
-     * regression test for the reported "翻滚完会闪回一段距离", and for the reason it was a reported bug
-     * rather than an arithmetic one.
+     * The mesh's montage may not change the travel by so much as one tick: the regression test for a reported snap
+     * back after a roll ("翻滚完会闪回一段距离").
      *
-     * <p>The move used to ask the body's {@code MontagePlayer}, every tick, whether its montage was
-     * still there, and end itself when it was not. That is Unreal's <i>game-thread</i> variant
-     * ({@code AnimRootMotionLayeredMove.cpp:42-64}) and Unreal can afford it: there the montage and
-     * the move are queued in one call on one machine. Here the same question has a different answer
-     * on each copy of the entity — <b>a client advances its montages on the frame and a server on
-     * the tick</b> — so one end ran one tick of root motion the other did not and the server
-     * corrected the owner for the difference. On master, measured with {@code /es movelog}: two
-     * rolls, two corrections, <b>0.243 of a block each</b>, which is exactly one tick of this
-     * travel.
+     * <p>The move used to ask the body's {@code MontagePlayer} every tick whether its montage was still there, and end
+     * itself when it was not. That is Unreal's game-thread variant ({@code FLayeredMove_AnimRootMotion::GenerateMove}),
+     * which Unreal can afford: there the montage and the move are queued in one call on one machine. Here the answer
+     * differs on each copy of the entity (a client advances its montages on the frame, a server on the tick), so one
+     * end ran a tick of root motion the other did not and the server corrected the owner by exactly that tick.
      *
-     * <p>So the two runs below differ in nothing except what the mesh is doing, and they have to
-     * agree <b>exactly</b> — not within a tolerance, because the whole failure is one tick and a
-     * tolerance that admitted one tick would admit the bug.
+     * <p>So the two runs below differ only in what the mesh is doing and must agree exactly: the whole failure is one
+     * tick, and a tolerance that admitted one tick would admit the bug.
      */
     @Test
     void theTravelIsTheSameWhateverTheMeshsMontageIsDoing() {
@@ -538,17 +515,12 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A replay reproduces the run it is replaying</b>, which is the entire contract a
-     * layered move exists to keep — and the one the mesh poll could not, because the mover is put
-     * back to tick N while the montages are where the <i>present</i> left them.
+     * A replay reproduces the run it is replaying: the contract a layered move exists to keep, and the one the mesh
+     * poll could not, because the mover is put back to tick N while the montages are where the present left them.
+     * Answering "still there" whenever {@code env.resimulating} only moved the one-tick divergence to the re-run.
      *
-     * <p>It was guarded by answering "still there" whenever {@code env.resimulating}, which made the
-     * replay differ in the other direction: a tick the first run had ended produced a full tick of
-     * travel on the re-run. Same one-tick divergence, same correction, harder to see.
-     *
-     * <p>Replayed through {@link LayeredMoveGroup#write}/{@code read} rather than by re-running the
-     * same objects: a snapshot is bytes, and anything a move kept in a field the wire does not carry
-     * is exactly what a replay loses.
+     * <p>Replayed through {@link LayeredMoveGroup#write}/{@code read} rather than by re-running the same objects: a
+     * snapshot is bytes, and anything a move kept in a field the wire does not carry is what a replay loses.
      */
     @Test
     void aReplayedTickProducesExactlyTheTravelTheFirstRunDid() {
@@ -566,10 +538,9 @@ class MontageRootMotionMoveTest {
         ESStateBytes snapshot = new ESStateBytes(64);
         live.write(snapshot);
 
-        // ⚠️ The montage goes BEFORE the run that is replayed, not after it. That is what gives this
-        // test teeth: the old code ended the move here and then, on the re-run, did not — so the two
-        // numbers below were 0 and 0.6. Drained after the snapshot, so the snapshot is honest about
-        // what tick N started from.
+        // The montage goes before the run that is replayed, not after it, which gives this test teeth: a move that
+        // polled the mesh ended here and then, on the re-run, did not (0 against 0.6 below). Drained after the
+        // snapshot, so the snapshot is honest about what tick N started from.
         montages.stop(0.2f, asset);
         drain(montages);
         float firstRun = travelOver(live, 3, 0.05f); // ticks N, N+1, N+2 as they happened
@@ -587,13 +558,11 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⚠️⚠️ <b>What ends it now</b>: an exit that names a tick, and nothing else. Both ends and every
-     * replay of that tick honour the same one, which is what
-     * {@code MovementComponent.applyMontageRequest} is for.
+     * What ends it: an exit that names a tick, and nothing else. Both ends and every replay of that tick honour the
+     * same one, which is what {@code MovementComponent.applyMontageRequest} is for.
      *
-     * <p>The montage going away is deliberately <i>not</i> an ending — see above — so this also
-     * pins the other half: a move whose exit never arrives is bounded by {@link LayeredMove#duration},
-     * the asset's remaining length, rather than running for ever.
+     * <p>The montage going away is deliberately not an ending (see above), so this also pins the other half: a move
+     * whose exit never arrives is bounded by {@link LayeredMove#duration}, the asset's remaining length.
      */
     @Test
     void itEndsOnAnExitThatNamesItsTickAndOnTheAssetRunningOut() {
@@ -623,9 +592,8 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⚠️ A mover whose tree plays no montages at all — a flying sword, every test above this one —
-     * carries its travel exactly as one with a mesh does. There is nothing to ask any more, and this
-     * says so: the two fixtures differ only in {@code env.montages} and produce the same distance.
+     * A mover whose tree plays no montages at all (a flying sword; {@code env.montages} unset, as in most tests here)
+     * carries its travel as one with a mesh does: four ticks in, the move is still there at the clip's speed.
      */
     @Test
     void withNoMontagePlayerToAskTheTravelIsLeftAlone() {
@@ -652,16 +620,13 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⚠️ Falling's downgrade through the <b>real solver with the real move</b>: the move is
-     * {@code OVERRIDE_ALL}, and the falling mode's {@code Mover.SkipVerticalAnimRootMotion} is what
-     * hands the vertical back. {@code MoveSolverTest} proves the downgraded mode with a hand-built
-     * {@code LinearVelocityMove} and everything else in this file proves this move's arithmetic
-     * with no solver anywhere — so nothing joined the two, and a montage move that overrode a fall
-     * would pass in both files.
+     * Falling's downgrade through the real solver with the real move: the move is {@code OVERRIDE_ALL}, and the
+     * falling mode's {@code Mover.SkipVerticalAnimRootMotion} hands the vertical back. {@code MoveSolverTest} proves
+     * the downgrade with a hand-built {@code LinearVelocityMove} and the rest of this file proves this move's
+     * arithmetic with no solver, so without this a montage move that overrode a fall would pass in both files.
      *
-     * <p>Measured against a control body with no layered move rather than against a threshold:
-     * {@code y < -1} would hold just as well for a fall that had been damaged as for one that had
-     * not.
+     * <p>Against a control body with no layered move rather than a threshold: {@code y < -1} holds as well for a
+     * damaged fall as for an intact one.
      */
     @Test
     void inTheSolverItOwnsTheHorizontalAndLeavesTheFallExactlyAsTheModeComputedIt() {
@@ -698,17 +663,13 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The camera cannot steer a body that is playing a montage.</b> The whole feature, in
-     * the real solver, against a control that has no montage and does turn.
+     * The camera cannot steer a body that is playing a montage: the whole feature, in the real solver, against a
+     * control with no montage that does turn. A body told to face 90° away turns there at its turn rate, unless a
+     * montage is carrying it; then the mixer takes the montage's own turn and the facing does not move. This is the
+     * default; the test below is the same with {@code CharacterMovementSettings.allowTurnDuringRootMotion} on.
      *
-     * <p>A body told to face 90° away turns there at its turn rate — unless a montage is carrying
-     * it, in which case the montage's own turn is what the mixer takes, and the facing does not
-     * move. <b>This is the default</b>; the test below is the same thing with
-     * {@link SharedSettings#allowTurnDuringRootMotion} on.
-     *
-     * <p>⚠️ Against a <b>control body</b> rather than a threshold, and for the reason the test
-     * above gives: "the yaw did not change" is also what a test that forgot to ask for a turn
-     * reports, and only a second body doing the turning tells the two apart.
+     * <p>Against a control body because "the yaw did not change" is also what a test that forgot to ask for a turn
+     * reports.
      */
     @Test
     void aBodyCarriedByAMontageDoesNotTurnTowardsWhatItIsAskedToFace() {
@@ -737,20 +698,14 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>And with the switch on, it does turn — while still being carried.</b>
-     * {@link SharedSettings#allowTurnDuringRootMotion}, Unreal's
-     * {@code bAllowPhysicsRotationDuringAnimRootMotion}.
+     * And with the switch on ({@code CharacterMovementSettings.allowTurnDuringRootMotion}, Unreal's
+     * {@code bAllowPhysicsRotationDuringAnimRootMotion}) it does turn, while still being carried. Both halves, because
+     * either alone is satisfied by a bug: turning but no longer carried is a montage that lost its override; carried
+     * but not turning is the switch doing nothing.
      *
-     * <p>Both halves asserted, because either one alone is satisfied by a bug. A body that turns
-     * but has stopped being carried is a montage that lost its override; a body that is carried but
-     * does not turn is the switch doing nothing. The pair is the feature.
-     *
-     * <p>⚠️⚠️ <b>And the travel follows the new facing</b>, which is the half nobody would think to
-     * ask about: the clip's displacement is in model space and is rotated into the world by the
-     * <i>live</i> body yaw every tick ({@code generateMove}), so a lunge steered halfway through
-     * lands where the body now points rather than where it started. That is what makes the switch
-     * usable rather than merely true — and it is the same thing Unreal gets from applying root
-     * motion to an already-rotated component.
+     * <p>And the travel follows the new facing: the clip's displacement is rotated into the world by the live body
+     * yaw every tick ({@code generateMove}), so a lunge steered halfway lands where the body now points. That is what
+     * makes the switch usable, and what Unreal gets from applying root motion to an already-rotated component.
      */
     @Test
     void allowingTurningDuringRootMotionLetsTheCameraSteerTheLungeItIsStillBeingCarriedBy() {
@@ -779,10 +734,10 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A play locked to its animation is not steered, where the mover would let every other
-     * one be</b> — {@link RootMotionTurn#LOCKED}, the Wither Queen's ultimate on a body whose attacks
-     * the camera aims. Against a control that is the same play under the mover's own setting, which
-     * does turn: without it, "the facing did not move" is also what a test that forgot to ask reports.
+     * A play locked to its animation ({@link RootMotionTurn#LOCKED}) is not steered where the mover would let every
+     * other one be: an ultimate on a body whose other attacks the camera aims. Against a control, the same play under
+     * the mover's own setting, which does turn; without it "the facing did not move" is also what a test that forgot
+     * to ask reports.
      */
     @Test
     void aPlayLockedToItsAnimationIsNotSteeredWhereTheMoverLetsOthersBe() {
@@ -812,7 +767,7 @@ class MontageRootMotionMoveTest {
         assertTrue(locked.velocity.length() > 3.5f, "while still carrying the body, got " + locked.velocity.length());
     }
 
-    /** ⭐ And the other way: a play that allows it is steered on a mover that does not. */
+    /** And the other way: a play that allows it is steered on a mover that does not. */
     @Test
     void aPlayAllowedToTurnIsSteeredWhereTheMoverWouldNotBe() {
         Clip lunge = lunge("lunge", 4f, true);
@@ -880,9 +835,8 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⭐ <b>A montage whose clips climb overrides everything</b>, Unreal's
-     * {@code FLayeredMove_AnimRootMotion}: its height is the body's, for the mode to keep or give
-     * back.
+     * A montage whose clips climb overrides everything, as Unreal's {@code FLayeredMove_AnimRootMotion}: its height is
+     * the body's, for the mode to keep or give back.
      */
     @Test
     void aMontageWhoseClipsClimbCarriesTheHeight() {
@@ -915,10 +869,10 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⚠️ <b>The height goes back to the mode when the montage blends itself out</b> — Unreal's
-     * simulation-driven move, from the position alone ({@code AnimRootMotionLayeredMove.cpp:345-412}):
-     * the end less the blend-out time. Where the montage ends is the end of a section nothing
-     * follows; a section linked on to the next does not end it. A cut does not either.
+     * The height goes back to the mode when the montage blends itself out, as Unreal's simulation-driven move decides
+     * from the position alone ({@code FLayeredMove_AnimRootMotion_SimDriven::GenerateMove_Async}): the end less the
+     * blend-out time. The montage ends at the end of a section nothing follows; a section linked on to the next does
+     * not end it, and a cut does not either.
      */
     @Test
     void theHeightGoesBackAsTheMontageBlendsItselfOutAndNotBefore() {
@@ -958,8 +912,8 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⚠️ And whatever the play's own mix mode was: Unreal's simulation-driven move sets it
-     * unconditionally there ({@code AnimRootMotionLayeredMove.cpp:409-412}), an additive play's too.
+     * And whatever the play's own mix mode was: Unreal's simulation-driven move sets it unconditionally there (in
+     * {@code GenerateMove_Async}), an additive play's too.
      */
     @Test
     void aPlayOfAnotherMixModeHandsTheHeightBackAsItBlendsOutToo() {
@@ -1016,11 +970,11 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⭐⭐ <b>The same climbing montage, in the two modes it meets</b>, through the real solver. In
-     * flight the body goes up with it. Walking takes the height and then puts the body back on the
-     * floor it finds within its sweep distance — Unreal's walking ({@code WalkingMode.cpp:265-283}) —
-     * so it stays walking on the ground; the control, a world in which no floor can be looked for,
-     * is what walking without the floor check would do: leave the ground on the montage's say-so.
+     * The same climbing montage in the two modes it meets, through the real solver. In flight the body goes up with
+     * it. Walking takes the height and then puts the body back on the floor it finds within its sweep distance (as
+     * Unreal's {@code UWalkingMode::SimulationTick} does), so it stays walking on the ground; the control, a world in
+     * which no floor can be looked for, is walking without the floor check: it leaves the ground on the montage's
+     * say-so.
      */
     @Test
     void aClimbingMontageLiftsAFlierAndLeavesAWalkerOnItsFloor() {

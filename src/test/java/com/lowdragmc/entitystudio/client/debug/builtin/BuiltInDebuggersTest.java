@@ -19,7 +19,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the shipped debuggers say</b> — the lines {@code F3 + E} and the window both draw, from a reading
+ * What the shipped debuggers say — the lines {@code F3 + E} and the window both draw, from a reading
  * built by hand. What the readings themselves carry is the GameTests' ({@code MoverDebugGameTest},
  * {@code AbilityDebugGameTest}): the server has the half a unit test cannot reach.
  */
@@ -81,7 +81,7 @@ class BuiltInDebuggersTest {
         assertTrue(!text.contains("[observing]"), "a driving mover does not say it observes:\n" + text);
         // an angle to a tenth, as every debugger writes one (DebugText.degrees)
         assertTrue(text.contains("  facing 0.0  pitch 0.0  roll 0.0\n"), text);
-        // ⚠️ faster than its mode lets it go is worth a colour — something else is carrying it
+        // faster than its mode lets it go is worth a colour — something else is carrying it
         assertEquals(DebugLine.MODIFIED, line(lines, "speed 6.00").colour());
     }
 
@@ -153,7 +153,7 @@ class BuiltInDebuggersTest {
     }
 
     /**
-     * ⭐ <b>What Unreal's {@code showdebug abilitysystem} says that the panel did not</b>: the cheats, an effect's level,
+     * What Unreal's {@code showdebug abilitysystem} says that the panel did not: the cheats, an effect's level,
      * grants and modifiers, an ability's cooldown, input, granting effect, runs and their tasks, and the tags nothing
      * may start with, counted.
      */

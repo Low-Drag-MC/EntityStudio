@@ -34,7 +34,7 @@ import net.minecraft.nbt.NbtIo;
 import org.joml.Quaternionf;
 import org.junit.jupiter.api.Test;
 
-/** <b>The two physics assets on disk</b>: every field back as it went, through the bytes; a missing one its default. */
+/** The two physics assets on disk: every field back as it went, through the bytes; a missing one its default. */
 class PhysicsAssetCodecTest {
 
     @Test

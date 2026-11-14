@@ -228,7 +228,7 @@ class NotifyDispatcherTest {
     }
 
     /**
-     * ⭐ <b>A window handed to another dispatcher is still the one window</b>: no END where it was, no
+     * A window handed to another dispatcher is still the one window: no END where it was, no
      * second BEGIN where it went, its state carried across, and one END when it really closes. The
      * clip's own window stays behind, running.
      */
@@ -259,7 +259,7 @@ class NotifyDispatcherTest {
     }
 
     /**
-     * A type that throws is logged once and <b>keeps being called</b>: the window whose begin
+     * A type that throws is logged once and keeps being called: the window whose begin
      * threw still gets its tick and its end, and the notify after it is not silenced.
      */
     @Test

@@ -8,12 +8,10 @@ import org.junit.jupiter.api.Test;
 /**
  * Whether a subject's deformed vertices get cached.
  *
- * <p>⚠️ The reason this is worth a test file of its own: <b>both paths draw the same picture</b>.
- * A rule that sends everything down one of them is not visible in a screenshot, does not fail a
- * scenario, and does not throw — it just makes the frame slower or the VRAM fuller, for as long as
- * nobody profiles. That has already happened twice here: once when the world rule was "full update
- * rate" and nothing in a normal scene is ever at full update rate, and once when the rule cached
- * everything that fit and the benchmark turned out to say that was the wrong way round.
+ * <p>Worth a file of its own because both paths draw the same picture: a rule that sends everything down one of them
+ * shows in no screenshot, fails no scenario and throws nothing — it just makes the frame slower or the VRAM fuller
+ * until somebody profiles. It happened twice: a world rule of "full update rate", which nothing in a normal scene
+ * is; and a rule caching everything that fit, which the benchmark said was the wrong way round.
  */
 class DeformPolicyTest {
 
@@ -29,15 +27,13 @@ class DeformPolicyTest {
 
     @Test
     void autoDoesNotCache() {
-        // ⚠️⚠️⚠️ THE DEFAULT, AND IT IS A MEASUREMENT, NOT A PREFERENCE. In a single-pass frame the
-        // vertex shader runs for every vertex either way, so caching adds a pass rather than
-        // replacing one: doc 35 §6.5 measured it losing in ten of eleven configurations, including
-        // both of the ones this renderer was built for. Same answer as Unreal ships
+        // The default, and a measurement rather than a preference. In a single-pass frame the vertex shader runs for
+        // every vertex either way, so caching adds a pass rather than replacing one: doc 35 §6.5 measured it losing in
+        // ten of eleven configurations, including both this renderer was built for. Same answer as Unreal ships
         // (r.SkinCache.CompileShaders = 0).
         //
-        // If this assertion is ever flipped, it should be flipped by a benchmark, not by a hunch —
-        // and the thing to measure first is a subject that ISN'T MOVING, which is the one case the
-        // bench has never covered and the one case caching wins outright.
+        // Flip this only on a benchmark, and measure first a subject that is not moving: the one case the bench has
+        // never covered and the one case caching wins outright.
         assertFalse(DeformPolicy.decide(DeformCacheUsage.AUTO));
     }
 
@@ -53,9 +49,8 @@ class DeformPolicyTest {
 
     @Test
     void serializedNamesAreTheOnesOnDisk() {
-        // ⚠️ Renaming one of these orphans the setting in every saved prefab: LDLib2 persists an
-        // enum by getSerializedName(), not by ordinal. Pinning them here makes that a failing test
-        // rather than a silent reset to AUTO.
+        // Renaming one of these orphans the setting in every saved prefab: LDLib2 persists an enum by
+        // getSerializedName(), not by ordinal. Pinned here, that is a failing test rather than a silent reset to AUTO.
         assertEquals("auto", DeformCacheUsage.AUTO.getSerializedName());
         assertEquals("enabled", DeformCacheUsage.ENABLED.getSerializedName());
         assertEquals("disabled", DeformCacheUsage.DISABLED.getSerializedName());
@@ -63,10 +58,9 @@ class DeformPolicyTest {
 
     @Test
     void theNamesAreUnrealsNames() {
-        // ⚠️ Not decoration. This setting is ESkinCacheUsage { Auto, Disabled, Enabled } wearing our
-        // package name, and the whole value of matching it is that somebody who knows one knows the
-        // other. An earlier version of this enum said ALWAYS/NEVER, which is nobody's vocabulary and
-        // also read as though DISABLED turned deformation off rather than the cache.
+        // Not decoration: this setting is Unreal's ESkinCacheUsage { Auto, Disabled, Enabled }, so somebody who knows
+        // one knows the other. An earlier version was DeformUsage { AUTO, ALWAYS, NEVER }, which is nobody's
+        // vocabulary, and NEVER read as turning deformation off rather than the cache.
         assertEquals("AUTO", DeformCacheUsage.AUTO.name());
         assertEquals("ENABLED", DeformCacheUsage.ENABLED.name());
         assertEquals("DISABLED", DeformCacheUsage.DISABLED.name());

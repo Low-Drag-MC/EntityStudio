@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** {@link GameplayTagRequirements}: {@code GameplayEffectTypes.cpp:1165-1172}, all three parts. */
+/** {@link GameplayTagRequirements}: Unreal's {@code FGameplayTagRequirements::RequirementsMet}, all three parts. */
 class GameplayTagRequirementsTest {
 
     private static final GameplayTag ARMED = GameplayTag.of("state.armed");

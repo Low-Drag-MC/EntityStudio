@@ -30,7 +30,7 @@ class TagWireTest {
     }
 
     /**
-     * ⚠️ Bound for disk, a tag is named even when the table has it: the next session numbers its
+     * Bound for disk, a tag is named even when the table has it: the next session numbers its
      * table afresh, and an index saved under this one would read back as whatever that one put there.
      */
     @Test

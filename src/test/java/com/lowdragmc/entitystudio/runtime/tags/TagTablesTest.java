@@ -91,7 +91,7 @@ class TagTablesTest {
         assertTrue(TagTables.write(
                 root.resolve("entitystudio/cache/abc/hidden.es_tags.nbt").toFile(),
                 new GameplayTagTable(List.of(new GameplayTagTable.Entry("should.not.load", "")), List.of())));
-        // ⚠️ but a folder of the author's own that is only CALLED cache is theirs, and read
+        // but a folder of the author's own that is only called cache is theirs, and read
         assertTrue(TagTables.write(
                 new File(ns, "cache/own.es_tags.nbt"),
                 new GameplayTagTable(List.of(new GameplayTagTable.Entry("state.own_cache", "")), List.of())));

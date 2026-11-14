@@ -15,9 +15,9 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A prefab nested in another, baked by the server and each client on their own (doc 42 §11 P2): the
- * nested object has the same id on every side (what references and RPC arguments send), and a
- * replicating component inside it sits in the same slot, so the server's writes reach it.
+ * A prefab nested in another, baked by the server and each client on their own (doc 42 §11 P2): the nested object
+ * has the same id on every side (what references and RPC arguments send), and a replicating component inside it sits
+ * in the same slot, so the server's writes reach it.
  */
 @LDLRegister(
         name = "es_mp_nested_prefab",

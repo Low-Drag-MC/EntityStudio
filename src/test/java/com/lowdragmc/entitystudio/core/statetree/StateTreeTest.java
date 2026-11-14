@@ -48,7 +48,7 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's {@code StateTreeTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.1).
+ * Unreal's {@code StateTreeTest.cpp}, ported ({@code ue-test-suite.md} §3.1).
  */
 class StateTreeTest extends StateTreeTestBase {
 
@@ -822,7 +822,7 @@ class StateTreeTest extends StateTreeTestBase {
     }
 
     /**
-     * ST-33 {@code System.StateTree.NestedOverride} (TST:1907-2052): a tagged Linked Asset state runs the override for its tag
+     * ST-33 {@code System.StateTree.NestedOverride}: a tagged Linked Asset state runs the override for its tag
      * — an asset of other parameters too; one item of another schema class turns the whole table down, with one error, and
      * the state runs its own asset.
      */
@@ -1174,8 +1174,8 @@ class StateTreeTest extends StateTreeTestBase {
 
     /**
      * Not one of Unreal's tests — the Linked half of LK-06: two subtrees linking each other compile (only a link to a
-     * subtree it is inside is refused, {@code StateTreeCompiler.cpp:1503-1521}); entering the second link would enter a
-     * subtree the selection is in already, which is refused with one error each time, and the next state is tried.
+     * subtree it is inside is refused, {@code FStateTreeCompiler::CreateStateTransitions}); entering the second link would
+     * enter a subtree the selection is in already, which is refused with one error each time, and the next state is tried.
      */
     @Test
     void linkedSubtreesThatLinkEachOtherAreRefusedAtRunTime() {
@@ -1243,9 +1243,9 @@ class StateTreeTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:6335-6377: Succeeded or Failed from a subtree completes its Linked state with that
-     * status — its On State Succeeded or On State Failed is taken — and what is left then is left with it as the run's status
-     * (EC:6368, L.18), whatever the tick said: a leaf whose task succeeded but which fails its subtree leaves Failed.
+     * Not one of Unreal's tests — {@code TriggerTransitions}: Succeeded or Failed from a subtree completes its Linked state
+     * with that status — its On State Succeeded or On State Failed is taken — and what is left then is left with it as the
+     * run's status (L.18), whatever the tick said: a leaf whose task succeeded but which fails its subtree leaves Failed.
      */
     @Test
     void aSubtreesSucceededOrFailedCompletesItsLinkedStateWithThatStatus() {
@@ -1288,8 +1288,9 @@ class StateTreeTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:5766-5779 the other way round from LK-14: the events of a phase a subtree's completion
-     * ran again from the frame above go at the end of it — one nothing used is not there for the next tick.
+     * Not one of Unreal's tests — {@code TriggerTransitions} the other way round from LK-14: the events of a phase a
+     * subtree's completion ran again from the frame above go at the end of it — one nothing used is not there for the next
+     * tick.
      */
     @Test
     void theEventsOfAPhaseASubtreeCompletedInGoAtItsEnd() {
@@ -1321,8 +1322,8 @@ class StateTreeTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:7650-7671: a linked subtree's frame is not a global frame — the tree's global tasks are
-     * the frame above's and tick once a tick, however many subtrees run below it.
+     * Not one of Unreal's tests — {@code SelectStateInternal_Linked}: a linked subtree's frame is not a global frame — the
+     * tree's global tasks are the frame above's and tick once a tick, however many subtrees run below it.
      */
     @Test
     void aLinkedSubtreesFrameTicksNoGlobalsOfItsOwn() {
@@ -1355,9 +1356,9 @@ class StateTreeTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:6771-6834 with frames of a linked subtree (L.20): a transition from inside the subtree
-     * to the Linked state itself keeps it, its subtree's frame and what is below, all Sustained; one to a state of the frame
-     * above leaves the subtree's frame.
+     * Not one of Unreal's tests — {@code SelectState} with frames of a linked subtree (L.20): a transition from inside the
+     * subtree to the Linked state itself keeps it, its subtree's frame and what is below, all Sustained; one to a state of
+     * the frame above leaves the subtree's frame.
      */
     @Test
     void aTransitionFromInsideASubtreeToAStateAboveIt() {
@@ -1405,7 +1406,7 @@ class StateTreeTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — {@code StateTree.cpp:1138-1158}: a Linked state's parameters must be its subtree's, the
+     * Not one of Unreal's tests — {@code UStateTree::PatchBindings}: a Linked state's parameters must be its subtree's, the
      * same struct — the same properties under the same ids; a tree whose subtree's parameters changed since does not link,
      * and so does not run, until its Linked states follow them again.
      */

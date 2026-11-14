@@ -32,13 +32,11 @@ class MontageSegmentTest {
     }
 
     /**
-     * The bare-field form the editor's own segment asks every frame, and the record's, both against
-     * the <b>number</b> — near-zero rate and all. A timeline that draws a segment one length and
-     * plays it another is what this is here to catch.
+     * The bare-field form the editor's own segment asks every frame, and the record's, both against the number —
+     * near-zero rate and all. A timeline that draws a segment one length and plays it another is what this catches.
      *
-     * <p>⚠️ Against the literal, never against each other: {@code length()} is one line calling
-     * {@code lengthOf}, so comparing the two asserted nothing at all — an arithmetic slip would
-     * have moved both sides of the equals together and stayed green.
+     * <p>Against the literal, never against each other: {@code length()} is one line calling {@code lengthOf}, so
+     * comparing the two asserts nothing — an arithmetic slip moves both sides of the equals together and stays green.
      */
     @Test
     void bothSpellingsOfTheLengthAgreeWithTheArithmetic() {
@@ -138,9 +136,9 @@ class MontageSegmentTest {
         assertSame(track.segments().get(1), track.segmentAt(1f));
     }
 
-    // Packing segments end to end from 0 is the EDITOR's job — MontageDocument.collapse, covered by
-    // MontageDocumentTest. The runtime does not assume it: a gap simply plays the bind pose, which
-    // is what segmentIndexAt returning -1 above says.
+    // packing segments end to end from 0 is the editor's job (MontageDocument.collapse, covered by
+    // MontageDocumentTest). The runtime does not assume it: a gap simply plays the bind pose, which is what
+    // segmentIndexAt returning -1 above says
 
     @Test
     void aSlotTrackNeedsAName() {

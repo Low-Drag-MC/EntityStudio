@@ -78,7 +78,7 @@ class HelperJointBakeTest {
             for (int i = 0; i < clip.trackCount(); i++) {
                 String joint = clip.track(i).jointName();
                 assertNotEquals("Helper", joint, clip.name() + " still animates the helper");
-                // ⚠️ and the one under it, which no clip animated until the helper was folded into it
+                // and the one under it, which no clip animated until the helper was folded into it
                 assertNotEquals("Pelvis", joint, clip.name() + " animates the pelvis it was handed");
             }
         }
@@ -144,12 +144,11 @@ class HelperJointBakeTest {
     }
 
     /**
-     * {@code Root → Helper → Pelvis → Skull}, the skin on {@code Skull} alone, which hangs a unit
-     * along +X from the helper at (0,1,0) and is scaled 1.5 — as her skulls are, 1.65, and a rotation
-     * read off a scaled matrix as if it were not came out 12° wrong. "still" keeps the helper at its
-     * bind; "turned" turns it
-     * 90° → 150° about +Y and turns the skull's local offset back by the same, so the skull stays at
-     * (1,1,0); "walk" moves the root two units along +Z and nothing else. No clip touches the pelvis.
+     * {@code Root → Helper → Pelvis → Skull}, the skin on {@code Skull} alone, which hangs a unit along +X from the
+     * helper at (0,1,0) and is scaled 1.5 — as her skulls are, 1.65, and a rotation read off a scaled matrix as if it
+     * were not came out 12° wrong. "still" keeps the helper at its bind; "turned" turns it 90° → 150° about +Y and
+     * turns the skull's local offset back by the same, so the skull stays at (1,1,0); "walk" moves the root two units
+     * along +Z and nothing else. No clip touches the pelvis.
      */
     private Path writeHelperGltf() throws IOException {
         ByteBuffer buffer = ByteBuffer.allocate(536).order(ByteOrder.LITTLE_ENDIAN);

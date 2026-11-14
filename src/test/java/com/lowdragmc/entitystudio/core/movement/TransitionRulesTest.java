@@ -8,8 +8,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Which rule gets to change the mode</b> — Unreal's evaluation in
- * {@code MovementModeStateMachine.cpp:405-440}, rule for rule.
+ * Which rule gets to change the mode — Unreal's evaluation in {@code UMovementModeStateMachine::OnSimulationTick},
+ * except that a first-sub-step-only rule is honoured on global rules too ({@link MoveTransition#firstSubStepOnly}) and
+ * a rule naming a mode the table lacks is skipped.
  *
  * <p>The running mode's own rules first, then the global ones; the first that names a mode wins; a
  * rule naming the running mode is not a match unless it allows re-entry; and a first-sub-step-only
@@ -94,10 +95,9 @@ class TransitionRulesTest {
      * A rule that names {@code to} whenever the body is in {@code from} (any mode, for null), and
      * counts how often it was asked.
      *
-     * <p>⚠️ A "from" at all, because a rule that names {@code c} from everywhere is asked again once
-     * the body is in {@code c}'s neighbour, and two such rules chase each other round the mode-change
-     * cap — which is the rules being right and the test being wrong. The first version of two of
-     * these tests passed that way, on whichever mode the cap happened to stop in.
+     * <p>A "from" at all, because a rule that names {@code c} from everywhere is asked again once the body is in
+     * {@code c}'s neighbour, and two such rules chase each other round the mode-change cap — the rules being right and
+     * the test being wrong, passing on whichever mode the cap happened to stop in.
      */
     private static final class Always extends MoveTransition {
         private final String id;
@@ -152,7 +152,7 @@ class TransitionRulesTest {
         return state.modeId;
     }
 
-    /** ⭐ The running mode's own rules are asked before the global ones, and win. */
+    /** The running mode's own rules are asked before the global ones, and win. */
     @Test
     void aModesOwnRuleComesBeforeTheGlobalOnes() {
         List<String> events = new ArrayList<>();
@@ -180,7 +180,7 @@ class TransitionRulesTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A rule that names the running mode is no veto.</b> It is not a match, and the rules
+     * A rule that names the running mode is no veto. It is not a match, and the rules
      * after it are still asked — Unreal's {@code if (NextMode != CurrentModeName ||
      * bAllowModeReentry)}, else carry on. This used to end the search, so a rule that merely
      * agreed with where the body already was silenced every rule after it.
@@ -197,7 +197,7 @@ class TransitionRulesTest {
     }
 
     /**
-     * <b>Re-entry</b>: a rule that allows it may name the running mode, and the mode is left and
+     * Re-entry: a rule that allows it may name the running mode, and the mode is left and
      * entered again — told to start over — with the rule triggered on the way.
      */
     @Test
@@ -214,7 +214,7 @@ class TransitionRulesTest {
     }
 
     /**
-     * <b>First sub-step only</b>: once the tick has changed hands, the rule is not asked. Mode
+     * First sub-step only: once the tick has changed hands, the rule is not asked. Mode
      * {@code a} spends half the tick and hands over to {@code b}; {@code b}'s rules are asked on
      * the second slice, where only the one without the flag may fire.
      */

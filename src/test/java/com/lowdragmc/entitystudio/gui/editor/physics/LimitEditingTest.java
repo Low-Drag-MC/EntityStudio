@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-/** <b>A joint's limits written and dragged</b> (doc 56 §17.12, 2c-2): the four wordings, and the dots on the cone and fan. */
+/** A joint's limits written and dragged (doc 56 §17.12): the four wordings, and the dots on the cone and fan. */
 class LimitEditingTest {
 
     @Test

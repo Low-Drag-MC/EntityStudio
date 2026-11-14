@@ -29,11 +29,11 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * The two things a {@link BlendProfile} is <i>for</i>, end to end through the compiler and the
+ * The two things a {@link BlendProfile} is for, end to end through the compiler and the
  * binding: a Layered Blend Per Bone reading a shared mask asset, and a state machine transition
  * reaching one bone before another.
  *
- * <p>Asserted on the <b>posed skeleton</b> rather than on the tables, because expanding a profile
+ * <p>Asserted on the posed skeleton rather than on the tables, because expanding a profile
  * correctly and then never reading it is exactly the failure that looks like success: every weight
  * is right and every bone still moves together.
  */
@@ -47,11 +47,11 @@ class BlendProfileGraphTest {
     private static final float EPS = 1e-3f;
 
     /**
-     * {@code skeleton3()} carrying the given tables — which is where a graph now finds them.
+     * {@code skeleton3()} carrying the given tables — which is where a graph finds them.
      *
-     * <p>⚠️ Built here rather than injected through a resolver, because that <i>is</i> the change:
-     * a table is a fact about a rig, so binding the same graph to a rig without it is what
-     * "the table is missing" means, and there is no third place for the answer to come from.
+     * <p>Built here rather than injected through a resolver: a table is a fact about a rig, so binding the same
+     * graph to a rig without it is what "the table is missing" means, and there is no third place for the answer to
+     * come from.
      */
     private static Skeleton riggedWith(BlendProfile... all) {
         Map<String, BlendProfile> byName = new LinkedHashMap<>();
@@ -153,8 +153,8 @@ class BlendProfileGraphTest {
 
     @Test
     void anInlineBranchFilterStillWorksExactlyAsBefore() {
-        // the mode that predates the asset, unchanged: this is the regression guard on the whole
-        // LayerMaskDef -> BlendProfile replacement
+        // the mode that predates the mask asset, unchanged: the regression guard for it now that masks are
+        // BlendProfile assets
         AnimGraphInstance instance = bind(
                         layered("base", "layer", null, new String[] {"spine"}, new int[] {0}),
                         riggedWith(),
@@ -195,7 +195,7 @@ class BlendProfileGraphTest {
 
     @Test
     void aTransitionProfileUsedAsAMaskIsReported() {
-        // ⚠️ The quiet one: TIME_FACTOR defaults to 1, so used as a mask this layer would replace
+        // The quiet one: TIME_FACTOR defaults to 1, so used as a mask this layer would replace
         // the ENTIRE skeleton — a plausible pose, and nothing else on screen would say why.
         BlendProfile wrong = new BlendProfile(
                 "timing", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("spine", 0.5f, false)));
@@ -248,7 +248,7 @@ class BlendProfileGraphTest {
         IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", "go"));
         rule.wire(get, "out", result, "in");
         sm.nest("rule-ab", rule.build());
-        // ⚠️ LINEAR on purpose: every number below is the per-bone FACTOR arithmetic, and the
+        // LINEAR on purpose: every number below is the per-bone FACTOR arithmetic, and the
         // default blend mode (Unreal's HermiteCubic) would fold a curve reading into each of them.
         // Which alpha each mode eases is asserted in BlendProfileWeightsTest instead.
         Map<String, Object> attrs = new LinkedHashMap<>(opts(
@@ -286,7 +286,7 @@ class BlendProfileGraphTest {
     }
 
     /**
-     * Two clips that key <b>both</b> the spine and the arm, so a per-bone transition has two bones
+     * Two clips that key both the spine and the arm, so a per-bone transition has two bones
      * to disagree about. Built by hand because {@code TestGraphs.constX} keys only one joint.
      */
     private static Clip twoJoints(String name, float spine, float arm) {
@@ -347,7 +347,7 @@ class BlendProfileGraphTest {
 
     @Test
     void aTimeFactorOfZeroSnapsThatBoneOnTheVeryFirstFrame() {
-        // ⚠️ Asserted at alpha 0, which is the frame StateMachineNode used to short-circuit to the
+        // Asserted at alpha 0, which is the frame StateMachineNode used to short-circuit to the
         // source pose. "Instantly transition into the target state" has to mean the first frame.
         BlendProfile instant = new BlendProfile(
                 "instantArm", BlendProfileMode.TIME_FACTOR, List.of(new BlendProfile.Entry("arm", 0f, true)));
@@ -384,7 +384,7 @@ class BlendProfileGraphTest {
     }
 
     /**
-     * ⚠️ A profiled crossfade whose eased alpha has reached 1 before its time is up is still not
+     * A profiled crossfade whose eased alpha has reached 1 before its time is up is still not
      * "all target": a Weight Factor below 1 holds its bone short of it until the machine finishes.
      * The shortcut that shows the target alone at alpha 1 would put the arm there early.
      */
@@ -404,7 +404,7 @@ class BlendProfileGraphTest {
     }
 
     /**
-     * ⚠️ A profiled crossfade turned back on halfway stays per-bone under the new one: the way back
+     * A profiled crossfade turned back on halfway stays per-bone under the new one: the way back
      * blends from the per-bone pose on screen — the arm already there, the spine half way — and the
      * profile keeps reading its own linear time.
      */
@@ -438,13 +438,13 @@ class BlendProfileGraphTest {
     }
 
     /**
-     * ⚠️ The per-bone path has to read the transition's drawn curve too. It is the one place the
+     * The per-bone path has to read the transition's drawn curve too. It is the one place the
      * curve can go missing without anything looking broken: every bone would still arrive, in the
      * right order, on the wrong shape — and a per-bone transition is exactly where nobody is
      * checking the shape.
      *
-     * <p>The Time Factor also pins <b>which</b> alpha the curve eases: the arm's factor of 0.5
-     * divides the <i>linear</i> alpha first, so at a quarter of the way through it reads the curve
+     * <p>The Time Factor also pins which alpha the curve eases: the arm's factor of 0.5
+     * divides the linear alpha first, so at a quarter of the way through it reads the curve
      * at 0.5 while the spine reads it at 0.25 (see {@code BlendProfileWeights.boneAlpha}).
      */
     @Test
@@ -485,7 +485,7 @@ class BlendProfileGraphTest {
 
     @Test
     void aTransitionWithNoProfileAllocatesNoSlot() {
-        // ⚠️ Purely structural, and worth stating: every transition reserving a table would make the
+        // Purely structural, and worth stating: every transition reserving a table would make the
         // binding expand one full-length weight array per transition per skeleton for nothing.
         assertEquals(0, compileOk(machine(1f, "")).profileCount());
         assertEquals(1, compileOk(machine(1f, "some")).profileCount());

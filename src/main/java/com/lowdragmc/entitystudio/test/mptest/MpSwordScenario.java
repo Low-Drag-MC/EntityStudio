@@ -33,18 +33,16 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The sword character across the wire</b>: a driver wears it, a watcher looks on, and every
- * state the driver's keys decide has to arrive on the watcher through replication alone — the
- * watcher's copy never runs a key handler.
+ * The sword character across the wire: a driver wears it, a watcher looks on, and every state the driver's keys
+ * decide has to arrive on the watcher through replication alone (the watcher's copy never runs a key handler).
  *
  * <ul>
- *   <li>the watcher draws the driver's body with the <b>driver's</b> skin, not its own;</li>
- *   <li>R while walking: the draw montage plays on every copy — on the upper-body slot, so every
- *       copy sees the body walk on under it — and {@code Armed}, an animation variable the driver's
- *       script wrote, reads true on the watcher's proxy through the blueprint's replicated variable
- *       block;</li>
- *   <li>a second click inside the window moves every copy to stage 2 <b>within the same instance</b>:
- *       a section jump, replicated as a section, not as a second play;</li>
+ *   <li>the watcher draws the driver's body with the driver's skin, not its own;</li>
+ *   <li>R while walking: the draw montage plays on every copy, on the upper-body slot so every copy sees the body walk
+ *       on under it, and {@code Armed}, an animation variable the driver's script wrote, reads true on the watcher's
+ *       proxy through the blueprint's replicated variable block;</li>
+ *   <li>a second click inside the window moves every copy to stage 2 within the same instance: a section jump,
+ *       replicated as a section, not as a second play;</li>
  *   <li>V standing still: the back-flip plays everywhere and its root motion is a layered move on
  *       the watcher's copy of the mover;</li>
  *   <li>R again: {@code Armed} reads false everywhere.</li>
@@ -162,9 +160,9 @@ public class MpSwordScenario implements MPScenario {
                         })
                 .step("stop watching", ctx -> MeshDrawing.recordTextures(false)));
 
-        // ⚠️ The same built-in material on a body that is NOT a player: it is drawn in the skin of
-        // whoever is looking, so the one NPC reads as "me" on both machines while the driver reads
-        // as the driver on both — one material, three different textures across two clients.
+        // The same built-in material on a body that is not a player: it is drawn in the skin of whoever is looking, so
+        // the one NPC reads as "me" on both machines while the driver reads as the driver on both: one material, three
+        // different textures across two clients.
         s.server("an NPC in the same prefab, at the driver's feet", sc -> {
             var source = sc.player(EsMpStage.DRIVER)
                     .createCommandSourceStack()
@@ -212,8 +210,8 @@ public class MpSwordScenario implements MPScenario {
         s.server("the NPC goes away", sc -> EsMpStage.command(sc, "kill @e[type=entitystudio:studio_entity]"));
 
         // 1. R: the draw everywhere, and Armed on the watcher through replication
-        // ⚠️ Walking: the draw is an upper-body montage, so the driver's body keeps moving under it
-        // — and the watcher, whose copy runs no key handler, has to see the same body walk on
+        // Walking: the draw is an upper-body montage, so the driver's body keeps moving under it, and the watcher,
+        // whose copy runs no key handler, has to see the same body walk on
         s.allClients(
                 "the driver presses R while walking and every copy draws the blade without stopping",
                 b -> b.settleMs(600)
@@ -399,8 +397,8 @@ public class MpSwordScenario implements MPScenario {
                                     : script.runner() == null
                                             ? "no runner"
                                             : script.runner().hasFailed() ? "FAILED" : "ok"));
-                    // ⚠️ position() is the montage's, and the back section starts 1.6 s into it — no
-                    // "early in the play" bound here, the section name is the whole claim
+                    // position() is the montage's, and the back section starts 1.6 s into it: no "early in the
+                    // play" bound here, the section name is the whole claim
                     return dodge != null
                             && SwordCharacterExample.DODGE_B.equals(dodge.currentSection())
                             && (!isDriver(ctx) || dodge.predictionKey() != 0);

@@ -12,18 +12,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Every settings bundle must be registered before a mover asks for one, and the list that does
- * it must be complete.</b>
+ * Every settings bundle must be registered before a mover asks for one, and the list that does it must be complete.
  *
- * <p>A bundle registers as a side effect of its declaring class loading, exactly as a move-state
- * block does. The exposure is different and no less annoying to diagnose: settings do not
- * replicate, so nothing desynchronises — instead {@code MovementComponent.refreshSharedSettings()}
- * runs before the class exists, materialises nothing, and the mover spends its life with a null
- * bundle. On screen that is a body that does not accelerate, an Inspector missing a whole group,
- * and a prefab whose saved numbers quietly do not load.
+ * <p>A bundle registers as a side effect of its declaring class loading, as a move-state block does. The exposure is
+ * different and no easier to diagnose: settings do not replicate, so nothing desynchronises — instead
+ * {@code MovementComponent.refreshSharedSettings()} runs before the class exists, materialises nothing, and the mover
+ * spends its life with a null bundle: a body that does not accelerate, an Inspector missing a whole group, a prefab
+ * whose saved numbers quietly do not load.
  *
- * <p>The same test {@code MoveStateBlocksBootstrapTest} is, for the same half of the fix: somebody
- * adds a second bundle and forgets to list it.
+ * <p>The same test as {@code MoveStateBlocksBootstrapTest}, for the same half of the fix: somebody adds a bundle and
+ * forgets to list it.
  */
 class MovementSettingsBootstrapTest {
 
@@ -38,11 +36,10 @@ class MovementSettingsBootstrapTest {
     }
 
     /**
-     * ⚠️ <b>The one that fails when somebody adds a bundle and forgets the list.</b>
+     * The one that fails when somebody adds a bundle and forgets the list.
      *
-     * <p>Reads the compiled classes rather than trusting the registry: asking the registry what it
-     * contains after touching everything would answer "everything", which is the question that
-     * cannot fail.
+     * <p>Reads the compiled classes rather than trusting the registry: asking the registry what it contains after
+     * touching everything would answer "everything", which cannot fail.
      */
     @Test
     void everyDeclaredBundleIsInTheBootstrapList() {

@@ -13,29 +13,25 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>When a component is running, and what it is told about starting and stopping.</b>
+ * When a component is running, and what it is told about starting and stopping. Two things are pinned, pulling in
+ * opposite directions.
  *
- * <p>Two things are being pinned here and they pull in opposite directions.
+ * <p>{@code onAttach} sees half a document: deserialization gives a component its owner before that owner has
+ * children, a parent or a tree. That is what "attached" means, not a bug tolerated (components that looked around in
+ * {@code onAttach} once needed retry counters to cope), so it is asserted, and {@link ESComponent#onLoaded()} is the
+ * moment that offers the rest.
  *
- * <p>The first is that <b>{@code onAttach} sees half a document</b> — deserialization gives a
- * component its owner before that owner has children, a parent or a tree. That is not a bug being
- * tolerated; it is what "attached" honestly means, and every component in this codebase that looks
- * around in {@code onAttach} has had to invent a retry counter to cope. So it is asserted, not
- * worked around, and {@link ESComponent#onLoaded()} is the moment that offers the rest.
- *
- * <p>The second is that <b>starting and stopping are not observable from inside a walk</b>. A
- * component stops running because something two levels above it was switched off; the walks that
- * would have visited it are precisely the walks that have just stopped descending into it. So the
- * notification is pushed, and the tests that matter most here are the ones where the component's own
- * flag never changes.
+ * <p>Starting and stopping are not observable from inside a walk: a component stops because something two levels
+ * above it was switched off, and the walks that would have visited it are the ones that just stopped descending into
+ * it. So the notification is pushed, and the tests that matter most are those where the component's own flag never
+ * changes.
  */
 class ESComponentLifecycleTest {
 
     /**
-     * The switch is a {@code @Persisted boolean}, and a plain JUnit run has an empty accessor
-     * registry — LDLib2's own {@code init()} cannot run without FML. Without this, serializing the
-     * base class throws "No payload found for class boolean", which says nothing at all about
-     * whether the switch is saved.
+     * The switch is a {@code @Persisted boolean}, and a plain JUnit run has an empty accessor registry (LDLib2's own
+     * {@code init()} cannot run without FML). Without this, serializing the base class throws "No payload found for
+     * class boolean", which says nothing about whether the switch is saved.
      */
     @BeforeAll
     static void registerAccessors() {
@@ -98,11 +94,8 @@ class ESComponentLifecycleTest {
     // ---- what onAttach can and cannot see ----
 
     /**
-     * The contract {@code onAttach} has always had, written down.
-     *
-     * <p>Deserialization reads a component and attaches it <i>before</i> it reads the object's
-     * children, and the whole tree is adopted later still. Every consequence of that has been paid
-     * for once already, in retry cooldowns.
+     * The contract {@code onAttach} has always had, written down: deserialization attaches a component before it
+     * reads the object's children, and the whole tree is adopted later still.
      */
     @Test
     void onAttachSeesNeitherTheChildrenNorTheTree() {
@@ -241,17 +234,10 @@ class ESComponentLifecycleTest {
     }
 
     /**
-     * <b>Removing a component ends it</b> — and this is the half that was missing.
-     *
-     * <p>{@code onDestroy} fired when the tree was torn down and not when somebody deleted the
-     * component, while {@code onDetach} fired on deletion and not on teardown. Exact mirror images,
-     * so a component that closed a handle in either one leaked on the other path, silently. Both
-     * Unreal ({@code UActorComponent::DestroyComponent}, ActorComponent.cpp:2153) and Unity
-     * ({@code Destroy(component)}) fire the terminal callback on both.
-     *
-     * <p>Nothing in this codebase ever puts a removed component back, so removal really is the end
-     * of it: the Inspector's remove button, and two importers stripping a clip component before
-     * adding a blueprint.
+     * Removing a component ends it. {@code onDestroy} once fired on teardown but not on deletion, and
+     * {@code onDetach} the other way round, so a component that closed a handle in either one leaked on the other
+     * path. Unreal ({@code UActorComponent::DestroyComponent}) and Unity ({@code Destroy(component)}) both fire the
+     * terminal callback on both. Nothing puts a removed component back, so removal really is the end of it.
      */
     @Test
     void aRemovedComponentIsToldItIsFinished() {
@@ -272,13 +258,10 @@ class ESComponentLifecycleTest {
     }
 
     /**
-     * <b>Ended once, however it is reached.</b>
-     *
-     * <p>There are two ways to finish a component now — its tree was destroyed, or it was taken off
-     * its object — and both can happen to the same one: an editor closes a document and then rebuilds
-     * its Inspector over the top. The tree already refuses to be destroyed twice
-     * ({@code PrefabInstance.destroy()}); this is the same argument one level down, and it only
-     * became reachable when removal started ending components at all.
+     * Ended once, however it is reached. A component is finished when its tree is destroyed or when it is taken off
+     * its object, and both can happen to the same one (an editor closes a document, then rebuilds its Inspector over
+     * the top). The tree already refuses to be destroyed twice ({@code PrefabInstance.destroy()}); this is the same
+     * argument one level down.
      */
     @Test
     void aComponentIsEndedOnceHoweverManyWaysItIsFinished() {
@@ -314,12 +297,9 @@ class ESComponentLifecycleTest {
     }
 
     /**
-     * <b>Destroying twice destroys once.</b>
-     *
-     * <p>Two owners can each believe they are the last: the editor closes a document and then loads
-     * another over the top, a level unloads while a despawn sweep is already running. A second
-     * {@code onDestroy} is not a harmless repeat — it is the last call a component gets, which is
-     * exactly where a handle gets closed, so the second one closes it again.
+     * Destroying twice destroys once. Two owners can each believe they are the last (the editor closes a document and
+     * loads another over the top; a level unloads while a despawn sweep runs). A second {@code onDestroy} is not
+     * harmless: it is where a handle gets closed, so the second one closes it again.
      */
     @Test
     void destroyingATreeTwiceEndsItOnce() {
@@ -393,12 +373,9 @@ class ESComponentLifecycleTest {
     }
 
     /**
-     * <b>A correction still reaches a component that has been switched off since.</b>
-     *
-     * <p>The one walk deliberately not gated. A component that was running during the ticks now
-     * being withdrawn derived things from a history that did not happen, and it is the one that will
-     * hand those things back when it is switched on again — so "disable, correct, enable" must not
-     * be a way to keep stale state.
+     * A correction still reaches a component that has been switched off since: the one walk deliberately not gated.
+     * A component running during the withdrawn ticks derived things from a history that did not happen and will hand
+     * them back when switched on again, so "disable, correct, enable" must not be a way to keep stale state.
      */
     @Test
     void aRollbackIsNotGatedOnBeingSwitchedOn() {
@@ -427,11 +404,9 @@ class ESComponentLifecycleTest {
     }
 
     /**
-     * The two "is it on" questions differ by exactly one thing: whether anybody owns the tree.
-     *
-     * <p>Anything that acts on the answer needs the ownership half — a mover must not claim a body
-     * from a tree that is not running anywhere. Anything merely describing the document wants the
-     * flags, or an editor that has not adopted its tree yet would grey out every row it has.
+     * The two "is it on" questions differ by one thing: whether anybody owns the tree. Anything that acts on the
+     * answer needs the ownership half (a mover must not claim a body from a tree running nowhere); anything describing
+     * the document wants the flags, or an editor that has not adopted its tree would grey out every row.
      */
     @Test
     void beingSwitchedOnIsNotTheSameAsRunning() {
@@ -453,14 +428,10 @@ class ESComponentLifecycleTest {
     // ---- it is saved ----
 
     /**
-     * The component switch survives a save, and does so <b>without any component writing code for
-     * it</b> — it is a {@code @Persisted} on the base class, so LDLib2's parser carries it for
-     * every component there will ever be. Worth asserting precisely because nothing visibly does it.
-     *
-     * <p>⚠️ It was {@code @Configurable} until the switch moved onto the component's header bar, and
-     * the two annotations are read by the <i>same</i> parser under the <i>same</i> key (the field
-     * name) — which is the only reason moving a row was not also a save format change. This is what
-     * says so.
+     * The component switch survives a save without any component writing code for it: it is a {@code @Persisted} on
+     * the base class, so LDLib2's parser carries it for every component. Worth asserting because nothing visibly does
+     * it. It was once {@code @Configurable}; both annotations are read by the same parser under the same key (the
+     * field name), which is why moving it onto the header bar did not change the save format.
      */
     @Test
     void theComponentSwitchIsSavedByTheBaseClassAlone() {
@@ -488,11 +459,9 @@ class ESComponentLifecycleTest {
     }
 
     /**
-     * <b>Instantiating carries the switches across.</b>
-     *
-     * <p>Every entity in the world gets its tree from {@link ESObject#copy()}, not from NBT — so
-     * a copy that reset the flags would give a boss's second phase, authored off, to every boss that
-     * ever spawns, switched on. The NBT round trip above says nothing about this path.
+     * Instantiating carries the switches across. Every entity in the world gets its tree from {@link ESObject#copy()},
+     * not from NBT, so a copy that reset the flags would switch on a boss's second phase, authored off, in every boss
+     * that spawns. The NBT round trip above says nothing about this path.
      */
     @Test
     void instantiatingKeepsWhatWasAuthoredOff() {
@@ -512,13 +481,9 @@ class ESComponentLifecycleTest {
     }
 
     /**
-     * The <b>component's</b> switch survives instantiation too, and by a different route.
-     *
-     * <p>An object's flags are copied field by field; a component's go through its NBT, because that
-     * is the only definition of a component's state that is guaranteed to stay in step with saving.
-     * Two mechanisms, one promise — and the promise is the same one: every entity in the world gets
-     * its tree from a copy, so a switch that did not come across would be a switch the author set and
-     * nobody ever saw again.
+     * The component's switch survives instantiation too, by a different route: an object's flags are copied field by
+     * field, a component's go through its NBT, the only definition of its state guaranteed to stay in step with
+     * saving. Two mechanisms, one promise.
      */
     @Test
     void instantiatingKeepsAComponentAuthoredOffToo() {
@@ -535,14 +500,9 @@ class ESComponentLifecycleTest {
     }
 
     /**
-     * <b>{@code isActive()} is what decides whether vanilla or a mover moves a body</b>, so its own
-     * switch has to count.
-     *
-     * <p>{@code ESEntityRuntime.drivingMover} asks exactly this before suppressing vanilla's
-     * {@code travel}. A version that only consulted the object's flags would keep naming a component
-     * that has been switched off — and a body vanilla will not move because something else claims it,
-     * while that something else has stopped running, is a body frozen in the middle of the world with
-     * nothing logged anywhere.
+     * {@code isActive()} decides whether vanilla or a mover moves a body, so its own switch has to count.
+     * {@code ESEntityRuntime.drivingMover} asks it before suppressing vanilla's {@code travel}; consulting only the
+     * object's flags would keep naming a switched-off mover, and the body would freeze with nothing logged.
      */
     @Test
     void aSwitchedOffComponentIsNotActiveEvenOnARunningObject() {
@@ -561,11 +521,8 @@ class ESComponentLifecycleTest {
     // the same two assertions, in the class that owns the .esprefab persistence contract
 
     /**
-     * Loading a switched-off tree must not <i>run</i> it on the way in.
-     *
-     * <p>Deserialization sets the flag on the object, but the component's notification comes from
-     * the tree being adopted — so a component authored off gets attached and then nothing, rather
-     * than a start followed immediately by a stop.
+     * Loading a switched-off tree must not run it on the way in. The notification comes from the tree being adopted,
+     * so a component authored off gets attached and then nothing, rather than a start followed at once by a stop.
      */
     @Test
     void aComponentAuthoredOffIsNeverStarted() {

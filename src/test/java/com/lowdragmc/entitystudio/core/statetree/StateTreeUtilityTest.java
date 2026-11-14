@@ -17,9 +17,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Selecting by score</b> — ours, written against Unreal's {@code SelectStateInternal_TrySelectChildrenWithHighestUtility}
- * (EC:8000-8074) and {@code EvaluateUtilityWithValidation} (EC:5278-5370): no Unreal test asserts a utility outcome
- * ({@code ue-test-suite.md} §4.3-4.4).
+ * Selecting by score — ours, written against Unreal's {@code SelectStateInternal_TrySelectChildrenWithHighestUtility}
+ * and {@code EvaluateUtilityWithValidation}: no Unreal test asserts a utility outcome ({@code ue-test-suite.md}
+ * §4.3-4.4).
  */
 class StateTreeUtilityTest extends StateTreeTestBase {
 

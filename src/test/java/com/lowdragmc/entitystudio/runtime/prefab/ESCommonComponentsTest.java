@@ -16,20 +16,16 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What every type this mod ships declares about itself has to be true of the class behind it.</b>
+ * What every type this mod ships declares about itself has to be true of the class behind it.
  *
- * <p>⚠️ Deliberately over {@link ESCommonComponents#shipped()} and not over the whole registry. Every
- * test in this JVM shares the registry and some of them declare types that are wrong on purpose — a
- * kind that says it never ticks and records the tick it must not be given is how "never ticks" is
- * tested at all.
+ * <p>Deliberately over {@link ESCommonComponents#shipped()}, not the whole registry: every test in this JVM shares the
+ * registry, and some declare types that are wrong on purpose.
  *
- * <p>⚠️⚠️ <b>Nothing here may construct the whole shipped set.</b> A component is allowed to hold a
- * registry-backed default on a field — {@code ItemRendererComponent} starts at {@link
- * net.minecraft.world.item.ItemStack#EMPTY}, so that an inspector never has a null stack to crash on —
- * and naming that constant loads the item registry, which this JVM never bootstrapped. Sweeps that
- * called {@code ESComponents.create} over every shipped id died on the first such type rather than on
- * anything they were written to catch. Construct the ids a test actually needs, or filter the set
- * first, the way {@link #frameWorkThatAnswersTheKeyboardDoesNotWaitToBeDrawn()} does.
+ * <p>Nothing here may construct the whole shipped set. A component may hold a registry-backed default on a field
+ * ({@code ItemRendererComponent} starts at {@link net.minecraft.world.item.ItemStack#EMPTY}, so an inspector never has
+ * a null stack), and naming that constant loads the item registry, which this JVM never bootstrapped; a sweep calling
+ * {@code ESComponents.create} over every shipped id dies on the first such type. Construct the ids a test needs, or
+ * filter the set first, as {@link #frameWorkThatAnswersTheKeyboardDoesNotWaitToBeDrawn()} does.
  */
 class ESCommonComponentsTest {
 
@@ -51,11 +47,8 @@ class ESCommonComponentsTest {
     }
 
     /**
-     * Ordering is declared where it matters and nowhere else.
-     *
-     * <p>Not "these are the numbers" — that would just restate the registration file. What is worth
-     * pinning is the one relation the flat list exists for: whatever reads the movement runs after
-     * the movement decided.
+     * Ordering is declared where it matters and nowhere else. Not the numbers, which would restate the registration
+     * file, but the relation the flat list exists for: whatever reads the movement runs after the movement decided.
      */
     @Test
     void movementIsDecidedBeforeAnimationReadsIt() {
@@ -69,9 +62,9 @@ class ESCommonComponentsTest {
     }
 
     /**
-     * One Animation Blueprint to an object, as Unreal's one AnimInstance to a skeletal mesh (the user's ruling,
-     * 11-04): a prefab animates several objects with one each, and what a blueprint's graph means by "its own" montages
-     * would otherwise be whichever of two came first.
+     * One Animation Blueprint to an object, as Unreal's one AnimInstance to a skeletal mesh (the user's ruling): a
+     * prefab animates several objects with one each, and what a blueprint's graph means by "its own" montages would
+     * otherwise be whichever of two came first.
      */
     @Test
     void anObjectCarriesOneAnimationBlueprint() {
@@ -95,22 +88,15 @@ class ESCommonComponentsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Frame work in the CONTROL category runs whether or not anybody drew the body.</b>
+     * Frame work in the CONTROL category runs whether or not anybody drew the body.
+     * {@link ESComponentType.FrameVisibility#WHEN_DRAWN}, the default, asks whether something drew the owner recently:
+     * right for a playhead, wrong for a control. Minecraft draws no local player in first person, nor does
+     * {@code ESMountRenderer}, so nothing calls {@code noteDrawn()} for the tree of the person holding the mouse.
+     * {@code player_input} once shipped that way: looking around worked in third person and silently did nothing in
+     * first.
      *
-     * <p>{@link ESComponentType.FrameVisibility#WHEN_DRAWN} is the default and it asks whether
-     * something has <i>drawn the owner</i> recently — which is the right question for a playhead and
-     * the wrong one for a control. <b>Minecraft draws no local player in first person</b>, and
-     * neither does {@code ESMountRenderer}, so nothing ever calls {@code noteDrawn()} for the tree of
-     * the person holding the mouse.
-     *
-     * <p>That is exactly how this shipped for a round: {@code player_input} grew an
-     * {@code updateFrame} to run the camera handlers and inherited the default, so looking around
-     * worked in third person and did nothing whatsoever in first. Nothing threw and nothing logged —
-     * the camera simply did not move, in the one view where the feature is the point.
-     *
-     * <p>Written as a rule over the category rather than as {@code assertEquals} on one id, because
-     * the next control component to want a frame hook will be written by somebody who has not read
-     * this.
+     * <p>A rule over the category rather than an {@code assertEquals} on one id, because the next control component
+     * to want a frame hook will be written by somebody who has not read this.
      */
     @Test
     void frameWorkThatAnswersTheKeyboardDoesNotWaitToBeDrawn() {
@@ -142,16 +128,11 @@ class ESCommonComponentsTest {
     }
 
     /**
-     * <b>Every shipped component has a label in the Add Component menu.</b>
-     *
-     * <p>⚠️ <b>A type that names no label uses its id as one.</b> {@code ESComponentType.displayName}
-     * defaults to the id, because the ids already are lang keys for the types that have an entry —
-     * so the failure is not a missing declaration any pattern could find. It is a declaration that is
-     * <i>correct</i>, an entry that is absent, and a row in the menu that reads {@code input_context}.
-     * Which is what it read, for as long as that component was something only fixtures added.
-     *
-     * <p>Over {@link ESCommonComponents#shipped()} rather than the registry, for the reason in the
-     * class comment: half the types in this JVM were declared by a test.
+     * Every shipped component has a label in the Add Component menu. A type that names no label uses its id as one
+     * ({@code ESComponentType.displayName} defaults to the id, since the ids are lang keys for the types that have an
+     * entry), so the failure is no missing declaration a pattern could find: a correct declaration, an absent entry,
+     * and a menu row reading {@code input_context}. Over {@link ESCommonComponents#shipped()} for the reason in the
+     * class comment.
      */
     @Test
     void everyShippedTypeHasALabelSomebodyCanRead() throws Exception {

@@ -10,9 +10,8 @@ import org.junit.jupiter.api.Test;
  * Golden-data tests for the additive operators on {@link LocalPose} — design doc 30 §3.1.
  *
  * <p>Every expected value here comes from Unreal's formula, not from running our own code:
- * {@code FTransform::BlendFromIdentityAndAccumulate} ({@code TransformNonVectorized.h:1082-1099}),
- * {@code FAnimationRuntime::ConvertTransformToAdditive} ({@code AnimationRuntime.cpp:1109-1119})
- * and the two mesh-rotation walks ({@code :1171-1177} / {@code :1201-1208}).
+ * {@code FTransform::BlendFromIdentityAndAccumulate}, {@code FAnimationRuntime::ConvertTransformToAdditive} and the two
+ * mesh-rotation walks ({@code ConvertPoseToMeshRotation} / {@code ConvertMeshRotationPoseToLocalSpace}).
  */
 public class PoseAdditiveTest {
 
@@ -47,9 +46,9 @@ public class PoseAdditiveTest {
     // ============================================================ the additive identity
 
     /**
-     * ⚠️⚠️ The whole reason {@link LocalPose#additiveIdentity()} exists: an additive pose's neutral
-     * scale is <b>zero</b>, because applying it multiplies by {@code (1 + delta)}. A pose reset the
-     * ordinary way and then accumulated doubles every joint's scale.
+     * The whole reason {@link LocalPose#additiveIdentity()} exists: an additive pose's neutral scale is zero, because
+     * applying it multiplies by {@code (1 + delta)}. A pose reset the ordinary way and then accumulated doubles every
+     * joint's scale.
      */
     @Test
     void anAdditiveIdentityLeavesTheBasePoseExactlyWhereItWas() {
@@ -98,7 +97,7 @@ public class PoseAdditiveTest {
         assertEquals(1f, base.sz(0), EPS, "2 * (1 - 0.5)");
     }
 
-    /** The delta goes on the left: base first, then delta ({@code TransformNonVectorized.h:1094}). */
+    /** The delta goes on the left: base first, then delta ({@code DeltaAtom.Rotation * FinalAtom.Rotation}). */
     @Test
     void theDeltaIsAppliedAfterTheBaseNotBeforeIt() {
         LocalPose base = rotated(1, 0, 90f, 0, 1, 0);
@@ -127,9 +126,8 @@ public class PoseAdditiveTest {
     // ============================================================ accumulate, partial weight
 
     /**
-     * ⚠️ A partial weight blends the delta down from the additive identity and only then composes
-     * — it does not scale the quaternion's components. Half of a 90° delta is 45°, which component
-     * scaling would not give.
+     * A partial weight blends the delta down from the additive identity and only then composes — it does not scale the
+     * quaternion's components. Half of a 90° delta is 45°, which component scaling would not give.
      */
     @Test
     void halfWeightIsHalfTheRotationNotHalfTheQuaternion() {

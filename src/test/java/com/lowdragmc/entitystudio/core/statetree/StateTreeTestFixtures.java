@@ -12,8 +12,8 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 /**
- * <b>Unreal's test nodes, ported one for one</b> ({@code StateTreeTestSuite/Private/StateTreeTestTypes.h}, catalogued in
- * {@code docs/design/52-research/ue-test-suite.md} §1): the same settings, defaults and log lines, so a ported test asserts
+ * Unreal's test nodes, ported one for one ({@code StateTreeTestSuite/Private/StateTreeTestTypes.h}, catalogued in
+ * {@code 52-research/ue-test-suite.md} §1): the same settings, defaults and log lines, so a ported test asserts
  * what Unreal's asserts. Class and field names are Java's ({@code Stand} for {@code FTestTask_Stand},
  * {@code ticksToCompletion} for {@code TicksToCompletion}); binding paths in the ported tests follow.
  */
@@ -51,7 +51,7 @@ final class StateTreeTestFixtures {
     // Tasks
     // =====================================================================================================================
 
-    /** Unreal's {@code FTestTask_Stand} (:661-757). */
+    /** Unreal's {@code FTestTask_Stand}. */
     static class Stand extends StateTreeTaskBase {
         public int ticksToCompletion = 1;
         public StateTreeRunStatus tickCompletionResult = StateTreeRunStatus.SUCCEEDED;
@@ -125,7 +125,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_StandNoTick} (:759-774). */
+    /** Unreal's {@code FTestTask_StandNoTick}. */
     static class StandNoTick extends Stand {
         StandNoTick() {
             shouldCallTick = false;
@@ -137,7 +137,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_StandNoStateChangeOnReselect} (:776-791). */
+    /** Unreal's {@code FTestTask_StandNoStateChangeOnReselect}. */
     static class StandNoReselect extends Stand {
         StandNoReselect() {
             shouldStateChangeOnReselect = false;
@@ -149,7 +149,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_PrintValueInstanceData} (:354-395). */
+    /** Unreal's {@code FTestTask_PrintValueInstanceData}. */
     static class PrintValueData {
         public int value;
 
@@ -175,12 +175,12 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_PrintValueExecutionRuntimeData} (:397-404). */
+    /** Unreal's {@code FTestTask_PrintValueExecutionRuntimeData}. */
     static class PrintValueRuntimeData {
         public int value;
     }
 
-    /** Unreal's {@code FTestTask_PrintValue} (:406-482). */
+    /** Unreal's {@code FTestTask_PrintValue}. */
     static class PrintValue extends StateTreeTaskBase {
         StateTreeLinker.Handle<TestLog> logHandle;
         BiConsumer<StateTreeExecutionContext, PrintValue> customEnterStateFunc;
@@ -257,7 +257,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_PrintAndResetValue} (:527-565). */
+    /** Unreal's {@code FTestTask_PrintAndResetValue}. */
     static class PrintAndReset extends PrintValue {
         public int resetValue;
         public List<Integer> resetArrayValue = new ArrayList<>();
@@ -295,7 +295,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_PrintValue_TransitionTick} (:567-583). */
+    /** Unreal's {@code FTestTask_PrintValue_TransitionTick}. */
     static class PrintValueTT extends PrintValue {
         PrintValueTT() {
             shouldCallTick = true;
@@ -309,7 +309,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_PrintValue_TransitionNoTick} (:585-601). */
+    /** Unreal's {@code FTestTask_PrintValue_TransitionNoTick}. */
     static class PrintValueTNT extends PrintValue {
         PrintValueTNT() {
             shouldCallTick = false;
@@ -323,7 +323,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_B} (:310-352). */
+    /** Unreal's {@code FTestTask_B}. */
     static class TaskB extends StateTreeTaskBase {
         StateTreeLinker.Handle<TestLog> logHandle;
 
@@ -357,7 +357,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_StopTree} (:603-659): calls Stop from the phase it is set to. */
+    /** Unreal's {@code FTestTask_StopTree}: calls Stop from the phase it is set to. */
     static class StopTree extends StateTreeTaskBase {
         public UpdatePhase phase = UpdatePhase.UNSET;
         StateTreeLinker.Handle<TestLog> logHandle;
@@ -397,7 +397,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_IntegersOutput} (:793-833). */
+    /** Unreal's {@code FTestTask_IntegersOutput}. */
     static class IntegersOutput extends StateTreeTaskBase {
         BiConsumer<StateTreeExecutionContext, IntegersOutput> customEnterStateFunc;
 
@@ -429,7 +429,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FIntWrapper} (:1589-1599). */
+    /** Unreal's {@code FIntWrapper}. */
     @StateTreeStruct
     static class IntWrapper {
         public int value;
@@ -456,7 +456,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestTask_OutputBindingsTask} (:1601-1684). */
+    /** Unreal's {@code FTestTask_OutputBindingsTask}. */
     static class OutputBindingsTask extends StateTreeTaskBase {
         Consumer<Data> customEnterFunc;
         Consumer<Data> customTickFunc;
@@ -522,14 +522,14 @@ final class StateTreeTestFixtures {
     // Evaluators
     // =====================================================================================================================
 
-    /** Unreal's {@code FTestEval_AInstanceData} (:229-242). */
+    /** Unreal's {@code FTestEval_AInstanceData}. */
     static class EvalAData {
         public float floatA;
         public int intA;
         public boolean boolA;
     }
 
-    /** Unreal's {@code FTestEval_A} (:244-256). */
+    /** Unreal's {@code FTestEval_A}. */
     static class EvalA extends StateTreeEvaluatorBase {
         EvalA() {}
 
@@ -543,7 +543,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestEval_Custom} (:258-308). */
+    /** Unreal's {@code FTestEval_Custom}. */
     static class EvalCustom extends StateTreeEvaluatorBase {
         StateTreeLinker.Handle<TestLog> logHandle;
         BiConsumer<StateTreeExecutionContext, EvalCustom> customEnterStateFunc;
@@ -599,7 +599,7 @@ final class StateTreeTestFixtures {
         static final AtomicInteger GLOBAL_COUNTER = new AtomicInteger();
     }
 
-    /** Unreal's {@code FStateTreeTestCondition} (:906-943). */
+    /** Unreal's {@code FStateTreeTestCondition}. */
     static class TestCond extends StateTreeConditionBase {
         public boolean testConditionResult = true;
 
@@ -621,7 +621,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FStateTreeTestBooleanCondition} (:1220-1255). */
+    /** Unreal's {@code FStateTreeTestBooleanCondition}. */
     static class BoolCond extends StateTreeConditionBase {
         StateTreeLinker.Handle<TestLog> logHandle;
 
@@ -654,7 +654,7 @@ final class StateTreeTestFixtures {
         }
     }
 
-    /** Unreal's {@code FTestCondition_PrintValue} (:484-525). */
+    /** Unreal's {@code FTestCondition_PrintValue}. */
     static class CondPrintValue extends StateTreeConditionBase {
         StateTreeLinker.Handle<TestLog> logHandle;
         BiPredicate<StateTreeExecutionContext, CondPrintValue> customTestConditionFunc;
@@ -698,7 +698,7 @@ final class StateTreeTestFixtures {
     // Plain data
     // =====================================================================================================================
 
-    /** Unreal's {@code FStateTreeTest_PropertyStructA} (:951-958). */
+    /** Unreal's {@code FStateTreeTest_PropertyStructA}. */
     @StateTreeStruct
     static class PropertyStructA {
         public int a;
@@ -711,7 +711,7 @@ final class StateTreeTestFixtures {
     }
 
     /**
-     * Unreal's {@code FStateTreeTest_PropertyStructB} (:960-978) — without its constructed-count, which only a destructor
+     * Unreal's {@code FStateTreeTest_PropertyStructB} — without its constructed-count, which only a destructor
      * gives meaning (BD-01 checks the reset values instead).
      */
     @StateTreeStruct
@@ -719,7 +719,7 @@ final class StateTreeTestFixtures {
         public int b;
     }
 
-    /** Unreal's {@code FStateTreeTest_PropertyStruct} (:1004-1017). */
+    /** Unreal's {@code FStateTreeTest_PropertyStruct}. */
     @StateTreeStruct
     static class PropertyStruct {
         public int a;
@@ -735,7 +735,7 @@ final class StateTreeTestFixtures {
     }
 
     /**
-     * Unreal's {@code FStateTreeTest_PropertyCopy} (:1080-1103): a struct, a list, a fixed-size list ({@code EditFixedSize}),
+     * Unreal's {@code FStateTreeTest_PropertyCopy}: a struct, a list, a fixed-size list ({@code EditFixedSize}),
      * an array (the C array) and two number lists.
      */
     @StateTreeStruct
@@ -766,9 +766,9 @@ final class StateTreeTestFixtures {
     }
 
     /**
-     * Unreal's {@code FStateTreeTest_PropertyStructObjectPtr} (:980-1002) and {@code FStateTreeTest_PropertyCopyObjects}
-     * (:1135-1151) as Java has them: one kind of object reference (Unreal's hard, weak, soft and lazy pointers are all
-     * this), a list of them and a class reference.
+     * Unreal's {@code FStateTreeTest_PropertyStructObjectPtr} and {@code FStateTreeTest_PropertyCopyObjects} as Java has
+     * them: one kind of object reference (Unreal's hard, weak, soft and lazy pointers are all this), a list of them and a
+     * class reference.
      */
     @StateTreeStruct
     static class PropertyObjectRefs {
@@ -778,7 +778,7 @@ final class StateTreeTestFixtures {
     }
 
     /**
-     * Unreal's {@code UStateTreeTest_PropertyObjectInstanced} (:1019-1033) — an object held by reference, so a path through it
+     * Unreal's {@code UStateTreeTest_PropertyObjectInstanced} — an object held by reference, so a path through it
      * goes on in the class of the object there; {@code instancedStruct} is Unreal's {@code FInstancedStruct}: any struct.
      */
     static class PropertyObjectInstanced {
@@ -787,12 +787,12 @@ final class StateTreeTestFixtures {
         public List<GameplayTag> arrayOfTags = new ArrayList<>();
     }
 
-    /** Unreal's {@code UStateTreeTest_PropertyObjectInstancedWithB} (:1035-1043). */
+    /** Unreal's {@code UStateTreeTest_PropertyObjectInstancedWithB}. */
     static class PropertyObjectInstancedWithB extends PropertyObjectInstanced {
         public int b;
     }
 
-    /** Unreal's {@code UStateTreeTest_PropertyObject} (:1045-1071). */
+    /** Unreal's {@code UStateTreeTest_PropertyObject}. */
     static class PropertyObjectHolder {
         public PropertyObjectInstanced instancedObject;
         public List<PropertyObjectInstanced> arrayOfInstancedObjects = new ArrayList<>();
@@ -803,7 +803,7 @@ final class StateTreeTestFixtures {
         public List<PropertyStruct> arrayOfStruct = new ArrayList<>();
     }
 
-    /** Unreal's {@code ECppClassEnumByte} and friends (:162-196), as Java's one kind of enum. */
+    /** Unreal's {@code ECppClassEnumByte} and friends, as Java's one kind of enum. */
     enum TestEnum {
         A,
         B,
@@ -817,7 +817,7 @@ final class StateTreeTestFixtures {
         C {}
     }
 
-    /** Unreal's {@code FStructWithEnum} (:198-211). */
+    /** Unreal's {@code FStructWithEnum}. */
     @StateTreeStruct
     static class StructWithEnum {
         public TestEnum plain = TestEnum.A;

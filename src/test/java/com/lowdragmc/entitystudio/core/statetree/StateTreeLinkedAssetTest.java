@@ -27,7 +27,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's {@code StateTreeLinkedStateTest.cpp}, ported</b> ({@code 52-research/ue-linked-states.md} §10): Linked Asset
+ * Unreal's {@code StateTreeLinkedStateTest.cpp}, ported ({@code 52-research/ue-linked-states.md} §10): Linked Asset
  * states — another asset run in a frame of its own. Only the default value of a CVar is ported (doc 52 §3.1): the
  * {@code TickGlobalNodesFollowingTreeHierarchy = false} and {@code GlobalTasksCompleteOwningFrame = false} rounds of LK-04 /
  * LK-05 / LK-10 are not. Each asset is a {@link TestAssets} entry, a new compile replacing it under its reference — not in
@@ -44,7 +44,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-01 {@code System.StateTree.LinkedAsset.FailEnter} (LT:21-82): the asset's global task, started while its root is being
+     * LK-01 {@code System.StateTree.LinkedAsset.FailEnter}: the asset's global task, started while its root is being
      * selected, feeds the root's enter condition; the condition fails, the global task is stopped, and the next state is
      * selected in the same Start.
      */
@@ -114,8 +114,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:7845-7860: a linked asset whose global task does not stay running as it starts for the
-     * selection is not entered — what started is stopped with that status, and the next state is taken.
+     * Not one of Unreal's tests — {@code SelectStateInternal_LinkedAsset}: a linked asset whose global task does not stay
+     * running as it starts for the selection is not entered — what started is stopped with that status, and the next
+     * state is taken.
      */
     @Test
     void aLinkedAssetWhoseGlobalTaskDoesNotStartIsNotEntered() {
@@ -151,7 +152,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-02 {@code System.StateTree.LinkedAsset.EnterAndExit} (LT:84-209): the asset's frame entered and left across frames;
+     * LK-02 {@code System.StateTree.LinkedAsset.EnterAndExit}: the asset's frame entered and left across frames;
      * its global tasks completing complete the Linked Asset state (L.14); the asset compiled again with other numbers is
      * picked up by the tree linking it, which is not compiled again (L.29).
      */
@@ -229,7 +230,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-03 {@code System.StateTree.LinkedAsset.EnterAndExit2} (LT:211-347): the root selected again — its task completed —
+     * LK-03 {@code System.StateTree.LinkedAsset.EnterAndExit2}: the root selected again — its task completed —
      * keeps the Linked Asset state and its frame: the frame's globals exit and enter Sustained between the parent frame's
      * states and its own; the asset's global task completing instead changes the frame, its globals entered anew.
      */
@@ -317,7 +318,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-04 {@code System.StateTree.LinkedAsset.MultipleSameTree} (LT:349-646, the default-CVar round): one asset linked by
+     * LK-04 {@code System.StateTree.LinkedAsset.MultipleSameTree} (the default-CVar round): one asset linked by
      * three states, each giving its root parameter a value of its own — what the asset's nodes read as their global
      * parameter; moving from one to the next makes the asset's frame anew.
      */
@@ -456,7 +457,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-05 {@code System.StateTree.LinkedAsset.EmptyStateWithTickTransition} (LT:648-891, the default-CVar round): the
+     * LK-05 {@code System.StateTree.LinkedAsset.EmptyStateWithTickTransition} (the default-CVar round): the
      * asset's global task enters while its states are being selected — before the old state exits (L.8); a state of its
      * that fails its condition is never entered; its Succeeded completes the Linked Asset state.
      */
@@ -566,7 +567,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-06 {@code System.StateTree.LinkedAsset.RecursiveLinkedAsset} (LT:893-1024): an asset linking itself does not
+     * LK-06 {@code System.StateTree.LinkedAsset.RecursiveLinkedAsset}: an asset linking itself does not
      * compile; two assets linking each other do — Tree1 is not compiled again after Tree2 links back (L.29) — and entering
      * the loop is refused at run time with one error, the next state taken (L.3).
      */
@@ -627,7 +628,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-07 {@code System.StateTree.LinkedAsset.TransitionSameTick} (LT:1026-1165): the asset's Succeeded, in the tick it
+     * LK-07 {@code System.StateTree.LinkedAsset.TransitionSameTick}: the asset's Succeeded, in the tick it
      * ticks, completes the Linked Asset state, whose own transition is taken in the same tick.
      */
     @Test
@@ -701,7 +702,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-08 {@code System.StateTree.LinkedAsset.GlobalParameter} (LT:1167-1461): a Linked Asset state's parameters are its
+     * LK-08 {@code System.StateTree.LinkedAsset.GlobalParameter}: a Linked Asset state's parameters are its
      * asset's global parameters, a Linked state's its subtree's; copied every tick where they are bound to, a run's global
      * parameters set while it runs reach both the same tick. Unreal's {@code FStateTreeReference} is a bag of the tree's
      * parameters here.
@@ -878,7 +879,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-09 {@code System.StateTree.LinkedAsset.AccessGlobalInstanceData} (LT:1463-1598): a weak context made in a linked
+     * LK-09 {@code System.StateTree.LinkedAsset.AccessGlobalInstanceData}: a weak context made in a linked
      * asset's global task while that asset is being selected reaches the task's data from a task of the frame above
      * entering before the asset's frame is — through the selection it was made in.
      */
@@ -947,7 +948,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-10 {@code System.StateTree.LinkedAsset.FinishGlobalTasks} (LT:1600-1787, the default-CVar round): the asset's global
+     * LK-10 {@code System.StateTree.LinkedAsset.FinishGlobalTasks} (the default-CVar round): the asset's global
      * tasks completing — Any — complete the Linked Asset state, its own states not ticked that tick (L.14); the tree's own
      * global tasks completing end the tree.
      */
@@ -1036,8 +1037,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — L.14 (EC:6168-6189): a linked asset's global task failing completes the Linked Asset state
-     * with Failed, and the completion transitions are looked for from there — the asset's own states' not looked at.
+     * Not one of Unreal's tests — L.14 ({@code TriggerTransitions}): a linked asset's global task failing completes the
+     * Linked Asset state with Failed, and the completion transitions are looked for from there — the asset's own states'
+     * not looked at.
      */
     @Test
     void aLinkedAssetsGlobalTaskFailingFailsTheLinkedAssetState() {
@@ -1072,7 +1074,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-13 {@code System.StateTree.LinkedAsset.AutoCompleted} (LT:2138-2236): an asset whose root is itself a Linked Asset
+     * LK-13 {@code System.StateTree.LinkedAsset.AutoCompleted}: an asset whose root is itself a Linked Asset
      * state; the completion goes up through two frames, and going back to the same Linked Asset state enters both frames
      * again, in the same tick.
      */
@@ -1121,7 +1123,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-14 {@code System.StateTree.LinkedAsset.EventTransitionInParentTree} (LT:2241-2311): an event sent before the tick is
+     * LK-14 {@code System.StateTree.LinkedAsset.EventTransitionInParentTree}: an event sent before the tick is
      * still there after the asset's Succeeded runs the transitions again from the frame above, and wins there.
      */
     @Test
@@ -1153,7 +1155,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-16 {@code System.StateTree.LinkedAsset.DeepSubtreeChain} (LT:2395-2531): eleven frames, no cap on them; ten linked
+     * LK-16 {@code System.StateTree.LinkedAsset.DeepSubtreeChain}: eleven frames, no cap on them; ten linked
      * assets complete one after another inside one transition pass.
      */
     @Test
@@ -1242,8 +1244,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:7714-7728: the tree linking an asset not compiled again, the asset saved again with no
-     * states is not entered, with Unreal's error; an asset that is gone, silently (L.23) — the next state taken either way.
+     * Not one of Unreal's tests — {@code SelectStateInternal_LinkedAsset}: the tree linking an asset not compiled again,
+     * the asset saved again with no states is not entered, with Unreal's error; an asset that is gone, silently (L.23) —
+     * the next state taken either way.
      */
     @Test
     void aLinkedAssetThatHasNoStatesOrIsGoneIsNotEntered() {
@@ -1272,8 +1275,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — {@code StateTreeCompiler.cpp:1556-1589}: a Linked Asset state may not link an asset of
-     * another schema class, nor its own tree.
+     * Not one of Unreal's tests — {@code FStateTreeCompiler::CreateStateTransitions}: a Linked Asset state may not link an
+     * asset of another schema class, nor its own tree.
      */
     @Test
     void aLinkedAssetOfAnotherSchemaOrTheTreeItselfDoesNotCompile() {
@@ -1349,9 +1352,10 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:3415-3524 / 7817-7830: a linked asset's nodes are handed their asset's external data,
-     * collected for it — not the tree above's, which lays its items out otherwise — as it is entered, and on every tick
-     * after, each made with a context of its own as the component makes them.
+     * Not one of Unreal's tests — {@code CollectActiveExternalData}, {@code CollectExternalData} and
+     * {@code SelectStateInternal_LinkedAsset}: a linked asset's nodes are handed their asset's external data, collected for
+     * it — not the tree above's, which lays its items out otherwise — as it is entered, and on every tick after, each made
+     * with a context of its own as the component makes them.
      */
     @Test
     void aLinkedAssetsNodesAreHandedItsOwnExternalData() {
@@ -1377,8 +1381,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:3487-3521: a linked asset missing a required external item is not entered — no error,
-     * the next state taken — and the context that found it missing does not ask for it again.
+     * Not one of Unreal's tests — {@code CollectExternalData}: a linked asset missing a required external item is not
+     * entered — no error, the next state taken — and the context that found it missing does not ask for it again.
      */
     @Test
     void aLinkedAssetMissingARequiredExternalItemIsNotEnteredNorAskedForAgain() {
@@ -1417,8 +1421,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:3478-3484: a collector that cannot hand a linked asset its external data fails that try
-     * only — Unreal returns before keeping it — so the same context asks again, and enters the asset once it can.
+     * Not one of Unreal's tests — {@code CollectExternalData}: a collector that cannot hand a linked asset its external
+     * data fails that try only — Unreal returns before keeping it — so the same context asks again, and enters the asset
+     * once it can.
      */
     @Test
     void aLinkedAssetsExternalDataIsAskedForAgainAfterTheCollectorFailed() {
@@ -1463,11 +1468,11 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — L.13 (EC:7791-7793, 7889-7890): inside a linked asset its own selection rules apply, "a
-     * transition outside the frame should not impact the current frame": a Force Changed transition to a state below a
-     * kept Linked Asset state (L.1 — the selection ends in the asset) keeps the asset's root, Sustained. The transition is
-     * on the root: one on the Linked Asset state itself has it in the source's path, which Unreal keeps state by state
-     * without looking at its type ({@code SelectStateFromSourceInternal}, EC:7420-7506) — the state below it is entered
+     * Not one of Unreal's tests — L.13 ({@code SelectStateInternal_LinkedAsset}): inside a linked asset its own selection
+     * rules apply, "a transition outside the frame should not impact the current frame": a Force Changed transition to a
+     * state below a kept Linked Asset state (L.1 — the selection ends in the asset) keeps the asset's root, Sustained. The
+     * transition is on the root: one on the Linked Asset state itself has it in the source's path, which Unreal keeps
+     * state by state without looking at its type ({@code SelectStateFromSourceInternal}) — the state below it is entered
      * then, the asset left.
      */
     @Test
@@ -1504,9 +1509,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — L.7 (EC:2617-2644): a Linked Asset state made again while it runs (its asset completed it,
-     * its transition back to itself) has its selection's copy land in the instance it replaces; the new instance starts
-     * from the asset's default parameters — not its own, whose override is lost.
+     * Not one of Unreal's tests — L.7 ({@code UpdateInstanceData}): a Linked Asset state made again while it runs (its
+     * asset completed it, its transition back to itself) has its selection's copy land in the instance it replaces; the
+     * new instance starts from the asset's default parameters — not its own, whose override is lost.
      */
     @Test
     void aLinkedAssetStateMadeAgainWhileItRunsTakesTheAssetsDefaults() {
@@ -1545,9 +1550,10 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:3787-3796 for a Linked Asset state (the Linked state's is in {@code StateTreeBindingTest}):
-     * made again as a new instance, its selection-time copy lands in the instance it replaces and the new one starts from
-     * the asset's defaults (L.7) — the asset reads what the state is bound to only because entering copies the bindings again.
+     * Not one of Unreal's tests — {@code EnterState} for a Linked Asset state (the Linked state's is in
+     * {@code StateTreeBindingTest}): made again as a new instance, its selection-time copy lands in the instance it
+     * replaces and the new one starts from the asset's defaults (L.7) — the asset reads what the state is bound to only
+     * because entering copies the bindings again.
      */
     @Test
     void aLinkedAssetStateMadeAgainCopiesItsParameterBindingsAsItIsEntered() {
@@ -1582,8 +1588,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:3302-3311 for a Linked Asset state (the Linked state's is in {@code StateTreeBindingTest}):
-     * its parameter bindings are copied again before anything exits, so the asset's tasks leave with what it reads now.
+     * Not one of Unreal's tests — {@code CopyAllBindingsOnActiveInstances} for a Linked Asset state (the Linked state's is
+     * in {@code StateTreeBindingTest}): its parameter bindings are copied again before anything exits, so the asset's
+     * tasks leave with what it reads now.
      */
     @Test
     void aLinkedAssetStatesParameterBindingsAreCopiedAgainBeforeItsAssetExits() {
@@ -1617,8 +1624,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — {@code StateTreeInstanceData.cpp:626-650}: a linked asset's execution runtime data is one
-     * block per asset for the run, kept from one frame of it to the next until Reset — not one per frame, nor the tree above's.
+     * Not one of Unreal's tests — {@code FStateTreeInstanceStorage::AddExecutionRuntimeData}: a linked asset's execution
+     * runtime data is one block per asset for the run, kept from one frame of it to the next until Reset — not one per
+     * frame, nor the tree above's.
      */
     @Test
     void aLinkedAssetsExecutionRuntimeDataIsOneBlockForTheRun() {
@@ -1654,7 +1662,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.stop();
     }
 
-    // ---- what a linked asset's frame holds is let go (doc 52 §4.6, §4.19.2 — ⚠️ not Unreal's, whose objects are
+    // ---- what a linked asset's frame holds is let go (doc 52 §4.6, §4.19.2 — not Unreal's, whose objects are
     // collected)
 
     /**
@@ -1787,7 +1795,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         linkAsset(data1, linked, "tree2");
         state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, linked).priority =
                 StateTreeTypes.TransitionPriority.LOW;
-        // a transition to no state only blocks — and takes the place of the lower one (EC:5525-5529, L.9)
+        // a transition to no state only blocks — and takes the place of the lower one (RequestTransitionInternal, L.9)
         root.addTransition(TransitionTrigger.ON_TICK, TransitionType.NONE).priority =
                 StateTreeTypes.TransitionPriority.HIGH;
         StateTree tree1 = assets.compile("tree1", data1);
@@ -1803,7 +1811,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-17 {@code System.StateTree.LinkedAsset.ReselectOnCompletion} (LT:2538-2615): a Linked Asset state going back to
+     * LK-17 {@code System.StateTree.LinkedAsset.ReselectOnCompletion}: a Linked Asset state going back to
      * itself as its asset completes is made again, its asset's frame with it, every time.
      */
     @Test
@@ -1844,10 +1852,10 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-11 {@code System.StateTree.LinkedAsset.Override} (LT:1789-2011): a tagged Linked Asset state runs the override for its
-     * tag only as it is made — one that runs keeps its asset; its parameters bound to, or bound from into its enter
-     * condition, keep it from being overridden (COMP:935-951). ⏳ Unreal's last step binds into a property reference on the
-     * second condition's node: with property references (BD-08).
+     * LK-11 {@code System.StateTree.LinkedAsset.Override}: a tagged Linked Asset state runs the override for its tag only
+     * as it is made — one that runs keeps its asset; its parameters bound to, or bound from into its enter condition, keep
+     * it from being overridden ({@code FStateTreeCompiler::CreateStateRecursive}). Not ported yet: Unreal's last step binds
+     * into a property reference on the second condition's node — it comes with property references (BD-08).
      */
     @Test
     void lk11_override() {
@@ -1930,10 +1938,10 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * LK-12 {@code System.StateTree.LinkedAsset.ReenterWithDifferentAsset} (LT:2013-2135): a Linked Asset state with no asset
-     * of its own runs the override for its tag; the override changed as it runs, its transition back to itself runs the new
-     * tree only when the state is made again (Reselected State Creates New States) — kept, it keeps the tree it runs (L.10).
-     * The two trees' parameters are not the same.
+     * LK-12 {@code System.StateTree.LinkedAsset.ReenterWithDifferentAsset}: a Linked Asset state with no asset of its own
+     * runs the override for its tag; the override changed as it runs, its transition back to itself runs the new tree only
+     * when the state is made again (Reselected State Creates New States) — kept, it keeps the tree it runs (L.10). The two
+     * trees' parameters are not the same.
      */
     @Test
     void lk12_reenterWithDifferentAsset() {
@@ -1996,11 +2004,11 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — L.7 with an override (EC:7166-7192, EC:2603-2668): a Linked Asset state that runs, made
-     * again, runs the new override's tree from the parameters it gets as it is entered — the tree's defaults when the
-     * instance it replaces has parameters (an override's values lost, as Unreal's), the override's values when that has none,
-     * an empty bag being no struct to Unreal; made new after a Stop and Start, the override's values — the overrides stay
-     * with the context.
+     * Not one of Unreal's tests — L.7 with an override ({@code SelectStateInternal}, {@code UpdateInstanceData}): a Linked
+     * Asset state that runs, made again, runs the new override's tree from the parameters it gets as it is entered — the
+     * tree's defaults when the instance it replaces has parameters (an override's values lost, as Unreal's), the
+     * override's values when that has none, an empty bag being no struct to Unreal; made new after a Stop and Start, the
+     * override's values — the overrides stay with the context.
      */
     @Test
     void aLinkedAssetStateMadeAgainWhileItRunsTakesTheOverridesValuesOnlyWhereItHadNone() {
@@ -2063,11 +2071,12 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — L.7 (IDC:205-221): a Linked Asset state made again while it runs, now to run a tree of
-     * other parameters, still holds the instance it replaces as the new tree's evaluators and global tasks start for the
-     * selection — not that tree's parameters: read as none, so neither the old tree's value of a parameter of the same name
-     * nor a value of another type is copied, where Unreal asserts ({@code PropertyBindingBindingCollection.cpp:1272-1273});
-     * entered, its new instance is the tree's.
+     * Not one of Unreal's tests — L.7 ({@code IsHandleSourceValid} in {@code StateTreeInstanceData.cpp}): a Linked Asset
+     * state made again while it runs, now to run a tree of other parameters, still holds the instance it replaces as the
+     * new tree's evaluators and global tasks start for the selection — not that tree's parameters: read as none, so
+     * neither the old tree's value of a parameter of the same name nor a value of another type is copied, where Unreal
+     * asserts (the struct-type check in {@code FPropertyBindingBindingCollection::CopyProperty}); entered, its new
+     * instance is the tree's.
      */
     @Test
     void aTreeRunByALinkedAssetStateMadeAgainReadsNoneOfTheParametersItReplaces() {
@@ -2140,9 +2149,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:7175-7183: an override's parameters, as its reference holds them, are what its tree is
-     * run with — the values set there, the others the tree's; the context keeps a copy of the table it was given, as Unreal's
-     * takes it by value.
+     * Not one of Unreal's tests — {@code SelectStateInternal}: an override's parameters, as its reference holds them, are
+     * what its tree is run with — the values set there, the others the tree's; the context keeps a copy of the table it
+     * was given, as Unreal's takes it by value.
      */
     @Test
     void anOverridesParametersAreWhatItsTreeIsRunWith() {
@@ -2166,8 +2175,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — L.16 (EC:1284-1295): an override is found by the state's tag or a tag above it — Unreal's
-     * {@code MatchesTag}, though its item calls the tag exact; not by a tag below it.
+     * Not one of Unreal's tests — L.16 ({@code GetLinkedStateTreeOverrideForTag}): an override is found by the state's tag
+     * or a tag above it — Unreal's {@code MatchesTag}, though its item calls the tag exact; not by a tag below it.
      */
     @Test
     void anOverrideIsFoundByTheStatesTagOrOneAboveIt() {
@@ -2191,8 +2200,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:7142-7159 with EC:7715-7718: an override naming no tree leaves its state with nothing
-     * to run — not entered, silently: the transition to it is not taken.
+     * Not one of Unreal's tests — {@code SelectStateInternal} with {@code SelectStateInternal_LinkedAsset}: an override
+     * naming no tree leaves its state with nothing to run — not entered, silently: the transition to it is not taken.
      */
     @Test
     void anOverrideOfNoTreeLeavesItsStateWithNothingToRun() {
@@ -2215,9 +2224,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:1209-1282: an override whose tree cannot run here turns the whole table down with its
-     * error and takes the one set before off — the extension told, as it is when the overrides change; a table turned down
-     * when there were none changes nothing.
+     * Not one of Unreal's tests — {@code SetLinkedStateTreeOverrides}: an override whose tree cannot run here turns the
+     * whole table down with its error and takes the one set before off — the extension told, as it is when the overrides
+     * change; a table turned down when there were none changes nothing.
      */
     @Test
     void anOverrideThatCannotRunHereTurnsTheTableDownAndTakesTheOldOneOff() {
@@ -2258,8 +2267,8 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — EC:1255-1266: no table takes the overrides off, and the extension is not told — Unreal
-     * tells it only when the table set has overrides in it.
+     * Not one of Unreal's tests — {@code SetLinkedStateTreeOverrides}: no table takes the overrides off, and the extension
+     * is not told — Unreal tells it only when the table set has overrides in it.
      */
     @Test
     void noTableTakesTheOverridesOffWithoutTellingTheExtension() {
@@ -2308,9 +2317,9 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     }
 
     /**
-     * Not one of Unreal's tests — L.17 (EC:1234): an override's tree must take the context this tree hands it — each of its
-     * items a class this tree's item is, or under — the other way round from the check as the state is selected
-     * (EC:7751-7753).
+     * Not one of Unreal's tests — L.17 ({@code SetLinkedStateTreeOverrides}): an override's tree must take the context
+     * this tree hands it — each of its items a class this tree's item is, or under — the other way round from the check as
+     * the state is selected ({@code SelectStateInternal_LinkedAsset}).
      */
     @Test
     void anOverridesTreeMustTakeTheContextThisTreeHandsIt() {

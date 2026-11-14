@@ -8,14 +8,12 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Folding the layers' combined answer into the mode's</b> — {@code MovementMixer.mixProposedMoves},
- * Unreal's {@code MixProposedMoves}, on its own.
+ * Folding the layers' combined answer into the mode's — {@code MovementMixer.mixProposedMoves}, Unreal's
+ * {@code MixProposedMoves}, on its own.
  *
- * <p>This is the second of the two mixing steps and the one with no test of its own until a player
- * reported a bug it caused. It is worth having separately from the layered moves' mixing because the
- * two have <b>different inputs</b>: that folds moves into each other, this folds the result into
- * something a movement mode proposed — so "what happens to the mode's own opinion" is a question
- * only this can answer.
+ * <p>The second of the two mixing steps, tested apart from the layered moves' mixing because the inputs differ: that
+ * folds moves into each other, this folds the result into what a movement mode proposed — so "what happens to the
+ * mode's own opinion" is a question only this can answer.
  */
 class MergeRulesTest {
 
@@ -31,18 +29,15 @@ class MergeRulesTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A move that proposes no turn must not erase the mode's turn.</b>
+     * A move that proposes no turn must not erase the mode's turn.
      *
-     * <p>Reported from a world: hold right, roll, and the body <b>snaps back</b> when the roll ends
-     * instead of carrying on. A roll was a {@code MontageRootMotionMove} that produced <b>no angular
-     * velocity at all</b>, so "every override takes the angular velocity" set the turn to zero for
-     * the whole roll: the body stopped turning toward the direction being held, and the facing had to
-     * catch up all at once when the roll finished.
+     * <p>Reported from a world: hold right, roll, and the body snaps back when the roll ends instead of carrying on. A
+     * roll was a {@code MontageRootMotionMove} that produced no angular velocity at all, so "every override takes the
+     * angular velocity" set the turn to zero for the whole roll, and the facing caught up all at once at the end.
      *
-     * <p>⚠️⚠️ Unreal's rule is right <b>for Unreal</b>, and that is the lesson. Its
-     * {@code FLayeredMove_AnimRootMotion} extracts an angular velocity from the root motion
-     * rotation ({@code AnimRootMotionLayeredMove.cpp:110-112}), so overriding with it is overriding
-     * with something. Transcribing one half of a pair is worse than transcribing neither.
+     * <p>Unreal's rule is right for Unreal: its {@code FLayeredMove_AnimRootMotion::GenerateMove} extracts an angular
+     * velocity from the root motion rotation, so overriding with it is overriding with something. Transcribing one
+     * half of a pair is worse than transcribing neither.
      */
     @Test
     void anOverrideWithNoTurnOfItsOwnLeavesTheModesTurnAlone() {
@@ -95,14 +90,12 @@ class MergeRulesTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Allow Turn During Root Motion: both rotations apply.</b> Unreal's
-     * {@code bAllowPhysicsRotationDuringAnimRootMotion}, whose two statements are
-     * <i>"{@code if (flag || !HasAnimRootMotion()) PhysicsRotation(dt);}"</i> and then
-     * <i>"apply Root Motion rotation after movement is complete"</i>
-     * ({@code CharacterMovementComponent.cpp:3044-3056}).
+     * Allow Turn During Root Motion: both rotations apply. Unreal's {@code bAllowPhysicsRotationDuringAnimRootMotion},
+     * whose two statements are "{@code if (flag || !HasAnimRootMotion()) PhysicsRotation(dt);}" and then "apply Root
+     * Motion rotation after movement is complete" ({@code UCharacterMovementComponent::PerformMovement}).
      *
-     * <p>Composed rather than one winning, which is the whole ask: the player keeps steering while
-     * the clip's own turn is added on top. Off — the default — the clip takes it outright.
+     * <p>Composed rather than one winning, which is the whole ask: the player keeps steering while the clip's own turn
+     * is added on top. Off — the default — the clip takes it outright.
      */
     @Test
     void allowingATurnDuringRootMotionComposesTheClipsTurnWithTheModes() {
@@ -137,7 +130,7 @@ class MergeRulesTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The flag is about animation, not about overriding.</b> Unreal gates it on
+     * The flag is about animation, not about overriding. Unreal gates it on
      * {@code HasAnimRootMotion()}, and a move somebody authored in a movement graph that proposes a
      * turn under an override chose that override — turning it into an addition behind their back
      * would make a lock-on or a scripted spin silently blend with the walk's turning.
@@ -157,7 +150,7 @@ class MergeRulesTest {
     }
 
     /**
-     * ⚠️ The same shape one field over: a shove has no opinion about which way the character is
+     * The same shape one field over: a shove has no opinion about which way the character is
      * trying to go, and must not overwrite the mode's with an empty one — or the body animates as
      * though the player let go of the stick while being thrown.
      */
@@ -175,8 +168,8 @@ class MergeRulesTest {
     }
 
     /**
-     * The linear side of an except-vertical override: horizontal taken, vertical kept — ⚠️
-     * <b>exactly</b>, since it is the mode's gravity and both ends of a connection compute it.
+     * The linear side of an except-vertical override: horizontal taken, vertical kept — exactly, since it is the
+     * mode's gravity and both ends of a connection compute it.
      */
     @Test
     void exceptVerticalKeepsTheModesVerticalVelocity() {

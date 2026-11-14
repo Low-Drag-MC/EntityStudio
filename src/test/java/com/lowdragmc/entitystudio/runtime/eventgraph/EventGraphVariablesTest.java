@@ -18,11 +18,11 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * The bridge that makes the pose graph's parameter block and KilaGraph's variable store <b>one
- * store seen twice</b> (design doc 39 V5).
+ * The bridge that makes the pose graph's parameter block and KilaGraph's variable store one store seen twice
+ * (doc 39).
  *
- * <p>Every assertion here is about a value surviving a trip it did not use to survive at all: a
- * blackboard node read the store, an ABP variable lived in the block, and the two never met.
+ * <p>Every assertion here is about a value surviving a trip it once did not survive at all: a blackboard node read
+ * the store, an ABP variable lived in the block, and the two never met.
  */
 class EventGraphVariablesTest {
 
@@ -45,11 +45,11 @@ class EventGraphVariablesTest {
     }
 
     /**
-     * <b>Every shape reaches the store as the Java type a pin of that variable expects.</b>
+     * Every shape reaches the store as the Java type a pin of that variable expects.
      *
-     * <p>⚠️ The bool is the one that bites. It lives in the float block as 0 or 1, and seeding it
-     * as a number would hand a {@code Float} to a node whose pin is {@code BOOL} — a wire that
-     * looks right, connects, and carries the wrong class.
+     * <p>The bool is the one that bites. It lives in the float block as 0 or 1, and seeding it as a number would hand a
+     * {@code Float} to a node whose pin is {@code BOOL} — a wire that looks right, connects, and carries the wrong
+     * class.
      */
     @Test
     void everyShapeReachesTheStoreAsItsOwnType() {
@@ -89,16 +89,16 @@ class EventGraphVariablesTest {
     }
 
     /**
-     * <b>{@code refresh} republishes one variable, and only that one.</b>
+     * {@code refresh} republishes one variable, and only that one.
      *
-     * <p>This is the write direction, and the whole of it. ES's {@code Set Variable} writes the
-     * parameter block directly, so without this a blackboard node reading the same variable later
-     * in the same run would hand on the value from before that statement ran — the Event Graph's
-     * own ordering guarantee, silently not holding across the two families of node.
+     * <p>This is the write direction, and the whole of it. ES's {@code Set Variable} writes the parameter block
+     * directly, so without this a blackboard node reading the same variable later in the same run would hand on the
+     * value from before that statement ran — the Event Graph's own ordering guarantee, silently not holding across the
+     * two families of node.
      *
-     * <p>⚠️ The second assertion is the one worth having. Republishing everything would also work
-     * and would hide a bug: {@code refresh} is called once per {@code Set}, so if it walked the
-     * whole table a graph with twenty variables would pay twenty writes per statement.
+     * <p>The second assertion is the one worth having. Republishing everything would also work and would hide a bug:
+     * {@code refresh} is called once per {@code Set}, so if it walked the whole table a graph with twenty variables
+     * would pay twenty writes per statement.
      */
     @Test
     void refreshRepublishesOneVariableAndOnlyThatOne() {

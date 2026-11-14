@@ -18,7 +18,7 @@ import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Symmetry</b> (doc 56 §17.14, 2e-3): a change on one side made on the other in the same step, part by part; what both
+ * Symmetry (doc 56 §17.14): a change on one side made on the other in the same step, part by part; what both
  * sides had changed left as it is; a drag's frames never taken back; chains made over as chains; UE's Mirror.
  */
 class SymmetryTest {
@@ -157,8 +157,8 @@ class SymmetryTest {
         assertEquals(Provenance.chain(right.id), asset.body("rightArm").provenance.source);
         assertTrue(asset.body("rightArm").provenance.overrides().isEmpty(), "the chain's own making, nothing by hand");
 
-        // a block model's arm hangs off a root with no body: the chain makes no joint for it, only the body (§17.14.1
-        // ②)
+        // a block model's arm hangs off a root with no body: the chain makes no joint for it, only the body
+        // (doc 56 §17.14.1 ②)
         edit(asset, () -> {
             left.swing = 12;
             left.mass = 0.3f;

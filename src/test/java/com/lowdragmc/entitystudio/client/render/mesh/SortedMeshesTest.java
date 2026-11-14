@@ -47,14 +47,13 @@ class SortedMeshesTest {
 
     @Test
     void aSectionIsSortedWithinItself() {
-        // ⚠️ firstTriangle offsets into the shared centroid array, but the indices handed back are
-        // RELATIVE to the section — they index that submesh's own triangles. Confusing the two
-        // orders one submesh's triangles by another's distances.
+        // firstTriangle offsets into the shared centroid array, but the indices handed back are relative to the
+        // section — they index that submesh's own triangles. Confusing the two orders one submesh's triangles by
+        // another's distances.
         //
-        // ⚠️⚠️ The first two run NEAR to FAR and the section's two run FAR to NEAR, deliberately.
-        // With a slice that ran the same way as the front of the array, reading from the wrong
-        // offset produces the same answer and the defect is invisible — which is what the first
-        // version of this test did, and a mutation walked straight through it.
+        // The first two run near to far and the section's two far to near, deliberately: with a slice running the same
+        // way as the front of the array, reading from the wrong offset gives the same answer (the first version of this
+        // test let exactly that through).
         float[] centroids = {
             1f, 0f, 0f, // triangle 0, near
             2f, 0f, 0f, // triangle 1, further

@@ -13,21 +13,17 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Every kind of layered move must be registered before a packet can arrive, and the list that
- * does it must be complete.</b>
+ * Every kind of layered move must be registered before a packet can arrive, and the list that does it must be
+ * complete.
  *
- * <p>⚠️ The bug this exists for was found by a multi-process run and is worth stating in full,
- * because nothing about it is visible from one process. A layered move travels as an <b>index into
- * the registered list</b>, and registration happened as a side effect of a type's class being
- * loaded. A dedicated server that had pushed a player had loaded {@code LinearVelocityMove}; the
- * client had not — so the client's registry was empty, {@code byIndex(0)} answered null, and
- * {@link LayeredMoveGroup#read} treated every incoming move as "a kind this build does not have"
- * and discarded it. The server logged corrections carrying one move for two seconds and the client
- * decoded every one of them as none. Nothing threw.
+ * <p>The bug this exists for is invisible from one process. A layered move travels as an index into the registered
+ * list, and registration was a side effect of a type's class being loaded. A dedicated server that had pushed a
+ * player had loaded {@code LinearVelocityMove}; the client had not, so its registry was empty, {@code byIndex(0)}
+ * answered null, and {@link LayeredMoveGroup#read} discarded every incoming move as "a kind this build does not
+ * have". The server sent corrections carrying a move and the client decoded each as none. Nothing threw.
  *
- * <p>{@link LayeredMoves#bootstrap()} fixes it by registering eagerly at common setup. This test
- * covers the half a fix like that always leaves behind: <b>somebody adds a second kind and forgets
- * to list it</b>, which brings the silent failure straight back.
+ * <p>{@link LayeredMoves#bootstrap()} fixes it by registering eagerly at common setup. This test covers the half such
+ * a fix leaves behind: somebody adds a kind and forgets to list it, which brings the silent failure back.
  */
 class LayeredMovesBootstrapTest {
 
@@ -56,14 +52,12 @@ class LayeredMovesBootstrapTest {
     }
 
     /**
-     * <b>The list in {@code bootstrap()} covers every {@link LayeredMove} that exists.</b>
+     * The list in {@code bootstrap()} covers every {@link LayeredMove} that exists, read off the compiled classes
+     * because a hand-kept list is the thing being checked (as {@code ArchitectureGuardTest} does: the code source is
+     * the classes directory, so walking it finds every class this build produced).
      *
-     * <p>Read off the compiled classes rather than a hand-kept list, because a hand-kept list is the
-     * thing being checked. The same trick {@code ArchitectureGuardTest} uses: the test's own code
-     * source is the classes directory, so walking it finds every class this build produced.
-     *
-     * <p>Abstract classes are skipped — {@link LayeredMove} itself is not a kind — and so are the
-     * test tree's own, which are not on this path at all.
+     * <p>Abstract classes are skipped ({@link LayeredMove} itself is not a kind), and the test tree's own are not on
+     * this path at all.
      */
     @Test
     void everyLayeredMoveInThisBuildIsRegisteredByBootstrap() throws Exception {
@@ -91,10 +85,9 @@ class LayeredMovesBootstrapTest {
                         || java.lang.reflect.Modifier.isAbstract(type.getModifiers())) {
                     continue;
                 }
-                // ⚠️ Against what bootstrap() LISTED, not against the live registry. Registration
-                // is a side effect of class-loading, and the tests in this package load every kind
-                // they exercise — so asking the registry would answer "yes, it is registered" for a
-                // kind nobody had listed, and this guard would pass while the bug was still there.
+                // Against what bootstrap() listed, not the live registry: registration is a side effect of
+                // class-loading and the tests in this package load every kind they exercise, so the registry would
+                // answer yes for a kind nobody listed and this guard would pass with the bug still there.
                 boolean listed = LayeredMoves.bootstrapped().stream()
                         .map(LayeredMoves::byId)
                         .anyMatch(known -> known != null && known.create().getClass() == type);

@@ -15,23 +15,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A tooltip that was written must be shown.</b>
+ * A tooltip that was written must be shown: if the lang file has a tooltip for a configurable's name, the
+ * annotation has to point at it.
  *
- * <h2>⚠️⚠️⚠️ The defect this exists for</h2>
- *
- * <p>Reported from the editor: <i>"shared settings 里面的字段都没有 tips"</i>. Every one of those
- * tooltips had been written — the {@code en_us.json} entries were all there, carefully worded, some
- * of them explaining the only non-obvious thing about the field — and <b>not one of the
- * {@code @Configurable} annotations referenced them</b>. Twenty-six fields across the movement
- * modes, the transitions, the mover itself and two more elsewhere.
- *
- * <p>Nothing could have caught it. {@code LangCoverageTest} asks the opposite question — that every
- * key an annotation names exists — so a key nothing names is invisible to it, and text with no
- * reader looks exactly like text with a reader in every test and every diff. The only symptom is an
- * Inspector row with no tooltip, which reads as "nobody wrote one".
- *
- * <p>So this asks the question from the other end: <b>if the lang file has a tooltip for a
- * configurable's name, the annotation has to point at it.</b>
+ * <p>Exists for a report from the editor, "shared settings 里面的字段都没有 tips": the {@code en_us.json} entries
+ * were all written, and not one of the twenty-six {@code @Configurable}s (movement modes, transitions, the mover,
+ * two elsewhere) referenced them. {@code LangCoverageTest} asks the opposite question — that every named key
+ * exists — so a key nothing names is invisible to it; the only symptom is an Inspector row with no tooltip, which
+ * reads as "nobody wrote one".
  */
 class ConfigurableTipsTest {
 
@@ -76,20 +67,17 @@ class ConfigurableTipsTest {
     /**
      * A source whose {@code @Configurable}s are an author's rows.
      *
-     * <p>⚠️ The harnesses under {@code test/} are excluded, and the reason is on the annotation that
-     * made it necessary: {@code AnimNotifyGameTest} declares {@code @Configurable(name =
-     * "es.notify.name")} with the comment <i>"any existing key: the lang guard scans this file
-     * too"</i>. It is <b>borrowing</b> a key to satisfy a different guard, not declaring a row
-     * anybody sees, so a tooltip it does not point at is not a tooltip going unshown. The same
-     * exclusion {@code VisualOffsetIsAppliedOnceTest} needed, for the same reason: a fixture that
-     * mentions a thing is not a consumer of it.
+     * <p>The harnesses under {@code test/} are excluded: {@code AnimNotifyGameTest} declares
+     * {@code @Configurable(name = "es.notify.name")} only to borrow an existing key for the lang guard, not as a row
+     * anybody sees, so a tooltip it does not point at is not a tooltip going unshown. Same reason as
+     * {@code VisualOffsetIsAppliedOnceTest}'s exclusion: a fixture that mentions a thing is not a consumer of it.
      */
     private static boolean isAuthored(Path source) {
         String path = source.toString().replace('\\', '/');
         return path.endsWith(".java") && !path.contains("/test/");
     }
 
-    /** ⚠️ The scan has to find something, or a guard that checks nothing passes forever. */
+    /** The scan has to find something, or a guard that checks nothing passes forever. */
     @Test
     void theScanReachesTheAnnotations() throws IOException {
         int found = 0;

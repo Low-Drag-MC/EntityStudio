@@ -24,32 +24,24 @@ import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the editor does to an effect it opens.</b>
+ * What the editor does to an effect it opens.
  *
- * <h2>⚠️⚠️⚠️ Why this file exists</h2>
- *
- * <p>Because {@code EffectDocument} is a <b>lossy copy</b> of {@code EffectDef} by construction —
- * every field has to be read in {@code of} and written in {@code toDef}, and a field somebody forgot
- * is not a compile error, not a warning and not visible in the inspector. It is an asset that comes
- * back from a Save with part of itself missing.
- *
- * <p>That had already happened: <b>executions were in neither direction</b>. An effect that ran the
- * damage formula lost it the moment anybody opened it and pressed Save, and what a player saw
- * afterwards was a weapon that had stopped hurting.
- *
- * <p>⇒ The first test below is not about executions. It is about <b>every field at once</b>, so the
- * next one somebody forgets fails here instead of in somebody's world.
+ * <p>{@code EffectDocument} is a lossy copy of {@code EffectDef} by construction: every field has to be read in
+ * {@code of} and written in {@code toDef}, and a forgotten field is no compile error, no warning and invisible in
+ * the inspector — an asset that comes back from a Save with part of itself missing. It happened: executions were
+ * once in neither direction, so an effect running the damage formula lost it on open-and-Save, and a weapon stopped
+ * hurting. So the first test is about every field at once, and the next one forgotten fails here instead of in
+ * somebody's world.
  */
 class EffectDocumentTest {
 
     /**
-     * ⭐⭐⭐ <b>An effect comes back from the editor exactly as it went in</b> — compared as the codec writes it,
-     * every byte, not field by field.
+     * An effect comes back from the editor exactly as it went in — compared as the codec writes it, every byte, not
+     * field by field.
      *
-     * <p>⚠️⚠️ This used to compare counts and two numbers, and it passed while the editor dropped a duration's Set By
-     * Caller form, every level curve, the overflow effects, a scoped modifier's magnitude and capture, and two tag
-     * queries — each of them a field this test never looked at. The asset is what the codec writes, so that is what
-     * is compared.
+     * <p>When this compared counts and two numbers, it passed while the editor dropped a duration's Set By Caller
+     * form, every level curve, the overflow effects, a scoped modifier's magnitude and capture, and two tag queries.
+     * The asset is what the codec writes, so that is what is compared.
      */
     @Test
     void everythingAnEffectHasSurvivesBeingOpenedAndSaved() {
@@ -70,7 +62,7 @@ class EffectDocumentTest {
     }
 
     /**
-     * ⚠️⚠️ The fixture above has to <b>be</b> everything, or the round trip proves nothing about what it leaves out:
+     * The fixture above has to be everything, or the round trip proves nothing about what it leaves out:
      * every component of the record differs from what an empty builder makes. A field added to {@link EffectDef}
      * later fails here until the fixture sets it — and then the round trip holds the editor to it.
      */
@@ -86,9 +78,9 @@ class EffectDocumentTest {
     }
 
     /**
-     * ⚠️⚠️ Every component kind the <b>runtime</b> has, not the editor's own list: a kind the editor did not know would
-     * fall through its row and be dropped on Save, and a check against the editor's list could never see that. Each
-     * one must be offered by the editor and be in the fixture, so the round trip holds its row to every field.
+     * Every component kind the runtime has, not the editor's own list: a kind the editor did not know would fall
+     * through its row and be dropped on Save, which a check against the editor's list could never see. Each one must
+     * be offered by the editor and be in the fixture, so the round trip holds its row to every field.
      */
     @Test
     void everyComponentKindIsOfferedByTheEditorAndHeldToTheRoundTrip() throws ReflectiveOperationException {
@@ -108,7 +100,7 @@ class EffectDocumentTest {
     }
 
     /**
-     * ⚠️ The records an effect is made of below its own fields, by how many fields each has. The reflection guard above
+     * The records an effect is made of below its own fields, by how many fields each has. The reflection guard above
      * sees only {@link EffectDef}'s; a field added to one of these would be rebuilt at its default by the row that
      * edits it, and nothing would notice. When one of these numbers changes, the row that edits that record has to
      * keep the new field, and {@link #everything()} has to set it.
@@ -164,7 +156,7 @@ class EffectDocumentTest {
     }
 
     /**
-     * ⚠️ An effect without a duration carries no length at all (the file keeps one for Has Duration alone), so opening
+     * An effect without a duration carries no length at all (the file keeps one for Has Duration alone), so opening
      * it must not invent a zero: an author who makes it last finds the editor's default, not an effect that ends as it
      * lands. The editor opens every effect through a round trip, so a new one is exactly this case.
      */
@@ -208,7 +200,7 @@ class EffectDocumentTest {
     }
 
     /**
-     * ⚠️ An effect whose period is nothing says nothing about Execute On Application, whatever its builder was told —
+     * An effect whose period is nothing says nothing about Execute On Application, whatever its builder was told —
      * the file keeps the flag beside the period alone — so opening it must not invent a "no": a period given after
      * opening executes on application, Unreal's default.
      */
@@ -289,7 +281,7 @@ class EffectDocumentTest {
     }
 
     /**
-     * ⭐ <b>An attribute-based magnitude's number and curve are its coefficient's</b>, held apart from a scalable
+     * An attribute-based magnitude's number and curve are its coefficient's, held apart from a scalable
      * float's: switching the form one way and back loses neither — a −5 damage with its level curve does not become a
      * coefficient of −5 with that curve, and the coefficient's curve comes back as it was.
      */
@@ -326,8 +318,7 @@ class EffectDocumentTest {
 
     /**
      * A capture an author starts reads the source's attribute, live — Unreal's
-     * {@code FGameplayEffectAttributeCaptureDefinition} defaults ({@code GameplayEffectAttributeCaptureDefinition.h:27-31}),
-     * for a magnitude's and a scoped modifier's alike.
+     * {@code FGameplayEffectAttributeCaptureDefinition} defaults, for a magnitude's and a scoped modifier's alike.
      */
     @Test
     void aNewCaptureIsTheSourcesAndLive() {
@@ -398,12 +389,10 @@ class EffectDocumentTest {
     }
 
     /**
-     * ⚠️ A row an author added and changed their mind about does not become an execution.
-     *
-     * <p>{@code ArrayConfiguratorGroup}'s add button makes a blank row immediately, so "added one and
-     * left it" is the ordinary state of a list somebody is halfway through editing — and a blank
-     * execution row that reached the asset would be a calculation-less row, which in Unreal's rules
-     * means "apply my conditional effects unconditionally". Of nothing. Every time.
+     * A row an author added and changed their mind about does not become an execution. {@code ArrayConfiguratorGroup}'s
+     * add button makes a blank row immediately, so "added one and left it" is the ordinary state of a half-edited list,
+     * and a blank execution row in the asset would be a calculation-less row — in Unreal's rules "apply my conditional
+     * effects unconditionally", of nothing, every time.
      */
     @Test
     void aBlankExecutionRowIsNotSaved() {
@@ -413,7 +402,7 @@ class EffectDocumentTest {
         assertTrue(document.toDef("estest:blank").executions().isEmpty());
     }
 
-    /** ⚠️ And a conditional row with no effect named is dropped rather than saved as an empty ref. */
+    /** And a conditional row with no effect named is dropped rather than saved as an empty ref. */
     @Test
     void aConditionalRowWithNoEffectIsDropped() {
         EffectExecutionRow row = new EffectExecutionRow();
@@ -424,9 +413,8 @@ class EffectDocumentTest {
     }
 
     /**
-     * ⚠️⚠️ The document holds <b>copies</b>. It goes on being edited after {@code toDef}, and an
-     * asset that changed under the runtime because somebody typed in the inspector would be a bug
-     * nobody could reproduce.
+     * The document holds copies. It goes on being edited after {@code toDef}, and an asset that changed under the
+     * runtime because somebody typed in the inspector would be a bug nobody could reproduce.
      */
     @Test
     void whatWasBuiltDoesNotChangeWhenTheDocumentDoes() {
@@ -450,14 +438,14 @@ class EffectDocumentTest {
     }
 
     /**
-     * <b>Every field an effect has, each away from its default</b> — {@link #theFixtureSetsEveryFieldAnEffectHas}
+     * Every field an effect has, each away from its default — {@link #theFixtureSetsEveryFieldAnEffectHas}
      * holds it to that. Every magnitude form somewhere, curves linear and cubic, every component kind with its fields
      * filled, an execution with both scoped shapes and a conditional effect, the overflow, a cue.
      */
     private static EffectDef everything() {
         GameplayTagContainer fire = GameplayTagContainer.parse("damage.fire");
         GameplayTagContainer enraged = GameplayTagContainer.parse("state.enraged");
-        // ⚠️ a curve name and an interpolation of their own: the document's defaults are "level" and Linear, and a
+        // a curve name and an interpolation of their own: the document's defaults are "level" and Linear, and a
         // field held at its default is a field the round trip cannot tell was dropped
         ClipCurve cubic = new ClipCurve(
                 "by_rank", Interpolation.CUBIC, new float[] {1f, 4f}, new float[] {0f, 1f, 0.5f, 0.25f, 3f, 0f});

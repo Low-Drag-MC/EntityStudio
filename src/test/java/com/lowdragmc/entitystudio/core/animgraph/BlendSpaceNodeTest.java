@@ -263,7 +263,7 @@ public class BlendSpaceNodeTest {
     }
 
     /**
-     * ⚠️ The control: this is the report, "按住 S 后退，鼠标一动就一卡一卡". Without Wrap Input the
+     * The control: this is the report, "按住 S 后退，鼠标一动就一卡一卡". Without Wrap Input the
      * smoothing chases −180 from +180 the long way, through the forward clip at 0, and a body walking
      * backwards keeps being blended toward walking forwards. Without this the next test could pass
      * because the drive never reaches the seam at all.
@@ -325,7 +325,7 @@ public class BlendSpaceNodeTest {
     }
 
     /**
-     * The report's own shape — Direction is the <b>second</b> axis of a strafe set, and the one that
+     * The report's own shape — Direction is the second axis of a strafe set, and the one that
      * has to wrap. Walking at full speed straight back, with the sign flipping as it does while the
      * view turns, the pose must stay on the backwards walk; the control shows the same drive
      * without Wrap Input pulling the forward walk in.
@@ -432,7 +432,7 @@ public class BlendSpaceNodeTest {
     }
 
     /**
-     * ⚠️ And the cycle length the node <b>reports</b> is the rate-scaled one, because that is what a
+     * And the cycle length the node reports is the rate-scaled one, because that is what a
      * sync group would adopt from it: a leader playing at twice speed whose followers ran at the
      * unscaled length would be the desynchronised set the group exists to prevent.
      * {@code SequencePlayerNode.naturalDuration} divides by the rate for the same reason.
@@ -451,7 +451,7 @@ public class BlendSpaceNodeTest {
         instance.update(0f);
         assertEquals(0.5f, player.naturalDuration(instance), EPS, "at rate 4 the cycle is a quarter");
 
-        // ⚠️ Clamped rather than allowed to report a negative or an infinite cycle — a rate of zero
+        // Clamped rather than allowed to report a negative or an infinite cycle — a rate of zero
         // means "frozen", and a group cannot adopt a cycle of no length.
         setRate(instance, 0f);
         instance.update(0f);

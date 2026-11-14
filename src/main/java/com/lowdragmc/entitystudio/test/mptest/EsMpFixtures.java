@@ -68,38 +68,30 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The prefabs the multi-process scenarios run against, authored into whichever process asks.</b>
+ * The prefabs the multi-process scenarios run against, authored into whichever process asks.
  *
- * <p>Each of the three processes in a {@code runMpTest} gets its own {@code runs/<name>} directory,
- * and they all start <b>empty</b>: no asset library, no prefabs, no editor layout. So the question
- * "who has the prefab" is not something to arrange around — it is the first thing the harness makes
- * you answer, and it has two possible answers:
+ * <p>Each of the three processes in a {@code runMpTest} gets its own {@code runs/<name>} directory, and they all
+ * start empty: no asset library, no prefabs, no editor layout. Two ways to give them the prefab:
  *
  * <ol>
- *   <li><b>Copy this machine's library into the run directories.</b> Rejected. The solo suite
- *       already leans on {@code runs/client/ldlib2} — a folder that is in nobody's clone but mine —
- *       and it has cost us once already: eight scenarios were green only because of an editor
- *       layout file that was not in the repository, and renaming a project type revealed that they
- *       would have failed on any other machine. A second test suite built the same way would be a
- *       second thing that passes here and nowhere else.</li>
- *   <li><b>Author it, in code, in every process.</b> What this class does. The tree is a handful of
- *       components and no geometry, so it is fully described by the code below and comes out
- *       byte-identical on all three sides. It goes through {@link PrefabLoader#write}, so what each
- *       side then loads is a <b>real {@code .esprefab} file resolved through the real mapping</b> —
- *       not an in-memory library of the kind the GameTests install, which
- *       would route around the exact distribution question a dedicated server exists to ask.</li>
+ *   <li>Copy this machine's library into the run directories. Rejected: the solo suite already leans on
+ *       {@code runs/client/ldlib2}, a folder in nobody else's clone, and eight scenarios were once green only because
+ *       of an editor layout file that was not in the repository. A second suite built that way would be a second
+ *       thing that passes here and nowhere else.</li>
+ *   <li>Author it, in code, in every process: this class. The tree is a handful of components and no geometry, so
+ *       it comes out byte-identical on all three sides. It goes through {@link PrefabLoader#write}, so each side loads
+ *       a real {@code .esprefab} file resolved through the real mapping, not an in-memory library like the one the
+ *       GameTests install, which would route around the distribution question a dedicated server exists to ask.</li>
  * </ol>
  *
- * <p><b>Deliberately no mesh, no skeleton and no animation graph.</b> Those need a {@code .glb},
- * which is a binary nobody has checked in, and which is a second and much larger distribution
- * problem (see {@code ESAssets.forServer}: geometry is client-only by design, prefab files are not).
- * What is under test here is where a body <i>points</i>, and a player's own vanilla model is turned
- * by {@code yBodyRot} — which our mover writes — so the visible evidence needs no assets at all.
+ * <p>Deliberately no mesh, no skeleton and no animation graph. Those need a {@code .glb}, a binary nobody has checked
+ * in and a second, much larger distribution problem ({@code ESAssets.forServer}: geometry is client-only by design,
+ * prefab files are not). What is under test is where a body points, and a player's vanilla model is turned by
+ * {@code yBodyRot}, which our mover writes, so the visible evidence needs no assets at all.
  *
- * <p><b>The facing rule is authored, not set at runtime.</b> {@code player_input}'s
- * {@code orientRotationToMovement} rides inside the component's persisted data, so writing two
- * prefabs that differ only in that flag is how a scenario switches control schemes — every process
- * reads the same prefab rather than trusting a runtime write to have reached each of them.
+ * <p>The facing rule is authored, not set at runtime: {@code player_input}'s {@code orientRotationToMovement} is
+ * persisted with the component, so two prefabs that differ only in that flag is how a scenario switches control
+ * schemes, and every process reads the same prefab rather than trusting a runtime write to have reached each of them.
  */
 public final class EsMpFixtures {
 
@@ -127,11 +119,10 @@ public final class EsMpFixtures {
     private EsMpFixtures() {}
 
     /**
-     * Writes every fixture prefab into <b>this</b> process's library, replacing what is there.
-     *
-     * <p>Unconditionally, not "if absent": a run inherits the previous run's {@code runs/mpClientA}
-     * directory, so an id that already exists is a file written by an older version of this class,
-     * and silently keeping it is how a scenario ends up asserting against last week's tree.
+     * Writes every fixture prefab into this process's library, replacing what is there. Unconditionally, not "if
+     * absent": a run inherits the previous run's {@code runs/mpClientA} directory, so an id that already exists is a
+     * file written by an older version of this class, and keeping it is how a scenario ends up asserting against last
+     * week's tree.
      */
     public static void install() {
         write(STRAFE_LOCKED, false);
@@ -196,8 +187,8 @@ public final class EsMpFixtures {
         }
         ESObject built = new ESObject("Watcher");
         PerceptionExample.addBrain(built, ref, treeRef);
-        // ⚠️ its ids derived from its names, not random: each side writes its own copy of this prefab, and the
-        // debugger names a component to the server by its object's and its own id
+        // ids derived from names, not random: each side writes its own copy of this prefab, and the debugger names a
+        // component to the server by its object's id and its own
         CompoundTag saved = built.serialize();
         saved.remove("uuid");
         ListTag components = saved.getList("components", Tag.TAG_COMPOUND);
@@ -250,7 +241,7 @@ public final class EsMpFixtures {
     /**
      * {@code follow(leader) → AI MoveTo(Target Actor = leader) → then = "then"; On Success → success; On Fail →
      * fail}. Called on the server's copy, a move is made and its end heard; on a client's, the node is the server's
-     * alone — skipped, only Then (G3c review H1).
+     * alone: skipped, only Then.
      */
     private static CompoundTag navFollowerScript() {
         var graph = new EsScriptGraph();
@@ -295,10 +286,10 @@ public final class EsMpFixtures {
     // ---- a client asking to be put in a mode ----
 
     /**
-     * A body whose controls, while space is held, also <b>suggest {@code es:flying}</b> — Unreal's
-     * {@code SuggestedMovementMode}, which the player's own client fills in and the server simulates
-     * from. The stage is survival, so the body may not fly, and the suggestion has to come to nothing
-     * on the server whatever the client sends.
+     * A body whose controls, while space is held, also suggest {@code es:flying}: Unreal's
+     * {@code SuggestedMovementMode}, which the player's own client fills in and the server simulates from. The stage is
+     * survival, so the body may not fly, and the suggestion has to come to nothing on the server whatever the client
+     * sends.
      */
     public static final ResourceLocation SUGGEST_FLIGHT = PrefabLoader.defaultId("mp_suggest_flight");
 
@@ -398,43 +389,33 @@ public final class EsMpFixtures {
     /**
      * How long the attack lasts.
      *
-     * <p>⚠️ Not one second, and that is a property of the harness rather than of montages: a
-     * scenario's segments are barriers, so the driver, the server and the watcher each look at this
-     * montage <b>in turn</b>. A one-second montage is over before the third of them arrives, and
-     * every check downstream then reads "nothing is playing", which is indistinguishable from the
+     * <p>Not one second, because of the harness rather than montages: a scenario's segments are barriers, so the
+     * driver, the server and the watcher each look at this montage in turn. A one-second montage is over before the
+     * third of them arrives, and every later check then reads "nothing is playing", which is indistinguishable from the
      * failures they exist to catch.
      *
-     * <p>⚠️⚠️ <b>Six, and the three is still there:</b> played straight through, this montage is
-     * over at {@link #SECTION_C_AT} — three seconds, exactly what it was before
-     * {@link #UNREACHABLE_SECTION} existed — because {@code B} has no next and blends out where
-     * {@code C} begins. The extra three seconds are {@code C}'s, and they are time nothing spends
-     * unless the server puts it there. So the barrier budget before the jump is unchanged, and the
-     * copies then have three whole seconds to be seen in {@code C}, which is what makes that
-     * observation robust rather than a race.
+     * <p>Six, but played straight through it is over at {@link #SECTION_C_AT}, three seconds, because {@code B} has no
+     * next and blends out where {@code C} begins. The other three are {@code C}'s, time nothing spends unless the
+     * server puts it there, so the copies have three whole seconds to be seen in {@code C}: robust rather than a race.
      *
-     * <p>⚠️ It also keeps {@code MpMontageScenario}'s travel bound honest. The clip carries
-     * {@link #LUNGE_DISTANCE} over the whole length, so a longer montage is a slower lunge — two
-     * thirds of a block per second here — and root motion only accrues over montage time actually
-     * <i>advanced</i>: a section hand-over that skips time carries the body nowhere. The hand-over
-     * out of {@code A} is deliberately contiguous ({@code A} ends exactly where {@code B} begins)
-     * so nothing is skipped, and the sum comes to {@code 0.667 × (seconds before the jump + 3)},
-     * which lands inside the same window the old three-second fixture did.
+     * <p>It also keeps {@code MpMontageScenario}'s travel bound honest. The clip carries {@link #LUNGE_DISTANCE} over
+     * the whole length, two thirds of a block per second, and root motion only accrues over montage time actually
+     * advanced; {@code A} ends exactly where {@code B} begins so nothing is skipped, and the sum comes to
+     * {@code 0.667 × (seconds before the jump + 3)}.
      */
     public static final float ATTACK_SECONDS = 6f;
-    /** Where {@code A} hands over to {@code B} — contiguously, so the hand-over skips no time. */
+    /** Where {@code A} hands over to {@code B}: contiguously, so the hand-over skips no time. */
     private static final float SECTION_B_AT = 1.5f;
     /** Where {@code B} blends out, and so where {@link #UNREACHABLE_SECTION} begins. */
     private static final float SECTION_C_AT = 3f;
     /**
-     * A section <b>nothing links to</b>, which is the point of it.
+     * A section nothing links to, which is the point of it.
      *
-     * <p>{@code A} names {@code B} as its next and {@code B} names nothing, so playback goes
-     * {@code A → B → end} at 3.0 and never enters {@code C} however long it runs. That makes "this
-     * copy is in C" a fact only the server can have caused — which is what {@code MpMontageScenario}
-     * needs and what section {@code B} could not give it: {@code currentSection()} is a function of
-     * the playhead alone, so a copy predicting the attack for itself walks into {@code B} on its
-     * own at the halfway mark, and the check that it "followed the server into B" was satisfied by
-     * a client that had been told nothing at all.
+     * <p>{@code A} names {@code B} as its next and {@code B} names nothing, so playback goes {@code A → B → end} at 3.0
+     * and never enters {@code C} however long it runs. That makes "this copy is in C" a fact only the server can have
+     * caused, which section {@code B} could not give {@code MpMontageScenario}: {@code currentSection()} is a function
+     * of the playhead alone, so a copy predicting the attack walks into {@code B} on its own at the halfway mark, and
+     * "followed the server into B" was satisfied by a client that had been told nothing at all.
      */
     public static final String UNREACHABLE_SECTION = "C";
 
@@ -476,27 +457,22 @@ public final class EsMpFixtures {
      *   C @ 3.0  → none   {@link #UNREACHABLE_SECTION}: nothing names it, so nothing reaches it
      * </pre>
      *
-     * <p>Played straight through that is {@code A} for 1.5 s, {@code B} for 1.5 s and an end at
-     * 3.0 — {@code C}'s three seconds are time no copy spends unless somebody jumps it there, and a
-     * copy jumped there plays all three and blends out at the end of them.
+     * <p>A copy jumped into {@code C} plays all three of its seconds and blends out at the end of them.
      *
-     * <p>⚠️ {@code A → B} is contiguous on purpose. A hand-over that skipped time — {@code A}
-     * ending at 1.4 and {@code B} beginning at 2.6, say — would carry the body over none of the
-     * gap, because root motion accrues per sub-step advanced and a section hop advances nothing.
-     * The travel {@code MpMontageScenario} measures would then quietly lose more than a block.
+     * <p>{@code A → B} is contiguous on purpose. A hand-over that skipped time ({@code A} ending at 1.4 and {@code B}
+     * beginning at 2.6, say) would carry the body over none of the gap, because root motion accrues per sub-step
+     * advanced and a section hop advances nothing; the travel {@code MpMontageScenario} measures would quietly lose
+     * more than a block.
      *
-     * <p>⚠️⚠️ <b>{@code C} names nothing, and that is not a detail.</b> The obvious alternative —
-     * pointing {@code C} at {@code B}, so a jump into it carries on rather than ending — is broken
-     * by the replication rule it would run into: {@code MontageReplication} skips a section jump
-     * when the local copy has already moved on to the section the record's own link table says
-     * comes next ({@code movedOnAsTheRecordExpects}, Unreal's "the client hasn't already jumped to
-     * another section"). Every copy is in {@code B} from 1.5 s onward, so a record naming
-     * {@code C → B} would have been discarded by exactly the copies the scenario is asking about,
-     * and the jump would silently never arrive. With no link the guard cannot fire.
+     * <p>{@code C} names nothing, and that is not a detail. Pointing {@code C} at {@code B}, so a jump into it carries
+     * on rather than ending, runs into {@code MontageReplication}'s rule that skips a section jump when the local copy
+     * has already moved on to the section the record's own link table says comes next
+     * ({@code movedOnAsTheRecordExpects}, Unreal's "the client hasn't already jumped to another section"). Every copy
+     * is in {@code B} from 1.5 s onward, so a record naming {@code C → B} would be discarded by exactly the copies the
+     * scenario asks about, and the jump would silently never arrive. With no link the guard cannot fire.
      *
-     * <p>⚠️ And the window sits inside {@code A}, before the hand-over, so it opens exactly once
-     * however the sections are jumped about afterwards — which is what makes counting the times a
-     * script hears it a meaningful thing to do.
+     * <p>The window sits inside {@code A}, before the hand-over, so it opens exactly once however the sections are
+     * jumped about afterwards, which is what makes counting the times a script hears it meaningful.
      */
     private static Montage attackMontage(String clipRef) {
         var window = NotifyEvent.state(1, 0.6f, 0.6f, 0, new MontageNotifyWindow("DamageWindow"));
@@ -519,9 +495,8 @@ public final class EsMpFixtures {
     }
 
     /**
-     * Writes the clip, the montage and the script as <b>files</b> in every process — the same
-     * question this class exists to answer for prefabs, and the same answer: a shipped asset is a
-     * file each side reads for itself. The server reads these through its asset files
+     * Writes the clip, the montage and the script as files in every process, for the reason the class note gives for
+     * prefabs: a shipped asset is a file each side reads for itself. The server reads these through its asset files
      * ({@code ESAssets.forServer}), a client through its library.
      */
     private static void writeScriptMontage() {
@@ -544,10 +519,8 @@ public final class EsMpFixtures {
         root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
         root.addComponent(new ControllerComponent());
-        // ⚠️ No blueprint and no skeleton. What plays here is the montage player alone, which is
-        // exactly what the server has — and enough for a client to carry the body and hear the
-        // events. Adding a graph would need a .glb, which is the distribution problem this class
-        // refuses to have.
+        // No blueprint and no skeleton: what plays here is the montage player alone, which is exactly what the server
+        // has, and enough for a client to carry the body and hear the events. A graph would need a .glb (class note).
         root.addComponent(new AnimationBlueprintComponent());
         var script = new ScriptComponent();
         script.setScriptRef(ref);
@@ -572,12 +545,11 @@ public final class EsMpFixtures {
      * <p>Only the copy that owns the entity takes the true exit, so the server does not predict and
      * the watcher does not either: what reaches the watcher is the server's replicated record.
      *
-     * <p>⚠️ <b>{@code windows} counts, {@code window} only remembers.</b> Every other variable here
-     * is a LAST value, which is the right shape for "which montage started" and the wrong one for
-     * "did the window open". A notify that fired four times leaves {@code window} reading
-     * {@code "DamageWindow"} exactly as one that fired once does — so a dispatch that ran the queue
-     * twice a tick, or a prediction and a record that both delivered it, would have been invisible.
-     * The counter is the {@code AddNode} idiom {@link #rpcScript} already counts its calls with.
+     * <p>{@code windows} counts, {@code window} only remembers. Every other variable here is a last value, right for
+     * "which montage started" and wrong for "did the window open": a notify that fired four times leaves
+     * {@code window} reading {@code "DamageWindow"} exactly as one that fired once, so a dispatch that ran the queue
+     * twice a tick, or a prediction and a record that both delivered it, would be invisible. The counter is the
+     * {@code AddNode} idiom {@link #rpcScript} counts its calls with.
      */
     private static CompoundTag montageScript(String montageRef) {
         var graph = new EsScriptGraph();
@@ -591,8 +563,8 @@ public final class EsMpFixtures {
         var play = ESGameTestHelpers.playMontage(model, 400, 0);
         GraphAuthoring.setInputConstant(play, "montageToPlay", montageRef);
         GraphAuthoring.wire(model, branch, "trueExec", play, "trigger");
-        // ⚠️ The entry first: a call node's argument pins are the entry's declaration, mirrored, so
-        // one built after its caller would leave it with nothing to wire.
+        // The entry first: a call node's argument pins are the entry's declaration, mirrored, so one built after its
+        // caller would leave it with nothing to wire.
         var attack = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 400));
         GraphAuthoring.setOption(attack, "name", "attack");
         GraphAuthoring.setOption(
@@ -620,7 +592,6 @@ public final class EsMpFixtures {
         var window = GraphAuthoring.addEvent(model, MontageEvents.NOTIFY_BEGIN, new Vector2f(0, 850));
         var setWindow = setVar(model, "window", window, "name", 300, 850);
         GraphAuthoring.wire(model, window, "next", setWindow, "trigger");
-        // …and count them, so "it opened" and "it opened four times" are different answers
         var windows =
                 (VariableDeclarationModelBase) model.createVariable("windows", float.class, 0f, VariableKind.LOCAL);
         var readWindows = model.createVariableNode(windows, new Vector2f(300, 950), null, null);
@@ -854,11 +825,10 @@ public final class EsMpFixtures {
      * A blade, switched on, over its body's head and noticing what it overlaps — {@code MpOverlapScenario}.
      * An attack volume is off until something lights it; this one is lit for good.
      *
-     * <p>⚠️ <b>On the body's axis, not in front of it</b>: every machine places it by its own copy of the
-     * body's facing, and the watcher's copy of the driver is turned by what the wire sends, not by the
-     * driver's own input. Two blocks in front, the full run (2026-09-25) had the watcher's copy see an end
-     * with no begin and its own attack find nothing, while the driver's and the server's agreed. Above
-     * the head, so a pig brought to it touches no body either.
+     * <p>On the body's axis, not in front of it: every machine places it by its own copy of the body's facing, and the
+     * watcher's copy of the driver is turned by what the wire sends, not by the driver's own input. Two blocks in
+     * front, the watcher's copy saw an end with no begin and its own attack found nothing, while the driver's and the
+     * server's agreed. Above the head, so a pig brought to it touches no body either.
      */
     public static final ResourceLocation LIT_BLADE = PrefabLoader.defaultId("mp_lit_blade");
 
@@ -879,14 +849,12 @@ public final class EsMpFixtures {
     public static final ResourceLocation HIGH_COLLIDER = PrefabLoader.defaultId("mp_high_collider");
 
     /**
-     * A prefab carrying a single collider far above the body it rides.
+     * A prefab carrying a single collider far above the body it rides. Far above on purpose: with the volume anywhere
+     * near the body, vanilla's own reach check passes on its own and {@code es_mp_collider_hit} would be green with the
+     * server-side reach hook deleted.
      *
-     * <p>⚠️ <b>Far above on purpose</b>, and it is what makes {@code es_mp_collider_hit} mean
-     * something: with the volume anywhere near the body, vanilla's own reach check passes on its
-     * own and the scenario would be green with the server-side reach hook deleted.
-     *
-     * <p>No mover and no input — this body is aimed at, not driven, and a mover would let it drift
-     * out from under the volume between the aim and the click.
+     * <p>No mover and no input: this body is aimed at, not driven, and a mover would let it drift out from under the
+     * volume between the aim and the click.
      */
     private static void writeHighCollider() {
         ESObject root = new ESObject("HighCollider");
@@ -903,23 +871,21 @@ public final class EsMpFixtures {
     }
 
     /**
-     * The tree: a mover, a script that says what the keys mean, and which key set is live.
+     * The tree: a mover, the input binding and controller, a script that says what the keys mean, and which key set is
+     * live.
      *
-     * <p>Three components is the whole of "this player is EntityStudio's now" — there is no player
-     * class, no possession record and no special case anywhere in the movement code. It is the same
-     * trio {@code EsFixtures.createPlayerPrefab} writes for the solo suite, and it is kept a
-     * separate asset rather than shared with it because that one is authored by a client-only
-     * fixture class the dedicated server cannot load.
+     * <p>That is the whole of "this player is EntityStudio's now": there is no player class, no possession record and
+     * no special case anywhere in the movement code. It is the same set {@code EsFixtures.createPlayerPrefab} writes
+     * for the solo suite, kept a separate asset because that one is authored by a client-only fixture class the
+     * dedicated server cannot load.
      *
-     * <p>⚠️ <b>The script reference is filled in on a client and left empty on the server</b>, and
-     * that asymmetry is correct rather than a hole: a script runs on the machine producing input and
-     * nowhere else, and the server simulates from the request it is sent. The component set is
-     * identical on both, which is what the replication slots are keyed by.
+     * <p>The script reference is filled in on a client and left empty on the server, and that is correct rather than a
+     * hole: a script runs on the machine producing input and nowhere else, and the server simulates from the request
+     * it is sent. The component set is identical on both, which is what the replication slots are keyed by.
      *
-     * <p>⚠️ It is also the thing that broke first. An input component with no script contributes
-     * nothing at all, so a fixture missing it mounts fine, predicts fine, reports a mover — and
-     * never moves. Two multi-client scenarios went red on the <i>watcher</i> with "the driver is not
-     * strafing", which reads as a replication fault and was an authoring one.
+     * <p>On a client the script is not optional: an input component with no script contributes nothing, so a fixture
+     * missing it mounts fine, predicts fine, reports a mover, and never moves. It showed as "the driver is not
+     * strafing" on the watcher, which reads as a replication fault and was an authoring one.
      */
     private static void write(ResourceLocation id, boolean orientToMovement) {
         write(id, orientToMovement, 0, false);
@@ -948,9 +914,8 @@ public final class EsMpFixtures {
         root.addComponent(script);
         var controls = new InputContextComponent();
         if (input != null) {
-            // the example's own context — the built-in controls plus its extra key. Left at its
-            // default (the built-in controls alone) when the example could not be written, which is
-            // still a prefab whose W walks rather than one bound to nothing.
+            // the example's own context: the built-in controls plus its extra key. Left at its default (the built-in
+            // controls alone) when the example could not be written, still a prefab whose W walks.
             controls.setContextRef(input.contextRef());
         }
         root.addComponent(controls);
@@ -966,10 +931,8 @@ public final class EsMpFixtures {
     }
 
     /**
-     * The controls, on a client. Null on the server — see {@link #write}.
-     *
-     * <p>Behind a dist check and in a class of its own, because the writer goes through the editor's
-     * asset library and this class is loaded by the dedicated server.
+     * The controls, on a client; null on the server (see {@link #write}). Behind a dist check and in a class of its
+     * own, because the writer goes through the editor's asset library and this class is loaded by the dedicated server.
      */
     @Nullable
     private static InputExample.Built clientInputAssets() {
@@ -980,8 +943,8 @@ public final class EsMpFixtures {
     }
 
     /**
-     * Removes a fixture prefab from this process's library, so a scenario can ask what a side that
-     * does <b>not</b> have an asset does about it.
+     * Removes a fixture prefab from this process's library, so a scenario can ask what a side that does not have an
+     * asset does about it.
      *
      * @return whether the file was there to remove
      */

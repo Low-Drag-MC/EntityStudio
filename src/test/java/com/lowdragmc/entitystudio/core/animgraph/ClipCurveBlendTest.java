@@ -19,11 +19,10 @@ import org.junit.jupiter.api.Test;
 /**
  * How named curves blend: {@code Σ(weight × value)} over every player that ran.
  *
- * <p>Not an approximation of Unreal's rule — it <b>is</b> the rule. {@code BlendCurves} overrides
- * with the first input scaled by its weight and then accumulates the rest scaled by theirs
- * ({@code AnimationRuntime.cpp:230-241}), and {@code Accumulate} is a union by name with
- * {@code value += other × weight} ({@code AnimCurveTypes.h:817-829, 919-932}). Starting at zero and
- * adding every contribution is the same arithmetic.
+ * <p>Not an approximation of Unreal's rule — it is the rule. {@code BlendCurves} (in
+ * {@code AnimationRuntime.cpp}) overrides with the first input scaled by its weight and then accumulates the rest
+ * scaled by theirs, and {@code TBaseBlendedCurve::Accumulate} is a union by name with
+ * {@code value += other × weight}. Starting at zero and adding every contribution is the same arithmetic.
  *
  * <p>The failure this file exists to prevent is the plausible-looking one: last-writer-wins. With
  * two clips whose curves agree, or with any blend sitting at 0 or 1, last-writer-wins gives the
@@ -78,7 +77,7 @@ public class ClipCurveBlendTest {
     }
 
     /**
-     * ⚠️ <b>Both sides carry a non-zero, unequal value on purpose.</b> The obvious fixture — one
+     * Both sides carry a non-zero, unequal value on purpose. The obvious fixture — one
      * side at 0, the other at 1 — cannot fail: {@code 0.5x0 + 0.5x1} and "the last player to run
      * overwrites, and it happened to be the one at 0.5x1" are both 0.5. This test was written that
      * way first, and a mutation to last-writer-wins left it green.

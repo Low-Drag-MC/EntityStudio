@@ -11,11 +11,10 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Vanilla's sprint, rule by rule</b> — {@code LocalPlayer.aiStep}, 21.1 lines 724-795, through
- * the real solver.
+ * Vanilla's sprint, rule by rule — {@code LocalPlayer.aiStep}'s sprint block — through the real solver.
  *
- * <p>It used to be "the sprint key held while moving", so letting go of Ctrl stopped the run and a
- * double tap of W did nothing — asked for as "按原版规则做".
+ * <p>It used to be "the sprint key held while moving", so letting go of Ctrl stopped the run and a double tap of W
+ * did nothing; the user asked for vanilla's rules ("按原版规则做").
  */
 class SprintRulesTest {
 
@@ -198,7 +197,7 @@ class SprintRulesTest {
     }
 
     /**
-     * ⚠️ <b>Crouching does not end it</b> — vanilla scales the push by a third and asks only whether
+     * Crouching does not end it — vanilla scales the push by a third and asks only whether
      * any is left — and the two speeds multiply, as the attribute and the push do.
      */
     @Test
@@ -255,7 +254,7 @@ class SprintRulesTest {
     }
 
     /**
-     * ⚠️ The double tap is state a replay has to restore: a copy taken between the presses sprints on
+     * The double tap is state a replay has to restore: a copy taken between the presses sprints on
      * the second press as the original does.
      */
     @Test

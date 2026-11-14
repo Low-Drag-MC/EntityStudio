@@ -20,9 +20,9 @@ import com.lowdragmc.minebox3d.physics.ShapeDef;
 import org.joml.Vector3d;
 
 /**
- * <b>A player whose mover has the physics backend on, walking into a synced crate</b> (doc 61 §3.9): on the server the
- * player is a body of the physics and pushes the crate along; its client predicts its own body and the crate round it,
- * the physics run again where the server's word is more than 10 cm off what it ran — which a push on a LAN seldom is.
+ * A player whose mover has the physics backend on, walking into a synced crate (doc 61 §3.9): on the server the player
+ * is a body of the physics and pushes the crate along; its client predicts its own body and the crate round it, the
+ * physics run again where the server's word is more than 10 cm off what it ran, which a push on a LAN seldom is.
  * Where both stopped, the client has the player and the crate where the server has them.
  */
 @LDLRegister(
@@ -35,7 +35,7 @@ public class MpPhysicsBodyScenario implements MPScenario {
     private static final String CORRECTIONS = "es.mp.physics_body.corrections";
     private static final String RUNS = "es.mp.physics_body.runs";
     /**
-     * At most so many runs again over the push and the second after it: no storm. ⚠️ Not none — measured 4 to 7 (doc 61
+     * At most so many runs again over the push and the second after it: no storm. Not none, measured 4 to 7 (doc 61
      * §3.9.1): the capsule rides up on the crate's top edge and the crate tips, at frames a little apart on the two ends
      * (contacts are not restored by a run again, Unreal's neither), so the crate's turn is off by more than Unreal's 4°.
      * No correction at all: a physics character's state goes to its client every frame instead (§3.9.4).
@@ -88,7 +88,7 @@ public class MpPhysicsBodyScenario implements MPScenario {
                     ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied());
                     ctx.put(RUNS, EsMpClient.physicsRunsAgain(ctx));
                 })
-                // ⚠️ a settle is the wait after the step it comes before
+                // a settle is the wait after the step it comes before
                 .settleMs(1500)
                 .step("walk", EsMpClient::holdForward)
                 .settleMs(1000)

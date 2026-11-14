@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Root motion through a Blend Space — the parity a locomotion blend space needs and that a
- * Sequence Player already had: a walk↔run blend must move the owner at the <b>blended</b> speed,
+ * Sequence Player already had: a walk↔run blend must move the owner at the blended speed,
  * and must put the blended travel back into the pose when the mode keeps it there.
  *
  * <p>Without this, a graph that plays its locomotion through a blend space silently refuses to move
@@ -156,8 +156,8 @@ public class BlendSpaceRootMotionTest {
     }
 
     /**
-     * ⭐ ...but the blend space still hands its blended travel to the graph, where a Stride Warping in Graph mode reads
-     * it — Unreal's root motion attribute, sampled whatever the mode ({@code AnimSequence.cpp:1702-1712}).
+     * ...but the blend space still hands its blended travel to the graph, where a Stride Warping in Graph mode reads
+     * it — Unreal's root motion attribute, sampled whatever the mode ({@code UAnimSequence::GetAnimationPose}).
      */
     @Test
     void montagesOnlyStillHandsTheBlendedTravelToTheGraph() {
@@ -222,7 +222,7 @@ public class BlendSpaceRootMotionTest {
     }
 
     /**
-     * And a locked sample's <b>climb</b> — what a source that keeps the height in the pose still moves on the root —
+     * And a locked sample's climb — what a source that keeps the height in the pose still moves on the root —
      * is held as the sample is taken, before it is blended: with fast locked, half way through, the root is at slow's
      * half of its climb only.
      */

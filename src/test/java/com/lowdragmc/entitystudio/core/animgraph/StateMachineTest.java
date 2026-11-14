@@ -18,11 +18,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * State machine semantics — the shelved doc-06 §4 scenario suite ported to the AnimGraph
- * form: rule-triggered crossfade with linear weights, duration-0 hard cut, trigger
- * consume-and-hold, exit-time crossing windows (with loop equivalents), priority order,
- * transitions taken mid-blend (Unreal's stack of active transitions), re-entry reset, state change
- * events.
+ * State machine semantics, the doc 06 §4 scenarios: rule-triggered crossfade with linear weights, duration-0 hard
+ * cut, exit-time crossing windows (with loop equivalents), priority order, transitions taken mid-blend (Unreal's
+ * stack of active transitions), re-entry reset, state change events.
  */
 public class StateMachineTest {
 
@@ -202,20 +200,20 @@ public class StateMachineTest {
 
     @Test
     void exitTimeFiresOnLaterLapsToo() {
-        // same setup but the crossing happens on the second lap (window at 1.9)
+        // the second lap's window (1.9) is checked on SequencePlayerNode.crossedExit below; both instances here
+        // cross on the first lap
         IRGraph ir = machine(
                 new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
                 new T[] {new T("Idle", "Walk", null, opts("duration", 0f, "hasExitTime", true, "exitTime", 0.9f))},
                 new Object[][] {});
         AnimGraphInstance inst = instance(ir, stateClips());
 
-        inst.update(0.95f); // 0 → 0.95: crosses 0.9 → fires already; rebuild for lap-2 check
+        inst.update(0.95f); // 0 → 0.95: crosses 0.9 → fires
         assertEquals(2f, spineX(inst), EPS);
 
         AnimGraphInstance inst2 = instance(ir, stateClips());
-        inst2.update(0.92f); // crosses 0.9 (fires); we only verify the window math via inst above
+        inst2.update(0.92f); // crosses 0.9 (fires)
         assertEquals(2f, spineX(inst2), EPS);
-        // pure crossing math for lap 2 is covered by SequencePlayerNode.crossedExit unit checks below
         assertTrue(SequencePlayerNode.crossedExit(0.95f, 1.95f, 0.9f, 1f, true));
         assertFalse(SequencePlayerNode.crossedExit(0.95f, 1.85f, 0.9f, 1f, true));
     }
@@ -235,8 +233,8 @@ public class StateMachineTest {
     }
 
     /**
-     * ⚠️⚠️ Unreal checks the current state's transitions on every update, a crossfade into it running
-     * or not ({@code AnimNode_StateMachine.cpp:457-501}) — the machine is in its target the moment
+     * Unreal checks the current state's transitions on every update, a crossfade into it running
+     * or not ({@code FAnimNode_StateMachine::Update_AnyThread}) — the machine is in its target the moment
      * the transition is taken. This used to be the opposite test: a transition in flight refused any
      * other until it had finished, so a character turned back halfway first finished arriving.
      */
@@ -270,7 +268,8 @@ public class StateMachineTest {
     /**
      * Turning back halfway blends from where the blend is, not from where it was going, and takes
      * only as long as the way back is — Unreal's {@code CalculateInverseAlpha}: the crossfade into a
-     * state that still has weight is shortened by that weight ({@code AnimNode_StateMachine.cpp:71}).
+     * state that still has weight is shortened by that weight ({@code FAnimationActiveTransitionEntry}'s
+     * constructor).
      */
     @Test
     void turningBackHalfwayBlendsFromThePoseOnScreenAndOnlyForTheWayBack() {
@@ -288,7 +287,7 @@ public class StateMachineTest {
         inst.update(0.2f); // half way
         assertEquals(1.5f, spineX(inst), EPS);
 
-        // ⚠️ speed off too: Idle's own transition is asked mid-blend as well, and would take the
+        // speed off too: Idle's own transition is asked mid-blend as well, and would take the
         // machine straight back towards Walk
         inst.setFloat(inst.paramIndex("speed"), 0f);
         inst.setFloat(inst.paramIndex("back"), 1f);
@@ -312,7 +311,7 @@ public class StateMachineTest {
 
     /**
      * A state turned back to while it still has weight keeps playing where it is — Unreal's
-     * {@code bAlreadyActive} ({@code AnimNode_StateMachine.cpp:1263}); only a state that has
+     * {@code bAlreadyActive} ({@code FAnimNode_StateMachine::SetState}); only a state that has
      * faded out entirely starts again ({@link #reentryResetsStatePlayback}).
      */
     @Test
@@ -338,7 +337,7 @@ public class StateMachineTest {
     /**
      * A state two crossfades hold — the one turned back to is the first one's source and the second
      * one's target — still advances once a frame: Unreal's {@code StatesUpdated}
-     * ({@code AnimNode_StateMachine.cpp:1577-1585}). Its playhead is the measure.
+     * ({@code FAnimNode_StateMachine::UpdateState}). Its playhead is the measure.
      */
     @Test
     void aStateTwoCrossfadesHoldIsStillUpdatedOnceAFrame() {
@@ -367,9 +366,9 @@ public class StateMachineTest {
     }
 
     /**
-     * Unreal's Hermite inverse ({@code CalculateInverseAlpha}, {@code AnimNode_StateMachine.cpp:78-96})
-     * is a cubic fit, not the fraction itself: turning back a quarter of the way into a Hermite
-     * crossfade takes about 0.217 s of an authored second, where the plain fraction would say 0.156.
+     * Unreal's Hermite inverse ({@code FAnimationActiveTransitionEntry::CalculateInverseAlpha}) is a cubic fit,
+     * not the fraction itself: turning back a quarter of the way into a Hermite crossfade takes about 0.217 s of
+     * an authored second, where the plain fraction would say 0.156.
      */
     @Test
     void turningBackOnAHermiteCrossfadeTakesTheHermiteInverseOfTheWayBack() {
@@ -398,7 +397,7 @@ public class StateMachineTest {
     }
 
     /**
-     * ⚠️⚠️ A state re-entered while it still has weight is not restarted, so a non-looping clip in it
+     * A state re-entered while it still has weight is not restarted, so a non-looping clip in it
      * may already stand past its exit time — and an exit time is a crossing here (§6.2), which a
      * clamped playhead never makes again. Unreal's exit rule reads time remaining, a level, and
      * leaves at once. A Land turned back to before it faded out used to hold its last frame for ever.
@@ -444,7 +443,8 @@ public class StateMachineTest {
 
     /**
      * A transition into the state the machine is in is never taken — Unreal's {@code CanTransition}
-     * ({@code AnimNode_StateMachine.cpp:483}). The canvas will not draw one; a graph built in code can.
+     * check in {@code FAnimNode_StateMachine::Update_AnyThread}. The canvas will not draw one; a graph built in code
+     * can.
      */
     @Test
     void aTransitionBackIntoTheSameStateIsNeverTaken() {
@@ -462,7 +462,7 @@ public class StateMachineTest {
 
     /**
      * Three states, two crossfades: each blends its target into what the ones before it made
-     * ({@code AnimNode_StateMachine.cpp:987-1022}), the older one retires when it finishes, and the
+     * ({@code FAnimNode_StateMachine::Evaluate_AnyThread}), the older one retires when it finishes, and the
      * states each one leaves behind exit as they go.
      */
     @Test

@@ -22,21 +22,21 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The ability cheats reach the clients</b> — doc 33 §37.13 (37c1): the GAS example's arcane bolt (J) on the driver,
- * cooling down, and the server's {@code /es ability ignorecooldowns true}.
+ * The ability cheats reach the clients (doc 33 §37.13): the GAS example's arcane bolt (J) on the driver, cooling down,
+ * and the server's {@code /es ability ignorecooldowns true}.
  *
  * <ol>
  *   <li>Cooling down, a press is refused on the driver's own client, as ever.</li>
- *   <li>The server switches cooldowns off, and both clients are told — the driver's and the watcher's.</li>
+ *   <li>The server switches cooldowns off, and both clients are told, the driver's and the watcher's.</li>
  *   <li>Still cooling down, a press now starts the bolt on the driver's client as a prediction, and the server takes
  *       it: two requests, two casts paid.</li>
  * </ol>
  *
- * <p>⚠️ The dedicated server's switches are its own process's; a client knows them only by what it is sent — which is
+ * <p>The dedicated server's switches are its own process's; a client knows them only by what it is sent, which is
  * what this is about: a client never told would refuse the press in its own gate, and the server would never hear of
- * it. What a player is sent as they join is not here: both clients are in before any scenario runs. Teardown switches
- * them off again, telling every client, so no scenario after this one starts with them on. Seeded: the example is
- * written by {@code es_gas}.
+ * it. What a player is sent as they join is not covered: both clients are in before any scenario runs. Teardown
+ * switches them off again, telling every client, so no scenario after this one starts with them on. Seeded: the
+ * example is written by {@code es_gas}.
  */
 @LDLRegister(
         name = "es_mp_ability_cheats",
@@ -195,7 +195,7 @@ public class MpAbilityCheatsScenario implements MPScenario {
         return driver == null ? null : AbilitySystems.of(driver);
     }
 
-    /** ⚠️ Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
+    /** Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
     @Nullable
     private static AbilitySystemComponent own(TestContext ctx) {
         var self = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);

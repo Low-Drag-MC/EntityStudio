@@ -22,7 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The editor's state edits</b> — Unreal's {@code UStateTreeViewModel} rules for where a state goes
+ * The editor's state edits — Unreal's {@code UStateTreeViewModel} rules for where a state goes
  * ({@code StateTreeViewModel.cpp}), the order a selection is copied, moved and duplicated in, what a copy's ids become, what
  * changing a state's type or a transition's trigger does, where a new transition goes, how a leaf's implicit completion is
  * shown — and the order the structs a binding may read come in ({@code GetAccessibleStructsInExecutionPath}). Research
@@ -282,9 +282,9 @@ class StateTreeEditorOpsTest {
     }
 
     /**
-     * {@code StateTreeState.cpp:125-148, 228-239}: a state made Linked takes its subtree's parameters — layout, ids and
-     * values; made something else, a Linked state's go, overrides and all; a type it already has changes nothing; a plain
-     * state's own parameters stay through a change that does not link.
+     * Unreal's {@code UStateTreeState::PreEditChange} and {@code PostEditChangeChainProperty}: a state made Linked takes
+     * its subtree's parameters — layout, ids and values; made something else, a Linked state's go, overrides and all; a
+     * type it already has changes nothing; a plain state's own parameters stay through a change that does not link.
      */
     @Test
     void aStatesParametersFollowWhatItLinksAndGoAsItStopsLinking() {

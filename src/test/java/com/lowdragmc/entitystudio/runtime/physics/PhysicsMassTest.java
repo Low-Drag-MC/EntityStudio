@@ -8,7 +8,7 @@ import org.joml.Matrix3f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-/** <b>A body's mass and inertia as UE 5.8 makes them</b> ({@code BodyUtils::ApplyMassPropertiesModifiers}). */
+/** A body's mass and inertia as UE 5.8 makes them ({@code BodyUtils::ApplyMassPropertiesModifiers}). */
 class PhysicsMassTest {
 
     @Test

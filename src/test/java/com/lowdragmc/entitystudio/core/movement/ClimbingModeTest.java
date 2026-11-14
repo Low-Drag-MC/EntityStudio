@@ -10,10 +10,8 @@ import org.junit.jupiter.api.Test;
 /**
  * A ladder, a vine and a scaffold, against vanilla's own numbers.
  *
- * <p>The gap this closes was the loudest one in the movement layer: {@code MoveEnv.climbable} was
- * sampled every tick — the sampler even special-cased scaffolding — and <b>no mode read it</b>. A
- * body wearing a mover walked into a ladder and fell down it, because everything vanilla knows about
- * ladders lives in {@code LivingEntity.travel}, which this project cancels.
+ * <p>Everything vanilla knows about ladders lives in {@code LivingEntity.travel}, which this project cancels: before
+ * a mode read {@code MoveEnv.climbable}, a body wearing a mover walked into a ladder and fell down it.
  */
 class ClimbingModeTest {
 
@@ -26,13 +24,11 @@ class ClimbingModeTest {
     }
 
     /**
-     * Walking into a ladder hauls the body up, at <b>vanilla's speed</b>.
+     * Walking into a ladder hauls the body up, at vanilla's speed.
      *
-     * <p>2.35 blocks per second, not the 4 that {@code climbUpSpeed} says, and the difference is the
-     * whole subtlety of vanilla's rule: the {@code +0.2} is assigned <i>after</i> the displacement it
-     * would have caused, so the tick that finally travels it has already had a tick of gravity taken
-     * off. A mode that assigned it in {@code generateMove} instead would climb 70% too fast and look
-     * perfectly reasonable doing it.
+     * <p>2.35 blocks per second, not the 4 that {@code climbUpSpeed} says: vanilla assigns the {@code +0.2} after the
+     * displacement it would have caused, so the tick that travels it has already had a tick of gravity taken off. A
+     * mode that assigned it in {@code generateMove} would climb 70% too fast and look perfectly reasonable doing it.
      */
     @Test
     void pressingIntoALadderClimbsItAtVanillasSpeed() {
@@ -50,13 +46,12 @@ class ClimbingModeTest {
     }
 
     /**
-     * <b>A climb starts from the floor.</b>
+     * A climb starts from the floor.
      *
-     * <p>The regression test for the one bug a hand-written world could not show. Standing on
-     * something is a <i>vertical</i> collision — the body tried to sink and was refused — so a
-     * "do not haul into a ceiling" guard on the lift is also a guard against ever leaving the
-     * ground. Found by a GameTest on a real ladder, where the body reported the right mode, took
-     * the right input, and stayed at exactly its starting height for two seconds.
+     * <p>Standing on something is a vertical collision — the body tried to sink and was refused — so a "do not haul
+     * into a ceiling" guard on the lift is also a guard against ever leaving the ground. A world that only reports
+     * walls cannot show it; a GameTest on a real ladder found it (right mode, right input, no height gained in two
+     * seconds).
      */
     @Test
     void aClimbBeginsAtTheFootOfTheLadderWhereTheBodyIsStandingOnSomething() {
@@ -87,12 +82,11 @@ class ClimbingModeTest {
     }
 
     /**
-     * <b>Crouching holds on to a ladder and lets go of a scaffold.</b>
+     * Crouching holds on to a ladder and lets go of a scaffold.
      *
      * <p>The one place {@link MoveEnv#scaffolding} matters, and the reason it is sampled at all:
-     * {@code handleOnClimbable}'s {@code !getInBlockState().isScaffolding(this)} is what makes
-     * scaffolding the block people build towers out of. Two runs of the identical input against two
-     * worlds that differ by one boolean.
+     * {@code handleOnClimbable}'s {@code !getInBlockState().isScaffolding(this)} is what makes scaffolding the block
+     * people build towers out of.
      */
     @Test
     void crouchingHoldsALadderAndLowersAScaffold() {
@@ -209,7 +203,7 @@ class ClimbingModeTest {
     /**
      * Displacement scales with the slice, or a mode change mid-tick double-counts.
      *
-     * <p>Measured on a body <b>already sliding at the ladder's limit</b>, where the clamp makes the
+     * <p>Measured on a body already sliding at the ladder's limit, where the clamp makes the
      * velocity constant and the travel exactly {@code v × dt}. Starting from rest instead would
      * measure one Euler step of gravity, whose travel is {@code g × dt²} — quadratic, so a half tick
      * covers a quarter of the distance and the test would be asserting that the integrator is

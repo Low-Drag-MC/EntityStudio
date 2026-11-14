@@ -17,14 +17,13 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A tag the server decides reaches every copy</b>: the driver's own client and a watcher both
- * see a replicated tag the server put on the driver's ability system, their scripts read it with
- * the tag nodes and hear it with {@code On Tag Changed}, and it goes away when the server lets go.
+ * A tag the server decides reaches every copy: the driver's own client and a watcher both see a replicated tag the
+ * server put on the driver's ability system, their scripts read it with the tag nodes and hear it with
+ * {@code On Tag Changed}, and it goes away when the server lets go.
  *
- * <p>Two tags, on purpose: {@code state.dead} is declared by the framework on every side and so
- * travels as an <b>index</b> into the table the server sent at login; {@code boss.phase2} is
- * declared nowhere and travels <b>by name</b>. Both must arrive — the second is the path a mod's
- * late tag takes, the first is the path everything else takes.
+ * <p>Two tags, on purpose: {@code state.dead} is declared by the framework on every side and so travels as an index
+ * into the table the server sent at login; {@code boss.phase2} is declared nowhere and travels by name. Both must
+ * arrive: the second is the path a mod's late tag takes, the first the path everything else takes.
  */
 @LDLRegister(
         name = "es_mp_tags",
@@ -119,11 +118,10 @@ public class MpTagsScenario implements MPScenario {
                     .check(
                             "boss.phase2 is still held",
                             ctx -> Boolean.TRUE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "phase")))
-                    // ⚠️ `state`, not `state.dead`: letting go of state.dead moves state.dead's count
-                    // and then its parent's, and an entry with no filter hears both, in that order —
-                    // the child first, the ancestors after (GameplayTagCountContainer). The last thing
-                    // heard is therefore the ROOT going to zero, which is the count boss.phase2 does
-                    // not contribute to.
+                    // `state`, not `state.dead`: letting go of state.dead moves state.dead's count and then its
+                    // parent's, and an entry with no filter hears both, child first, ancestors after
+                    // (GameplayTagCountContainer). The last thing heard is therefore the root going to zero, a count
+                    // boss.phase2 does not contribute to.
                     .check("and the last change heard was state going, after state.dead", ctx -> {
                         Object last = EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "last");
                         ctx.log("the last tag heard here was " + last);

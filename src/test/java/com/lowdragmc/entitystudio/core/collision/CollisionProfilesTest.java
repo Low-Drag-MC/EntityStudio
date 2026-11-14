@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The preset registry and the shipped presets</b> (doc 41 §3.3).
+ * The preset registry and the shipped presets (doc 41 §3.3).
  *
  * <p>The shipped rows are asserted pair by pair rather than preset by preset: what matters is what
  * two presets agree on when they meet (§3.2), and that is the table doc 41 §3.3 gives.
@@ -33,7 +33,7 @@ class CollisionProfilesTest {
                 left.responses().get(right.objectType()), right.responses().get(left.objectType()));
     }
 
-    /** ⭐⭐ The pairs doc 41 §3.3 promises. */
+    /** The pairs doc 41 §3.3 promises. */
     @Test
     void theShippedPresetsPairAsTheDesignSays() {
         assertEquals(

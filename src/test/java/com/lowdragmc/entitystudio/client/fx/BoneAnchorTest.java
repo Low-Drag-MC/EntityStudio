@@ -77,10 +77,9 @@ class BoneAnchorTest {
      * between ticks, and a bone answered at the tick sits still for the frames of one tick and
      * jumps on the next — the in-game stutter, invisible in a preview that rides no entity.
      *
-     * <p>⚠️ The double's <b>one</b>-argument form records {@code -1} rather than forwarding
-     * {@code 1f}. It used to forward, and then "the one-argument form is the tick" was a claim about
-     * the double and not about {@link BoneLocator}: whatever the interface's own default did, the
-     * recorded value was 1. The marker makes the default the only thing that can put a 1 there.
+     * <p>The double's one-argument form records {@code -1} rather than forwarding {@code 1f}: forwarding made "the
+     * one-argument form is the tick" a claim about the double, not about {@link BoneLocator} — the recorded value was
+     * 1 whatever the interface's default did. The marker leaves the default the only thing that can put a 1 there.
      */
     @Test
     void theFramesPartialTicksReachThePose() {

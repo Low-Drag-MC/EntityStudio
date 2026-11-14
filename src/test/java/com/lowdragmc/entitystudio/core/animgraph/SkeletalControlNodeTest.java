@@ -44,9 +44,9 @@ import org.junit.jupiter.api.Test;
  * first node on it, Observe Bone.
  *
  * <p>Two harnesses. The alpha recipes, the LOD gate and the bone check are driven through the
- * <b>compiler</b> with an Observe Bone, so the option ids, {@code SettingsOptions} and the shared
+ * compiler with an Observe Bone, so the option ids, {@code SettingsOptions} and the shared
  * pins are exercised as an authored graph would be. The write-back is driven through a hand-built
- * graph with a node that <i>moves</i> bones ({@link Nudge}) — Observe Bone writes nothing, and the
+ * graph with a node that moves bones ({@link Nudge}) — Observe Bone writes nothing, and the
  * point of those tests is what happens to the pose after a write.
  */
 class SkeletalControlNodeTest {
@@ -113,7 +113,7 @@ class SkeletalControlNodeTest {
         AnimGraphInstance instance = instance(g.build());
 
         instance.update(0.1f);
-        // ⚠️ as-is, not eased up from 0 at the rising speed (which would read 0.4)
+        // as-is, not eased up from 0 at the rising speed (which would read 0.4)
         assertEquals(1f, control(instance).actualAlpha(instance), EPS, "the first frame is taken as-is");
         instance.setFloat(instance.paramIndex("A"), 0f);
         instance.update(0.1f);
@@ -188,8 +188,8 @@ class SkeletalControlNodeTest {
                         true,
                         "alphaScaleBiasClamp/clampMax",
                         0.5f,
-                        // ⚠️ the outer scale/bias is NOT on the curve path (Update_AnyThread :94): a bias here must do
-                        // nothing
+                        // the outer scale/bias is NOT on the curve path (Unreal's
+                        // FAnimNode_SkeletalControlBase::Update_AnyThread): a bias here must do nothing
                         "alphaScaleBias/bias",
                         0.2f),
                 clipWithCurve("a", "FootIK", 0.7f));
@@ -202,7 +202,7 @@ class SkeletalControlNodeTest {
         unknown.update(0.1f);
         assertEquals(0f, control(unknown).actualAlpha(unknown), EPS, "a curve nothing produces reads 0");
 
-        // ⚠️ The curve path has no clamp of its own unless asked (Float's outer scale/bias clamps, this
+        // The curve path has no clamp of its own unless asked (Float's outer scale/bias clamps, this
         // does not), so the final clamp01 is the only thing between an animator's 1.5 and a weight of 1.5
         AnimGraphInstance over = observing(
                 opts("bone", "spine", "alphaInputType", "Curve", "alphaCurveName", "FootIK"),
@@ -215,7 +215,7 @@ class SkeletalControlNodeTest {
      * The recipe the sword example hands the legs over with: the alpha is a curve a full-body
      * montage carries, scaled by −1 and biased by 1.
      *
-     * <p>⚠️ The inversion is what makes the <b>default</b> right. A curve nothing produces reads 0,
+     * <p>The inversion is what makes the default right. A curve nothing produces reads 0,
      * so taking it straight would leave every character's foot IK off until it attacked and on only
      * while it did — exactly backwards, and green in any test that only ever looks at an attacking
      * character.
@@ -339,8 +339,8 @@ class SkeletalControlNodeTest {
     }
 
     /**
-     * ⚠️ The case the re-walk exists for: the spine and the hand are written, the arm between them
-     * is not. The hand's local has to be derived against the arm's <b>moved</b> matrix (it followed
+     * The case the re-walk exists for: the spine and the hand are written, the arm between them
+     * is not. The hand's local has to be derived against the arm's moved matrix (it followed
      * the spine), or the hand lands a spine's shift away from where it was written.
      */
     @Test
@@ -358,7 +358,7 @@ class SkeletalControlNodeTest {
     }
 
     /**
-     * ⚠️ The deliberate difference from Unreal: a child written before its parent lands where it was
+     * The deliberate difference from Unreal: a child written before its parent lands where it was
      * written, not where the parent's OLD matrix would have put it. Unreal {@code check}s the order;
      * the re-walk here makes it irrelevant ({@code BoneTransforms}).
      */
@@ -391,7 +391,7 @@ class SkeletalControlNodeTest {
         Quaternionf q = new Quaternionf(out.rx(1), out.ry(1), out.rz(1), out.rw(1));
         assertEquals(45f, Math.toDegrees(q.angle()), 1e-2f, "half of the rotation, nlerp on one axis");
         assertEquals(animated.tx(2), out.tx(2), EPS, "the unwritten child is not blended at all");
-        // ⚠️ 0.5 cannot tell the two directions apart: a quarter says which way the lerp runs
+        // 0.5 cannot tell the two directions apart: a quarter says which way the lerp runs
         LocalPose quarter = new Harness(rig, animated, nudging(0.25f, new Write(1, 1f, 1.5f, 0f))).frame();
         assertEquals(0.25f, quarter.tx(1), EPS, "alpha of the solve, 1 − alpha of the animation");
     }
@@ -444,7 +444,7 @@ class SkeletalControlNodeTest {
     }
 
     /**
-     * ⭐⭐ <b>A frame with two controls in it allocates nothing.</b> Measured as the difference
+     * A frame with two controls in it allocates nothing. Measured as the difference
      * against the same graph without them, so the instance's own per-frame cost is not charged to
      * the controls.
      */
@@ -468,7 +468,7 @@ class SkeletalControlNodeTest {
         long extra = controls - baseline;
         System.out.printf(
                 "[skeletal control] two controls: %d bytes/1000 frames over a baseline of %d%n", extra, baseline);
-        // ⚠️ Tighter than AnimDynamicsCostTest's 64 kB, because the baseline is subtracted here: what is
+        // Tighter than AnimDynamicsCostTest's 64 kB, because the baseline is subtracted here: what is
         // left is the controls alone, and a single boxed float or iterator per frame is 16–32 kB
         assertTrue(extra < 8_000, "a thousand frames allocated " + extra + " bytes over the baseline");
     }

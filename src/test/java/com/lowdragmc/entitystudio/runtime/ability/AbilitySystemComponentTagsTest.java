@@ -162,9 +162,9 @@ class AbilitySystemComponentTagsTest {
     }
 
     /**
-     * <b>The replicated layer crosses the wire; the local one does not.</b> What the authority put
-     * there arrives on the watcher's replicated layer, through the container, so the watcher's
-     * listeners hear it as the change it is — and what the watcher held locally is untouched.
+     * The replicated layer crosses the wire; the local one does not. What the authority put there arrives on the
+     * watcher's replicated layer, through the container, so the watcher's listeners hear it as the change it is —
+     * and what the watcher held locally is untouched.
      */
     @Test
     void theReplicatedLayerRoundTripsAndTheLocalOneStaysHome() {

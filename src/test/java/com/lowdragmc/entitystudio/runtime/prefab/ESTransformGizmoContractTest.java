@@ -15,18 +15,13 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>{@link ESTransform} as an {@link ITransform} — the six operations a scene gizmo performs.</b>
+ * {@link ESTransform} as an {@link ITransform}: the operations a scene gizmo performs. The editor's gizmo and its
+ * Inspector rows drive the data itself through {@code ITransform} (they once drove a shadow LDLib2 {@code Transform}
+ * reconciled with the real one every frame).
  *
- * <p>The editor's gizmo and its Inspector rows used to drive a shadow LDLib2 {@code Transform} on a
- * proxy object, which was then reconciled with the real one every frame by comparing values in both
- * directions. {@code ESTransform} implements {@code ITransform} now, so they drive the data itself and
- * the reconciliation is gone.
- *
- * <p>⚠️ <b>This class exists because nothing else covers that.</b> The UI suite passes 201 checks and
- * <b>not one of them touches the gizmo or a transform row</b> — so the change that repointed both was
- * invisible to every test in the project. What is asserted here is exactly what
- * {@code TransformGizmo} does to its target: read world position and rotation, write them, read and
- * write local scale.
+ * <p>This class exists because no UI scenario covered the gizmo or a transform row, so repointing both was invisible
+ * to every test. What is asserted is what {@code TransformGizmo} does to its target: read world position and rotation,
+ * write them, read and write local scale.
  */
 class ESTransformGizmoContractTest {
 
@@ -53,12 +48,9 @@ class ESTransformGizmoContractTest {
     }
 
     /**
-     * ⚠️ <b>A world getter hands back a value the caller owns.</b>
-     *
-     * <p>{@code TransformGizmo} captures {@code position()} and {@code rotation()} as drag anchors at
-     * the moment the drag starts. If either handed back a live reference, the anchor would move with
-     * the object as it is dragged and every delta would be measured against a moving origin — a drag
-     * that accelerates away from the cursor, with nothing to point at.
+     * A world getter hands back a value the caller owns. {@code TransformGizmo} captures {@code position()} and
+     * {@code rotation()} as drag anchors when the drag starts; a live reference would move the anchor with the object
+     * and measure every delta against a moving origin, a drag that accelerates away from the cursor.
      */
     @Test
     void worldGettersReturnASnapshotAndNotTheLiveValue() {
@@ -98,7 +90,7 @@ class ESTransformGizmoContractTest {
     }
 
     /**
-     * <b>A drag on a child is expressed against its parent</b>, which is the whole reason the gizmo
+     * A drag on a child is expressed against its parent, which is the whole reason the gizmo
      * works in world space and the data is stored in local space.
      */
     @Test
@@ -143,16 +135,12 @@ class ESTransformGizmoContractTest {
     // ---- the case a scene graph cannot express ----
 
     /**
-     * ⚠️⚠️ <b>A bone an animation is driving reports where the pose put it, and refuses to be moved.</b>
+     * A bone an animation is driving reports where the pose put it, and refuses to be moved. Its world matrix comes
+     * from a {@link ModelPose} array rather than its own TRS, which a plain scene graph cannot represent (the editor
+     * once folded the difference into a shadow transform every frame so the gizmo sat on the bone).
      *
-     * <p>Both halves are the point. Its world matrix comes from a {@link ModelPose} array rather than
-     * from its own TRS, so a scene graph has no way to represent it — which is why the editor used to
-     * invert the parent's matrix and fold the difference into a shadow transform by hand, every frame,
-     * just so the gizmo would appear on the bone instead of on its reference pose.
-     *
-     * <p>And writing to it is refused rather than accepted-and-lost: the next frame's pose would
-     * overwrite whatever a drag put there, so the object would snap back with nothing to explain it.
-     * Stop the transport and the bone is editable again — the same rule Unity applies to a live
+     * <p>Writing is refused rather than accepted and lost: the next frame's pose would overwrite a drag and the object
+     * would snap back unexplained. Stop driving it and the bone is editable again, the rule Unity applies to a live
      * Animator.
      */
     @Test

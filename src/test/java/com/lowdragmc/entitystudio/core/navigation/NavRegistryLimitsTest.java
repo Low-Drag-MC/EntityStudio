@@ -15,7 +15,7 @@ import java.util.Collection;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>64 areas, 32 capabilities</b> (doc 50 §5.10), filled to the brim — each in a class loader of its own, so the
+ * 64 areas, 32 capabilities (doc 50 §5.10), filled to the brim — each in a class loader of its own, so the
  * registries every other test in this run reads are not the ones filled: they live as long as the run does, and a test
  * class registering one more after a fill would fail for a reason that is not its own.
  */

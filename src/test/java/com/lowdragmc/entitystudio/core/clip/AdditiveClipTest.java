@@ -9,9 +9,8 @@ import org.joml.Quaternionf;
 import org.junit.jupiter.api.Test;
 
 /**
- * An additive clip samples a <b>delta</b>, measured from one of four base poses — design doc 30
- * §3.2, Unreal's {@code GetBonePose_Additive} / {@code GetAdditiveBasePose}
- * ({@code AnimSequence.cpp:1899-1972}).
+ * An additive clip samples a delta, measured from one of four base poses: design doc 30 §3.2, Unreal's
+ * {@code UAnimSequence::GetBonePose_Additive} / {@code GetAdditiveBasePose}.
  */
 class AdditiveClipTest {
 
@@ -78,7 +77,7 @@ class AdditiveClipTest {
         assertEquals(0f, delta.ty(1), EPS, "and y matches the bind pose, so its delta is zero");
     }
 
-    /** ⚠️ The joints a clip does not animate have to come out neutral, not at the bind pose. */
+    /** The joints a clip does not animate have to come out neutral, not at the bind pose. */
     @Test
     void aJointTheClipNeverTouchesComesOutAtTheAdditiveIdentity() {
         Skeleton rig = rig();
@@ -154,8 +153,8 @@ class AdditiveClipTest {
     }
 
     /**
-     * ⚠️ {@code ANIM_SCALED} samples the base at the same <b>normalized</b> time, not the same
-     * seconds — the whole point is "this animation, but leaning", with the base moving under it.
+     * {@code ANIM_SCALED} samples the base at the same normalized time, not the same seconds: the point is "this
+     * animation, but leaning", with the base moving under it.
      */
     @Test
     void aScaledBaseIsSampledAtTheSameFractionOfItsOwnLength() {
@@ -225,9 +224,8 @@ class AdditiveClipTest {
     // ============================================================ mesh-space rotation
 
     /**
-     * A rotation-offset additive's deltas are mesh-space: the delta for the child is measured
-     * against the child's rotation <b>in the rig's frame</b>, so a parent rotation the base pose
-     * does not have shows up in the child's delta.
+     * A rotation-offset additive's deltas are mesh-space: the delta for the child is measured against the child's
+     * rotation in the rig's frame, so a parent rotation the base pose does not have shows up in the child's delta.
      */
     @Test
     void aRotationOffsetAdditiveMeasuresItsDeltaInMeshSpace() {

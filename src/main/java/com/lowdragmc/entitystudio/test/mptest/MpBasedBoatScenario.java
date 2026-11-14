@@ -24,12 +24,12 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.joml.Vector3f;
 
 /**
- * <b>A predicting player standing on a boat the server sails and turns</b> (doc 58-2). The client sees the boat a
- * vanilla interpolation behind the server, so the same place on the deck is a different place in the world on the
- * two ends: the server compares the client's claim on the deck and does not correct it, and the watcher draws the
- * rider on the boat as the watcher sees the boat, not sliding about on it.
+ * A predicting player standing on a boat the server sails and turns (doc 58 §9). The client sees the boat a vanilla
+ * interpolation behind the server, so the same place on the deck is a different place in the world on the two ends:
+ * the server compares the client's claim on the deck and does not correct it, and the watcher draws the rider on the
+ * boat as the watcher sees the boat, not sliding about on it.
  *
- * <p>The boat is moved at the end of the server's level tick, after the entities — a base moving after its rider,
+ * <p>The boat is moved at the end of the server's level tick, after the entities: a base moving after its rider,
  * which the carry after the level's tick ({@code BasedRiders}) catches.
  */
 @LDLRegister(
@@ -49,7 +49,7 @@ public class MpBasedBoatScenario implements MPScenario {
     private volatile float turnRate;
     /**
      * Speeding up and slowing down by turns: what tells a rider drawn on the boat as the watcher has it from one drawn
-     * where the server had the boat — at a steady speed the two differ by a steady lag, and a steady offset looks
+     * where the server had the boat. At a steady speed the two differ by a steady lag, and a steady offset looks
      * exactly like standing still on the deck.
      */
     private volatile boolean surging;
@@ -139,14 +139,14 @@ public class MpBasedBoatScenario implements MPScenario {
             sc.check("carried by it, not left standing", came > 5.0);
         });
 
-        // ⭐ a jump on the deck: in the air the two ends compare on the deck the body left (doc 58 §11), so a jump that
-        // comes down on it again is never corrected — compared in the world, it was corrected once a jump. Slow enough
+        // a jump on the deck: in the air the two ends compare on the deck the body left (doc 58 §11), so a jump that
+        // comes down on it again is never corrected (compared in the world, it was corrected once a jump). Slow enough
         // that the air's braking, with no key held, does not leave the body behind the boat
         s.server("sail slowly", sc -> speed = 0.03);
         s.client(EsMpStage.DRIVER, "a jump on the moving boat", b -> b
-                // ⚠️ long enough for this client's boat to be going at the new speed: a vanilla boat eases toward each
-                // position the server sends, so a speed just changed is a speed this end has not caught up with yet,
-                // and the jump would take off with a different one from the server's
+                // long enough for this client's boat to be going at the new speed: a vanilla boat eases toward each
+                // position the server sends, so a speed just changed is one this end has not caught up with yet, and
+                // the jump would take off with a different one from the server's
                 .settleMs(2500)
                 .step(
                         "note the corrections",
@@ -155,7 +155,7 @@ public class MpBasedBoatScenario implements MPScenario {
                 .settleMs(100)
                 .step("let go", EsMpClient::release)
                 .settleMs(300)
-                // ⚠️ waited for, not a fixed time after: under a full sweep's load a second is not twenty ticks
+                // waited for, not a fixed time after: under a full sweep's load a second is not twenty ticks
                 .timeoutMs(5_000)
                 .waitUntil("down on the boat again", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
@@ -218,7 +218,7 @@ public class MpBasedBoatScenario implements MPScenario {
                 }));
     }
 
-    /** The driver's place on the boat as this client draws them, in the boat's frame — null until it has both. */
+    /** The driver's place on the boat as this client draws them, in the boat's frame; null until it has both. */
     private static Vector3f deckOffset(TestContext ctx) {
         Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
         Integer id = ctx.get(BOAT_ID);

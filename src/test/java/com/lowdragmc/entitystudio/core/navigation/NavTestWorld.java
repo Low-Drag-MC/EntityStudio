@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Blocks written by hand, sections built from them by the real builder</b> — the world the search's and
+ * Blocks written by hand, sections built from them by the real builder — the world the search's and
  * the smoother's tests stand in. Sections are built lazily; outside the known range nobody knows.
  */
 final class NavTestWorld implements NavSectionSource {
@@ -102,7 +102,7 @@ final class NavTestWorld implements NavSectionSource {
     }
 
     /**
-     * <b>One block changed, and only the sections whose cells it can touch built again</b> — those the level's
+     * One block changed, and only the sections whose cells it can touch built again — those the level's
      * navigation builds again ({@code NavigationSystem.changedAt}): its own, the one under it within headroom's reach, the
      * one over it from its top layer, those beside it from a border — the rest kept, as a level keeps them. The hierarchy,
      * if any, is told of each built again; nothing is made again until a test says so.

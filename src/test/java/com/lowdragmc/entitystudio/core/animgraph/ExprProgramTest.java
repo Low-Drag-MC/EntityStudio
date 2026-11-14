@@ -180,7 +180,7 @@ public class ExprProgramTest {
     }
 
     /**
-     * The wrapped range is <b>[-180, 180)</b> — half open at the top, matching {@code Mth.wrapDegrees}
+     * The wrapped range is [-180, 180) — half open at the top, matching {@code Mth.wrapDegrees}
      * exactly so a graph-computed heading and an entity's own yaw can be compared without a
      * one-ulp disagreement at the seam.
      */
@@ -221,8 +221,8 @@ public class ExprProgramTest {
     }
 
     /**
-     * <b>A branch, in a program that has none</b> — {@link ExprProgram#OP_SELECT} is a conditional
-     * move, so the <i>else</i> value is written first and the condition overwrites it.
+     * A branch, in a program that has none — {@link ExprProgram#OP_SELECT} is a conditional
+     * move, so the else value is written first and the condition overwrites it.
      *
      * <p>Both sides are always computed, which is the property that keeps the program straight-line
      * and is safe because every instruction here is total: the discarded side cannot fault.
@@ -247,9 +247,10 @@ public class ExprProgramTest {
     }
 
     /**
-     * ⚠️ The whole answer, copied out — for a program whose result is a block rather than a number.
+     * The whole answer, copied out — for a program whose result is a block rather than a number.
      *
-     * <p>A movement graph's answer is a velocity, three angular rates and a contribution flag. The
+     * <p>A movement graph's answer is a proposed move (a velocity, three angular rates, a contribution flag,
+     * possibly a mode) plus its new state. The
      * copy is what makes it safe to share one register scratch between the several programs a mover
      * runs in a tick: a result left in the registers would be the next program's by the time anyone
      * looked.

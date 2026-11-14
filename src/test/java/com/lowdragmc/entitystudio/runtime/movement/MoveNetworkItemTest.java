@@ -12,12 +12,12 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What an authority's schedule carries to the client driving the body</b> — the one movement
+ * What an authority's schedule carries to the client driving the body — the one movement
  * message with an effect or a move in it, and it runs server to client.
  */
 class MoveNetworkItemTest {
 
-    /** ⭐ Both kinds, with their contents, survive the trip. */
+    /** Both kinds, with their contents, survive the trip. */
     @Test
     void anEffectAndAMoveCrossTheWire() {
         ESStateBytes bytes = new ESStateBytes(64);

@@ -15,16 +15,14 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The bit of world every multi-process scenario sets up, and the two roles they all cast.
  *
- * <p>Extracted after the third scenario copied the same six things. That is the usual reason, but
- * there is a sharper one here: these are the numbers a scenario is <b>silently wrong</b> about. A
- * driver placed a metre off the ground falls for a tick and lands in a different movement mode; a
- * teleport applied server-side only leaves the client walking from where it thought it was; a
- * command run from the wrong source stack fails a permission check and reports success. Three copies
- * of that is three chances to fix one of them and not the others.
+ * <p>Shared because these are the numbers a scenario is silently wrong about: a driver placed a metre off the ground
+ * falls for a tick and lands in a different movement mode; a teleport applied server-side only leaves the client
+ * walking from where it thought it was; a command run from the wrong source stack fails a permission check and reports
+ * success. Each copy is a chance to fix one and not the others.
  *
- * <p>Dist-neutral on purpose — {@code ServerContext} and {@code ServerPlayer} exist on both sides,
- * so a scenario class naming this in a helper signature stays loadable on the dedicated server. The
- * client-side counterpart is {@code EsMpClient}, and the split between them is the dist rule.
+ * <p>Dist-neutral on purpose: {@code ServerContext} and {@code ServerPlayer} exist on both sides, so a scenario class
+ * naming this in a helper signature stays loadable on the dedicated server. The client-side counterpart is
+ * {@code EsMpClient}.
  */
 public final class EsMpStage {
 
@@ -49,10 +47,9 @@ public final class EsMpStage {
     /**
      * Puts a player on the ground at {@code (x, Y, z)}, facing {@code yaw}, at a dead stop.
      *
-     * <p><b>Both halves of the teleport.</b> {@code teleportTo} moves the server's copy;
-     * {@code connection.teleport} is what tells the client. With only the first, a driver keeps
-     * walking from wherever it thought it was and the server spends the next second correcting it —
-     * in the middle of a scenario measuring positions.
+     * <p>Both halves of the teleport: {@code teleportTo} moves the server's copy, {@code connection.teleport} tells the
+     * client. With only the first, a driver keeps walking from wherever it thought it was and the server spends the
+     * next second correcting it, in the middle of a scenario measuring positions.
      */
     public static void place(ServerPlayer player, ServerLevel level, double x, double z, float yaw) {
         player.teleportTo(level, x, Y, z, yaw, 0f);
@@ -69,15 +66,13 @@ public final class EsMpStage {
      * The opening of every scenario: everyone in survival, the driver at the origin facing +Z, the
      * watcher wherever this scenario wants them.
      *
-     * <p>Survival is not a detail — creative flight is a separate vanilla integrator and one of the
-     * things {@code isControlledCamera} gates, so a flying driver measures the wrong thing whichever
-     * way the result comes out.
+     * <p>Survival because creative flight is a separate vanilla integrator and one of the things
+     * {@code isControlledCamera} gates, so a flying driver measures the wrong thing whichever way the result comes out.
      *
-     * <p>The watcher's place is a <b>parameter and never a default</b>, because where they stand is
-     * the one thing the three scenarios genuinely disagree about and getting it wrong is silent:
-     * ahead of the walk and the two collide, so vanilla shoves them apart and a body free to follow
-     * its travel turns; beside it and the driver is out of frame by the time any screenshot is
-     * taken. Both produce a plausible picture of the wrong thing.
+     * <p>The watcher's place is a parameter and never a default: scenarios disagree about it and a wrong one is silent.
+     * Ahead of the walk, the two collide, vanilla shoves them apart and a body free to follow its travel turns; beside
+     * it, the driver is out of frame by the time any screenshot is taken. Both give a plausible picture of the wrong
+     * thing.
      *
      * @param watcherDx  offset from the driver, east
      * @param watcherDz  offset from the driver, south
@@ -113,10 +108,8 @@ public final class EsMpStage {
     }
 
     /**
-     * Runs a command as the <b>server</b>, not as a player.
-     *
-     * <p>A player's source stack carries their permission level and their position, so a command run
-     * through one can fail a permission check or a range check and report success anyway — which
+     * Runs a command as the server, not as a player: a player's source stack carries their permission level and
+     * position, so a command run through one can fail a permission or range check and report success anyway, which
      * reads as the command being broken.
      */
     public static void command(ServerContext sc, String command) {
@@ -139,11 +132,9 @@ public final class EsMpStage {
     }
 
     /**
-     * One number off the driver's mover, for a {@code fetch}, or <b>NaN</b> when there is no mover.
-     *
-     * <p>NaN and not zero, on purpose: every quantity a scenario fetches here — a speed, an angle —
-     * has zero as a perfectly ordinary value, so a missing reading returned as 0 is a missing
-     * reading that passes a check about a body standing still.
+     * One number off the driver's mover, for a {@code fetch}, or NaN when there is no mover. Not zero: every quantity a
+     * scenario fetches here (a speed, an angle) has zero as an ordinary value, so a missing reading returned as 0
+     * passes a check about a body standing still.
      */
     public static double driverDouble(ServerContext sc, ToDoubleFunction<MovementComponent> of) {
         MovementComponent mover = driverMover(sc);
@@ -151,14 +142,13 @@ public final class EsMpStage {
     }
 
     /**
-     * ⭐ <b>The server bore out every montage travel the driver asked it for</b>, at least
-     * {@code atLeast} of them, and refused and took back none.
+     * The server bore out every montage travel the driver asked it for, at least {@code atLeast} of them, and refused
+     * and took back none.
      *
-     * <p>What an honest client's plays must come to under the server's check on them
-     * ({@code MontageClaims}): its play's RPC reaches the server ahead of its request, so each START
-     * finds the server's own play already there. A scenario whose correction count is unchanged but
-     * which fails this is running its travel on a server that no longer takes it — the difference
-     * would only show on a slower connection.
+     * <p>What an honest client's plays must come to under the server's check on them ({@code MontageClaims}): its
+     * play's RPC reaches the server ahead of its request, so each START finds the server's own play already there. A
+     * scenario whose correction count is unchanged but which fails this is running its travel on a server that no
+     * longer takes it; the difference would only show on a slower connection.
      */
     public static void checkMontageClaims(ServerContext sc, int atLeast) {
         MovementComponent mover = driverMover(sc);

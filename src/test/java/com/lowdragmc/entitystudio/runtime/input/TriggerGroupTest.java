@@ -7,12 +7,11 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The five rules for combining triggers, one assertion each.</b>
+ * The five rules for combining triggers, one assertion each.
  *
- * <p>They are stated in a comment on {@code FTriggerStateTracker} ({@code InputAction.h:159}) and
- * implemented in {@code GetState()}. Each is a different sentence about what an action means, and
- * they are the reason "hold half a second while crouching, unless the menu is open" is three
- * objects: the rules compose them, nobody writes the conjunction out.
+ * <p>They are stated in a comment on Unreal's {@code FTriggerStateTracker} and implemented in its {@code GetState()}.
+ * Each is a different sentence about what an action means, and they are the reason "hold half a second while
+ * crouching, unless the menu is open" is three objects: the rules compose them, nobody writes the conjunction out.
  */
 class TriggerGroupTest {
 
@@ -129,7 +128,7 @@ class TriggerGroupTest {
                 "the qualifier is not met yet, so neither is the action");
     }
 
-    /** ⚠️ A blocker overrides everything, including a met explicit. */
+    /** A blocker overrides everything, including a met explicit. */
     @Test
     void oneBlockerVetoesTheLot() {
         assertEquals(
@@ -141,13 +140,13 @@ class TriggerGroupTest {
     }
 
     /**
-     * ⚠️ <b>A list of nothing but blockers falls back to what the value means.</b>
+     * A list of nothing but blockers falls back to what the value means.
      *
-     * <p>Unreal's {@code GetState()} would answer {@code Triggered} here — {@code bFoundExplicit}
-     * is false and {@code bAllImplicitsTriggered} is vacuously true — and it gets away with it
-     * because it never evaluates a mapping whose key did nothing this frame. This runtime does
-     * evaluate every active mapping every tick, so without the correction in {@link TriggerGroup}
-     * an action whose only trigger is a chord blocker would fire for ever with nothing pressed.
+     * <p>Unreal's {@code GetState()} would answer {@code Triggered} here — {@code bFoundExplicit} is false and
+     * {@code bAllImplicitsTriggered} is vacuously true — and it gets away with it because it never evaluates a mapping
+     * whose key did nothing this frame. This runtime does evaluate every active mapping every frame, so without the
+     * correction in {@link TriggerGroup} an action whose only trigger is a chord blocker would fire for ever with
+     * nothing pressed.
      */
     @Test
     void aListOfOnlyBlockersFallsBackToTheValue() {

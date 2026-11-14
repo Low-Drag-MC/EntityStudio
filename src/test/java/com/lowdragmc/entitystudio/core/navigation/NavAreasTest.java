@@ -13,7 +13,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The area, capability and filter registries</b> (doc 50 §5.10): numbering, what a filter makes of an area, and
+ * The area, capability and filter registries (doc 50 §5.10): numbering, what a filter makes of an area, and
  * what a body needs whatever the filter. The areas and capabilities this registers are under {@code entitystudio_test:}
  * and live for the rest of the run — a few, nothing like the limits, which {@link NavRegistryLimitsTest} fills in a
  * class loader of its own.
@@ -136,7 +136,7 @@ class NavAreasTest {
 
     @Test
     void aBuildersNumbersAreKeptInRange() {
-        // ⚠️ built, not registered: an area costing nothing, registered, is what every later search in this run
+        // built, not registered: an area costing nothing, registered, is what every later search in this run
         // would have to allow for — its estimate would be 0, and a test of a search on a tight budget would change
         NavArea odd = NavArea.builder("entitystudio_test:clamped")
                 .cost(-3f)
@@ -361,7 +361,7 @@ class NavAreasTest {
     @Test
     void theEstimateAllowsForAnAddOnsCheapOpening() {
         // a row of keycard doors along x at z = 5, off the straight way, swiping nearly free: through them beats
-        // walking straight — which an estimate allowing only for the built-in moves would hide (§5.10 second commit)
+        // walking straight — which an estimate allowing only for the built-in moves would hide (doc 50 §5.10)
         long door = NavBlockInfo.withArea(
                 NavBlockInfo.withFacing(
                         NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 3),

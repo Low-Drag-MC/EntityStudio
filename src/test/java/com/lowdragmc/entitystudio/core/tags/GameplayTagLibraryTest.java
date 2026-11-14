@@ -105,7 +105,9 @@ class GameplayTagLibraryTest {
         assertEquals(held(HEAVY), filter(tags, held(HEAVY, STATE), true));
     }
 
-    /** {@code EqualEqual_GameplayTagContainer}: the same tags, in any order ({@code GameplayTagContainer.cpp:631-640}). */
+    /**
+     * {@code EqualEqual_GameplayTagContainer}: the same tags, in any order ({@code FGameplayTagContainer::operator==}).
+     */
     @Test
     void containersAreEqualByTheirTags() {
         assertTrue(equalGameplayTagContainer(held(ARMED, HEAVY), held(HEAVY, ARMED)));

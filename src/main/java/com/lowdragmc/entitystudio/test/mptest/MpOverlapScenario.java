@@ -24,18 +24,17 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>Every copy of a lit blade sees the same overlaps</b>, and a client's own hits are not the ones
- * that count (doc 41 §17.6).
+ * Every copy of a lit blade sees the same overlaps, and a client's own hits are not the ones that count (doc 41
+ * §17.6).
  *
- * <p>Collision is not replicated — as in Unreal, whose primitive components have no replicated
- * collision state at all (doc 41 §1.10). Each machine places the volumes of every body it has and
- * works its overlaps out on its own. So the promise worth testing across the wire is that they agree:
- * a pig walking into the driver's blade and out again is one begin and one end on the server, on the
- * driver's own client and on the watcher's — not two begins where an interpolated body jittered on
- * the edge, and not nothing on the copy that is only drawing the driver.
+ * <p>Collision is not replicated, as in Unreal, whose primitive components have no replicated collision state at all
+ * (doc 41 §1.10). Each machine places the volumes of every body it has and works its overlaps out on its own, so the
+ * promise worth testing across the wire is that they agree: a pig walking into the driver's blade and out again is one
+ * begin and one end on the server, on the driver's own client and on the watcher's; not two begins where an
+ * interpolated body jittered on the edge, and not nothing on the copy that is only drawing the driver.
  *
- * <p>And the other half of "both sides compute": a client's attack finds what the server's finds,
- * marked {@code authority = false}, so nothing it does decides anybody's health.
+ * <p>And the other half of "both sides compute": a client's attack finds what the server's finds, marked
+ * {@code authority = false}, so nothing it does decides anybody's health.
  */
 @LDLRegister(
         name = "es_mp_overlap",
@@ -48,7 +47,7 @@ public class MpOverlapScenario implements MPScenario {
     private static final List<String> SEEN = new CopyOnWriteArrayList<>();
 
     private static final List<Subscription> LISTENING = new CopyOnWriteArrayList<>();
-    /** Server only — every server segment runs in one process, so a field crosses between them. */
+    /** Server only: every server segment runs in one process, so a field crosses between them. */
     private static volatile int pigId = -1;
 
     private static volatile Vec3 bladeAt = Vec3.ZERO;
@@ -85,8 +84,8 @@ public class MpOverlapScenario implements MPScenario {
             ServerLevel level = sc.server().overworld();
             Pig pig = EntityType.PIG.create(level);
             sc.check("a pig could be made", pig != null);
-            // ⚠️ Still in every way: an AI would walk it into the blade on its own, and gravity would
-            // take it below a blade a block above the ground
+            // still in every way: an AI would walk it into the blade on its own, and gravity would take it below a
+            // blade a block above the ground
             pig.setNoAi(true);
             pig.setNoGravity(true);
             pig.setSilent(true);
@@ -152,9 +151,9 @@ public class MpOverlapScenario implements MPScenario {
     /**
      * The blade on a body as this process has it, or null.
      *
-     * <p>⚠️ The attack volume, not the first collider: a scenario before this one may have left its own prefab on
-     * the same mount, and in the tick before the mount is rebuilt that prefab's collider is the body's only one —
-     * taken for the blade, the pig went to its place eight blocks up and every reading came back empty.
+     * <p>The attack volume, not the first collider: a scenario before this one may have left its own prefab on the
+     * same mount, and in the tick before the mount is rebuilt that prefab's collider is the body's only one. Taken for
+     * the blade, the pig went to its place eight blocks up and every reading came back empty.
      */
     private static ColliderComponent bladeOn(Entity body) {
         ESEntityRuntime runtime = ESEntityRuntime.of(body);

@@ -38,8 +38,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A body following the driver over the obstacle course, watched from another machine</b> (doc 50 §5.11, G3c's
- * second commit) — the AI is the server's, and what everybody else sees of it is what this is about.
+ * A body following the driver over the obstacle course, watched from another machine (doc 50 §5.11): the AI is the
+ * server's, and what everybody else sees of it is what this is about.
  *
  * <p>{@link NavCourse} by the stage; the follower ({@link EsMpFixtures#NAV_FOLLOWER}) at its start, sent after the
  * driver by its script's AI MoveTo; the driver walking the course a little faster than the follower walks, moved by
@@ -48,16 +48,16 @@ import org.jetbrains.annotations.Nullable;
  * <p>What is checked:
  * <ul>
  *   <li>The server's copy got there: On Success, and no On Fail; the door it went through shut behind it.</li>
- *   <li>The watcher's copy of the same script, told to follow too: the AI MoveTo is the server's — skipped there,
- *       only Then goes on, and it never says On Success or On Fail (G3c review H1: a client's copy used to fail at once,
- *       and play whatever that branch played).</li>
+ *   <li>The watcher's copy of the same script, told to follow too: the AI MoveTo is the server's, skipped there, only
+ *       Then goes on, and it never says On Success or On Fail (a client's copy used to fail at once, and play whatever
+ *       that branch played).</li>
  *   <li>As the watcher draws it, frame by frame: never a pop (a quarter of a block or more in a frame, faster than
  *       anything here goes), never standing still for a second while it is on its way. Every frame drawn faster than
  *       15 blocks a second is logged.</li>
  * </ul>
  *
- * <p>⚠️ Everything goes back in the teardown: the blocks the course stood in, the follower, the driver's ticker, place
- * and game mode.
+ * <p>Everything goes back in the teardown: the blocks the course stood in, the follower, the driver's ticker, place and
+ * game mode.
  */
 @LDLRegister(
         name = "es_mp_nav_course",
@@ -74,9 +74,9 @@ public class MpNavCourseScenario implements MPScenario {
     private static final String STILL_SINCE = "es.mp.course.still_since";
     private static final double LEADER_SPEED = NavCourse.LEADER_SPEED;
     private static final double HEAD_START = NavCourse.HEAD_START;
-    /** Seconds of the wall's clock — see NavCourseScenario's: a stalled server reads as this. */
+    /** Seconds of the wall's clock (see NavCourseScenario's): a stalled server reads as this. */
     private static final double LONGEST_STILL = 1.0;
-    /** A pop: this far in one frame, blocks, at more than 30 a second — see NavCourseScenario's. */
+    /** A pop: this far in one frame, blocks, at more than 30 a second (see NavCourseScenario's). */
     private static final double SNAP = 0.25;
 
     /** The course as built: where, and what was there before. */
@@ -112,9 +112,9 @@ public class MpNavCourseScenario implements MPScenario {
             watcher.setGameMode(GameType.CREATIVE);
             EsMpStage.place(watcher, level, base.getX() + NavCourse.LENGTH / 2.0, base.getZ() - 7.0, 0f);
             ServerPlayer driver = sc.player(EsMpStage.DRIVER);
-            // the server walks it, a teleport a tick: flying, so nothing pulls it down in between. ⚠️ Not a
-            // spectator — a spectator is sent to nobody else (ServerPlayer.broadcastToPlayer), and the watcher's copy
-            // of the follower would have nobody to follow
+            // the server walks it, a teleport a tick: flying, so nothing pulls it down in between. Not a spectator: a
+            // spectator is sent to nobody else (ServerPlayer.broadcastToPlayer), and the watcher's copy of the
+            // follower would have nobody to follow
             driver.setGameMode(GameType.CREATIVE);
             driver.getAbilities().flying = true;
             driver.onUpdateAbilities();
@@ -264,8 +264,8 @@ public class MpNavCourseScenario implements MPScenario {
                             longestStill));
                     return seen.size() > 100 && fastest < 30.0 && longestStill < LONGEST_STILL;
                 })
-                // ⚠️ Then asked again: a copy whose script started over in between would pass the rest vacuously —
-                // and only this, the end, can catch an answer said a tenth of a second on (review L1)
+                // Then asked again: a copy whose script started over in between would pass the rest vacuously, and
+                // only this, the end, can catch an answer said a tenth of a second on
                 .check(
                         "and its copy never said On Success or On Fail, the same run still",
                         ctx -> "then".equals(String.valueOf(variable(ctx, "then")))
@@ -309,7 +309,7 @@ public class MpNavCourseScenario implements MPScenario {
             Built built = sc.get(COURSE);
             if (built != null) {
                 ServerLevel level = sc.server().overworld();
-                // ⚠️ no neighbour told: a carpet or a door half whose support went first would drop as an item
+                // no neighbour told: a carpet or a door half whose support went first would drop as an item
                 for (int i = 0; i < built.at().size(); i++) {
                     level.setBlock(
                             built.at().get(i), built.was().get(i), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);

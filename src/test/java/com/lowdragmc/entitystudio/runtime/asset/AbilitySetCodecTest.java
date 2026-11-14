@@ -40,7 +40,7 @@ class AbilitySetCodecTest {
         CompoundTag dodge = written.getList("abilities", Tag.TAG_COMPOUND).getCompound(0);
         CompoundTag block = written.getList("abilities", Tag.TAG_COMPOUND).getCompound(1);
         assertFalse(dodge.contains("input"));
-        // ⚠️ 0 is an input like any other — the first one — and must not be read back as "none"
+        // 0 is an input like any other (the first one) and must not be read back as "none"
         assertTrue(block.contains("input"));
         assertEquals(
                 0,

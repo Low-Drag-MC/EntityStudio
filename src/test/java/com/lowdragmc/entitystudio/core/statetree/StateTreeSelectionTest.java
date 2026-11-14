@@ -29,10 +29,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Selection and transition rules no Unreal test reaches</b> ({@code ue-test-suite.md} §4.4) — ours, written against
- * Unreal's source: the eight-state depth ({@code StateTreeCompiler.cpp:1235-1240}),
- * {@code bCheckPrerequisitesWhenActivatingChildDirectly} (EC:7088-7090), the Medium priority (EC:5990-5999), and enter
- * conditions' state-change callbacks ({@code RunAllConditionsInternal}, EC:5183-5269, called at EC:3811, 4058, 4150).
+ * Selection and transition rules no Unreal test reaches ({@code ue-test-suite.md} §4.4) — ours, written against Unreal's
+ * source: the eight-state depth ({@code FStateTreeCompiler::CreateStateTasksAndParameters}),
+ * {@code bCheckPrerequisitesWhenActivatingChildDirectly} ({@code SelectStateInternal}), the Medium priority
+ * ({@code TriggerTransitions}), and enter conditions' state-change callbacks ({@code RunAllConditionsInternal}, called
+ * from {@code EnterState}, {@code ExitState} and {@code StateCompleted}).
  */
 class StateTreeSelectionTest extends StateTreeTestBase {
 
@@ -62,8 +63,8 @@ class StateTreeSelectionTest extends StateTreeTestBase {
     // ---- starting in a state by tag ----
 
     /**
-     * {@code UStateTree::GetStateHandleFromGameplayTag} ({@code StateTree.cpp:100-150}) searches breadth first: with a tag on a
-     * grandchild and a parent tag on a later child, a hierarchical start picks the shallower state.
+     * {@code UStateTree::GetStateHandleFromGameplayTag} searches breadth first: with a tag on a grandchild and a parent tag
+     * on a later child, a hierarchical start picks the shallower state.
      */
     @Test
     void aStartStateByTagIsFoundBreadthFirst() {
@@ -177,8 +178,8 @@ class StateTreeSelectionTest extends StateTreeTestBase {
     }
 
     /**
-     * EC:5849-5853, 5935: tasks asked about transitions run highest {@code transitionHandlingPriority} first, then — a stable
-     * sort — in the order collected: within a state, last task first.
+     * Unreal's {@code TriggerTransitions}: tasks asked about transitions run highest {@code transitionHandlingPriority}
+     * first, then — a stable sort — in the order collected: within a state, last task first.
      */
     @Test
     void tasksAreAskedAboutTransitionsByTheirPriority() {
@@ -261,9 +262,9 @@ class StateTreeSelectionTest extends StateTreeTestBase {
     // ---- completion for lack of tasks ----
 
     /**
-     * EC:4845 / 4893-4916 count the enabled tasks of the states on the whole active path — global tasks not counted: a leaf
-     * without tasks completes only when no state above it has one either (Unreal's own tests only have paths with no tasks at
-     * all, and pin the global half only in ST-08, a linked test).
+     * Unreal's {@code TickTasks} counts the enabled tasks of the states on the whole active path — global tasks not
+     * counted: a leaf without tasks completes only when no state above it has one either (Unreal's own tests only have
+     * paths with no tasks at all, and pin the global half only in ST-08, a linked test).
      */
     @Test
     void aTasklessLeafCompletesOnlyWhenTheWholePathHasNoTasks() {

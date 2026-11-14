@@ -12,13 +12,9 @@ import org.junit.jupiter.api.Test;
 /**
  * The two things done to a number that arrived from a client before it is allowed to move anything.
  *
- * <p>This block is the boundary between "somebody pressed a key on another machine" and "an entity
- * moved". Provable without a server on purpose — it deliberately imports no Minecraft — because a
- * direction that is a quarter turn out looks like a bug in the movement solver, which is the wrong
- * place to spend a day.
- *
- * <p>These assertions were {@code MoveIntentTest} until the request became a collection of blocks;
- * the arithmetic is unchanged, it just lives with the fields it is about.
+ * <p>This block is the boundary between "somebody pressed a key on another machine" and "an entity moved".
+ * Provable without a server on purpose — it imports no Minecraft — because a direction that is a quarter turn out
+ * looks like a bug in the movement solver, which is the wrong place to spend a day.
  */
 class CharacterIntentBlockTest {
 
@@ -57,11 +53,10 @@ class CharacterIntentBlockTest {
     /**
      * Strafe goes where vanilla's A key goes, and the expectations are derived from vanilla.
      *
-     * <p>Written as a table of what {@code Entity.getInputVector} produces for the same numbers,
-     * <b>not</b> from reading our implementation back. The first version of this test did the
-     * latter, and duly certified an implementation with both strafe terms negated: A strafed right
-     * and D strafed left, which is invisible in every straight-line test — the character still
-     * walks, still at the right speed, just into the wall on the wrong side.
+     * <p>Written from what {@code Entity.getInputVector} produces for the same numbers, not from reading our
+     * implementation back: a version that did the latter certified both strafe terms negated — A strafed right and D
+     * left, invisible in every straight-line test; the character still walks at the right speed, into the wall on the
+     * wrong side.
      *
      * <p>The ground truth: {@code A} sets {@code leftImpulse = +1}, which vanilla puts in
      * {@code xxa}, and {@code getInputVector} is {@code (xxa·cos − zza·sin, y, zza·cos + xxa·sin)}.
@@ -249,7 +244,7 @@ class CharacterIntentBlockTest {
     }
 
     /**
-     * <b>"Nearly no facing" is no facing</b>, exactly — Unreal's {@code IsNearlyZero}. A request
+     * "Nearly no facing" is no facing, exactly — Unreal's {@code IsNearlyZero}. A request
      * that meant nothing has to compare equal to every other one that meant nothing, and a vector
      * of 1e-6 normalised would be a real direction chosen by rounding.
      */
@@ -262,7 +257,7 @@ class CharacterIntentBlockTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Sanitising a direction that is already unit length changes no bit.</b> The client
+     * Sanitising a direction that is already unit length changes no bit. The client
      * sanitises when it builds and the server again on receipt; a renormalise that moved the last
      * bit would put the two ends a ulp apart in facing, and the server corrects the difference.
      */

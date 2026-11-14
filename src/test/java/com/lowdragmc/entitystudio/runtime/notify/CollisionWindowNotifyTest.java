@@ -116,7 +116,7 @@ class CollisionWindowNotifyTest {
         assertEquals(0, guard.shield().leaseCount(), "nothing is still borrowed");
     }
 
-    /** ⚠️⚠️ The reason it borrows rather than switches: a guard blending into another guard. */
+    /** The reason it borrows rather than switches: a guard blending into another guard. */
     @Test
     void twoWindowsOverOneShieldCannotSwitchEachOtherOff() {
         Guard guard = guard();

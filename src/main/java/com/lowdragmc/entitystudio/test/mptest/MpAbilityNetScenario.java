@@ -24,17 +24,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An ability runs where its policy says, and the two copies agree about it</b> — doc 41 §17.10, the
- * client's half of what {@code AbilityNetGameTest} drives on the server:
+ * An ability runs where its policy says, and the two copies agree about it: doc 41 §17.10, the client's half of what
+ * {@code AbilityNetGameTest} drives on the server.
  *
  * <ul>
- *   <li>the grants reach the <b>owner's</b> client and nobody else's (Unreal's owner-only
- *       {@code ActivatableAbilities});</li>
- *   <li>a locally predicted ability the owner starts runs <b>at once</b> as predicting, runs on the
- *       server under the same key, and is confirmed; the owner's end ends the server's run;</li>
- *   <li>a server-initiated one starts on the server and then on the owner, under the server's key; the
- *       server's cancel cancels the owner's run;</li>
- *   <li>one the server refuses (a tag only the server holds) is <b>rejected</b> on the owner and undone;</li>
+ *   <li>the grants reach the owner's client and nobody else's (Unreal's owner-only {@code ActivatableAbilities});</li>
+ *   <li>a locally predicted ability the owner starts runs at once as predicting, runs on the server under the same
+ *       key, and is confirmed; the owner's end ends the server's run;</li>
+ *   <li>a server-initiated one starts on the server and then on the owner, under the server's key; the server's cancel
+ *       cancels the owner's run;</li>
+ *   <li>one the server refuses (a tag only the server holds) is rejected on the owner and undone;</li>
  *   <li>a locally predicted one asked for on the server is handed to the owner, which runs it;</li>
  *   <li>a run the owner's listener starts again inside the server's cancel is cancelled too, on both copies;</li>
  *   <li>an owner with its ability system switched off leaves the server's run alone;</li>
@@ -107,8 +106,8 @@ public class MpAbilityNetScenario implements MPScenario {
     }
 
     /**
-     * Runs until something ends it — but its owner's copy throws as it starts. ⚠️ The owner's log has the throw, said
-     * once as a start the server sent that threw ({@code ability-remote-threw-client-…}): expected, the scenario does not
+     * Runs until something ends it, but its owner's copy throws as it starts. The owner's log has the throw, said once
+     * as a start the server sent that threw ({@code ability-remote-threw-client-…}): expected, the scenario does not
      * read logs.
      */
     private static final class BreaksOnOwner implements GameplayAbility {
@@ -149,7 +148,7 @@ public class MpAbilityNetScenario implements MPScenario {
         }
     }
 
-    /** On every process, before any tree resolves the grants. ⚠️ Defined, not reset: other scenarios share the registry. */
+    /** On every process, before any tree resolves the grants. Defined, not reset: other scenarios share the registry. */
     static void register() {
         GameplayAbilities.define(PREDICTED, Waiting::new);
         GameplayAbilities.define(
@@ -372,8 +371,8 @@ public class MpAbilityNetScenario implements MPScenario {
                 sc -> CONFIRMS.get() == 1 && !serverSpec(sc, CONFIRMER).isActive());
 
         // ---- a cancel the server sent, whose listener on the owner starts the run again: Unreal's EndAbility after
-        //      the broadcast cancels that run too, and the server is told — its run under the new key ends with it
-        //      (doc 33 §35.8 P3, §35.9 D1) ----
+        //      the broadcast cancels that run too, and the server is told, so its run under the new key ends with it
+        //      (doc 33 §35.8, §35.9) ----
         s.server("count the server's runs of the restarting one", sc -> RESTARTER_STARTS.set(0));
         s.client(
                 EsMpStage.DRIVER,
@@ -398,7 +397,7 @@ public class MpAbilityNetScenario implements MPScenario {
                 "the server ran the owner's second run and ended it as it was told",
                 sc -> RESTARTER_STARTS.get() == 2 && !serverSpec(sc, RESTARTER).isActive());
 
-        // ---- an owner that switched its ability system off leaves the server's runs alone (§35.9 D2) ----
+        // ---- an owner that switched its ability system off leaves the server's runs alone (§35.9) ----
         s.client(
                 EsMpStage.DRIVER,
                 "the owner switches its ability system off",
@@ -442,7 +441,7 @@ public class MpAbilityNetScenario implements MPScenario {
                 sc -> !serverSpec(sc, BREAKS_ON_OWNER).isActive());
 
         // ---- a server that switches its ability system off ends the owner's run too: the switch is not sent, and the
-        //      owner's copy is only ended by being told (§35.12 D1) ----
+        //      owner's copy is only ended by being told (§35.12) ----
         s.server(
                 "the server starts the server-initiated one once more",
                 sc -> sc.check(
@@ -486,8 +485,8 @@ public class MpAbilityNetScenario implements MPScenario {
     }
 
     /**
-     * ⚠️ Through {@link EsMpClient}, never {@code ctx.mc().player}: this class is loaded on the dedicated
-     * server too, and a method handing a {@code LocalPlayer} on has the verifier load that class there.
+     * Through {@link EsMpClient}, never {@code ctx.mc().player}: this class is loaded on the dedicated server too, and
+     * a method handing a {@code LocalPlayer} on has the verifier load that class there.
      */
     @Nullable
     private static AbilitySystemComponent ownSystem(TestContext ctx) {

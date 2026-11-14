@@ -45,7 +45,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the built-in nodes say about themselves</b> — each node's {@code GetDescription} as Unreal writes it
+ * What the built-in nodes say about themselves — each node's {@code GetDescription} as Unreal writes it
  * ({@code ue-builtin-nodes.md} §0.3 and per node), read through the English the game carries; a bound property is said by
  * the name Unreal gives its source. Also a node's title, the icons and colours, and that every built-in has a name and a
  * tooltip in both languages.

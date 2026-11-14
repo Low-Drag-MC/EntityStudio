@@ -8,13 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 
 /**
- * The parts of the ring that are answerable without a world.
- *
- * <p>Everything about <i>replaying</i> needs an entity and lives in
- * {@code MovementBackendGameTest}. What is here is the contract a caller reads before it has
- * anything to correct — and specifically the empty case, because a backend that answered 0 for
- * "oldest correctable tick" instead of -1 would make a correction for tick 0 look serviceable on a
- * mover that has never run.
+ * The parts of the ring that are answerable without a world; replaying needs an entity and is
+ * {@code MovementBackendGameTest}'s. Here is the contract a caller reads before it has anything to correct,
+ * specifically the empty case: answering 0 for "oldest correctable tick" instead of -1 would make a correction for
+ * tick 0 look serviceable on a mover that has never run.
  */
 class ReplayBackendTest {
 
@@ -28,10 +25,8 @@ class ReplayBackendTest {
     }
 
     /**
-     * A replay against an empty ring is refused rather than silently doing nothing.
-     *
-     * <p>The distinction matters to the caller: "I could not" and "there was nothing to do" lead to
-     * different next steps, and the second one applied to a correction means dropping it.
+     * A replay against an empty ring is refused rather than silently doing nothing: "I could not" and "there was
+     * nothing to do" lead the caller to different next steps, and the second applied to a correction drops it.
      */
     @Test
     void anEmptyRingRefusesEveryTick() {
@@ -47,11 +42,9 @@ class ReplayBackendTest {
     }
 
     /**
-     * Forgetting drops the history but not the numbering.
-     *
-     * <p>Reusing tick numbers after a forget would let a correction naming an old tick land on a
-     * new frame that happens to share its number — the mover would be reset to an unrelated moment
-     * and replay somebody else's inputs, which is far worse than the correction being dropped.
+     * Forgetting drops the history but not the numbering. Reused tick numbers would let a correction naming an old
+     * tick land on a new frame sharing its number, resetting the mover to an unrelated moment, far worse than the
+     * correction being dropped.
      */
     @Test
     void forgettingLeavesNothingCorrectable() {

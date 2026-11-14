@@ -51,10 +51,9 @@ class AnimationComponentEventTest {
     }
 
     /**
-     * What {@code ClipDocument.toAsset} hands the preview: a <b>new</b> {@link Clip} on every read,
-     * carrying the <b>same</b> events — and so the same event ids, which is what a window is known
-     * by across two reads. A supplier that minted fresh ids per read would end and re-begin every
-     * window on every rebuild, and no document does that.
+     * What {@code ClipDocument.toAsset} hands the preview: a new {@link Clip} on every read, carrying the same events
+     * and so the same event ids, which is what a window is known by across two reads. Fresh ids per read would end and
+     * re-begin every window on every rebuild, and no document does that.
      */
     private static Supplier<Clip> liveClip(boolean loop, NotifyEvent... notifies) {
         return () -> clipWith(loop, notifies);
@@ -78,13 +77,10 @@ class AnimationComponentEventTest {
     }
 
     /**
-     * The same component with its clip named by <b>reference</b> rather than installed as a live
-     * document, on a tree that is or is not the editor's, already playing from 0.
-     *
-     * <p>⚠️ Those two facts are exactly what the preview gate reads
-     * ({@code liveClip != null || tree.isEditor()}), and {@link #mounted} is on the preview side of
-     * <b>both</b> — so nothing built through it can tell the gate's halves apart, or reach the
-     * world branch at all.
+     * The same component with its clip named by reference rather than installed as a live document, on a tree that is
+     * or is not the editor's, already playing from 0. Those two facts are what the preview gate reads
+     * ({@code liveClip != null || tree.isEditor()}), and {@link #mounted} is on the preview side of both, so nothing
+     * built through it can tell the gate's halves apart or reach the world branch.
      */
     private static AnimationComponent playing(boolean editor, Clip clip) {
         ESObject root = new ESObject("Root");
@@ -124,12 +120,9 @@ class AnimationComponentEventTest {
     }
 
     /**
-     * Scrubbing is looking, not playing.
-     *
-     * <p>Dragging the playhead across a footstep must not stamp a footprint — Unreal's scrub does not
-     * fire notifies either. This is also what keeps the editor honest while paused: the preview panel
-     * calls {@code setTime} every single tick when the transport is stopped, so a {@code setTime}
-     * that fired would light every notify the moment you paused on one.
+     * Scrubbing is looking, not playing: dragging the playhead across a footstep must not stamp a footprint, and
+     * Unreal's scrub does not fire notifies either. The preview panel also calls {@code setTime} every tick while the
+     * transport is stopped, so a {@code setTime} that fired would light every notify you paused on.
      */
     @Test
     void scrubbingFiresNothing() {
@@ -146,11 +139,9 @@ class AnimationComponentEventTest {
     }
 
     /**
-     * A notify at exactly t=0 fires when playback starts.
-     *
-     * <p>The window is half-open, {@code (prev, cur]}, so the first frame after the playhead is set
-     * has to start fractionally below it or an event sitting on the start time can never be inside
-     * one — the same nudge {@code SequencePlayerNode} makes with {@code justReset}.
+     * A notify at exactly t=0 fires when playback starts. The window is half-open, {@code (prev, cur]}, so the first
+     * frame after the playhead is set has to start fractionally below it, or an event on the start time can never be
+     * inside one: the same nudge {@code SequencePlayerNode} makes with {@code justReset}.
      */
     @Test
     void aNotifyAtTheStartFiresWhenPlaybackBegins() {
@@ -241,8 +232,8 @@ class AnimationComponentEventTest {
     }
 
     // ---- types of their own -----------------------------------------------------------------------
-    // ⚠️ Every fixture above uses a NAMED notify, which reaches only the listener — so the typed
-    // path (the preview gate, Fire In Editor, a throwing type) is not entered by any of them.
+    // Every fixture above uses a named notify, which reaches only the listener, so none of them enters the typed
+    // path (the preview gate, Fire In Editor, a throwing type).
 
     /** A typed notify on a clip playing in the world runs, and is told what it is playing on. */
     @Test

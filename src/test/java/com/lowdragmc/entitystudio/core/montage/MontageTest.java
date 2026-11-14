@@ -112,10 +112,10 @@ class MontageTest {
     }
 
     /**
-     * ⚠️ A <b>state</b> past the end is pulled back far enough for the whole window to fit, not
-     * pinned to the end with its duration cut to nothing. A window of no duration is a point: it
-     * fires BEGIN and never END, so an author's damage window would silently become one that never
-     * closes — worse than one that moved. A point has no span and simply lands on the end.
+     * A state past the end is pulled back far enough for the whole window to fit, not pinned to the end with its
+     * duration cut to nothing. A window of no duration is a point: it fires BEGIN and never END, so an author's damage
+     * window would silently become one that never closes — worse than one that moved. A point has no span and simply
+     * lands on the end.
      */
     @Test
     void notifiesAreClampedToTheLengthAndSortedByTimeThenTrack() {

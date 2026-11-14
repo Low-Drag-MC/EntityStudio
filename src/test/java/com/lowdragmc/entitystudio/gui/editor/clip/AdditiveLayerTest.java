@@ -18,14 +18,13 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * The additive layer: Unreal's Additive Layer Tracks, and the three lines of composition maths
- * copied out of {@code AnimDataModel.cpp:647-666}.
+ * The additive layer: Unreal's Additive Layer Tracks, and the three lines of composition maths copied out of
+ * {@code ExtractPose} in {@code AnimDataModel.cpp}.
  *
- * <p>Every case here is built so that the <b>wrong</b> version of the maths gives a different
- * answer. That is not a stylistic preference: {@code base * layer} and {@code layer * base} agree
- * whenever either is identity, and {@code base.transformPosition(offset)} and
- * {@code base.translation + offset} agree whenever the base rotation is identity and its scale is
- * one — which is to say, in every test anyone would write first.
+ * <p>Every case is built so that the wrong version of the maths gives a different answer: {@code base * layer} and
+ * {@code layer * base} agree whenever either is identity, and {@code base.transformPosition(offset)} and
+ * {@code base.translation + offset} agree whenever the base rotation is identity and its scale one — in every test
+ * anyone would write first.
  */
 class AdditiveLayerTest {
 
@@ -102,11 +101,9 @@ class AdditiveLayerTest {
     // ---- the three lines
 
     /**
-     * ⚠️ {@code rotation = base * layer}, not {@code layer * base}.
-     *
-     * <p>The base turns 90° about Y and the correction turns 30° about X. In the bone's own frame
-     * (base first) the result differs from applying the correction in the parent's frame, and the
-     * two are only equal if one of them is identity.
+     * {@code rotation = base * layer}, not {@code layer * base}. The base turns 90° about Y and the correction 30°
+     * about X: in the bone's own frame (base first) the result differs from the correction applied in the parent's
+     * frame, and the two are only equal if one of them is identity.
      */
     @Test
     void rotationComposesAsBaseTimesLayerNotTheOtherWayRound() {
@@ -132,11 +129,9 @@ class AdditiveLayerTest {
     }
 
     /**
-     * ⚠️ {@code translation = base.transformPosition(offset)}, not {@code base.translation + offset}.
-     *
-     * <p>Base: 90° about Y, scale 2, sitting at (10, 0, 0). A correction of (1, 0, 0) in the bone's
-     * own frame is scaled to (2, 0, 0) and then rotated to (0, 0, -2), landing at (10, 0, -2).
-     * Plain addition would land at (11, 0, 0) — a different axis entirely.
+     * {@code translation = base.transformPosition(offset)}, not {@code base.translation + offset}. Base: 90° about Y,
+     * scale 2, at (10, 0, 0); a correction of (1, 0, 0) in the bone's frame scales to (2, 0, 0), rotates to
+     * (0, 0, -2) and lands at (10, 0, -2). Plain addition would land at (11, 0, 0).
      */
     @Test
     void translationIsTransformedByTheBaseNotAddedToIt() {
@@ -177,14 +172,11 @@ class AdditiveLayerTest {
     }
 
     /**
-     * ⚠️ Compose at every key, then interpolate — not the reverse.
+     * Compose at every key, then interpolate — not the reverse.
      *
-     * <p>The base spins 180° about Y over one second and the correction is a constant 90° about Y.
-     * Composing per key gives keys at 90° and 270°, and halfway between them is 180°. Interpolating
-     * the base first (nlerp from 0° to 180° at t=0.5 is 90°) and correcting after gives 180° too —
-     * so rotation alone cannot separate the two. Translation can: the base swings the offset
-     * through a quarter turn, and the midpoint of two rotated offsets is not the offset rotated by
-     * the midpoint.
+     * <p>Rotation alone cannot separate the two: with the base spinning 180° about Y over a second and a constant 90°
+     * correction, both orders give 180° at the midpoint. Translation can: the base swings the offset through a quarter
+     * turn, and the midpoint of two rotated offsets is not the offset rotated by the midpoint.
      */
     @Test
     void compositionHappensPerKeyAndIsInterpolatedAfterwards() {
@@ -215,9 +207,9 @@ class AdditiveLayerTest {
     // ---- track creation and coverage
 
     /**
-     * A correction on a joint the clip does not animate creates a track for it, composed against the
-     * <b>bind pose</b> — which is what Unreal does ({@code AnimCompressionTypes.cpp:665-679} adds a
-     * track for a curve whose bone has none, over a pose that started at the reference pose).
+     * A correction on a joint the clip does not animate creates a track for it, composed against the bind pose — as
+     * Unreal's {@code FCompressibleAnimData::ResampleAnimationTrackData} adds a track for a curve whose bone has none,
+     * over a pose that started at the reference pose.
      */
     @Test
     void aJointWithNoTrackGetsOneComposedAgainstTheBindPose() {
@@ -305,12 +297,10 @@ class AdditiveLayerTest {
     // ---- idempotence and the source round trip
 
     /**
-     * ⚠️ Baking twice must not apply the correction twice.
-     *
-     * <p>The bake runs on every {@code toAsset()} — every preview frame the document changed on —
-     * so a bake that read its own output would compound the correction until the character folded
-     * up. What makes it safe is that the document's own channels are never written: the source is
-     * rebuilt each time from what the author authored.
+     * Baking twice must not apply the correction twice. The bake runs on every {@code toAsset()} (every preview frame
+     * the document changed on), so a bake reading its own output would compound the correction until the character
+     * folded up. Safe because the document's own channels are never written: the source is rebuilt each time from
+     * what the author authored.
      */
     @Test
     void bakingIsIdempotent() {
@@ -326,10 +316,10 @@ class AdditiveLayerTest {
     }
 
     /**
-     * ⚠️ <b>A correction keeps everything about the clip that is not a track</b>: the bake rebuilds it,
-     * and a setting the rebuild is not handed is dropped without a word — the row still ticked in the
-     * editor (it reads the document), the preview and the saved file without it. Force Root Lock, the
-     * additive settings and the notify tracks' names all were.
+     * A correction keeps everything about the clip that is not a track: the bake rebuilds it, and a setting the
+     * rebuild is not handed is dropped without a word — the row still ticked in the editor (it reads the document),
+     * the preview and the saved file without it. Force Root Lock, the additive settings and the notify tracks' names
+     * all once were.
      */
     @Test
     void aCorrectionKeepsTheClipsOwnSettings() {
@@ -372,7 +362,7 @@ class AdditiveLayerTest {
     }
 
     /**
-     * The file carries the baked clip <b>and</b> the source, so re-opening it and saving again is a
+     * The file carries the baked clip and the source, so re-opening it and saving again is a
      * fixed point rather than a slow drift.
      */
     @Test
@@ -397,20 +387,17 @@ class AdditiveLayerTest {
     }
 
     /**
-     * The correction reaches a <b>posed skeleton</b>, through the file, through the binding, through
-     * a graph — not just a track somebody looked up by the same name that wrote it.
+     * The correction reaches a posed skeleton, through the file, the binding and a graph — not just a track looked up
+     * by the same name that wrote it.
      *
-     * <p>⚠️ <b>Every other assertion in this file reads the baked track directly</b>
-     * ({@code scaleAt} → {@code trackOf} → {@code Track.sample}), which finds a track by the joint
-     * name and never asks a skeleton whether that name is one of its joints. The bake <i>creates</i>
-     * tracks for joints that had none ({@link #aJointWithNoTrackGetsOneComposedAgainstTheBindPose}),
-     * so a bake writing a name the skeleton cannot resolve would drop the whole correction at
-     * {@code ClipBinding} — and every test here would still pass, because they look the track up by
-     * the same string the bake wrote.
+     * <p>Every other assertion here reads the baked track directly ({@code scaleAt} → {@code trackOf} →
+     * {@code Track.sample}), finding it by joint name without asking a skeleton whether that name is one of its
+     * joints. The bake creates tracks for joints that had none
+     * ({@link #aJointWithNoTrackGetsOneComposedAgainstTheBindPose}), so a name the skeleton cannot resolve would drop
+     * the whole correction at {@code ClipBinding} while every other test passed.
      *
-     * <p>The other half of why this seam is worth its own test: <b>the editor previews the live
-     * document, the game plays the bake</b>. A discrepancy between the two shows up nowhere in the
-     * editor, which is the definition of a bug found by a player.
+     * <p>And the editor previews the live document while the game plays the bake: a discrepancy between the two shows
+     * nowhere in the editor, so a player finds it.
      */
     @Test
     void theBakedCorrectionSurvivesTheFileAndReachesAPoseAGraphProduces() {
@@ -444,13 +431,10 @@ class AdditiveLayerTest {
     }
 
     /**
-     * ⚠️ The bake rebuilds the clip from its tracks, so <b>everything it does not touch has to be
-     * carried across by name</b> — and anything left out is gone silently, because what comes out is
-     * a perfectly valid clip that merely lacks it.
-     *
-     * <p>Sync markers were dropped here, and every existing test stayed green: they all read the
-     * baked <i>tracks</i>, which is what the bake is about. An author placed a marker, saved, and got
-     * a file with no marker in it, with nothing anywhere to say so.
+     * The bake rebuilds the clip from its tracks, so everything it does not touch has to be carried across by name,
+     * and anything left out is gone silently: what comes out is a valid clip that merely lacks it. Sync markers were
+     * once dropped with every test green (they all read the baked tracks): an author placed a marker, saved, and got
+     * a file without it.
      */
     @Test
     void theBakeCarriesAcrossEverythingItDoesNotTouch() {
@@ -529,18 +513,13 @@ class AdditiveLayerTest {
     // ---- the un-keyed pose, and the invariant that it must key to itself
 
     /**
-     * ⚠️ <b>The preview and the Key button must produce the same clip.</b>
+     * The preview and the Key button must produce the same clip — the invariant the posing model rests on.
      *
-     * <p>This is the one invariant the whole posing model rests on. A dragged bone is shown by
-     * composing a {@link BonePose} onto the keyed correction inside the bake; pressing Key composes
-     * the same two the same way and writes the result as a keyframe. If those two ever disagree the
-     * character <b>twitches at the instant of keying</b> — the pose the author spent a minute
-     * getting right jumps somewhere else the moment they commit it, and nothing says why.
-     *
-     * <p>So this bakes it both ways and compares. A mutation that drops the rotation out of one
-     * side's offset composition survived every scenario before this test existed, because the UI
-     * scenario only ever <i>rotates</i> a bone and the translation branch was never taken with a
-     * non-zero offset.
+     * <p>A dragged bone is shown by composing a {@link BonePose} onto the keyed correction inside the bake; Key
+     * composes the same two the same way and writes a keyframe. If they disagree the character twitches at the
+     * instant of keying: the pose the author got right jumps elsewhere the moment it is committed. Before this test,
+     * dropping the rotation from one side's offset composition survived every scenario, because the UI scenario only
+     * rotates a bone and never takes the translation branch with a non-zero offset.
      */
     @Test
     void anUnKeyedPoseBakesTheSameAsKeyingIt() {
@@ -551,8 +530,8 @@ class AdditiveLayerTest {
                 }),
                 track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2, 2, 2, 2, 2, 2}));
         doc.setBakeSkeleton(rig());
-        // ⚠️ An existing correction that already TURNS the bone, so the offset below has something
-        // to be turned by. With an identity keyed rotation the whole question is invisible.
+        // An existing correction that already turns the bone, so the offset below has something to be turned by;
+        // with an identity keyed rotation the question is invisible.
         key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION), 0.5f, 0.25f, -0.5f, 0.75f);
         key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.ROTATION), 0.5f, 0f, 40f, 0f);
         key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE), 0.5f, 1.5f, 1.5f, 1.5f);
@@ -596,11 +575,9 @@ class AdditiveLayerTest {
         assertEquals(version, doc.version(), "moving a bone is not an edit to the clip");
         assertTrue(doc.hasPosedBones(), "but it is something waiting to be keyed");
 
-        // ⚠️ And it shows, composed the way a correction composes — NOT added on. The rig's bind
-        // pose turns this bone 90 degrees about Y and scales it by 2, so an offset of 0.4 along the
-        // bone's own X lands 0.8 along the world's -Z. Asserting `x == 1.4` would have passed for
-        // an implementation that simply added the offset, which is the one mistake this whole file
-        // exists to catch.
+        // And it shows, composed the way a correction composes, not added on. The bind pose turns this bone 90 degrees
+        // about Y and scales it by 2, so an offset of 0.4 along the bone's own X lands 0.8 along the world's -Z.
+        // Asserting `x == 1.4` would pass for an implementation that simply added the offset.
         Vector3f shown = translationAt(doc.toAsset(), "bone", 0.5f);
         assertEquals(1f, shown.x, EPS, "the offset is not added along the parent's axes");
         assertEquals(
@@ -611,11 +588,9 @@ class AdditiveLayerTest {
     }
 
     /**
-     * Which rig the editor previews with changes the bake, and is still not an edit to the file.
-     *
-     * <p>Both halves matter and they used to be one field. Bumping the version here is what made
-     * the tab say "Unsaved changes" from the moment it opened; not invalidating the bake would make
-     * a correction on an unanimated joint compose against identity for the rest of the session.
+     * Which rig the editor previews with changes the bake, and is still not an edit to the file. Both halves matter:
+     * bumping the version here made the tab say "Unsaved changes" from the moment it opened; not invalidating the bake
+     * would make a correction on an unanimated joint compose against identity for the rest of the session.
      */
     @Test
     void theRigTheBakeUsesIsNotAnEdit() {
@@ -639,19 +614,15 @@ class AdditiveLayerTest {
                 -2f, translationAt(doc.toAsset(), "bone", 0.5f).z, EPS, "and the bind rotation has to turn the offset");
     }
     /**
-     * ⚠️ <b>The shared composition turns the offset by the keyed rotation.</b>
+     * The shared composition turns the offset by the keyed rotation.
      *
-     * <p>This exists because {@link #anUnKeyedPoseBakesTheSameAsKeyingIt} <b>cannot</b> catch a
-     * wrong formula, and finding that out was worth writing down. Once the bake and the Key button
-     * call the same method, they agree by construction — so an invariant test that only compares
-     * them is blind to the method itself being wrong. Deleting the {@code transform(turned)} line
-     * left all 705 tests green.
+     * <p>Exists because {@link #anUnKeyedPoseBakesTheSameAsKeyingIt} cannot catch a wrong formula: the bake and the
+     * Key button call the same method, so they agree by construction (deleting the {@code transform(turned)} line
+     * left every test green). An invariant pins "these two agree"; only a value pins "and what they agree on is
+     * right".
      *
-     * <p>An invariant pins "these two agree". Only a value pins "and the thing they agree on is
-     * right". Both are needed and they are not substitutes.
-     *
-     * <p>The value: a correction that already turns the bone 90° about Y means a further offset
-     * along the bone's own +X has to come out along -Z. Adding it would leave it on +X.
+     * <p>The value: a correction that already turns the bone 90° about Y means a further offset along the bone's own
+     * +X has to come out along -Z. Adding it would leave it on +X.
      */
     @Test
     void aPosedOffsetIsTurnedByTheCorrectionItComposesOnto() {

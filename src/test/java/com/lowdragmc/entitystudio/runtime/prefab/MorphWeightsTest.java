@@ -50,7 +50,7 @@ class MorphWeightsTest {
         assertEquals(0f, renderer.morphWeight("Blink"), EPS, "a name nothing set reads as zero");
     }
 
-    /** ⚠️ The array is in the SUBMESH's target order, which is how the deformer indexes it. */
+    /** The array is in the submesh's target order, which is how the deformer indexes it. */
     @Test
     void theWeightsComeOutInTheSubmeshesOwnTargetOrder() {
         SkinnedMeshRendererComponent renderer = renderer();
@@ -77,7 +77,7 @@ class MorphWeightsTest {
     }
 
     /**
-     * ⚠️ Zero is <b>removal</b>, not storage: the table is what decides whether this renderer takes
+     * Zero is removal, not storage: the table is what decides whether this renderer takes
      * the per-entity buffer path at all, so a faded-out expression must leave no trace.
      */
     @Test
@@ -110,10 +110,10 @@ class MorphWeightsTest {
     }
 
     /**
-     * ⚠️⚠️ Both sources at once, which is the only case where the precedence means anything: a scripted
-     * weight <b>overrides</b> the curve, as Unreal's {@code SetMorphTarget} overrides the animation's
-     * morph curves (doc 31 §3.4), and taking it away hands the shape back to the curve. A mutation that
-     * dropped the precedence survived every other test in this file, because none of them had a curve.
+     * Both sources at once, the only case where the precedence means anything (a test without a curve passes with the
+     * precedence dropped): a scripted weight overrides the curve, as Unreal's
+     * {@code SetMorphTarget} overrides the animation's morph curves (doc 31 §3.4), and taking it away hands the shape
+     * back to the curve.
      */
     @Test
     void aScriptedWeightOverridesACurveAndGivesItBackWhenRemoved() {
@@ -163,7 +163,7 @@ class MorphWeightsTest {
         assertTrue(renderer.morphTargetsInUse().contains("Blink"));
     }
 
-    /** ⚠️ A curve-driven weight is derived, so it must not travel — every copy computes its own. */
+    /** A curve-driven weight is derived, so it must not travel: every copy computes its own. */
     @Test
     void aCurveDrivenWeightIsNotSavedOrSent() {
         SkinnedMeshRendererComponent renderer = renderer();

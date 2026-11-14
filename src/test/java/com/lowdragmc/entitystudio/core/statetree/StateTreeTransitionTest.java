@@ -40,8 +40,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's {@code StateTreeTransitionTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.2). ⏳ TR-15 needs transition
- * recording and {@code ForceTransition} — it comes with that feature.
+ * Unreal's {@code StateTreeTransitionTest.cpp}, ported ({@code ue-test-suite.md} §3.2). Not ported yet: TR-15 needs
+ * transition recording and {@code ForceTransition} — it comes with that feature.
  */
 class StateTreeTransitionTest extends StateTreeTestBase {
 
@@ -1362,7 +1362,7 @@ class StateTreeTransitionTest extends StateTreeTestBase {
     // ---- Linked Asset states (doc 52 §4.19.2) ----
 
     /**
-     * TR-17 {@code System.StateTree.Transition.LinkedAssetFromCompletedParent} (TT:2168-2401): the three selection rules
+     * TR-17 {@code System.StateTree.Transition.LinkedAssetFromCompletedParent}: the three selection rules
      * with a Linked Asset state that has a task of its own (L.2) below a state that completes; the completion seen across
      * the frames, the top-most completed state's transition taken, Sustained or Changed by the rules.
      */
@@ -1484,7 +1484,7 @@ class StateTreeTransitionTest extends StateTreeTestBase {
     }
 
     /**
-     * TR-18 {@code System.StateTree.Transition.LinkedAssetWith2Root} (TT:2403-2480): a transition inside a linked asset to
+     * TR-18 {@code System.StateTree.Transition.LinkedAssetWith2Root}: a transition inside a linked asset to
      * another of its roots makes a frame for it in place of the asset's — one frame for the asset still.
      */
     @Test
@@ -1521,7 +1521,7 @@ class StateTreeTransitionTest extends StateTreeTestBase {
     }
 
     /**
-     * TR-19 {@code System.StateTree.Transition.MultipleTransition.TemporaryFrame.GlobalTask} (TT:2482-2584): a selection into
+     * TR-19 {@code System.StateTree.Transition.MultipleTransition.TemporaryFrame.GlobalTask}: a selection into
      * two nested linked assets, their global tasks started, is taken over by a higher priority transition — the global
      * tasks it started stop, the inner asset's first, each with Stopped.
      */
@@ -1572,7 +1572,7 @@ class StateTreeTransitionTest extends StateTreeTestBase {
     /**
      * Not one of Unreal's tests — TR-19's tree with the higher priority transition's target refusing to be entered: that
      * selection fails, and the one it would have taken the place of — its linked assets' global tasks started — is entered,
-     * nothing of it stopped (EC:5559-5594).
+     * nothing of it stopped (Unreal's {@code RequestTransitionInternal}).
      */
     @Test
     void aHigherPriorityTransitionThatCannotSelectLeavesTheLinkedAssetsItWouldHaveReplacedRunning() {

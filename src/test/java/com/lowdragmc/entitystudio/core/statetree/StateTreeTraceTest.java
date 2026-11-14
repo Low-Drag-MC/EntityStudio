@@ -21,7 +21,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The debugger's trace</b> ({@link StateTreeTrace}): what a run writes, nested as Unreal's debugger nests it — its
+ * The debugger's trace ({@link StateTreeTrace}): what a run writes, nested as Unreal's debugger nests it — its
  * canonical start and transition from {@code ue-debugger.md} §1.3 — phases only where something happened in them, and a
  * breakpoint stopped at the event it names.
  */

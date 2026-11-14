@@ -10,16 +10,13 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The two mixing rules that were wrong, each stated as the thing a player would have seen.</b>
+ * The two mixing rules that were wrong, each stated as the thing a player would have seen. Both were found by
+ * auditing against Unreal's {@code UMovementMixer} rather than by any test, and survived for the same reason: the only
+ * overriding move then was {@code MontageRootMotionMove}, which used {@code OVERRIDE_EXCEPT_VERTICAL_VELOCITY} and
+ * produced no angular velocity, exactly the shape that hid both holes.
  *
- * <p>Both were found by auditing against Unreal's {@code MovementMixer.cpp} rather than by any
- * test, and both survived for the same reason: <b>the only move in the codebase that mixes by
- * overriding is {@code MontageRootMotionMove}</b>, which uses
- * {@code OVERRIDE_EXCEPT_VERTICAL_VELOCITY} and is deliberately built to produce no angular
- * velocity. One consumer, with exactly the shape that hides both holes.
- *
- * <p>⚠️ So these use a <b>stub</b> move rather than any real one. A test written against the moves
- * that happen to exist today would have passed against the broken code, which is the whole lesson.
+ * <p>So these use a stub move rather than a real one: a test written against the moves that happened to exist would
+ * have passed against the broken code.
  */
 class LayeredMoveMixingTest {
 
@@ -40,15 +37,11 @@ class LayeredMoveMixingTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>An additive push is felt through a root-motion montage.</b>
-     *
-     * <p>Unreal's additive gate excludes only {@code OverrideVelocity} and {@code OverrideAll}
-     * ({@code MovementMixer.cpp:56}); {@code OverrideAllExceptVerticalVelocity} is deliberately not
-     * in that list. Ours asked {@code overridesVelocity()}, which is true for all three.
-     *
-     * <p>What that cost: {@code MontageRootMotionMove} uses exactly that mix mode, so a character
-     * in the middle of an attack animation <b>absorbed every knockback, wind volume and conveyor
-     * belt</b>. Nothing threw. The push simply did not happen.
+     * An additive push is felt through a root-motion montage. Unreal's additive gate excludes only
+     * {@code OverrideVelocity} and {@code OverrideAll} ({@code UMovementMixer::MixLayeredMove});
+     * {@code OverrideAllExceptVerticalVelocity} is deliberately not in that list. Ours asked
+     * {@code overridesVelocity()}, true for all three, so a character mid-attack on a montage with that mix mode
+     * silently absorbed every knockback, wind volume and conveyor belt.
      */
     @Test
     void anAdditivePushIsFeltThroughRootMotion() {
@@ -74,14 +67,10 @@ class LayeredMoveMixingTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Every override carries its angular velocity, not just {@code OVERRIDE_ALL}.</b>
-     *
-     * <p>Unreal documents {@code EMoveMixMode::OverrideVelocity} as "Velocity (linear <b>and
-     * angular</b>) should override others" and assigns it in all four mixing branches.
-     *
-     * <p>What that cost: an author drew a movement graph, chose "Override Velocity" and wired up
-     * Angular Yaw — and the turn was <b>silently dropped</b>, leaving the body to be turned by the
-     * mode's own turn-toward-movement instead. No warning anywhere.
+     * Every override carries its angular velocity, not just {@code OVERRIDE_ALL}. Unreal documents
+     * {@code EMoveMixMode::OverrideVelocity} as "Velocity (linear and angular) should override others" and assigns it
+     * in all four mixing branches. Without it, a movement graph on "Override Velocity" with Angular Yaw wired up had
+     * its turn silently dropped, and the mode's own turn-toward-movement turned the body instead.
      */
     @Test
     void anOverrideThatIsNotOverrideAllStillTurnsTheBody() {
@@ -107,7 +96,7 @@ class LayeredMoveMixingTest {
         assertEquals(75f, out.angularYaw, 1e-5f, "two additive turns compose");
     }
 
-    /** A move whose whole contribution is a turn — the shape no shipped move currently has. */
+    /** A move whose whole contribution is a turn. */
     private static final class TurningMove extends LayeredMove {
         static final LayeredMoveType<TurningMove> TYPE =
                 LayeredMoves.register("es:test/turning", () -> new TurningMove(MoveMixMode.ADDITIVE_VELOCITY, 0f));
@@ -147,7 +136,7 @@ class LayeredMoveMixingTest {
         }
     }
 
-    /** Sanity: the stub really is the shape the shipped moves are not. */
+    /** Sanity: the stub proposes no linear velocity at all, so the tests above see only its turn. */
     @Test
     void theStubIsTheShapeNoShippedMoveHas() {
         LayeredMoveGroup group = new LayeredMoveGroup();

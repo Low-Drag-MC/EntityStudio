@@ -29,18 +29,18 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An effect changed while it is on, as both clients see it</b> — doc 33 §38b: the server takes a stack off an effect
- * on the driver, sets its Set By Caller number and its level, and then takes it off by its asset tag; the driver's own
+ * An effect changed while it is on, as both clients see it (doc 33 §38b): the server takes a stack off an effect on
+ * the driver, sets its Set By Caller number and its level, and then takes it off by its asset tag; the driver's own
  * client and a watcher each hold a copy and follow every step.
  *
  * <ol>
  *   <li>Three stacks of a blessing worth 2 each: both copies have three, and the max health they work out is up 6.</li>
- *   <li>One stack off, the number set to 5, the level to 3: both copies have two stacks at level three, up 10 — and the
+ *   <li>One stack off, the number set to 5, the level to 3: both copies have two stacks at level three, up 10, and the
  *       effect still on, a count taken down being no removal.</li>
  *   <li>Taken off by its asset tag: both copies gone, and the max health back.</li>
  * </ol>
  *
- * <p>⚠️ Seeded: the GAS demo is written by {@code es_gas}. The blessing is registered from Java in each process, so a
+ * <p>Seeded: the GAS demo is written by {@code es_gas}. The blessing is registered from Java in each process, so a
  * client makes its copy from its own.
  */
 @LDLRegister(
@@ -168,7 +168,7 @@ public class MpEffectEditScenario implements MPScenario {
         return driver == null ? null : AbilitySystems.of(driver);
     }
 
-    /** ⚠️ Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
+    /** Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
     @Nullable
     private static AbilitySystemComponent driverSeenBy(TestContext ctx) {
         var driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);

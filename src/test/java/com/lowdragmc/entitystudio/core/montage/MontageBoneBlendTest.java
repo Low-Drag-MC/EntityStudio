@@ -64,15 +64,15 @@ class MontageBoneBlendTest {
         assertEquals(0.3f, in(BlendProfileMode.WEIGHT_FACTOR, 1f, 0.3f, 0.3f), EPS, "a bone at 1 is untouched");
     }
 
-    /** ⚠️ Never 0: the per-bone weights are what the normalisation divides by. */
+    /** Never 0: the per-bone weights are what the normalisation divides by. */
     @Test
     void aBoneScaledToNothingStillWeighsTheFloor() {
         assertEquals(MontageBoneBlend.MIN_WEIGHT, in(BlendProfileMode.WEIGHT_FACTOR, 0f, 0.5f, 0.5f), 0f);
     }
 
     /**
-     * A Time Factor bone runs the <b>whole</b> blend in its own fraction of the time, so it is ahead
-     * of the montage and then sits at the target while the rest catches up.
+     * A Time Factor bone runs the whole blend in its own fraction of the time, so it is ahead of the montage and then
+     * sits at the target while the rest catches up.
      */
     @Test
     void aTimeFactorBoneArrivesEarlyAndWaits() {
@@ -85,19 +85,17 @@ class MontageBoneBlendTest {
     }
 
     /**
-     * ⚠️ A Time Factor above 1 is <b>ignored</b>, not honoured: Unreal returns the montage's own
-     * weight for any factor at or above 1 ({@code BlendProfile.cpp:424-427}), so a bone can only be
-     * early. The same number does stretch the duration on the inertialisation path, which is why an
-     * author may reasonably expect otherwise.
+     * A Time Factor above 1 is ignored, not honoured: Unreal's {@code CalculateBoneWeight} returns the montage's own
+     * weight for any factor at or above 1, so a bone can only be early. The same number does stretch the duration on
+     * the inertialisation path, which is why an author may reasonably expect otherwise.
      */
     @Test
     void aTimeFactorAboveOneCannotMakeABoneLate() {
         assertEquals(0.25f, in(BlendProfileMode.TIME_FACTOR, 1f, 0.25f, 0.25f), EPS);
         assertEquals(0.25f, in(BlendProfileMode.TIME_FACTOR, 2f, 0.25f, 0.25f), EPS);
-        // ⚠️ And it is the montage's own weight that comes back, not the blend recomputed from its
-        // alpha. The two are the same number for a blend that started from nothing, so this asserts
-        // it on one that did not: a montage replayed mid-blend-out blends in from where it was, and
-        // recomputing would drop the bone back to the alpha's own value.
+        // and it is the montage's own weight that comes back, not the blend recomputed from its alpha. The two are the
+        // same number for a blend that started from nothing, so this asserts it on one that did not: a montage replayed
+        // mid-blend-out blends in from where it was, and recomputing would drop the bone back to the alpha's own value
         assertEquals(
                 0.625f,
                 MontageBoneBlend.boneWeight(
@@ -114,10 +112,10 @@ class MontageBoneBlendTest {
     /**
      * Blending out is the same arithmetic with the target at 0 — the bone leaves early.
      *
-     * <p>⚠️ And this is where {@code blendStartAlpha} earns its keep: a montage that has finished
-     * blending in stops from a <b>linear alpha of 1</b>, and the blend-out's own alpha then runs 0→1
-     * again. Passing 0 here — as if the blend had started from nothing — makes every bone of every
-     * blend-out read as gone at once, which is a silent floor rather than a crash.
+     * <p>This is where {@code blendStartAlpha} earns its keep: a montage that has finished blending in stops from a
+     * linear alpha of 1, and the blend-out's own alpha then runs 0→1 again. Passing 0 here — as if the blend had
+     * started from nothing — makes every bone of every blend-out read as gone at once, a silent floor rather than a
+     * crash.
      */
     @Test
     void aTimeFactorBoneAlsoLeavesEarly() {
@@ -133,9 +131,9 @@ class MontageBoneBlendTest {
     }
 
     /**
-     * ⚠️ The easing is applied to the <b>divided</b> alpha, not to the montage's weight. A per-bone
-     * weight computed from the eased weight would be wrong by exactly the curvature, which looks
-     * like a slightly different ease rather than like a bug — so it is asserted against a curve.
+     * The easing is applied to the divided alpha, not to the montage's weight. A per-bone weight computed from the
+     * eased weight would be wrong by exactly the curvature, which looks like a slightly different ease rather than a
+     * bug — so it is asserted against a curve.
      */
     @Test
     void theEasingRunsAgainAtTheBonesOwnAlpha() {
@@ -152,8 +150,8 @@ class MontageBoneBlendTest {
     }
 
     /**
-     * ⚠️ Where the blend turned around matters. A blend reversed half way through starts from the
-     * alpha it had, and a bone that ignored it would jump — see {@code MontageInstance#blendStartAlpha}.
+     * Where the blend turned around matters. A blend reversed half way through starts from the alpha it had, and a
+     * bone that ignored it would jump — see {@code MontageInstance#blendStartAlpha}.
      */
     @Test
     void theAlphaTheBlendStartedFromIsPartOfTheAnswer() {
@@ -177,7 +175,7 @@ class MontageBoneBlendTest {
         assertArrayEquals(new float[] {0.75f, 0.25f}, accumulated, EPS);
     }
 
-    /** ⚠️ Nothing underneath: the montages own the joint however little they weigh — Unreal's rule. */
+    /** Nothing underneath: the montages own the joint however little they weigh — Unreal's rule. */
     @Test
     void withNoPoseUnderneathTheFirstMontageTakesTheJointOutright() {
         float[] accumulated = new float[1];
@@ -288,9 +286,9 @@ class MontageBoneBlendTest {
     }
 
     /**
-     * ⚠️ A <b>blend mask</b> is refused. Unreal asserts on one here ({@code BlendProfile.cpp:468-472})
-     * because a mask's unmentioned bones are worth 0: a montage scaling its blend by that would drop
-     * every bone the author did not list. Blending without it is the one answer that cannot.
+     * A blend mask is refused. Unreal's {@code CalculateBoneWeight} asserts on one, because a mask's unmentioned bones
+     * are worth 0: a montage scaling its blend by that would drop every bone the author did not list. Blending without
+     * it is the one answer that cannot.
      */
     @Test
     void aBlendMaskIsNotAMontageBlendProfile() {
@@ -310,9 +308,9 @@ class MontageBoneBlendTest {
     }
 
     /**
-     * A real snapshot standing at {@code weight} — a montage blending in linearly over a second, so
-     * the seconds advanced <i>are</i> the weight. Taken through the player rather than fabricated:
-     * what {@link MontageBoneBlend#fill} reads is what the player copies into the snapshot.
+     * A real snapshot standing at {@code weight} — a montage blending in linearly over a second, so the seconds
+     * advanced are the weight. Taken through the player rather than fabricated: what {@link MontageBoneBlend#fill}
+     * reads is what the player copies into the snapshot.
      */
     private static MontageEvalState stateAt(float weight) {
         Clip clip = new Clip("long", 10f, false, new Track[0], Clip.NO_NOTIFIES, null);

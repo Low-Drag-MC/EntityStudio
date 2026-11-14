@@ -11,13 +11,13 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 
 /**
- * <b>A player's mover switched off and on again, and the player can still walk.</b>
+ * A player's mover switched off and on again, and the player can still walk.
  *
- * <p>Off, the client's copy stops predicting; on again, it starts a new prediction — a new history,
- * its requests numbered from zero — while the server's copy is the same one it was, and remembers the
- * last request it ran. A server that took every request numbered at or below that one for a copy it
- * had already run drops the whole new session until the new numbering catches up with the old: the
- * driver walks on its own screen and is pulled back, for as long as it had been walking before.
+ * <p>Off, the client's copy stops predicting; on again, it starts a new prediction (a new history, its requests
+ * numbered from zero) while the server's copy is the same one it was, and remembers the last request it ran. A server
+ * that took every request numbered at or below that one for a copy it had already run drops the whole new session
+ * until the new numbering catches up with the old: the driver walks on its own screen and is pulled back, for as long
+ * as it had been walking before.
  */
 @LDLRegister(
         name = "es_mp_mover_toggle",
@@ -70,8 +70,8 @@ public class MpMoverToggleScenario implements MPScenario {
             sc.put(SERVER_MOVER, mover);
             mover.setEnabled(false);
         });
-        // ⚠️ Held on to: switched off, it is no longer the mover driving the player, and asking the
-        // player for its driving mover answers null until it is switched on again
+        // Held on to: switched off, it is no longer the mover driving the player, and asking the player for its driving
+        // mover answers null until it is switched on again
         s.client(EsMpStage.DRIVER, "and the driver's own copy", b -> b.step("off", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     ctx.put(CLIENT_MOVER, mover);

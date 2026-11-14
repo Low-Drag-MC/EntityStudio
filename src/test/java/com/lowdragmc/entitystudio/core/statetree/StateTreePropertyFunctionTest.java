@@ -64,7 +64,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Property functions</b> (doc 52 §4.18.5) — Unreal's {@code System.StateTree.Binding.PropertyFunctions} (BD-03) ported, and
+ * Property functions (doc 52 §4.18.5) — Unreal's {@code System.StateTree.Binding.PropertyFunctions} (BD-03) ported, and
  * ours on what Unreal leaves untested: every built-in function, a function run on every copy and on fresh data each time,
  * the evaluators' functions between them and the global tasks, functions into conditions, considerations, state parameters
  * and a transition's event, and the compiler's refusals.
@@ -79,7 +79,7 @@ class StateTreePropertyFunctionTest extends StateTreeTestBase {
         public int result;
     }
 
-    /** Unreal's {@code FTestPropertyFunction} ({@code StateTreeTestTypes.h:1167-1183}): its input and one. */
+    /** Unreal's {@code FTestPropertyFunction}: its input and one. */
     public static class PlusOne extends StateTreePropertyFunctionBase {
         @Override
         public Class<?> getInstanceDataType() {

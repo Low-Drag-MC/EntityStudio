@@ -18,7 +18,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the effect layer tells</b> (doc 33 §26) — Unreal's effect delegates, each at the moment Unreal tells it and
+ * What the effect layer tells (doc 33 §26) — Unreal's effect delegates, each at the moment Unreal tells it and
  * on the copies Unreal tells it on: {@link ActiveEffects.Listener} for any effect on a body,
  * {@link ActiveEffect#events()} for one; and the tags one application grants on top of its effect's
  * ({@link EffectSpec#dynamicGrantedTags}), which come and go with the same moments.
@@ -82,9 +82,9 @@ class ActiveEffectEventsTest {
     // ---- the body's ----------------------------------------------------------------------------
 
     /**
-     * ⚠️ Applied is every application that went through — instant, new, a stack onto one already here — and nothing
-     * else: not a refusal, not a periodic execution (Unreal's apply path, {@code AbilitySystemComponent.cpp:1170};
-     * the period has its own). Added is narrower than its name: a new lasting effect, not a stack.
+     * Applied is every application that went through — instant, new, a stack onto one already here — and nothing else:
+     * not a refusal, not a periodic execution (Unreal tells it at the end of {@code ApplyGameplayEffectSpecToSelf}; the
+     * period has its own). Added is narrower than its name: a new lasting effect, not a stack.
      */
     @Test
     void appliedIsEveryApplicationAndAddedOnlyANewLastingOne() {
@@ -112,8 +112,8 @@ class ActiveEffectEventsTest {
     }
 
     /**
-     * ⚠️ Told after the effects it brought with it — Unreal applies those in the effect's {@code OnApplied}
-     * ({@code :1165}) before it tells anybody ({@code :1170}).
+     * Told after the effects it brought with it — Unreal applies those in the effect's {@code OnApplied} before it
+     * tells anybody.
      */
     @Test
     void anApplicationIsToldAfterWhatItBroughtWithIt() {
@@ -150,9 +150,10 @@ class ActiveEffectEventsTest {
     }
 
     /**
-     * ⚠️⚠️ A removal says whether it was premature — a cure, a removal by handle — or the clock running out
-     * ({@code GameplayEffect.cpp:4753} vs {@code :5462}), and it is told once the effect's tags and modifiers are
-     * already gone: the effect's own {@code OnEffectRemoved} first, then the body's ({@code :4944}, {@code :4946}).
+     * A removal says whether it was premature — a cure, a removal by handle — or the clock running out (Unreal's
+     * {@code RemoveActiveGameplayEffect} vs {@code CheckDuration}), and it is told once the effect's tags and modifiers
+     * are already gone: the effect's own {@code OnEffectRemoved} first, then the body's
+     * ({@code InternalOnActiveGameplayEffectRemoved}).
      */
     @Test
     void aRemovalSaysWhetherItWasPrematureAndIsToldOnceTheEffectIsGone() {
@@ -241,9 +242,10 @@ class ActiveEffectEventsTest {
     // ---- sleep and waking --------------------------------------------------------------------
 
     /**
-     * ⚠️⚠️ Added is every time an effect's tags and modifiers go on — so every wake, not only the first
-     * ({@code GameplayEffect.cpp:4740}, reached from {@code SetActiveGameplayEffectInhibit}); and the effect's own
-     * listener hears each change. An effect that arrives dormant was never awake and tells nobody.
+     * Added is every time an effect's tags and modifiers go on — so every wake, not only the first (Unreal broadcasts
+     * it at the end of {@code AddActiveGameplayEffectGrantedTagsAndModifiers}, reached from
+     * {@code SetActiveGameplayEffectInhibit}); and the effect's own listener hears each change. An effect that arrives
+     * dormant was never awake and tells nobody.
      */
     @Test
     void wakingIsAddedAgainAndTheEffectHearsEachChange() {
@@ -286,9 +288,9 @@ class ActiveEffectEventsTest {
     // ---- one effect's stacks and clock ---------------------------------------------------------
 
     /**
-     * A stack onto one already here moves its clock and then its count — Unreal's {@code OnDurationChange}
-     * ({@code GameplayEffect.cpp:4478}) before {@code OnStackCountChange} ({@code :4549-4552}); a stack that runs out
-     * one at a time tells both again.
+     * A stack onto one already here moves its clock and then its count — Unreal's {@code OnDurationChange} before
+     * {@code OnStackCountChange}, both in {@code ApplyGameplayEffectSpec}; a stack that runs out one at a time tells
+     * both again.
      */
     @Test
     void aStackMovesTheClockThenTheCount() {
@@ -347,7 +349,7 @@ class ActiveEffectEventsTest {
     // ---- a client's copies -----------------------------------------------------------------
 
     /**
-     * ⚠️ A client's copy is added, moved and removed as the authority's numbers arrive (Unreal's
+     * A client's copy is added, moved and removed as the authority's numbers arrive (Unreal's
      * {@code PostReplicatedAdd / Change}, {@code PreReplicatedRemove}) — but never applied, and never removed
      * prematurely: the copy does not learn why the authority's came off.
      */
@@ -372,9 +374,10 @@ class ActiveEffectEventsTest {
     // ---- the tags one application grants ------------------------------------------------------
 
     /**
-     * ⚠️⚠️ Tags granted by the application rather than the asset are held exactly as the asset's are — while it is on
-     * and awake ({@code GameplayEffect.cpp:4663-4664}, {@code :4985-4986}): on with it, off while it sleeps, back when
-     * it wakes, gone when it goes.
+     * Tags granted by the application rather than the asset are held exactly as the asset's are — while it is on and
+     * awake, as Unreal's {@code DynamicGrantedTags} go on and off beside the asset's in
+     * {@code Add/RemoveActiveGameplayEffectGrantedTagsAndModifiers}: on with it, off while it sleeps, back when it
+     * wakes, gone when it goes.
      */
     @Test
     void anApplicationsOwnGrantedTagsAreHeldWhileTheEffectIsOnAndAwake() {
@@ -440,9 +443,9 @@ class ActiveEffectEventsTest {
     // ---- captured tags ------------------------------------------------------------------------
 
     /**
-     * ⚠️ What the receiver held is captured before the effect's own tags go on — Unreal captures it at
-     * {@code GameplayEffect.cpp:4382}, before the add at {@code :4557} — so an effect never sees its own grant as
-     * something the target already had.
+     * What the receiver held is captured before the effect's own tags go on — Unreal's
+     * {@code ApplyGameplayEffectSpec} captures {@code CapturedTargetTags} before it adds the effect — so an effect
+     * never sees its own grant as something the target already had.
      */
     @Test
     void theReceiversTagsAreCapturedBeforeTheEffectsOwnGoOn() {
@@ -462,9 +465,9 @@ class ActiveEffectEventsTest {
     }
 
     /**
-     * ⚠️⚠️ A modifier's source requirement asks what the <b>applier</b> held when the spec was made — captured into it,
-     * Unreal's {@code CapturedSourceTags} — not what the receiver holds. Before specs carried it, a spec with an
-     * applier asked the receiver.
+     * A modifier's source requirement asks what the applier held when the spec was made — captured into it, Unreal's
+     * {@code CapturedSourceTags} — not what the receiver holds. Before specs carried it, a spec with an applier asked
+     * the receiver.
      */
     @Test
     void aSourceRequirementAsksTheAppliersCapturedTags() {

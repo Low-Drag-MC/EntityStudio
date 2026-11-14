@@ -22,22 +22,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Everything an author reads has a name.</b>
+ * Everything an author reads has a name.
  *
- * <p>⚠️ <b>A missing key does not throw, it renders.</b> Minecraft draws an unresolved translation
- * key verbatim, so a node with no lang entry appears in the library as {@code es_set_movement_input}
- * and a field appears in the Inspector as {@code es.input.dead_zone_upper}. Nothing logs, no test
- * fails, and the feature is finished as far as any other check can tell — it is simply unusable by
- * anybody who did not write it.
+ * <p>A missing key does not throw, it renders: Minecraft draws an unresolved key verbatim, so a node with no lang
+ * entry appears in the library as {@code es_set_movement_input} and a field in the Inspector as
+ * {@code es.input.dead_zone_upper}. Nothing logs and no other check fails. That is how thirty-eight nodes and
+ * forty-six fields once shipped unnamed.
  *
- * <p>That is how thirty-eight nodes and forty-six fields shipped unnamed: each was added by
- * somebody who knew what it was.
- *
- * <p><b>What is asserted:</b> every {@code @NodeAttribute(name=…)}, every
- * {@code @Configurable(name=…)} and every {@code tips=…} in the mod resolves against our lang file
- * or LDLib2's. Both are searched because reusing an upstream key is correct where the concept is
- * upstream's — the transform rows do it deliberately, so that a position field is labelled
- * identically wherever it appears.
+ * <p>Asserted: every {@code @NodeAttribute(name=…)}, {@code @Configurable(name=…)} and {@code tips=…} in the mod
+ * resolves against our lang file or LDLib2's. Both are searched because reusing an upstream key is correct where the
+ * concept is upstream's — the transform rows do it so a position field is labelled identically everywhere.
  */
 class LangCoverageTest {
 
@@ -46,17 +40,12 @@ class LangCoverageTest {
             List.of("/assets/entitystudio/lang/en_us.json", "/assets/ldlib2/lang/en_us.json");
 
     /**
-     * Declarations whose captured string is <b>always</b> a translation key, whatever it looks like.
+     * Declarations whose captured string is always a translation key, whatever it looks like.
      *
-     * <p>⚠️⚠️ <b>These used to be filtered by {@link #LOOKS_LIKE_A_KEY} along with everything else,
-     * and that silently excluded every node in the mod.</b> A node id is {@code es_add_control_rotation}
-     * — one word, <b>no dot</b> — and that pattern requires a dot, so {@code @NodeAttribute} matched,
-     * produced a capture, and was thrown away before it was ever looked up. This class's own comment
-     * claimed to assert them, and the example it gave of the failure it prevents
-     * (a node id drawn verbatim in the node library) is precisely the case it could
-     * not see.
-     *
-     * <p>Found by deleting a node's lang entry during a rename and watching this stay green.
+     * <p>Not filtered by {@link #LOOKS_LIKE_A_KEY}: they used to be, and that silently excluded every node in the
+     * mod. A node id ({@code es_add_control_rotation}) has no dot and that pattern requires one, so every
+     * {@code @NodeAttribute} capture was thrown away before it was looked up — found by deleting a node's lang entry
+     * and watching this stay green.
      */
     private static final List<Pattern> ALWAYS_A_KEY = List.of(
             Pattern.compile("@NodeAttribute\\(\\s*name\\s*=\\s*\"([^\"]+)\""),
@@ -65,34 +54,27 @@ class LangCoverageTest {
             Pattern.compile("tips\\s*=\\s*\"([^\"]+)\""));
 
     /**
-     * Declarations whose captured string <b>may</b> be a plain display string, so it is filtered by
-     * shape.
+     * Declarations whose captured string may be a plain display string, so it is filtered by shape.
      *
-     * <p>⚠️ A row built in code is exactly as visible to an author as one built by an annotation,
-     * and this test used to cover only the annotations. The four keys that slipped through were the
-     * key-source dropdown and its three entries — the one row in the project where a key is actually
-     * chosen, which would have read "es.input.key_kind" with three options called "vanilla", "raw"
-     * and "axis". A button's label is likewise as author-visible as a configurator's name, and the
-     * toolbar of every document editor here is built with {@code setText}.
+     * <p>A row built in code is as visible to an author as one built by an annotation; when only annotations were
+     * covered, the key-source dropdown and its three entries slipped through. A button label is as visible as a
+     * configurator name, and every document editor's toolbar is built with {@code setText}.
      */
     private static final List<Pattern> MAYBE_A_KEY = List.of(
             Pattern.compile("new \\w*Configurator\\w*(?:<[^>]*>)?\\(\\s*\"([^\"]+)\""),
             Pattern.compile("new ConfiguratorGroup\\(\\s*\"([^\"]+)\""),
             Pattern.compile("setText\\(\\s*\"([^\"]+)\""),
-            // ⚠️ Here rather than above because this one takes either: a component's @ESAssetRef row
-            // passes a key, and MeshRendererBase passes "Material " + slot — a label built per
-            // material slot, which no single key could name. That row is therefore hard-coded
-            // English, which is a real gap and a separate one from this test's.
+            // Here rather than above because it takes either: a component's @ESAssetRef row passes a key, and
+            // MeshRendererBase passes "Material " + slot, a per-slot label no single key could name. That row is
+            // therefore hard-coded English — a real gap, separate from this test's.
             Pattern.compile("InspectorFields\\.assetRef\\(\\s*\"([^\"]+)\""));
 
     /**
-     * What a translation key looks like, so that a constructor taking a plain display string is not
-     * reported as a missing key. {@code new Label("Material ")} is text; {@code "es.input.key"} is a
-     * key. Lower case, dotted, no spaces.
+     * What a translation key looks like (lower case, dotted, no spaces), so a constructor taking display text
+     * ({@code new Label("Material ")}) is not reported as a missing key.
      *
-     * <p>⚠️ Only ever applied to {@link #MAYBE_A_KEY}. Applying it to a declaration that is a key by
-     * construction turns the heuristic from "do not report display text" into "do not report keys
-     * that happen not to be dotted", which is how every node escaped.
+     * <p>Only ever applied to {@link #MAYBE_A_KEY}. Applied to a declaration that is a key by construction, it
+     * stops reporting keys that happen not to be dotted, which is how every node escaped.
      */
     private static final Pattern LOOKS_LIKE_A_KEY = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+");
 
@@ -141,19 +123,15 @@ class LangCoverageTest {
     private static final Pattern AN_ELEMENT_ID = Pattern.compile("setId\\(\\s*\"[^\"]*\"\\s*\\)");
 
     /**
-     * <b>Every key-shaped literal in the mod resolves</b> — whatever syntax it was written in.
+     * Every key-shaped literal in the mod resolves, whatever syntax it was written in.
      *
-     * <p>⚠️ This replaces a test that named one enum by hand ({@code KeyKind}), which is the same
-     * hand-kept list this file's own comments warn about twice. It had already gone stale: the three
-     * {@code BlendProfileMode} entries are constructor arguments too, and the Mode dropdown in the
-     * skeleton editor drew all three as their own keys with every other check green.
+     * <p>Replaces a test that named one enum by hand ({@code KeyKind}); it had gone stale — the three
+     * {@code BlendProfileMode} entries are constructor arguments too, and the skeleton editor's Mode dropdown drew
+     * all three as their own keys with every other check green.
      *
-     * <p>Two exclusions, both because the spelling is coincidental rather than the meaning:
-     * <ul>
-     *   <li>{@code setId("es.clip.timeline.split")} — an element id, seen by tests and by nobody;</li>
-     *   <li>the autotest harnesses, whose {@code ctx.put("es.mp.kb.push_speed", …)} scratch keys are
-     *       also just strings. Nothing in either package is drawn to an author.</li>
-     * </ul>
+     * <p>Two exclusions, both because the spelling is coincidental: {@code setId("es.clip.timeline.split")} is an
+     * element id seen by tests and nobody else; the autotest harnesses' {@code ctx.put("es.mp.kb.push_speed", …)}
+     * scratch keys are just strings. Nothing in either is drawn to an author.
      */
     @Test
     void everyKeyShapedLiteralResolvesHoweverItWasWritten() throws Exception {
@@ -184,9 +162,8 @@ class LangCoverageTest {
     }
 
     /**
-     * ⚠️ Read from the <b>classpath</b>, not from {@code src/main/resources}, so LDLib2's file is
-     * found the same way the game finds it and a key we rely on upstream is not mistaken for one we
-     * forgot.
+     * Read from the classpath, not {@code src/main/resources}, so LDLib2's file is found the way the game finds it
+     * and a key we rely on upstream is not mistaken for one we forgot.
      */
     private static Set<String> loadKeys() throws IOException {
         Set<String> keys = new HashSet<>();
@@ -205,10 +182,8 @@ class LangCoverageTest {
     }
 
     /**
-     * Every source file of the mod.
-     *
-     * <p>Walked from the working directory rather than from the compiled classes, because what is
-     * being checked is a string in an annotation and the annotation's own retention is irrelevant.
+     * Every source file of the mod, walked from the working directory rather than the compiled classes: what is
+     * checked is a string in an annotation, whatever the annotation's retention.
      */
     private static List<Path> sources() throws IOException, URISyntaxException {
         Path root = Path.of("src/main/java/com/lowdragmc/entitystudio");

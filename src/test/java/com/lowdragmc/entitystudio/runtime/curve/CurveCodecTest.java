@@ -19,7 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Curves on disk</b> ({@link CurveCodec}, {@link RichCurveCodec}) — a library curve and a curve held where it is used,
+ * Curves on disk ({@link CurveCodec}, {@link RichCurveCodec}) — a library curve and a curve held where it is used,
  * every field of every key, packed, and what a broken file reads as.
  */
 class CurveCodecTest {

@@ -23,7 +23,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A rig whose bones carry a scale</b> is the same rig to the physics asset: what it makes, edits, mirrors and measures
+ * A rig whose bones carry a scale is the same rig to the physics asset: what it makes, edits, mirrors and measures
  * lands in the model where it would on the same rig unscaled. Two ways a rig comes scaled: under an armature turned and
  * scaled as a Mixamo export's is (every bone 0.01 and turned a quarter), and with one bone scaled in its own bind pose
  * (the joint between it and its parent then joins two scales).
@@ -337,8 +337,7 @@ class ScaledRigTest {
         }
     }
 
-    // ---- in the model
-    // ------------------------------------------------------------------------------------------------
+    // ---- in the model ----------------------------------------------------------------------------------------------
 
     /** The same solid in the model: a box turned a half round any of its axes, or a capsule end over end, is the same. */
     private static void sameShape(String what, PhysicsShape a, Matrix4f aBone, PhysicsShape b, Matrix4f bBone) {

@@ -14,40 +14,34 @@ import net.minecraft.server.level.ServerPlayer;
 import org.joml.Vector3f;
 
 /**
- * <b>A shove that crosses a real connection.</b>
+ * A shove that crosses a real connection.
  *
- * <p>The GameTests prove a layered move survives a rollback on one machine. What they cannot reach is
- * the arrangement the type was actually built for: the server decides a body was hit, and the
- * <b>predicting</b> client has to run the shove on the frame the server does.
+ * <p>The GameTests prove a layered move survives a rollback on one machine. What they cannot reach is the arrangement
+ * the type was built for: the server decides a body was hit, and the predicting client has to run the shove on the
+ * frame the server does. Two halves, every part of which fails silently:
  *
- * <p>Two halves, and every part of them fails silently:
  * <ul>
  *   <li>a blow: the server puts it on a frame the client has not run yet and tells it which
  *       ({@code MovementComponent.scheduleForTheDriver}, Unreal's {@code Schedule Layered Move (Authority)}), so it
- *       arrives without a correction — the driver is {@code AUTONOMOUS}, refuses ordinary broadcasts and takes no
- *       shove of its own from anything but the world (doc 54 §9);</li>
+ *       arrives without a correction. The driver is {@code AUTONOMOUS}, refuses ordinary broadcasts and takes no shove
+ *       of its own from anything but the world (doc 54 §9);</li>
  *   <li>a push the server queued for itself: it reaches the driver through a correction, whose replay has to re-run
- *       the shove rather than discard it — which is exactly what the {@code addImpulse} this replaced could never
- *       do.</li>
+ *       the shove rather than discard it, which the {@code addImpulse} this replaced could never do.</li>
  * </ul>
  *
- * <p>The driver is <b>walking</b> when it is hit, on purpose. A stationary body moved by a shove
- * proves the shove arrived; a walking one also proves the shove <i>overcame</i> the walk rather than
- * being averaged into it — vanilla's own formula halves the existing velocity before subtracting the
- * push, and what reaches the mover is the whole of that difference.
+ * <p>The driver is walking when it is hit, on purpose: a stationary body moved by a shove proves the shove arrived; a
+ * walking one also proves the shove overcame the walk rather than being averaged into it (vanilla's formula halves the
+ * existing velocity before subtracting the push, and what reaches the mover is the whole of that difference).
  *
- * <h2>⚠️ What the first half does NOT prove</h2>
+ * <p>What the first half does not prove: where the two ends end up, alone. With the knockback bridge mutated back to
+ * writing the velocity straight in, and the blow arriving by a correction, client and server were still 0.0 apart: a
+ * server-side, instantaneous shove is carried by the correction's velocity whatever produced it, because the server
+ * does not replay and the client restores the post-shove velocity wholesale. What tells the schedule apart is that no
+ * correction was needed at all, which the first half also asks.
  *
- * <p>Where the two ends end up, alone. Measured, by mutating the knockback bridge back to writing the velocity
- * straight in, when the blow still arrived by a correction: client and server <b>still</b> 0.0 apart — a
- * <i>server-side, instantaneous</i> shove is carried by the correction's velocity whatever produced it, because the
- * server does not replay and the client restores the post-shove velocity wholesale. What tells the schedule apart is
- * that no correction was needed at all, which the first half now also asks.
- *
- * <p>So the second half exists, and it is the discriminating one for the replay: a shove <b>with a duration</b>,
- * which the client has to keep applying between corrections. A velocity written in once is a single
- * instant and cannot be replayed; a layered move is state, crosses in the correction, and is re-run.
- * That is the case the whole type was built for, and it is the case that goes red without it.
+ * <p>The second half is the discriminating one for the replay: a shove with a duration, which the client has to keep
+ * applying between corrections. A velocity written in once is a single instant and cannot be replayed; a layered move
+ * is state, crosses in the correction, and is re-run.
  */
 @LDLRegister(
         name = "es_mp_knockback",
@@ -105,36 +99,31 @@ public class MpKnockbackScenario implements MPScenario {
                         ctx -> ctx.put(
                                 CORRECTED_BEFORE, EsMpClient.ownMover(ctx).correctionsApplied())));
 
-        // ⚠️ The hit is dealt on the SERVER and nowhere else. A shove the client also applied locally
-        // would pass this scenario without the correction ever having worked — the client would be
-        // right by having guessed, which is precisely the thing that cannot be told apart from
-        // replication working unless only one side is allowed to know.
-        // ⚠️ Fetched, not put in the scratch map. Scratch is per-process — a value the server
-        // `put`s is invisible to every client, so a check reading it would silently compare against
-        // its own fallback for ever. Only fetch() crosses.
+        // The hit is dealt on the server and nowhere else: a shove the client also applied locally would make the
+        // client right by having guessed, which cannot be told apart from replication working unless only one side
+        // knows.
+        // Fetched, not put in the scratch map: scratch is per-process, so a value the server puts is invisible to
+        // every client, and a check reading it would silently compare against its own fallback. Only fetch() crosses.
         s.fetch(SERVER_Z_BEFORE, "where the server has the driver before the hit", Double.class, sc -> sc.player(
                         EsMpStage.DRIVER)
                 .getZ());
 
         s.server("hit the driver, on the server only", sc -> {
             ServerPlayer driver = sc.player(EsMpStage.DRIVER);
-            // pushed backwards: the driver is walking +Z, so a shove from +Z fights the walk and the
-            // two cannot be confused for one another
+            // pushed backwards: the driver is walking +Z, so a shove from +Z fights the walk and the two cannot be
+            // confused
             driver.knockback(1.6, 0.0, 1.0);
-            // ⚠️ and marked hurt, as a blow is (LivingEntity.hurt → markHurt): the server then echoes its own velocity
-            // to the player it belongs to (ServerEntity.sendChanges), which the steering client must not take for a
+            // and marked hurt, as a blow is (LivingEntity.hurt → markHurt): the server then echoes its own velocity to
+            // the player it belongs to (ServerEntity.sendChanges), which the steering client must not take for a
             // second shove
             driver.hurtMarked = true;
         });
-        // ⚠️ The sanity check is the VELOCITY rather than the layered move that carried it. Vanilla
-        // writes a shove into deltaMovement and the mover notices on its next tick
-        // (MovementComponent.absorbExternalPush) — so at the instant knockback returns there is
-        // nothing queued yet, and one tick later the move has already been spent and dropped,
-        // because a shove lasts exactly one tick. What the shove leaves behind is the velocity.
-        // ⚠️⚠️ WAITED for, not read once a tick later. The server simulates the driver's body only
-        // when a request from it has arrived (ServerPrediction spends one per move), so the tick
-        // after the hit is the tick the shove lands on only if that tick's request was already
-        // there. One run in five it was not, and a single look read the walk.
+        // The velocity, not the layered move that carried it: vanilla writes a shove into deltaMovement and the mover
+        // notices on its next tick (MovementComponent.absorbExternalPush), so when knockback returns nothing is queued
+        // yet, and one tick later the one-tick move has been spent and dropped. What it leaves behind is the velocity.
+        // Waited for, not read once a tick later: the server simulates the driver's body only when a request from it
+        // has arrived (ServerPrediction spends one per move), so the tick after the hit is the one the shove lands on
+        // only if that tick's request was already there. One run in five it was not, and a single look read the walk.
         s.serverWaitUntil(
                 "the shove reached the server's solver: travelling backwards, against " + "the walk it was doing",
                 sc -> {
@@ -143,10 +132,9 @@ public class MpKnockbackScenario implements MPScenario {
                 });
         s.serverSettle(5);
 
-        // ⚠️ Everything comes to rest BEFORE the comparison. The first version of this scenario
-        // fetched the server's position six ticks after the hit and then asked a still-walking
-        // client to match it — comparing a live number against a stale one, which cannot converge
-        // and times out looking exactly like a replication failure.
+        // Everything comes to rest before the comparison: asking a still-walking client to match a position fetched
+        // earlier compares a live number against a stale one, which cannot converge and times out looking exactly like
+        // a replication failure.
         s.client(EsMpStage.DRIVER, "the driver stops pressing", b -> b.step("let go", EsMpClient::release)
                 .timeoutMs(10_000)
                 .waitUntil("and comes to rest", ctx -> {
@@ -166,12 +154,9 @@ public class MpKnockbackScenario implements MPScenario {
                 sc -> sc.player(EsMpStage.DRIVER).getZ());
 
         s.client(EsMpStage.DRIVER, "the shove reached the predicting client", b -> {
-            // The server put the shove on a frame this client had not run and told it which
-            // (MovementComponent.scheduleForTheDriver — Unreal's Schedule Layered Move (Authority)); an autonomous
-            // copy refuses the ordinary broadcast, and takes no shove of its own from anything but the world. So if
-            // this
-            // client is standing where the server says, the schedule put it there — and had the shove been lost, this
-            // client would be roughly a knockback's worth of blocks further forward, at rest, for ever.
+            // An autonomous copy refuses the ordinary broadcast and takes no shove of its own from anything but the
+            // world, so if this client is standing where the server says, the schedule put it there. Had the shove
+            // been lost, it would be a knockback's worth of blocks further forward, at rest, for ever.
             b.check("this client is where the server says, at rest", ctx -> {
                 double server = ctx.get(SERVER_Z_AFTER);
                 var player = ctx.mc().player;
@@ -180,10 +165,9 @@ public class MpKnockbackScenario implements MPScenario {
                 return Math.abs(here - server) < 1.0;
             });
 
-            // Pushed BACK, not merely slowed. The driver was walking +Z at about 4 b/s and the hit
-            // sends it -Z at about 32, so a body that had only been stopped would have finished
-            // ahead of where it was hit — this is what tells "the shove replaced the walk" apart
-            // from "the shove was averaged into it", which is the meaning of OVERRIDE_VELOCITY.
+            // Pushed back, not merely slowed: the driver was walking +Z at about 4 b/s and the hit sends it -Z at about
+            // 32, so a body that had only been stopped would finish ahead of where it was hit. This tells "the shove
+            // replaced the walk" (OVERRIDE_VELOCITY) from "the shove was averaged into it".
             b.check("and the hit sent it backwards through its own walk", ctx -> {
                 double before = ctx.get(SERVER_Z_BEFORE);
                 double after = ctx.get(SERVER_Z_AFTER);
@@ -191,10 +175,9 @@ public class MpKnockbackScenario implements MPScenario {
                 return after < before;
             });
 
-            // ⭐ Without a correction: on the frame both ends were told, rather than the server's alone and the client
-            // dragged after it. ⚠️ Until doc 54 §9 this was how it arrived, and this client also took the hurt's echo
-            // of
-            // the server's velocity for a shove of its own.
+            // Without a correction: on the frame both ends were told, rather than the server's alone with the client
+            // dragged after it. Before doc 54 §9 it arrived that way, and this client also took the hurt's echo of the
+            // server's velocity for a shove of its own.
             b.check("and it got there without being corrected", ctx -> {
                 int before = ctx.get(CORRECTED_BEFORE);
                 int now = EsMpClient.ownMover(ctx).correctionsApplied();
@@ -212,28 +195,25 @@ public class MpKnockbackScenario implements MPScenario {
 
         // ---- the half that a velocity written straight in cannot pass ----
 
-        // ⚠️ Five seconds, not the half a second this first used. A layered move has to outlive the
-        // harness's own latency to be observable at all: two fetches and a barrier are several
-        // hundred milliseconds of server ticks, and a ten-tick push had expired before anything
-        // could look at it — which reads exactly like "the client never got it".
+        // Five seconds: a layered move has to outlive the harness's own latency to be observable at all. Two fetches
+        // and a barrier are several hundred milliseconds of server ticks, and a ten-tick push expired before anything
+        // could look at it, which reads exactly like "the client never got it".
         s.server("push the driver for five seconds, server side only", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
             mover.queueLayeredMove(
                     LinearVelocityMove.push(new Vector3f(0f, 0f, -3f), 5f, MoveMixMode.OVERRIDE_VELOCITY));
             sc.check("the push is running on the server", mover.state().layered.size() == 1);
         });
-        // sampled while it is still going, so what the client is compared against is a body being
-        // pushed rather than one that has finished being pushed
+        // sampled while it is still going, so the client is compared against a body being pushed
         s.serverSettle(4);
         s.fetch(PUSH_ACTIVE, "whether the server is still pushing", Integer.class, sc -> EsMpStage.driverMover(sc)
                 .state()
                 .layered
                 .size());
-        // ⚠️ SPEED, not position. Position is the integral of the push, so comparing a fetched
-        // sample against a live client reading measures the gap between the two readings — a
-        // previous version of this check failed by exactly 3.75 blocks, which is 3 b/s times the
-        // 1.25 s the intervening steps took. The velocity a push produces is constant for its
-        // duration and so says "the same push is running here" without depending on when you look.
+        // Speed, not position. Position is the integral of the push, so comparing a fetched sample against a live
+        // client reading measures the gap between the two readings (a position check failed by exactly 3.75 blocks:
+        // 3 b/s times the 1.25 s the steps between took). A push's velocity is constant for its duration, so it says
+        // "the same push is running here" whenever you look.
         s.fetch(
                 PUSH_SPEED,
                 "and how fast that push is moving it",
@@ -243,13 +223,10 @@ public class MpKnockbackScenario implements MPScenario {
         s.client(EsMpStage.DRIVER, "the predicting client is running the same push", b -> {
             b.check("the server says the push is still going", ctx -> ctx.<Integer>get(PUSH_ACTIVE) > 0);
 
-            // ⚠️ THE assertion of this file. The client is autonomous: it refuses broadcasts and
-            // simulates its own ticks, so the only way it can be running a move nobody told it to
-            // start is that the correction carried the move itself and its replay re-ran it.
-            //
-            // It went red for real: the client discarded every one of these because it had never
-            // class-loaded LinearVelocityMove, so its type registry was empty and the wire index
-            // resolved to nothing. See LayeredMoves.bootstrap.
+            // The assertion of this file. The client is autonomous: it refuses broadcasts and simulates its own ticks,
+            // so it can only be running a move nobody told it to start if the correction carried the move and its
+            // replay re-ran it. It went red for real once: the client discarded every one because it had never
+            // class-loaded LinearVelocityMove, so the wire index resolved to nothing (see LayeredMoves.bootstrap).
             b.timeoutMs(10_000).waitUntil("and this client is running it too", ctx -> {
                 MovementComponent mover = EsMpClient.ownMover(ctx);
                 return mover != null && !mover.state().layered.isEmpty();
@@ -264,9 +241,8 @@ public class MpKnockbackScenario implements MPScenario {
             });
         });
 
-        // And then position, which is only comparable once nothing is moving. Cancelling on the
-        // server rather than waiting out the five seconds: what is being checked is that the two
-        // ends agree, not how long a push lasts.
+        // Then position, only comparable once nothing is moving. Cancelled on the server rather than waited out: what
+        // is checked is that the two ends agree, not how long a push lasts.
         s.server("stop the push", sc -> EsMpStage.driverMover(sc).cancelLayeredMoves(LinearVelocityMove.TYPE));
         s.serverWaitUntil("and the server's copy comes to rest", sc -> {
             MovementComponent mover = EsMpStage.driverMover(sc);
@@ -292,11 +268,11 @@ public class MpKnockbackScenario implements MPScenario {
 
         // ---- a blow one player strikes another: vanilla's own, which puts the struck player's velocity back ----
 
-        // ⚠️ Player.attack sends the struck player its knockback and restores the server's copy
-        // (Player.java:1341-1345) — vanilla leaves that knockback to the struck player's client. This client takes no
-        // shove it did not work out from its own world, so with the server's copy restored the blow moved nobody
-        // (doc 54 §9 review); PlayerMixin keeps it on the server, and the schedule carries it here
-        // back where the stage stood it, the watcher six blocks behind, so the blow knocks it forward
+        // Player.attack sends the struck player its knockback and restores the server's copy: vanilla leaves that
+        // knockback to the struck player's client. This client takes no shove it did not work out from its own world,
+        // so with the server's copy restored the blow moved nobody (doc 54 §9); PlayerMixin keeps it on the server, and
+        // the schedule carries it here.
+        // Back where the stage stood it, the watcher six blocks behind, so the blow knocks it forward.
         s.server("put the driver back in front of the watcher", EsMpStage::resetDriver);
         s.serverSettle(20);
         s.client(

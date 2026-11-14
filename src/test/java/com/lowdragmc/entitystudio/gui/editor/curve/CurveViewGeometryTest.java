@@ -50,8 +50,7 @@ class CurveViewGeometryTest {
         });
     }
 
-    // ------------------------------------------------------------------------------------------------------ screen
-    // space
+    // ------------------------------------------------------------------------------------------------- screen space
 
     @Test
     void screenSpaceMapsTimeRightAndValueUpAndRepairsAnEmptyRange() {
@@ -163,8 +162,7 @@ class CurveViewGeometryTest {
                 .orElseThrow();
     }
 
-    // ------------------------------------------------------------------------------------------------------ tangent
-    // drags
+    // ------------------------------------------------------------------------------------------------ tangent drags
 
     @Test
     void draggingAPlainHandleTurnsItAndNeverPastTheKey() {

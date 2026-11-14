@@ -32,11 +32,11 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A montage blending in under a per-bone table</b>, through the slot node (doc 24 §4.15) —
+ * A montage blending in under a per-bone table, through the slot node (doc 24 §4.15) —
  * Unreal's {@code SlotEvaluatePoseWithBlendProfiles}.
  *
- * <p>Three joints, root → spine → arm. The montage's clip puts <b>both</b> the spine and the arm at
- * x = 2 and the graph underneath holds both at 0, so each joint's x <i>is</i> how far that joint has
+ * <p>Three joints, root → spine → arm. The montage's clip puts both the spine and the arm at
+ * x = 2 and the graph underneath holds both at 0, so each joint's x is how far that joint has
  * blended — which is the only way to see a per-bone blend at all.
  */
 class MontageBlendProfileSlotTest {
@@ -139,8 +139,8 @@ class MontageBlendProfileSlotTest {
     }
 
     /**
-     * ⚠️ <b>The snapshot has to carry which easing the blend uses</b>, because the bone's own alpha
-     * is the blend's divided and then eased <i>again</i>.
+     * The snapshot has to carry which easing the blend uses, because the bone's own alpha
+     * is the blend's divided and then eased again.
      *
      * <p>Every other fixture here lands the profiled bone on a divided alpha of 0.5, where LINEAR and
      * the {@code HERMITE_CUBIC} default agree exactly — which is how a snapshot that forgot to copy
@@ -163,13 +163,13 @@ class MontageBlendProfileSlotTest {
     }
 
     /**
-     * ⚠️ <b>A blend that reverses mid-flight does not jump.</b> Stopping a montage restarts its
+     * A blend that reverses mid-flight does not jump. Stopping a montage restarts its
      * blend's alpha at 0, so a Time Factor bone would read "nothing has happened yet" and snap back
      * to the pose underneath — unless the alpha the blend turned around from came with it
      * ({@code MontageInstance.blendStartAlpha}). Every other test here plays from a standstill,
      * where that number is 0 and cannot be told from a missing one.
      *
-     * <p>⚠️⚠️ The montage names the table on <b>both</b> of its blends, and that is not incidental:
+     * <p>The montage names the table on both of its blends, and that is not incidental:
      * a blend out that names none turns the per-bone path off on the frame it starts, and every bone
      * the table had run ahead drops to the montage's scalar weight in one frame. Unreal does exactly
      * the same ({@code ActiveBlendProfile = InBlendOutSettings.BlendProfile}, null when the asset has
@@ -196,8 +196,8 @@ class MontageBlendProfileSlotTest {
     }
 
     /**
-     * ⚠️ <b>Whose profile a blend-out runs under.</b> A montage pushed out by another of its own
-     * group blends out under the <b>new</b> montage's blend in — that is the blend the two share —
+     * Whose profile a blend-out runs under. A montage pushed out by another of its own
+     * group blends out under the new montage's blend in — that is the blend the two share —
      * and nothing else in this file plays two montages of one group.
      */
     @Test
@@ -258,7 +258,7 @@ class MontageBlendProfileSlotTest {
     }
 
     /**
-     * ⚠️ A montage that names <b>no</b> profile blends every bone alike — the case every montage
+     * A montage that names no profile blends every bone alike — the case every montage
      * there has ever been is, and the one that must not change.
      */
     @Test
@@ -275,12 +275,12 @@ class MontageBlendProfileSlotTest {
     }
 
     /**
-     * <b>A profiled montage and a plain one on the same slot</b> — the case the per-bone table has to
-     * hold <i>both</i> of them for.
+     * A profiled montage and a plain one on the same slot — the case the per-bone table has to
+     * hold both of them for.
      *
-     * <p>⚠️ Unreal fills a profileless montage's whole row with its scalar weight
-     * ({@code AnimInstanceProxy.cpp:1668-1674}) rather than leaving it out, and this is why: the two
-     * are normalised against each other <b>bone by bone</b>. Leave the plain one out and it stops
+     * <p>Unreal fills a profileless montage's whole row with its scalar weight
+     * ({@code FAnimInstanceProxy::SlotEvaluatePoseWithBlendProfiles}) rather than leaving it out, and this is why:
+     * the two are normalised against each other bone by bone. Leave the plain one out and it stops
      * contributing to the joints the other one scales — the profile would silently mute it.
      */
     @Test
@@ -305,7 +305,7 @@ class MontageBlendProfileSlotTest {
     }
 
     /**
-     * ⚠️ A name the rig has never heard of blends as if there were no profile, rather than freezing
+     * A name the rig has never heard of blends as if there were no profile, rather than freezing
      * the bones it cannot resolve: a montage authored against one rig and played on another is an
      * ordinary thing to have done.
      */

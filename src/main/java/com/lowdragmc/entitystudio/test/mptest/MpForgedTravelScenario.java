@@ -18,27 +18,24 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A client asking for montage travel the server is not playing</b> — the case the server's check
- * on a claimed travel ({@code MontageClaims}) exists for, over a real connection.
+ * A client asking for montage travel the server is not playing: the case the server's check on a claimed travel
+ * ({@code MontageClaims}) exists for, over a real connection.
  *
- * <p>A predicted montage's travel rides the client's request so that both ends start it on the tick
- * the owner did; before the check, the server ran whatever travel a request named. Here the driver's
- * client asks its own mover for travel directly — the attack's, which it has, with no play and no
- * RPC behind it — three ways:
+ * <p>A predicted montage's travel rides the client's request so that both ends start it on the tick the owner did;
+ * before the check, the server ran whatever travel a request named. Here the driver's client asks its own mover for
+ * travel directly (the attack's, which it has, with no play and no RPC behind it) three ways:
  *
  * <ol>
- *   <li><b>under no key</b>: refused on arrival, the server's copy never moves, and the client is
- *       pulled back to it;</li>
- *   <li><b>under a key the server never played</b>: run on the client's word for the half second a
- *       late RPC would need, then taken back — the body moved that far and no further;</li>
- *   <li><b>again, under another made-up key</b>: refused on arrival, because after a take-back the
- *       client's word runs nothing until a START is borne out on arrival.</li>
+ *   <li>under no key: refused on arrival, the server's copy never moves, and the client is pulled back to it;</li>
+ *   <li>under a key the server never played: run on the client's word for the half second a late RPC would need, then
+ *       taken back; the body moved that far and no further;</li>
+ *   <li>again, under another made-up key: refused on arrival, because after a take-back the client's word runs nothing
+ *       until a START is borne out on arrival.</li>
  * </ol>
  *
- * <p>The fixture's Begin Play plays the attack honestly first, which is the baseline: that one is
- * borne out, and nothing is refused.
+ * <p>The fixture's Begin Play plays the attack honestly first, as the baseline: nothing of it is refused.
  *
- * <p>⚠️ The driver stands still throughout, so every block the server's copy moves is travel.
+ * <p>The driver stands still throughout, so every block the server's copy moves is travel.
  */
 @LDLRegister(
         name = "es_mp_forged_travel",
@@ -51,7 +48,7 @@ public class MpForgedTravelScenario implements MPScenario {
     private static final String CLIENT_X = "es.mp.forged.client_x";
     private static final String SERVER_X = "es.mp.forged.server_x";
     private static final String SERVER_Z = "es.mp.forged.server_z";
-    /** A key no play was made under — nothing on the server has it. */
+    /** A key no play was made under: nothing on the server has it. */
     private static final int FORGED_KEY = 0x5EED;
 
     /** Two ticks of the attack's slow lunge: anything past this is travel, not noise. */
@@ -156,9 +153,8 @@ public class MpForgedTravelScenario implements MPScenario {
     }
 
     /**
-     * The driver's client asks its own mover for the attack's travel under {@code key}, with no play
-     * behind it, and waits to be corrected for it — its own copy runs the travel, and the server's
-     * does not, or not for long.
+     * The driver's client asks its own mover for the attack's travel under {@code key}, with no play behind it, and
+     * waits to be corrected for it: its own copy runs the travel, and the server's does not, or not for long.
      */
     private static void forge(MPScenarioBuilder s, String how, int key) {
         s.server("note where the server has the driver, before the travel " + how, sc -> {
@@ -177,8 +173,8 @@ public class MpForgedTravelScenario implements MPScenario {
                 .check("asked", ctx -> EsMpClient.ownMover(ctx)
                         .requestMontageMove(
                                 MontageMoveIntentBlock.START, EsMpFixtures.attackMontageRef(), 0f, 1f, 0f, key))
-                // a correction is due the first tick the two copies part, and the grace is half a
-                // second: a second and a half covers both with room to spare
+                // a correction is due the first tick the two copies part, and the grace is half a second: a second
+                // and a half covers both with room to spare
                 .settleMs(1500)
                 .step("let its own copy run it", ctx -> {})
                 .check("and was pulled back to the server's copy", ctx -> {

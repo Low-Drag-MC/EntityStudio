@@ -14,30 +14,22 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * <b>Watching somebody else's montage carry them</b> — what a second player actually sees while a
- * character attacks and its root motion moves it.
+ * Watching somebody else's montage carry them: what a second player actually sees while a character attacks and its
+ * root motion moves it.
  *
- * <p>{@code MpMontageScenario} proves the montage <i>arrives</i>: predicted on the driver, served on
- * the server, played on the watcher, under the same key. It says nothing about what the watcher
- * <b>sees</b>, which is a different question and the one a person asks first — the body is moved by
- * the server and drawn between packets on a copy that is told where it was, not where it is.
+ * <p>{@code MpMontageScenario} proves the montage arrives: predicted on the driver, served on the server, played on
+ * the watcher, under the same key. It says nothing about what the watcher sees, the question a person asks first: the
+ * body is moved by the server and drawn between packets on a copy that is told where it was, not where it is.
  *
- * <h2>⚠️⚠️ Sampled once per rendered frame</h2>
+ * <p>Sampled once per rendered frame ({@link ESFrameDriver#frame}): the runner polls far faster than a client draws,
+ * and a sample per poll measures the polling rate (see {@code MpProxyArcScenario}).
  *
- * <p>The runner polls far faster than a client draws, so a sample per poll records the same frame
- * several times and every repeat looks like a frame in which nothing moved. Every smoothness figure
- * this suite produced before that was understood was measuring the <b>polling rate</b>; the fix is
- * {@link ESFrameDriver#frame}, which {@code MpCharacterScenario} already uses for the same reason.
- *
- * <h2>⭐ What this is really for: how much of "it stutters" is simply speed</h2>
- *
- * <p>A simulation that advances twenty times a second draws roughly three frames per tick. What
- * happens between those frames is interpolation, and it is exact — so how coarse the result looks
- * is decided almost entirely by <b>how far the body moves in a tick</b>. This montage travels
- * {@code LUNGE_DISTANCE} over {@code ATTACK_SECONDS}: about a thirtieth of a block per tick. A
- * knock-up moves more than a block per tick. If the first reads as smooth on the same client, on
- * the same connection, in the same session, then the second is not being drawn badly — it is going
- * thirty times faster.
+ * <p>What this is really for: how much of "it stutters" is simply speed. A simulation that advances twenty times a
+ * second draws roughly three frames per tick, and the interpolation between them is exact, so how coarse the result
+ * looks is decided almost entirely by how far the body moves in a tick. This montage travels {@code LUNGE_DISTANCE}
+ * over {@code ATTACK_SECONDS}, about a thirtieth of a block per tick; a knock-up moves more than a block per tick. If
+ * the first reads as smooth on the same client, connection and session, the second is not being drawn badly: it is
+ * going thirty times faster.
  */
 @LDLRegister(
         name = "es_mp_montage_travel",
@@ -64,8 +56,8 @@ public class MpMontageTravelScenario implements MPScenario {
         s.server("author the fixtures", sc -> EsMpFixtures.install());
         s.allClients("and on each client", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
-        // ⚠️ To the side, not behind: the lunge travels +x, and a body moving straight away from
-        // the camera shows none of how evenly it is doing it.
+        // To the side, not behind: the lunge travels +x, and a body moving straight away from the camera shows none of
+        // how evenly it is doing it.
         s.server("stand the watcher off to the side", sc -> EsMpStage.stand(sc, -6, 3, 90f));
         s.serverSettle(20);
 
@@ -75,8 +67,8 @@ public class MpMontageTravelScenario implements MPScenario {
         });
 
         s.client(EsMpStage.WATCHER, "the watcher looks at the driver", b -> b
-                // ⚠️ First person: this client wears no tree, so third person only puts its own
-                // player model between the camera and the body this scenario is a picture of.
+                // First person: this client wears no tree, so third person only puts its own player model between the
+                // camera and the body.
                 .step("out of its own way, facing them", ctx -> {
                     EsMpClient.firstPerson(ctx);
                     EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
@@ -115,14 +107,13 @@ public class MpMontageTravelScenario implements MPScenario {
                         + report(drawn));
                 return moved > 0.2;
             });
-            // ⚠️⚠️ Logged, not asserted — the same call the arc scenario makes and for the same
-            // reason: a frame-rate-derived number is not a threshold anything can hold to. What it
-            // is for is being read beside the two windows, against the knock-up's figures.
+            // The evenness is logged, not asserted, as in the arc scenario: a frame-rate-derived number is not a
+            // threshold anything can hold to. It is for reading in a run with windows, against the knock-up's figures.
             b.check("and it is still being drawn", ctx -> !ctx.<List<Double>>get(DRAWN)
                     .isEmpty());
         });
-        // ⚠️ Begin Play plays before the owner's requests are flowing, so the server carries this
-        // travel itself and the driver claims none: nothing to bear out, and nothing may be refused
+        // Begin Play plays before the owner's requests are flowing, so the server carries this travel itself and the
+        // driver claims none: nothing to bear out, and nothing may be refused
         s.server(
                 "the server refused none of the travel the driver asked for",
                 sc -> EsMpStage.checkMontageClaims(sc, 0));
@@ -130,7 +121,7 @@ public class MpMontageTravelScenario implements MPScenario {
         s.server("tidy up", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));
     }
 
-    /** Where this frame draws the body — what the renderer uses, not the tick position. */
+    /** Where this frame draws the body: what the renderer uses, not the tick position. */
     private static double drawnX(TestContext ctx, Player player) {
         float partial = ctx.mc().getTimer().getGameTimeDeltaPartialTick(true);
         return Mth.lerp(partial, player.xOld, player.getX());

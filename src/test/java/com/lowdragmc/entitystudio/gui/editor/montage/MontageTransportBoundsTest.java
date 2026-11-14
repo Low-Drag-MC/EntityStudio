@@ -13,24 +13,18 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Where the montage editor's transport leaves the playhead when a run has nowhere left to go.</b>
- *
- * <p>Two numbers, and both were wrong in a way that no arithmetic check would have caught, because
- * each was only one section away from right:
+ * Where the montage editor's transport leaves the playhead when a run has nowhere left to go. Two numbers, both once
+ * wrong by one section, which no arithmetic check would catch:
  *
  * <ul>
- *   <li>A run that ends parks at the end of <b>the section it was in</b>, not at the end of the
- *       montage. Playing the second of three unlinked sections and being thrown to the third's last
- *       frame shows an author a pose the game will never hold.</li>
- *   <li>It parks <b>just inside</b> that end. A section's end and the next one's start are the same
- *       number, so a playhead left exactly on it is in the next section — and, far worse, is a
- *       position that ends the instant it is played from. Looping then restarted, ended
- *       immediately, and restarted again: the whole transport froze on one frame, which is what
- *       the report of looping being wholly broken, frozen on the frame between two sections, was.</li>
+ *   <li>A run that ends parks at the end of the section it was in, not the montage's. Playing the second of three
+ *       unlinked sections and being thrown to the third's last frame shows a pose the game will never hold.</li>
+ *   <li>It parks just inside that end. A section's end and the next one's start are the same number, so a playhead
+ *       exactly on it is in the next section, and a position that ends the instant it is played from: looping
+ *       restarted, ended, restarted — the transport froze on the frame between two sections, as reported.</li>
  * </ul>
  *
- * <p>The runtime has always parked just inside for the same reason
- * ({@code MontageInstance.advance}, "park just inside the last section"); this is the preview
+ * <p>The runtime parks just inside for the same reason ({@code MontageInstance.advance}); this is the preview
  * agreeing with it.
  */
 class MontageTransportBoundsTest {
@@ -62,8 +56,8 @@ class MontageTransportBoundsTest {
             float end = asset.sectionEnd(section);
             assertTrue(parked < end, "section " + section + " parked on its own boundary: " + parked);
             assertEquals(end - MontageInstance.KINDA_SMALL, parked, 1e-6f, "and not merely somewhere before it");
-            // ⚠️ The point of "just inside": the position still belongs to the section that ran, so
-            // playing from it plays that section rather than ending at once.
+            // The point of "just inside": the position still belongs to the section that ran, so playing from it plays
+            // that section rather than ending at once.
             assertEquals(
                     section,
                     asset.sectionIndexFromPosition(parked),
@@ -81,8 +75,8 @@ class MontageTransportBoundsTest {
                     1e-6f,
                     "looping section " + section + " restarted somewhere else");
         }
-        // ⚠️ Not zero for every section — which is what it used to be, and why previewing the
-        // second or third stage of a chain played it once and then looped the first for ever
+        // Not zero for every section — as it once was, so previewing the second or third stage of a chain played it
+        // once and then looped the first for ever
         assertTrue(MontageTransportBounds.startOfSection(asset, 2) > 0f);
     }
 

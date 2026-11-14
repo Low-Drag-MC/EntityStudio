@@ -12,11 +12,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Several keys becoming one action's worth, tick by tick.</b>
+ * Several keys becoming one action's worth, tick by tick.
  *
- * <p>This is the layer where the mapping's chains and the action's chains meet, and the two rules
- * that govern that meeting are the ones worth testing: how values accumulate, and the fact that an
- * action's own triggers may qualify what a mapping decided but may never overrule it.
+ * <p>This is the layer where the mapping's chains and the action's chains meet, and the two rules that govern that
+ * meeting are the ones worth testing: how values accumulate, and the fact that an action's own triggers may qualify
+ * what a mapping decided but may never overrule it.
  */
 class ActionRuntimeTest {
 
@@ -38,11 +38,10 @@ class ActionRuntimeTest {
     }
 
     /**
-     * <b>WASD as one 2D action, which is the thing this whole layer exists to make possible.</b>
+     * WASD as one 2D action, which is the thing this whole layer exists to make possible.
      *
-     * <p>Four keys, four mappings, one action. W is plain, S is negated, A is swizzled onto Y, D is
-     * swizzled and negated. The action itself knows none of that — it declares a type and an
-     * accumulation rule, and gets a stick.
+     * <p>Four keys, four mappings, one action. W is plain, S is negated, A is swizzled onto Y, D is swizzled and
+     * negated. The action itself knows none of that — it declares a type and an accumulation rule, and gets a stick.
      */
     @Test
     void fourKeysComposeIntoOneStick() {
@@ -54,7 +53,7 @@ class ActionRuntimeTest {
         Mapping w = Mapping.key(1f);
         Mapping s = new Mapping(List.of(), List.of(negate()), InputValue.of(1f));
         Mapping a = new Mapping(List.of(), List.of(swizzle()), InputValue.of(1f));
-        // ⚠️ negate THEN swizzle. The other order negates X — which the swizzle has not written to
+        // Negate, then swizzle. The other order negates X — which the swizzle has not written to
         // yet — and then moves the untouched value onto Y, so D comes out identical to A and the
         // two never cancel. The chain is applied in the author's order and the author has to mean it.
         Mapping d = new Mapping(List.of(), List.of(negate(), swizzle()), InputValue.of(1f));
@@ -67,15 +66,15 @@ class ActionRuntimeTest {
         assertEquals(1f, forwardLeft.value().x(), 1e-5f);
         assertEquals(1f, forwardLeft.value().y(), 1e-5f, "a lands on the other axis");
 
-        // ⚠️ the reason accumulation is Cumulative and not HighestAbsolute: opposite keys must
+        // the reason accumulation is Cumulative and not HighestAbsolute: opposite keys must
         // cancel, not fight over which arrived last
         ActionInstance both = tick(runtime, context, w, s);
         assertEquals(0f, both.value().x(), 1e-5f, "W and S cancel");
-        // ⚠️ And the action must go quiet, not merely go to zero. Unreal reports Triggered here —
-        // it re-derives "what a bare value means" only when the ACTION's modifiers changed
-        // something, so the per-mapping answer of "one of these was non-zero" survives the
-        // cancellation. Anything bound to "on Move triggered" would then run every tick while the
-        // character stands still holding two opposite keys.
+        // And the action must go quiet, not merely go to zero. Unreal reports Triggered here: it
+        // re-derives "what a bare value means" only when the action's modifiers changed something,
+        // so the per-mapping answer of "one of these was non-zero" survives the cancellation.
+        // Anything bound to "on Move triggered" would then run every tick while the character
+        // stands still holding two opposite keys.
         assertEquals(TriggerState.NONE, both.state(), "and the action stops rather than firing zero");
         assertEquals(
                 TriggerEvent.COMPLETED,
@@ -100,12 +99,12 @@ class ActionRuntimeTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An action's own trigger may qualify a mapping's, never overrule it.</b>
+     * An action's own trigger may qualify a mapping's, never overrule it.
      *
-     * <p>Space is bound with a {@code Hold}; the action carries a plain {@code Down}. Without the
-     * rule, the {@code Down} on the action would fire on the first tick and the hold on the key
-     * would be decorative — and an author who set up a hold and got an instant fire would have no
-     * way to tell why. Unreal expresses it as {@code Min(actionState, mappingState)}.
+     * <p>Space is bound with a {@code Hold}; the action carries a plain {@code Down}. Without the rule, the
+     * {@code Down} on the action would fire on the first tick and the hold on the key would be decorative — and an
+     * author who set up a hold and got an instant fire would have no way to tell why. Unreal expresses it as
+     * {@code Min(actionState, mappingState)}.
      */
     @Test
     void anActionsTriggerCannotOverruleAMappings() {
@@ -184,10 +183,10 @@ class ActionRuntimeTest {
     }
 
     /**
-     * ⭐ <b>While a screen has the input nothing triggers</b> — Unreal's paused rule, for what pauses a
-     * game here. A tap let go of as a menu opens (the key read as up the moment the screen took it) is
-     * cancelled, not fired: it used to attack. A button that was triggering ends. And the triggers keep
-     * their own state meanwhile, so the same action answers normally once the input is back.
+     * While a screen has the input nothing triggers — Unreal's paused rule, for what pauses a game here. A tap let go
+     * of as a menu opens (the key read as up the moment the screen took it) is cancelled, not fired: it used to
+     * attack. A button that was triggering ends. And the triggers keep their own state meanwhile, so the same action
+     * answers normally once the input is back.
      */
     @Test
     void anActionWithheldFromTheInputNeverTriggersAndEndsWhatWasGoingOn() {
@@ -256,18 +255,16 @@ class ActionRuntimeTest {
     }
 
     /**
-     * ⚠️ <b>The value is narrowed to the action's type after <i>every</i> modifier, not once at the
-     * end.</b>
+     * The value is narrowed to the action's type after every modifier, not once at the end.
      *
-     * <p>Unreal's wording is "it will be reset to the value type of the associated action <i>before
-     * any further processing</i>" — per step, not once at the end. Two swizzles on a
-     * one-dimensional action is the case that tells the two apart: each one moves the value onto an
-     * axis the action does not have, so the first narrowing destroys it and the second has nothing
-     * to move back. Converting only at the end would round-trip it and the modifiers would look like
-     * they had not applied at all.
+     * <p>Unreal's wording is "it will be reset to the value type of the associated action before any further
+     * processing" — per step. Two swizzles on a one-dimensional action is the case that tells the two apart: each one
+     * moves the value onto an axis the action does not have, so the first narrowing destroys it and the second has
+     * nothing to move back. Converting only at the end would round-trip it and the modifiers would look like they had
+     * not applied at all.
      *
-     * <p>⚠️ The first version of this test used a swizzle and a scale, which comes out zero either
-     * way — it passed against the mutation it was written to catch.
+     * <p>A swizzle and a scale would not do: that comes out zero either way, and passed against the mutation this test
+     * is here to catch.
      */
     @Test
     void theValueIsNarrowedAfterEveryModifierNotOnlyAtTheEnd() {

@@ -15,30 +15,26 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A launch the server schedules as the authority runs on the same frame on both ends; one the
- * client asks for itself runs on the client only</b> — Unreal's
- * {@code Schedule Instant Movement Effect (Authority)} and its plain {@code QueueInstantMovementEffect}
- * / {@code ScheduleInstantMovementEffect}, across a real connection.
+ * A launch the server schedules as the authority runs on the same frame on both ends; one the client asks for itself
+ * runs on the client only. Unreal's {@code Schedule Instant Movement Effect (Authority)} and its plain
+ * {@code QueueInstantMovementEffect} / {@code ScheduleInstantMovementEffect}, across a real connection.
  *
- * <p>The first thing it exists to avoid is what {@code es_mp_knockback} shows happening: an effect the
- * server applies at once reaches the client that is predicting the body only as a <b>correction</b>,
- * because the client has already simulated past that moment. Scheduled a little ahead, the client
- * hears of it before its frame and applies it there, and nothing needs correcting. <b>"The same
- * frame" is checked directly</b>: the launch ends in a landing, which both ends record with the frame
- * it happened on ({@code LastModeChangeRecord}), and the two numbers have to be equal — which also
- * proves the server numbers the client's requests as the client does.
+ * <p>The first avoids what {@code es_mp_knockback} shows: an effect the server applies at once reaches the client
+ * predicting the body only as a correction, because the client has already simulated past that moment. Scheduled a
+ * little ahead, the client hears of it before its frame and applies it there. "The same frame" is checked directly:
+ * the launch ends in a landing, which both ends record with its frame ({@code LastModeChangeRecord}), and the two
+ * numbers have to be equal, which also proves the server numbers the client's requests as the client does.
  *
- * <p>⭐⭐ The second is the other direction, and it is a rule rather than an optimisation: <b>each end
- * places its own</b>. A launch the client queues or schedules for itself is its own prediction; the
- * server never runs it, so the server's copy of the body stays on the ground and the client is
- * corrected back down to it. These used to ride the client's request up and be run by the server —
- * which is a client moving its own body on the server however it likes.
+ * <p>The second is a rule rather than an optimisation: each end places its own. A launch the client queues or
+ * schedules for itself is its own prediction; the server never runs it, so the server's copy stays on the ground and
+ * the client is corrected back down to it. These used to ride the client's request up and be run by the server, which
+ * is a client moving its own body on the server however it likes.
  *
- * <p>⚠️ What this cannot reach is an effect arriving <b>late</b>, for a frame the client has already
- * run: on a local connection the client is one frame ahead of the server, and the soonest a schedule
- * can be for is the next frame, so it is always in time. A late one is put in place by a replay —
- * {@code ScheduledMovementGameTest.aLateArrivalEndsWhereAnOnTimeOneWould} drives that on one machine,
- * through the same {@code receiveScheduled} this scenario's first half arrives through.
+ * <p>Not reached here: an effect arriving late, for a frame the client has already run. On a local connection the
+ * client is one frame ahead of the server and the soonest a schedule can be for is the next frame, so it is always in
+ * time. A late one is put in place by a replay, which
+ * {@code ScheduledMovementGameTest.aLateArrivalEndsWhereAnOnTimeOneWould} drives on one machine through the same
+ * {@code receiveScheduled} this scenario's first half arrives through.
  */
 @LDLRegister(
         name = "es_mp_scheduled",
@@ -102,8 +98,8 @@ public class MpScheduledScenario implements MPScenario {
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
-        // walking, so a request goes up every tick: the server runs the body once per request, and
-        // a frame the client never asks for is a frame the server never numbers
+        // walking, so a request goes up every tick: the server runs the body once per request, and a frame the client
+        // never asks for is a frame the server never numbers
         s.client(EsMpStage.DRIVER, "the driver takes the controls and walks", b -> b.timeoutMs(20_000)
                 .waitUntil("the mount arrives", ctx -> EsMpClient.ownMover(ctx) != null)
                 .timeoutMs(15_000)
@@ -120,9 +116,9 @@ public class MpScheduledScenario implements MPScenario {
                 }));
 
         aLaunchTheClientAsksForIsItsOwn(s, "schedules", true);
-        // ⚠️ Straight after, while the client still keeps its own launch for a replay of its frame:
-        // what the client schedules for itself and what the server sends it are numbered apart, and
-        // an entry of one taken for the other's would drop the server's launch as heard already
+        // Straight after, while the client still keeps its own launch for a replay of its frame: what the client
+        // schedules for itself and what the server sends it are numbered apart, and an entry of one taken for the
+        // other's would drop the server's launch as heard already
         theServersLaunchRunsOnTheSameFrame(s);
         aLaunchTheClientAsksForIsItsOwn(s, "queues", false);
         aPlainServerScheduleIsTheServersOwn(s);
@@ -154,8 +150,8 @@ public class MpScheduledScenario implements MPScenario {
                     var player = ctx.mc().player;
                     return player != null && player.onGround() && player.getY() < ctx.<Double>get(GROUND_Y) + 0.1;
                 }));
-        // latched on the record rather than read off the velocity: by the time this runs the
-        // server's copy may well be down again, and "is in the air now" would miss it
+        // latched on the record rather than read off the velocity: by the time this runs the server's copy may be down
+        // again, and "is in the air now" would miss it
         s.serverWaitUntil(
                 "the server's copy was launched and has landed",
                 sc -> landedAfter(EsMpStage.driverMover(sc), sc.<Integer>get(SERVER_BEFORE)));
@@ -185,13 +181,12 @@ public class MpScheduledScenario implements MPScenario {
     }
 
     /**
-     * ⭐⭐ One launch the client {@code how}s for itself: it runs on the client, and the server — which
-     * runs only what its own code queued — keeps its copy on the ground and pulls the client back down
-     * to it.
+     * One launch the client {@code how}s for itself: it runs on the client, and the server, which runs only what its
+     * own code queued, keeps its copy on the ground and pulls the client back down to it.
      *
-     * <p>"It ran on the client" is read off the corrections rather than off the client's height: the
-     * client is up for a tick or two before it is put back, and {@code correctionRise} — the signed sum
-     * of how far corrections moved it — records the pull down however briefly it was up.
+     * <p>"It ran on the client" is read off the corrections rather than the client's height: the client is up for a
+     * tick or two before it is put back, and {@code correctionRise}, the signed sum of how far corrections moved it,
+     * records the pull down however briefly it was up.
      */
     private static void aLaunchTheClientAsksForIsItsOwn(MPScenarioBuilder s, String how, boolean schedule) {
         s.server(
@@ -230,15 +225,14 @@ public class MpScheduledScenario implements MPScenario {
     }
 
     /**
-     * One launch the server schedules <b>plainly</b> — Unreal's {@code ScheduleInstantMovementEffect},
-     * which is that endpoint's own: it runs on the server, and the client, which was never told,
-     * learns of it by being corrected. Telling it is what the authority's kind is for.
+     * One launch the server schedules plainly: Unreal's {@code ScheduleInstantMovementEffect}, that endpoint's own. It
+     * runs on the server, and the client, never told, learns of it by being corrected. Telling it is what the
+     * authority's kind is for.
      */
     private static void aPlainServerScheduleIsTheServersOwn(MPScenarioBuilder s) {
-        // ⚠️ Longer than the 128 frames the client keeps the launch it scheduled for itself: each end
-        // numbers what it schedules for itself from -1, so a copy of this one that reached the client
-        // by mistake would be dropped there as heard already — and the client, corrected for the
-        // wrong reason, would hide the mistake this is here to catch
+        // Longer than the 128 frames the client keeps the launch it scheduled for itself (REPLAY_WINDOW): each end
+        // numbers what it schedules for itself from -1, so a copy of this one that reached the client by mistake would
+        // be dropped there as heard already, and the client, corrected for the wrong reason, would hide the mistake
         s.serverSettle(150);
         s.server(
                 "note the server's last change of mode, before its own schedule",

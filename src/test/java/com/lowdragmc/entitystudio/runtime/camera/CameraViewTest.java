@@ -10,18 +10,15 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The camera rig is built with Minecraft's own arithmetic.</b>
+ * The camera rig is built with Minecraft's own arithmetic. {@link SpringArmComponent#place} and
+ * {@link CameraComponent#view} (what the game places the camera with and what the editor draws and looks through)
+ * transcribe two pieces of {@code Camera}: how three angles become a lens ({@code setRotation}) and how an arm moves
+ * the lens off the pivot ({@code move}). A drifting transcription puts the camera, and the gizmo, where vanilla's is
+ * not, so these hold it to the vanilla methods themselves rather than to a restatement of them.
  *
- * <p>{@link SpringArmComponent#place} and {@link CameraComponent#view} are what the game places the
- * camera with and what the editor draws and looks through, and they transcribe two pieces of
- * {@code Camera}: how three angles become a lens ({@code setRotation}) and how an arm moves the lens
- * off the pivot ({@code move}). A transcription that drifts puts the camera somewhere vanilla's is
- * not — and the gizmo with it — so these hold it to the vanilla methods themselves rather than to a
- * restatement of them.
- *
- * <p>⚠️ This is the arithmetic only. That the game's camera really is placed this way — through
- * {@code ESCameraDriver}, {@code ViewPoint} and {@code CameraMixin} — is {@code es_camera}'s to say,
- * and that the lens hangs off the arm's end in a real tree is {@code CameraAimGameTest}'s.
+ * <p>The arithmetic only. That the game's camera really is placed this way (through {@code ESCameraDriver},
+ * {@code ViewPoint} and {@code CameraMixin}) is {@code es_camera}'s to say, and that the lens hangs off the arm's end
+ * in a real tree is {@code CameraAimGameTest}'s.
  */
 class CameraViewTest {
 
@@ -44,7 +41,7 @@ class CameraViewTest {
         {0f, 0f, 0f}, {90f, 0f, 0f}, {-135f, 30f, 0f}, {30f, -10f, 12f}, {200f, 75f, -40f}
     };
 
-    /** ⭐ The lens for the same three angles, looking the same way with the same up. */
+    /** The lens for the same three angles, looking the same way with the same up. */
     @Test
     void theLensIsTheOneMinecraftBuilds() {
         for (float[] a : ANGLES) {
@@ -59,9 +56,9 @@ class CameraViewTest {
     }
 
     /**
-     * ⭐ And back: the three angles a lens composed from matrices hands vanilla's own
-     * {@code setRotation} build that same lens — which is how the driver gives the game a camera it
-     * placed itself. Compared as lenses, because two sets of angles can name one rotation.
+     * And back: the angles a lens composed from matrices hands vanilla's own {@code setRotation} build that same lens,
+     * which is how the driver gives the game a camera it placed itself. Compared as lenses, because two sets of angles
+     * can name one rotation.
      */
     @Test
     void aLensGoesBackIntoTheAnglesThatBuildIt() {
@@ -79,9 +76,9 @@ class CameraViewTest {
     }
 
     /**
-     * ⭐⭐ The arm ends where {@code Camera.setup} would put a lens: on the pivot, then back along the
-     * aim and across by the socket offset — {@code move(-arm, dy, dx)}, the one call vanilla makes
-     * for its own arm, scaled by the body the way vanilla scales it.
+     * The arm ends where {@code Camera.setup} would put a lens: on the pivot, then back along the aim and across by
+     * the socket offset ({@code move(-arm, dy, dx)}, the call vanilla makes for its own arm), scaled by the body as
+     * vanilla scales it.
      */
     @Test
     void theArmEndsWhereMinecraftMovesALens() {
@@ -107,7 +104,7 @@ class CameraViewTest {
         }
     }
 
-    /** ⭐ Third person from the front turns the arm round, as vanilla turns its own camera round. */
+    /** Third person from the front turns the arm round, as vanilla turns its own camera round. */
     @Test
     void theFrontViewTurnsTheArmRound() {
         SpringArmComponent arm = new SpringArmComponent();
@@ -140,8 +137,8 @@ class CameraViewTest {
     }
 
     /**
-     * ⭐ The arm stops where the sweep says something is in the way, along the same line — Unreal's
-     * {@code bDoCollisionTest}; and not at all when it is off.
+     * The arm stops where the sweep says something is in the way, along the same line (Unreal's
+     * {@code bDoCollisionTest}), and not at all when it is off.
      */
     @Test
     void theArmStopsWhereTheSweepSaysSomethingIsInTheWay() {
@@ -183,9 +180,9 @@ class CameraViewTest {
     }
 
     /**
-     * ⭐⭐ <b>A camera with no arm, in third person, is vanilla's third person</b> — {@code Camera.setup}
-     * line for line: the lens set from the angles, put on the eyes, then back along it by four blocks
-     * times the body's scale. No arm authored means the player's F5 is left as it was.
+     * A camera with no arm, in third person, is vanilla's third person, {@code Camera.setup} line for line: the lens
+     * set from the angles, put on the eyes, then back along it by four blocks times the body's scale. No arm authored
+     * means the player's F5 is left as it was.
      */
     @Test
     void aCameraWithNoArmInThirdPersonIsVanillas() {
@@ -210,8 +207,8 @@ class CameraViewTest {
     }
 
     /**
-     * ⭐ And from the front: vanilla's turn-round ({@code setRotation(yRot + 180, -xRot, -roll)} on the
-     * angles it was handed), then the same pull-back.
+     * And from the front: vanilla's turn-round ({@code setRotation(yRot + 180, -xRot, -roll)} on the angles it was
+     * handed), then the same pull-back.
      */
     @Test
     void aCameraWithNoArmFromTheFrontIsVanillas() {
@@ -237,9 +234,9 @@ class CameraViewTest {
     }
 
     /**
-     * ⚠️ …except where vanilla is about to do it itself: the game leaves the lens on the eyes and lets
-     * {@code Camera.setup} pull it back, so the distance event still fires. Pulling back here too would
-     * put the camera eight blocks out.
+     * Except where vanilla is about to do it itself: the game leaves the lens on the eyes and lets
+     * {@code Camera.setup} pull it back, so the distance event still fires. Pulling back here too would put the
+     * camera eight blocks out.
      */
     @Test
     void theGameLeavesTheArmLessPullBackToVanilla() {

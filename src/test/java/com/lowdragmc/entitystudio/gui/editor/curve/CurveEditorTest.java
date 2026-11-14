@@ -88,8 +88,7 @@ class CurveEditorTest {
         return key;
     }
 
-    // ------------------------------------------------------------------------------------------------------
-    // interpolation
+    // ---------------------------------------------------------------------------------------------- interpolation
 
     @Test
     void anInterpolationGoesToEveryKeyWithNoneSelectedElseToTheSelectionAsOneStep() {
@@ -167,8 +166,7 @@ class CurveEditorTest {
                 List.of("es.curve_editor.undo.toggle_weighted", "es.curve_editor.undo.toggle_weighted"), host.steps);
     }
 
-    // ------------------------------------------------------------------------------------------------------ flatten,
-    // straighten
+    // ---------------------------------------------------------------------------------------- flatten, straighten
 
     @Test
     void flattenZeroesTheTangentsMakesAutoUserAndReseedsAWeightedKeysWeights() {
@@ -222,8 +220,7 @@ class CurveEditorTest {
         assertEquals(List.of("es.curve_editor.undo.straighten"), host.steps);
     }
 
-    // ------------------------------------------------------------------------------------------------------ delete,
-    // extrapolation
+    // -------------------------------------------------------------------------------------- delete, extrapolation
 
     @Test
     void deletingTheLastKeyLeavesTheValueAtZeroAsTheDefault() {
@@ -256,8 +253,7 @@ class CurveEditorTest {
         assertEquals(List.of("es.curve_editor.undo.pre_cycle", "es.curve_editor.undo.post_oscillate"), host.steps);
     }
 
-    // ------------------------------------------------------------------------------------------------------ adding
-    // keys
+    // ------------------------------------------------------------------------------------------------ adding keys
 
     @Test
     void addKeySnapsTimeAndValueSelectsANearbyKeyInsteadAndCarriesTheInterpolation() {

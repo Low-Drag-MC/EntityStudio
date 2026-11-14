@@ -11,9 +11,9 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * The two turn generators Unreal ships, held to <b>Unreal's own arithmetic</b> rather than to this
- * repository's implementation of it — see {@code ModularMovement.cpp:11-81}, from which every
- * expected number below is computed independently.
+ * The two turn generators Unreal ships, held to Unreal's own arithmetic rather than to this repository's
+ * implementation of it: every expected number below is computed independently from
+ * {@code ULinearTurnGenerator::GetTurn} and {@code UExactDampedTurnGenerator::GetTurn} ({@code ModularMovement.cpp}).
  */
 class TurnGeneratorTest {
 
@@ -39,21 +39,19 @@ class TurnGeneratorTest {
 
         // 170 degrees away, and 500 deg/s covers 25 of them in a tick: rate-limited.
         assertEquals(500f, turn(linear, 170f).y, EPS);
-        // the other way round is the same magnitude, negated — the shortest arc, not the raw delta
+        // the other way round is the same magnitude, negated: the shortest arc, not the raw delta
         assertEquals(-500f, turn(linear, -170f).y, EPS);
     }
 
     /**
-     * ⚠️⚠️ <b>Exactly 180° is a tie, and we break it the opposite way from Unreal.</b> Both
-     * directions are the same length, so the sign is a convention: Unreal's
-     * {@code FRotator::GetWindingAndRemainder} yields {@code (-180, 180]} and turns <i>left</i>,
-     * while {@code wrapDegrees} yields {@code [-180, 180)} and turns <i>right</i>.
+     * Exactly 180° is a tie, and we break it the opposite way from Unreal. Both directions are the same length, so the
+     * sign is a convention: Unreal's {@code FRotator::GetWindingAndRemainder} yields {@code (-180, 180]} and turns
+     * left, while {@code wrapDegrees} yields {@code [-180, 180)} and turns right.
      *
-     * <p>It is written down rather than fixed because {@code wrapDegrees} is deliberately
-     * {@code Mth.wrapDegrees} term for term — every angle in this mover shares a range with
-     * vanilla's, and moving the seam to match Unreal here would move it everywhere. The visible
-     * consequence is one frame of a body spinning the other way on a perfect about-face, and only
-     * when the target is 180.000° away.
+     * <p>Written down rather than fixed because {@code wrapDegrees} is deliberately {@code Mth.wrapDegrees} term for
+     * term: every angle in this mover shares a range with vanilla's, and moving the seam to match Unreal here would
+     * move it everywhere. The visible consequence is one frame of a body spinning the other way on a perfect
+     * about-face, only when the target is 180.000° away.
      */
     @Test
     void anExactAboutFaceTurnsTheWayVanillasWrapPointsRatherThanUnreals() {
@@ -70,9 +68,8 @@ class TurnGeneratorTest {
         state.yaw = 0f;
 
         // 10 degrees away: a full step would be 25, so this slice is exactly the 10 that remain.
-        // ⚠️ The property that matters is `remaining / dt`, not the literal: a generator that
-        // returned its rate here would overshoot and then come back, every tick, for ever — which
-        // reads as a shiver and is invisible to any test that only asks whether it turned.
+        // The property that matters is `remaining / dt`, not the literal: a generator that returned its rate here would
+        // overshoot and come back every tick for ever, a shiver invisible to any test that only asks whether it turned.
         assertEquals(10f / DT, turn(linear, 10f).y, EPS);
     }
 
@@ -114,9 +111,9 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⭐⭐⭐ The property "exact" is the name of: the same elapsed time leaves the body in the same
-     * place however it was sliced. A {@code value += (target - value) * k} spring fails this, and
-     * that is the whole reason Unreal spells the formula with a power of two.
+     * The property "exact" is the name of: the same elapsed time leaves the body in the same place however it was
+     * sliced. A {@code value += (target - value) * k} spring fails this, which is why Unreal spells the formula with a
+     * power of two.
      */
     @Test
     void theDampedGeneratorReachesTheSamePlaceHoweverTheTickIsSliced() {
@@ -162,14 +159,12 @@ class TurnGeneratorTest {
     }
 
     /**
-     * <b>The saved form, round trip.</b> Every registered kind, through its own string and back,
-     * with a dial moved off its default so a generator that wrote nothing and rebuilt itself from
-     * defaults could not pass.
+     * The saved form, round trip: every registered kind through its own string and back, with a dial moved off its
+     * default so a generator that wrote nothing and rebuilt itself from defaults could not pass.
      *
-     * <p>⚠️ It is a string and not a codec because {@code core/movement} may not name
-     * {@code com/mojang} — see {@link TurnGenerator#write()}. The {@code Codec} the game actually
-     * persists through is assembled out of these two methods in {@code ESAccessors}, so testing
-     * them is testing it.
+     * <p>A string and not a codec because {@code core/movement} may not name {@code com/mojang} (see
+     * {@link TurnGenerator#write()}). The {@code Codec} the game persists through is assembled out of these two methods
+     * in {@code ESAccessors}, so testing them is testing it.
      */
     @Test
     void everyKindSurvivesBeingWrittenAndReadBack() {
@@ -189,8 +184,7 @@ class TurnGeneratorTest {
         assertNotNull(readDamped);
         assertEquals(0.42f, readDamped.halfLifeSeconds, EPS);
 
-        // ⚠️ An asset reference with a space in it, because that is the case the naive split breaks
-        // and paths really do contain them.
+        // An asset reference with a space in it: the case a naive split breaks, and paths really do contain them.
         GraphTurnGenerator graph = new GraphTurnGenerator();
         graph.graphRef = "file(./ldlib2/my turn.es_move_graph.nbt)";
         GraphTurnGenerator readGraph = (GraphTurnGenerator) TurnGenerators.parse(graph.write());
@@ -199,9 +193,9 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⚠️ Absent, blank and unknown all read back as <b>no generator</b>, which is "turn the way the
-     * mode turns by default". A prefab authored against a mod that is not installed must behave
-     * like one that never named a generator, not like one that named a different one.
+     * Absent, blank and unknown all read back as no generator, which is "turn the way the mode turns by default". A
+     * prefab authored against a mod that is not installed must behave like one that never named a generator, not like
+     * one that named a different one.
      */
     @Test
     void nothingAndSomethingUnknownBothReadBackAsNoGenerator() {
@@ -212,7 +206,7 @@ class TurnGeneratorTest {
         assertEquals("", TurnGenerators.write(null));
     }
 
-    /** ⚠️ A short or malformed field list leaves the rest at their defaults rather than at zero. */
+    /** A short or malformed field list leaves the rest at their defaults rather than at zero. */
     @Test
     void aFieldThatIsNotThereKeepsItsDefault() {
         LinearTurnGenerator linear = (LinearTurnGenerator) TurnGenerators.parse("es:linear 42");
@@ -228,14 +222,14 @@ class TurnGeneratorTest {
     // ---- the leash, which is Minecraft's rule and not Unreal's ----
 
     /**
-     * ⭐⭐⭐ <b>Within the leash the camera does not drag the body at all</b>; past it, the body ends
-     * up exactly on the edge. 50° is vanilla, to the degree.
+     * Within the leash the camera does not drag the body at all; past it, the body ends up exactly on the edge. 50° is
+     * vanilla, to the degree.
      */
     @Test
     void aLeashedBodyIsDraggedOnlyOnceTheCameraIsFurtherAwayThanTheLeash() {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
         leashed.leashDegrees = 50f;
-        leashed.headingRate = 0f; // ⚠️ nothing but the leash may turn it, or this proves nothing
+        leashed.headingRate = 0f; // nothing but the leash may turn it, or this proves nothing
         input.flags |= MoveFlags.LOOK;
 
         state.yaw = 0f;
@@ -251,10 +245,9 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⚠️ <b>The leash outranks the rate.</b> A rate governs the approach to a target; the leash
-     * governs where the body is allowed to <i>be</i>. Without this a camera spun faster than the
-     * rate outruns the body for as long as it keeps spinning — which is the bug the leash exists to
-     * prevent, reproduced by the thing meant to prevent it.
+     * The leash outranks the rate. A rate governs the approach to a target; the leash governs where the body is
+     * allowed to be. Without this a camera spun faster than the rate outruns the body for as long as it keeps spinning,
+     * the bug the leash exists to prevent.
      */
     @Test
     void theLeashWinsAgainstASlowTurnRate() {
@@ -270,14 +263,12 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The leash asks about where the turn ENDS UP, not where it started.</b>
+     * The leash asks about where the turn ends up, not where it started. A body 60° from the camera with a 50° leash is
+     * outside it, but a rate that moves it 25° this tick lands it at 35°, inside. Measuring from the start clamps it
+     * anyway, and the clamp slows it down (10°/tick instead of the 25 it was managing): a body that catches up more
+     * slowly the closer it gets, which reads as sluggishness and not as a leash.
      *
-     * <p>A body 60° from the camera with a 50° leash is outside it — but a rate that moves it 25°
-     * this tick lands it at 35°, inside. Measuring from the start clamps it anyway, and the clamp
-     * <i>slows it down</i>: 10°/tick instead of the 25 it was already managing. A body that catches
-     * up more slowly the closer it gets, which reads as sluggishness and not as a leash.
-     *
-     * <p>Found by a mutation surviving — every other case here has the two readings agreeing.
+     * <p>Every other case here has the two readings agreeing.
      */
     @Test
     void theLeashDoesNotFireWhenTheTurnItselfGetsInside() {
@@ -293,8 +284,8 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⚠️ <b>180 is "no leash", and it has to behave exactly like the linear one</b> — the limiting
-     * case of one rule rather than a second rule, the same shape as a negative rate meaning snap.
+     * 180 is "no leash", and has to behave exactly like the linear one: the limiting case of one rule rather than a
+     * second rule, the same shape as a negative rate meaning snap.
      */
     @Test
     void aLeashOfAHalfTurnIsJustTheRate() {
@@ -313,10 +304,8 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Nothing is looking, nothing is leashed.</b> A request with no {@code LOOK} carries the
-     * body's own facing where a controller's would go, so a leash read from it would be a body
-     * leashed to itself — a clamp that can never fire, quietly turning this into the linear
-     * generator for every mover nobody is steering.
+     * Nothing is looking, nothing is leashed. A request with no {@code LOOK} carries the body's own facing where a
+     * controller's would go, so a leash read from it would leash the body to itself.
      */
     @Test
     void aBodyNobodyIsLookingThroughIsNotLeashedToItself() {
@@ -330,15 +319,13 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>What an author filled in for a graph's variables survives a save.</b>
+     * What an author filled in for a graph's variables survives a save. Without it the drawing runs on its own
+     * defaults for ever, and "a leash of 50" is a number only the person who drew the graph can change: the difference
+     * between a blueprint turn generator and a hard-coded one.
      *
-     * <p>Without it the drawing runs on its own authored defaults forever, and "a leash of 50" is a
-     * number only the person who drew the graph can change — which is the difference between a
-     * blueprint turn generator and a hard-coded one.
-     *
-     * <p>⚠️ <b>The reference is written last and read whole</b>, because it is an arbitrary string
-     * that may contain spaces ({@code file(./ldlib2/… my graph.nbt)}). Everything of known length
-     * has to come before it, which is what the count is for — and this is the case that says so.
+     * <p>The reference is written last and read whole, because it is an arbitrary string that may contain spaces
+     * ({@code file(./ldlib2/… my graph.nbt)}). Everything of known length has to come before it, which is what the
+     * count is for.
      */
     @Test
     void aGraphGeneratorRemembersTheValuesAnAuthorTypedInAndTheRefTheyPointedAt() {
@@ -346,8 +333,7 @@ class TurnGeneratorTest {
         drawn.graphRef = "file(./ldlib2/move graph/Leash.nbt)";
         drawn.setValue("leash", 0, 1, 30f);
         drawn.setValue("heading_rate", 0, 1, 250f);
-        // ⚠️ a vector variable, whose three components are what the single-float version of this
-        // could hold exactly one of
+        // a vector variable: three components, where a single-float form could hold one
         drawn.setValue("push", 0, 3, 1f);
         drawn.setValue("push", 1, 3, 2f);
         drawn.setValue("push", 2, 3, 3f);
@@ -368,9 +354,9 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⚠️ <b>A variable name with a space in it does not eat the reference.</b> Nothing stops an
-     * author calling a graph variable {@code hang time}, and one space misaligns every field after
-     * it — the symptom being a turn generator that points at no graph, produced by a rename.
+     * A variable name with a space in it does not eat the reference. Nothing stops an author calling a graph variable
+     * {@code hang time}, and one space misaligns every field after it: a turn generator that points at no graph,
+     * produced by a rename.
      */
     @Test
     void aVariableNameWithASpaceInItSurvivesTheRoundTrip() {
@@ -387,10 +373,9 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⚠️ <b>A negative leash is zero, not a mirror.</b> The range on the annotation is the
-     * Inspector's; the field is public and a saved value is read back unchecked. Without the clamp
-     * the "is it inside" test can never fire and the body is pinned to the <i>far</i> side of the
-     * camera — a character that spins on the spot, from a number somebody typed.
+     * A negative leash is zero, not a mirror. The range on the annotation is the Inspector's; the field is public and a
+     * saved value is read back unchecked. Without the clamp the "is it inside" test can never fire and the body is
+     * pinned to the far side of the camera: a character that spins on the spot, from a number somebody typed.
      */
     @Test
     void aNegativeLeashPinsTheBodyToTheCameraRatherThanAwayFromIt() {
@@ -401,16 +386,16 @@ class TurnGeneratorTest {
         state.yaw = 0f;
         input.controlYaw = 90f;
 
-        // clamped to 0, so the body is dragged all the way onto the camera — the same answer a
-        // leash of 0 gives, and the opposite of being pushed 90 degrees past it
+        // clamped to 0, so the body is dragged all the way onto the camera: the answer a leash of 0 gives, and the
+        // opposite of being pushed 90 degrees past it
         assertEquals(90f / DT, turn(leashed, 0f).y, EPS);
     }
 
     /**
-     * <b>A generator is handed the levelled target</b>, as Unreal's is — the modes apply
-     * {@code ApplyGravityToOrientationIntent} before {@code GetTurn} sees it
-     * ({@code WalkingMode.cpp:74, 119}). So a tipped body under a generator that snaps pitch and
-     * roll is put upright, and one that was handed its own pitch would stay tipped for ever.
+     * A generator is handed the levelled target, as Unreal's is: the modes apply
+     * {@code ApplyGravityToOrientationIntent} before {@code GetTurn} sees it ({@code UWalkingMode::GenerateMove}). So a
+     * tipped body under a generator that snaps pitch and roll is put upright; one handed its own pitch would stay
+     * tipped for ever.
      */
     @Test
     void aGeneratorIsHandedTheLevelledTarget() {
@@ -433,15 +418,13 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A generator is asked whether or not a facing was asked for</b> — Unreal has no gate
-     * in front of {@code GetTurn} ({@code WalkingMode.cpp:117}), and hands it the current facing as
-     * the target when the intent is zero.
+     * A generator is asked whether or not a facing was asked for: Unreal has no gate in front of {@code GetTurn}
+     * ({@code UWalkingMode::GenerateMove}), and hands it the current facing as the target when the intent is zero.
      *
-     * <p>There was a gate here: a settings flag ("Movement Turns The Body") that stopped the solver
-     * asking the generator at all, because a leash handed its own facing as the target still drags
-     * the body after the camera. That is the leash working — vanilla drags a standing body after its
-     * head too — and the flag was ours. So a body with no facing asked for and a leash of zero is
-     * pinned to the camera, standing still.
+     * <p>A settings flag of ours ("Movement Turns The Body") once stopped the solver asking the generator at all,
+     * because a leash handed its own facing as the target still drags the body after the camera. That is the leash
+     * working (vanilla drags a standing body after its head too), so a body with no facing asked for and a leash of
+     * zero is pinned to the camera, standing still.
      */
     @Test
     void aGeneratorIsAskedEvenWhenNoFacingIsAskedFor() {
@@ -461,7 +444,7 @@ class TurnGeneratorTest {
         MoveSolver.step(state, asked, env, SharedSettings.defaults(), modes, new OpenAir(), new MoveSolver.Scratch());
         assertEquals(90f, state.yaw, EPS, "dragged onto the camera by the leash alone");
 
-        // ⚠️ and the control: without the generator, the same request turns nothing
+        // and the control: without the generator, the same request turns nothing
         MoveState plain = new MoveState();
         plain.modeId = MovementModes.WALKING;
         ModeTable bare = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);

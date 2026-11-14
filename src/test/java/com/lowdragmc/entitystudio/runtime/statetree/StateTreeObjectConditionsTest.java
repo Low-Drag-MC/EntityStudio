@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The object conditions, run in a tree</b> — Unreal's {@code StateTreeObjectConditions}: Object Is Valid, Object Equals
+ * The object conditions, run in a tree — Unreal's {@code StateTreeObjectConditions}: Object Is Valid, Object Equals
  * and Object Class Is, each inverted too; the objects come in through bindings from the tree's parameters.
  */
 class StateTreeObjectConditionsTest {

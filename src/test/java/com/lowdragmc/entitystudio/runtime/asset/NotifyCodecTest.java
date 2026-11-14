@@ -131,10 +131,9 @@ class NotifyCodecTest {
     }
 
     /**
-     * ⚠️ <b>The clamps in {@code read} are the whole reason a corrupt file is openable at all.</b>
-     * {@link NotifyEvent}'s compact constructor <i>throws</i> on a negative id, a negative track and
-     * a chance outside {@code [0, 1]} — and it is right to. So a file carrying any of them arrives
-     * here and either loads as something playable or takes the whole clip down with it.
+     * The clamps in {@code read} are why a corrupt file opens at all. {@link NotifyEvent}'s compact constructor throws
+     * on a negative id, a negative track and a chance outside {@code [0, 1]}, rightly, so a file carrying any of them
+     * either loads here as something playable or takes the whole clip down with it.
      */
     @Test
     void aCorruptFileReadsAsSomethingPlayable() {
@@ -211,7 +210,7 @@ class NotifyCodecTest {
         CompoundTag tag = ClipCodec.write(clip);
         assertTrue(tag.contains("notifyTracks", Tag.TAG_LIST));
         assertFalse(tag.contains("events", Tag.TAG_LIST), "the old list is gone");
-        // the test type is not in the runtime registry? It is — registration is global — so it reads back
+        // the test type is in the runtime registry (registration is global), so it reads back
         Clip back = ClipCodec.read(tag);
         assertEquals(3, back.notifyTrackCount());
         assertEquals("Feet", back.notifyTrack(0).name());

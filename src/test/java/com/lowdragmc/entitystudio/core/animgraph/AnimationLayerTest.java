@@ -19,7 +19,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * S3 Animation Layers (design doc 06 §5.15): a named, reusable {@code input pose → processing →
+ * Animation Layers (design doc 06 §5.15): a named, reusable {@code input pose → processing →
  * output pose} function, callable from the pose graph and overridable at runtime by another
  * blueprint.
  *
@@ -253,7 +253,7 @@ public class AnimationLayerTest {
         Object otherComponent = new Object();
         base.setBlueprint(otherComponent);
         assertSame(otherComponent, sword.blueprint());
-        // ⚠️ the host too: a layer is linked on the component's first frame, before it names the host, so adopting
+        // the host too: a layer is linked on the component's first frame, before it names the host, so adopting
         // it at the link hands the layer a null for good — its members' context then has no object to aim at
         Object host = new Object();
         base.setHost(host);
@@ -320,7 +320,7 @@ public class AnimationLayerTest {
 
     /**
      * A linked layer runs on its own instance, so its sync groups are its own numbers. Matching
-     * them onto the host's <b>by name</b> is what keeps a weapon layer's stride locked to the
+     * them onto the host's by name is what keeps a weapon layer's stride locked to the
      * locomotion it is riding on — without it the arms and the legs would each cycle correctly and
      * disagree with each other, which is the exact symptom Sync Groups were built to remove.
      */
@@ -395,9 +395,9 @@ public class AnimationLayerTest {
     }
 
     /**
-     * ⭐ <b>A layer's travel goes by the layer's own mode</b>, as Unreal consumes each linked instance by its own
-     * ({@code SkeletalMeshComponent.cpp:4532-4536}) — whatever the graph that linked it is set to. The graph still
-     * hands it on for the nodes above to read, under any mode.
+     * A layer's travel goes by the layer's own mode, as Unreal consumes each linked instance by its own
+     * ({@code USkeletalMeshComponent::ConsumeRootMotion_Internal}) — whatever the graph that linked it is set to.
+     * The graph still hands it on for the nodes above to read, under any mode.
      */
     @Test
     void aLinkedLayersTravelGoesByTheLayersOwnMode() {
@@ -455,7 +455,7 @@ public class AnimationLayerTest {
         return new Clip("travel", 1f, true, new Track[] {inPlace}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
     }
 
-    // ---- link cycles and reset (all three found by the post-implementation review)
+    // ---- link cycles and reset
 
     @Test
     void anInstanceCannotLinkToItself() {
@@ -571,10 +571,10 @@ public class AnimationLayerTest {
     }
 
     /**
-     * A Blend inside a linked layer reads its Curve alpha off the <b>whole</b> graph's curves of the update before —
-     * Unreal copies the main instance's curves into every linked one ({@code LinkedInstance->CopyCurveValues},
-     * {@code SkeletalMeshComponent.cpp:3293-3298}). The curve here is played only by the host's own locomotion, which
-     * the layer's table never sees: read off that, the overlay would stay at A for ever.
+     * A Blend inside a linked layer reads its Curve alpha off the whole graph's curves of the update before —
+     * Unreal copies the main instance's curves into every linked one ({@code LinkedInstance->CopyCurveValues} in
+     * {@code USkeletalMeshComponent::PostAnimEvaluation}). The curve here is played only by the host's own
+     * locomotion, which the layer's table never sees: read off that, the overlay would stay at A for ever.
      */
     @Test
     void aBlendInALinkedLayerReadsTheHostsCurves() {

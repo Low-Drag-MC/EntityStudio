@@ -30,10 +30,10 @@ import org.joml.Vector3i;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What is copied and what is shared</b> — ours, against Unreal's value semantics for instance data (a struct copy, so a
+ * What is copied and what is shared — ours, against Unreal's value semantics for instance data (a struct copy, so a
  * {@code TMap} / {@code TSet} / {@code TArray} is its own) and binding copies ({@code PropertyBindingBindingCollection.cpp}:
  * {@code CopyComplex} for containers, {@code CopyObject} writing null for a missing source, enums promoted to numbers), the
- * compiler's path update from values ({@code StateTreeCompiler.cpp:2931-2963}) and the editor's binding rules
+ * compiler's path update from values ({@code FStateTreeCompiler::GetAndValidateBindings}) and the editor's binding rules
  * ({@code AddOutputBinding}, {@code Includes}).
  */
 class StateTreeCopyRulesTest extends StateTreeTestBase {

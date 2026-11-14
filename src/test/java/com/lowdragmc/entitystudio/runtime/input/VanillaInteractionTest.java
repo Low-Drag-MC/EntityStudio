@@ -10,28 +10,24 @@ import net.minecraft.world.phys.HitResult;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Which vanilla interaction a click is about to perform, and which perspectives a context is live
- * in.</b>
+ * Which vanilla interaction a click is about to perform, and which perspectives a context is live in.
  *
- * <p>Both are pure functions and both are the kind that is wrong silently. The click mapping is read
- * at the one moment a click can still be stopped ({@code ESClientInput.onInteractionKey}), from the
- * hit result vanilla is about to branch on two lines later — so a mapping that confused a block with
- * an entity would suppress the wrong half of the left button, and the author would report "attacking
- * is off but blocks still break" with nothing in the log.
+ * <p>Both are pure functions and both are the kind that is wrong silently. The click mapping is read at the one
+ * moment a click can still be stopped ({@code ESClientInput.onInteractionKey}), from the hit result vanilla is about
+ * to branch on — so a mapping that confused a block with an entity would suppress the wrong half of the left button,
+ * and the author would report "attacking is off but blocks still break" with nothing in the log.
  *
- * <p>The filter is worse: it decides whether a whole context is live, so getting it wrong takes a
- * prefab's keys away in one perspective and hands the left button back to vanilla in the other.
+ * <p>The filter is worse: it decides whether a whole context is live, so getting it wrong takes a prefab's keys away
+ * in one perspective and hands the left button back to vanilla in the other.
  */
 class VanillaInteractionTest {
 
     // ---- what a click means ----
 
     /**
-     * ⚠️ <b>Left click is three different interactions and the hit result is the only thing that says
-     * which.</b>
-     *
-     * <p>Vanilla fires its click event before it looks at the hit result, which is what makes this
-     * separation possible at all — and what makes it <i>ours</i> to get right.
+     * Left click is three different interactions and the hit result is the only thing that says which. Vanilla fires
+     * its click event before it looks at the hit result, which is what makes this separation possible at all — and
+     * what makes it ours to get right.
      */
     @Test
     void aLeftClickIsBreakingAttackingOrSwingingAtNothing() {
@@ -49,11 +45,9 @@ class VanillaInteractionTest {
     }
 
     /**
-     * ⚠️ <b>No hit result at all is a miss, not a crash and not a block.</b>
-     *
-     * <p>{@code Minecraft.hitResult} really is null on the first tick of a world — vanilla logs about
-     * it and carries on as a miss — and this runs on every click, so the branch is reached in
-     * production far more often than it looks.
+     * No hit result at all is a miss, not a crash and not a block. {@code Minecraft.hitResult} really is null on the
+     * first tick of a world — vanilla logs about it and carries on as a miss — and this runs on every click, so the
+     * branch is reached in production far more often than it looks.
      */
     @Test
     void nothingUnderTheCursorIsAMiss() {
@@ -62,11 +56,9 @@ class VanillaInteractionTest {
     }
 
     /**
-     * ⚠️ Every interaction has its own translation key, and no two share one.
-     *
-     * <p>{@code LangCoverageTest} proves each key resolves; what it cannot see is two constants
-     * carrying the <b>same</b> key, which would draw two checkboxes with one label and leave an author
-     * unable to tell which interaction they just turned off.
+     * Every interaction has its own translation key, and no two share one. {@code LangCoverageTest} proves each key
+     * resolves; what it cannot see is two constants carrying the same key, which would draw two checkboxes with one
+     * label and leave an author unable to tell which interaction they just turned off.
      */
     @Test
     void everyInteractionHasItsOwnLabel() {
@@ -89,11 +81,9 @@ class VanillaInteractionTest {
     }
 
     /**
-     * ⚠️⚠️ <b>"Third person" means either detached view.</b>
-     *
-     * <p>The mirror view (F5 twice) is a third-person camera by every property an author cares about,
-     * and a filter that only matched the ordinary one would silently drop a character's whole control
-     * scheme on the second press of F5 — the most confusing possible symptom.
+     * "Third person" means either detached view. The mirror view (F5 twice) is a third-person camera by every
+     * property an author cares about, and a filter that only matched the ordinary one would silently drop a
+     * character's whole control scheme on the second press of F5.
      */
     @Test
     void thirdPersonMeansBothDetachedViews() {
@@ -107,11 +97,9 @@ class VanillaInteractionTest {
     }
 
     /**
-     * ⚠️ <b>Where there is no camera, only {@code ANY} is live.</b>
-     *
-     * <p>A server, a fixture, a document in the editor. The alternative — treating "no camera" as
-     * first person — would make a first-person filter match on a dedicated server, which is the one
-     * place the question has no answer.
+     * Where there is no camera — a server, a fixture, a document in the editor — only {@code ANY} is live. Treating
+     * "no camera" as first person would make a first-person filter match on a dedicated server, which is the one place
+     * the question has no answer.
      */
     @Test
     void noCameraMatchesNothingButAny() {

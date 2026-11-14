@@ -76,9 +76,8 @@ class UeBasicLayeredMovesTest {
     // ---- MoveTo ----
 
     /**
-     * ⭐⭐⭐ <b>It arrives, on its last tick, having kept an even pace.</b> Unreal's aims at the start
-     * of each step and so ends a step short — see {@link MoveToMove}'s class note; this is the test
-     * that goes red if that line is "restored".
+     * It arrives, on its last tick, having kept an even pace. Unreal's aims at the start of each step and so ends a
+     * step short (see {@link MoveToMove}'s class note); this is the test that goes red if that line is "restored".
      */
     @Test
     void aMoveToArrivesAtItsTargetOnItsLastTick() {
@@ -124,8 +123,8 @@ class UeBasicLayeredMovesTest {
     }
 
     /**
-     * ⭐ <b>Capped at the line's own pace</b>, a body held back does not rush to catch up — Unreal's
-     * {@code bRestrictSpeedToExpected}. Uncapped, the same body closes the whole gap in a tick.
+     * Capped at the line's own pace (Unreal's {@code bRestrictSpeedToExpected}), a body held back does not rush to
+     * catch up. Uncapped, the same body closes the whole gap in a tick.
      */
     @Test
     void aRestrictedMoveToDoesNotRushToCatchUp() {
@@ -166,8 +165,8 @@ class UeBasicLayeredMovesTest {
     }
 
     /**
-     * ⭐ <b>The path offset is in the line's own frame</b> — +Z along it, +X to its left, +Y up. A line
-     * heading west has its left to the south.
+     * The path offset is in the line's own frame: +Z along it, +X to its left, +Y up. A line heading west has its left
+     * to the south.
      */
     @Test
     void aPathOffsetBendsTheLineInItsOwnFrame() {
@@ -250,7 +249,7 @@ class UeBasicLayeredMovesTest {
 
     // ---- MoveToDynamic ----
 
-    /** ⭐ It follows the entity it was given, re-reading where it is every tick. */
+    /** It follows the entity it was given, re-reading where it is every tick. */
     @Test
     void aMoveToDynamicFollowsItsEntity() {
         Vector3d where = new Vector3d(4, 64, 0);
@@ -303,7 +302,7 @@ class UeBasicLayeredMovesTest {
 
     // ---- RadialImpulse ----
 
-    /** ⭐ Inside the radius, pushed straight away from the centre at its magnitude. */
+    /** Inside the radius, pushed straight away from the centre at its magnitude. */
     @Test
     void aRadialImpulsePushesAwayFromItsCentre() {
         state.setLocationWorld(10, 64, 10);
@@ -316,8 +315,8 @@ class UeBasicLayeredMovesTest {
     }
 
     /**
-     * ⚠️ Outside it the move contributes <b>nothing</b> — not a stop, which the mixer would weigh
-     * against whatever else is moving the body.
+     * Outside it the move contributes nothing: not a stop, which the mixer would weigh against whatever else is moving
+     * the body.
      */
     @Test
     void aRadialImpulseOutsideItsRadiusContributesNothing() {
@@ -376,8 +375,8 @@ class UeBasicLayeredMovesTest {
     }
 
     /**
-     * ⚠️ Two curves that between them take off more than all of it leave nothing — never a pull. What
-     * is left is clamped to {@code [0, 1]}, as Unreal's is.
+     * Two curves that between them take off more than all of it leave nothing, never a pull: what is left is clamped
+     * to {@code [0, 1]}, as Unreal's is.
      */
     @Test
     void aRadialImpulseNeverTurnsIntoItsOpposite() {
@@ -463,7 +462,7 @@ class UeBasicLayeredMovesTest {
 
     // ---- Launch ----
 
-    /** ⭐ The velocity, overriding, after asking for its mode — for one tick. */
+    /** The velocity, overriding, after asking for its mode, for one tick. */
     @Test
     void aLaunchSetsTheVelocityAndAsksForItsMode() {
         LayeredMoveGroup group = groupOf(LaunchMove.of(1f, 9f, -2f, MovementModes.FALLING));
@@ -506,8 +505,9 @@ class UeBasicLayeredMovesTest {
     }
 
     /**
-     * ⚠️ Across all three components' keys, a component with none counting as (0, 0) — Unreal's {@code UCurveBase::GetTimeRange}:
-     * keys from 2 to 4 on one component and none on the others read halfway at 2, not 3.
+     * Across all three components' keys, a component with none counting as (0, 0), as Unreal's
+     * {@code UCurveBase::GetTimeRange}: keys from 2 to 4 on one component and none on the others read halfway at 2,
+     * not 3.
      */
     @Test
     void aVectorCurveSpansAllItsComponents() {
@@ -531,8 +531,8 @@ class UeBasicLayeredMovesTest {
     }
 
     /**
-     * Three components each with a time range of one key, together too wide for theirs to be a number: refused, as a component
-     * of NaN is — and a move whose path offset is refused keeps the curve after it.
+     * Components of one key each, together too wide for the curve's time range to be a number: refused, as a component
+     * of NaN is; and a move whose path offset is refused keeps the curve after it.
      */
     @Test
     void aVectorCurveTooWideOrOfNoNumbersIsRefused() {
@@ -553,7 +553,7 @@ class UeBasicLayeredMovesTest {
         assertEquals(move.timeMapping, back.timeMapping);
     }
 
-    /** ⚠️ A move reads a curve as drawn — past one and below zero. */
+    /** A move reads a curve as drawn, past one and below zero. */
     @Test
     void aMoveReadsACurveUnclamped() {
         RichCurve curve = JumpMovesTest.linear(new float[] {0f, 1f, 2f}, new float[] {0f, 3f, -1f});

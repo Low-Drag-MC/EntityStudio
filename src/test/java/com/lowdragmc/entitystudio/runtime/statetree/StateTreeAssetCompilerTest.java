@@ -13,8 +13,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A state tree asset compiled for the game</b> ({@link StateTreeAssetCompiler}): validated first, as Unreal's compile is
- * and as the editor's is — what the editor shows compiling is what runs.
+ * A state tree asset compiled for the game ({@link StateTreeAssetCompiler}): validated first, as Unreal's compile is and
+ * as the editor's is — what the editor shows compiling is what runs.
  */
 class StateTreeAssetCompilerTest {
 

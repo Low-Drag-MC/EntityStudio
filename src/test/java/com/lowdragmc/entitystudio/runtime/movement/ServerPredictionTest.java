@@ -11,16 +11,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the server keeps when a client's requests arrive faster than it spends them</b> — Unreal's fixed-tick input
+ * What the server keeps when a client's requests arrive faster than it spends them — Unreal's fixed-tick input
  * buffer (doc 54 §11): every move a server that fell behind received is run as it catches up, only a client more than
  * the buffer ahead loses its oldest, and a backlog that stands is caught up on a tenth faster, as Unreal's time
  * dilation drains its buffer to two.
  *
- * <h2>⚠️ The play this is taken from</h2>
- *
- * <p>The boss fight's first seconds: the server stalled for 214 ms, the driver's moves kept coming, and the queue — then
- * four long, dropping the oldest — threw two of them away. The server ran two steps fewer than the client and pulled the
- * player back by 0.86 blocks.
+ * <p>Taken from play: in a boss fight's first seconds the server stalled 214 ms, a queue then four long dropped the
+ * two oldest moves, and the server pulled the player back 0.86 blocks.
  */
 class ServerPredictionTest {
 
@@ -72,7 +69,7 @@ class ServerPredictionTest {
     }
 
     /**
-     * ⚠️ A client that stalled longer than the server had credit for leaves a backlog behind it, and with one move
+     * A client that stalled longer than the server had credit for leaves a backlog behind it, and with one move
      * arriving and one spent each tick it would stand for ever — the body permanently late for everybody watching. It is
      * caught up on a tenth faster, down to two, and no faster: one move more every ten ticks.
      */

@@ -13,7 +13,7 @@ import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A ceiling that is another attribute, and a base by level</b> (doc 33 §38c) — what an Unreal project hand-writes in
+ * A ceiling that is another attribute, and a base by level (doc 33 §38c) — what an Unreal project hand-writes in
  * its own set, said by an asset; and the base Unreal's attribute initter reads off a table by level, as a scalable
  * float. Through the container, the asset codec and the editor's row.
  */
@@ -44,7 +44,7 @@ class AttributeCeilingTest {
     }
 
     /**
-     * ⭐⭐ <b>An attribute stays under the attribute that is its ceiling</b>: what it starts at is brought under at once; a
+     * An attribute stays under the attribute that is its ceiling: what it starts at is brought under at once; a
      * ceiling that comes down pulls it down with it; one that goes up lets it rise but does not raise it.
      */
     @Test
@@ -64,7 +64,7 @@ class AttributeCeilingTest {
     }
 
     /**
-     * ⭐ <b>A ceiling lowered for a while costs the authority what was above it</b>: a modifier — a debuff — takes the
+     * A ceiling lowered for a while costs the authority what was above it: a modifier — a debuff — takes the
      * ceiling down, the value comes down base and all, and the ceiling coming back does not give it back.
      */
     @Test
@@ -78,7 +78,7 @@ class AttributeCeilingTest {
     }
 
     /**
-     * ⭐⭐ <b>A client's copy takes the bases it is sent as they are</b> — Unreal's
+     * A client's copy takes the bases it is sent as they are — Unreal's
      * {@code SetBaseAttributeValueFromReplication}: mana read before the max mana that rose with it is not held under
      * the old max mana. Its current is bounded as ever, by what it has at the time.
      */
@@ -93,7 +93,7 @@ class AttributeCeilingTest {
     }
 
     /**
-     * ⭐⭐ <b>A client's copy never takes its own base down</b> under a ceiling it lowered itself — a prediction the
+     * A client's copy never takes its own base down under a ceiling it lowered itself — a prediction the
      * server may never agree to, after which nothing would be sent to put the base back. Only its current comes down.
      */
     @Test
@@ -140,7 +140,7 @@ class AttributeCeilingTest {
         assertEquals(AttributeSets.MAX_STAMINA, stamina.maxAttribute());
     }
 
-    /** ⭐ <b>The base by level</b> is the base times the curve there — Unreal's scalable float; with no curve, the base. */
+    /** The base by level is the base times the curve there — Unreal's scalable float; with no curve, the base. */
     @Test
     void theBaseByLevelIsTheBaseTimesItsCurve() {
         AttributeDef plain = AttributeDef.atLeast(MANA, 20f, 0f);
@@ -153,7 +153,7 @@ class AttributeCeilingTest {
     }
 
     /**
-     * ⭐ <b>The asset keeps all of it</b> — the ceiling, the level curve and whether only the first initialisation sets
+     * The asset keeps all of it — the ceiling, the level curve and whether only the first initialisation sets
      * it; and an attribute that has none of them writes none.
      */
     @Test
@@ -181,7 +181,7 @@ class AttributeCeilingTest {
                 "an attribute with none of them writes none");
     }
 
-    /** ⭐ <b>The editor's row keeps all of it</b>, its curve as the effect editor's scalable float keeps one. */
+    /** The editor's row keeps all of it, its curve as the effect editor's scalable float keeps one. */
     @Test
     void theEditorsRowKeepsAllOfIt() {
         AttributeDef mana =

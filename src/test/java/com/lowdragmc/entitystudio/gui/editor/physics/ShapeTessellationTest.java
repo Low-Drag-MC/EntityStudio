@@ -8,7 +8,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-/** <b>Physics shapes as triangles</b>: every face outward and lit by a normal on its side, the solid as big as the shape. */
+/** Physics shapes as triangles: every face outward and lit by a normal on its side, the solid as big as the shape. */
 class ShapeTessellationTest {
 
     private static List<PhysicsShape> shapes() {

@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 class ESObjectRefTest {
 
     /**
-     * A component that writes its reference <b>by hand</b> and does nothing else about copies — no
+     * A component that writes its reference by hand and does nothing else about copies — no
      * override, no rewrite. What it relies on is exactly what every component relies on now.
      */
     private static final class RefHolder extends ESComponent {
@@ -103,7 +103,7 @@ class ESObjectRefTest {
     }
 
     /**
-     * <b>A reference made on one copy names the same object on another</b> — the server's copy and
+     * A reference made on one copy names the same object on another — the server's copy and
      * the client's copy of one entity are two copies of one prefab, and an object reference sent from
      * one to the other is only meaningful if both call the hand by the same id.
      */

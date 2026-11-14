@@ -12,24 +12,16 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>{@link ESComponent#isActive()} is remembered, not worked out — so it is checked against the
- * walk it replaced.</b>
+ * {@link ESComponent#isActive()} is remembered, not worked out, so it is checked against the walk it replaced
+ * ({@code isActiveByWalk}: {@code enabled && owner != null && owner.isActiveInTree()}). The walk to the root was asked
+ * per component per frame, per tick and on every suppression of vanilla ({@code DrivenEntities.isDriven} → {@code drivingMover}), while the
+ * notification delivering {@code onEnable}/{@code onDisable} already pushed the same answer.
  *
- * <p>It used to be {@code enabled && owner != null && owner.isActiveInTree()}: a walk to the root,
- * asked once per component per frame by the animator, once per component per tick by the pump, and
- * on every single suppression of vanilla ({@code DrivenEntities.isDriven} → {@code drivingMover}).
- * The same answer was already being <i>pushed</i> to every component by the notification that
- * delivers {@code onEnable}/{@code onDisable}, so the walk was recomputing something the component
- * had already been told.
- *
- * <p>⚠️ <b>A remembered answer that drifts fails silently and badly.</b> A mover that is running and
- * reports that it is not hands its body straight back to vanilla — no throw, no log, a character
- * that simply stops being driven. So this class exists to say that they agree, over whole trees,
- * after every operation that can change the answer.
- *
- * <p>Unreal keeps its equivalent cache honest exactly this way:
- * {@code checkSlow(OwnerPrivate == GetActorOwnerNoninline())} in a debug build. This project has no
- * debug build, so it has {@code PrefabInstanceTreeTest} for the tree pointer and this for the switch.
+ * <p>A remembered answer that drifts fails silently and badly: a running mover that reports it is not hands its body
+ * back to vanilla, with no throw and no log. So this checks they agree, over whole trees, after every operation that
+ * can change the answer. Unreal keeps its equivalent cache honest the same way,
+ * {@code checkSlow(OwnerPrivate == GetActorOwnerNoninline())} in a debug build; with no debug build here, there is
+ * {@code PrefabInstanceTreeTest} for the tree pointer and this for the switch.
  */
 class ComponentActiveCacheTest {
 
@@ -61,9 +53,8 @@ class ComponentActiveCacheTest {
     }
 
     /**
-     * ⚠️ <b>The whole subtree, every time.</b> Asserting on the one component an operation was aimed
-     * at is what lets a missed recursion through: the push walks a subtree, and forgetting to descend
-     * looks exactly like working.
+     * The whole subtree, every time. Asserting on the one component an operation was aimed at lets a missed recursion
+     * through: the push walks a subtree, and forgetting to descend looks exactly like working.
      */
     private static void assertAgrees(ESObject root, String after) {
         List<String> wrong = new ArrayList<>();

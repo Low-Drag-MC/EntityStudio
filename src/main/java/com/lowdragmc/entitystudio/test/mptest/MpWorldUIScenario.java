@@ -15,18 +15,18 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A health bar over another player's head, on another machine.</b>
+ * A health bar over another player's head, on another machine.
  *
- * <p>The single-player scenarios cannot reach either half of this. There, the client and the
- * integrated server share one process and one static field, so "a dedicated server never installs
- * the client's answer" and "the numbers come from what the server replicated" are both untested:
+ * <p>The single-player scenarios cannot reach either half of this: there the client and the integrated server share
+ * one process and one static field, so "a dedicated server never installs the client's answer" and "the numbers come
+ * from what the server replicated" are both untested.
  *
  * <ul>
- *   <li><b>The dedicated server</b> loads {@code WorldUIComponent}, builds the driver's tree with it
- *       in, and answers {@code userWidget()} with null — no client code reached, nothing thrown.</li>
- *   <li><b>The watcher</b> builds its own interface for the driver's mount and draws it; when the
- *       server halves the driver's health, the fill halves on the watcher's screen. Nothing of the
- *       world UI replicates — the health does, as vanilla sends it, and the bar reads it there.</li>
+ *   <li>The dedicated server loads {@code WorldUIComponent}, builds the driver's tree with it in, and answers
+ *       {@code userWidget()} with null: no client code reached, nothing thrown.</li>
+ *   <li>The watcher builds its own interface for the driver's mount and draws it; when the server halves the driver's
+ *       health, the fill halves on the watcher's screen. Nothing of the world UI replicates; the health does, as
+ *       vanilla sends it, and the bar reads it there.</li>
  * </ul>
  */
 @LDLRegister(
@@ -77,8 +77,8 @@ public class MpWorldUIScenario implements MPScenario {
                         "the driver's World UI reaches this client",
                         ctx -> EsMpClient.worldUiOf(ctx, EsMpStage.DRIVER_NAME, MOUNT) != null)
                 .step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME))
-                // ⚠️ The wait hangs off a step of its own: settleMs waits after the NEXT step, so
-                // hung on the measurement it would measure first and wait afterwards.
+                // The wait hangs off a step of its own: settleMs waits after the next step, so hung on the
+                // measurement it would measure first and wait afterwards.
                 .settleMs(1000)
                 .step("let the first picture land", ctx -> {})
                 .step("count the bar at full health", ctx -> ctx.put(RED_FULL, EsMpClient.barRedOnScreen(ctx)))

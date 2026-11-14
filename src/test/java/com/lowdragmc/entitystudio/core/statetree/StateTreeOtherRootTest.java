@@ -18,9 +18,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A transition to another root of the tree</b> — one that does not take: the other root not selectable, the frame for
- * it is dropped, and the tree's global task stays entered as it was — not entered again when the root is next selected,
- * and left at Stop. ⚠️ Not Unreal's (doc 52 §3.11): Unreal's dropped frame keeps the running frame's "entered" mark, so its
+ * A transition to another root of the tree — one that does not take: the other root not selectable, the frame for it is
+ * dropped, and the tree's global task stays entered as it was — not entered again when the root is next selected, and
+ * left at Stop. Not Unreal's (doc 52 §3.11): Unreal's dropped frame keeps the running frame's "entered" mark, so its
  * global tasks are entered a second time by the next transition to the root, and never left. And one that does: the
  * globals' data the old root ran on is dropped, what a node kept with it told so.
  */

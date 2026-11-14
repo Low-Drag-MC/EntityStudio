@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A translation takes what its English takes.</b> Minecraft formats a translated line with the arguments the code
+ * A translation takes what its English takes. Minecraft formats a translated line with the arguments the code
  * hands the English one ({@code TranslatableContents}); a translation that drops a {@code %s} loses a value, and one
  * that adds one draws the raw key — at whoever reads that line, and in no log.
  *

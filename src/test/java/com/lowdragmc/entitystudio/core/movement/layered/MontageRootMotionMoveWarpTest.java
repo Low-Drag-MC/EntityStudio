@@ -119,20 +119,16 @@ class MontageRootMotionMoveWarpTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A cut montage fades its TURN on the same curve as its travel.</b>
+     * A cut montage fades its turn on the same curve as its travel. Once only the travel was faded: dodge out of a
+     * lunge and the body stopped moving at the cut but went on whipping round to face the target at full rate for the
+     * whole blend-out, which reads as the warp being broken.
      *
-     * <p>The fade and the turn were built on two branches that never met — the blend-out fade by the
-     * movement line, the rotation output by the ability line — and the merge scaled one and not the
-     * other. What that looks like in play: dodge out of a lunge and the body stops moving at the cut
-     * and goes on whipping round to face the target at full rate for the whole blend-out, which
-     * reads as the warp being broken.
+     * <p>The claim is the ratio, not either number: the same weight has to reach both. Unreal scales the whole
+     * transform by the montage's weight ({@code FRootMotionMovementParams::Accumulate}), so half a fade is half of
+     * each.
      *
-     * <p>The claim is the <b>ratio</b>, not either number: the same weight has to reach both. Unreal
-     * scales the whole transform by the montage's weight
-     * ({@code FRootMotionMovementParams::Accumulate}), so half a fade is half of each.
-     *
-     * <p>⚠️ Two runs from identical state rather than two ticks of one run: a facing warp converges
-     * on its target, so its turn is different on every tick and tick N is not a control for N+1.
+     * <p>Two runs from identical state rather than two ticks of one run: a facing warp converges on its target, so its
+     * turn differs every tick and tick N is not a control for N+1.
      */
     @Test
     void aCutMontageFadesItsTurnOnTheSameCurveAsItsTravel() {
@@ -174,14 +170,11 @@ class MontageRootMotionMoveWarpTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>{@code allowTurnDuringRootMotion} lets the STICK turn the body as well; it does not
-     * throw the CLIP's turn away.</b>
-     *
-     * <p>Unreal is explicit, and in two separate blocks: the flag guards {@code PhysicsRotation}
-     * alone ({@code CharacterMovementComponent.cpp:3043}), and the root motion's own rotation is
-     * applied immediately after in a block of its own, on its own condition — that the rotation is
-     * not identity ({@code .cpp:3048-3055}). Both were once gated on the one setting here, so
-     * switching it on discarded the animation's heading.
+     * {@code allowTurnDuringRootMotion} lets the stick turn the body as well; it does not throw the clip's turn away.
+     * Unreal is explicit, in two separate blocks of {@code UCharacterMovementComponent::PerformMovement}: the flag
+     * guards {@code PhysicsRotation} alone, and the root motion's own rotation is applied right after in a block of
+     * its own, on its own condition (that the rotation is not identity). Both were once gated on the one setting here,
+     * so switching it on discarded the animation's heading.
      */
     @Test
     void theSettingLetsInputTurnTheBodyWithoutThrowingAwayTheClipsOwnTurn() {
@@ -207,15 +200,14 @@ class MontageRootMotionMoveWarpTest {
     }
 
     /**
-     * The move's half of who turns the body: it always proposes a turn, and always as root motion —
-     * a warped one included. Which of that the stick may add to is the mixer's question
-     * ({@code MovementMixer}), and the setting changes nothing about what the move proposes.
+     * The move's half of who turns the body: it always proposes a turn, and always as root motion, a warped one
+     * included. Which of that the stick may add to is the mixer's question ({@code MovementMixer}); the setting changes
+     * nothing about what the move proposes.
      *
-     * <p>⚠️ A rotation warp's turn used to be proposed as the warp's own, replacing the mode's even
-     * with the setting on, and was documented as Unreal's rule. It is not: Unreal warps the root
-     * motion transform before the character applies it, so the warped rotation is the one
-     * {@code CharacterMovementComponent.cpp:3048-3055} puts on top of an allowed
-     * {@code PhysicsRotation}. The solver test below is the other half.
+     * <p>A rotation warp's turn was once proposed as the warp's own, replacing the mode's even with the setting on,
+     * and documented as Unreal's rule. It is not: Unreal warps the root motion transform before the character applies
+     * it, so the warped rotation is the one {@code PerformMovement} puts on top of an allowed {@code PhysicsRotation}.
+     * The solver test below is the other half.
      */
     @Test
     void theMoveProposesItsTurnAsRootMotionWhetherOrNotAWarpIsSteeringIt() {
@@ -357,17 +349,13 @@ class MontageRootMotionMoveWarpTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Through the real solver: an allowed stick composes with a rotation warp, and the warp
-     * still arrives.</b>
+     * Through the real solver: an allowed stick composes with a rotation warp, and the warp still arrives. Three bodies
+     * under the same facing warp. With the setting off, a stick pulling toward 90° changes nothing (the montage owns
+     * the facing, warp and all). With it on, the stick's turn goes on top of the warp's, so mid-window the body stands
+     * apart from the one nobody steers; and that one ends the window facing the target.
      *
-     * <p>Three bodies under the same facing warp. With the setting off, a stick pulling toward 90°
-     * changes nothing — the montage owns the facing, warp and all. With it on, the stick's turn goes
-     * on top of the warp's, so mid-window the body stands somewhere else than the one nobody
-     * steers; and that one, with no stick at all, ends the window facing the target.
-     *
-     * <p>⚠️ The unsteered body is the control for both claims: "the yaw moved" is also what a warp
-     * that turned the body on its own reports, and only a body under the same warp without the
-     * stick tells the two apart.
+     * <p>The unsteered body is the control for both claims: "the yaw moved" is also what a warp turning the body on
+     * its own reports.
      */
     @Test
     void inTheSolverAnAllowedStickComposesWithARotationWarpAndTheWarpStillArrives() {
@@ -407,18 +395,14 @@ class MontageRootMotionMoveWarpTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>The same for the camera, which was once a different path and the one that was
-     * wrong.</b>
+     * The same for the camera, which was once a different path and the wrong one. The camera's pull was a constraint
+     * the solver applied after the turn, every slice, unconditionally: the body was pulled back toward the camera every
+     * tick of a montage that owns the facing, and a rotation warp could never arrive (with a leash of 50 it landed 40°
+     * short for ever; at 0 it was a silent no-op). The leash is a mode's turn generator ({@link LeashedTurnGenerator}),
+     * so the mixer's rules apply to it like any other turn; this keeps it that way.
      *
-     * <p>The camera's pull used to be a constraint the solver applied <b>after</b> the turn, every
-     * slice, unconditionally — so the body was pulled back toward the camera every tick of a montage
-     * that is documented to own the facing, and a rotation warp could never arrive: with a leash of
-     * 50 it landed 40° short for ever, and at 0 the warp was a <b>silent no-op</b>. The leash is a
-     * mode's turn generator now ({@link LeashedTurnGenerator}), so it is the mode's turn and the
-     * mixer's rules apply to it like any other; this keeps it that way.
-     *
-     * <p>Both leash values are checked because 0 is not an extreme of that bug, it is a different
-     * shape of it: at 50 the warp was clamped, at 0 it was erased.
+     * <p>Both leash values, because 0 is a different shape of that bug, not an extreme of it: at 50 the warp was
+     * clamped, at 0 erased.
      */
     @Test
     void inTheSolverTheCameraCannotTurnTheBodyDuringAMontageEither() {
@@ -447,7 +431,7 @@ class MontageRootMotionMoveWarpTest {
                     "the montage owns the facing whatever the leash is, and this one is " + leash);
         }
 
-        // and with the setting on, the leash is in charge again — at 0 the body is the camera
+        // and with the setting on, the leash is in charge again: at 0 the body is the camera
         MoveState free = new MoveState();
         free.modeId = MovementModes.WALKING;
         free.yaw = 180f;

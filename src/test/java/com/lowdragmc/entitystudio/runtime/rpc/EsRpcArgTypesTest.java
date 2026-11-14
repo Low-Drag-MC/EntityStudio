@@ -15,12 +15,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link EsRpcArgTypes}: <b>an author hands over the live thing, and an address is what travels.</b>
+ * {@link EsRpcArgTypes}: an author hands over the live thing, and an address is what travels.
  *
- * <p>The conversion is the type's own {@code coerce}, so every caller does it — the three call
- * nodes, a Java {@code callRpc}, and whatever calls one next. What comes off the wire is the
- * address, resolved against the <b>receiver's</b> tree ({@code EsScriptNodes.publishRpc} does that
- * for a graph); these tests are the two halves of that, without a game.
+ * <p>The conversion is the type's own {@code coerce}, so every caller does it — the three call nodes, a Java
+ * {@code callRpc}, and whatever calls one next. What comes off the wire is the address, resolved against the
+ * receiver's tree ({@code EsScriptNodes.publishRpc} does that for a graph); these tests are the two halves of that,
+ * without a game.
  */
 class EsRpcArgTypesTest {
 
@@ -64,13 +64,8 @@ class EsRpcArgTypesTest {
     }
 
     /**
-     * A component travels as its object and its kind, so an object carrying several is not a
-     * lottery.
-     *
-     * <p>⚠️ Two <b>different</b> kinds, not two of one: the default is Unity's
-     * {@code [DisallowMultipleComponent]} ({@code ESComponentType.allowMultiple}), so an object here
-     * takes the second of a kind by refusing it — and a test that added two would have been
-     * asserting against a component that was never attached.
+     * A component travels as its object and its own id ({@link ESComponentRef}), so an object carrying several is not
+     * a lottery: the one sent is the one found, not its neighbour.
      */
     @Test
     void aComponentTravelsAsTheKindItIsOnItsObject() {

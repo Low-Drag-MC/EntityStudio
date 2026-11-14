@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
  * {@link Aggregator}: the one formula every buff, debuff, cost and armour value in the game is
  * eventually a term in — Unreal's {@code FAggregatorModChannel::EvaluateWithBase}.
  *
- * <p>Every expected number here is worked out from the formula by hand rather than read back from
- * the class, because a test that agrees with whatever the code does could not have caught the
- * thing this file exists to catch: an arithmetic that is <i>plausible</i> and not Unreal's.
+ * <p>Every expected number here is worked out from the formula by hand rather than read back from the class, because a
+ * test that agrees with whatever the code does could not catch what this file exists to catch: an arithmetic that is
+ * plausible and not Unreal's.
  */
 class AggregatorTest {
 
@@ -32,8 +32,8 @@ class AggregatorTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>The rule everybody gets wrong</b>, and the reason there are two multiply ops at all.
-     * Unreal's own README puts it as "10% + 30% is 40%, not 43%".
+     * The rule everybody gets wrong, and the reason there are two multiply ops at all. Unreal's own README puts it as
+     * "10% + 30% is 40%, not 43%".
      */
     @Test
     void twoFiftyPercentBuffsAreDoubleAndNotTwoAndAQuarter() {
@@ -51,8 +51,8 @@ class AggregatorTest {
     }
 
     /**
-     * ⚠️ The gate on the pair above: if the two ops were implemented the same way, one of the two
-     * assertions there would still pass. This says they are different <i>on the same pile</i>.
+     * The gate on the pair above: if the two ops were implemented the same way, one of the two assertions there would
+     * still pass. This says they are different on the same pile.
      */
     @Test
     void theTwoMultipliesAreNotTheSameOperation() {
@@ -72,9 +72,9 @@ class AggregatorTest {
     }
 
     /**
-     * ⚠️ A divisor of zero is a warning and a 1, not an infinity. Unreal does the same
-     * ({@code GameplayEffectAggregator.cpp:92-96}) — an author's mistake should show up as "this
-     * modifier did nothing", not as a character whose health is {@code NaN} three frames later.
+     * A divisor of zero is a warning and a 1, not an infinity, as in Unreal's {@code EvaluateWithBase} — an author's
+     * mistake should show up as "this modifier did nothing", not as a character whose health is {@code NaN} three
+     * frames later.
      */
     @Test
     void aDivisorThatLandsOnZeroIsIgnoredRatherThanProducingInfinity() {
@@ -124,10 +124,10 @@ class AggregatorTest {
     }
 
     /**
-     * ⚠️ Removal is by <b>source</b>, not by value: two effects can put an identical-looking
-     * modifier on the same attribute, and one of them ending must not take the other's away. This is
-     * the whole reason a buff is a modifier rather than a write — and the commonest bug in an ad-hoc
-     * stats system, where removing a buff restores a value that something else has since changed.
+     * Removal is by source, not by value: two effects can put an identical-looking modifier on the same attribute, and
+     * one of them ending must not take the other's away. This is the whole reason a buff is a modifier rather than a
+     * write — and the commonest bug in an ad-hoc stats system, where removing a buff restores a value that something
+     * else has since changed.
      */
     @Test
     void oneEffectEndingTakesOnlyItsOwnModifiers() {
@@ -146,12 +146,11 @@ class AggregatorTest {
 
     /**
      * The bias table, asserted directly because it is a table of constants copied from Unreal
-     * ({@code GameplayEffectTypes.cpp:123}, {@code {0, 1, 1, 0, 0, 0}}) and a copied table is
-     * exactly the kind of thing that is wrong in one cell.
+     * ({@code GetModifierBiasByModifierOp}, {@code {0, 1, 1, 0, 0, 0}}) and a copied table is exactly the kind of
+     * thing that is wrong in one cell.
      *
-     * <p>⚠️ {@link ModOp#MULTIPLY_COMPOUND} is the surprising cell: a multiply whose bias is 0. It
-     * never goes through the biased sum, and stack count arithmetic reads this for every op but
-     * {@link ModOp#OVERRIDE}.
+     * <p>{@link ModOp#MULTIPLY_COMPOUND} is the surprising cell: a multiply whose bias is 0. It never goes through the
+     * biased sum, and stack count arithmetic reads this for every op but {@link ModOp#OVERRIDE}.
      */
     @Test
     void theBiasTableIsUnrealsAndTheCompoundMultiplyIsTheOddOneOut() {
@@ -164,9 +163,9 @@ class AggregatorTest {
     }
 
     /**
-     * ⚠️ Ops persist by name. A file written by a build that had an op this one does not must keep
-     * the rest of its modifier rather than failing to load, and the least surprising thing for an
-     * unreadable op to become is the plain add.
+     * Ops persist by name. A file written by a build that had an op this one does not must keep the rest of its
+     * modifier rather than failing to load, and the least surprising thing for an unreadable op to become is the plain
+     * add.
      */
     @Test
     void anOpNameThisBuildDoesNotKnowReadsAsThePlainAdd() {

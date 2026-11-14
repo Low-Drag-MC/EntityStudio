@@ -33,9 +33,9 @@ class DebugReceiverTest {
     }
 
     /**
-     * ⚠️ <b>A reading still in flight when the overlay closed does not bring the stale one back.</b>
-     * {@code es_debugger} caught it under a loaded sweep: the server sent one more reading before it heard
-     * the subscription dropped, it landed after the readings were cleared, and it stayed.
+     * A reading still in flight when the overlay closed does not bring the stale one back. Under load the server
+     * sent one more reading before it heard the subscription dropped, it landed after the readings were cleared, and
+     * it stayed.
      */
     @Test
     void aReadingThatArrivesAfterTheSubscriptionWasDroppedIsNotKept() {
@@ -57,8 +57,8 @@ class DebugReceiverTest {
     }
 
     /**
-     * ⭐ Readings are kept <b>per component</b>: two on one body, and the same place on two mounts, are
-     * different answers — the old receiver kept one reading per body.
+     * Readings are kept per component: two on one body, and the same place on two mounts, are different answers (the
+     * receiver once kept one reading per body).
      */
     @Test
     void readingsAreKeptPerComponent() {
@@ -80,7 +80,7 @@ class DebugReceiverTest {
     }
 
     /**
-     * The server is told only when the set <b>changes</b>, and a component that stops being wanted takes
+     * The server is told only when the set changes, and a component that stops being wanted takes
      * its reading with it straight away.
      */
     @Test
@@ -104,9 +104,9 @@ class DebugReceiverTest {
     }
 
     /**
-     * ⚠️ <b>Not on the first quiet tick</b>, nor the ninth: a tick with no draw is ordinary (focus lost, a screen
-     * over the window), and dropping on it made the panel flicker. Pinned to the tick, where the first version
-     * of this looped up to twenty and would have passed on any number.
+     * Not on the first quiet tick, nor the ninth: a tick with no draw is ordinary (focus lost, a screen over the
+     * window), and dropping on it made the panel flicker. Pinned to the tick: a loop up to twenty would pass on any
+     * number.
      */
     @Test
     void theSubscriptionIsGivenUpOnTheTenthQuietTickAndNotBefore() {
@@ -120,7 +120,7 @@ class DebugReceiverTest {
     }
 
     /**
-     * ⭐ <b>Refused mid-session</b> (an operator deopped while watching): the readings kept are dropped, so
+     * Refused mid-session (an operator deopped while watching): the readings kept are dropped, so
      * nothing goes on being drawn as live; and the same subscription is asked again every two seconds, not
      * every tick and not never — so being made an operator again recovers on its own.
      */
@@ -150,7 +150,7 @@ class DebugReceiverTest {
         assertNull(DebugReceiver.drainWanted(), "after which an unchanged set is quiet again");
     }
 
-    /** ⚠️ The cap is the codec's: more than it may send are cut to it, not sent and refused. */
+    /** The cap is the codec's: more than it may send are cut to it, not sent and refused. */
     @Test
     void moreThanTheCapAreCutToIt() {
         for (int i = 0; i < DebugPayloads.MAX_WATCHED + 10; i++) {
@@ -160,7 +160,7 @@ class DebugReceiverTest {
     }
 
     /**
-     * ⭐ Every reading is numbered, and a surface keeping a history takes each once — several at a time after a frame this
+     * Every reading is numbered, and a surface keeping a history takes each once — several at a time after a frame this
      * client did not draw, where the newest alone would leave the ones before it unseen — the last few dozen of them.
      */
     @Test

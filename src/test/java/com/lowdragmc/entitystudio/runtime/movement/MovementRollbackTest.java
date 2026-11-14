@@ -10,17 +10,14 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Who gets told when the simulation is corrected</b> — Unreal's {@code OnPostSimulationRollback}
- * broadcast, which here reaches every component on the mover's prefab tree.
+ * Who gets told when the simulation is corrected: Unreal's {@code OnPostSimulationRollback} broadcast, which here
+ * reaches every component on the mover's object and below it ({@code ESObject.rollbackSubtree}).
  *
- * <p>Here rather than in a GameTest because the interesting part is the fan-out, and that needs a
- * prefab tree built to be counted — which a spawned entity does not let a test choose. What needs a
- * real world is only that the count comes out right after a real replay, which
- * {@code MovementBackendGameTest} covers.
+ * <p>Here rather than in a GameTest because the interesting part is the fan-out, which needs a prefab tree built to
+ * be counted; that the count is right after a real replay is {@code MovementBackendGameTest}'s.
  *
- * <p>And the modes are told when the restore put the body in another one — out of the one it was
- * in and into the restored one — as Unreal's state machine is ({@code OnSimulationRollback},
- * {@code MovementModeStateMachine.cpp:539-547}).
+ * <p>And the modes are told when the restore put the body in another one, out of the one it was in and into the
+ * restored one, as Unreal's state machine does in {@code OnSimulationRollback}.
  */
 class MovementRollbackTest {
 
@@ -78,9 +75,9 @@ class MovementRollbackTest {
     }
 
     /**
-     * ⭐ A body's first tick enters its starting mode — Unreal's state machine starts in no mode and
-     * enters the one the state names at the top of its first tick. It used to be written in and never
-     * entered: no {@code onEnter}, no change record, nobody told.
+     * A body's first tick enters its starting mode, as Unreal's state machine starts in no mode and enters the one the
+     * state names at the top of its first tick. It was once written in and never entered: no {@code onEnter}, no
+     * change record, nobody told.
      */
     @Test
     void theFirstTickEntersTheStartingMode() {
@@ -96,10 +93,10 @@ class MovementRollbackTest {
     }
 
     /**
-     * ⭐ A correction that restores another mode leaves the one the body was in and enters the
-     * restored one, with the change recorded on the frame being run again — Unreal's
-     * {@code OnSimulationRollback} does {@code SetModeImmediately} with {@code bIsFromRollback}.
-     * They used to be told nothing, and a mode's own bookkeeping carried on as if in the other.
+     * A correction that restores another mode leaves the one the body was in and enters the restored one, with the
+     * change recorded on the frame being run again: Unreal's {@code OnSimulationRollback} does
+     * {@code SetModeImmediately} with {@code bIsFromRollback}. Untold, a mode's own bookkeeping carries on as if in
+     * the other.
      */
     @Test
     void aRollbackIntoAnotherModeLeavesOneAndEntersTheOther() {
@@ -187,11 +184,8 @@ class MovementRollbackTest {
     }
 
     /**
-     * Every component on the tree is told, not just the ones beside the mover.
-     *
-     * <p>A watcher is typically nowhere near it — an animation component hangs off the root while
-     * the mover sits wherever it was authored — so a notification that only reached siblings would
-     * miss the things that most need it.
+     * Not just the components beside the mover: the ones further down its subtree are told too, since a watcher need
+     * not sit on the mover's own object.
      */
     @Test
     void theWholeTreeIsTold() {
@@ -215,11 +209,9 @@ class MovementRollbackTest {
     }
 
     /**
-     * The mover does not tell itself.
-     *
-     * <p>{@code MovementComponent} is an {@code ESComponent}, so it is on the tree the announcement
-     * walks. If announcing and being-announced-to were the same method, the walk would re-enter the
-     * mover that started it and recurse until the stack ran out. They are deliberately two names.
+     * The mover does not tell itself. It is an {@code ESComponent} on the tree the announcement walks; if announcing
+     * and being announced to were one method, the walk would re-enter the mover and recurse until the stack ran out.
+     * They are deliberately two names.
      */
     @Test
     void announcingIsNotTheSameAsBeingTold() {

@@ -10,7 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Which debuggers a component shows</b> — {@link ComponentDebuggers} over {@link DebugClassChain}: every
+ * Which debuggers a component shows — {@link ComponentDebuggers} over {@link DebugClassChain}: every
  * debugger on the class chain, base class first, interfaces where they come in, several per class in the
  * order they were registered.
  *
@@ -104,7 +104,7 @@ class ComponentDebuggersTest {
     }
 
     /**
-     * ⭐ <b>A subclass shows its parent's section too</b> — the whole of "子类 component 也有自己的 debugger
+     * A subclass shows its parent's section too — the whole of the user's requirement "子类 component 也有自己的 debugger
      * ui，就可以显示自身和父亲的". Registered in a muddled order on purpose: the chain is the class's, not
      * the registration's.
      */
@@ -135,7 +135,7 @@ class ComponentDebuggersTest {
     }
 
     /**
-     * ⚠️ The chain is kept per class, so a registration after a class was first asked about must still
+     * The chain is kept per class, so a registration after a class was first asked about must still
      * reach it — a debugger a mod registers late is not silently missing until restart.
      */
     @Test

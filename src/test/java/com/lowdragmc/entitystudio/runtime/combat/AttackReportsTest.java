@@ -165,7 +165,7 @@ class AttackReportsTest {
         assertTrue(hits.get(0).reported());
     }
 
-    /** ⭐ Named by the play and the notify: a report about another play, another source or another event is not this window's. */
+    /** Named by the play and the notify: a report about another play, another source or another event is not this window's. */
     @Test
     void aReportAboutAnotherPlayOrNotifyIsNotThatWindows() {
         List<Hit> hits = new ArrayList<>();
@@ -198,7 +198,7 @@ class AttackReportsTest {
         assertEquals(1, second.size());
     }
 
-    /** ⭐ A report that beats its window here is held, and handed over when the window opens — Unreal's replay. */
+    /** A report that beats its window here is held, and handed over when the window opens — Unreal's replay. */
     @Test
     void aReportThatComesBeforeItsWindowIsHandedOverWhenItOpens() {
         List<Hit> hits = new ArrayList<>();
@@ -224,8 +224,8 @@ class AttackReportsTest {
     }
 
     /**
-     * ⭐⭐ <b>A closed window takes reports for the grace</b> — the ordinary case: the server's copy of the animation
-     * runs ahead of the body, so its window closes before the client's report of the same blow arrives.
+     * A closed window takes reports for the grace. This is the ordinary case: the server's copy of the animation runs
+     * ahead of the body, so its window closes before the client's report of the same blow arrives.
      */
     @Test
     void aClosedWindowTakesReportsForTheGraceAndNotAfter() {
@@ -295,7 +295,7 @@ class AttackReportsTest {
     }
 
     /**
-     * ⚠️⚠️ First person: nothing draws the body, so nothing poses it, and its blade is where the last drawn frame left
+     * First person: nothing draws the body, so nothing poses it, and its blade is where the last drawn frame left
      * it. What the window lands then stays this client's own — asked per hit, so a window that outlives the switch
      * stops reporting the moment it happens (doc 32 §10.5).
      */

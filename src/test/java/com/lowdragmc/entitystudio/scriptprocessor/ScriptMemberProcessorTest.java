@@ -40,7 +40,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * <b>The processor that writes script member tables</b> (doc 47), driven through javac in-process: a class goes
+ * The processor that writes script member tables (doc 47), driven through javac in-process: a class goes
  * in, and what comes out is either a table that compiles alongside it or the error its author would read.
  */
 class ScriptMemberProcessorTest {
@@ -303,7 +303,7 @@ class ScriptMemberProcessorTest {
     // ---- what it writes ----
 
     /**
-     * ⭐ A class's functions and properties become one table beside it, which compiles: each function with its
+     * A class's functions and properties become one table beside it, which compiles: each function with its
      * parameters, result and javadoc, each property read and written the way its annotation says.
      */
     @Test
@@ -400,7 +400,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ A collection says what it holds, so the runtime can convert each element the way a pin of its type does —
+     * A collection says what it holds, so the runtime can convert each element the way a pin of its type does —
      * read off the {@code Iterable} it is, so a collection class's own type parameters do not mislead it; one whose
      * declaration does not say, or says {@code Object}, and anything that is not a collection, say nothing.
      */
@@ -454,7 +454,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ A parameter of a one-argument type that is not a collection says its argument — what a {@code PrefabClass<T>}
+     * A parameter of a one-argument type that is not a collection says its argument — what a {@code PrefabClass<T>}
      * may be, Unreal's {@code TSubclassOf<T>} — its bound for a wildcard; none for {@code ?}, {@code Object} or two
      * arguments.
      */
@@ -486,7 +486,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ A collection of something the table beside the class cannot name — a private record — still compiles: the
+     * A collection of something the table beside the class cannot name — a private record — still compiles: the
      * element is left unsaid and the value is cast to its erasure, so the private class is never written — a result,
      * a parameter, and a property a script writes.
      */
@@ -524,7 +524,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ A type a cast could not write whole falls back to its erasure, rather than a table that does not compile: an
+     * A type a cast could not write whole falls back to its erasure, rather than a table that does not compile: an
      * inner class of a parameterized class ({@code Outer<String>.Inner}, which a qualified name loses the
      * {@code <String>} of) and an array of a private class among the type arguments.
      */
@@ -597,7 +597,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ A value is cast to its whole type when the table can name it, so javac calls the overload the member is: cast
+     * A value is cast to its whole type when the table can name it, so javac calls the overload the member is: cast
      * to a raw {@code List}, {@code f(List<Integer>)} and an {@code f(Iterable<String>)} beside it would both fit.
      */
     @Test
@@ -619,7 +619,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ What a table says it does, it does — run, not read: each invoker calls the member it names (the overload it
+     * What a table says it does, it does — run, not read: each invoker calls the member it names (the overload it
      * is, not its neighbour; a static one with no self) with its arguments in order and hands back the result, and
      * each property is read and written through what its annotation names — a setter's own {@code T} included.
      */
@@ -712,7 +712,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ A getter or setter is found as the owner sees it: a {@code T get()} inherited from a {@code Base<String>} returns
+     * A getter or setter is found as the owner sees it: a {@code T get()} inherited from a {@code Base<String>} returns
      * a String here. And one the table cannot reach — protected, from another package — does not hide a public one
      * by the same name that fits.
      */
@@ -1040,7 +1040,7 @@ class ScriptMemberProcessorTest {
 
     private static final String STRUCT = "@com.lowdragmc.entitystudio.core.script.ScriptStruct ";
 
-    /** ⭐ What a script could not use is refused at compile time, with what to do instead — not left out at run time. */
+    /** What a script could not use is refused at compile time, with what to do instead — not left out at run time. */
     @ParameterizedTest
     @MethodSource("refused")
     void whatAScriptCannotUseIsRefused(String members, String message) throws IOException {
@@ -1057,7 +1057,7 @@ class ScriptMemberProcessorTest {
     // ---- tasks ----
 
     /**
-     * ⭐ <b>A task's delegates are declared with what they hand over, and how the node listens</b> (doc 33 §26) — the
+     * A task's delegates are declared with what they hand over, and how the node listens (doc 33 §26) — the
      * binder adds a listener that hears the delegate's broadcast; the factory's hidden parameter says so; each delegate
      * has its words and its javadoc in the lang manifest, as a member does.
      */
@@ -1128,7 +1128,7 @@ class ScriptMemberProcessorTest {
     // ---- structs ----
 
     /**
-     * ⭐ A {@code @ScriptStruct} record is taken apart by its properties — a component read through its accessor, never
+     * A {@code @ScriptStruct} record is taken apart by its properties — a component read through its accessor, never
      * written, and a method read as a value — and a record whose every component is one is made by its canonical
      * constructor: {@code make<Name>}, a pin per component in order, each with its {@code @param} and its
      * {@code @ScriptPin}. The accessor that carries the component's annotation too is not listed twice.
@@ -1197,7 +1197,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ A Make's pins are the struct's properties as its Break shows them — the property's name and kind, not the
+     * A Make's pins are the struct's properties as its Break shows them — the property's name and kind, not the
      * Java component's — so a Break wires straight back into a Make. A constructor written out does not carry the
      * component's {@code @ScriptPin}, which is read off the component then; and a component may be called what a function's
      * parameter may not, as a Make has no target and no flow.
@@ -1244,7 +1244,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ A component's {@code @ScriptPin} holds with both the constructor and the accessor written out, where javac
+     * A component's {@code @ScriptPin} holds with both the constructor and the accessor written out, where javac
      * gives neither of them the component's annotations — it is kept on the component itself. A component that is a
      * property through its accessor alone is one the Make gives too.
      */
@@ -1344,7 +1344,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ What only a Make could not have leaves the Make out, and the struct keeps its Break — not refused as a whole.
+     * What only a Make could not have leaves the Make out, and the struct keeps its Break — not refused as a whole.
      * A component a script cannot see is one: a record has no default to leave it at, as Unreal leaves a member its
      * Make does not show.
      */
@@ -1420,7 +1420,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ A result split into its struct's properties — Unreal's out parameters: the table says so on the function, and
+     * A result split into its struct's properties — Unreal's out parameters: the table says so on the function, and
      * the struct, its own table, says what the pins are.
      */
     @Test
@@ -1496,7 +1496,7 @@ class ScriptMemberProcessorTest {
     // ---- javadoc as text ----
 
     /**
-     * ⭐ A javadoc becomes what an author reads: inline tags as their text — code kept whole, generics and all — a
+     * A javadoc becomes what an author reads: inline tags as their text — code kept whole, generics and all — a
      * link as its label or its member, HTML out but for paragraphs and bullets, entities decoded; {@code @param}
      * and {@code @return} taken apart, and any other block tag left out.
      */
@@ -1543,7 +1543,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⭐ <b>Every key a member's text is translated under, with its English</b> — what a translation is checked
+     * Every key a member's text is translated under, with its English — what a translation is checked
      * against. The name in words, the javadoc whole, the keywords; a parameter's label under the shared
      * {@code es.pin.<name>} unless it names its own, and its line; the result's; never the hidden run parameter; and
      * the class's own name when its folder is its own.
@@ -1649,7 +1649,7 @@ class ScriptMemberProcessorTest {
     }
 
     /**
-     * ⚠️ The processor lists a name's English as {@link ScriptMemberProcessor#words}, the node shows
+     * The processor lists a name's English as {@link ScriptMemberProcessor#words}, the node shows
      * {@code MemberDocs.words}: two copies of one rule (the processor depends on nothing), held together here.
      */
     @ParameterizedTest

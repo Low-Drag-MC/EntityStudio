@@ -84,8 +84,8 @@ class BlendProfileTest {
             float[] weights =
                     profile(mode, new BlendProfile.Entry("chest", 0.5f, false)).expand(skeleton, null);
             assertEquals(0.5f, weightOf(skeleton, weights, "chest"), mode + " honours its entry");
-            // ⚠️ The opposite default from a mask, and the reason: a bone nobody mentioned should
-            // cross-fade exactly as it would with no profile at all.
+            // the opposite default from a mask, and the reason: a bone nobody mentioned should cross-fade exactly as it
+            // would with no profile at all
             assertEquals(1f, weightOf(skeleton, weights, "root"), mode + " leaves the rest alone");
             assertEquals(1f, weightOf(skeleton, weights, "hand_l"), mode + " leaves the rest alone");
         }
@@ -136,9 +136,8 @@ class BlendProfileTest {
     @Test
     void reversingTheEntriesReversesTheAnswer() {
         Skeleton skeleton = humanoid();
-        // ⚠️ The same two entries the other way round: the arm now overwrites the exclusion. If this
-        // ever stops differing, order has stopped being honoured and every "except the hand" mask in
-        // the library silently gained a hand.
+        // the same two entries the other way round: the arm now overwrites the exclusion. If this ever stops
+        // differing, order has stopped being honoured and every "except the hand" mask silently gained a hand
         float[] weights = profile(
                         BlendProfileMode.BLEND_MASK,
                         new BlendProfile.Entry("hand_l", 0f, true),
@@ -207,8 +206,8 @@ class BlendProfileTest {
         BlendProfile read = after.profile("Upper Body");
         assertTrue(read != null, "the table came back");
         assertEquals(before.mode(), read.mode());
-        // ⚠️ Asserted as a LIST, duplicate bone name and all. A map-shaped codec would round-trip
-        // every value here and still be wrong: the third entry has to stay third, and has to stay.
+        // asserted as a LIST, duplicate bone name and all. A map-shaped codec would round-trip every value here and
+        // still be wrong: the third entry has to stay third, and has to stay
         assertEquals(before.entries(), read.entries());
     }
 

@@ -11,17 +11,13 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What a layered move leaves behind on the tick it ends.</b>
+ * What a layered move leaves behind on the tick it ends: the one part with an effect after the move is gone, and so
+ * a timing question. It is collected while the finished move is dropped, at the top of the group's generate, and
+ * consumed later in the same solver step, on a tick where the group itself usually contributes nothing.
  *
- * <p>The one part of a layered move that has an effect <i>after</i> the move is gone, which makes it
- * the one part with a timing question worth testing: it is collected while the finished move is
- * dropped, at the top of the group's generate, and consumed later in the same solver step — on a
- * tick where the group itself usually contributes nothing at all.
- *
- * <p>That is why {@link #aResidualReachesTheStateThroughTheSolver} runs the real solver rather than
- * the group alone. Gating the application on "did the group contribute" would pass every test in
- * this file that only calls {@code generate}, and would make the feature fire only in the rare case
- * where some other move happened to still be running.
+ * <p>That is why {@link #aResidualReachesTheStateThroughTheSolver} runs the real solver rather than the group alone:
+ * gating the application on "did the group contribute" would pass every test here that only calls {@code generate},
+ * and fire only when some other move happened to still be running.
  */
 class FinishVelocityTest {
 
@@ -187,13 +183,11 @@ class FinishVelocityTest {
     }
 
     /**
-     * <b>The whole thing, through the real solver, with a mode that has never heard of it.</b>
-     *
-     * <p>The tick a move ends on is a tick where the group contributes nothing — the move was
-     * dropped before generating — so this is the case an implementation that applied the residual
-     * "along with the layered contribution" would silently never reach. Walking is decelerating from
-     * the dash speed at its own braking rate, so the two possible answers are far apart: 10 if the
-     * residual never arrived, 0 if it did.
+     * The whole thing, through the real solver, with a mode that has never heard of it. The tick a move ends on is
+     * one where the group contributes nothing (the move was dropped before generating), so an implementation that
+     * applied the residual "along with the layered contribution" would silently never reach it. Walking decelerates
+     * from the dash speed at its own braking rate, so the two answers are far apart: 10 if the residual never
+     * arrived, 0 if it did.
      */
     @Test
     void aResidualReachesTheStateThroughTheSolver() {
@@ -295,10 +289,9 @@ class FinishVelocityTest {
     }
 
     /**
-     * ⚠️ A move cancelled between two ticks has not left yet — it leaves through the next flush,
-     * with its finish velocity — and a snapshot taken in between is the one a replay starts from.
-     * Dropped from the copy, the replay never applied the velocity the original tick did. Unreal's
-     * group copies its pending cancellations the same way.
+     * A move cancelled between two ticks has not left yet (it leaves through the next flush, with its finish
+     * velocity), and a snapshot taken in between is the one a replay starts from. Dropped from the copy, the replay
+     * never applied the velocity the original tick did. Unreal's group copies its pending cancellations the same way.
      */
     @Test
     void aSnapshotTakenMidCancelStillHandsOnTheFinishVelocity() {
@@ -334,12 +327,9 @@ class FinishVelocityTest {
     }
 
     /**
-     * A snapshot does not carry a pending residual.
-     *
-     * <p>It cannot legitimately have one — the residual is produced and consumed inside a single
-     * solver step — so this is a guard on the claim rather than on a behaviour: if the field ever
-     * outlives a step, a rollback would replay a tick with a dead move's parting velocity applied to
-     * it, which is precisely the class of bug that layered moves exist to remove.
+     * A snapshot does not carry a pending residual. It cannot legitimately have one (the residual is produced and
+     * consumed inside one solver step), so this guards the claim rather than a behaviour: if the field ever outlived a
+     * step, a rollback would replay a tick with a dead move's parting velocity applied to it.
      */
     @Test
     void aRestoredStateHasNoPendingResidual() {

@@ -30,18 +30,13 @@ import org.junit.jupiter.api.Test;
  * Calling native functions — how the node library grows without the instruction set growing.
  *
  * <p>The interesting cases are the seams: that arguments of different widths are gathered
- * correctly, that a function can reach the <b>host</b> (which is the only way a graph will ever ask
+ * correctly, that a function can reach the host (which is the only way a graph will ever ask
  * the world anything), and that the two rules the compiler enforces — the function must exist, and
  * it must be pure — fail at compile time rather than at frame 1 of a thousand entities.
  *
- * <h2>Why the host changed</h2>
- *
- * <p>These tests used to hang the call off an Event Graph, which wrote the result into a variable
- * the test read out of the parameter block. The Event Graph is a KilaGraph blueprint now and has no
- * such node, so the calls here sit in the two islands {@code ExprCompiler} still serves: a
- * <b>pose graph value pin</b> (Blend's alpha) for most of them, and a <b>transition rule</b> for
- * {@link #callsWorkInTransitionRulesToo}, which exists precisely to say a call is not a value-pin
- * privilege. No test was dropped.
+ * <p>The calls sit in two of the hosts {@code ExprCompiler} serves (the Event Graph is a KilaGraph blueprint and does
+ * not come through it): a pose graph value pin (Blend's alpha) for most of them, and a transition rule for
+ * {@link #callsWorkInTransitionRulesToo}, which exists to say a call is not a value-pin privilege.
  */
 class NativeCallTest {
 
@@ -58,7 +53,7 @@ class NativeCallTest {
     /**
      * The observation point: a native function that records every component it is handed.
      *
-     * <p>Both surviving hosts narrow their result to ONE float — a value pin reads
+     * <p>Both of these hosts narrow their result to ONE float — a value pin reads
      * {@code regs[resultRegister()]}, a transition rule reads {@code > 0.5}. Two tests here are
      * about a call whose result is three registers wide, and reading only the first would leave
      * them asserting nothing about the other two. An argument block is where a wide value is still
@@ -324,9 +319,9 @@ class NativeCallTest {
     /**
      * Side effects are refused everywhere.
      *
-     * <p>The Event Graph is defined as pure derivation (doc 16 D1), and purity is also the
-     * precondition for ever moving it off the render thread — a rule that has to exist before the
-     * first impure function does, not after.
+     * <p>Expression programs are pure derivation (doc 16 D1), and purity is also the precondition for
+     * ever running them off the render thread — a rule that has to exist before the first impure
+     * function does, not after.
      */
     @Test
     void anImpureFunctionIsRefused() {

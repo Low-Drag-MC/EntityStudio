@@ -16,18 +16,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Every argument type must be registered before a packet can arrive, on both sides.</b>
+ * Every argument type must be registered before a packet can arrive, on both sides.
  *
- * <p>⚠️ Why this matters more than the usual registry: an rpc's declaration is checked with a
- * <b>digest</b>, and the digest folds each argument's id. A type that one side has registered and
- * the other has not does not produce a missing type — it produces two different digests, and a
- * digest mismatch drops <b>every</b> remote call on that entity, silently. Registration by
- * class-load is exactly the shape that gives one side a type and not the other, which is the bug
+ * <p>Why this matters more than the usual registry: an rpc's declaration is checked with a digest, and the digest folds
+ * each argument's id. A type that one side has registered and the other has not does not produce a missing type — it
+ * produces two different digests, and a digest mismatch drops every remote call on that entity, silently. Registration
+ * by class-load is exactly the shape that gives one side a type and not the other, which is the bug
  * {@code LayeredMovesBootstrapTest} was written for after a multi-process run found it.
  *
- * <p>So the types are registered eagerly from common setup, and this covers the half such a fix
- * always leaves behind: <b>somebody adds a second class full of types and forgets to bootstrap
- * it</b>.
+ * <p>So the types are registered eagerly from common setup, and this covers the half such a fix always leaves behind:
+ * somebody adds a second class full of types and forgets to bootstrap it.
  */
 class RpcArgTypesBootstrapTest {
 
@@ -61,15 +59,13 @@ class RpcArgTypesBootstrapTest {
     }
 
     /**
-     * <b>Every class in this build that declares argument types is one common setup bootstraps.</b>
+     * Every class in this build that declares argument types is one common setup bootstraps. Read off the compiled
+     * classes rather than a hand-kept list, because the hand-kept list is the thing being checked — the same trick
+     * {@code LayeredMovesBootstrapTest} uses.
      *
-     * <p>Read off the compiled classes rather than a hand-kept list, because the hand-kept list is
-     * the thing being checked — the same trick {@code LayeredMovesBootstrapTest} uses.
-     *
-     * <p>⚠️ The classes are loaded with {@code initialize = false} and only their <b>fields</b> are
-     * read. Touching a constant would run the class's initialiser and register its types, at which
-     * point the registry would answer "yes, all present" for a class nobody bootstraps — the guard
-     * would pass while the bug was still there.
+     * <p>The classes are loaded with {@code initialize = false} and only their fields are read. Touching a constant
+     * would run the class's initialiser and register its types, at which point the registry would answer "yes, all
+     * present" for a class nobody bootstraps — the guard would pass while the bug was still there.
      */
     @Test
     void everyClassDeclaringArgumentTypesIsBootstrapped() throws Exception {

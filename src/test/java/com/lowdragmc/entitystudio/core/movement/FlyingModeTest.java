@@ -9,9 +9,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Creative flight, against the speeds a creative player already has in their hands.
  *
- * <p>What is tested is the physics that {@code Player.travel} used to do and that cancelling
- * {@code travel} took away. The <i>toggle</i> is tested in {@link FlightToggleTest}: it is a request
- * now rather than vanilla's double tap, so it is reachable from here in a way it never was.
+ * <p>The physics {@code Player.travel} used to do and that cancelling {@code travel} took away. The toggle is tested
+ * in {@link FlightToggleTest}.
  */
 class FlyingModeTest {
 
@@ -36,7 +35,7 @@ class FlyingModeTest {
     }
 
     /**
-     * <b>Gravity is off.</b> The first thing anybody notices about creative flight, and the thing
+     * Gravity is off. The first thing anybody notices about creative flight, and the thing
      * that stopped working when {@code travel} was cancelled.
      */
     @Test

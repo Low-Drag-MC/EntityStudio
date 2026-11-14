@@ -14,15 +14,10 @@ import org.junit.jupiter.api.Test;
 /**
  * A correction has to arrive as the state the authority was actually in.
  *
- * <p>The interesting cases are the absences. A block the sender never allocated, a block the
- * receiver has but the sender does not — both are silent when got wrong, and both change what the
- * replay after the correction computes.
- *
- * <p>Note what is no longer here: the codec used to write blocks under their id into a
- * {@code CompoundTag}, so "a block absent from the tag is cleared" had to be a rule and had to be
- * tested. Every field is written every time now, and a block the sender never allocated writes its
- * defaults — which is precisely what {@link MoveState#matches} already means by a missing slot. The
- * behaviour the old rule produced is asserted below; it is simply no longer produced by a rule.
+ * <p>The interesting cases are the absences: a block the sender never allocated, a block the receiver has but the
+ * sender does not. Both are silent when got wrong, and both change what the replay after the correction computes.
+ * Every field is written every time, so a block the sender never allocated writes its defaults, which is what
+ * {@link MoveState#matches} means by a missing slot; there is no separate "absent block is cleared" rule.
  */
 class MoveStateCodecTest {
 
@@ -30,8 +25,7 @@ class MoveStateCodecTest {
         MoveState state = new MoveState();
         state.modeId = MovementModes.WALKING;
         state.velocity.set(1.5f, -0.25f, 3.75f);
-        // non-zero on purpose: every field here has to be one a missing line in the codec would
-        // change, and a facing of zero round-trips perfectly through a codec that never wrote it
+        // non-zero on purpose: a facing of zero round-trips perfectly through a codec that never wrote it
         state.yaw = -117.5f;
         state.pitch = 12.25f;
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
@@ -64,12 +58,10 @@ class MoveStateCodecTest {
     }
 
     /**
-     * <b>The fields a watcher never sees still travel here.</b>
-     *
-     * <p>{@code airTicks} and {@code jumpWasHeld} carry no {@code NET} flag — one changes every tick
-     * while airborne and the other is an edge detector for an input a watcher does not have — but a
-     * replay has to reproduce both or it diverges on the first jump after a correction. This is the
-     * whole reason the two channels ask the same schema for different masks.
+     * The fields a watcher never sees still travel here. {@code airTicks} and {@code jumpWasHeld} carry no
+     * {@code NET} flag (one changes every airborne tick, the other is an edge detector for an input a watcher does not
+     * have), but a replay must reproduce both or diverge on the first jump after a correction. That is why the two
+     * channels ask the same schema for different masks.
      */
     @Test
     void aCorrectionCarriesTheFieldsAWatcherIsNotSent() {
@@ -90,19 +82,16 @@ class MoveStateCodecTest {
     }
 
     /**
-     * <b>Where the body is, how fast it goes and which way it points are all broadcast</b> — one
-     * frame's of each.
+     * Where the body is, how fast it goes and which way it points are all broadcast, one frame's of each.
      *
-     * <p>A watching client draws the body as the server had it at a frame of its timeline
-     * ({@code ProxyTimeline}), and vanilla's position and motion packets cannot be that frame's: they
-     * leave before the entity ticks, every second or third tick, with no frame on them. So the
-     * location, the platform it is measured against and the velocity travel with the rest.
+     * <p>A watching client draws the body as the server had it at a frame of its timeline ({@code ProxyTimeline}),
+     * and vanilla's position and motion packets cannot be that frame's: they leave before the entity ticks, every
+     * second or third tick, with no frame on them. So location, the platform it is measured against and velocity
+     * travel with the rest.
      *
-     * <p>The body's orientation never had a vanilla donor. What vanilla broadcasts is {@code yRot},
-     * which is where the entity is <b>looking</b>; the body angle is {@code yBodyRot} and it is not
-     * replicated at all — each client re-derives it from the direction it watches the entity travel
-     * in, which is the very behaviour this project replaces: a strafing character facing its travel
-     * direction on every screen except its own. Roll has no home on an entity in any form.
+     * <p>Vanilla broadcasts {@code yRot}, where the entity is looking; the body angle {@code yBodyRot} is not
+     * replicated, and each client re-derives it from the travel it watches, which is what makes a strafing character
+     * face its travel direction on every screen but its own. Roll has no home on an entity at all.
      */
     @Test
     void theBodysFrameIsBroadcastWhole() {
@@ -158,12 +147,9 @@ class MoveStateCodecTest {
     }
 
     /**
-     * <b>A block the sender does not have clears the one the receiver does.</b>
-     *
-     * <p>The case that matters and the one that is easy to get wrong: leaving the receiver's own
-     * block standing reconstructs a state the authority was never in — legs still grounded, a jump
-     * budget still spent — and the replay from that state diverges immediately. Every other
-     * assertion here would still pass.
+     * A block the sender does not have clears the one the receiver does. Leaving the receiver's own block standing
+     * reconstructs a state the authority was never in (legs still grounded, a jump budget still spent), and the replay
+     * from it diverges immediately; every other assertion here would still pass.
      */
     @Test
     void aBlockTheSenderLacksIsClearedNotKept() {
@@ -173,9 +159,8 @@ class MoveStateCodecTest {
         CharacterMovementComponent target = legged(walking());
         assertTrue(target.state().block(CharacterMoveBlock.TYPE).grounded, "set up grounded");
 
-        // ⚠️ The SENDER is a legged mover too — it simply never allocated the block. A sender of a
-        // different kind would be a different shape and the digest would refuse the message, which
-        // is a different property and is asserted below.
+        // The sender is a legged mover too that never allocated the block. A sender of another kind would be a
+        // different shape the digest refuses, a different property asserted below.
         MoveStateCodec.read(MoveStateCodec.write(legged(bare)), target, target.state());
 
         CharacterMoveBlock legs = target.state().peek(CharacterMoveBlock.TYPE);
@@ -184,25 +169,20 @@ class MoveStateCodecTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A block registered after a mover's schema was built invalidates it.</b>
+     * A block registered after a mover's schema was built invalidates it; this is why the schema is cached against a
+     * generation rather than in a {@code static final}. A block registers when its declaring class is first loaded (a
+     * third party's mode, the first time anything touches it), changing the shape every mover of that kind describes.
+     * A mover holding the older schema keeps writing it, so every correction after that is refused for a shape
+     * mismatch while the mover, the block and the asset all look correct.
      *
-     * <p>The failure this guards is the reason the schema is cached against a generation rather than
-     * in a {@code static final}. A block registers when its declaring class is first loaded — a
-     * third party's mode, the first time anything touches it — and that changes the shape every
-     * mover of that kind describes. A mover holding a schema built before that point keeps writing
-     * the old one, so <b>every correction after it is refused for a shape mismatch</b>, with the
-     * mover, the block and the asset all looking perfectly correct.
-     *
-     * <p>⚠️ The block registered here is a <b>third party's</b>, declared in this file, and it is
-     * one the mover keeps — otherwise the rebuilt schema would be identical to the stale one and a
-     * cache that never noticed would pass. That first version of this test did exactly that, and the
-     * mutation which deletes the generation check survived it.
+     * <p>The block registered here is a third party's, declared in this file, and one the mover keeps: otherwise the
+     * rebuilt schema equals the stale one and a cache that never noticed would pass (an earlier version of this test
+     * let the mutation deleting the generation check survive that way).
      */
     @Test
     void aBlockRegisteredLaterInvalidatesAMoversSchema() {
-        // ⚠️ The mover's schema is built and cached BEFORE the block exists. It keeps the block
-        // only once the mode is told to name it, which is the closest a test on one machine can get
-        // to "another mod's class loaded halfway through the session".
+        // The schema is built and cached before the block exists, and keeps it only once the mode names it: the
+        // closest one machine gets to "another mod's class loaded halfway through the session".
         LateBlockMover mover = new LateBlockMover();
         int before = mover.moveStateSchema().size();
         assertTrue(
@@ -221,10 +201,7 @@ class MoveStateCodecTest {
                 "and the new block's fields are in it: " + fieldNames(mover.moveStateSchema()));
     }
 
-    /**
-     * A block whose class is loaded on demand — the shape of a third party's, and the reason the
-     * registry has a generation at all.
-     */
+    /** A block whose class is loaded on demand: the shape of a third party's, and why the registry has a generation. */
     static final class LateBlock implements MoveStateBlock {
 
         static final ESStateSchema<LateBlock> SCHEMA = ESStateSchema.<LateBlock>builder()
@@ -285,16 +262,12 @@ class MoveStateCodecTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A mover that cannot walk has no walking state — anywhere.</b>
+     * A mover that cannot walk has no walking state anywhere: a third party's dragon mover does not carry a
+     * character's jump budget. The schema once folded in every registered block, written as defaults on every
+     * correction, snapshot and save and counted against the 64-field ceiling.
      *
-     * <p>The question this whole shape exists to answer: "I integrate this and make a dragon's
-     * mover, do I still have to carry a character's jump budget?" The schema used to fold in every
-     * block anybody had registered, so the answer was yes — as defaults, but written on every
-     * correction, every snapshot and every save, and counted against a 64-field ceiling shared by
-     * every feature in the game.
-     *
-     * <p>Asserted on <b>both</b> movers, because "the dragon has no character fields" is only half
-     * of it: a schema that dropped them from everybody would pass that assertion and break walking.
+     * <p>Asserted on both movers: a schema that dropped the character fields from everybody would pass the dragon's
+     * half and break walking.
      */
     @Test
     void aMoverWithoutLegsCarriesNoLegState() {
@@ -315,13 +288,9 @@ class MoveStateCodecTest {
     }
 
     /**
-     * <b>…and the two shapes refuse each other's corrections rather than decoding them.</b>
-     *
-     * <p>This is the half that makes the per-mover schema safe rather than dangerous. Two kinds of
-     * mover now describe their state differently, so the thing to prove is that a message from one
-     * cannot be read as the other — which is exactly what the field count and digest in front of
-     * every correction are for. Without it, a dragon's correction read as a character's would put
-     * one number into another's field with nothing thrown.
+     * And the two shapes refuse each other's corrections rather than decoding them, which is what makes the
+     * per-mover schema safe: the field count and digest in front of every correction are for this. Without them a
+     * dragon's correction read as a character's would put one number into another's field with nothing thrown.
      */
     @Test
     void aCorrectionFromAnotherKindOfMoverIsRefused() {
@@ -344,9 +313,8 @@ class MoveStateCodecTest {
     }
 
     /**
-     * A mover whose modes keep no state of their own — a lift, a cutscene rig, a dragon that only
-     * ever hovers. Declared here rather than shipped, because the point is that <b>anybody</b> can
-     * write one and it costs them nothing they do not use.
+     * A mover whose modes keep no state of their own: a lift, a cutscene rig, a dragon that only hovers. Declared here
+     * rather than shipped, because the point is that anybody can write one and pay for nothing they do not use.
      */
     private static final class HoveringMover extends MovementComponent {
         @Override
@@ -391,13 +359,10 @@ class MoveStateCodecTest {
     }
 
     /**
-     * <b>Blocks are folded into the schema by id order, not by registration order.</b>
-     *
-     * <p>The mask addresses a block's fields by position, and registration order depends on which
-     * mod's class happened to load first — two installations that agree on every block can disagree
-     * on every index. Asserted on the ordering rather than on a round trip, because a positional
-     * encoding round-trips perfectly against itself and only fails between two machines, which no
-     * test on one machine can reproduce.
+     * Blocks are folded into the schema by id order, not registration order. The mask addresses fields by position,
+     * and registration order depends on which mod's class loaded first, so two installations agreeing on every block
+     * could disagree on every index. Asserted on the ordering, because a positional encoding round-trips perfectly
+     * against itself and only fails between two machines.
      */
     @Test
     void blocksAreFoldedInByIdOrderNotRegistrationOrder() {
@@ -423,11 +388,9 @@ class MoveStateCodecTest {
     }
 
     /**
-     * A correction written against a different set of fields is dropped, not decoded.
-     *
-     * <p>The two ends run the same build but do not necessarily load the same classes at the same
-     * moment — a block registers when its mode's class is first touched — and a correction decoded
-     * one field out of step would put a jump budget into a coyote timer with nothing thrown.
+     * A correction written against a different set of fields is dropped, not decoded. The two ends run the same
+     * build but need not load the same classes at the same moment, and a correction decoded one field out of step
+     * would put a jump budget into a coyote timer with nothing thrown.
      */
     @Test
     void aCorrectionWrittenAgainstAnotherShapeIsDropped() {

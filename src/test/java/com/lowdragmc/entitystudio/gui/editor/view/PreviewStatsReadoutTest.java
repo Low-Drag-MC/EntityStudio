@@ -8,7 +8,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * What the Display Info corner <b>says</b> — the readout as text, which is the half of it that can
+ * What the Display Info corner says — the readout as text, which is the half of it that can
  * be wrong in a way a screenshot cannot show.
  *
  * <p>{@link PreviewStats#lines} takes the frame rate rather than asking the client for it, which is
@@ -47,7 +47,7 @@ class PreviewStatsReadoutTest {
     }
 
     /**
-     * ⚠️ A viewport that has not been drawn yet has measured nothing, and "0.00 ms" is a different
+     * A viewport that has not been drawn yet has measured nothing, and "0.00 ms" is a different
      * claim from "no reading": one of them says this preview is free.
      */
     @Test
@@ -58,7 +58,7 @@ class PreviewStatsReadoutTest {
     }
 
     /**
-     * ⚠️ Below a millisecond it is printed to three decimals — that is where these readings live
+     * Below a millisecond it is printed to three decimals — that is where these readings live
      * (a clip preview evaluating one animation measures thousandths), and rounded to two of them a
      * real measurement prints as "0.00 ms", which is what nothing-measured looks like.
      */

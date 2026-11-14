@@ -12,7 +12,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The modes run in the body's frame</b> (doc 43, R9.3): the solver turns the velocity and the
+ * The modes run in the body's frame (doc 43): the solver turns the velocity and the
  * stick so that the body's up is +y, every mode does its arithmetic as it always has, and what it
  * proposes is swept back in the world — so a body pulled sideways falls sideways, with no mode
  * knowing gravity can turn.
@@ -32,7 +32,7 @@ class GravityModesTest {
                 state, input, env, SharedSettings.defaults(), Worlds.characterTable(), world, new MoveSolver.Scratch());
     }
 
-    /** ⭐ Pulled toward +x, a falling body falls toward +x — by exactly what it falls down by otherwise. */
+    /** Pulled toward +x, a falling body falls toward +x — by exactly what it falls down by otherwise. */
     @Test
     void aBodyPulledSidewaysFallsSideways() {
         MoveState down = Worlds.in(MovementModes.FALLING);
@@ -220,7 +220,7 @@ class GravityModesTest {
 
     /**
      * An up that is not the gravity's keeps only the part of the gravity along it — Unreal's
-     * {@code VelocityWithGravity.Dot(UpDirection)} ({@code FallingMode.cpp:119-141}), which sets the
+     * {@code VelocityWithGravity.Dot(UpDirection)} (falling mode's {@code GenerateMove}), which sets the
      * vertical from that dot product and drops the rest.
      */
     @Test
@@ -235,7 +235,7 @@ class GravityModesTest {
         assertEquals(along, env.gravityFor(-1f), 1e-5f);
     }
 
-    /** ⭐ Stood on the +x wall with the world's gravity, nothing pulls along the body's up: it floats. */
+    /** Stood on the +x wall with the world's gravity, nothing pulls along the body's up: it floats. */
     @Test
     void aBodyWhoseUpIsAcrossTheGravityFloats() {
         MoveState state = Worlds.in(MovementModes.FALLING);

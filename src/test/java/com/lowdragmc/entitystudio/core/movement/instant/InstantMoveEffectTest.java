@@ -16,11 +16,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What each instant effect does to a body</b>, and that it survives the wire.
- *
- * <p>The channel exists so an impulse applied by a predicting client is applied identically by the
- * server simulating the same tick — so "it encodes and decodes to the same thing" is not a
- * housekeeping test here, it is the property the feature is for.
+ * What each instant effect does to a body, and that it survives the wire. The channel exists so an impulse applied by
+ * a predicting client is applied identically by the server simulating the same tick, so "it encodes and decodes to
+ * the same thing" is not housekeeping here: it is the property the feature is for.
  */
 class InstantMoveEffectTest {
 
@@ -102,13 +100,10 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⭐⭐ <b>A teleport that finds nowhere to land does not half-happen.</b>
-     *
-     * <p>Unreal's {@code TeleportTo} resolves the destination and can refuse; ours does the same,
-     * and the point of the return value is this test. A teleport that turned the body and then
-     * failed to move it would be exactly the partially-applied effect this whole channel exists to
-     * avoid — and it would be invisible, because the facing is not where anybody looks when a
-     * teleport does not happen.
+     * A teleport that finds nowhere to land does not half-happen. Unreal's {@code TeleportTo} resolves the destination
+     * and can refuse; ours does the same, and the return value exists for this. A teleport that turned the body and
+     * then failed to move it would be the partially-applied effect this channel exists to avoid, and invisible: the
+     * facing is not where anybody looks when a teleport does not happen.
      */
     @Test
     void aTeleportWithNowhereToLandChangesNothing() {
@@ -125,9 +120,8 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⚠️ Replaces rather than adds, which is Unreal's behaviour: a body already falling fast would
-     * otherwise get a jump that barely showed, so the same button would do different things
-     * depending on when it was pressed.
+     * Replaces rather than adds, as Unreal does: a body already falling fast would otherwise get a jump that barely
+     * showed, so the same button would do different things depending on when it was pressed.
      */
     @Test
     void aJumpImpulseReplacesTheVerticalAndLeavesTheRest() {
@@ -141,9 +135,8 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⭐ Into the mover's own air mode — Unreal reads {@code AirMovementModeName} off the shared
-     * settings. It used to name the stock falling mode outright, so a mover whose air is a glide
-     * jumped into a mode its settings never mentioned.
+     * Into the mover's own air mode, as Unreal reads {@code AirMovementModeName} off the shared settings. Naming the
+     * stock falling mode outright once jumped a mover whose air is a glide into a mode its settings never mentioned.
      */
     @Test
     void aJumpImpulseGoesIntoTheMoversOwnAirMode() {
@@ -158,9 +151,9 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⚠️ And only into a mode the body has — Unreal's state machine refuses one it does not
-     * ({@code MovementModeStateMachine.cpp:166-173}). Written blind, the body was in no mode at all
-     * and the solver skipped every tick of it: a jump that froze it where it stood.
+     * And only into a mode the body has, as Unreal's state machine refuses one it does not
+     * ({@code UMovementModeStateMachine::QueueNextModeInternal}). Written blind, the body was in no mode at all and
+     * the solver skipped every tick of it: a jump that froze it where it stood.
      */
     @Test
     void aJumpImpulseIntoAModeTheBodyLacksLeavesTheMode() {
@@ -176,9 +169,9 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⭐ A jump off a moving platform keeps the platform's velocity — Unreal's
-     * ({@code BasicInstantMovementEffects.cpp:224-246}). The body used to leave the deck with only
-     * its own, and the deck sailed on beneath it.
+     * A jump off a moving platform keeps the platform's velocity, as Unreal's
+     * {@code FJumpImpulseEffect::ApplyMovementEffect}; without it the body leaves the deck with only its own velocity
+     * and the deck sails on beneath it.
      */
     @Test
     void aJumpImpulseKeepsThePlatformsVelocity() {
@@ -211,8 +204,8 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⭐ The mode is forced <b>before</b> the impulse, and that ordering is the point of the field:
-     * a launch left in the walking mode has its impulse eaten by ground friction on the same tick.
+     * The mode is forced before the impulse, and that ordering is the point of the field: a launch left in the walking
+     * mode has its impulse eaten by ground friction on the same tick.
      */
     @Test
     void applyVelocityCanForceTheModeFirst() {
@@ -229,9 +222,8 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⭐ <b>Changing the mode is an instant effect</b> — Unreal's own summary of this channel lists
-     * "changing Movement Modes directly" as one of its uses, which is why there is no fourth
-     * channel for {@code QueueNextMode}.
+     * Changing the mode is an instant effect: Unreal's own summary of this channel lists "changing Movement Modes
+     * directly" as one of its uses, which is why there is no fourth channel for {@code QueueNextMode}.
      */
     @Test
     void changingModeSaysWhetherAnythingChanged() {
@@ -241,8 +233,8 @@ class InstantMoveEffectTest {
         assertTrue(roundTrip(ChangeModeEffect.to("es:falling")).apply(state, new Recording()));
         assertEquals("es:falling", state.modeId);
 
-        // ⚠️ Answering false for a no-op is the contract: the caller uses it to decide whether the
-        // mode has to be re-read, and saying "changed" when nothing did costs that every tick.
+        // Answering false for a no-op is the contract: the caller uses it to decide whether the mode has to be
+        // re-read, and saying "changed" when nothing did costs that every tick.
         assertFalse(
                 roundTrip(ChangeModeEffect.to("es:falling")).apply(state, new Recording()),
                 "already there, and not asked to re-enter");
@@ -251,9 +243,9 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * A mode an effect put the body in was <b>asked for</b> ({@link MoveState#modeRequested}), which
-     * is what lets flight entered this way stay without the game's leave to fly — and a velocity that
-     * names no mode leaves the mark as it found it.
+     * A mode an effect put the body in was asked for ({@link MoveState#modeRequested}), which is what lets flight
+     * entered this way stay without the game's leave to fly; a velocity that names no mode leaves the mark as it found
+     * it.
      */
     @Test
     void aModeAnEffectPutsTheBodyInIsOneItAskedFor() {
@@ -272,8 +264,8 @@ class InstantMoveEffectTest {
         roundTrip(ApplyVelocityEffect.of(0f, 9f, 0f)).apply(pushed, new Recording());
         assertFalse(pushed.modeRequested, "a push alone asks for no mode");
 
-        // ⚠️ and asking for the mode the body is already in asks for it all the same: flight a
-        // rule let it into is flight the game now means it to keep
+        // and asking for the mode the body is already in asks for it all the same: flight a rule let it into is
+        // flight the game now means it to keep
         MoveState already = new MoveState();
         already.modeId = "es:flying";
         assertFalse(roundTrip(ChangeModeEffect.to("es:flying")).apply(already, new Recording()), "nothing changed");
@@ -286,13 +278,12 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A mode the body does not have is ignored</b>, as Unreal's {@code QueueNextMode}
-     * ignores an unregistered one. Written, it froze the body: the solver finds no mode of that name
-     * and returns from every tick — and a request can suggest a mode now, so a client could do it
-     * to its own body on purpose.
+     * A mode the body does not have is ignored, as Unreal's {@code QueueNextMode} ignores an unregistered one. Written,
+     * it froze the body: the solver finds no mode of that name and returns from every tick, and since a request can
+     * suggest a mode, a client could do it to its own body on purpose.
      *
-     * <p>And said, as Unreal says it ({@code MovementModeStateMachine.cpp:172}): ignored in silence, a mode
-     * name that does not match is indistinguishable from one that was never asked for.
+     * <p>And said, as Unreal logs it: ignored in silence, a mode name that does not match is indistinguishable from one
+     * that was never asked for.
      */
     @Test
     void aModeTheBodyDoesNotHaveIsIgnoredAndSaidSo() {
@@ -316,8 +307,8 @@ class InstantMoveEffectTest {
     }
 
     /**
-     * ⚠️⚠️ Re-entering has to be <b>said out loud</b>, because the hooks are fired from a
-     * before/after comparison of the id and a re-entry is invisible to that by definition.
+     * Re-entering has to be said out loud, because the hooks are fired from a before/after comparison of the id and a
+     * re-entry is invisible to that by definition.
      */
     @Test
     void reenteringAsksForTheHooksExplicitly() {

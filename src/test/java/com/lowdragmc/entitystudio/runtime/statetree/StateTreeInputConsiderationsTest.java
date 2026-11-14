@@ -28,7 +28,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's Float Input and Enum Input considerations</b> ({@code StateTreeCommonConsiderations.cpp}), scored in a tree that
+ * Unreal's Float Input and Enum Input considerations ({@code StateTreeCommonConsiderations.cpp}), scored in a tree that
  * picks the child of highest utility. A score is read exactly by racing it against a Constant: the scored state is first, so
  * it wins a tie — it scores {@code s} when it beats a rival of {@code s} and loses to the next float up.
  */
@@ -137,8 +137,7 @@ class StateTreeInputConsiderationsTest {
         });
     }
 
-    // ------------------------------------------------------------------------------------------------------ Float
-    // Input
+    // ------------------------------------------------------------------------------------------------- Float Input
 
     /** No keys: the input placed in its range is the score, clamped to it. */
     @Test
@@ -226,7 +225,7 @@ class StateTreeInputConsiderationsTest {
         assertEquals("Scored", picked(tree), "the curve's 0.9, not the input's 0.3");
     }
 
-    // ------------------------------------------------------------------------------------------------------ Enum Input
+    // -------------------------------------------------------------------------------------------------- Enum Input
 
     private static void enumScore(float expected, Stance in, Consumer<EnumInput> pairs) {
         assertScore(expected, new EnumInput(), Stance.class, in, node -> pairs.accept(node.getNode()));

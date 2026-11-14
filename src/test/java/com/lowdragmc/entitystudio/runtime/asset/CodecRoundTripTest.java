@@ -27,9 +27,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * NBT round-trip tests. Uses net.minecraft NBT classes directly — they are self-contained
- * and need no game bootstrap, so this runs as plain JUnit (13's registry-dependent cases
- * go to GameTests instead).
+ * NBT round-trip tests. Minecraft's NBT classes need no game bootstrap, so this runs as plain JUnit; cases that
+ * depend on registries are GameTests instead.
  */
 class CodecRoundTripTest {
     private static final float EPS = 1e-6f;
@@ -135,7 +134,7 @@ class CodecRoundTripTest {
         assertTrue(back.withRootMotionEnabled(true).forceRootLock(), "and one survives setting the other");
     }
 
-    /** doc 30 §3.2 — and an ordinary clip must not grow a single byte for it. */
+    /** Additive settings (doc 30 §3.2); an ordinary clip must not grow a single byte for them. */
     @Test
     void theAdditiveSettingsSurviveTheFileAndAreAbsentForAnOrdinaryClip() {
         Clip plain = new Clip("c", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);

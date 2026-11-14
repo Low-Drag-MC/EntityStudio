@@ -21,18 +21,12 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>"Which way is it trying to go" is a different quantity from "which way is it going".</b>
+ * "Which way is it trying to go" is a different quantity from "which way is it going".
  *
- * <p>Unreal keeps {@code DirectionIntent} on the proposal and {@code MoveDirectionIntent} in the
- * replicated sync state. Both halves matter here:
- *
- * <ul>
- *   <li>They <b>come apart</b> exactly where it counts — a body walking into a wall has no
- *       velocity and full intent; a body on a conveyor has velocity and no intent.</li>
- *   <li>It <b>replicates</b>. A watcher's animation graph and its orientation warping read it, and
- *       input is not sent to watchers — so a remote copy deriving this from input derives it from
- *       nothing.</li>
- * </ul>
+ * <p>Unreal keeps {@code DirectionIntent} on the proposal and {@code MoveDirectionIntent} in the replicated sync
+ * state. Both halves matter: the two come apart exactly where it counts (a body walking into a wall has no velocity
+ * and full intent; a body on a conveyor has velocity and no intent); and it replicates, because a watcher's animation
+ * graph and orientation warping read it and input is not sent to watchers.
  */
 class DirectionIntentTest {
 
@@ -48,7 +42,7 @@ class DirectionIntentTest {
         return group.generate(state, input, env, settings, new MovementMixer(), out) ? out.mixMode : null;
     }
 
-    /** ⚠️ Zero is a real answer and "nothing said" is a different one — hence the flag. */
+    /** Zero is a real answer and "nothing said" is a different one — hence the flag. */
     @Test
     void aFreshProposalHasNoIntentRatherThanAZeroOne() {
         out.reset();
@@ -57,12 +51,11 @@ class DirectionIntentTest {
     }
 
     /**
-     * ⭐⭐ <b>A move that only adds velocity can still say which way the body is trying to go.</b>
+     * A move that only adds velocity can still say which way the body is trying to go.
      *
-     * <p>Unreal's mixer takes intent on its own rule — the move has some, the combination is not a
-     * full override, and the move is at least as important as the best so far — which is
-     * deliberately not the mix mode's rule. Intent is about the character's decision; the mix mode
-     * is about arithmetic.
+     * <p>Unreal's mixer takes intent on its own rule — the move has some, the combination is not a full override, and
+     * the move is at least as important as the best so far — deliberately not the mix mode's rule: intent is about the
+     * character's decision, the mix mode about arithmetic.
      */
     @Test
     void anAdditiveMoveCanStillSupplyIntent() {
@@ -74,7 +67,7 @@ class DirectionIntentTest {
         assertEquals(1f, out.directionIntent.z, 1e-5f);
     }
 
-    /** ⚠️ But a full override silences it: nothing about that body is its own decision any more. */
+    /** But a full override silences it: nothing about that body is its own decision any more. */
     @Test
     void aFullOverrideSuppressesIntent() {
         LayeredMoveGroup group = new LayeredMoveGroup();
@@ -102,7 +95,7 @@ class DirectionIntentTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A knockback does not make a body stop wanting to walk.</b>
+     * A knockback does not make a body stop wanting to walk.
      *
      * <p>The mixer takes the layers' intent only when they have one. Taken unconditionally, a
      * shove would overwrite the walking mode's intent with an empty one and the character would
@@ -125,10 +118,10 @@ class DirectionIntentTest {
     }
 
     /**
-     * ⭐⭐ <b>Every mode says which way the body is trying to go, not only walking</b> — Unreal's air and water
-     * helpers propose one as its ground one does ({@code AirMovementUtils.cpp:18-19},
-     * {@code WaterMovementUtils.cpp:12-13}). Only walking did here, so a body jumping, flying, swimming or climbing
-     * forward replicated "trying to do nothing", and a watcher's animation gated on it stopped mid-stride.
+     * Every mode says which way the body is trying to go, not only walking — Unreal's air and water helpers propose
+     * one as its ground one does ({@code ComputeControlledFreeMove}, {@code ComputeControlledWaterMove}). Only walking
+     * did here, so a body jumping, flying, swimming or climbing forward replicated "trying to do nothing", and a
+     * watcher's animation gated on it stopped mid-stride.
      */
     @Test
     void everyModeProposesTheIntentItWasGiven() {
@@ -150,7 +143,7 @@ class DirectionIntentTest {
     }
 
     /**
-     * ⚠️ Up and down are in a flier's and a swimmer's intent as far as they were asked for — the whole input, as
+     * Up and down are in a flier's and a swimmer's intent as far as they were asked for — the whole input, as
      * Unreal proposes it — and a swimmer sinking is the water's doing, not something it is trying to do.
      */
     @Test
@@ -180,7 +173,7 @@ class DirectionIntentTest {
         assertEquals(-1f, out.directionIntent.y, 1e-5f, "one asked to dive is");
     }
 
-    /** ⚠️ It is part of the state, so a snapshot that differs in it is a different state. */
+    /** It is part of the state, so a snapshot that differs in it is a different state. */
     @Test
     void theIntentIsPartOfWhatAStateIs() {
         MoveState walking = new MoveState();

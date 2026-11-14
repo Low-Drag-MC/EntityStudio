@@ -34,9 +34,7 @@ import java.util.Map;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-/**
- * <b>The modifier channel's rules</b>, each one stated as the thing that would break without it.
- */
+/** The modifier channel's rules, each one stated as the thing that would break without it. */
 class MovementModifierTest {
 
     private static final float DT = 1f / 20f;
@@ -55,11 +53,9 @@ class MovementModifierTest {
     // ---- the central claim: settings are derived, never written ----
 
     /**
-     * ⭐⭐⭐ <b>The authored settings are never touched, so a modifier needs no cleanup.</b>
-     *
-     * <p>Unreal writes the mover's properties on start and restores them from the class default
-     * object on end, and a rollback has to pair those up again by hand ({@code RollbackModifiers}).
-     * Deriving means "stopped being applied" IS the cleanup, with nothing to pair.
+     * The authored settings are never touched, so a modifier needs no cleanup. Unreal writes the mover's properties on
+     * start and restores them from the class default object on end, and a rollback has to pair those up again by hand
+     * ({@code RollbackModifiers}). Deriving means "stopped being applied" is the cleanup, with nothing to pair.
      */
     @Test
     void theAuthoredSettingsAreNeverWritten() {
@@ -101,14 +97,10 @@ class MovementModifierTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A slow reaches the water and the air, not just the ground.</b>
-     *
-     * <p>This is the defect the settings collection was built to fix. The swim and fly speeds were
-     * fields on {@code SwimmingMode} and {@code FlyingMode}, kept off the shared struct by a rule I
-     * invented ("at least two modes have to read it") — and a modifier derives <i>settings</i>, so
-     * a number on a mode is a number it cannot touch. Every movement debuff in the game silently
-     * stopped applying the moment the body stepped into a pond or took off, and went back to
-     * applying when it landed.
+     * A slow reaches the water and the air, not just the ground: the defect the settings collection was built to fix.
+     * A modifier derives settings, so a number kept on a mode is one it cannot touch; with the swim and fly speeds on
+     * {@code SwimmingMode} and {@code FlyingMode}, every movement debuff silently stopped applying in a pond or in the
+     * air.
      */
     @Test
     void aSlowReachesTheSwimAndFlySpeedsToo() {
@@ -140,7 +132,7 @@ class MovementModifierTest {
     }
 
     /**
-     * <b>A slow reaches the ladder, and leaves the fall alone.</b> The climb speeds are settings for this; air control
+     * A slow reaches the ladder, and leaves the fall alone. The climb speeds are settings for this; air control
      * and terminal velocity are settings too, but a slow changes neither in vanilla or in Unreal.
      */
     @Test
@@ -187,7 +179,7 @@ class MovementModifierTest {
     }
 
     /**
-     * <b>A project's own modifier reaches air control</b>, which Unreal keeps on its falling mode and we keep in a
+     * A project's own modifier reaches air control, which Unreal keeps on its falling mode and we keep in a
      * bundle for exactly this. Through the solver, so what is pinned is a body steering harder in the air rather than
      * a field holding a number.
      */
@@ -230,9 +222,8 @@ class MovementModifierTest {
     }
 
     /**
-     * ⚠️ <b>A modifier reaching for a bundle this mover does not carry does nothing</b> rather than
-     * throwing. A flying sword that declared no swimming numbers is a perfectly good mover, and a
-     * slow cast on it must slow whatever it does have.
+     * A modifier reaching for a bundle this mover does not carry does nothing rather than throwing. A flying sword that
+     * declared no swimming numbers is a perfectly good mover, and a slow cast on it must slow whatever it does have.
      */
     @Test
     void aModifierOnAMoverWithoutThoseBundlesIsHarmless() {
@@ -252,9 +243,8 @@ class MovementModifierTest {
     // ---- lifetimes ----
 
     /**
-     * ⚠️ A queued modifier becomes active at the start of the NEXT tick, never part-way through
-     * the one that queued it — otherwise it would apply to some substeps of a tick and not others,
-     * and which ones would depend on how the tick happened to be divided.
+     * A queued modifier becomes active at the start of the next tick, never part-way through the one that queued it;
+     * otherwise it would apply to some substeps of a tick and not others, depending on how the tick was divided.
      */
     @Test
     void aQueuedModifierStartsOnTheNextTick() {
@@ -355,8 +345,8 @@ class MovementModifierTest {
     }
 
     /**
-     * ⚠️ One per kind is Unreal's rule and its own note admits the limitation. Ours narrows it by
-     * tag, so two different slows both apply and two copies of the same one do not stack.
+     * One per kind is Unreal's rule, and its own note admits the limitation. Ours narrows it by tag, so two different
+     * slows both apply and two copies of the same one do not stack.
      */
     @Test
     void theSameModifierDoesNotStackButADifferentOneDoes() {
@@ -383,11 +373,9 @@ class MovementModifierTest {
     // ---- the other two kinds ----
 
     /**
-     * ⭐ <b>A cap only ever lowers, and two caps give the lower of the two.</b>
-     *
-     * <p>That is the whole reason it is not {@link ScaledSpeedModifier} with a small number: two
-     * scales multiply, so two independent half-slows make a quarter — right for debuffs and wrong
-     * for terrain, where two overlapping patches of mud are not four times as thick.
+     * A cap only ever lowers, and two caps give the lower of the two: the reason it is not {@link ScaledSpeedModifier}
+     * with a small number. Two scales multiply, so two half-slows make a quarter, right for debuffs and wrong for
+     * terrain, where two overlapping patches of mud are not four times as thick.
      */
     @Test
     void aSpeedCapLowersAndTwoCapsGiveTheLower() {
@@ -413,7 +401,7 @@ class MovementModifierTest {
                 "and a third, looser one does not loosen the tighter — caps do not compose upwards");
     }
 
-    /** ⚠️ And it leaves acceleration alone: a cap answers "how fast", not "how quickly you get there". */
+    /** And it leaves acceleration alone: a cap answers "how fast", not "how quickly you get there". */
     @Test
     void aSpeedCapDoesNotTouchAcceleration() {
         MoveState state = new MoveState();
@@ -427,9 +415,8 @@ class MovementModifierTest {
     }
 
     /**
-     * <b>A turn rate scale is a number on Unreal's {@code TurningRate}</b>: half turns at half the
-     * rate, and a scale of nothing is a rate of nothing — the whole of what stops a body turning by
-     * rate, now that there is no settings flag for it to reach instead.
+     * A turn rate scale is a number on Unreal's {@code TurningRate}: half turns at half the rate, and a scale of
+     * nothing is a rate of nothing, which is all that stops a body turning by rate (there is no settings flag for it).
      */
     @Test
     void aTurnScaleScalesTheRateAndZeroStopsIt() {
@@ -447,7 +434,7 @@ class MovementModifierTest {
         assertEquals(0f, derived.characterMovement().turningRate, 0f, "and nothing is nothing");
     }
 
-    /** ⚠️ A snap is not a speed, so it has no half — the scale leaves a negative rate alone. */
+    /** A snap is not a speed, so it has no half: the scale leaves a negative rate alone. */
     @Test
     void aTurnScaleLeavesASnappingRateAlone() {
         MoveState state = new MoveState();
@@ -467,8 +454,8 @@ class MovementModifierTest {
     // ---- the tag, now that it is on the base ----
 
     /**
-     * ⭐ Every kind gets the tag rules without writing them, which is what moving the field to the
-     * base bought. The kind that forgot to implement {@code matches} used to stack with itself.
+     * Every kind gets the tag rules without writing them, which is why the field is on the base: a kind that forgot to
+     * implement {@code matches} once stacked with itself.
      */
     @Test
     void theTagRulesApplyToAKindThatNeverMentionsThem() {
@@ -486,7 +473,7 @@ class MovementModifierTest {
         assertEquals(1, state.modifiers.activeCount());
     }
 
-    /** ⚠️ Untagged is Unreal's rule exactly: one of a kind, whatever it carries. */
+    /** Untagged is Unreal's rule exactly: one of a kind, whatever it carries. */
     @Test
     void untaggedFallsBackToOnePerKind() {
         MoveState state = new MoveState();
@@ -501,8 +488,8 @@ class MovementModifierTest {
     }
 
     /**
-     * ⚠️ The tag travels in the group's header rather than in each kind's payload, so a kind cannot
-     * forget to write it — and a kind whose payload is empty still arrives tagged.
+     * The tag travels in the group's header rather than in each kind's payload, so a kind cannot forget to write it,
+     * and a kind whose payload is empty still arrives tagged.
      */
     @Test
     void theTagSurvivesTheWireForAKindThatWritesNothingElse() {
@@ -522,12 +509,9 @@ class MovementModifierTest {
     }
 
     /**
-     * ⚠️⚠️ Two that differ <b>only</b> by tag are not the same, and nothing else would notice.
-     *
-     * <p>The tag left each kind's payload when it moved to the base, so the byte comparison that
-     * used to catch this now says the two payloads are identical. A replay that reproduced the
-     * wrong one would expire on the same tick and scale the same setting — and then be cleansed by
-     * a different potion than the original.
+     * Two that differ only by tag are not the same, and nothing else would notice: the tag is not in the kinds'
+     * payloads, so comparing payload bytes calls them identical. A replay that reproduced the wrong one would expire on
+     * the same tick and scale the same setting, and then be cleansed by a different potion than the original.
      */
     @Test
     void twoGroupsDifferingOnlyByTagDoNotMatch() {
@@ -605,9 +589,9 @@ class MovementModifierTest {
     }
 
     /**
-     * ⚠️ Cancelling the only modifier still ends it, on the next tick. The tick skips its flush when
-     * the group has nothing in it — and the one waiting for its {@code onEnd} was not counted as
-     * anything, so it waited until some other modifier happened to be queued.
+     * Cancelling the only modifier still ends it, on the next tick. The tick skips its flush when the group has nothing
+     * in it, and one waiting for its {@code onEnd} once did not count, so it waited until some other modifier was
+     * queued.
      */
     @Test
     void cancellingTheOnlyModifierStillEndsItOnTheNextTick() {
@@ -628,9 +612,9 @@ class MovementModifierTest {
     // ---- a rollback ----
 
     /**
-     * ⭐ <b>A rollback starts what it brought in and ends what it took away</b> — Unreal's
-     * {@code RollbackModifiers} ({@code MovementModeStateMachine.cpp:981-1030}). A survivor fires
-     * nothing, and keeps the handle its caller holds: the restored copy came off the wire without one.
+     * A rollback starts what it brought in and ends what it took away, as Unreal's
+     * {@code UMovementModeStateMachine::RollbackModifiers}. A survivor fires nothing, and keeps the handle its caller
+     * holds: the restored copy came off the wire without one.
      */
     @Test
     void aRollbackStartsWhatItBroughtInAndEndsWhatItTookAway() {
@@ -662,9 +646,9 @@ class MovementModifierTest {
     }
 
     /**
-     * ⚠️ One cancelled just before the rollback is still one that started: Unreal's cancel only asks,
-     * and the modifier sits in the active list its rollback compares until the next sub-step. Left
-     * out, a restore that put it back started it a second time — and ended it once.
+     * One cancelled just before the rollback is still one that started: Unreal's cancel only asks, and the modifier
+     * sits in the active list its rollback compares until the next sub-step. Left out, a restore that put it back
+     * started it a second time, and ended it once.
      */
     @Test
     void aModifierCancelledJustBeforeARollbackIsNotStartedAgain() {
@@ -690,9 +674,9 @@ class MovementModifierTest {
     }
 
     /**
-     * ⚠️ A restore does not wind the handle counter back. The next modifier queued took a handle
-     * somebody from the discarded timeline still held, and their cancel ended the wrong one. Unreal's
-     * generator is static and a rollback never touches it ({@code MovementModifier.cpp:11-23}).
+     * A restore does not wind the handle counter back, or the next modifier queued takes a handle somebody from the
+     * discarded timeline still holds, and their cancel ends the wrong one. Unreal's generator is static and a rollback
+     * never touches it ({@code FMovementModifierHandle::GenerateHandle}).
      */
     @Test
     void aRestoreDoesNotHandOutAHandleSomebodyStillHolds() {
@@ -711,9 +695,9 @@ class MovementModifierTest {
     // ---- the wire ----
 
     /**
-     * ⚠️⚠️ <b>Both lists travel.</b> A modifier queued on the tick a snapshot was taken has not
-     * started yet, and a replay that dropped it would start a tick the original did not — which is
-     * a prediction mismatch that only shows up when somebody is slowed at the exact wrong moment.
+     * Both lists travel. A modifier queued on the tick a snapshot was taken has not started yet, and a replay that
+     * dropped it would start a tick the original did not: a prediction mismatch that only shows up when somebody is
+     * slowed at the exact wrong moment.
      */
     @Test
     void bothListsSurviveTheWireWithTheirClocks() {
@@ -738,10 +722,9 @@ class MovementModifierTest {
     }
 
     /**
-     * ⭐ <b>A save names the kind; the wire numbers it.</b> The numbering is whichever mods are
-     * loaded, and the next load may have one more — a saved slow came back as whatever kind had
-     * taken its place in the list. Through the state's own save, as a save runs it, so the choice is
-     * the writer's and not a method only a test would call.
+     * A save names the kind; the wire numbers it. The numbering is whichever mods are loaded, and the next load may
+     * have one more: a numbered save brought a slow back as whatever kind had taken its place. Through the state's own
+     * save, as a save runs it, so the choice is the writer's and not a method only a test would call.
      */
     @Test
     void aSavedStateNamesItsModifiers() {
@@ -840,13 +823,10 @@ class MovementModifierTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Two states that differ only in their modifiers are not the same state.</b>
-     *
-     * <p>{@code MoveState.matches} is what decides whether a replay reproduced a tick, and so
-     * whether a correction is needed. This was missed once — {@code copyFrom} was taught about
-     * modifiers and {@code matches} was not — and the consequence is the quiet kind: a client
-     * carrying a slow the server does not compares as <b>identical</b>, no correction is ever
-     * sent, and the body runs at the wrong speed for as long as the modifier lasts.
+     * Two states that differ only in their modifiers are not the same state. {@code MoveState.matches} decides whether
+     * a replay reproduced a tick, and so whether a correction is needed. It was once missed ({@code copyFrom} knew
+     * about modifiers and {@code matches} did not), and quietly: a client carrying a slow the server does not compares
+     * as identical, no correction is sent, and the body runs at the wrong speed for as long as the modifier lasts.
      */
     @Test
     void aStateDifferingOnlyInItsModifiersIsNotAMatch() {
@@ -866,9 +846,8 @@ class MovementModifierTest {
     }
 
     /**
-     * ⚠️ But a handle is not part of the comparison. Handles are minted locally, so the same
-     * modifier legitimately has different ones on each machine — comparing them would report a
-     * mismatch on every tick and correct for ever.
+     * But a handle is not part of the comparison. Handles are minted locally, so the same modifier legitimately has
+     * different ones on each machine; comparing them would report a mismatch on every tick and correct for ever.
      */
     @Test
     void handlesAreNotPartOfTheComparison() {
@@ -885,17 +864,13 @@ class MovementModifierTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A handle survives a rollback re-queue, or the debuff cannot be removed.</b>
+     * A handle survives a rollback re-queue, or the debuff cannot be removed: the case Unreal's
+     * {@code OverwriteHandleIfInvalid} exists for. A replay restores a modifier from a snapshot, which does not carry
+     * the local handle (handles are minted per machine). The client then re-queues its own copy, flush finds the
+     * restored one already active, and unless the handle changes hands there the caller's handle matches nothing for
+     * ever: {@code cancelModifier} returns false and the slow is permanent.
      *
-     * <p>The rollback case, which is the one Unreal's {@code OverwriteHandleIfInvalid} exists for:
-     * a replay restores a modifier from a snapshot, and a snapshot does <b>not</b> carry the local
-     * handle — handles are minted per machine. The client then re-queues its own copy, flush finds
-     * the restored one already active, and unless the handle changes hands there the caller's
-     * handle matches nothing for ever. {@code cancelModifier} returns false and the slow is
-     * permanent.
-     *
-     * <p>⚠️ The mechanism was written, commented with Unreal's own reasoning, and had <b>zero
-     * callers</b> outside {@code copy()} — found by an audit, not by a test. Hence this one.
+     * <p>The mechanism once existed with no callers outside {@code copy()}, found by an audit rather than a test.
      */
     @Test
     void aHandleIsHandedOverWhenAnEquivalentIsAlreadyRunning() {
@@ -927,7 +902,7 @@ class MovementModifierTest {
         assertTrue(state.modifiers.cancel(mine), "so the caller can actually cancel it");
     }
 
-    /** ⚠️ A count read off a packet is a number an attacker chooses. */
+    /** A count read off a packet is a number an attacker chooses. */
     @Test
     void theGroupRefusesMoreThanItsLimit() {
         MoveState state = new MoveState();
@@ -942,8 +917,8 @@ class MovementModifierTest {
     }
 
     /**
-     * Says when it starts and ends, by tag. ⚠️ Into a static list, because the one a restore puts
-     * back was read off the wire — made by this type's factory, not by the test.
+     * Says when it starts and ends, by tag. Into a static list, because the one a restore puts back was read off the
+     * wire: made by this type's factory, not by the test.
      */
     private static final class Lifetime extends MovementModifier {
         static final List<String> EVENTS = new ArrayList<>();

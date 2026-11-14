@@ -106,10 +106,10 @@ public class RootMotionTest {
     }
 
     /**
-     * ⭐⭐ <b>A clip that turns as it travels is retraced in its own heading</b>, across the loop's
+     * A clip that turns as it travels is retraced in its own heading, across the loop's
      * seam as well. Whatever moves a body moves it by {@link RootMotionTrack#localDeltaBetween} in its
      * facing and turns it by {@link RootMotionTrack#deltaYawBetween}; that is Unreal's composition
-     * (the extraction is relative, {@code AnimSequence.cpp:1653}), and it lays down the root's own
+     * (the extraction is relative, {@code UAnimSequence::ExtractRootMotionFromRange}), and it lays down the root's own
      * path, each lap starting where and how the last one ended.
      */
     @Test
@@ -139,7 +139,7 @@ public class RootMotionTest {
         assertEquals(2f, body.x, 1e-3f, "" + body);
         assertEquals(1.8f, body.z, 1e-3f, "" + body);
         assertEquals(Math.PI + motion.turnAt(0.1f), facing, 1e-3, "two laps' turn and a tenth of one");
-        // ⚠️ the control: the clip's own space turned by the same facing is the arc this replaced
+        // the control: the clip's own space turned by the same facing is the arc this replaced
         assertTrue(arc.distance(body) > 1f, "the clip-space composition bends away: " + arc);
     }
 
@@ -245,7 +245,7 @@ public class RootMotionTest {
         assertEquals(1f, poseZ(instance), EPS, "the root bone animates as authored");
     }
 
-    /** The default: no montages exist, so nothing qualifies as a source and the pose keeps the travel. */
+    /** The default: a clip the graph plays is not a montage, so it is no source and the pose keeps the travel. */
     @Test
     void montagesOnlyBehavesLikeNoExtractionForGraphAnimations() {
         AnimGraphInstance instance =
@@ -256,10 +256,10 @@ public class RootMotionTest {
     }
 
     /**
-     * ⭐ Montages Only keeps the travel from the owner, not from the graph: the nodes that warp the pose by it read it
+     * Montages Only keeps the travel from the owner, not from the graph: the nodes that warp the pose by it read it
      * ({@link AnimGraphInstance#peekRootMotion}) as Unreal's read the root motion attribute every sequence with root
-     * motion enabled samples, whatever the mode ({@code HasRootMotion}, {@code AnimSequence.cpp:1702-1712}). A clip
-     * that leaves Enable Root Motion off hands it nothing, as Unreal's does not.
+     * motion enabled samples, whatever the mode ({@code HasRootMotion}, in {@code UAnimSequence::GetAnimationPose}).
+     * A clip that leaves Enable Root Motion off hands it nothing, as Unreal's does not.
      */
     @Test
     void montagesOnlyStillHandsTheTravelToTheGraph() {
@@ -285,7 +285,7 @@ public class RootMotionTest {
     }
 
     /**
-     * ⚠️ A looping clip played Once and held at its end keeps its <b>last</b> frame's travel in the
+     * A looping clip played Once and held at its end keeps its last frame's travel in the
      * pose — the frame the pose itself is sampled at. Put back at the clip's own wrap, the end read as
      * its first frame and the root jumped back to where the clip began: every Once jump and landing
      * state dropped its hips back to the start the moment it finished.
@@ -305,7 +305,7 @@ public class RootMotionTest {
     // ---- Force Root Lock
 
     /**
-     * ⭐ The default mode plays a graph animation's root as authored — so a clip authored travelling
+     * The default mode plays a graph animation's root as authored — so a clip authored travelling
      * walks off its body and snaps back each lap ({@link #montagesOnlyBehavesLikeNoExtractionForGraphAnimations}).
      * Locked, it plays on the spot, as Unreal's {@code bForceRootLock} does.
      */
@@ -343,7 +343,7 @@ public class RootMotionTest {
     }
 
     /**
-     * ⚠️ <b>Held in model space</b>: a Mixamo-shaped rig hangs its hips under a Z-up armature a hundredth the size,
+     * Held in model space: a Mixamo-shaped rig hangs its hips under a Z-up armature a hundredth the size,
      * so the hips' own Z is the model's height. The lock reads and writes the height through the same basis the
      * import lifted it in — along the joint's own Y it would hold the wrong axis and leave the climb.
      */
@@ -385,7 +385,7 @@ public class RootMotionTest {
     }
 
     /**
-     * ⭐⭐ <b>The height too</b> — the one part a source that keeps the height in the pose
+     * The height too — the one part a source that keeps the height in the pose
      * ({@code ImportSettings.extractVerticalRootMotion} off) still moves on the root: a jump authored
      * lifting its hips two blocks. Unreal's lock holds the whole translation.
      */

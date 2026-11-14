@@ -35,8 +35,7 @@ class CurveEditorModelTest {
         return new CurveEditorModel(curve, () -> false);
     }
 
-    // ------------------------------------------------------------------------------------------------------ key
-    // attributes
+    // ----------------------------------------------------------------------------------------------- key attributes
 
     @Test
     void aKeyReportsWhatItsInterpolationHasAndAllAddsWhatAutoWorksOut() {
@@ -85,8 +84,7 @@ class CurveEditorModelTest {
         assertEquals(0.25f, user.leaveTangentWeight);
     }
 
-    // ------------------------------------------------------------------------------------------------------ setting
-    // attributes
+    // ------------------------------------------------------------------------------------------- setting attributes
 
     @Test
     void aTangentSetOnAnAutoKeyMakesItUserUnweightedAndTheOtherSideFollows() {
@@ -250,8 +248,7 @@ class CurveEditorModelTest {
         assertEquals(0f, first.leaveTangent);
     }
 
-    // ------------------------------------------------------------------------------------------------------ a new
-    // key's interpolation
+    // ------------------------------------------------------------------------------------ a new key's interpolation
 
     @Test
     void aNewKeyTakesTheInterpolationOfTheKeyBeforeItElseTheFirst() {

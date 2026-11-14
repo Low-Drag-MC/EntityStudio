@@ -18,9 +18,8 @@ import org.junit.jupiter.api.io.TempDir;
  * {@link AssetFile}: the reference-to-file rule a server resolves montages, clips and scripts by,
  * and the timestamp cache that stands between it and the disk.
  *
- * <p>Nothing here had a test at all, because every path through it goes to
- * {@code LDLib2.getAssetsDir()} and that throws outside a launched game — see
- * {@link AssetsDir} for how it is pointed somewhere it can answer.
+ * <p>Every path through it goes to {@code LDLib2.getAssetsDir()}, which throws outside a launched game;
+ * {@link AssetsDir} points it somewhere it can answer.
  */
 class AssetFileTest {
 
@@ -63,7 +62,7 @@ class AssetFileTest {
         }
     }
 
-    /** ⚠️ The {@code type} check is what stops a clip file from loading as a montage. */
+    /** The {@code type} check is what stops a clip file from loading as a montage. */
     @Test
     void anAssetOfAnotherTypeIsNotThisOne(@TempDir Path dir) throws Exception {
         File file = dir.resolve("Attack.nbt").toFile();
@@ -78,9 +77,8 @@ class AssetFileTest {
     }
 
     /**
-     * {@link AssetFile.Cache} decodes once and hands the same object back until the file's
-     * timestamp moves — which is both halves of what it is for: an edit saved while an integrated
-     * server runs is picked up, and a crowd of a thousand entities reads one file once.
+     * {@link AssetFile.Cache} decodes once and hands the same object back until the file's timestamp moves: an edit
+     * saved while an integrated server runs is picked up, and a crowd of a thousand entities reads one file once.
      */
     @Test
     void theCacheDecodesOnceAndAgainOnlyWhenTheFileChanges(@TempDir Path assets) {

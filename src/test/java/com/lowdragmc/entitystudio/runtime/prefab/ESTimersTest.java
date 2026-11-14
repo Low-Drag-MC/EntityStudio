@@ -148,7 +148,7 @@ class ESTimersTest {
         assertEquals(1, timers.size());
     }
 
-    /** ⚠️ The same for one reaching a class that is not there — an optional mod missing is that timer broken, no more. */
+    /** The same for one reaching a class that is not there: an optional mod missing is that timer broken, no more. */
     @Test
     void aCallbackMissingAClassIsClearedAndTheOthersStillRun() {
         timers.set(owner, 0.05f, true, -1f, () -> {
@@ -188,7 +188,7 @@ class ESTimersTest {
     }
 
     /**
-     * ⭐ A loop shorter than a tick fires every time it came due in that tick, as Unreal's {@code CallCount} does — and
+     * A loop shorter than a tick fires every time it came due in that tick, as Unreal's {@code CallCount} does — and
      * once with {@code maxOncePerTick} ({@code bMaxOncePerFrame}), its next firing set from all of them either way, so
      * the capped one does not fall behind and fire on every tick after.
      */
@@ -220,7 +220,7 @@ class ESTimersTest {
     }
 
     /**
-     * ⭐ Setting a timer for a key the owner already set one for replaces it — Unreal's Set Timer by Event resetting
+     * Setting a timer for a key the owner already set one for replaces it — Unreal's Set Timer by Event resetting
      * the timer already set for the same delegate — and a rate that is not above zero clears it; another owner's, and
      * the same owner's other keys, are left alone.
      */

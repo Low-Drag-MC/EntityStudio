@@ -7,15 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Which faces a turned body's shadow falls on</b> (doc 43) — vanilla's layers, up the body's up.
+ * Which faces a turned body's shadow falls on (doc 43) — vanilla's layers, up the body's up.
  */
 class ShadowLayersTest {
 
-    /** ⭐ Standing on a face, the shadow falls on it — on it exactly, and a hair inside it too. */
+    /** Standing on a face, the shadow falls on it — on it exactly, and a hair inside it too. */
     @Test
     void theFaceUnderTheFeetIsShaded() {
         assertTrue(ShadowLayers.shades(4.0, 4.0, 0.5f), "on it");
-        // ⚠️ a coordinate's last bit left the feet a hair in the wall: flooring alone put them in the
+        // a coordinate's last bit left the feet a hair in the wall: flooring alone put them in the
         // layer below and the wall a body stood on never had a shadow on it
         assertTrue(ShadowLayers.shades(4.0 - 1.0E-12, 4.0, 0.5f), "a hair inside it");
         assertTrue(ShadowLayers.shades(-6.0 - 1.0E-12, -6.0, 0.5f), "and below zero, where floor rounds away");

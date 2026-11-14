@@ -16,11 +16,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Instantiating a prefab: a copy that shares its assets, shares nothing mutable, and keeps its ids.
- *
- * <p>What used to be here alongside it — applying a replicated state tag addressed by object and
- * component name — is gone. That form of state is bytes addressed by slot now, and its tests are in
- * {@code ESStateBlobTest}, where they need no tree at all.
+ * Instantiating a prefab: a copy that shares its assets, shares nothing mutable, and keeps its ids. Component state is
+ * tested without a tree: the wire form (positional, by slot) in {@code ESStateWireTest}, the disk form (by name) in
+ * {@code ESStateSaveTest}.
  */
 class PrefabInstanceTest {
 
@@ -32,11 +30,9 @@ class PrefabInstanceTest {
     }
 
     /**
-     * The environment these trees are built in, carrying this test's own library.
-     *
-     * <p>Not installed globally. A library that travels with the tree is the whole point of
-     * {@link PrefabInstance#assets()}, and it means a test cannot leak its stub into the next one —
-     * which the install/restore pair this replaced existed to paper over.
+     * The environment these trees are built in, carrying this test's own library. Not installed globally: a library
+     * that travels with the tree is the point of {@link PrefabInstance#assets()}, and a test cannot leak its stub into
+     * the next one.
      */
     private final PrefabInstance.Builder home = PrefabInstance.in(ESAssets.of(new LibraryStub()));
 

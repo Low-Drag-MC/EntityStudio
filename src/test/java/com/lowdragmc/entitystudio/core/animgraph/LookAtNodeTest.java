@@ -61,12 +61,12 @@ class LookAtNodeTest {
     }
 
     /**
-     * <b>A pinned clamp, wired to a variable, is read per instance</b> — Unreal's
-     * {@code LookAtClamp} is {@code PinHiddenByDefault}, and a pin is what it was promoted for.
+     * A pinned clamp, wired to a variable, is read per instance — Unreal's {@code LookAtClamp} is
+     * {@code PinHiddenByDefault}, and a pin is what it was promoted for.
      *
-     * <p>⚠️ Two instances of ONE compiled graph, set differently. The node is shared and only its
-     * state is per instance, so a pin written into the node's own settings would give both the last
-     * writer's clamp; each has to read its own copy.
+     * <p>Two instances of one compiled graph, set differently. The node is shared and only its state is per
+     * instance, so a pin written into the node's own settings would give both the last writer's clamp; each has to
+     * read its own copy.
      */
     @Test
     void aWiredClampIsReadByEachInstanceFromItsOwnVariable() {
@@ -89,7 +89,7 @@ class LookAtNodeTest {
         AnimGraphInstance wide = binding.newInstance();
         tight.setFloat(tight.paramIndex("Clamp"), 45f);
         wide.setFloat(wide.paramIndex("Clamp"), 120f);
-        // ⚠️ Both updated before either is evaluated: one after the other would pass even with the
+        // Both updated before either is evaluated: one after the other would pass even with the
         // pin written into the shared settings, because each would read its own write back
         tight.setRigToWorld(new Matrix4f());
         wide.setRigToWorld(new Matrix4f());
@@ -178,8 +178,7 @@ class LookAtNodeTest {
         for (int i = 0; i < 6; i++) {
             linear.frame();
         }
-        // ⚠️ Unreal's first swing starts from the origin, its initial target: a tenth of a second in, a quarter of the
-        // way
+        // Unreal's first swing starts from the origin, its initial target: a tenth of a second in, a quarter of the way
         assertVector(
                 0.25f,
                 0.3f,

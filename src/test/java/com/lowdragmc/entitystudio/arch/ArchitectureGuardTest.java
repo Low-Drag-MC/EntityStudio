@@ -21,26 +21,21 @@ import org.junit.jupiter.api.Test;
 class ArchitectureGuardTest {
 
     /**
-     * <b>The simulation must be replayable, so it may not name Minecraft or any of LDLib2's code.</b>
+     * The simulation must be replayable, so it may not name Minecraft or any of LDLib2's code.
      *
-     * <p>⚠️ <b>Scoped to the packages a rollback actually re-runs</b>, which is the whole of what
-     * this is protecting. {@code MoveSolver.step} is executed again for every tick a correction
-     * rewinds, so it must reach the same answer from the same inputs: no clock, no world, no RNG. A
-     * ban on naming Minecraft is a coarse proxy for that, but it is a cheap one and it holds the
-     * line where the line matters.
+     * <p>Scoped to the packages a rollback actually re-runs. {@code MoveSolver.step} runs again for every tick a
+     * correction rewinds, so it must reach the same answer from the same inputs: no clock, no world, no RNG. Banning
+     * Minecraft names is a coarse but cheap proxy for that.
      *
-     * <p>⚠️⚠️ <b>It used to cover all of {@code core}, and that cost far more than it bought.</b>
-     * {@code core/input} was under it, and input is <i>not</i> replayed — a trigger runs once, on the
-     * machine with the keyboard, and what a rollback replays is the request it produced
-     * ({@code InputTrigger} says so in as many words). The rule nonetheless stopped an input action
-     * from implementing {@code IConfigurable} or being the type of a {@code Resource}, so the asset
-     * was stored as a raw tag, decoded at every lookup, and given ~470 lines of hand-written
-     * inspector. Moving that package to {@code runtime} deleted all of it. <b>A guard that is not
-     * scoped to the property it defends will be paid for by code that never threatened it.</b>
+     * <p>It used to cover all of {@code core}, and that cost far more than it bought: input is not replayed (a
+     * trigger runs once, on the machine with the keyboard; a rollback replays the request it produced), yet the rule
+     * stopped an input action from implementing {@code IConfigurable} or being a {@code Resource} type, so the asset
+     * was a raw tag decoded at every lookup with ~470 lines of hand-written inspector. Moving the package to
+     * {@code runtime} deleted all of it. A guard not scoped to the property it defends is paid for by code that never
+     * threatened it.
      *
-     * <p>The annotation exception below is the same argument at a smaller scale: {@code SharedSettings}
-     * and the modes carry numbers an author tunes, and the alternative is what this project already
-     * had — a runtime component declaring the same five fields again and copying them across. An
+     * <p>The annotation exception is the same argument: {@code SharedSettings} and the modes carry numbers an author
+     * tunes, and the alternative was a runtime component declaring the same fields again and copying them across. An
      * annotation type has no behaviour, so it cannot make a replay diverge.
      */
     @Test
@@ -63,12 +58,9 @@ class ArchitectureGuardTest {
     }
 
     /**
-     * The packages a rollback re-runs.
-     *
-     * <p>{@code core/movement} is the solver and its modes; {@code core/state} is the encoding a
-     * correction travels in, which has to produce identical bytes on both ends. Everything else
-     * under {@code core} is data or arithmetic that nothing replays, and is free to name whatever
-     * makes it simplest.
+     * The packages a rollback re-runs: {@code core/movement} is the solver and its modes; {@code core/state} is the
+     * encoding a correction travels in, which must produce identical bytes on both ends. The rest of {@code core} is
+     * data or arithmetic nothing replays, free to name whatever makes it simplest.
      */
     private static final List<String> REPLAYED = List.of("core/movement", "core/state");
 
@@ -88,23 +80,19 @@ class ArchitectureGuardTest {
     }
 
     /**
-     * runtime/** must not depend on the scene editor or on rendering — the regression lock for
-     * design doc 17 D7.
+     * runtime/** must not depend on the scene editor or on rendering — the regression lock for design doc 17 D7.
      *
-     * <p>{@code ESObject} used to extend LDLib2's {@code SceneObject} and {@code ESComponent} used
-     * to declare {@code draw(PoseStack, …)}, which made entity data require an editor's scene graph
-     * and a client renderer to exist at all. Both are inversions now
-     * ({@code gui/editor/prefab/PrefabSceneAdapter}, {@code client/prefab/IComponentDrawer}), and this
-     * is what stops either from creeping back.
+     * <p>{@code ESObject} used to extend LDLib2's {@code SceneObject} and {@code ESComponent} declared
+     * {@code draw(PoseStack, …)}, so entity data needed an editor scene graph and a client renderer to exist. Both are
+     * inverted now ({@code gui/editor/prefab/PrefabSceneAdapter}, {@code client/prefab/IComponentDrawer}); this stops
+     * either creeping back.
      *
-     * <p><b>This is now the rule that makes the server able to hold a tree.</b> Every component type
-     * lives under {@code runtime/prefab} and is registered on both sides, so a renderer component
-     * that named {@code PoseStack} would be a class a dedicated server must load and cannot. The
-     * drawing lives in a separate object under {@code client/prefab}; keeping that split is exactly
-     * what this test measures.
+     * <p>This is the rule that lets the server hold a tree: component types under {@code runtime} are registered on
+     * both sides, so a renderer component that named {@code PoseStack} would be a class a dedicated server must load
+     * and cannot. The drawing lives in a separate object under {@code client/prefab}.
      *
-     * <p>{@code lowdraglib2/configurator} is deliberately NOT forbidden: a component describes its
-     * own inspector rows, which is a property of the component, not of the editor.
+     * <p>{@code lowdraglib2/configurator} is deliberately not forbidden: a component describes its own inspector
+     * rows, which is a property of the component, not of the editor.
      */
     @Test
     void runtimeDoesNotDependOnSceneEditorOrRendering() throws Exception {
@@ -114,11 +102,9 @@ class ArchitectureGuardTest {
     }
 
     /**
-     * The prefab components must not know the editor — the other half of design doc 17 D7.
-     *
-     * <p>They ask for what they need through {@code ESAssets} and {@code InspectorFields},
-     * which the editor installs ({@code EditorAssetBridge}). Without this rule the inversion would
-     * quietly rot back into a direct {@code AssetLookup} call, and "these components also run
+     * The prefab components must not know the editor — the other half of design doc 17 D7. They ask through
+     * {@code ESAssets} and {@code InspectorFields}, which the editor installs ({@code EditorAssetBridge}). Without
+     * this rule the inversion would rot back into a direct {@code AssetLookup} call, and "these components also run
      * headless" would stop being true without anything failing.
      */
     @Test
@@ -127,7 +113,7 @@ class ArchitectureGuardTest {
         assertTrue(violations.isEmpty(), "client/prefab layer violations:\n" + String.join("\n", violations));
     }
 
-    /** jglTF may only be referenced from gui/editor/importer (checked once the importer exists). */
+    /** jglTF belongs to gui/editor/importer; this keeps it out of core, runtime and client. */
     @Test
     void gltfLibraryOnlyInImporter() throws Exception {
         List<String> violations = new ArrayList<>();
@@ -142,9 +128,9 @@ class ArchitectureGuardTest {
     }
 
     /**
-     * @param allowed packages to blank out of the class file before looking for {@code forbidden}.
-     *                Blanking rather than pattern-matching, so an allowance can only ever exempt the
-     *                exact package named — a broader reference in the same file still trips.
+     * @param allowed packages to blank out of the class file before looking for {@code forbidden}. Blanking rather
+     *                than pattern-matching, so an allowance exempts only the exact package named — a broader
+     *                reference in the same file still trips.
      */
     private static List<String> scan(String subPackage, List<String> allowed, String... forbidden)
             throws IOException, URISyntaxException {

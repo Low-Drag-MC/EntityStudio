@@ -12,17 +12,16 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A notify sitting at the very start of a montage</b> — the first frame, and every lap after it.
+ * A notify sitting at the very start of a montage — the first frame, and every lap after it.
  *
- * <p>The crossing window is half-open ({@code (prev, cur]}, {@code Clip.collectNotifies}), so a
- * point exactly at the position a play begins at is not inside it unless somebody nudges the first
- * window's lower bound below the playhead. The clip players both do
- * ({@code AnimationComponent.playheadJustSet}, {@code SequencePlayerNode.justReset}); this is the
- * montage's own copy of that rule, for a play, a scrub and a section that links back to itself.
+ * <p>The crossing window is half-open ({@code (prev, cur]}, {@code Clip.collectNotifies}), so a point exactly at the
+ * position a play begins at is not inside it unless somebody nudges the first window's lower bound below the playhead.
+ * The clip players both do ({@code AnimationComponent.playheadJustSet}, {@code SequencePlayerNode.justReset}); this is
+ * the montage's own copy of that rule, for a play, a scrub and a section that links back to itself.
  *
- * <p>⚠️ A <b>window</b> at 0 was never affected and is asserted here anyway: its rule is
- * {@code start <= cur && end > prev}, which is true from the first step whatever prev is. Without
- * both kinds in one test, "the notify at 0 fires" reads as covered while only half of it is.
+ * <p>A window at 0 was never affected and is asserted anyway: its rule is {@code start <= cur && end > prev}, true
+ * from the first step whatever prev is. Without both kinds in one test, "the notify at 0 fires" reads as covered while
+ * only half of it is.
  */
 class MontageZeroNotifyTest {
 
@@ -72,10 +71,10 @@ class MontageZeroNotifyTest {
     }
 
     /**
-     * ⚠️ <b>A placement that moves nothing crosses nothing.</b> A paused editor re-sends the
-     * playhead it already stands on, and a script may call {@code Set Position} with the position
-     * the montage is at. If that counted as a placement, the next step would cross the notify the
-     * previous step just crossed — the same double delivery the seam guard above prevents.
+     * A placement that moves nothing crosses nothing. A paused editor re-sends the playhead it already stands on, and
+     * a script may call {@code Set Position} with the position the montage is at. If that counted as a placement, the
+     * next step would cross the notify the previous step just crossed — the same double delivery the seam guard
+     * prevents.
      */
     @Test
     void placingThePlayheadWhereItAlreadyIsDoesNotCrossAnythingAgain() {
@@ -115,10 +114,10 @@ class MontageZeroNotifyTest {
     }
 
     /**
-     * ⚠️ <b>And exactly once</b> where two sections meet. Adjacent sections share a boundary —
-     * {@code sectionStart(B) == sectionEnd(A)} — so a notify sitting on it is crossed as the end of
-     * A, and the link into B moves the playhead nowhere. Nudging there as well would report it
-     * twice: a double footstep, a doubled hit window, two copies of an FX.
+     * And exactly once where two sections meet. Adjacent sections share a boundary —
+     * {@code sectionStart(B) == sectionEnd(A)} — so a notify sitting on it is crossed as the end of A, and the link
+     * into B moves the playhead nowhere. Nudging there as well would report it twice: a double footstep, a doubled hit
+     * window, two copies of an FX.
      */
     @Test
     void aNotifyOnTheBoundaryTwoSectionsShareFiresOnceAndNotTwice() {
@@ -151,10 +150,10 @@ class MontageZeroNotifyTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A jump into a section does not open the window that closes where it begins.</b> Two
-     * sections back to back with a window over each — the Wither Queen's two parries: started in the
-     * second, the first one's window was begun and ended for one step, because the crossing reached
-     * a hair below the placed playhead for windows as well as points. A hit window, an FX, a tag.
+     * A jump into a section does not open the window that closes where it begins. Two sections back to back with a
+     * window over each — two parries: started in the second, the first one's window was once begun and ended for one
+     * step, because the crossing reached a hair below the placed playhead for windows as well as points. A hit window,
+     * an FX, a tag.
      */
     @Test
     void aJumpIntoASectionDoesNotOpenTheWindowThatClosesWhereItBegins() {
@@ -184,9 +183,9 @@ class MontageZeroNotifyTest {
     }
 
     /**
-     * The same in the segments' own clips: the one the playhead was put in crosses its start — where
-     * Unreal fires a clip's notify at 0 too, having moved it just after 0
-     * ({@code AnimSequenceBase.cpp:815-818}) — and the one before it is not visited at all.
+     * The same in the segments' own clips: the one the playhead was put in crosses its start — where Unreal fires a
+     * clip's notify at 0 too, having moved it just after 0 ({@code CalculateOffsetForNotify}) — and the one before it
+     * is not visited at all.
      */
     @Test
     void aJumpIntoASectionCrossesTheStartOfItsClipAndNotTheEndOfTheOneBefore() {

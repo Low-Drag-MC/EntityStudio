@@ -72,7 +72,7 @@ class GameplayTagQueryTest {
         assertTrue(GameplayTagQuery.of(Expr.noneOf()).matches(any));
     }
 
-    /** {@code GameplayTagContainer.cpp:1769-1778}: an empty query matches nothing. */
+    /** {@code FGameplayTagQuery::Matches}: an empty query matches nothing. */
     @Test
     void theEmptyQueryMatchesNothing() {
         assertTrue(GameplayTagQuery.EMPTY.isEmpty());
@@ -167,7 +167,7 @@ class GameplayTagQueryTest {
     }
 
     /**
-     * Over no tags a shortcut is still a query, as Unreal's ({@code GameplayTagContainer.cpp:1844-1905}): not empty,
+     * Over no tags a shortcut is still a query, as Unreal's ({@code FGameplayTagQuery::MakeQuery_*}): not empty,
      * and matching as its kind over none does — all and none everything, any nothing; one tag that is no tag, nothing.
      */
     @Test

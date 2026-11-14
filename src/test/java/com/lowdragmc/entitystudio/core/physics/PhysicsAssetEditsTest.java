@@ -14,7 +14,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-/** <b>The editor's whole-object edits</b>: shapes added, copied and taken out, bodies deleted with their joints mended. */
+/** The editor's whole-object edits: shapes added, copied and taken out, bodies deleted with their joints mended. */
 class PhysicsAssetEditsTest {
 
     private static PhysicsAsset braidAsset(PhysicsTestModels.Model model) {

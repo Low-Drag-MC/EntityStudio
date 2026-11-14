@@ -24,8 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * <b>A collision settings table</b> (doc 41 §3.6): its file form, what applying it declares, and the
- * walk that reads every one in the library.
+ * A collision settings table (doc 41 §3.6): its file form, what applying it declares, and the walk that reads every
+ * one in the library.
  *
  * <p>The registries are process-wide and nothing resets them, so every id here is this test's own.
  */
@@ -116,8 +116,8 @@ class CollisionSettingsTablesTest {
     }
 
     /**
-     * ⭐ Channels before the profiles that name them: a ward's table is built after the channel it
-     * blocks is registered, so the row resolves — and the channel is claimed under the table's name.
+     * Channels before the profiles that name them: a ward's table is built after the channel it blocks is
+     * registered, so the row resolves — and the channel is claimed under the table's name.
      */
     @Test
     void applyingDeclaresChannelsThenProfiles() {
@@ -326,9 +326,9 @@ class CollisionSettingsTablesTest {
     }
 
     /**
-     * ⭐ A read is the whole library: a table deleted since the last read has what it declared taken
-     * back, and when two tables declare one profile the later path wins — on every machine, whatever
-     * order the file system lists them in.
+     * A read is the whole library: a table deleted since the last read has what it declared taken back, and when
+     * two tables declare one profile the later path wins — on every machine, whatever order the file system lists
+     * them in.
      */
     @Test
     void aReadTakesBackADeletedTableAndWalksInPathOrder(@TempDir Path root) {

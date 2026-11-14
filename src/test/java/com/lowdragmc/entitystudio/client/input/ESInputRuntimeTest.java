@@ -35,20 +35,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The context stack: what is bound, what is masked, and what is not evaluated at all.</b>
+ * The context stack: what is bound, what is masked, and what is not evaluated at all.
  *
- * <p>Three of the properties asserted here were requirements before they were code — "add and remove
- * contexts", "the manager does not process actions nobody depends on", "a higher-priority context
- * wins" — and every one of them fails <i>silently</i>. A stack that latches instead of counting
- * leaves a weapon's bindings live after the weapon is gone; a runtime that evaluates everything in
- * the library burns time on actions no prefab asked for and, worse, runs their hold timers in the
- * background so that binding one later fires it instantly; masking that does not happen means Space
+ * <p>Three of these were requirements before they were code — "add and remove contexts", "the manager does not
+ * process actions nobody depends on", "a higher-priority context wins" — and each fails silently. A stack that
+ * latches instead of counting leaves a weapon's bindings live after the weapon is gone; a runtime that evaluates the
+ * whole library runs hold timers in the background, so binding one later fires it instantly; without masking, Space
  * both jumps and dismounts.
  *
- * <p><b>Runnable without a game, on purpose.</b> {@link ClientKeys#sample} consults its overrides
- * before it touches {@code Minecraft}, so a key that has been {@linkplain ClientKeys#hold held} never
- * reaches one — the same seam the UI scenarios press, used here where there is no window at all.
- * Everything else this class touches is the asset library, which is installed below.
+ * <p>Runnable without a game on purpose: {@link ClientKeys#sample} consults its overrides before it touches
+ * {@code Minecraft}, so a key that has been {@linkplain ClientKeys#hold held} never reaches one — the seam the UI
+ * scenarios press. The only other thing touched is the asset library, installed below.
  */
 class ESInputRuntimeTest {
 
@@ -70,10 +67,9 @@ class ESInputRuntimeTest {
     private static final KeySpec C = KeySpec.raw("key.keyboard.c");
 
     /**
-     * ⚠️ {@link InputCodecs} writes through LDLib2's persisted-field parser, which resolves an
-     * accessor per type on first use — without these registered every asset here fails to encode
-     * with {@code "No payload found for class float"}, a message about the harness that says nothing
-     * about the runtime under test. In a launched game they are registered at mod init.
+     * {@link InputCodecs} writes through LDLib2's persisted-field parser, which resolves an accessor per type on
+     * first use; without these every asset fails to encode with {@code "No payload found for class float"}, which
+     * says nothing about the runtime under test. A launched game registers them at mod init.
      */
     @BeforeAll
     static void registerAccessors() {
@@ -84,10 +80,8 @@ class ESInputRuntimeTest {
     private final ESInputRuntime runtime = ESInputRuntime.get();
 
     /**
-     * ⚠️ <b>One keyboard means one runtime, so everything here is global and every test has to start
-     * from nothing.</b> This suite has been bitten once already by a sibling test left holding a
-     * global registry (the move-flag registry, since removed), and the failure was four unrelated
-     * tests going red in an order nobody chose.
+     * One keyboard means one runtime, so everything here is global and every test starts from nothing. A sibling
+     * test once left a global registry held, and four unrelated tests went red in an order nobody chose.
      */
     @BeforeEach
     void install() {
@@ -106,13 +100,11 @@ class ESInputRuntimeTest {
     // ---- who gets to turn the player ----
 
     /**
-     * ⚠️ <b>The mouse is only taken over while an active context actually binds it.</b>
+     * The mouse is only taken over while an active context actually binds it.
      *
-     * <p>{@code MouseHandlerMixin} asks this to decide whether vanilla still turns the player, and
-     * the narrowness is the point: cancelling the turn for every driven player would freeze the
-     * camera of anyone whose author had not written a look handler yet. "The camera stopped" is a
-     * far worse failure than a feature being unreachable, and it is the fifth time this project has
-     * been about to suppress a whole method to get at one line of it.
+     * <p>{@code MouseHandlerMixin} asks this to decide whether vanilla still turns the player, and the narrowness is
+     * the point: cancelling the turn for every driven player would freeze the camera of anyone whose author had not
+     * written a look handler yet — far worse than a feature being unreachable.
      */
     @Test
     void theMouseIsOnlyTakenOverWhileSomethingBindsIt() {
@@ -124,8 +116,8 @@ class ESInputRuntimeTest {
                 new InputContextDef()
                         .bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X), new InputMappingDef(WALK))));
 
-        // ⚠️ Held at rest rather than left alone: an un-overridden key falls through to the real
-        // device, which off a client thread is a null Minecraft. See ClientKeys#hold.
+        // Held at rest rather than left alone: an un-overridden key falls through to the real device, which off a
+        // client thread is a null Minecraft. See ClientKeys#hold.
         ClientKeys.hold(SPACE, 0f);
 
         assertFalse(runtime.consumesMouse(), "nothing pushed, nothing taken over");
@@ -143,17 +135,14 @@ class ESInputRuntimeTest {
         assertFalse(runtime.consumesMouse(), "and gives it back when it goes");
     }
 
-    // ---- the latch: what a simulation tick sees of the frames it spanned ----
-
     // ---- the stack ----
 
     /**
-     * ⚠️ <b>Pushes are counted, and the count is what decides whether the keys are live.</b>
+     * Pushes are counted, and the count decides whether the keys are live.
      *
-     * <p>Unreal's {@code CountRegistrations}, which it makes opt-in and this makes the only
-     * behaviour: two prefabs on one entity may want the same context and neither may take it from the
-     * other. The second half of each pair is the load-bearing one — the counter agreeing with itself
-     * proves nothing if the bindings were dropped on the first pop anyway.
+     * <p>Unreal's {@code CountRegistrations}, which it makes opt-in and this makes the only behaviour: two prefabs on
+     * one entity may want the same context and neither may take it from the other. The key assertions are the
+     * load-bearing half — the counter agreeing with itself proves nothing if the bindings dropped on the first pop.
      */
     @Test
     void aContextStaysBoundUntilTheLastHolderLetsGo() {
@@ -200,11 +189,9 @@ class ESInputRuntimeTest {
     }
 
     /**
-     * A context this side cannot resolve says so, and leaves everything else alone.
-     *
-     * <p>The honest answer for a server, a proxy client, or a prefab referencing a mod that is not
-     * installed. Returning true and binding nothing would make "the keys did nothing" the only
-     * symptom of a missing asset.
+     * A context this side cannot resolve says so, and leaves everything else alone — for a server, a proxy client,
+     * or a prefab referencing a mod that is not installed. Returning true and binding nothing would make "the keys
+     * did nothing" the only symptom of a missing asset.
      */
     @Test
     void anUnresolvableContextIsRefusedWithoutDisturbingTheRest() {
@@ -227,15 +214,12 @@ class ESInputRuntimeTest {
     // ---- no listener, no work ----
 
     /**
-     * ⚠️⚠️ <b>An action no pushed context mentions is not evaluated — and "not evaluated" is asserted
-     * as a fact about time, not as a state.</b>
+     * An action no pushed context mentions is not evaluated, asserted as a fact about time rather than a state.
      *
-     * <p>This is the requirement the design was asked for in the first place. A runtime that
-     * evaluated every action in the library would still report {@code NONE} for an unbound one
-     * <i>if</i> nothing was pressed, so a test that only pressed nothing would pass against exactly
-     * the implementation this forbids. So the key is held for a whole second first: a background
-     * evaluation would have completed the 0.22 s hold long ago, and the action would fire on the tick
-     * its context arrived instead of a quarter-second later.
+     * <p>A runtime that evaluated the whole library would still report {@code NONE} for an unbound action if nothing
+     * was pressed, so pressing nothing would pass against exactly the implementation this forbids. The key is held for
+     * a whole second first: a background evaluation would have completed the 0.22 s hold long ago, and the action
+     * would fire on the tick its context arrived instead of a quarter-second later.
      */
     @Test
     void anActionNoPushedContextMentionsIsNotEvaluatedAtAll() {
@@ -280,11 +264,9 @@ class ESInputRuntimeTest {
     }
 
     /**
-     * Asking about an action nothing has ever heard of is answered, silently.
-     *
-     * <p>A blueprint node reads an action by name and the name may be misspelled, or belong to a mod
-     * that is not installed. Null would put the same branch in every read node; a throw would take a
-     * character's whole script down over a typo.
+     * Asking about an action nothing has heard of is answered, silently: a node reads an action by name, which may
+     * be misspelled or belong to a mod that is not installed. Null would put a branch in every read node; a throw
+     * would take a character's whole script down over a typo.
      */
     @Test
     void askingAboutAnUnknownActionIsAnsweredRatherThanThrown() {
@@ -298,14 +280,9 @@ class ESInputRuntimeTest {
     // ---- priority ----
 
     /**
-     * ⚠️ <b>The higher-priority context takes the key and the lower one does not see it.</b>
-     *
-     * <p>What makes "while mounted" an overlay rather than a rewrite: Space is Jump on foot and
-     * Dismount on a horse, and both contexts are pushed at once. Without the mask both fire, and the
-     * player dismounts every time they try to jump.
-     *
-     * <p>The second half — popping the overlay hands the key back — is what makes it an overlay
-     * rather than a permanent claim.
+     * The higher-priority context takes the key and the lower one does not see it — what makes "while mounted" an
+     * overlay: Space is Jump on foot and Dismount on a horse, both contexts pushed at once; without the mask the
+     * player dismounts every time they jump. Popping the overlay hands the key back, or it would be a permanent claim.
      */
     @Test
     void aHigherPriorityContextTakesTheKeyFromALowerOne() {
@@ -342,12 +319,12 @@ class ESInputRuntimeTest {
     // ---- a key already down as the bindings change ----
 
     /**
-     * ⭐⭐ <b>The click that put an aim down is not also a swing.</b> An overlay binds the left button to confirm,
-     * over a context binding it to a tapped attack; the confirm takes the overlay away with the button still
-     * down, and the attack's binding goes live under a press it never saw. Unreal's answer
-     * ({@code FModifyContextOptions::bIgnoreAllPressedKeysUntilRelease}, on by default,
-     * {@code EnhancedInputSubsystemInterface.cpp:1170-1184}): a key already down means nothing to an on/off
-     * action it newly binds until it has been let go. Before it, the release that ended the confirm was a tap.
+     * The click that put an aim down is not also a swing. An overlay binds the left button to confirm, over a context
+     * binding it to a tapped attack; the confirm takes the overlay away with the button still down, and the attack's
+     * binding goes live under a press it never saw. Unreal's answer
+     * ({@code FModifyContextOptions::bIgnoreAllPressedKeysUntilRelease}, on by default): a key already down means
+     * nothing to an on/off action it newly binds until it has been let go. Without it, the release that ended the
+     * confirm was a tap.
      */
     @Test
     void aKeyHeldOverTheChangeMeansNothingToWhatItNewlyBindsUntilLetGo() {
@@ -418,11 +395,8 @@ class ESInputRuntimeTest {
     }
 
     /**
-     * ⚠️ <b>…but never within one context, and that is not an oversight.</b>
-     *
-     * <p>A context binding Space to both Jump and Dodge — one of them chorded — means both. Masking
-     * inside a context would make a chord inexpressible, which is the feature the mask exists
-     * alongside rather than instead of.
+     * Masking never happens within one context, deliberately: a context binding Space to both Jump and Dodge (one of
+     * them chorded) means both, and masking inside a context would make a chord inexpressible.
      */
     @Test
     void oneContextMayBindOneKeyToTwoActions() {
@@ -447,18 +421,16 @@ class ESInputRuntimeTest {
     // ---- the perspective a context is live in ----
 
     /**
-     * ⚠️⚠️ <b>A context filtered to a perspective binds nothing in the other one, and pressing F5
-     * hands its keys straight over.</b>
+     * A context filtered to a perspective binds nothing in the other one, and pressing F5 hands its keys straight
+     * over — for "the light attack is the left button behind the shoulder, and vanilla's left button inside the head".
+     * Without the filter applied at rebuild time the binding is live in both, and the author's only recourse is a
+     * branch in every handler.
      *
-     * <p>The feature this exists for: "the light attack is the left button from behind the shoulder,
-     * and vanilla's left button inside the head". Without the filter being applied at rebuild time the
-     * binding is live in both, and the author's only recourse is a branch in every handler.
-     *
-     * <p>⚠️ Asserted in both directions with the key <b>physically held</b>, so what is being measured is the
-     * arrangement rather than the press: a runtime that ignored the filter would fire in first person, and one
-     * that never rebuilt on a perspective change would stay silent after the switch and the press after it.
-     * Held <i>through</i> the switch it waits to be let go, as any key already down does when a binding goes
-     * live ({@link #aKeyHeldOverTheChangeMeansNothingToWhatItNewlyBindsUntilLetGo}).
+     * <p>Asserted in both directions with the key physically held, so what is measured is the arrangement rather than
+     * the press: a runtime that ignored the filter would fire in first person, and one that never rebuilt on a
+     * perspective change would stay silent after the switch and the press after it. Held through the switch it waits
+     * to be let go, as any key already down does when a binding goes live
+     * ({@link #aKeyHeldOverTheChangeMeansNothingToWhatItNewlyBindsUntilLetGo}).
      */
     @Test
     void aContextIsOnlyLiveInThePerspectiveItWasFilteredTo() {
@@ -508,12 +480,10 @@ class ESInputRuntimeTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A context that is not live does not mask a lower-priority one either.</b>
-     *
-     * <p>The reason the filter is applied <i>before</i> the keys are claimed. A third-person overlay at
-     * priority 10 that still owned Space in first person would leave the first-person context's own
-     * binding dead — and the symptom is a key that does nothing in one perspective while both assets
-     * look correct, which is as close to unfindable as this framework gets.
+     * A context that is not live does not mask a lower-priority one either, which is why the filter is applied
+     * before keys are claimed. A third-person overlay at priority 10 still owning Space in first person would leave
+     * the first-person context's binding dead: a key that does nothing in one perspective while both assets look
+     * correct, about as unfindable as this framework gets.
      */
     @Test
     void aContextThatIsNotLiveDoesNotClaimKeysFromOneThatIs() {
@@ -564,12 +534,10 @@ class ESInputRuntimeTest {
     // ---- what vanilla is not allowed to do ----
 
     /**
-     * ⚠️⚠️ <b>Suppression is a property of the live contexts, and follows them exactly.</b>
-     *
-     * <p>Read at the one moment a click can still be stopped, so every failure here is a click that
-     * either does two things at once (the prefab's attack and vanilla's) or does nothing at all. The
-     * perspective half is the one an author asked for: turn vanilla's left click off behind the
-     * shoulder, leave it alone inside the head.
+     * Suppression is a property of the live contexts, and follows them exactly. Read at the one moment a click can
+     * still be stopped, so every failure is a click doing two things (the prefab's attack and vanilla's) or nothing.
+     * The perspective half is what an author asked for: vanilla's left click off behind the shoulder, left alone
+     * inside the head.
      */
     @Test
     void vanillaIsOnlySuppressedWhileALiveContextSaysSo() {
@@ -604,12 +572,12 @@ class ESInputRuntimeTest {
     }
 
     /**
-     * ⚠️ <b>Answered without waiting for a frame.</b>
+     * Two contexts' suppressions add up, and popping one leaves the other's.
      *
-     * <p>Vanilla handles its keybinds inside the same client tick this runtime reconciles in, and the
-     * frame that would otherwise rebuild comes afterwards — so the very first click after a prefab is
-     * put on would be answered from the previous arrangement. Every assertion above is made with no
-     * {@code advance} in between, which is what pins that.
+     * <p>Like the test above, answered without waiting for a frame: vanilla handles its keybinds inside the client
+     * tick this runtime reconciles in, and the frame that would otherwise rebuild comes afterwards, so the first click
+     * after a prefab is put on would be answered from the previous arrangement. No {@code advance} between the
+     * assertions is what pins that.
      */
     @Test
     void twoContextsSuppressionsAddUp() {
@@ -674,18 +642,13 @@ class ESInputRuntimeTest {
     // ---- rebuilding ----
 
     /**
-     * ⚠️⚠️ <b>Pushing something unrelated must not restart a hold that is halfway to firing.</b>
+     * Pushing something unrelated must not restart a hold that is halfway to firing. Contexts come and go with
+     * prefabs, while somebody is mid-press: mount something and the crawl you were half a second into starts from
+     * zero. Unreal reinstates this by hand ({@code UInputTrigger::OnTriggerReinstanced}); here a binding still pushed
+     * is the same object, so its instanced chain is kept.
      *
-     * <p>Contexts are pushed and popped by prefabs arriving and leaving, which happens while somebody
-     * is mid-press: mount something, pick something up, and the crawl you were half a second into
-     * starts again from zero. Unreal has to reinstate this by hand
-     * ({@code UInputTrigger::OnTriggerReinstanced}); here it falls out of a binding that is still
-     * pushed being literally the same object, and so keeping the chain instanced against it.
-     *
-     * <p>The hold is on the <b>mapping</b> rather than the action deliberately. An action's timers
-     * live in a runtime the rebuild keeps by name anyway, so a hold authored there would survive even
-     * an implementation that threw every binding away — which is the implementation this is here to
-     * forbid.
+     * <p>The hold is on the mapping, not the action, deliberately: an action's timers live in a runtime the rebuild
+     * keeps by name anyway, so a hold there would survive even an implementation that threw every binding away.
      */
     @Test
     void aRebuildDoesNotRestartAHoldInProgress() {
@@ -710,9 +673,7 @@ class ESInputRuntimeTest {
         // pressed after it arrived — one held through its arrival would wait to be let go
         ClientKeys.hold(W, 1f);
         runtime.advance(TICK);
-        // ⚠️ Without this the test would pass against a runtime that ignored the second push
-        // entirely — there would be no rebuild to survive, and the assertion below would be
-        // measuring nothing.
+        // Without this the test would pass against a runtime that ignored the second push: no rebuild to survive.
         assertEquals(
                 TriggerState.TRIGGERED,
                 runtime.state(WALK).state(),
@@ -731,13 +692,9 @@ class ESInputRuntimeTest {
     }
 
     /**
-     * ⚠️ An asset saved over in the editor is picked up by a context that is already pushed.
-     *
-     * <p>The workflow this framework is for: bind a key, run, change your mind, save, run again —
-     * without leaving the world. The rest of the project answers this by comparing the identity of
-     * the tag the library hands back ({@code PlayerInputComponent}, {@code AnimationBlueprint}
-     * component) and this does the same, because the alternative is an editor whose input assets are
-     * the only ones that need a reload to take effect.
+     * An asset saved over in the editor is picked up by a context that is already pushed: bind a key, run, change
+     * your mind, save, run again, without leaving the world. Done like the rest of the project, by comparing the
+     * identity of what the library hands back; otherwise input assets would be the only ones needing a reload.
      */
     @Test
     void anEditedAssetIsPickedUpWithoutRepushing() {
@@ -760,9 +717,8 @@ class ESInputRuntimeTest {
         assertEquals(
                 TriggerState.TRIGGERED, runtime.state(JUMP).state(), "firing again, now from the key it was moved to");
 
-        // ⚠️ Held at zero rather than un-overridden. Removing the override hands the key back to a
-        // device that does not exist here, and the NPE that produces says "Minecraft is null" —
-        // which reads like a harness limitation rather than the test asking the wrong question.
+        // Held at zero rather than un-overridden: removing the override hands the key to a device that does not
+        // exist here, and the "Minecraft is null" NPE reads like a harness limitation.
         ClientKeys.hold(C, 0f);
         runtime.advance(TICK);
         assertEquals(
@@ -773,28 +729,19 @@ class ESInputRuntimeTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A library nobody has edited is not re-read, and the assertion is a timer that has to
-     * survive.</b>
+     * A library nobody has edited is not re-read, asserted as a timer that has to survive.
      *
-     * <p>The re-read is by design destructive: a context that changed drops its instanced chains, an
-     * action that changed gets a new runtime. So the check for "has it changed" has to be exactly
-     * right in both directions, and getting it wrong in <i>this</i> direction is the quiet one —
-     * every asset stays correct on disk, nothing is logged, and the only symptom is that no hold
-     * anywhere ever completes.
+     * <p>A re-read is destructive by design (a changed context drops its instanced chains, a changed action gets a new
+     * runtime), so "has it changed" must be right both ways; wrong in this direction is the quiet one — nothing logged,
+     * and no hold anywhere ever completes.
      *
-     * <p><b>Two actions, because there are two branches and they lose different things.</b> A hold
-     * on a <b>mapping</b> lives in that binding's instanced chain, which a re-read context drops; a
-     * hold on an <b>action</b> lives in its runtime, which a re-read action replaces. A test
-     * carrying only one of them leaves the other branch free to re-read on every tick for ever.
+     * <p>Two actions, because the two branches lose different things: a hold on a mapping lives in the binding's
+     * instanced chain, which a re-read context drops; a hold on an action lives in its runtime, which a re-read action
+     * replaces. They must be separate actions: explicit triggers combine with OR
+     * ({@link com.lowdragmc.entitystudio.runtime.input.TriggerGroup}), so on one action the action-level timer is
+     * unobservable once the mapping-level hold fires, and the test would cover one branch while claiming two.
      *
-     * <p>⚠️ They have to be two <i>separate</i> actions rather than one action holding both. Explicit
-     * triggers combine with OR ({@link com.lowdragmc.entitystudio.runtime.input.TriggerGroup}), so an
-     * action-level hold cannot hold back a mapping-level hold that has already fired — put them on
-     * one action and the action's timer becomes unobservable, and the test quietly covers one branch
-     * while claiming two.
-     *
-     * <p>It also pins a requirement on the asset library that {@code AssetSource} states: a source
-     * must hand back the same object for an unchanged asset. One that copied per call would fail here.
+     * <p>Also pins what {@code AssetSource} states: a source hands back the same object for an unchanged asset.
      */
     @Test
     void anUnchangedLibraryIsNotReReadWhileSomethingIsMidHold() {
@@ -814,9 +761,8 @@ class ESInputRuntimeTest {
         ClientKeys.hold(C, 1f);
         ClientKeys.hold(W, 1f);
 
-        // 0.40 s: past the binding's hold, short of the action's, so both timers are demonstrably
-        // running and exactly one has finished. That is the only window in which losing either is
-        // distinguishable from losing neither.
+        // 0.40 s: past the binding's hold, short of the action's — the only window in which losing either timer is
+        // distinguishable from losing neither
         for (int i = 0; i < 8; i++) {
             runtime.advance(TICK);
         }
@@ -875,21 +821,15 @@ class ESInputRuntimeTest {
     }
 
     /**
-     * The client's input assets, as maps of definitions.
-     *
-     * <p>Handed over as the objects themselves, because that is what a library answers: the asset
-     * <b>is</b> the definition. The encoded form is exercised where it belongs, by
-     * {@code InputCodecsTest}.
+     * The client's input assets, handed over as the definition objects themselves, as a library answers. The encoded
+     * form is {@code InputCodecsTest}'s.
      */
     private static final class Library implements AssetSource {
 
         private final Map<String, InputActionDef> actions = new HashMap<>();
         private final Map<String, InputContextDef> contexts = new HashMap<>();
 
-        /**
-         * ⚠️ The reference is given here rather than read off the definition. An asset does not know
-         * its own name — the library it is stored in does.
-         */
+        /** The reference is given here: an asset does not know its own name, the library it is stored in does. */
         void action(String ref, InputActionDef def) {
             actions.put(ref, def);
         }

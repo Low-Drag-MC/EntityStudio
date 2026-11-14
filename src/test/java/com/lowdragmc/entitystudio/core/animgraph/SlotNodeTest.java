@@ -159,7 +159,7 @@ class SlotNodeTest {
     }
 
     /**
-     * ⚠️ The node samples the <b>segment's</b> clip at the <b>clip's</b> time, not the montage at
+     * The node samples the segment's clip at the clip's time, not the montage at
      * the montage's. Every other montage fixture in this file is one segment starting at 0 with
      * {@code animStart 0}, rate 1 and one lap — where {@code animPositionAt} is the identity and
      * handing the raw track position to {@code Clip.sample} is indistinguishable from doing it
@@ -198,7 +198,7 @@ class SlotNodeTest {
     }
 
     /**
-     * ⚠️ Two montages on <b>one</b> slot. Each is folded in at its share of what has been
+     * Two montages on one slot. Each is folded in at its share of what has been
      * accumulated so far ({@code w / (accumulated + w)}), which is the only way an N-way blend
      * arrives at each pose's own weight; blending each one over the last at its own weight gives
      * the first ones too little. With one montage the two are identical, which is what every other
@@ -222,7 +222,7 @@ class SlotNodeTest {
     }
 
     /**
-     * ⚠️ And when the two together want more than the whole pose, the slot renormalises instead of
+     * And when the two together want more than the whole pose, the slot renormalises instead of
      * overshooting: the poses divide the slot between them in proportion, and the curve
      * contributions are scaled by {@code 1/total} so a curve does not come out at 1.6× its value.
      */
@@ -258,7 +258,7 @@ class SlotNodeTest {
         player.play(montage("UpperBody", swing, INSTANT, INSTANT));
         frame(player, instance, 0.25f);
         assertEquals(1f, spineX(instance), EPS);
-        // ⚠️ Relevance is the SLOT's weight, which is Unreal's SlotNodeWeight — so the node on
+        // Relevance is the SLOT's weight, which is Unreal's SlotNodeWeight — so the node on
         // DefaultSlot reports "not relevant" while nothing is playing on its slot, and UpperBody
         // reports nothing at all because no node reads it.
         assertFalse(player.isSlotRelevant("DefaultSlot"));
@@ -412,7 +412,7 @@ class SlotNodeTest {
     }
 
     /**
-     * ⚠️ Unreal's {@code Combine}, not an addition: for a curve of the same name the montage's value
+     * Unreal's {@code Combine}, not an addition: for a curve of the same name the montage's value
      * REPLACES the clip's ({@code UAnimMontage::EvaluateCurveData} → {@code FBlendedCurve::Combine}).
      * Added together these two would read 6, and an author would have no way to override anything.
      */
@@ -429,9 +429,10 @@ class SlotNodeTest {
     }
 
     /**
-     * ⚠️ A gap between two segments is a hole in the ANIMATION, not in the montage's curve. Unreal's
+     * A gap between two segments is a hole in the ANIMATION, not in the montage's curve. Unreal's
      * {@code Combine} sits outside the pose extraction and runs for any valid slot
-     * ({@code AnimInstanceProxy.cpp:1636-1641}); nesting it inside the segment lookup made a curve go
+     * ({@code FAnimInstanceProxy::SlotEvaluatePoseWithBlendProfiles}, and {@code SlotEvaluatePose} alike); nesting
+     * it inside the segment lookup made a curve go
      * silent for the length of the gap — and a curve is most often exactly the thing an author uses
      * to bridge one.
      */
@@ -524,7 +525,7 @@ class SlotNodeTest {
     }
 
     /**
-     * ⚠️ Only the FIRST slot track's travel is taken as movement ({@code ExtractRootMotionFromTrackRange}),
+     * Only the FIRST slot track's travel is taken as movement ({@code ExtractRootMotionFromTrackRange}),
      * so only that slot may strip it from the pose. Stripping it everywhere lost a second slot's
      * travel completely: not in the pose, and not on the owner either.
      */
@@ -621,7 +622,7 @@ class SlotNodeTest {
     }
 
     /**
-     * Offering its root motion <b>and</b> locked: the travel goes to the owner as ever, and the climb the pose kept —
+     * Offering its root motion and locked: the travel goes to the owner as ever, and the climb the pose kept —
      * which taking the travel does not touch — is held too.
      */
     @Test

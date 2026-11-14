@@ -8,26 +8,23 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A collider's geometry and one row of its response table</b> — the two value types.
+ * A collider's geometry and one row of its response table — the two value types.
  *
- * <p>Both are asserted here rather than in a GameTest because both are pure data with rules that
- * have nothing to do with a level: what a shape's bounding sphere is, and how a row survives a
- * round trip through NBT. A GameTest would exercise them incidentally and could not say which of
- * them was wrong when it went red.
+ * <p>Both are asserted here rather than in a GameTest because both are pure data with rules that have nothing to do
+ * with a level: what a shape's bounding sphere is, and how a row survives a round trip through NBT. A GameTest would
+ * exercise them incidentally and could not say which of them was wrong when it went red.
  */
 class ColliderShapeAndRuleTest {
 
     // ---- EsShape ----
 
     /**
-     * ⭐⭐ <b>A box's bounding radius is its diagonal, not its longest half-extent.</b>
+     * A box's bounding radius is its diagonal, not its longest half-extent.
      *
-     * <p>It is the radius of a sphere at the origin that contains the whole shape <i>however it is
-     * turned</i>, which is the only thing the two callers can use: {@code ColliderPartEntity} sizes
-     * an axis-aligned box from it, and {@code VanillaHits.anyColliderWithinReach} builds a reach box
-     * from it. Take the longest half-extent instead and a box turned forty-five degrees pokes out of
-     * its own bounds — an explosion that misses a corner, and a melee hit refused at a distance the
-     * player can see the volume at.
+     * <p>It is the radius of a sphere at the origin that contains the whole shape however it is turned, which is what
+     * its callers need: {@code ColliderPartEntity} sizes an axis-aligned box from it, and a query's broad phase
+     * ({@code Narrowphase}, {@code TraceQuery}) grows its box by it. Take the longest half-extent instead and a box
+     * turned forty-five degrees pokes out of its own bounds — an explosion that misses a corner.
      */
     @Test
     void aBoxBoundingRadiusContainsTheCorners() {
@@ -45,12 +42,11 @@ class ColliderShapeAndRuleTest {
     }
 
     /**
-     * <b>A capsule reaches half-height plus a cap.</b>
+     * A capsule reaches half-height plus a cap.
      *
-     * <p>The caps sit on top of the straight section rather than being carved out of it — our capsule
-     * is "a radius swept along local Y, {@code halfHeight} either way", which is Box3D's own
-     * definition and not Unity's (where the height includes the caps). Getting this wrong shortens
-     * every capsule by its own radius at each end.
+     * <p>The caps sit on top of the straight section rather than being carved out of it — our capsule is "a radius
+     * swept along local Y, {@code halfHeight} either way", which is Box3D's own definition and not Unity's (where the
+     * height includes the caps). Getting this wrong shortens every capsule by its own radius at each end.
      */
     @Test
     void aCapsuleBoundingRadiusIncludesTheCap() {
@@ -58,19 +54,10 @@ class ColliderShapeAndRuleTest {
     }
 
     /**
-     * ⭐ <b>{@code copy()} copies the vector too.</b>
-     *
-     * <p>A shape is deep-copied whenever a prefab is instantiated. Sharing the {@code halfExtents}
-     * instance between the asset and the live component means editing one body's box in the Inspector
-     * silently resizes the volume on every other body wearing the same prefab — and, worse, edits the
-     * asset on disk. Aliasing a mutable field through a copy method is the shape of that bug and it
-     * costs one line to rule out.
-     */
-    /**
-     * ⭐⭐ <b>A scale per axis, Unreal's shape components' rules</b>: a box takes each axis's scale on that
-     * axis ({@code GetScaledBoxExtent}), a sphere the smallest ({@code USphereComponent::GetShapeScale}),
-     * a capsule's radius the smaller of the two across it and its length the one along it — ours runs
-     * along Y and its half height is the straight part, so the cap is counted into the length scaled.
+     * A scale per axis, Unreal's shape components' rules: a box takes each axis's scale on that axis
+     * ({@code GetScaledBoxExtent}), a sphere the smallest ({@code USphereComponent::GetShapeScale}), a capsule's
+     * radius the smaller of the two across it and its length the one along it — ours runs along Y and its half height
+     * is the straight part, so the cap is counted into the length scaled.
      */
     @Test
     void aScalePerAxisStretchesABoxAndKeepsASphereAndACapsuleRound() {
@@ -112,6 +99,14 @@ class ColliderShapeAndRuleTest {
         }
     }
 
+    /**
+     * {@code copy()} copies the vector too.
+     *
+     * <p>A shape is deep-copied whenever a prefab is instantiated. Sharing the {@code halfExtents} instance between
+     * the asset and the live component means editing one body's box in the Inspector silently resizes the volume on
+     * every other body wearing the same prefab — and, worse, edits the asset on disk. Aliasing a mutable field through
+     * a copy method is the shape of that bug, and it costs one line to rule out.
+     */
     @Test
     void copyingAShapeCopiesItsVector() {
         EsShape original = EsShape.box(0.1f, 0.2f, 0.3f);
@@ -130,13 +125,12 @@ class ColliderShapeAndRuleTest {
     // ---- ChannelRule ----
 
     /**
-     * ⭐⭐⭐ <b>A row survives the round trip, colon and all.</b>
+     * A row survives the round trip, colon and all.
      *
-     * <p>One string carries a row through NBT and over the wire, and a channel id contains a colon.
-     * Splitting on the <i>first</i> separator is the obvious mistake and it would turn
-     * {@code "es:hurt=BLOCK"} into the channel {@code "es"} — a name nothing registered, so the row
-     * goes inert and the volume silently answers with its default to everything. Nothing throws, and
-     * the only symptom is a shield that stops blocking.
+     * <p>One string carries a row through NBT and over the wire, and a channel id contains a colon. Splitting on that
+     * colon would turn {@code "es:hurt=BLOCK"} into the channel {@code "es"} — a name nothing registered, so the row
+     * goes inert and the volume silently answers with its default to everything. Nothing throws, and the only symptom
+     * is a shield that stops blocking.
      */
     @Test
     void aRuleRoundTripsThroughItsString() {
@@ -161,13 +155,11 @@ class ColliderShapeAndRuleTest {
     }
 
     /**
-     * ⭐ <b>An equals sign <i>inside</i> the channel id, which is what makes it the last one.</b>
+     * An equals sign inside the channel id, which is what makes it the last one.
      *
-     * <p>Written after a mutation survived: every other case here has exactly one {@code =}, so
-     * {@code indexOf} and {@code lastIndexOf} gave the same answer and the rule the code states was
-     * never actually being checked. A channel id is an arbitrary string a mod picked and nothing
-     * validates it; a response name is one of three words. So the last separator is the real one,
-     * and here is the input that can tell.
+     * <p>Every other case here has exactly one {@code =}, where {@code indexOf} and {@code lastIndexOf} give the same
+     * answer. A channel id is an arbitrary string a mod picked and nothing validates it; a response name is one of
+     * three words. So the last separator is the real one, and this is the input that can tell.
      */
     @Test
     void anEqualsSignInsideTheChannelIdBelongsToTheChannel() {
@@ -179,11 +171,11 @@ class ColliderShapeAndRuleTest {
     }
 
     /**
-     * <b>A row from a newer build opens as {@code OVERLAP} rather than throwing.</b>
+     * A row from a newer build opens as {@code OVERLAP} rather than throwing.
      *
-     * <p>Reporting is the safe reading of a rule whose meaning is unavailable: the alternative
-     * defaults are "invisible" — which looks exactly like the collider being broken — and "blocks
-     * everything", which stops arrows for no reason anyone can find.
+     * <p>Reporting is the safe reading of a rule whose meaning is unavailable: the alternative defaults are
+     * "invisible" — which looks exactly like the collider being broken — and "blocks everything", which stops arrows
+     * for no reason anyone can find.
      */
     @Test
     void anUnknownResponseNameOpensAsOverlap() {

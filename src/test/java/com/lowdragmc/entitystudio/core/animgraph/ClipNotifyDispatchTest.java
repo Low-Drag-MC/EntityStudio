@@ -17,14 +17,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The far end of a clip notify on an {@link AnimGraphInstance}: an update <b>collects</b> what the
- * players crossed into the queue; {@link AnimGraphInstance#dispatchNotifies} <b>delivers</b> it —
+ * The far end of a clip notify on an {@link AnimGraphInstance}: an update collects what the
+ * players crossed into the queue; {@link AnimGraphInstance#dispatchNotifies} delivers it —
  * a named notify to the {@link EventGraphRunner}, a typed one to its own code.
  *
- * <p>Worth its own file because the hole this closes was <b>silence</b>, not a wrong answer: two
- * players and a state machine wrote into an event buffer and, outside these tests, nothing read
- * it. An author could place a footstep, watch the playhead cross it, and get nothing — with no
- * exception, no log line, and a passing test suite.
+ * <p>Worth its own file because the hole this closes was silence, not a wrong answer: the players and
+ * state machine once wrote into an event buffer that, outside tests, nothing read. An author could place a
+ * footstep, watch the playhead cross it, and get nothing — no exception, no log line, a passing suite.
  */
 public class ClipNotifyDispatchTest {
 
@@ -115,7 +114,7 @@ public class ClipNotifyDispatchTest {
     }
 
     /**
-     * Unreal's weight gate ({@code AnimNotifyQueue.cpp:64}): an animation contributing nothing to
+     * Unreal's weight gate ({@code FAnimNotifyQueue::AddAnimNotifiesToDest}): an animation contributing nothing to
      * the pose does not fire its notifies.
      *
      * <p>Driven by calling the player directly, because every parent in the graph already prunes a
@@ -147,7 +146,7 @@ public class ClipNotifyDispatchTest {
     }
 
     /**
-     * A linked layer's notify belongs to the layer's <b>own</b> blueprint, and is fired once.
+     * A linked layer's notify belongs to the layer's own blueprint, and is fired once.
      *
      * <p>This is the one decision in the dispatch that could go wrong invisibly. Unreal settles it
      * the same way: {@code USkeletalMeshComponent::ConditionallyDispatchQueuedAnimEvents} calls
@@ -216,7 +215,7 @@ public class ClipNotifyDispatchTest {
      * A runner that only derives variables is still a complete runner — {@code onNotify} defaults to
      * doing nothing, and the interface stays functional so a lambda is still a runner.
      *
-     * <p>⚠️ And the delivery still <b>happens</b>: a notify nobody handles is not a notify nobody
+     * <p>And the delivery still happens: a notify nobody handles is not a notify nobody
      * dispatched, or an editor's timeline would stop lighting the moment an author's blueprint had
      * no {@code On Anim Notify} for it.
      */
@@ -271,7 +270,7 @@ public class ClipNotifyDispatchTest {
 
     // ---- types of their own --------------------------------------------------------------------
 
-    /** A typed notify runs its own code, and the Event Graph does <b>not</b> hear it. */
+    /** A typed notify runs its own code, and the Event Graph does not hear it. */
     @Test
     void aTypedNotifyRunsInsteadOfTheEventGraph() {
         TestNotifies.Recording recorder = new TestNotifies.Recording("hit");
@@ -291,7 +290,7 @@ public class ClipNotifyDispatchTest {
     }
 
     /**
-     * A type that throws is logged once and <b>survived</b>: it keeps being called — a window
+     * A type that throws is logged once and survived: it keeps being called — a window
      * whose begin threw still gets its end — and the notify after it is not silenced. The previous
      * design muted the kind for the instance's lifetime, which turned one bad footstep into a
      * damage window that never closed.

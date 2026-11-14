@@ -17,8 +17,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The Statistics tab</b> ({@link StateTreeEditorStatistics}) — Unreal's {@code CalculateEstimatedMemoryUsage} lines
- * ({@code StateTree.cpp:1357-1572}) as counts: a state its tasks once, one for its parameters and its heaviest child's; a
+ * The Statistics tab ({@link StateTreeEditorStatistics}) — Unreal's {@code UStateTree::CalculateEstimatedMemoryUsage}
+ * lines as counts: a state its tasks once, one for its parameters and its heaviest child's; a
  * linked subtree hidden under its top state for State Tree Max only.
  */
 class StateTreeEditorStatisticsTest extends StateTreeTestBase {
@@ -95,9 +95,8 @@ class StateTreeEditorStatisticsTest extends StateTreeTestBase {
 
         List<Line> lines = StateTreeEditorStatistics.lines(compile(data));
         // Root: 1 + 1 + Heavy (4 + 1) = 7, Sub hidden under it (2 + 1 + 3 + 1 = 7) ⇒ the max 1 + 14; Sub's line comes
-        // when
-        // Link is walked, Nested's when Link2 is — before Third; a subtree compiles as a top state wherever it sits
-        // (StateTreeCompiler.cpp:829-846), so Nested is not in Third's line (0 + 1)
+        // when Link is walked, Nested's when Link2 is — before Third; a subtree compiles as a top state wherever it
+        // sits (FStateTreeCompiler::CreateStates), so Nested is not in Third's line (0 + 1)
         assertEquals(
                 List.of(
                         new Line(Kind.TREE_MAX, "", 1 + 7 + 7),
@@ -130,9 +129,8 @@ class StateTreeEditorStatisticsTest extends StateTreeTestBase {
         link(toC, subC);
 
         List<Line> lines = StateTreeEditorStatistics.lines(compile(data));
-        // the last link first (StateTree.cpp:1471-1482): SubA takes SubC (6); Root takes the heavier of SubB (5) and
-        // SubA
-        // with what it links to (4 + 6) — not their sum — so the max is 1 + Root's 2 + 10
+        // the last link first (as CalculateEstimatedMemoryUsage): SubA takes SubC (6); Root takes the heavier of
+        // SubB (5) and SubA with what it links to (4 + 6) — not their sum — so the max is 1 + Root's 2 + 10
         assertEquals(
                 List.of(
                         new Line(Kind.TREE_MAX, "", 1 + 2 + 10),

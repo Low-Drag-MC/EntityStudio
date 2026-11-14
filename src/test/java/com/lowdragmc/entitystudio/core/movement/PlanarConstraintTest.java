@@ -8,7 +8,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The arithmetic a plane constraint is made of</b> — the half that lives in the solver.
+ * The arithmetic a plane constraint is made of — the half that lives in the solver.
  *
  * <p>Both operations look trivial and both have a case that is not: a normal nobody normalised, and
  * a position far enough from the origin that subtracting it in float loses the answer.
@@ -27,7 +27,7 @@ class PlanarConstraintTest {
     }
 
     /**
-     * ⚠️ A normal nobody normalised. Dividing by its length squared is what makes {@code (0,0,2)}
+     * A normal nobody normalised. Dividing by its length squared is what makes {@code (0,0,2)}
      * the same plane as {@code (0,0,1)}; without it the projection over-corrects by the square of
      * the length and sends the vector out the other side.
      */
@@ -42,7 +42,7 @@ class PlanarConstraintTest {
         assertEquals(unit.z, loose.z, EPS);
     }
 
-    /** ⚠️ A zero normal names no plane, and leaves the body free rather than freezing it. */
+    /** A zero normal names no plane, and leaves the body free rather than freezing it. */
     @Test
     void aZeroNormalLeavesTheVectorAlone() {
         Vector3f v = new Vector3f(3f, 4f, 5f);
@@ -72,12 +72,10 @@ class PlanarConstraintTest {
     }
 
     /**
-     * ⚠️ The number is <b>in units of the normal</b>, not in blocks — a longer normal gives a
-     * smaller number for the same drift. What has to be the same either way is the correction the
-     * caller builds from it, {@code normal × off}, and that is what this asserts.
-     *
-     * <p>Worth stating as its own test because the obvious version of it ("a loose normal measures
-     * the same distance") is false, and was written that way first.
+     * The number is in units of the normal, not in blocks — a longer normal gives a smaller number for the same
+     * drift. What has to be the same either way is the correction the caller builds from it, {@code normal × off},
+     * and that is what this asserts. Its own test because the obvious version ("a loose normal measures the same
+     * distance") is false.
      */
     @Test
     void theCorrectionIsUnaffectedByTheNormalsLength() {
@@ -94,15 +92,14 @@ class PlanarConstraintTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Out where a float cannot name a coordinate at all.</b>
+     * Out where a float cannot name a coordinate at all.
      *
-     * <p>A Minecraft coordinate runs to 30,000,000 and a float has 24 bits of mantissa: one float
-     * step out there is 2 blocks. The first version of this feature stored the plane as a
-     * {@code Vector3f} origin, and every game test failed by half a block — GameTest places its
-     * structures at coordinates like 10,875,603, which is how it was caught.
+     * <p>A Minecraft coordinate runs to 30,000,000 and a float has 24 bits of mantissa: one float step out there is 2
+     * blocks. The plane was once stored as a {@code Vector3f} origin, and every GameTest failed by half a block —
+     * GameTest places its structures at coordinates like 10,875,603.
      *
-     * <p>⭐ The <b>position along the plane</b> is large as well as the offset, so this is not just
-     * about the subtraction: it is why the dot product is taken in doubles too.
+     * <p>The position along the plane is large as well as the offset, so this is not just about the subtraction: it
+     * is why the dot product is taken in doubles too.
      */
     @Test
     void theDistanceSurvivesFarFromSpawn() {
@@ -113,7 +110,7 @@ class PlanarConstraintTest {
         assertEquals(0f, MovementUtils.offPlane(far, 70, 10_875_603.5, normal, plane), 1e-4f);
     }
 
-    /** ⚠️ Zero is zero: a body exactly on its plane is not nudged. */
+    /** Zero is zero: a body exactly on its plane is not nudged. */
     @Test
     void aZeroNormalMeasuresNoDistance() {
         assertEquals(0f, MovementUtils.offPlane(10, 20, 30, new Vector3f(), 0), EPS);
@@ -134,8 +131,7 @@ class PlanarConstraintTest {
 
     // ---- the other half: a body that has drifted off is pulled back ----
     //
-    // ⭐ This used to be untestable here. It needs a position, MoveState had none, so the pull-back
-    // lived in a MoveExecutor wrapper in the runtime and only a game test could reach it.
+    // It needs a position, which MoveState now has, so the pull-back is in the solver and testable here.
 
     /** Records what the solver asked the world to do, and grants it. */
     private static final class Recording implements MoveExecutor {
@@ -244,13 +240,12 @@ class PlanarConstraintTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A body that has drifted off its plane is pulled back.</b>
+     * A body that has drifted off its plane is pulled back.
      *
-     * <p>And something always has moved it: vanilla's collision slides a body along a wall, a boat
-     * or another entity shoves it, a piston pushes it, an instant effect teleports it — none of
-     * which goes through a proposal, so taking the off-plane part out of the proposal is only half
-     * a constraint. Without this half the constraint is a slow leak that holds for a minute and then
-     * quietly stops being true.
+     * <p>Something always has moved it: vanilla's collision slides a body along a wall, a boat or another entity
+     * shoves it, a piston pushes it, an instant effect teleports it — none of which goes through a proposal, so
+     * taking the off-plane part out of the proposal is only half a constraint. Without this half the constraint is a
+     * slow leak that holds for a minute and then quietly stops being true.
      */
     @Test
     void aBodyOffItsPlaneIsPulledBack() {
@@ -276,11 +271,11 @@ class PlanarConstraintTest {
     }
 
     /**
-     * ⚠️ <b>And a step that points across the plane never happens.</b>
+     * And a step that points across the plane never happens.
      *
-     * <p>The other half of the direction rule, and the half the pull-back hides: without it the body
-     * walks off the plane and is dragged back on the <i>next</i> tick, which is a body that shivers
-     * against its own constraint rather than one held by it.
+     * <p>The other half of the direction rule, and the half the pull-back hides: without it the body walks off the
+     * plane and is dragged back on the next tick — a body that shivers against its own constraint rather than one
+     * held by it.
      */
     @Test
     void aStepAcrossThePlaneIsNotTaken() {
@@ -296,7 +291,7 @@ class PlanarConstraintTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A tick sliced in two does not correct twice.</b>
+     * A tick sliced in two does not correct twice.
      *
      * <p>The pull-back is computed per slice, which is right — but only because the state's location
      * follows the body through every sweep. Were it not tracked, the second slice would read the
@@ -321,7 +316,7 @@ class PlanarConstraintTest {
     }
 
     /**
-     * ⚠️ <b>The velocity is projected as well as the step.</b> The velocity becomes
+     * The velocity is projected as well as the step. The velocity becomes
      * {@code state.velocity}, so an off-plane component left in it is speed the body may never use
      * — and spends all at once the instant the constraint is lifted.
      */
@@ -368,12 +363,9 @@ class PlanarConstraintTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Far from spawn, which is where the first version of this feature died.</b>
-     *
-     * <p>It stored the plane as a {@code Vector3f} origin and every game test failed by half a
-     * block, because GameTest places its structures at coordinates like 10,875,603 where one float
-     * step is a whole block. The solver's half now reads the position out of the state, so this
-     * asserts that the state's doubles survive all the way to the correction the sweep is asked for.
+     * Far from spawn, where a float-stored plane failed every GameTest by half a block (see
+     * {@link #theDistanceSurvivesFarFromSpawn}). The solver's half reads the position out of the state, so this asserts
+     * that the state's doubles survive all the way to the correction the sweep is asked for.
      */
     @Test
     void thePullBackWorksFarFromSpawn() {

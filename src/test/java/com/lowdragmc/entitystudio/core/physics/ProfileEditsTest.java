@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** <b>The Profiles tab's edits</b> (doc 56 §17.12, 2c-3): UE's New, Duplicate, Rename, Delete, Assign and Unassign. */
+/** The Profiles tab's edits (doc 56 §17.12): UE's New, Duplicate, Rename, Delete, Assign and Unassign. */
 class ProfileEditsTest {
 
     private static PhysicsAsset braidAsset() {

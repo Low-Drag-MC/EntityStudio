@@ -9,25 +9,14 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Which way a body is moving relative to where it is looking</b> — Unreal's
- * {@code UKismetAnimationLibrary::CalculateDirection}, whose answer feeds every directional blend
- * space.
+ * Which way a body is moving relative to where it is looking: Unreal's
+ * {@code UKismetAnimationLibrary::CalculateDirection}, whose answer feeds every directional blend space.
  *
- * <h2>⚠️⚠️⚠️ Why this file exists</h2>
- *
- * <p>This arithmetic was hand-built out of four nodes in {@code CharacterExample} and again in
- * {@code WitheredExample}, and <b>both copies were wrong in the same way</b>: the facing vector was
- * {@code (+sin(yaw), cos(yaw))} where Minecraft's is {@code (−sin(yaw), cos(yaw))} — the same vector
- * mirrored across Z. Mirroring is invisible at yaw 0 and 180, an exact reversal at ±90, and a
- * ninety-degree error on a diagonal, so a player found it by walking east:
- *
- * <blockquote>面向 north 和 south 的时候按 a 和 d 是正常的…面向 west 和 east 就反了…面向斜 45
- * 都是 a 和 d 直接是正面行走的动画</blockquote>
- *
- * <p>Every check in the scenarios that reads {@code Direction} read it at <b>one</b> facing, so
- * none of them could see it. This file is the level it should have been caught at: the answer is a
- * pure function of two numbers, and the property — <i>the same relative direction reads the same
- * whichever way the body faces</i> — is one line to state.
+ * <p>Why this file exists: the arithmetic was once hand-built out of nodes in {@code CharacterExample} and
+ * {@code WitheredExample}, and both copies used {@code (+sin(yaw), cos(yaw))} where Minecraft's facing is
+ * {@code (−sin(yaw), cos(yaw))}. Mirrored across Z, that is invisible at yaw 0 and 180, reversed at ±90 and ninety
+ * degrees off on a diagonal; the scenarios read {@code Direction} at one facing only, so a player found it by walking
+ * east. The property, the same relative direction reads the same whichever way the body faces, belongs at this level.
  */
 class CalculateDirectionTest {
 
@@ -47,10 +36,7 @@ class CalculateDirectionTest {
         return directionOf(velocity.x, velocity.z, facing, 0.01f);
     }
 
-    /**
-     * ⭐ <b>The property the bug broke</b>, and the only one worth stating: what the body is doing
-     * relative to itself does not depend on where it happens to be pointing.
-     */
+    /** The property the bug broke: what the body does relative to itself does not depend on where it points. */
     @Test
     void theSameRelativeDirectionReadsTheSameWhicheverWayTheBodyFaces() {
         for (float facing : FACINGS) {
@@ -83,9 +69,8 @@ class CalculateDirectionTest {
     }
 
     /**
-     * ⚠️ The mirrored version this replaces, written out, so the difference is a number rather than
-     * an argument. It agrees at 0 and 180 — which is exactly why the fault survived every test and
-     * had to be found by a person walking east.
+     * The mirrored version this replaces, written out so the difference is a number rather than an argument. It
+     * agrees at 0 and 180, which is why the fault survived every test.
      */
     @Test
     void theMirroredFacingItReplacesAgreesAtNorthAndSouthAndNowhereElse() {
@@ -112,9 +97,8 @@ class CalculateDirectionTest {
     }
 
     /**
-     * ⭐ On a wall the same property holds about the wall's up (doc 43): the facing is an angle about
-     * the body's up, so the travel is read in that frame — or a body running along a wall would read
-     * as standing still, its whole velocity being "vertical" to the world.
+     * On a wall the same property holds about the wall's up (doc 43): the facing is an angle about the body's up, so
+     * the travel is read in that frame, or a body running along a wall would read as standing still.
      */
     @Test
     void onAWallTheDirectionIsReadAboutTheWallsUp() {

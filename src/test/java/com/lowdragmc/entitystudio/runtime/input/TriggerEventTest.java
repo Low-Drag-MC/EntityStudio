@@ -10,12 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The whole state machine, transition by transition.</b>
+ * The whole state machine, transition by transition.
  *
- * <p>Transcribed from {@code UEnhancedPlayerInput::GetTriggerStateChangeEvent}
- * ({@code EnhancedPlayerInput.cpp:120}) rather than derived, and asserted one row at a time, because
- * every one of the nine is a decision somebody could plausibly have made differently and getting one
- * wrong is invisible until an author binds that particular event.
+ * <p>Transcribed from {@code UEnhancedPlayerInput::GetTriggerStateChangeEvent} ({@code EnhancedPlayerInput.cpp:120})
+ * rather than derived, and asserted one row at a time, because every one of the nine is a decision somebody could
+ * plausibly have made differently and getting one wrong is invisible until an author binds that particular event.
  */
 class TriggerEventTest {
 
@@ -40,11 +39,11 @@ class TriggerEventTest {
     }
 
     /**
-     * ⚠️ <b>Nothing → triggered fires both Started and Triggered.</b>
+     * Nothing → triggered fires both Started and Triggered.
      *
-     * <p>The one case a single enum value cannot express, and the one that would break the most
-     * common binding there is: a {@code Down} trigger never passes through {@code Ongoing}, so
-     * without this an action bound to {@code Started} — "press to jump" — would never fire at all.
+     * <p>The one case a single enum value cannot express, and the one that would break the most common binding there
+     * is: a {@code Down} trigger never passes through {@code Ongoing}, so without this an action bound to
+     * {@code Started} — "press to jump" — would never fire at all.
      */
     @Test
     void aSameTickStartAndTriggerFiresBoth() {

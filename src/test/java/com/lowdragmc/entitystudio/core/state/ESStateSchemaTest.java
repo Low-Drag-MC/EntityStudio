@@ -102,11 +102,9 @@ class ESStateSchemaTest {
     }
 
     /**
-     * <b>A quantised field compares the value it would send.</b>
-     *
-     * <p>Otherwise noise below the quantum is traffic: a float that wobbles in its sixth decimal
-     * would report a change every tick and encode to the same bytes every time, which is a message
-     * per tick per entity to say nothing.
+     * A quantised field compares the value it would send. Otherwise noise below the quantum is traffic: a float that
+     * wobbles in its sixth decimal would report a change every tick and encode to the same bytes every time, which is a
+     * message per tick per entity to say nothing.
      */
     @Test
     void aQuantisedFieldIgnoresChangeBelowItsQuantum() {
@@ -258,7 +256,7 @@ class ESStateSchemaTest {
     }
 
     /**
-     * <b>Peeking must not create.</b> Asking what a mover that never touched the ground is standing
+     * Peeking must not create. Asking what a mover that never touched the ground is standing
      * on should be answered with the defaults, not by giving it a floor.
      */
     @Test
@@ -305,13 +303,11 @@ class ESStateSchemaTest {
     }
 
     /**
-     * <b>Two folds deep, which is the shape that actually ships.</b>
-     *
-     * <p>A mover's schema folds in {@code MoveState}'s, which has already folded in each block's, so
-     * every block field reaches its value through two projections. Those are composed rather than
-     * stacked — measured: stacking cost 40% of the publish path — and composing is exactly where the
-     * two accessors can be crossed over without any single-level test noticing. Reading a value
-     * through the pair proves they compose; the absent sub-object proves the right one was used.
+     * Two folds deep, which is the shape that actually ships. A mover's schema folds in {@code MoveState}'s, which has
+     * already folded in each block's, so every block field reaches its value through two projections. Those are composed
+     * rather than stacked — measured: stacking cost 40% of the publish path — and composing is exactly where the two
+     * accessors can be crossed over without any single-level test noticing. Reading a value through the pair proves they
+     * compose; the absent sub-object proves the right one was used.
      */
     @Test
     void aTwiceFoldedSchemaComposesWithoutCreatingWhatItPeeksAt() {

@@ -14,7 +14,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** v1b batch 1: Blend Poses by Bool/Int (timed fades, reset-on-activation) and pose caches. */
+/** Blend Poses by Bool/Int (timed fades, reset-on-activation) and pose caches. */
 public class BlendAndCacheTest {
 
     private static final int SPINE = 1;
@@ -99,7 +99,7 @@ public class BlendAndCacheTest {
     /**
      * Without a reset the side left behind freezes — after one more update at no weight, which is Unreal's: a cut
      * updates the pose it leaves with {@code FractionalWeight(0.0f)} and the frame's time
-     * ({@code AnimNode_BlendListBase.cpp:178-182}), so the ramp runs on 0.2 s past the switch and then stops.
+     * ({@code FAnimNode_BlendListBase::Update_AnyThread}), so the ramp runs on 0.2 s past the switch and then stops.
      */
     @Test
     void blendBoolWithoutResetFreezesTheInactiveSide() {

@@ -51,7 +51,7 @@ class PreviewSubjectTest {
         }
     }
 
-    /** ⚠️ NONE writes nothing — and takes a stale record with it, so clearing the subject is not a no-op on disk. */
+    /** NONE writes nothing — and takes a stale record with it, so clearing the subject is not a no-op on disk. */
     @Test
     void noneWritesNothingAndClearsWhatWasThere() {
         CompoundTag tag = new CompoundTag();

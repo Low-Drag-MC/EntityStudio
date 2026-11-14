@@ -24,19 +24,19 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A cost and a cooldown, predicted</b> — doc 41 §17.11 G, the gate of C6.2: the GAS example's arcane bolt (J)
- * on the driver, a watcher beside it.
+ * A cost and a cooldown, predicted (doc 41 §17.11): the GAS example's arcane bolt (J) on the driver, a watcher beside
+ * it.
  *
  * <ol>
- *   <li>The press: on the driver's own client, the mana goes and the cooldown starts on the commit's tick,
- *       while its run is still a prediction.</li>
- *   <li>The answer: once the server's acknowledgement is in, the mana is spent once — never twice, not even
- *       for a frame — and the cooldown is the server's copy.</li>
+ *   <li>The press: on the driver's own client, the mana goes and the cooldown starts on the commit's tick, while its
+ *       run is still a prediction.</li>
+ *   <li>The answer: once the server's acknowledgement is in, the mana is spent once (never twice, not even for a
+ *       frame) and the cooldown is the server's copy.</li>
  *   <li>A press while it cools down is refused on the client, and the server never hears of it.</li>
  *   <li>The watcher sees the bolt's channelling and its cooldown on the driver's body.</li>
  * </ol>
  *
- * <p>⚠️ Seeded: the example is written by {@code es_gas} into a library this run is copied from.
+ * <p>Seeded: the example is written by {@code es_gas} into a library this run is copied from.
  */
 @LDLRegister(
         name = "es_mp_gas_predict",
@@ -167,9 +167,9 @@ public class MpGasPredictScenario implements MPScenario {
                     return own(ctx).isAcknowledged(commitKey);
                 })
                 .settleMs(200)
-                // ⚠️ Per frame, which is what a bar draws. Within the one state read that brings the answer the base
+                // Per frame, which is what a bar draws. Within the one state read that brings the answer the base
                 // arrives before the acknowledgement (last, as Unreal's), so a listener may hear the cost twice for
-                // that instant — Unreal's predicted and replicated copies coexist until the key catches up too
+                // that instant: Unreal's predicted and replicated copies coexist until the key catches up too
                 .check("the mana was spent once, never twice in any frame", ctx -> {
                     AbilitySystemComponent own = own(ctx);
                     lowestMana = Math.min(lowestMana, own.attribute(GasExample.MANA));
@@ -236,7 +236,7 @@ public class MpGasPredictScenario implements MPScenario {
         return driver == null ? null : AbilitySystems.of(driver);
     }
 
-    /** ⚠️ Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
+    /** Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
     @Nullable
     private static AbilitySystemComponent own(TestContext ctx) {
         var self = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);

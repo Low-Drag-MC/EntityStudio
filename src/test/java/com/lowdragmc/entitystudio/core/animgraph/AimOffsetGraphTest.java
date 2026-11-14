@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  * Aim Offset and Make Dynamic Additive — design doc 30 §3.3, Unreal's
  * {@code FAnimNode_RotationOffsetBlendSpace} and {@code FAnimNode_MakeDynamicAdditive}.
  *
- * <p>The aim offset is asserted by <b>where the arm ends up</b> at two different aim values, which
+ * <p>The aim offset is asserted by where the arm ends up at two different aim values, which
  * is the only thing an author cares about and the only thing that fails when the blend space is
  * evaluated but never accumulated.
  */
@@ -113,9 +113,9 @@ class AimOffsetGraphTest {
     }
 
     /**
-     * <b>An Aim Offset's blend space can be driven by a variable too</b> — design doc 39 §8.
+     * An Aim Offset's blend space can be driven by a variable too — design doc 39 §8.
      *
-     * <p>⚠️ Its own test, because an Aim Offset is <b>two</b> compiled nodes: a blend space player
+     * <p>Its own test, because an Aim Offset is two compiled nodes: a blend space player
      * inside an Apply Mesh Space Additive. The Blend Space Player's own driven case says nothing
      * about the one built here, and "compiles" says nothing about what the arm does.
      *
@@ -180,7 +180,7 @@ class AimOffsetGraphTest {
     /** A blend space reference, the way an asset variable is declared (doc 39 §4.1). */
     private static final VarType SPACE = VarType.reference("test:blend_space", "Blend Space", String.class, 0xFFD9A55B);
 
-    /** ⚠️ The base pose has to survive: an aim offset adds to the animation, it does not replace it. */
+    /** The base pose has to survive: an aim offset adds to the animation, it does not replace it. */
     @Test
     void theBasePoseIsStillThereUnderTheOffset() {
         Clip stand = new Clip(
@@ -210,8 +210,8 @@ class AimOffsetGraphTest {
     // ============================================================ diagnostics
 
     /**
-     * ⚠️⚠️ The check that makes the node worth having over hand-wiring: a blend space of ordinary
-     * clips plugged into an aim offset is <b>reported</b>, not silently added to the character.
+     * The check that makes the node worth having over hand-wiring: a blend space of ordinary
+     * clips plugged into an aim offset is reported, not silently added to the character.
      */
     @Test
     void aBlendSpaceOfOrdinaryClipsUnderAnAimOffsetIsReported() {

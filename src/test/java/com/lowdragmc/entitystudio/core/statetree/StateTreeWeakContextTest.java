@@ -18,11 +18,11 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
 
-/** <b>Unreal's {@code StateTreeWeakContextTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.12). */
+/** Unreal's {@code StateTreeWeakContextTest.cpp}, ported ({@code ue-test-suite.md} §3.12). */
 class StateTreeWeakContextTest extends StateTreeTestBase {
 
     /**
-     * WC-02's {@code FTestContext} (WCT:255-387): a weak context per node, made as the node enters — the eighteen read in a
+     * WC-02's {@code FTestContext}: a weak context per node, made as the node enters — the eighteen read in a
      * row, a value or −1 where the strong context made from it finds nothing.
      */
     private static final class InstanceDataContexts {
@@ -95,7 +95,7 @@ class StateTreeWeakContextTest extends StateTreeTestBase {
     }
 
     /**
-     * WC-02 {@code System.StateTree.WeakContext.InstanceData} (WCT:224-778): weak contexts of every node of a tree and of the
+     * WC-02 {@code System.StateTree.WeakContext.InstanceData}: weak contexts of every node of a tree and of the
      * asset its Linked Asset states link — two of them, one after the other: made in the asset's evaluators and global tasks
      * while it is being selected, they reach their data before its frame runs; each one's data goes the moment its node has
      * exited, not before; those of an asset's frame that was left read nothing afterwards.
@@ -180,7 +180,7 @@ class StateTreeWeakContextTest extends StateTreeTestBase {
         state14.type = StateTreeTypes.StateType.LINKED_ASSET;
         StateTreeEditorOps.setLinkedStateAsset(data1, state14, "tree2");
         state12.addChildState("Tree1State5");
-        // Unreal's test puts the "State5" task on State4 (WCT:647-650): a task on a Linked Asset state (L.2)
+        // Unreal's test puts the "State5" task on State4: a task on a Linked Asset state (L.2)
         state14.addTask(new PrintValue("Tree1State5Task1"))
                 .<StateTreeTestFixtures.PrintValueData>getInstanceData()
                 .value = 155;
@@ -271,7 +271,7 @@ class StateTreeWeakContextTest extends StateTreeTestBase {
         node.customExitStateFunc = (context, n) -> test.log(context, n.logHandle, n.name);
     }
 
-    /** Unreal's {@code FWeakContext} (:25-34). */
+    /** Unreal's {@code FWeakContext}. */
     private static final class WeakContexts {
         StateTreeWeakExecutionContext globalTask = StateTreeWeakExecutionContext.EMPTY;
         StateTreeWeakExecutionContext rootTask = StateTreeWeakExecutionContext.EMPTY;

@@ -220,7 +220,7 @@ class NavCorridorTest {
         double worst = 0;
         for (NavPathQuery query : queries) {
             NavPathfinder.Result graph = with.find(world, query);
-            // ⚠️ one search for every query, as a worker's thread keeps one: what a corridor leaves set must not change
+            // one search for every query, as a worker's thread keeps one: what a corridor leaves set must not change
             // the next answer
             NavPathfinder.Result fresh = new NavPathfinder().find(world, query);
             assertTrue(
@@ -256,8 +256,7 @@ class NavCorridorTest {
     @Test
     void aLongWayThroughABraidedMazeIsFoundInTheCorridor() {
         // the GameTests' many-at-once bench's maze: 127 a side, three in ten dead ends knocked through. The search
-        // alone
-        // spends its 4096 nodes in the dead ends between for nearly one query in three
+        // alone spends its 4096 nodes in the dead ends between for nearly one query in three
         Compared got = compare(maze(63, 0xBE_0004L, 0.3), rooms(63, 7, 300));
         String what = got.toString();
         assertEquals(300, got.found(), what);
@@ -299,9 +298,9 @@ class NavCorridorTest {
             Compared got = compare(world, queries);
             String what = "hills " + seed + ": " + got;
             assertTrue(got.found() >= got.foundAlone(), what);
-            // measured 4, 0 and 1 — some of them the corridor holding all the search alone went through, which comes
-            // to the same; a terrace's corner taken for a step across it, every way round the region graph showed in
-            // the hills ended there (NavRegionMoves.sideRise), and the search had again some sixty times in 300
+            // measured 4, 0 and 1 — some of them the corridor holding all the search alone went through, which comes to
+            // the same; when a terrace's corner was taken for a step across it, every way round the region graph showed
+            // in the hills ended there (NavRegionMoves.sideRise), and the search was had again some sixty times in 300
             assertTrue(got.again() <= 10, "the corridor's way walked: " + what);
             // measured: 1.006 on average, 1.17 at worst
             assertTrue(got.mean() < 1.02 && got.worst() < 1.3, "near the cheapest: " + what);
@@ -474,8 +473,8 @@ class NavCorridorTest {
     @Test
     void longWaysThroughAMazeFiveHundredASideAreFoundThroughTheCoarserLevels() {
         // 511 a side, three in ten dead ends knocked through; ways 150 to 450 blocks across, hundreds more along the
-        // maze. The search alone runs out of its 4096 nodes on every one (its unlimited search goes through some 50
-        // 000)
+        // maze. The search alone runs out of its 4096 nodes on every one (its unlimited search goes through some
+        // 50 000)
         NavTestWorld world = maze(255, 0xBE_0009L, 0.3);
         SplittableRandom random = new SplittableRandom(11);
         List<NavPathQuery> queries = new ArrayList<>();
@@ -583,10 +582,9 @@ class NavCorridorTest {
     void theWayThroughTheRegionsPaysWhatEnteringGroundCosts() {
         // a field 96 by 48 split by a wall three high along z = 21, open at x = 95 and at x = 20, that gap floored with
         // honey; the filter walks honey at plain ground's cost but has entering it cost 2000 ticks — Detour's area
-        // entering
-        // cost (WITH_FIXED_AREA_ENTERING_COST). Through the gap is a few blocks; round the open end, some 150: the
-        // cheaper way, which the search alone finds, and the way through the regions has to as well — weighed by
-        // distance alone, the corridor would be the gap's, and the honey all the search had
+        // entering cost (WITH_FIXED_AREA_ENTERING_COST). Through the gap is a few blocks; round the open end, some
+        // 150: the cheaper way, which the search alone finds, and the way through the regions has to as well —
+        // weighed by distance alone, the corridor would be the gap's, and the honey all the search had
         long honey = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.HONEY, 15, 0) | NavBlockInfo.COLLIDES, 0.4f);
         NavTestWorld world = new NavTestWorld();
         world.minSx = 0;
@@ -623,12 +621,11 @@ class NavCorridorTest {
     void aCorridorWhoseWayHasAStepTheBodyCannotTakeIsSearchedForAgainWithoutOne() {
         // a field 96 by 48 split by a wall three high and three thick along z = 20..22, open at x = 95, and a tunnel
         // through it at x = 20 under a ceiling 30 sixteenths over the floor — 24 in its middle. The tunnel's three
-        // cells
-        // are one region (one band of headroom, NavRegionBuilder.band), into and out of which a body 28 high fits: the
-        // way through the regions, and the corridor round it — the sections either side and the ones next to them —
-        // has no other, the open end four sections off. The body is too tall for the middle: the corridor is gone
-        // through whole, then the search is had again without one, round the wall's open end, as the search alone has
-        // it
+        // cells are one region (one band of headroom, NavRegionBuilder.band), into and out of which a body 28 high
+        // fits: the way through the regions, and the corridor round it — the sections either side and the ones next to
+        // them — has no other, the open end four sections off. The body is too tall for the middle: the corridor is
+        // gone through whole, then the search is had again without one, round the wall's open end, as the search alone
+        // has it
         long ceiling30 = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 14) | NavBlockInfo.COLLIDES;
         long ceiling24 = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 8) | NavBlockInfo.COLLIDES;
         NavTestWorld world = new NavTestWorld();
@@ -674,14 +671,13 @@ class NavCorridorTest {
         // whose door faces away from the goal — the search spends its first 512 nodes in the room, and the corridor and
         // its legs begin there, each ending as the way leaves a quarter of a section. At x = 137..139 the passage goes
         // under a ceiling 30 sixteenths over the floor, 24 in its middle: one region, into and out of which the body
-        // fits
-        // (as the tunnel above) — the way through the regions, and a dead end two blocks past where the leg ending at
-        // x = 135 let go of all else open. The way round winds through honey off x = 130 back to x = 142: opened as the
-        // search went by, let go of at x = 135, and in the corridor — its two regions, a quarter each, beside the way's
-        // where the honey is come into and left. Off x = 40 a passage leads up to a field 288 by 32 the
-        // corridor does not hold: the search alone, the honey dear, goes through the field's thousands of cells first
-        // and runs out of its budget — as the search with the corridor did when a dead end after a leg had it searched
-        // for again without one (review G4c-3 M1)
+        // fits (as the tunnel above) — the way through the regions, and a dead end two blocks past where the leg ending
+        // at x = 135 let go of all else open. The way round winds through honey off x = 130 back to x = 142: opened as
+        // the search went by, let go of at x = 135, and in the corridor — its two regions, a quarter each, beside the
+        // way's where the honey is come into and left. Off x = 40 a passage leads up to a field 288 by 32 the corridor
+        // does not hold: the search alone, the honey dear, goes through the field's thousands of cells first and runs
+        // out of its budget — as the search with the corridor once did when a dead end after a leg had it searched for
+        // again without one
         long ceiling30 = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 14) | NavBlockInfo.COLLIDES;
         long ceiling24 = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 8) | NavBlockInfo.COLLIDES;
         long honey = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.HONEY, 15, 0) | NavBlockInfo.COLLIDES, 0.4f);
@@ -742,8 +738,8 @@ class NavCorridorTest {
         // section a point of the way found lies in, a hundred blocks or more from either end, marked changed — every
         // cell over it waits to be made again — and the way asked for again. The coarse levels' search, coming by such
         // a cell, cannot go through it and finds a way round it, the levels under held to that — a way round where
-        // there was one through (review G4c-3 M2). Rather, the sections' own regions are searched, as with no coarse
-        // levels at all; a search that never came by the cell finds what it found before
+        // there was one through. Rather, the sections' own regions are searched, as with no coarse levels at all; a
+        // search that never came by the cell finds what it found before
         NavTestWorld world = maze(255, 0xBE_0009L, 0.3);
         world.remakeHierarchy();
         NavRegionHierarchy hierarchy = world.hierarchy;

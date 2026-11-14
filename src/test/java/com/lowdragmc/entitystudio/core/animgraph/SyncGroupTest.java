@@ -204,7 +204,7 @@ public class SyncGroupTest {
     // ---- marker sync (Unreal's FAnimSyncMarker), layered on top of the phase sync above
 
     /**
-     * ⚠️ The markers are at <b>different fractions</b> of the two cycles, and that is the whole
+     * The markers are at different fractions of the two cycles, and that is the whole
      * point of the fixture: walk steps at 10% and 60% of its second, run at 30% and 80% of its half
      * second. Put them at the same fractions and phase sync and marker sync agree everywhere, so a
      * completely absent implementation passes.
@@ -243,17 +243,17 @@ public class SyncGroupTest {
     }
 
     /**
-     * <b>The payoff.</b> With markers, the two players sit at different fractions of their own
+     * The payoff. With markers, the two players sit at different fractions of their own
      * cycles — because that is what it takes for their feet to be in the same place.
      *
      * <p>Phase sync's guarantee is exactly that the two ratios are equal, which
-     * {@link #groupedPlayersStayOnOnePhase} asserts. So this asserting they are <i>un</i>equal is
+     * {@link #groupedPlayersStayOnOnePhase} asserts. So this asserting they are unequal is
      * not a weaker statement of the same thing: the two tests cannot both pass by accident, and if
      * marker sync silently stopped engaging this one fails immediately.
      */
     @Test
     void markersPutTheFeetTogetherRatherThanThePhases() {
-        // ⚠️ alpha 0.5, not 0: a fully faded-out player is pruned and never updated at all, so its
+        // alpha 0.5, not 0: a fully faded-out player is pruned and never updated at all, so its
         // playhead sits at 0 and every assertion about where it is passes or fails for that reason
         // instead. ALWAYS_FOLLOWER is what pins the walk as leader while both still carry weight.
         AnimGraphInstance instance = markedInstance("ALWAYS_FOLLOWER");
@@ -312,7 +312,7 @@ public class SyncGroupTest {
     }
 
     /**
-     * ⚠️ One clip marked up and the other not is the state a project passes through while an author
+     * One clip marked up and the other not is the state a project passes through while an author
      * is doing the work, and it must not be worse than neither being marked.
      *
      * <p>The unmarked follower cannot honour a position it has no names for, so it stays on phase
@@ -481,7 +481,7 @@ public class SyncGroupTest {
     /**
      * When the lead passes from walk to run, the run keeps its place and the group follows it.
      *
-     * <p>⚠️ The two clips' markers sit at different fractions of their cycles (the run is 0.2 of a
+     * <p>The two clips' markers sit at different fractions of their cycles (the run is 0.2 of a
      * cycle further on than the walk at the same footfall), so a group that carried the walk's
      * phase over and put the run at that fraction of its own cycle pulls it a tenth of a second
      * back, over a footstep it had already played: once going back, once coming forward again.

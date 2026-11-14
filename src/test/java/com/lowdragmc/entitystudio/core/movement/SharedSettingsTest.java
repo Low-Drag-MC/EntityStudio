@@ -27,12 +27,12 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The collection of settings bundles a mover carries</b>, the two things {@code copyFrom} has to
- * get right, and the {@code IsA} rule that makes a bundle extensible.
+ * The collection of settings bundles a mover carries, the two things {@code copyFrom} has to get right, and the
+ * {@code IsA} rule that makes a bundle extensible.
  *
- * <p>Every tick derives a copy of the authored settings and lets the modifiers change the copy, so a
- * field the copy forgets silently reverts to its default for every modified tick, and a vector the
- * copy <i>shares</i> hands a modifier a pointer into the author's own data.
+ * <p>Every tick derives a copy of the authored settings and lets the modifiers change the copy, so a field the copy
+ * forgets silently reverts to its default for every modified tick, and a vector the copy shares hands a modifier a
+ * pointer into the author's own data.
  */
 class SharedSettingsTest {
 
@@ -102,7 +102,7 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⚠️ <b>Installing twice keeps the first one.</b> A refresh happens whenever the modes are
+     * Installing twice keeps the first one. A refresh happens whenever the modes are
      * rebuilt, and an install that replaced the bundle would throw away every number the author had
      * set on it — silently, because the defaults look like perfectly reasonable numbers.
      */
@@ -146,11 +146,11 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A subclass answers a lookup for its base.</b>
+     * A subclass answers a lookup for its base.
      *
-     * <p>Unreal's {@code SettingsObj->IsA(ByType)} ({@code MoverComponent.cpp:2590}), and the
-     * whole of how a project extends a bundle: every shipped mode asks for the character bundle,
-     * and is handed the project's instance, and reads the base fields off it.
+     * <p>Unreal's {@code SettingsObj->IsA(ByType)} ({@code UMoverComponent::FindSharedSettings_Mutable}), and the
+     * whole of how a project extends a bundle: every shipped mode asks for the character bundle, is handed the
+     * project's instance, and reads the base fields off it.
      */
     @Test
     void aSubclassIsFoundByItsBase() {
@@ -173,12 +173,11 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⭐⭐ <b>The most derived class wins the slot, whichever was declared first.</b>
+     * The most derived class wins the slot, whichever was declared first.
      *
-     * <p>The one place this is stricter than Unreal, whose refresh keeps the first instance that
-     * {@code IsA} the declared class and creates another otherwise — so a base declared before its
-     * subclass leaves two bundles, and which one a mode is handed depends on the order its modes
-     * were added in. Here there is one, of the subclass, both ways round.
+     * <p>Stricter than Unreal, whose refresh keeps the first instance that {@code IsA} the declared class and creates
+     * another otherwise — so a base declared before its subclass leaves two bundles, and which one a mode is handed
+     * depends on the order its modes were added in. Here there is one, of the subclass, both ways round.
      */
     @Test
     void theMostDerivedClassWinsWhicheverOrderTheyAreDeclaredIn() {
@@ -197,7 +196,7 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⚠️ <b>A subclass installed over its base keeps what was set on the base.</b> That is the one
+     * A subclass installed over its base keeps what was set on the base. That is the one
      * path where {@code copyFrom} is handed an ancestor, and why a subclass copies its own fields
      * only {@code instanceof} itself.
      */
@@ -213,7 +212,7 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Two unrelated extensions of one bundle are an error, on the spot.</b> Two mods each
+     * Two unrelated extensions of one bundle are an error, on the spot. Two mods each
      * claiming to be this mover's one character bundle cannot both be — and picking one would hand
      * half the modes numbers the other half never sees, which is exactly the divergence Unreal's
      * first-come refresh can produce.
@@ -232,11 +231,11 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⭐⭐ <b>A tick's derived copy is of the subclass, with the subclass's own numbers.</b>
+     * A tick's derived copy is of the subclass, with the subclass's own numbers.
      *
-     * <p>Made from the slot's type it would be the base class: every base field still there, every
-     * field the project added missing from every tick — so the project's mode would read its
-     * defaults for ever and nothing would look wrong.
+     * <p>Made from the slot's type it would be the base class: every base field still there, every field the project
+     * added missing from every tick — so the project's mode would read its defaults for ever and nothing would look
+     * wrong.
      */
     @Test
     void theDerivedCopyKeepsTheSubclassAndItsOwnFields() {
@@ -259,7 +258,7 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⚠️ And a derived collection already holding the <b>base</b> is re-made in the subclass when
+     * And a derived collection already holding the base is re-made in the subclass when
      * the author's changes class — a mover whose modes were rebuilt with an extension.
      */
     @Test
@@ -275,7 +274,7 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⚠️ A registration whose factory makes something other than the class it names is refused —
+     * A registration whose factory makes something other than the class it names is refused —
      * otherwise a slot's type would claim to know what is in it and be wrong.
      */
     @Test
@@ -288,12 +287,11 @@ class SharedSettingsTest {
     // ---- deriving a tick's settings ----
 
     /**
-     * ⭐⭐⭐ <b>Every field of every bundle is carried.</b>
+     * Every field of every bundle is carried.
      *
-     * <p>Read off the classes rather than listed here, because a list is the thing being checked.
-     * The field-by-field copy is the exact shape that lost {@code angularIsRootMotion} in the
-     * layered move group — added later, never added to the copy, and nothing failed until a
-     * rollback produced a body that turned when the original had not.
+     * <p>Read off the classes rather than listed here, because a list is the thing being checked. A field-by-field
+     * copy is the shape that lost {@code angularIsRootMotion} in the layered move group — added later, never added to
+     * the copy, and nothing failed until a rollback produced a body that turned when the original had not.
      */
     @Test
     void copyFromCarriesEveryFieldOfEveryBundle() throws IllegalAccessException {
@@ -325,12 +323,11 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A vector is copied into, never assigned.</b>
+     * A vector is copied into, never assigned.
      *
-     * <p>Assigning leaves the derived settings and the author's sharing one object, so the first
-     * modifier that sets a plane writes it into the author's own settings — permanently, and
-     * invisibly, because everything goes on reading the value it expected until the modifier
-     * expires and the plane stays behind.
+     * <p>Assigning leaves the derived settings and the author's sharing one object, so the first modifier that sets a
+     * plane writes it into the author's own settings — permanently, and invisibly, because everything goes on reading
+     * the value it expected until the modifier expires and the plane stays behind.
      */
     @Test
     void copyFromDoesNotShareItsVectors() {
@@ -350,7 +347,7 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>And the bundles themselves are not shared</b>, which is the same trap one level up: a
+     * And the bundles themselves are not shared, which is the same trap one level up: a
      * derived collection holding the author's objects would have every modifier write straight into
      * the prefab.
      */
@@ -366,11 +363,11 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ And the plane's offset survives the copy <b>as a double</b>.
+     * And the plane's offset survives the copy as a double.
      *
-     * <p>A field-by-field copy that narrowed it to float would lose half a block at ten million,
-     * which is where this feature's first version broke — and a copy is taken every single tick, so
-     * the loss would be silent and permanent rather than a one-off rounding.
+     * <p>A copy that narrowed it to float would lose half a block at ten million, where a float-stored plane once
+     * broke — and a copy is taken every tick, so the loss would be silent and permanent rather than a one-off
+     * rounding.
      */
     @Test
     void copyFromKeepsThePlaneOffsetAtFullPrecision() {
@@ -397,7 +394,7 @@ class SharedSettingsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A bundle the author does not carry must not survive in the derived copy.</b> The
+     * A bundle the author does not carry must not survive in the derived copy. The
      * derived collection is rebuilt from the author's every tick; one that kept a bundle from an
      * earlier shape would be a mode reading numbers nobody set.
      */

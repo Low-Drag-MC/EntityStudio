@@ -14,17 +14,16 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One script, three copies, three different answers</b> — the acceptance line for doc 24 P2:
- * {@code Switch Has Authority} takes the right exit on each of the three machines that hold an
- * entity, and {@code Get Net Role} names each copy correctly.
+ * One script, three copies, three different answers (doc 24 §5): {@code Switch Has Authority} takes the right exit on
+ * each of the three machines that hold an entity, and {@code Get Net Role} names each copy correctly.
  *
- * <p>A GameTest has one process and can only ever see {@code AUTHORITY}. Everything an attack
- * graph is going to split on — "decide here, merely show there" — lives in the other two answers,
- * and only a client that is driving and a client that is watching can give them. Hence this.
+ * <p>A GameTest has one process and can only ever see {@code AUTHORITY}. Everything an attack graph is going to split
+ * on ("decide here, merely show there") lives in the other two answers, and only a client that is driving and a client
+ * that is watching can give them.
  *
- * <p>The script runs {@code Tick -> role, local, branch}, so each copy's variables are read off
- * its own runner, on its own machine, after its own ticks: nothing here is fetched from another
- * process and compared, because the whole point is that the three processes disagree.
+ * <p>The script runs {@code Tick -> role, local, branch}, so each copy's variables are read off its own runner, on its
+ * own machine, after its own ticks: nothing here is fetched from another process and compared, because the point is
+ * that the three processes disagree.
  */
 @LDLRegister(
         name = "es_mp_script_role",

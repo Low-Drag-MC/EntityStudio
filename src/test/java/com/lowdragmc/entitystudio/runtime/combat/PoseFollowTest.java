@@ -75,7 +75,7 @@ class PoseFollowTest {
     }
 
     /**
-     * ⭐ The point of it: half way through a 150° swing the blade is half way round the arc — a block and a half from
+     * The point of it: half way through a 150° swing the blade is half way round the arc — a block and a half from
      * the shoulder — where the straight line between the two ends passes 0.39 from it.
      */
     @Test
@@ -116,10 +116,10 @@ class PoseFollowTest {
     }
 
     /**
-     * ⭐ Everything turning at once — the rig turned and carried, both joints of the chain turning, the volume hung off
-     * the hand turned and offset — comes back, a quarter, a half and three quarters of the way, as the animation
-     * would have it there with every angle a quarter, a half and three quarters of the way: what an animation's
-     * in-between is when each joint turns about one axis.
+     * Everything turning at once — the rig turned and carried, both joints of the chain turning, the volume hung off
+     * the hand turned and offset — comes back a quarter, a half and three quarters of the way as the animation would
+     * have it with every angle that far along: what an animation's in-between is when each joint turns about one
+     * axis.
      */
     @Test
     void aTurnedRigTwoTurningJointsAndATurnedTailComeBackAsTheInBetween() {

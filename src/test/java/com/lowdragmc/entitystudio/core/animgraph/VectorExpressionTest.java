@@ -31,37 +31,19 @@ import org.junit.jupiter.api.Test;
  *
  * <p>A vector is three consecutive slots and three consecutive registers, and the instruction set
  * has no vector instructions — the compiler lowers everything into scalar ones. So what is worth
- * asserting is that the <b>lowering</b> is right (components land where they should, and stay
+ * asserting is that the lowering is right (components land where they should, and stay
  * independent), and that the width rules are enforced rather than silently truncating.
  *
- * <p>The closing test is the one that motivated the whole value model: computing {@code Direction}
- * from a velocity vector, which until now could only be done in Java.
+ * <p>One case is the one that motivated the whole value model: computing {@code Direction} from a velocity
+ * vector, which until then could only be done in Java.
  *
- * <h2>Why the host changed</h2>
+ * <p>The host is a pose graph value pin (Blend's alpha), one of the hosts {@code ExprCompiler} serves (the Event
+ * Graph is a KilaGraph blueprint and does not come through it). See {@link Probe} for how a value wider than that scalar
+ * pin is still observed whole.
  *
- * <p>These tests used to hang the expression off an Event Graph, which wrote the result into a
- * variable the test then read out of the parameter block. The Event Graph is a KilaGraph blueprint
- * now and has no such node, so the host here is a <b>pose graph value pin</b> (Blend's alpha) —
- * still one of the two islands {@code ExprCompiler} serves, and still compiled by the same code.
- * See {@link Probe} for how a value wider than that scalar pin is still observed whole.
- *
- * <h2>What was deleted</h2>
- *
- * <p>{@code settingAVectorVariableFromANumberIsACompileError} is gone. It asserted the compiler
- * rejected a Set Variable whose value pin was narrower than the variable ("wants a vector"); that
- * check lived in the Event Graph half of {@code ExprCompiler} and went with it — no code in
- * {@code core} produces that message any more, so the test could only ever have been kept alive by
- * weakening it into something that passes. The equivalent rule now lives one layer up, in the
- * KilaGraph node ({@code runtime/eventgraph/EsEventNodes} Set Variable, which spreads the incoming
- * components across the variable's width) and in the blueprint's own connection rule
- * ({@code EsEventGraphModel#canConnect}, widths must be compatible). Neither is core's, and neither
- * is covered here.
- *
- * <h2>What was added</h2>
- *
- * <p>{@link #dotIsTheSumOfProductsOverEveryComponent}. A review of the migration found a test called
- * {@code lengthAndDot} that only ever built a Length node — {@code EXPR_DOT} had no coverage in the
- * suite at all. It is split in two now, and the half that was only a name is a real graph.
+ * <p>Not covered here: writing a value into a variable of another width. Nothing in the pose graph writes a
+ * variable; that is the Event Graph's Set Variable ({@code runtime/eventgraph/EsEventNodes}, which types its pin
+ * from the variable and spreads the incoming components across the variable's width).
  */
 class VectorExpressionTest {
 
@@ -76,14 +58,14 @@ class VectorExpressionTest {
     /**
      * The observation point: a native function that records every component it is handed.
      *
-     * <p><b>Why this and not "read the pin".</b> Both hosts {@code ExprCompiler} still has narrow a
+     * <p>Why this and not "read the pin": a value pin and a transition rule both narrow a
      * value to ONE float — a value pin reads {@code regs[resultRegister()]}, a transition rule reads
      * {@code > 0.5}. Half of what these tests exist to check is that components 1..n survive the
      * lowering, and asserting only the first one leaves exactly the hole a Break Vector Y/Z bug
      * lives in. An argument block is where a wide value is still wide, so that is where it is read.
      *
      * <p>This is not the softer check. {@code ExprCompiler.compileCall} refuses an argument whose
-     * width does not match the declaration, so a value that lost components fails the <i>compile</i>
+     * width does not match the declaration, so a value that lost components fails the compile
      * rather than an assertion, and every component that does arrive is compared against a distinct
      * number.
      */
@@ -251,10 +233,9 @@ class VectorExpressionTest {
     /**
      * Dot lowers to one multiply per component and a chain of adds — no vector opcode.
      *
-     * <p>This node had <b>no test at all</b> before: the case above was called {@code lengthAndDot}
-     * and never built a Dot node, so {@code ExprCompiler.compileDot} was reachable only through
-     * {@code Length}, which passes the same vector as both operands and therefore cannot tell the
-     * two argument registers apart. A dot that read {@code a} twice was green.
+     * <p>Its own test because {@code Length} shares the dot lowering but passes the same vector as both
+     * operands, so it cannot tell the two argument registers apart: a dot that read {@code a} twice was green
+     * while the only "dot" test built nothing but a Length node.
      */
     @Test
     void dotIsTheSumOfProductsOverEveryComponent() {
@@ -348,9 +329,8 @@ class VectorExpressionTest {
     /**
      * {@code Direction} computed from a velocity vector, in the graph.
      *
-     * <p>This is the calculation {@code StudioPrefabInstances.derive()} does in Java today —
-     * {@code atan2(-x, z)} against the entity's yaw, wrapped. Being able to express it here is the
-     * difference between a platform and a fixed set of eight numbers we chose for everyone.
+     * <p>{@code atan2(-x, z)} against the entity's yaw, wrapped — once a calculation only Java could do. Being able
+     * to express it here is the difference between a platform and a fixed set of numbers we chose for everyone.
      */
     @Test
     void directionCanBeComputedFromVelocityInsteadOfInJava() {
@@ -401,7 +381,7 @@ class VectorExpressionTest {
     // ---- the pin itself, with no probe in the way ----
 
     /**
-     * Reading a component through a <b>pose graph value pin</b>.
+     * Reading a component through a pose graph value pin.
      *
      * <p>Every other test here reads its answer out of a {@link Probe} argument block, and that is
      * exactly why this one must not: it is the only assertion that runs the whole path a shipped

@@ -19,7 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.Test;
 
-/** <b>A combo graph on disk</b> — every field back as it was written, and no link left pointing at nothing. */
+/** A combo graph on disk: every field back as it was written, and no link left pointing at nothing. */
 class ComboGraphCodecTest {
 
     @Test

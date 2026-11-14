@@ -7,9 +7,10 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * The Interp To family in {@link MathLibrary} — Unreal's {@code FMath} bodies ({@code UnrealMath.cpp:2562-2698},
- * {@code UnrealMathUtility.h:1488-1531}), each pinned where a port is easy to get subtly wrong: where it gives up and
- * jumps, which way round an angle goes, and what a constant rate does with the last step.
+ * The Interp To family in {@link MathLibrary} — Unreal's {@code FMath} bodies ({@code FInterpTo}, {@code VInterpTo},
+ * {@code Vector2DInterpTo}, {@code RInterpTo} and their {@code ConstantTo} forms), each pinned where a port is easy to
+ * get subtly wrong: where it gives up and jumps, which way round an angle goes, and what a constant rate does with the
+ * last step.
  */
 class MathLibraryInterpTest {
 
@@ -70,7 +71,7 @@ class MathLibraryInterpTest {
         assertEquals(0.8f, stepped.y, EPS);
     }
 
-    /** ⭐ Each axis the short way round, and the answer folded back into (-180, 180]. */
+    /** Each axis the short way round, and the answer folded back into (-180, 180]. */
     @Test
     void rInterpToTurnsTheShortWayAndFoldsTheResult() {
         // 170 to -150 is 40 degrees on, not 320 back: half of it lands on 190, which is -170

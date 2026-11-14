@@ -19,10 +19,9 @@ import org.junit.jupiter.api.Test;
 /**
  * The group's own rules, with no world and no Minecraft.
  *
- * <p>Duration, mixing and copying. The two rules that decide <i>which</i> of several moves is heard
- * and <i>what</i> one leaves behind have a file each — {@link LayeredMovePriorityTest} and
- * {@link FinishVelocityTest} — because both are order-dependent in ways that want exhausting rather
- * than sampling.
+ * <p>Duration, mixing and copying. Which of several moves is heard and what one leaves behind have a file each
+ * ({@link LayeredMovePriorityTest}, {@link FinishVelocityTest}), being order-dependent in ways that want exhausting
+ * rather than sampling.
  */
 class LayeredMoveTest {
 
@@ -39,12 +38,10 @@ class LayeredMoveTest {
     }
 
     /**
-     * <b>A zero-duration move runs exactly once.</b>
-     *
-     * <p>The knockback case, and the one boundary the ordering inside {@code generate} exists for:
-     * finished moves are dropped <i>before</i> generating and {@code elapsed} advances <i>after</i>,
-     * so a move that asked for no time still gets the tick it was queued on. Swap those two and a
-     * knockback does nothing at all, silently.
+     * A zero-duration move runs exactly once: the knockback case, and the boundary the ordering inside
+     * {@code generate} exists for. Finished moves are dropped before generating and {@code elapsed} advances after,
+     * so a move that asked for no time still gets the tick it was queued on; swap the two and a knockback silently
+     * does nothing.
      */
     @Test
     void aZeroDurationMoveRunsExactlyOnce() {
@@ -87,12 +84,9 @@ class LayeredMoveTest {
     }
 
     /**
-     * <b>An override beats an add whatever order they were queued in.</b>
-     *
-     * <p>Both orders are checked because the natural implementation — fold each contribution into a
-     * running total — gets one of them right and the other wrong, and which one you get depends on
-     * the order two unrelated systems happened to queue their moves. That is a bug that works for a
-     * year.
+     * An override beats an add whatever order they were queued in. Both orders, because the natural implementation
+     * (fold each contribution into a running total) gets one right and the other wrong, depending on the order two
+     * unrelated systems queued their moves.
      */
     @Test
     void anOverrideBeatsAnAddInEitherOrder() {
@@ -120,16 +114,13 @@ class LayeredMoveTest {
     }
 
     /**
-     * <b>⚠️ The property the whole type exists for.</b>
+     * The property the whole type exists for. A rollback restores a snapshot into the live state and then replays. If
+     * the copy shared move objects, the replay would advance the {@code elapsed} of the very snapshot it may restore
+     * from again, so the next correction would resume a move from a time already replayed and a knockback would come
+     * out shorter every time it was corrected.
      *
-     * <p>A rollback restores a snapshot into the live state and then replays. If the copy shared
-     * move objects, the replay would advance the {@code elapsed} of the very snapshot it may have to
-     * restore from again — so the second correction would resume a move from a time that has already
-     * been replayed, and a knockback would come out shorter every time it was corrected.
-     *
-     * <p>Unreal requires the same and says so on {@code FLayeredMoveBase::Clone}. The failure is
-     * silent either way, which is why this is asserted on object identity rather than on a
-     * behaviour.
+     * <p>Unreal requires the same ({@code FLayeredMoveBase::Clone}). The failure is silent, so this is asserted on
+     * object identity rather than on a behaviour.
      */
     @Test
     void copyingAStateDeepCopiesItsMoves() {
@@ -193,9 +184,9 @@ class LayeredMoveTest {
     }
 
     /**
-     * ⭐ On disk a kind is named, not numbered — the numbering is whichever mods are loaded, and the
-     * next load may have one more. It is the state's own writer that picks, so this goes through
-     * {@code write} as a save does rather than through a method only a test would call.
+     * On disk a kind is named, not numbered: the numbering is whichever mods are loaded, and the next load may have one
+     * more. The state's own writer picks, so this goes through {@code write} as a save does rather than through a
+     * method only a test would call.
      */
     @Test
     void theSaveFormRoundTripsByIdInstead() {
@@ -216,9 +207,9 @@ class LayeredMoveTest {
     }
 
     /**
-     * ⚠️ A saved move's tags are named, not numbered by this session's table — the next load numbers
-     * its own. The flag that decides it is on the buffer a move writes into, and the group used to
-     * hand every move its one wire buffer, so the save form numbered them anyway.
+     * A saved move's tags are named, not numbered by this session's table; the next load numbers its own. The flag
+     * that decides it is on the buffer a move writes into, and a group that handed every move its one wire buffer once
+     * numbered them in the save form anyway.
      */
     @Test
     void aSavedMovesTagsComeBackUnderAnotherSessionsTable() {
@@ -246,10 +237,8 @@ class LayeredMoveTest {
     }
 
     /**
-     * The bound is a refusal, not an eviction.
-     *
-     * <p>Evicting the oldest would cancel a move whose effect is already visible, which is a teleport
-     * on somebody's screen; refusing the newest loses a shove that never started, which is not.
+     * The bound is a refusal, not an eviction: evicting the oldest would cancel a move whose effect is already
+     * visible, a teleport on somebody's screen; refusing the newest loses a shove that never started.
      */
     @Test
     void theGroupIsBoundedAndRefusesRatherThanEvicts() {

@@ -21,9 +21,9 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A crate that is a rigid body, seen by two clients</b> (doc 56 §21.7 #6, #9, #14): the server's body falls and is
- * shoved; on each client the crate's entity and its root object are where the server's are, following the copy MineBox3D
- * keeps there — no body of the client's own, and vanilla's position packets not what it is drawn at.
+ * A crate that is a rigid body, seen by two clients (doc 56 §21.7 #6, #9, #14): the server's body falls and is shoved;
+ * on each client the crate's entity and its root object are where the server's are, following the copy MineBox3D keeps
+ * there: no body of the client's own, and vanilla's position packets not what it is drawn at.
  */
 @LDLRegister(
         name = "es_mp_rigid_crate",
@@ -73,8 +73,8 @@ public class MpRigidCrateScenario implements MPScenario {
             sc.check("the entity where the body is", crate.position().distanceToSqr(at.x, at.y, at.z) < 1e-6);
         });
         sameOnEachClient(s, "landed");
-        // ⚠️ the copy made once: made again every tick (a body remade on the server whenever it was asked), it was a
-        // new copy on every client every tick — what a push predicted against was gone the next (review H1)
+        // the copy made once: made again every tick (a body remade on the server whenever it was asked), it was a new
+        // copy on every client every tick, and what a push predicted against was gone the next
         s.allClients("the copy of it stays the same body", b -> b.step(
                         "note it",
                         ctx -> ctx.put(
@@ -98,7 +98,7 @@ public class MpRigidCrateScenario implements MPScenario {
             sc.check("moved east", crate.getX() > EsMpStage.X + 0.5);
         });
         sameOnEachClient(s, "shoved");
-        // ⚠️ the turn: vanilla's packets carry none of it, so only following MineBox3D's copy draws it
+        // the turn: vanilla's packets carry none of it, so only following MineBox3D's copy draws it
         s.fetch(TURN, "how the server's body is turned", String.class, sc -> {
             Quaternionf turn = rigidBody(crate).currentBody().rotation(new Quaternionf());
             return turn.x + "," + turn.y + "," + turn.z + "," + turn.w;

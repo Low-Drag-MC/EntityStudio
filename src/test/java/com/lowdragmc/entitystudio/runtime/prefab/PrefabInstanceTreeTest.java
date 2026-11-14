@@ -9,20 +9,15 @@ import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Every object of a tree points at that tree, and nothing else does.</b>
+ * Every object of a tree points at that tree, and nothing else does. {@link ESObject#tree()} is a cached direct
+ * pointer rather than a walk up the parent chain, as Unreal's {@code UActorComponent::OwnerPrivate} is, for the same
+ * reason: it is asked on every asset resolution of every component. Unreal keeps that cache honest with a debug-build
+ * assertion against the walk ({@code checkSlow(OwnerPrivate == GetActorOwnerNoninline())}); this class is ours.
  *
- * <p>{@link ESObject#tree()} is a cached direct pointer rather than a walk up the parent chain —
- * Unreal's {@code UActorComponent::OwnerPrivate}, for the same reason: it is asked for on every
- * asset resolution of every component. Unreal keeps that cache honest with a debug-build assertion
- * comparing it against the answer a walk would give ({@code checkSlow(OwnerPrivate ==
- * GetActorOwnerNoninline())}); this class is ours.
- *
- * <p>It is a whole test class for one field because the failure is <b>silent</b>. A path that
- * forgets to maintain the pointer leaves objects resolving assets against a library they are no
- * longer in — a mesh that quietly comes back null, a component that reports no host — and none of
- * that throws. Every operation that can move an object between trees gets a case here, and the
- * assertion is always over the <i>whole</i> subtree, because forgetting to recurse looks exactly
- * like working when the subtree is one object deep.
+ * <p>A whole class for one field because the failure is silent: a path that forgets the pointer leaves objects
+ * resolving assets against a library they are no longer in (a mesh quietly null, a component with no host). Every
+ * operation that can move an object between trees has a case, asserted over the whole subtree, because forgetting to
+ * recurse looks like working when the subtree is one object deep.
  */
 class PrefabInstanceTreeTest {
 
@@ -133,10 +128,8 @@ class PrefabInstanceTreeTest {
     }
 
     /**
-     * A component's library comes from its tree, so losing the tree loses the library.
-     *
-     * <p>The behavioural half of the pointer: the other cases would all pass against a pointer that
-     * was maintained perfectly and read by nothing.
+     * A component's library comes from its tree, so losing the tree loses the library: the behavioural half, since the
+     * other cases would pass against a pointer maintained perfectly and read by nothing.
      */
     @Test
     void aComponentResolvesThroughWhicheverTreeItIsCurrentlyIn() {

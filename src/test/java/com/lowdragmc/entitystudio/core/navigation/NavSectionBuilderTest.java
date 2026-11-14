@@ -9,7 +9,7 @@ import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The section builder's rules</b> (doc 50 §4.14), against blocks written by hand.
+ * The section builder's rules (doc 50 §4.14), against blocks written by hand.
  *
  * <p>Pure: the infos here are built the way {@code NavBlockTable} builds them, but by hand, so a red
  * test says "the builder reads this block wrong" and never "the table made an odd info". The table's

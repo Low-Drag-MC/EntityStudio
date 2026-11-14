@@ -31,8 +31,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Additive montages on a slot</b> — design doc 30 §3.4, Unreal's two passes
- * ({@code AnimInstanceProxy.cpp:1620-1651}, {@code :1828-1855}, {@code :2087-2094}).
+ * Additive montages on a slot — design doc 30 §3.4, Unreal's two passes in
+ * {@code FAnimInstanceProxy::SlotEvaluatePose} and {@code SlotEvaluatePoseWithBlendProfiles}.
  *
  * <p>Three joints, root → spine → arm, and the rig's bind pose puts the spine at x = 0.5 so that a
  * delta is not the same number as the clip's own value — see {@code AdditiveGraphTest} for why that
@@ -119,7 +119,7 @@ class AdditiveSlotTest {
     // ============================================================ the graph's pose survives
 
     /**
-     * ⚠️⚠️ The whole point of an additive slot: the graph's pose is <b>still there</b> underneath.
+     * The whole point of an additive slot: the graph's pose is still there underneath.
      * A non-additive montage at full weight replaces the graph's 3 with its own 2; an additive one
      * adds its delta (2 − 0.5) to it, giving 4.5. A build that treated additive montages like
      * ordinary ones would answer 2 to both.
@@ -177,9 +177,9 @@ class AdditiveSlotTest {
     }
 
     /**
-     * Two additives stack — but ⚠️ at a slot total of 2 each is <b>halved</b>, like everything else
-     * in Unreal's scalar path ({@code AnimInstanceProxy.cpp:2023-2034}). "Both in full" is what one
-     * would expect of deltas and is <i>not</i> what Unreal does; the per-bone path is where additives
+     * Two additives stack — but at a slot total of 2 each is halved, like everything else
+     * in Unreal's scalar path ({@code FAnimInstanceProxy::SlotEvaluatePose}). "Both in full" is what one
+     * would expect of deltas and is not what Unreal does; the per-bone path is where additives
      * really do go un-normalised, and it says so itself.
      */
     @Test
@@ -224,9 +224,9 @@ class AdditiveSlotTest {
     }
 
     /**
-     * A non-additive and an additive together — and ⚠️⚠️ <b>Unreal's arithmetic is surprising here</b>:
+     * A non-additive and an additive together — and Unreal's arithmetic is surprising here:
      * the slot's total weight counts the additive too, so at a total of 2 every pose's weight is
-     * halved ({@code AnimInstanceProxy.cpp:2023-2034}). The swing therefore only gets half the blend
+     * halved ({@code FAnimInstanceProxy::SlotEvaluatePose}). The swing therefore only gets half the blend
      * against a source that kept half, and the delta lands at half strength on top.
      *
      * <p>Written down as the number it actually is rather than the number that reads nicer, because
@@ -276,7 +276,7 @@ class AdditiveSlotTest {
     // ============================================================ with a blend profile
 
     /**
-     * An additive under a per-bone table lands <b>per bone</b>: the spine's Time Factor of 0.5 puts
+     * An additive under a per-bone table lands per bone: the spine's Time Factor of 0.5 puts
      * it twice as far through its blend as the arm, so it gets twice as much of the delta.
      */
     @Test
@@ -302,8 +302,8 @@ class AdditiveSlotTest {
     }
 
     /**
-     * ⚠️⚠️ A montage with <b>two slot tracks of different kinds</b>: the first track's clip is
-     * ordinary and the second's is additive, and a Slot node on the second must read <i>its own</i>
+     * A montage with two slot tracks of different kinds: the first track's clip is
+     * ordinary and the second's is additive, and a Slot node on the second must read its own
      * track. Every other test here has one track, where "this slot's track" and "the montage's first
      * track" are the same thing — which is exactly how a mutation that read track 0 survived them.
      */

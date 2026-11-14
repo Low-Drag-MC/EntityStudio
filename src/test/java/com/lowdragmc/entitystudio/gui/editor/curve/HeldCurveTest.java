@@ -49,7 +49,7 @@ class HeldCurveTest {
     }
 
     /**
-     * ⚠️ A montage's blend keeps nothing when nothing changed: an edit that leaves the curve as it was (a key dragged and
+     * A montage's blend keeps nothing when nothing changed: an edit that leaves the curve as it was (a key dragged and
      * snapped back) is not kept, and the equal curve kept before stays. That is still what was written — taken for another,
      * the next read gave a new working curve, and the curve editor window, on the old one, edited a curve nobody kept.
      */

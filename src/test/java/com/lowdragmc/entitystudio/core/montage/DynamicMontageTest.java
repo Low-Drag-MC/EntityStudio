@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A clip played as a montage (doc 33 §37.9): its recipe's reference, and the montage made of it, against Unreal's
- * {@code CreateSlotAnimationAsDynamicMontage_WithFractionalLoops} ({@code AnimMontage.cpp:3167-3280}).
+ * {@code CreateSlotAnimationAsDynamicMontage_WithFractionalLoops}.
  */
 class DynamicMontageTest {
 
@@ -146,9 +146,8 @@ class DynamicMontageTest {
     }
 
     /**
-     * ⚠️ No longer than an hour ({@link Montage#MAX_LENGTH}), where Unreal loops an endless one {@code MAX_int32} times
-     * ({@code AnimMontage.cpp:3198}): a warp window is laid out lap by lap, and a play count is anybody's to type — or a
-     * client's to send.
+     * No longer than an hour ({@link Montage#MAX_LENGTH}), where Unreal loops an endless one {@code MAX_int32} times: a
+     * warp window is laid out lap by lap, and a play count is anybody's to type — or a client's to send.
      */
     @Test
     void noPlayCountMakesOneLongerThanAnHour() {

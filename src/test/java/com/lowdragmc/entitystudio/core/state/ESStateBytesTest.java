@@ -55,11 +55,9 @@ class ESStateBytesTest {
     }
 
     /**
-     * <b>A read may not leave its frame.</b>
-     *
-     * <p>The frame is a slot's length prefix, and it is what stops one component that decodes badly
-     * from consuming the next one's bytes — the failure that has no exception and no log, only a
-     * component several slots later holding somebody else's values.
+     * A read may not leave its frame. The frame is a slot's length prefix, and it is what stops one component that
+     * decodes badly from consuming the next one's bytes — the failure that has no exception and no log, only a component
+     * several slots later holding somebody else's values.
      */
     @Test
     void aReadCannotLeaveItsFrame() {

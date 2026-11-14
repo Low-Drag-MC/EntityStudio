@@ -29,7 +29,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the input and controller debuggers say</b>, from plain data built by hand — the lines {@code F3 + E} and
+ * What the input and controller debuggers say, from plain data built by hand — the lines {@code F3 + E} and
  * the window draw. What the input runtime records for them is {@code ESInputRuntimeDebugTest}'s; what the server
  * reads off a controller is {@code ControllerDebugGameTest}'s.
  */
@@ -92,7 +92,7 @@ class InputDebuggersTest {
         assertEquals(DebugLine.DIM, line(lines, "es_move").colour(), "an action doing nothing is quiet");
     }
 
-    /** ⚠️ The silent failure: steered, and nothing listening — so nothing is asked of the mover. */
+    /** The silent failure: steered, and nothing listening — so nothing is asked of the mover. */
     @Test
     void aPlayerInputNothingListensToSaysNoRequestIsMade() {
         List<DebugLine> lines = playerInput(
@@ -136,7 +136,7 @@ class InputDebuggersTest {
     }
 
     /**
-     * ⚠️ One keyboard, one set of actions: a second player input on the body is handed none, and says its steering
+     * One keyboard, one set of actions: a second player input on the body is handed none, and says its steering
      * alone — the same actions twice on one card would read as two keyboards.
      */
     @Test
@@ -147,7 +147,7 @@ class InputDebuggersTest {
     }
 
     /**
-     * ⭐ On a body this client does not make the input for: one dim line in the window and nothing after it — none of
+     * On a body this client does not make the input for: one dim line in the window and nothing after it — none of
      * this machine's keys, though they were handed in — and nothing at all on {@code F3 + E}.
      */
     @Test
@@ -266,7 +266,7 @@ class InputDebuggersTest {
         assertEquals(DebugLine.WHITE, line(lines, "pushed ×1").colour(), "claimed once is the normal case");
     }
 
-    /** ⚠️ The ways one does nothing at all, each said. */
+    /** The ways one does nothing at all, each said. */
     @Test
     void aContextThatDoesNothingSaysWhy() {
         List<DebugLine> lines = context(header(Standing.NOT_PUSHED, false, 0, 0, 0, false), List.of());
@@ -293,7 +293,7 @@ class InputDebuggersTest {
     }
 
     /**
-     * ⭐ Switched off is not "not pushed" when another claim pushes the same context: its bindings are live, and the
+     * Switched off is not "not pushed" when another claim pushes the same context: its bindings are live, and the
      * section says so rather than that it is gone.
      */
     @Test
@@ -319,7 +319,7 @@ class InputDebuggersTest {
     }
 
     /**
-     * ⭐ A context on a body whose input is made elsewhere: the player input section's line, in its words — dim, on a
+     * A context on a body whose input is made elsewhere: the player input section's line, in its words — dim, on a
      * mob as on another player, since neither is wrong — nothing after it, and nothing on {@code F3 + E}.
      */
     @Test
@@ -362,7 +362,7 @@ class InputDebuggersTest {
     // -------------------------------------------------------------------------------------------- controller
 
     /**
-     * ⭐ The mistake the controller section is for: a lock taken on the server's copy of a player's controller —
+     * The mistake the controller section is for: a lock taken on the server's copy of a player's controller —
      * the counter is up, the player walks on.
      */
     @Test

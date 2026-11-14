@@ -163,13 +163,12 @@ class MontageDocumentTest {
     }
 
     /**
-     * ⚠️ Clamped when the length changes, not on the way to disk. The asset's constructor clamps
-     * too — it must — but that is only reached by Save, so a montage whose segments got shorter
-     * showed a section past its own end and then silently rewrote it the moment it was saved.
+     * Clamped when the length changes, not on the way to disk. The asset's constructor clamps too, but only Save
+     * reaches it, so a montage whose segments got shorter showed a section past its own end and silently rewrote it
+     * on save.
      *
-     * <p>⚠️ And a <b>state</b> is pulled back <b>whole</b> rather than pinned to the end with its
-     * duration cut to nothing: a window with no duration is a point, which fires BEGIN and never
-     * END, so the author's damage window would silently become one that never closes.
+     * <p>And a state is pulled back whole rather than pinned to the end with its duration cut to nothing: a window
+     * with no duration is a point, which fires BEGIN and never END, so the author's damage window would never close.
      */
     @Test
     void shorteningTheMontagePullsSectionsAndNotifiesBackWithIt() {
@@ -198,9 +197,8 @@ class MontageDocumentTest {
     }
 
     /**
-     * ⚠️ The section BEFORE the new one in time. The list is kept sorted, so linking "the last
-     * element" links the latest section — and playback reaching the end of the montage jumps
-     * backwards into the newly inserted one.
+     * The section before the new one in time. The list is kept sorted, so linking "the last element" links the latest
+     * section — and playback reaching the end of the montage jumps backwards into the newly inserted one.
      */
     @Test
     void insertingASectionLinksTheOneBeforeItNotTheLastOne() {
@@ -269,9 +267,9 @@ class MontageDocumentTest {
         doc.setName("Attack");
         doc.setGroup("Combat");
         doc.setBlendIn(new MontageBlend(0.1f, AlphaBlendOption.EXP_OUT, ""));
-        // ⚠️ These three used to be left at their defaults, and the asset's constructor takes them
-        // as three of eleven positional arguments — a default asserted against a default says
-        // nothing about which parameter the value went into, or whether it went in at all
+        // Not left at their defaults: the asset's constructor takes them as three of its many positional arguments,
+        // and a default asserted against a default says nothing about which parameter the value went into, or whether
+        // it went in at all
         doc.setBlendOut(new MontageBlend(0.4f, AlphaBlendOption.CUBIC, "UpperBodyProfile"));
         doc.setSyncGroup("Combo");
         doc.setBlendOutTriggerTime(0.3f);
@@ -303,11 +301,10 @@ class MontageDocumentTest {
     }
 
     /**
-     * ⚠️ {@code restore} assigns twelve fields one by one, and a snapshot goes out through the file
-     * tag and back — so a field the codec drops, or one {@code restore} forgets, is an undo that
-     * quietly loses a setting. Every one is set to something that is <b>not</b> its default before
-     * the snapshot and to something else afterwards: a field left at its default is "restored"
-     * correctly by an assignment that never happens.
+     * {@code restore} assigns its fields one by one, and a snapshot goes out through the file tag and back — so a
+     * field the codec drops, or one {@code restore} forgets, is an undo that quietly loses a setting. Every one is set
+     * to something not its default before the snapshot and to something else afterwards: a field left at its default
+     * is "restored" correctly by an assignment that never happens.
      */
     @Test
     void aSnapshotRestoresInPlaceAndTheFileTagCarriesTheEditorSegment() {
@@ -374,7 +371,7 @@ class MontageDocumentTest {
 
     @Test
     void anAssetRoundTripsThroughTheDocument() {
-        // ⚠️ blendOut, syncGroup and syncSlotIndex non-default on the way in: at their defaults the
+        // blendOut, syncGroup and syncSlotIndex non-default on the way in: at their defaults the
         // document could drop them entirely and this would still be green
         Montage montage = new Montage(
                 "m",
@@ -427,7 +424,7 @@ class MontageDocumentTest {
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
         doc.addNotify(0.2f, 0, new TestNotifies.Named("hit"));
         doc.addNotify(1.2f, 0, new TestNotifies.Named("recover"));
-        // ⚠️ Where and what, not only how many: a document that ignored the time and the instance
+        // Where and what, not only how many: a document that ignored the time and the instance
         // and inserted two defaults would answer 2 as happily
         assertEquals(2, doc.notifies().size());
         assertEquals("hit", doc.notifies().get(0).label());
@@ -477,7 +474,7 @@ class MontageDocumentTest {
         assertEquals(2f, doc.sampleCurve(curve, 1.0f), EPS, "and it samples the way a clip's does");
     }
 
-    /** ⚠️ A row with no keys is not a curve — the rule a channel with no keys already obeys. */
+    /** A row with no keys is not a curve — the rule a channel with no keys already obeys. */
     @Test
     void anEmptyCurveIsNotWrittenIntoTheAsset() {
         MontageDocument doc = MontageDocument.empty("m");
@@ -514,9 +511,9 @@ class MontageDocumentTest {
         assertEquals("Hit", reopened.curves().get(0).name());
         assertEquals(2f, reopened.sampleCurve(reopened.curves().get(0), 0.5f), EPS);
 
-        // ⚠️ Restoring INTO a document that already has curves of its own, which is the shape an
-        // undo has: going back to a state with fewer of them. Restoring into an empty document would
-        // pass without the clear, and the first thing anyone undoes is the curve they just added.
+        // Restoring into a document that already has curves of its own, the shape an undo has: going back to a state
+        // with fewer. Restoring into an empty document would pass without the clear, and the first thing anyone
+        // undoes is the curve they just added.
         MontageDocument live = MontageDocument.empty("m");
         var stale = live.addCurve("Stale", Interpolation.LINEAR);
         live.insertKey(stale, 0.25f, new float[] {9f});
@@ -527,10 +524,9 @@ class MontageDocumentTest {
     }
 
     /**
-     * ⚠️ A montage's length is its segments', and a curve keyed past the last one does NOT stretch
-     * it — {@code UAnimMontage::CalculateSequenceLength} counts animation, not curves, and the
-     * playhead never reaches such a key. Pinned because {@link ClipDocument} does the opposite (a
-     * clip's own curve does extend it), so "which one is it" has to be written down somewhere.
+     * A montage's length is its segments', and a curve keyed past the last one does not stretch it —
+     * {@code UAnimMontage::CalculateSequenceLength} counts animation, not curves, and the playhead never reaches such a
+     * key. Pinned because {@link ClipDocument} does the opposite (a clip's own curve does extend it).
      */
     @Test
     void aCurveKeyedPastTheLastSegmentDoesNotStretchTheMontage() {

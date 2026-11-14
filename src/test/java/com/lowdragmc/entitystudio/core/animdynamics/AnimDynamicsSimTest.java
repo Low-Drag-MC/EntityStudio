@@ -17,13 +17,12 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Everything around the solver</b> — {@link AnimDynamicsSim}: the space the chain is simulated
- * in, what the rig's motion and the world's gravity look like from inside it, and the switches
- * that gate a frame. The solver itself is {@link AnimDynamicsChainTest}'s.
+ * Everything around the solver ({@link AnimDynamicsSim}): the space the chain is simulated in, what the rig's motion
+ * and the world's gravity look like from inside it, and the switches that gate a frame. The solver itself is
+ * {@link AnimDynamicsChainTest}'s.
  *
- * <p>Same four-joint rig, a three-bone chain along +X. Every test drives the sim exactly as the node
- * does: the game-thread readings first, then the animated pose composed fresh and the chain applied
- * over it, frame after frame.
+ * <p>Same rig, a three-bone chain along +X. Every test drives the sim as the node does: the game-thread readings
+ * first, then the animated pose composed fresh and the chain applied over it, frame after frame.
  */
 class AnimDynamicsSimTest {
 
@@ -66,8 +65,8 @@ class AnimDynamicsSimTest {
             animate.accept(local);
         }
         animated.computeFrom(skeleton, local);
-        // ⚠️ Read BEFORE the chain is applied: the model pose handed in is the node's scratch, and
-        // writeLocal composes the simulated bones into it on the way to the local pose
+        // Read before the chain is applied: the model pose handed in is the node's scratch, and writeLocal
+        // composes the simulated bones into it on the way to the local pose
         animated.matrix(3).getTranslation(animatedTip);
         assertTrue(
                 sim.apply(
@@ -96,8 +95,8 @@ class AnimDynamicsSimTest {
     // ---- gravity ----
 
     /**
-     * ⭐⭐ <b>A gravity override replaces the world's</b> — Unreal's {@code bUseGravityOverride} /
-     * {@code GravityOverride}: pointed up, the chain rises; and {@code GravityScale} still scales it.
+     * A gravity override replaces the world's (Unreal's {@code bUseGravityOverride} / {@code GravityOverride}):
+     * pointed up, the chain rises; and {@code GravityScale} still scales it.
      */
     @Test
     void aGravityOverrideReplacesTheWorlds() {
@@ -117,9 +116,8 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * ⭐⭐ <b>The override is given in the world's axes unless told otherwise</b> — Unreal's
-     * {@code bGravityOverrideInSimSpace}. A rig standing on its head: a world-space "down" is up
-     * inside it, a sim-space "down" is down.
+     * The override is in the world's axes unless told otherwise (Unreal's {@code bGravityOverrideInSimSpace}). On a
+     * rig standing on its head a world-space "down" is up inside it, a sim-space "down" is down.
      */
     @Test
     void theOverrideCanBeGivenInTheSpacesOwnAxes() {
@@ -141,10 +139,9 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * ⚠️ An override given in the space's axes is still authored in <b>blocks</b>, and the units it
-     * goes into are the space's: on a rig drawn at half size, World space is still the level's
-     * blocks. The two ways of writing the same vector on an unrotated rig have to fall the same —
-     * which they did not, once, for exactly this case.
+     * An override given in the space's axes is still authored in blocks, and goes into the space's units: on a rig
+     * drawn at half size, World space is still the level's blocks. The two ways of writing the same vector on an
+     * unrotated rig must fall the same, which once they did not for exactly this case.
      */
     @Test
     void anOverrideInTheSpacesAxesIsInBlocksWhateverTheRigsScale() {
@@ -172,7 +169,7 @@ class AnimDynamicsSimTest {
                 "the same vector in the space's axes falls the same: " + fellInWorldAxes + " vs " + tip());
     }
 
-    /** ⭐⭐ The world's own gravity is turned into the rig's space too: an inverted rig's chain rises. */
+    /** The world's own gravity is turned into the rig's space too: an inverted rig's chain rises. */
     @Test
     void worldGravityIsTurnedIntoTheRigsSpace() {
         AnimDynamicsSettings settings = new AnimDynamicsSettings();
@@ -216,10 +213,10 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A steady speed pushes the chain back only through the velocity scale</b> — Unreal's
-     * {@code ComponentLinearVelScale}. At a steady run the acceleration is nothing, so with the
-     * acceleration scale alone the solver is told nothing; with the velocity scale it is told the
-     * speed, and that is the only thing that makes a cape stream out behind a runner.
+     * A steady speed pushes the chain back only through the velocity scale (Unreal's
+     * {@code ComponentLinearVelScale}). At a steady run the acceleration is nothing, so the acceleration scale alone
+     * tells the solver nothing; the velocity scale tells it the speed, the only thing that makes a cape stream out
+     * behind a runner.
      */
     @Test
     void aSteadySpeedPushesTheChainBackOnlyThroughTheVelocityScale() {
@@ -245,16 +242,13 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The ceiling on that injection is in blocks, so it means the same on every rig.</b>
+     * The ceiling on that injection is in blocks, so it means the same on every rig.
+     * {@code ComponentAppliedLinearAccClamp} is authored in blocks per second squared and what it clamps is already in
+     * the space's units, so the limit must make the same trip. It once did not: on a rig of two model units to the
+     * block the clamp bit at half the acceleration asked for, at eighty units at an eightieth.
      *
-     * <p>{@code ComponentAppliedLinearAccClamp} is authored in blocks per second squared, and the thing
-     * it clamps has already been divided into the <b>space's</b> units — so the limit has to make the
-     * same trip. It did not: the game-thread half compared a space-unit vector against the raw authored
-     * number, so on a rig that is two model units to the block the clamp bit at half the acceleration
-     * the author asked for, and on one at eighty units it bit at a eightieth.
-     *
-     * <p>Measured as "the same physical ceiling on two rigs", which is the property that matters and the
-     * only one a reader can check without knowing which side of the boundary the code is on.
+     * <p>Measured as "the same physical ceiling on two rigs", the property that matters and one a reader can check
+     * without knowing which side of the unit boundary the code is on.
      */
     @Test
     void theInjectionCeilingIsInBlocksWhateverTheRigIsScaledBy() {
@@ -287,10 +281,10 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>In World space nothing is injected and only the nailed root drags the chain</b> —
-     * Unreal's {@code SimulationSpace = World}: the space is the level, so the rig's motion is not
-     * a pseudo-force but a real displacement of the one point that is pinned. Dragged sideways, the
-     * chain trails behind; in the rig's own space with the injection off, it never learns it moved.
+     * In World space nothing is injected and only the nailed root drags the chain (Unreal's
+     * {@code SimulationSpace = World}): the space is the level, so the rig's motion is a real displacement of the one
+     * pinned point rather than a pseudo-force. Dragged sideways the chain trails; in the rig's own space with the
+     * injection off it never learns it moved.
      */
     @Test
     void worldSpaceInjectsNoMotionButTheRootDragsTheChain() {
@@ -314,11 +308,10 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * <b>An authored spin is the whole of a World space's turning, and is not scaled by the alpha
-     * there</b> — Unreal's {@code PreUpdate} (AnimNode_AnimDynamics.cpp 372–376): in World space
-     * the space is stationary, so {@code ExternalAngularVelocity} is handed over as it is; in any
-     * other space it is added to the measured turn and the whole is scaled by
-     * {@code SimSpaceAngularAlpha}. Kept as Unreal has it, asymmetry included.
+     * An authored spin is the whole of a World space's turning and is not scaled by the alpha there, as in Unreal's
+     * {@code FAnimNode_AnimDynamics::CalculateSimulationSpaceMotion}: in World space the space is stationary, so
+     * {@code ExternalAngularVelocity} is handed over as it is; in any other space it is added to the measured turn and
+     * the whole is scaled by {@code SimSpaceAngularAlpha}. Kept as Unreal has it, asymmetry included.
      */
     @Test
     void anExternalSpinIsUnscaledInWorldSpaceAndScaledElsewhere() {
@@ -339,9 +332,9 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A bone-relative space rides with its bone</b> — Unreal's {@code BoneRelative} and
-     * {@code RootRelative}. The rig's root turns; in the rig's own space the tail bones sweep past
-     * a chain that has no reason to follow them, but in the root's space nothing moves at all.
+     * A bone-relative space rides with its bone (Unreal's {@code BoneRelative} and {@code RootRelative}). The rig's
+     * root turns: in the rig's own space the tail bones sweep past a chain with no reason to follow them, in the
+     * root's space nothing moves at all.
      */
     @Test
     void aBoneRelativeSpaceRidesWithItsBone() {
@@ -358,8 +351,8 @@ class AnimDynamicsSimTest {
                 deviationWhileABoneTurns(AnimPhysSimSpaceType.RootRelative, "", 0),
                 1.0E-3f,
                 "root-relative is the same thing without naming the bone");
-        // ⚠️ and it is THE NAMED bone's space, not the root's under another name: with the chain's
-        // own bound bone turning and the root standing still, only the space named after it is quiet
+        // and it is the named bone's space, not the root's under another name: with the chain's own bound bone
+        // turning and the root still, only the space named after it is quiet
         assertTrue(
                 deviationWhileABoneTurns(AnimPhysSimSpaceType.RootRelative, "", 1) > 0.3f,
                 "root-relative is left behind by a bone below the root");
@@ -389,10 +382,9 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * ⭐⭐ <b>Actor space is the prefab's, not the rig's</b> — Unreal's {@code SimulationSpace =
-     * Actor}. A rig sliding about inside a prefab that stands still has moved as far as its own
-     * space is concerned, and not at all as far as the prefab's is; a prefab that moves is felt in
-     * both.
+     * Actor space is the prefab's, not the rig's (Unreal's {@code SimulationSpace = Actor}). A rig sliding inside a
+     * prefab that stands still has moved in its own space and not at all in the prefab's; a prefab that moves is felt
+     * in both.
      */
     @Test
     void actorSpaceIgnoresTheRigsOwnMotionInsideItsPrefab() {
@@ -418,8 +410,8 @@ class AnimDynamicsSimTest {
     // ---- the switches ----
 
     /**
-     * ⭐⭐ <b>Do Update off freezes the chain where it is</b> — Unreal's {@code bDoUpdate}: the
-     * solver stops, the pose keeps writing the frozen chain, and the frame is still counted.
+     * Do Update off freezes the chain where it is (Unreal's {@code bDoUpdate}): the solver stops, the pose keeps
+     * writing the frozen chain, and the frame is still counted.
      */
     @Test
     void doUpdateOffFreezesTheChain() {
@@ -440,9 +432,8 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * <b>The chain is rebuilt when its rows or its shape change</b>, and not otherwise: a row list
-     * is identity-compared, as the node hands the same list every frame and a new one when the
-     * editor writes.
+     * The chain is rebuilt when its rows or its shape change, and not otherwise: a row list is identity-compared, as
+     * the node hands the same list every frame and a new one when the editor writes.
      */
     @Test
     void theChainIsRebuiltWhenTheRowsOrTheChainFlagChange() {
@@ -472,9 +463,9 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * ⚠️ <b>Lengths go into the SPACE's units.</b> A rig drawn at half size has two model units to
-     * the block, so an authored radius is doubled in the rig's own space — and left alone in World
-     * space, whose coordinates are the level's blocks whatever the rig is scaled by.
+     * Lengths go into the space's units. A rig drawn at half size has two model units to the block, so an authored
+     * radius is doubled in the rig's own space, and left alone in World space, whose coordinates are the level's
+     * blocks whatever the rig's scale.
      */
     @Test
     void lengthsAreInTheSpacesUnits() {
@@ -498,20 +489,15 @@ class AnimDynamicsSimTest {
     // ---- the chain is built once, and a body that turns is not a reason to build it again ----
 
     /**
-     * ⚠️⚠️⚠️ <b>Turning the body must not throw the chain away.</b>
+     * Turning the body must not throw the chain away. A rebuild puts every body back exactly where the animation has
+     * it ({@code AnimDynamicsChain.build}), so one per frame is a chain that never hangs: it snaps to the pose, swings
+     * for a sixtieth of a second, and snaps again. The user saw it as flicker while turning the camera in place and as
+     * the chain resetting to vertical when a key was let go.
      *
-     * <p>Reported from a real session, wearing the ribbon: <i>"我原地转相机朝向…这个东西一点都不贴身会有闪烁
-     * 瞬移感"</i>, and <i>"当我停止按住 A 键的瞬间…它会瞬间重置回垂直状态"</i>. Both are this: a rebuild puts
-     * every body back exactly where the animation has it ({@code AnimDynamicsChain.build}), so one per
-     * frame is a chain that can never hang — it snaps to the pose, swings for a sixtieth of a second,
-     * and snaps again.
-     *
-     * <p><b>What triggered it</b> is the thing worth keeping a test for: the rebuild was gated on
-     * {@code modelUnitsPerBlock != builtScale}, an <b>exact</b> float comparison against a quantity
-     * that is only <i>mathematically</i> constant. It is {@code 1 / |first row of the rig matrix|},
-     * and a rotation matrix's row is 1.0 ± an ULP or two — so it held while the body faced one way and
-     * broke on every frame the body turned, which is exactly the pattern that was reported: fine on
-     * the arrow keys, broken the moment the mouse moved.
+     * <p>The trigger is what this guards: the rebuild was gated on {@code modelUnitsPerBlock != builtScale}, an exact
+     * float comparison against a quantity only mathematically constant. It is {@code 1 / |first row of the rig
+     * matrix|}, and a rotation matrix's row is 1.0 ± an ULP or two, so it held while the body faced one way and broke
+     * on every frame it turned.
      */
     @Test
     void turningTheBodyDoesNotRebuildTheChain() {
@@ -542,13 +528,10 @@ class AnimDynamicsSimTest {
     }
 
     /**
-     * ⚠️⚠️ And the same comparison read a <b>different quantity</b> in World space.
-     *
-     * <p>{@code apply} records {@code builtScale} as the space's units per block, which World space
-     * pins to 1 whatever the rig is scaled by — while the frame-side check compared it against the
-     * <i>rig's</i> units per block. A World-space chain on any rig that is not exactly one unit to the
-     * block therefore asked to be rebuilt on <b>every frame</b>, for ever, with no way to notice: the
-     * chain simply never hung.
+     * And the same comparison once read a different quantity in World space: {@code apply} records
+     * {@code builtScale} as the space's units per block, which World space pins to 1, while the frame-side check
+     * compared it against the rig's. A World-space chain on any rig not exactly one unit to the block was rebuilt
+     * every frame, and simply never hung.
      */
     @Test
     void aWorldSpaceChainOnAScaledRigIsNotRebuiltEveryFrame() {

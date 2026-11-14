@@ -8,17 +8,15 @@ import java.nio.ByteOrder;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The oracle, judged.</b>
+ * The oracle, judged.
  *
- * <p>{@code DeformReference} is what the compute shader is compared against, so a defect in it does
- * not show up as a broken oracle — it shows up as a broken GPU. That is the worst failure mode a
- * test suite has: a red that points somewhere else entirely, and a green that means the two are
- * wrong in the same way.
+ * <p>{@code DeformReference} is what the compute shader is compared against, so a defect in it shows up as a broken
+ * GPU: a red that points somewhere else, and a green that means both are wrong the same way.
  *
- * <p>So the reference is checked here against numbers worked out by hand, on transforms simple
- * enough to do in your head and awkward enough to catch the mistakes that matter — a translation
- * that would survive dropping the fourth column, a non-uniform scale that would survive a missing
- * renormalisation, and a split influence that would survive reading one weight twice.
+ * <p>So it is checked against numbers worked out by hand, on transforms simple enough to do in your head and awkward
+ * enough to catch the mistakes that matter — a translation that would survive dropping the fourth column, a
+ * non-uniform scale that would survive a missing renormalisation, a split influence that would survive reading one
+ * weight twice.
  */
 class DeformReferenceTest {
 
@@ -177,10 +175,9 @@ class DeformReferenceTest {
 
     @Test
     void theSignedPackingIsGlslsOwnConventionOnBothSides() {
-        // ⚠️ Asserted on the helpers directly, because everything that uses them renormalises and
-        // a wrong divisor round-trips perfectly through that. A mutation dividing by 128 survived
-        // every other test in this file: -127/128 is 0.992, which normalises straight back to -1
-        // and re-packs to -127.
+        // Asserted on the helpers directly: everything that uses them renormalises, and a wrong divisor round-trips
+        // through that — dividing by 128 survived every other test here (-127/128 is 0.992, which normalises back to
+        // -1 and re-packs to -127).
         assertEquals(
                 1f,
                 DeformReference.unpackSnorm((byte) 127),

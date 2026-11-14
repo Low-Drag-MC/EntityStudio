@@ -10,16 +10,15 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Crouching and sprinting are state, not keys.</b>
+ * Crouching and sprinting are state, not keys.
  *
- * <p>They were neither until this: {@code WalkingMode} read {@code MoveFlags.SNEAK} out of the input
- * to scale a speed and threw it away, so nothing outside the solver could ask whether a body was
- * crouching, no watcher was ever told, and a rollback had nothing to restore. An animation graph
- * cannot have a crouch state it cannot ask about — which is what a locomotion blueprint is mostly
- * made of.
+ * <p>{@code WalkingMode} once read {@code MoveFlags.SNEAK} out of the input to scale a speed and threw it away:
+ * nothing outside the solver could ask whether a body was crouching, no watcher was told, and a rollback had nothing
+ * to restore. An animation graph cannot have a crouch state it cannot ask about — and a locomotion blueprint is
+ * mostly made of those.
  *
- * <p>Unreal splits the same pair and for the same reasons: {@code bWantsToCrouch} rides in the
- * compressed input flags, {@code bIsCrouched} is a replicated property on {@code ACharacter}.
+ * <p>Unreal splits the same pair for the same reasons: {@code bWantsToCrouch} rides in the compressed input flags,
+ * {@code bIsCrouched} is a replicated property on {@code ACharacter}.
  */
 class StanceTest {
 
@@ -133,10 +132,10 @@ class StanceTest {
     /**
      * And it is slower than a crouch, which is the whole reason for having a third stance.
      *
-     * <p>Asserted as a ratio against the walk, like the other two, so the numbers say what an author
-     * typed rather than what the acceleration curve happened to reach. ⚠️ The comparison against the
-     * <i>crouch</i> is the load-bearing one: a prone that merely differs from walking would be
-     * satisfied by the sneak multiplier, and "hold C to crouch again" is not a feature.
+     * <p>Asserted as a ratio against the walk, like the other two, so the numbers say what an author typed rather than
+     * what the acceleration curve happened to reach. The comparison against the crouch is the load-bearing one: a
+     * prone that merely differs from walking would be satisfied by the sneak multiplier, and "hold C to crouch again"
+     * is not a feature.
      */
     @Test
     void proneIsSlowerThanACrouch() {
@@ -152,9 +151,9 @@ class StanceTest {
     /**
      * The stance is what scales the speed, so the number and the boolean cannot disagree.
      *
-     * <p>Walking used to read the flags a second time. Two readings of the same request is one place
-     * for them to drift, and the symptom would be a character running at a crouch speed — visible
-     * only to somebody watching the animation next to the movement.
+     * <p>Walking used to read the flags a second time: two readings of the same request free to drift, and the
+     * symptom a character running at a crouch speed, visible only to somebody watching the animation next to the
+     * movement.
      */
     @Test
     void theStanceIsWhatScalesTheSpeed() {
@@ -196,13 +195,12 @@ class StanceTest {
     }
 
     /**
-     * ⚠️ …and so does the third one, which is a separate assertion because it is a separate line in
-     * {@code copyFrom} and another in {@code matches}.
+     * …and so does the third one, a separate assertion because it is a separate line in {@code copyFrom} and another
+     * in {@code matches}.
      *
-     * <p>A stance missing from {@code matches} is the worst shape of this failure: the replay
-     * produces a body that is not prone, the comparison says the two agree, and nothing corrects.
-     * What a player sees is standing up at random on a bad connection, once, with no log line
-     * anywhere.
+     * <p>A stance missing from {@code matches} is the worst shape of this failure: the replay produces a body that is
+     * not prone, the comparison says the two agree, and nothing corrects. A player sees standing up at random on a bad
+     * connection, once, with no log line anywhere.
      */
     @Test
     void aRollbackRestoresTheProneStanceToo() {

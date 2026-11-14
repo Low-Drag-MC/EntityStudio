@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import java.util.*;
 
 /**
- * <b>Unreal's test harness, ported</b> ({@code ue-test-suite.md} §2): a schema with no context and settable selection rules,
+ * Unreal's test harness, ported ({@code ue-test-suite.md} §2): a schema with no context and settable selection rules,
  * an execution context that owns a {@link TestLog} and hands it to the nodes as external data, the log's
  * {@code Expect(…).Then(…)} (searching forward from the last match, inclusive; names and messages compared ignoring case, as
  * Unreal's {@code FName} and {@code FString} compare), the six sibling test tags, and a log that keeps each context's
@@ -27,7 +27,7 @@ final class StateTreeTestSupport {
     static final GameplayTag TAG5 = GameplayTag.of("Test.StateTree.Tag5");
     static final GameplayTag TAG6 = GameplayTag.of("Test.StateTree.Tag6");
 
-    /** Unreal's {@code UStateTreeTestSchema} ({@code StateTreeTest.h:9-39}); ours also lets a test forbid sleeping. */
+    /** Unreal's {@code UStateTreeTestSchema}; ours also lets a test forbid sleeping. */
     static final class TestSchema extends StateTreeSchema {
         int rules = StateTreeTypes.SelectionRules.DEFAULT;
         boolean scheduledTickAllowed = true;
@@ -48,7 +48,7 @@ final class StateTreeTestSupport {
         }
     }
 
-    /** Unreal's {@code UStateTreeTestSchema2} ({@code StateTreeTest.h:41-45}): a schema of another class, nothing else. */
+    /** Unreal's {@code UStateTreeTestSchema2}: a schema of another class, nothing else. */
     static final class TestSchema2 extends StateTreeSchema {
         @Override
         public List<ContextDataDesc> contextData() {
@@ -83,7 +83,7 @@ final class StateTreeTestSupport {
     }
 
     /**
-     * <b>The assets of a test</b> — Unreal's {@code NewStateTree()} objects as a Linked Asset state points at them: each tree
+     * The assets of a test — Unreal's {@code NewStateTree()} objects as a Linked Asset state points at them: each tree
      * by its reference, a new compile replacing it there (not in place, as Unreal's compile is), so a tree that links one
      * picks the new compile up the next time it enters it (L.29) without being compiled again itself.
      */

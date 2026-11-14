@@ -13,12 +13,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Which effects a scrubbed playhead should show, and how far each has run by then.</b>
+ * Which effects a scrubbed playhead should show, and how far each has run by then.
  *
- * <p>The scene is behind {@link PreviewFxTimeline.Sim}, so what is asserted here is the thing worth
- * asserting: the order the effects are started in and the ticks between them. A replay that started
- * them all at once, or ticked from zero rather than from the earliest one still alive, would draw
- * something plausible and be wrong in exactly the way the switch exists to fix.
+ * <p>The scene is behind {@link PreviewFxTimeline.Sim}, so what is asserted is the order the effects start in and
+ * the ticks between them. A replay that started them all at once, or ticked from zero rather than from the earliest
+ * one still alive, would draw something plausible and be wrong in exactly the way the switch exists to fix.
  */
 class PreviewFxTimelineTest {
 
@@ -81,9 +80,9 @@ class PreviewFxTimelineTest {
     }
 
     /**
-     * ⚠️ An instant effect is kept however old it is. How long a Photon FX lives is the FX's own
-     * business, and the replay's ticks are what kill a dead one — guessing a lifetime here would
-     * hide a trail that legitimately outlives its notify.
+     * An instant effect is kept however old it is. How long a Photon FX lives is the FX's own business, and the
+     * replay's ticks are what kill a dead one; guessing a lifetime here would hide a trail that legitimately outlives
+     * its notify.
      */
     @Test
     void anInstantEffectIsKeptHoweverLongAgoItFired() {
@@ -121,7 +120,7 @@ class PreviewFxTimelineTest {
     // ---- the replay itself ----
 
     /**
-     * <b>One effect costs the ticks since its own notify</b>, not since zero — "integrate from the
+     * One effect costs the ticks since its own notify, not since zero — "integrate from the
      * notify that started it". A window opening at 3.5 s with the playhead at 4.0 s is ten ticks,
      * whatever else the montage did in the three and a half seconds before it.
      */
@@ -174,7 +173,7 @@ class PreviewFxTimelineTest {
     }
 
     /**
-     * ⚠️ A replay is bounded. A point notify at zero with the playhead half a minute later would
+     * A replay is bounded. A point notify at zero with the playhead half a minute later would
      * otherwise simulate six hundred ticks of an effect that died in the first two.
      */
     @Test
@@ -192,11 +191,10 @@ class PreviewFxTimelineTest {
     // ---- how far through its window each one is ----
 
     /**
-     * <b>What a window's property animations should read at the moment being reconstructed.</b>
-     *
-     * <p>A scrubbed preview has no elapsed time to push from — the playhead is standing still — so
-     * the progress comes from where the playhead sits inside the window. Without it a scrubbed
-     * preview shows the FX at its authored value while the same frame in a world shows it driven.
+     * What a window's property animations should read at the moment being reconstructed. A scrubbed preview has no
+     * elapsed time to push from (the playhead stands still), so the progress comes from where the playhead sits in
+     * the window; without it the preview shows the FX at its authored value while the same frame in a world shows it
+     * driven.
      */
     @Test
     void aWindowsProgressIsWhereThePlayheadSitsInsideIt() {
@@ -234,15 +232,14 @@ class PreviewFxTimelineTest {
     }
 
     /**
-     * <b>A window that animates something is driven as the replay goes, not once at the end.</b>
+     * A window that animates something is driven as the replay goes, not once at the end.
      *
-     * <p>⚠️ What a particle is emitted with — its start colour, its speed, its size — is read at the
-     * tick it is emitted. A replay that pushed only the value the playhead stands for would emit the
-     * <i>whole</i> window with it: a black-to-red gradient would come out all red. So the ticks are
-     * walked one at a time while a driven window is open, and the schedule below is the feature.
+     * <p>What a particle is emitted with (start colour, speed, size) is read at the tick it is emitted. Pushing only
+     * the value the playhead stands for would emit the whole window with it: a black-to-red gradient would come out
+     * all red. So ticks are walked one at a time while a driven window is open; the schedule below is the feature.
      *
-     * <p>The last push is the playhead's own progress rather than the last tick's: the drawn frame is
-     * what the slot shows, and a playhead is not tick-aligned.
+     * <p>The last push is the playhead's own progress rather than the last tick's: the drawn frame is what the slot
+     * shows, and a playhead is not tick-aligned.
      */
     @Test
     void aDrivenWindowIsPushedEveryTickOfTheReplay() {
@@ -316,9 +313,8 @@ class PreviewFxTimelineTest {
     }
 
     /**
-     * ⚠️ The one that was missing: an edit moves nothing on the timeline. Dragging an effect notify's
-     * gizmo, typing an offset or deleting it leaves the playhead exactly where it was, and the author
-     * doing it is looking straight at the effect.
+     * The one that was missing: an edit moves nothing on the timeline. Dragging an effect notify's gizmo, typing an
+     * offset or deleting it leaves the playhead where it was, while the author is looking straight at the effect.
      */
     @Test
     void anEditedDocumentIsStaleAtTheVerySamePlayhead() {

@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Vanilla's double tap to sprint is a person's, not a path follower's</b> (doc 50 §4.10 ⑤,
+ * Vanilla's double tap to sprint is a person's, not a path follower's (doc 50 §4.10 ⑤,
  * {@link MoveFlags#TAPPED}).
  *
  * <p>The rule is {@code LocalPlayer.aiStep}'s: the forward push rising from nothing twice within seven ticks

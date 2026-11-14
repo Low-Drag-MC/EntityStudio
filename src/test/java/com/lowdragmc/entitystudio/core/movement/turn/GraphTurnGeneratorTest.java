@@ -19,12 +19,10 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The blueprint half of the turn generator feature</b> — that a rule an author drew is asked,
- * and that its answer is what the body turns by.
- *
- * <p>Unreal ships {@code UBlueprintableTurnGenerator} beside the two native generators for exactly
- * this reason, and the thing worth testing is the same thing that keeps going missing in this
- * project: not the arithmetic, but <b>whether anything reaches the author's rule at all</b>.
+ * The blueprint half of the turn generator feature: a rule an author drew is asked, and its answer is what the body
+ * turns by. Unreal ships {@code UBlueprintableTurnGenerator} beside the two native generators for this reason. What is
+ * worth testing is not the arithmetic but whether anything reaches the author's rule at all, which is what keeps going
+ * missing.
  */
 class GraphTurnGeneratorTest {
 
@@ -80,13 +78,11 @@ class GraphTurnGeneratorTest {
                 List.of()));
     }
 
-    // ⚠️ The destination registers are named, not counted. MoveGraphResult orders them
-    // VELOCITY_X/Y/Z then ANGULAR_YAW, ANGULAR_PITCH, ANGULAR_ROLL — yaw BEFORE pitch — and the
-    // first version of this file assumed the other order, wrote its constant into the pitch slot
-    // and read nothing out of the yaw one. Three tests failed identically, which is what a layout
-    // mistake looks like when the numbers are spelled out by hand.
+    // The destination registers are named, not counted: MoveGraphResult orders them VELOCITY_X/Y/Z then ANGULAR_YAW,
+    // ANGULAR_PITCH, ANGULAR_ROLL (yaw before pitch), and assuming the other order writes the constant into the pitch
+    // slot and reads nothing out of the yaw one.
 
-    /** Answers a constant heading rate, and nothing else — the smallest rule that is a rule. */
+    /** Answers a constant heading rate, and nothing else: the smallest rule that is a rule. */
     private CompiledMoveGraph constantTurn() {
         return compile(
                 "es:test/turn",
@@ -107,7 +103,7 @@ class GraphTurnGeneratorTest {
                         MoveGraphResult.SIZE));
     }
 
-    /** Answers the target yaw itself, which only a graph that can READ the target can do. */
+    /** Answers the target yaw itself, which only a graph that can read the target can do. */
     private CompiledMoveGraph echoTheTarget() {
         return compile(
                 "es:test/echo",
@@ -145,9 +141,8 @@ class GraphTurnGeneratorTest {
     }
 
     /**
-     * ⭐⭐⭐ The argument {@code GetTurn} exists to be given. Without the frame slot the graph has no
-     * way to name it, and a generator that cannot see where it is being asked to face can only ever
-     * be a constant.
+     * The argument {@code GetTurn} exists to be given. Without the frame slot the graph has no way to name it, and a
+     * generator that cannot see where it is asked to face can only be a constant.
      */
     @Test
     void theGraphCanReadTheTargetOrientationItWasHanded() {
@@ -160,10 +155,9 @@ class GraphTurnGeneratorTest {
     }
 
     /**
-     * ⚠️ A graph this side does not have turns the body <b>nothing</b>, rather than falling back to
-     * the settings' rate. A mode that was given a generator has said what it wants; turning at some
-     * other speed because an asset failed to resolve is the sort of nearly-right that is found
-     * months later.
+     * A graph this side does not have turns the body nothing, rather than falling back to the settings' rate. A mode
+     * given a generator has said what it wants; turning at some other speed because an asset failed to resolve is the
+     * sort of nearly-right that is found months later.
      */
     @Test
     void aGraphThatCannotBeResolvedTurnsNothing() {
@@ -182,7 +176,7 @@ class GraphTurnGeneratorTest {
                 "and so does one with no graph named at all");
     }
 
-    /** A walking mode with a slot that can be filled — what an authored mode looks like. */
+    /** A walking mode with a slot that can be filled: what an authored mode looks like. */
     private static final class TurningWalk extends WalkingMode {
         TurningWalk(TurnGenerator generator) {
             setTurnGenerator(generator);
@@ -199,9 +193,8 @@ class GraphTurnGeneratorTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>End to end</b>: an authored graph, dropped into a stock mode's slot through the Java
-     * API, and the body turns by what it said. Every other test here could pass with the solver
-     * never asking a mode for its generator.
+     * End to end: an authored graph, dropped into a stock mode's slot through the Java API, and the body turns by what
+     * it said. Every other test here could pass with the solver never asking a mode for its generator.
      */
     @Test
     void anAuthoredRuleInAStockModesSlotTurnsTheBody() {
@@ -223,17 +216,13 @@ class GraphTurnGeneratorTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Editing the drawing reaches a body that already exists.</b>
+     * Editing the drawing reaches a body that already exists. This generator lives on a movement mode, which lives on a
+     * prefab, which lives as long as the entity does, so a reference it resolved once and kept is kept for ever: every
+     * character already in the world went on turning by the old program until re-spawned. The layer below is the cache
+     * and re-keys on the asset's own tag for this reason; a second cache on top, keyed by name, undid that.
      *
-     * <p>⚠️⚠️⚠️ This generator lives on a movement mode, which lives on a prefab, which lives as
-     * long as the entity does — so a reference it resolved once and kept was a reference it kept
-     * <b>forever</b>. Save a change to the graph and every character already standing in the world
-     * went on turning by the old program; only a re-spawn picked it up. The layer below is the
-     * cache and it re-keys on the asset's own tag for exactly this reason; a second cache on top,
-     * keyed by name, undid that.
-     *
-     * <p>Modelled the way the real library behaves: a recompile replaces the entry under the same
-     * reference with a <b>different object</b>, which is the signal this seam is allowed to use.
+     * <p>Modelled the way the real library behaves: a recompile replaces the entry under the same reference with a
+     * different object, which is the signal this seam is allowed to use.
      */
     @Test
     void recompilingTheGraphUnderTheSameReferenceReachesAGeneratorThatIsAlreadyRunning() {

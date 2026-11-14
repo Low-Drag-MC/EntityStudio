@@ -36,9 +36,8 @@ class AttributeContainerTest {
     }
 
     /**
-     * ⚠️ The whole reason for the two values. A buff is a modifier; removing it recomputes rather
-     * than restoring a remembered number — which by then would be wrong, because the base moved
-     * while the buff was on.
+     * The whole reason for the two values. A buff is a modifier; removing it recomputes rather than restoring a
+     * remembered number — which by then would be wrong, because the base moved while the buff was on.
      */
     @Test
     void aBuffDoesNotTouchTheBaseAndRemovingItDoesNotUndoDamageTakenMeanwhile() {
@@ -76,13 +75,12 @@ class AttributeContainerTest {
     }
 
     /**
-     * ⚠️⚠️ <b>And on an attribute with no hook at all</b> — which is most of them.
+     * And on an attribute with no hook at all — which is most of them.
      *
-     * <p>Found by a surviving mutant, and worth the sentence: health is clamped twice over (the
-     * constant bound, then the bound that is another attribute, then the constant bound again on
-     * the way out), so removing the first of those three left health looking perfectly well
-     * behaved. Every attribute without a hook — attack power, armour, move speed — had no assertion
-     * on its bounds at all, and those are the ones where the single clamp is the only one.
+     * <p>Health is clamped more than once (the constant bound, then the bound that is another attribute, then the
+     * constant bound again on the way out), so removing the first of those three leaves health looking perfectly well
+     * behaved. On an attribute without a hook — attack power, armour, move speed — the single clamp is the only one,
+     * so it has to be asserted there.
      */
     @Test
     void theConstantFloorAlsoHoldsOnAnAttributeThatHasNoHook() {
@@ -106,9 +104,9 @@ class AttributeContainerTest {
     }
 
     /**
-     * ⚠️ The half that is easy to leave out: a clamp only runs when the clamped attribute changes,
-     * so max health <b>moving</b> has to be a reason to recompute health. Without it a character
-     * keeps the health a expired buff let it reach until something else happens to touch it.
+     * The half that is easy to leave out: a clamp only runs when the clamped attribute changes, so max health moving
+     * has to be a reason to recompute health. Without it a character keeps the health an expired buff let it reach
+     * until something else happens to touch it.
      */
     @Test
     void raisingAndLoweringMaxHealthDragsHealthWithIt() {
@@ -151,9 +149,9 @@ class AttributeContainerTest {
     }
 
     /**
-     * ⚠️ Granting a set something already has must not reset it. Two sets sharing an id is the
-     * normal case, and a grant that quietly restored a boss to full health because a second set
-     * mentioned health is a bug that only shows up in a boss fight.
+     * Granting a set something already has must not reset it. Two sets sharing an id is the normal case, and a grant
+     * that quietly restored a boss to full health because a second set mentioned health is a bug that only shows up in
+     * a boss fight.
      */
     @Test
     void grantingASetAgainDoesNotHealWhatItAlreadyHas() {

@@ -12,18 +12,16 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * <b>A client that asks to fly, every tick, and may not</b> — the hole Unreal leaves open.
+ * A client that asks to fly, every tick, and may not: the hole Unreal leaves open.
  *
- * <p>A request carries a suggested movement mode (Unreal's {@code SuggestedMovementMode}), and the
- * server simulates from the request: Unreal queues it unchecked
- * ({@code KinematicActorSimulation.cpp:370-377}), so a client that names flying is put in flying.
- * Here the driver is in survival and its controls suggest {@code es:flying} for as long as space is
- * held. Whatever the client says, the body may only jump: the mode's own rules have to put it back
+ * <p>A request carries a suggested movement mode (Unreal's {@code SuggestedMovementMode}), and the server simulates
+ * from the request: Unreal queues it unchecked ({@code UKinematicActorSimulation::OnPreSimulationAdvance}), so a client
+ * that names flying is put in flying. Here the driver is in survival and its controls suggest {@code es:flying} for as
+ * long as space is held. Whatever the client says, the body may only jump: the mode's own rules have to put it back
  * before it moves, on the server as on the client.
  *
- * <p>The server's copy is watched through a pre-simulation hook, which the server runs once for
- * every request it simulates — so the peak it sees is the height the server itself let the body
- * reach, not one a client reported.
+ * <p>The server's copy is watched through a pre-simulation hook, which the server runs once for every request it
+ * simulates, so the peak it sees is the height the server itself let the body reach, not one a client reported.
  */
 @LDLRegister(
         name = "es_mp_suggested_mode",
@@ -43,7 +41,7 @@ public class MpSuggestedModeScenario implements MPScenario {
     /** A jump reaches 1.32; anything past this was not a jump. */
     private static final double ONE_JUMP = 1.6;
 
-    /** The server copy's highest point since {@link #define}'s watch began — kept by the hook below. */
+    /** The server copy's highest point since {@link #define}'s watch began, kept by the hook below. */
     private double serverPeak = Double.NEGATIVE_INFINITY;
 
     private final MovementComponent.PreSimulationListener tracker =

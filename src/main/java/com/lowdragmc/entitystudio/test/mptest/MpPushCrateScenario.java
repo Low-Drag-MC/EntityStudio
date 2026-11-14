@@ -21,9 +21,9 @@ import java.util.List;
 import org.joml.Vector3d;
 
 /**
- * <b>A predicting player walking into a synced crate MineBox3D simulates</b>: the mover pushes no rigid body — Unreal's
- * Mover, which puts no force into physics bodies — so the crate is a wall to both copies of the driver, stays where it is
- * on the server, and nothing is corrected for it. (Pushing it, the server's copy moved a crate the client could only see a
+ * A predicting player walking into a synced crate MineBox3D simulates: the mover pushes no rigid body (as Unreal's
+ * Mover puts no force into physics bodies), so the crate is a wall to both copies of the driver, stays where it is on
+ * the server, and nothing is corrected for it. (Pushing it, the server's copy moved a crate the client could only see a
  * round trip later: eight corrections in a second and a half.)
  */
 @LDLRegister(
@@ -72,7 +72,7 @@ public class MpPushCrateScenario implements MPScenario {
                 .step(
                         "note its corrections",
                         ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied()))
-                // ⚠️ a settle is the wait after the step it comes before
+                // a settle is the wait after the step it comes before
                 .settleMs(1500)
                 .step("walk", EsMpClient::holdForward)
                 .settleMs(1000)

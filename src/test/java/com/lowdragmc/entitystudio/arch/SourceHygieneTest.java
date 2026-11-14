@@ -11,17 +11,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>No source file may contain a raw NUL byte.</b>
+ * No source file may contain a raw NUL byte.
  *
- * <p>A {@code "\0"} typed into a string literal as the character itself, rather than as the
- * two-character escape, compiles and runs exactly like the escape — and turns the file into a
- * <i>binary</i> in git's eyes: no diff, no {@code add -p}, no hunk-level blame, a merge that cannot
- * be resolved by hand. This repository has done it three times, the last one in production code
- * ({@code PlayPhotonFxNotify}), each time noticed only weeks or commits later. A test is cheaper than
- * a fourth time.
+ * <p>A {@code "\0"} typed into a string literal as the character itself compiles and runs like the escape, and
+ * makes the file binary to git: no diff, no {@code add -p}, no hunk-level blame, a merge that cannot be resolved by
+ * hand. It happened three times here, once in production code, each noticed only commits later.
  *
- * <p>Java, JSON and the mutation tools' Python are checked: all three are text this project reviews
- * by diff.
+ * <p>Checked: the text this project reviews by diff under {@code src} and {@code tools} — Java, JSON, the tools'
+ * Python and the other text formats {@link #isText} lists.
  */
 class SourceHygieneTest {
 

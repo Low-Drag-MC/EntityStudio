@@ -26,7 +26,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A recorded run, all the way to what the debugger draws</b> (doc 55): the server's trace read into a snapshot, across the
+ * A recorded run, all the way to what the debugger draws (doc 55): the server's trace read into a snapshot, across the
  * wire and back, into the client's history — its windows, its stepping — and one tick of it into the rows of the events view.
  */
 class StateTreeTraceExportTest extends StateTreeTestBase {

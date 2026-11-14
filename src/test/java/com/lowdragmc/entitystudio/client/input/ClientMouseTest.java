@@ -7,13 +7,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The one frame's worth of mouse the wrap takes, and the two rules it is held under.</b>
- *
- * <p>Tiny, and worth having anyway: this class is read by exactly one line
- * ({@code ClientKeys.axis}) and written by exactly one ({@code MouseHandlerMixin}), so both of its
- * rules are the kind that hold by convention until they quietly do not. Neither failure throws —
- * one is a camera that turns slightly too far and one is a camera that occasionally does not turn
- * at all.
+ * The one frame's worth of mouse the wrap takes, and the two rules it is held under. Read by one line
+ * ({@code ClientKeys.axis}) and written by one ({@code MouseHandlerMixin}), so both rules hold by convention until
+ * they quietly do not; neither failure throws — a camera that turns slightly too far, or occasionally not at all.
  */
 class ClientMouseTest {
 
@@ -24,13 +20,10 @@ class ClientMouseTest {
     }
 
     /**
-     * ⚠️ <b>Two offers in one frame compose; they do not replace.</b>
-     *
-     * <p>In practice {@code turnPlayer} runs at most once between two clears, so assignment and
-     * addition are the same thing — and that is precisely why assignment is the dangerous one: it
-     * is correct only because of an invariant nothing states or enforces. The common second call
-     * carries <b>zero</b> (vanilla's own pass, with the accumulators already spent), and under
-     * assignment a zero erases a real movement. The symptom is a camera that skips the odd frame.
+     * Two offers in one frame compose; they do not replace. {@code turnPlayer} usually runs at most once between two
+     * clears, so assignment would be correct only by an invariant nothing enforces. The common second call carries
+     * zero (vanilla's own pass, accumulators already spent), and under assignment that zero erases a real movement: a
+     * camera that skips the odd frame.
      */
     @Test
     void whatArrivesTwiceInOneFrameAddsUp() {
@@ -45,10 +38,9 @@ class ClientMouseTest {
     }
 
     /**
-     * ⚠️ <b>Consumed, not sampled.</b> The frame pass reads it once and clears it. A frame in which
-     * nothing evaluated must not let the previous frame's motion be counted a second time — which
-     * is the same rule vanilla applies to {@code accumulatedDX}, zeroed at the end of every frame
-     * whether or not anybody used it.
+     * Consumed, not sampled: the frame pass reads it once and clears it, so a frame in which nothing evaluated does
+     * not count the previous frame's motion twice — the rule vanilla applies to {@code accumulatedDX}, zeroed every
+     * frame whether or not anybody used it.
      */
     @Test
     void aFrameStartsWithNothingHeldOverFromTheLast() {

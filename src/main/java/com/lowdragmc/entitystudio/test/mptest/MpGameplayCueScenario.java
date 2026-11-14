@@ -36,8 +36,8 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Cues across the wire</b> (doc 33 §29) — the driver wears the GAS demo, a watcher stands beside; each process
- * listens for the cues on the driver's body.
+ * Cues across the wire (doc 33 §29): the driver wears the GAS demo, a watcher stands beside; each process listens for
+ * the cues on the driver's body.
  *
  * <ol>
  *   <li>The server puts a lasting effect on the driver: both clients play it going on, from the effect they are sent;
@@ -52,7 +52,7 @@ import org.jetbrains.annotations.Nullable;
  *       it is sent, each once.</li>
  * </ol>
  *
- * <p>⚠️ Seeded: the GAS demo is written by {@code es_gas} into the library this run is copied from.
+ * <p>Seeded: the GAS demo is written by {@code es_gas} into the library this run is copied from.
  */
 @LDLRegister(
         name = "es_mp_gameplay_cue",
@@ -211,8 +211,8 @@ public class MpGameplayCueScenario implements MPScenario {
             sc.check("the glow goes on", system.applyEffectToSelf(glow()));
             sc.check("the flash lands", system.applyEffectToSelf(flash()));
         });
-        // ⚠️ Each client reads its whole log and never clears it mid-way: the clients' steps run one after the other,
-        // and by the second one's turn the glow may already have moved on
+        // Each client reads its whole log and never clears it mid-way: the clients' steps run one after the other, and
+        // by the second one's turn the glow may already have moved on
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
             s.client(client, "plays the glow going on and the flash once", b -> b.timeoutMs(10_000)
                     .waitUntil(
@@ -406,8 +406,8 @@ public class MpGameplayCueScenario implements MPScenario {
     }
 
     /**
-     * The driver's ability system as this client holds it — its own on the driver's client, a copy on the watcher's.
-     * ⚠️ Through {@link EsMpClient}: this class is loaded on the dedicated server too.
+     * The driver's ability system as this client holds it: its own on the driver's client, a copy on the watcher's.
+     * Through {@link EsMpClient}: this class is loaded on the dedicated server too.
      */
     @Nullable
     private static AbilitySystemComponent driver(TestContext ctx) {

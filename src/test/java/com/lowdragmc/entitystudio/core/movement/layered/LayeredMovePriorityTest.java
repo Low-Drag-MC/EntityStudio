@@ -9,14 +9,11 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Which of two moves that both want to <i>be</i> the answer gets to be it.</b>
- *
- * <p>Before {@link LayeredMove#priority} the answer was "whichever was queued last", which is not an
- * answer at all: it makes the outcome depend on the order two unrelated systems happened to fire in.
- * Unreal breaks the tie with an explicit priority and, at equal priority, with the start time — and
- * the direction of that second rule is the surprising half, so most of these check it in <b>both
- * queue orders</b>. A test that only ever queues them one way passes with a running-total
- * implementation that is wrong half the time.
+ * Which of two moves that both want to be the answer gets to be it. "Whichever was queued last" (before
+ * {@link LayeredMove#priority}) made the outcome depend on the order two unrelated systems fired in. Unreal breaks the
+ * tie with an explicit priority and, at equal priority, with the start time; the direction of that second rule is the
+ * surprising half, so most of these check both queue orders. Queued one way only, a running-total implementation that
+ * is wrong half the time passes.
  */
 class LayeredMovePriorityTest {
 
@@ -54,14 +51,11 @@ class LayeredMovePriorityTest {
     }
 
     /**
-     * <b>⚠️ At equal priority the move that has been running LONGER wins</b> — not the newest.
-     *
-     * <p>This is Unreal's rule ({@code CheckPriority} takes the <i>smaller</i>
-     * {@code StartSimTimeMs}) and it is the opposite of what falls out of a naive implementation. The
-     * reasoning is the same one that makes the group refuse a ninth move rather than evict the
-     * oldest: a move that is already running is one whose effect is already on somebody's screen.
-     * Interrupting it is something you ask for with a priority, not something you win by arriving
-     * second.
+     * At equal priority the move that has been running longer wins, not the newest. Unreal's rule
+     * ({@code CheckPriority} takes the smaller {@code StartSimTimeMs}), and the opposite of what falls out of a naive
+     * implementation. The reasoning is the one that makes the group refuse a ninth move rather than evict the oldest:
+     * a running move's effect is already on somebody's screen, and interrupting it is asked for with a priority, not
+     * won by arriving second.
      */
     @Test
     void atEqualPriorityTheOlderOverrideWins() {
@@ -85,11 +79,9 @@ class LayeredMovePriorityTest {
     }
 
     /**
-     * And a high priority does <b>not</b> rescue an additive from an override.
-     *
-     * <p>"Add to the answer" and "be the answer" are not points on one scale, so priority only ever
-     * decides between overrides — which is exactly what Unreal's mixer does: its additive branch
-     * never consults priority at all.
+     * And a high priority does not rescue an additive from an override. "Add to the answer" and "be the answer" are
+     * not points on one scale, so priority only decides between overrides, as in Unreal's mixer, whose additive branch
+     * never consults priority.
      */
     @Test
     void priorityDoesNotRescueAnAdditiveFromAnOverride() {
@@ -108,11 +100,9 @@ class LayeredMovePriorityTest {
     }
 
     /**
-     * A losing override contributes <b>nothing</b>, not even a little.
-     *
-     * <p>Asserted on an axis the winner does not touch, because "the winner's number came out" is
-     * also true of an implementation that added the loser in on a different axis and would present
-     * as a body drifting sideways during every knockback.
+     * A losing override contributes nothing, not even a little. Asserted on an axis the winner does not touch, because
+     * "the winner's number came out" is also true of an implementation that added the loser in on another axis, a body
+     * drifting sideways during every knockback.
      */
     @Test
     void aLosingOverrideLeavesNoTrace() {
@@ -129,11 +119,9 @@ class LayeredMovePriorityTest {
     }
 
     /**
-     * Three moves, six orders, one answer.
-     *
-     * <p>The property the whole rule exists for. Written as an exhaustive permutation rather than as
-     * two hand-picked orders because with three moves the interesting failures are the ones where a
-     * middle-priority move is visited between the other two.
+     * Three moves, six orders, one answer: the property the rule exists for. Every permutation rather than two
+     * hand-picked orders, because with three moves the interesting failures are where a middle-priority move is
+     * visited between the other two.
      */
     @Test
     void theResultDoesNotDependOnTheOrderTheyWereQueuedIn() {

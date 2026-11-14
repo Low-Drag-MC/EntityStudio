@@ -39,14 +39,12 @@ class GameplayAssetsTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The spelling the resource browser hands out still resolves on a machine that has no
-     * browser.</b>
+     * The spelling the resource browser hands out still resolves on a machine that has no browser.
      *
-     * <p>A registered effect is offered in the Resources panel as a built-in, and an asset-ref field
-     * stores what the browser calls it — {@code built-in(estest:…)}, from {@code getPathWithType}.
-     * The registry is keyed by the bare id. If that gap is not closed <b>on this side</b>, an effect
-     * picked in the editor resolves there and is null on a dedicated server — the author sees it
-     * working in every place they can look.
+     * <p>A registered effect is offered in the Resources panel as a built-in, and an asset-ref field stores what the
+     * browser calls it — {@code built-in(estest:…)}, from {@code getPathWithType} — while the registry is keyed by the
+     * bare id. If that gap is not closed on this side, an effect picked in the editor resolves there and is null on a
+     * dedicated server, while the author sees it working in every place they can look.
      */
     @Test
     void theBrowsersSpellingOfABuiltInResolvesWithoutTheBrowser() {
@@ -54,7 +52,7 @@ class GameplayAssetsTest {
         assertNotNull(ESAssets.NONE.get(ESAssetKinds.EFFECT, "built-in(" + REGISTERED + ")"));
     }
 
-    /** ⚠️ And an ordinary file reference is not mangled on the way past. */
+    /** And an ordinary file reference is not mangled on the way past. */
     @Test
     void aFileReferenceIsLeftAlone() {
         assertNull(
@@ -76,7 +74,7 @@ class GameplayAssetsTest {
                 ESAssets.NONE.get(ESAssetKinds.ATTRIBUTE_SET, "built-in(" + AttributeSets.VITALS + ")"));
     }
 
-    /** ⚠️⚠️ Doc 33 §8 Q2: a project cannot shadow a set the framework reasons about with one of its own. */
+    /** A project cannot shadow a set the framework reasons about with one of its own (doc 33 §8 Q2). */
     @Test
     void aLibraryEntryOfTheSameNameDoesNotShadowTheRegistry() {
         AttributeSetDef impostor = new AttributeSetDef(AttributeSets.VITALS, List.of());

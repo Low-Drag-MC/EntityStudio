@@ -7,8 +7,8 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code Custom} reading its curve as Unreal's {@code FAlphaBlend::AlphaToBlendOption} does ({@code AlphaBlend.cpp:256-266}):
- * across the curve's own time range, clamped to 0..1.
+ * {@code Custom} reading its curve as Unreal's {@code FAlphaBlend::AlphaToBlendOption} does: across the curve's own
+ * time range, clamped to 0..1.
  */
 class AlphaBlendOptionTest {
 
@@ -24,9 +24,9 @@ class AlphaBlendOptionTest {
     }
 
     /**
-     * ⚠️ A {@code Custom} with no curve is <b>linear</b> — Unreal's falls through to linear with no curve asset
-     * ({@code AlphaBlend.cpp:266-270}). A curve of no keys is linear too, where Unreal's would read its default value at
-     * time 0: what the row draws is what plays (doc 53).
+     * A {@code Custom} with no curve is linear — Unreal's falls through to linear with no curve asset. A curve of no
+     * keys is linear too, where Unreal's would read its default value at time 0: what the row draws is what plays
+     * (doc 53).
      */
     @Test
     void customWithoutACurveOrWithNoKeysIsLinear() {

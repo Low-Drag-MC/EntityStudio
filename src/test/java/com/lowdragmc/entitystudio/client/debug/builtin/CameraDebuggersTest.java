@@ -12,7 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the Camera and Spring Arm sections say</b>, from what they read off this client built by hand —
+ * What the Camera and Spring Arm sections say, from what they read off this client built by hand —
  * client only, both: a body nobody here looks through has no view, and the window says just that.
  */
 class CameraDebuggersTest {
@@ -66,7 +66,7 @@ class CameraDebuggersTest {
         assertFalse(text.contains("follows the view"), "on an arm the flag is not consulted:\n" + text);
     }
 
-    /** ⭐ A view held at a limit the camera set is the one number worth a colour: "why won't it look up". */
+    /** A view held at a limit the camera set is the one number worth a colour: "why won't it look up". */
     @Test
     void aViewHeldAtTheCamerasLimitIsSaidSo() {
         List<DebugLine> lines = new ArrayList<>();
@@ -89,7 +89,7 @@ class CameraDebuggersTest {
 
     @Test
     void aCameraNotInChargeSaysOnlyWhy() {
-        // ⚠️ the second camera on a body is ignored without a word anywhere else
+        // the second camera on a body is ignored without a word anywhere else
         List<DebugLine> lines = new ArrayList<>();
         CameraDebugger.lines(
                 CameraDebugger.Seen.only(CameraDebugger.Standing.ANOTHER_CAMERA, "body › Root › Eyes"), lines);
@@ -105,7 +105,7 @@ class CameraDebuggersTest {
     }
 
     /**
-     * ⭐ {@code F3 + E} gets one line of each — in third person a camera and its arm were sixteen lines of the
+     * {@code F3 + E} gets one line of each — in third person a camera and its arm were sixteen lines of the
      * "You" card — and the one in charge says how it looks, a camera's own fov marked as not the player's.
      */
     @Test
@@ -132,7 +132,7 @@ class CameraDebuggersTest {
     }
 
     /**
-     * ⭐ A body this client is not looking through: the window says so in one dim line — the camera and the arm in
+     * A body this client is not looking through: the window says so in one dim line — the camera and the arm in
      * the same words — and {@code F3 + E} says nothing, or every player in sight would carry the line.
      */
     @Test
@@ -180,7 +180,7 @@ class CameraDebuggersTest {
                 lagMax);
     }
 
-    /** ⭐ Unreal's {@code IsCollisionFixApplied}: the end is where the level let it be, and how far that is. */
+    /** Unreal's {@code IsCollisionFixApplied}: the end is where the level let it be, and how far that is. */
     @Test
     void anArmAWallShortenedSaysHowFarItGot() {
         List<DebugLine> lines = new ArrayList<>();

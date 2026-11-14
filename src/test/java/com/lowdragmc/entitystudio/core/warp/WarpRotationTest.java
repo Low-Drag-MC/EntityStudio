@@ -53,10 +53,9 @@ class WarpRotationTest {
     }
 
     /**
-     * ⚠️ Unreal's comment on the field says a multiplier of 0.5 reaches the target in half the
-     * window. The arithmetic below it does not do that: each tick closes {@code dt / (remaining ×
-     * multiplier)} of what is left, which is a faster approach — the remaining angle falls with the
-     * <i>square</i> of the remaining time for 0.5 — but only arrives when the window does. The
+     * Unreal's comment on the field says a multiplier of 0.5 reaches the target in half the window. Its arithmetic
+     * does not: each tick closes {@code dt / (remaining × multiplier)} of what is left, a faster approach (for 0.5 the
+     * remaining angle falls with the square of the remaining time) that only arrives when the window does. The
      * transcription keeps the arithmetic, so this pins what it actually does.
      */
     @Test
@@ -141,7 +140,7 @@ class WarpRotationTest {
         flat.run(1f, 0.05f);
         assertEquals(0f, flat.yaw, EPS);
 
-        // and the rate bounds the scaled turn per tick, as Unreal clamps it (RootMotionModifier.cpp:590)
+        // and the rate bounds the scaled turn per tick, as Unreal's URootMotionModifier_Warp::WarpRotation clamps it
         WarpFixtures.Body capped = new WarpFixtures.Body(
                 WarpFixtures.montage(
                         new NotifyEvent[] {
@@ -173,9 +172,9 @@ class WarpRotationTest {
     }
 
     /**
-     * ⚠️ The two pause bits mean <b>different</b> things for rotation, and a still clip cannot tell
-     * them apart: {@code warpingPaused} hands back the animation's own turn, {@code rootMotionPaused}
-     * hands back nothing, and with no turn in the animation both are zero. So this one turns.
+     * The two pause bits mean different things for rotation, and a still clip cannot tell them apart:
+     * {@code warpingPaused} hands back the animation's own turn, {@code rootMotionPaused} hands back nothing, and with
+     * no turn in the animation both are zero. So this one turns.
      */
     @Test
     void theTwoPausesAreNotTheSameThingForRotation() {

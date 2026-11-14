@@ -12,18 +12,17 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A prediction is the real simulation on a copy</b> — not a second one somebody keeps in step.
+ * A prediction is the real simulation on a copy — not a second one somebody keeps in step.
  *
- * <p>⭐ The central test is {@link #aPredictionIsWhatActuallyHappens}: step a state for real against
- * an executor that reports the whole step, step a <i>copy</i> through the predictor, and demand the
- * same numbers. A predictor that had reimplemented anything would drift, and the drift would grow
- * with the number of steps — which is why it is asserted at every sample and not only at the end.
+ * <p>The central test is {@link #aPredictionIsWhatActuallyHappens}: step a state for real, step a copy through the
+ * predictor, and demand the same numbers. A predictor that had reimplemented anything would drift, and the drift
+ * would grow with the number of steps — which is why it is asserted at every sample and not only at the end.
  */
 class MovePredictorTest {
 
     private static final float DT = 1f / 20f;
 
-    /** The same table a character mover builds, so the modes under test are the shipped ones. */
+    /** The shipped walking and falling modes, so the modes under test are the real ones. */
     private static ModeTable modes() {
         ModeTable table = new ModeTable();
         table.put(new WalkingMode());
@@ -49,9 +48,8 @@ class MovePredictorTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>What the predictor says is what the simulation does.</b>
-     *
-     * <p>Not "close to": the same function, on the same numbers, so the same floats.
+     * What the predictor says is what the simulation does. Not "close to": the same function, on the same numbers,
+     * so the same floats.
      */
     @Test
     void aPredictionIsWhatActuallyHappens() {
@@ -78,12 +76,11 @@ class MovePredictorTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>The body being asked about is not moved.</b>
+     * The body being asked about is not moved.
      *
-     * <p>The predictor runs the real solver, and the real solver mutates the state it is given —
-     * so the one thing standing between "predict where I am going" and "teleport me there" is the
-     * copy. A failure here is not a wrong number, it is a body that moves because something asked
-     * it a question.
+     * <p>The predictor runs the real solver, which mutates the state it is given — so the one thing standing between
+     * "predict where I am going" and "teleport me there" is the copy. A failure here is a body that moves because
+     * something asked it a question.
      */
     @Test
     void predictingDoesNotMoveTheBody() {
@@ -123,11 +120,10 @@ class MovePredictorTest {
     }
 
     /**
-     * ⭐ <b>The modifiers running now are part of the answer.</b>
+     * The modifiers running now are part of the answer.
      *
-     * <p>A body under a slow is heading somewhere slower. Predicting it at the author's speed would
-     * be a trajectory for a body that is not this one — and would be the natural mistake, because
-     * the authored settings are the ones in hand.
+     * <p>A body under a slow is heading somewhere slower. Predicting it at the author's speed would be a trajectory
+     * for a body that is not this one — the natural mistake, because the authored settings are the ones in hand.
      */
     @Test
     void aPredictionRunsUnderThisBodysModifiers() {
@@ -158,9 +154,9 @@ class MovePredictorTest {
     /**
      * Asking for more samples than the trajectory holds fills it and stops, rather than throwing.
      *
-     * <p>⚠️ And what it holds is the <b>first</b> steps, not the last ones or a mixture. A version
-     * that kept writing over its final slot reported the same count with the fiftieth step in third
-     * place — right length, wrong path, and nothing that only counted would notice.
+     * <p>And what it holds is the first steps, not the last ones or a mixture. A version that kept writing over its
+     * final slot reported the same count with the fiftieth step in third place — right length, wrong path, and
+     * nothing that only counted would notice.
      */
     @Test
     void aFullTrajectoryKeepsTheStepsItHadRoomFor() {
@@ -244,7 +240,7 @@ class MovePredictorTest {
     }
 
     /**
-     * ⚠️ Clamped at both ends, never extrapolated. A caller that asked for a tenth of a second and
+     * Clamped at both ends, never extrapolated. A caller that asked for a tenth of a second and
      * read a second would get a confidently wrong number instead of the nearest one it paid for.
      */
     @Test
@@ -277,10 +273,9 @@ class MovePredictorTest {
     }
 
     /**
-     * ⚠️ A platform carries a body by so much per <b>tick</b>, and a prediction stepped at another
-     * length is carried by as much of that as each step lasts. Every step used to take a whole tick's
-     * worth, so a rider predicted in steps of two ticks was placed half as far along the deck as it
-     * would be — and in steps of half a tick, twice.
+     * A platform carries a body by so much per tick, and a prediction stepped at another length is carried by as much
+     * of that as each step lasts. Every step used to take a whole tick's worth, so a rider predicted in steps of two
+     * ticks was placed half as far along the deck as it would be — and in steps of half a tick, twice.
      */
     @Test
     void aStepOfAnotherLengthIsCarriedByAsMuchAsItLasts() {

@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>When a move may be cut short, and by whom</b> — the rule of doc 57 §4.3, as a montage's windows answer it.
+ * When a move may be cut short, and by whom — the rule of doc 57 §4.3, as a montage's windows answer it.
  */
 class InterruptWindowsTest {
 

@@ -44,7 +44,7 @@ class ClipNotifyWindowTest {
 
     @Test
     void playingBackwardsCrossesPointsWithPrevExclusiveAndCurInclusive() {
-        // Unreal's backward rule (AnimSequenceBase.cpp:449): time < prev && time >= cur
+        // Unreal's backward rule (UAnimSequenceBase::GetAnimNotifiesFromDeltaPositions): time < prev && time >= cur
         Clip clip = clip(false, TestNotifies.point(0.5f, "a"), TestNotifies.point(1.5f, "b"));
         assertEquals(List.of("b"), reported(clip, 1.6f, 1.4f));
         assertEquals(List.of("a"), reported(clip, 1.5f, 0.5f)); // b sits on prev: excluded; a on cur: included
@@ -176,10 +176,9 @@ class ClipNotifyWindowTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Put somewhere, the playhead takes the point sitting there — and not the window that
-     * closed there.</b> The crossing used to be widened for this by starting it a hair below the
-     * playhead, which took the window too: a montage jumping into a section began and ended, for one
-     * step, the window of the section before it.
+     * Put somewhere, the playhead takes the point sitting there, and not the window that closed there. Widening the
+     * crossing for this by starting it a hair below the playhead took the window too: a montage jumping into a section
+     * began and ended, for one step, the window of the section before it.
      */
     @Test
     void aPlacedCrossingTakesThePointWhereItStartsButNotAWindowThatClosedThere() {

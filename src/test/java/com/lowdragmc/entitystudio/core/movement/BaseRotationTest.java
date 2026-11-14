@@ -8,7 +8,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>How much of a base's turn a body standing on it takes</b> — {@link MovementUtils#twistYawDegrees} — and the
+ * How much of a base's turn a body standing on it takes — {@link MovementUtils#twistYawDegrees} — and the
  * rotation an entity facing a yaw is turned by ({@link MovementUtils#yawRotation}).
  */
 class BaseRotationTest {
@@ -19,7 +19,7 @@ class BaseRotationTest {
         return MovementUtils.twistYawDegrees(q.x, q.y, q.z, q.w, up);
     }
 
-    /** ⚠️ Not {@code Quaterniond.rotationX}: in Minecraft's JOML (1.10.5) it sets {@code (sin, 0, cos, 0)}. */
+    /** Not {@code Quaterniond.rotationX}: in Minecraft's JOML (1.10.5) it sets {@code (sin, 0, cos, 0)}. */
     static Quaterniond aboutX(double radians) {
         return new Quaterniond().rotationAxis(radians, 1, 0, 0);
     }
@@ -46,7 +46,7 @@ class BaseRotationTest {
     }
 
     /**
-     * ⭐ <b>A see-saw does not spin what stands on it</b>, whichever way that faces: the turn's twist about up, not
+     * A see-saw does not spin what stands on it, whichever way that faces: the turn's twist about up, not
      * Unreal's "turn the facing by the whole rotation, then level it", which for a body facing across the tilt axis
      * answers a turn the deck never made.
      */
@@ -67,7 +67,7 @@ class BaseRotationTest {
     }
 
     /**
-     * ⚠️ About the <b>body's</b> up: on a wall whose up is +X, a turn about +X is the body's yaw and a turn about the
+     * About the body's up: on a wall whose up is +X, a turn about +X is the body's yaw and a turn about the
      * world's up is a tip. A yaw is a left-handed turn ({@link Orientation}), so a right-handed turn of θ about the
      * body's up is a yaw of −θ.
      */

@@ -100,7 +100,7 @@ class PredictionKeyTest {
     }
 
     /**
-     * ⚠️ One callback that throws costs the others nothing, on every way a key is settled — a broadcast, a rejection, an
+     * One callback that throws costs the others nothing, on every way a key is settled — a broadcast, a rejection, an
      * acknowledgement — whether it throws an exception or reaches a class that is not there: the entry is already
      * forgotten, so one that stopped the rest lost them for good. Unreal runs each on its own.
      */

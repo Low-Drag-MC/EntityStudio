@@ -28,11 +28,11 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An ability steers its montage from the client, and the server follows</b> — doc 33 §35.31 E–F, the wither queen's
- * Dodge (left alt) on the driver, a watcher beside it. The dodge montage's four sections are not linked: played alone,
- * the dodge plays the one its direction picks — back, with nothing held — and ends. Here the driver's own run relinks
- * back to left and then jumps to right — calls made on the client alone, so the server's montage can only go there by
- * the client's requests (Unreal's {@code ServerCurrentMontageSetNextSectionName} and
+ * An ability steers its montage from the client, and the server follows (doc 33 §35.31): the wither queen's Dodge
+ * (left alt) on the driver, a watcher beside it. The dodge montage's four sections are not linked: played alone, the
+ * dodge plays the one its direction picks (back, with nothing held) and ends. Here the driver's own run relinks back to
+ * left and then jumps to right, calls made on the client alone, so the server's montage can only go there by the
+ * client's requests (Unreal's {@code ServerCurrentMontageSetNextSectionName} and
  * {@code ServerCurrentMontageJumpToSectionName}).
  *
  * <ol>
@@ -41,7 +41,7 @@ import org.jetbrains.annotations.Nullable;
  *   <li>The watcher is told the dodge's montage is the body's current one.</li>
  * </ol>
  *
- * <p>⚠️ Seeded: the prefab is written by {@code es_ares_wither_queen} into a library this run is copied from.
+ * <p>Seeded: the prefab is written by {@code es_ares_wither_queen} into a library this run is copied from.
  */
 @LDLRegister(
         name = "es_mp_ability_montage",
@@ -135,7 +135,7 @@ public class MpAbilityMontageScenario implements MPScenario {
                         }
                     });
                 })
-                // ⚠️ A settle is the wait AFTER the next step: here, alt held for 80 ms before it is let go
+                // a settle is the wait after the next step: here, alt held for 80 ms before it is let go
                 .settleMs(80)
                 .step("press left alt, no direction held", ctx -> EsMpClient.hold(ctx, AresWitherQueenInput.DODGE_KEY))
                 .step("let go", EsMpClient::release)
@@ -156,9 +156,8 @@ public class MpAbilityMontageScenario implements MPScenario {
                                     "it started back, as nothing was held",
                                     FIRST.equals(own(ctx).getCurrentMontageSectionName()));
                             dodgeRun.montageSetNextSectionName(FIRST, LINKED);
-                            // ⚠️ asked in the same step: the server's answer can be back within a tick, and no packet
-                            // is read
-                            // in the middle of a step
+                            // asked in the same step: the server's answer can be back within a tick, and no packet is
+                            // read in the middle of a step
                             MontageInstance played = played(ctx);
                             ctx.require(
                                     "relinked here",
@@ -170,10 +169,9 @@ public class MpAbilityMontageScenario implements MPScenario {
                         "⭐ the server answered: let go",
                         ctx -> played(ctx) != null && !played(ctx).isLinkHeld(dodgeSection(FIRST)))
                 .timeoutMs(10_000)
-                // ⚠️ and then 200 ms more, for the server too: its montage advances on its own tick, up to one behind
-                // this
-                // one — a jump that reached it still in the first section would take it straight to the third, and the
-                // link would never have been seen to work. Left is over a second long
+                // and then 200 ms more, for the server too: its montage advances on its own tick, up to one behind
+                // this one, and a jump that reached it still in the first section would take it straight to the third,
+                // so the link would never have been seen to work. Left is over a second long
                 .settleMs(200)
                 .waitUntil("into left here", ctx -> LINKED.equals(own(ctx).getCurrentMontageSectionName()))
                 .step("⭐ from the ability: jump to right", ctx -> dodgeRun.montageJumpToSection(JUMPED))
@@ -199,7 +197,7 @@ public class MpAbilityMontageScenario implements MPScenario {
     @Nullable
     private static AbilitySpec dodge(AbilitySystemComponent system) {
         for (AbilitySpec spec : system.abilities()) {
-            // ⚠️ case aside: a library names an asset by its file, which it writes in lower case
+            // case aside: a library names an asset by its file, which it writes in lower case
             if (spec.def().id().toLowerCase(Locale.ROOT).contains("dodge")) {
                 return spec;
             }
@@ -238,7 +236,7 @@ public class MpAbilityMontageScenario implements MPScenario {
         return driver == null ? null : AbilitySystems.of(driver);
     }
 
-    /** ⚠️ Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
+    /** Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
     @Nullable
     private static AbilitySystemComponent own(TestContext ctx) {
         var self = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);

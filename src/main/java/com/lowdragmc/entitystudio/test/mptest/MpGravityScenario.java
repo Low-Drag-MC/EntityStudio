@@ -17,21 +17,21 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A gravity flip, scheduled by the server, across a real connection</b> (doc 43, R9.7).
+ * A gravity flip, scheduled by the server, across a real connection (doc 43).
  *
- * <p>A body's gravity and up are simulation state (doc 43 §2.1): they are replayed, saved and sent,
- * which is what lets a flip be <i>scheduled</i> — {@code SetGravityEffect} and
- * {@code SetUpDirectionEffect} through {@code scheduleInstantEffectAsAuthority}, which the client
- * predicting the body hears of ahead of time and runs on the same frame as the server. So the flip must cost that
- * client <b>no correction</b>: the state it predicts and the state the server confirms both hold the
- * override from the same frame on, or they would differ and be corrected.
+ * <p>A body's gravity and up are simulation state (doc 43 §2.1): they are replayed, saved and sent, which is what lets
+ * a flip be scheduled ({@code SetGravityEffect} and {@code SetUpDirectionEffect} through
+ * {@code scheduleInstantEffectAsAuthority}), heard of ahead of time by the client predicting the body and run on the
+ * same frame as the server. So the flip must cost that client no correction: the state it predicts and the state the
+ * server confirms both hold the override from the same frame on, or they would differ and be corrected.
  *
- * <p>And a third party must see it: the watcher's copy of the driver is a proxy told its state over
- * the wire, and it has to publish the frame on the entity (so the body is drawn standing on the wall)
- * and take it back when the flip is undone.
+ * <p>And a third party must see it: the watcher's copy of the driver is a proxy told its state over the wire, and it
+ * has to publish the frame on the entity (so the body is drawn standing on the wall) and take it back when the flip is
+ * undone.
  *
- * <p>⚠️ Weightless and only turned, for the reason {@code es_gravity} gives: a body stood on a wall
- * is still swept by vanilla's world-up collision until doc 43 §4 is decided.
+ * <p>Weightless and only turned, for the reason {@code es_gravity} gives: the body stays put and turns over, which is
+ * what this is about; one left under a turned gravity would go and stand on whatever it fell against, which is
+ * {@code es_mp_wall_walk}'s.
  */
 @LDLRegister(
         name = "es_mp_gravity",
@@ -70,9 +70,8 @@ public class MpGravityScenario implements MPScenario {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
         s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
-        // ⚠️ Off to the side of +x, the way the driver's up will point: looking along it, a body lying
-        // along +x is seen end-on and reads as a small figure standing up — the first screenshot of
-        // this was exactly that, and proved nothing
+        // Off to the side of +x, the way the driver's up will point: looking along it, a body lying along +x is seen
+        // end-on and reads as a small figure standing up, which proves nothing
         s.server("stand the driver, the watcher six blocks south", sc -> EsMpStage.stand(sc, 0, 6, 180f));
         s.serverSettle(20);
 

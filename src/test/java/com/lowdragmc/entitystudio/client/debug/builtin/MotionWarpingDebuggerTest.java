@@ -24,7 +24,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the Motion Warping section says</b>, from a reading built by hand — the server's targets with this
+ * What the Motion Warping section says, from a reading built by hand — the server's targets with this
  * client's where it holds them differently, the conditions with their verdicts, and the windows with their
  * phases. What the reading carries is {@code MotionWarpingDebugGameTest}'s.
  */
@@ -89,7 +89,7 @@ class MotionWarpingDebuggerTest {
     }
 
     /**
-     * ⭐ A client holding a target differently is said under the server's — the server's first, this client's as
+     * A client holding a target differently is said under the server's — the server's first, this client's as
      * {@code ≠ this client: …}, the way every debugger sets two copies side by side — and a following target is
      * compared on what it follows, not on where each side last read it.
      */
@@ -194,7 +194,7 @@ class MotionWarpingDebuggerTest {
 
     // ---- F3 + E -------------------------------------------------------------------------------------------
 
-    /** ⭐ One line: whether it is read, how many targets, and the window warping now. */
+    /** One line: whether it is read, how many targets, and the window warping now. */
     @Test
     void theOverlayGetsOneLine() {
         WarpTarget lunge = WarpTarget.at("lunge", 1, 2, 3);

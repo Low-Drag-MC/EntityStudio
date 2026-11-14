@@ -7,18 +7,16 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * The vanilla behaviours that are <b>not</b> modes: slow falling, levitation, the speed attribute
- * and dolphin's grace.
+ * The vanilla behaviours that are not modes: slow falling, levitation, the speed attribute and dolphin's grace.
  *
- * <p>Each of them is one number on {@link MoveEnv} and one line in a mode that has existed all
- * along, and that is the whole point — a body wearing a mover was missing them not because they are
- * hard but because nothing sampled them. The sampling is Minecraft's business and is checked by a
- * GameTest; what is checked here is that a mode does the right thing with the number.
+ * <p>Each is one number on {@link MoveEnv} and one line in an existing mode — a body wearing a mover was missing them
+ * not because they are hard but because nothing sampled them. The sampling is Minecraft's business and checked by a
+ * GameTest; here, that a mode does the right thing with the number.
  */
 class MoveEffectsTest {
 
     /**
-     * Slow falling is a cap on the way <b>down</b> only.
+     * Slow falling is a cap on the way down only.
      *
      * <p>Vanilla evaluates {@code getDeltaMovement().y <= 0} once, at the top of {@code travel}, and
      * only then clamps gravity — so a body under the effect still jumps to its full height and only
@@ -58,7 +56,7 @@ class MoveEffectsTest {
     }
 
     /**
-     * Levitation <b>replaces</b> gravity rather than fighting it.
+     * Levitation replaces gravity rather than fighting it.
      *
      * <p>Vanilla's is an {@code else if} on the same chain, which is why a levitating body rises at
      * exactly the effect's speed instead of at the difference between two accelerations. One block
@@ -91,13 +89,11 @@ class MoveEffectsTest {
     }
 
     /**
-     * <b>A potion of Swiftness makes a driven body walk faster.</b>
+     * A potion of Swiftness makes a driven body walk faster.
      *
-     * <p>Before this, {@code MoveEnv} carried the movement-speed attribute in a field called
-     * {@code maxSpeed} that <b>nothing read</b> — sampled from the entity every tick, converted to
-     * blocks per second, and dropped. Every speed and slowness effect in the game did nothing at all
-     * to anything wearing a mover, silently, and the field being present is exactly what made it
-     * look handled.
+     * <p>{@code MoveEnv} once carried the movement-speed attribute in a field that nothing read — sampled every tick
+     * and dropped — so every speed and slowness effect silently did nothing to anything wearing a mover, and the
+     * field being present is what made it look handled.
      */
     @Test
     void theSpeedAttributeScalesTheWalk() {

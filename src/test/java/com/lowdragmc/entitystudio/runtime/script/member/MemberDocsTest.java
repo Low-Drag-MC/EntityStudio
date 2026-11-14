@@ -16,7 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What a member's node says, in a language that has it and in one that does not</b> (MemberDocs, doc 47 §11):
+ * What a member's node says, in a language that has it and in one that does not (MemberDocs, doc 47 §11):
  * every piece has a key, and the javadoc's English is what shows when a language file has nothing under it.
  */
 class MemberDocsTest {
@@ -79,7 +79,7 @@ class MemberDocsTest {
     }
 
     /**
-     * ⭐ A translation reaches every piece: the title, the description and the hover worked out from it (a Chinese full
+     * A translation reaches every piece: the title, the description and the hover worked out from it (a Chinese full
      * stop ends a sentence with no space after it), a shared pin label, a pin that names its own, the lines.
      */
     @Test
@@ -114,7 +114,7 @@ class MemberDocsTest {
     }
 
     /**
-     * ⭐ A display name is the title with nothing translated — Unreal's {@code DisplayName} meta — and the menu still
+     * A display name is the title with nothing translated — Unreal's {@code DisplayName} meta — and the menu still
      * finds the member by its name in words, which is what its Java API calls it.
      */
     @Test

@@ -25,8 +25,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The server's pose: a montage over the bind pose, with no graph anywhere (doc 24 §4.6).
  *
- * <p>Three joints, root → spine → arm, identity bind pose. The clip under test moves the spine to
- * x = 2 for its whole second, so where the spine is <i>is</i> the montage's weight.
+ * <p>Three joints, root → spine → arm, identity bind pose. The clip under test moves the spine to x = 2 for its whole
+ * second, so where the spine is says the montage's weight.
  */
 class MontagePoseTest {
 
@@ -112,7 +112,7 @@ class MontagePoseTest {
                 Map.of(profile.name(), profile));
     }
 
-    /** A 1 s clip holding <b>both</b> the spine and the arm at x = 2, so the two can be compared. */
+    /** A 1 s clip holding both the spine and the arm at x = 2, so the two can be compared. */
     private static Clip spineAndArmAt2(String name) {
         Track spine =
                 new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
@@ -183,11 +183,10 @@ class MontagePoseTest {
     }
 
     /**
-     * ⚠️ The segment under the playhead is sampled at the <b>clip's</b> time, not the montage's.
-     * Every other fixture here is one segment starting at 0 with {@code animStart 0}, rate 1 and
-     * one lap, where {@code animPositionAt} is the identity — so handing the raw track position to
-     * {@code Clip.sample} would pass all of them. Here the second segment opens its clip at 0.25
-     * and runs it at double speed: 4.5 if the conversion happens, 6 if it does not.
+     * The segment under the playhead is sampled at the clip's time, not the montage's. Every other fixture here is one
+     * segment starting at 0 with {@code animStart 0}, rate 1 and one lap, where {@code animPositionAt} is the identity
+     * — so handing the raw track position to {@code Clip.sample} would pass all of them. Here the second segment opens
+     * its clip at 0.25 and runs it at double speed: 4.5 if the conversion happens, 6 if it does not.
      */
     @Test
     void theSegmentUnderThePlayheadIsSampledInItsOwnClipTime() {
@@ -225,12 +224,12 @@ class MontagePoseTest {
     }
 
     /**
-     * <b>A blend profile brings its own bones in sooner — on the server too</b> (doc 24 §4.15).
+     * A blend profile brings its own bones in sooner — on the server too (doc 24 §4.15).
      *
-     * <p>⚠️ Here as well as in the graph, and for the same reason the bind pose stands in for the
-     * graph's pose at all: this is the pose a <b>hit</b> is judged against. A profile that brings the
-     * sword arm in twice as fast changes where the blade is during the blend, and a server that
-     * blended the montage in evenly would judge the hit off a pose the client never drew.
+     * <p>Here as well as in the graph, for the same reason the bind pose stands in for the graph's pose at all: this is
+     * the pose a hit is judged against. A profile that brings the sword arm in twice as fast changes where the blade is
+     * during the blend, and a server that blended the montage in evenly would judge the hit off a pose the client never
+     * drew.
      */
     @Test
     void aBlendProfileBringsItsOwnBonesInSooner() {
@@ -267,18 +266,15 @@ class MontagePoseTest {
         assertEquals(0.5f, armX(out), 0.02f);
     }
 
-    // ⚠️ There was a third test here — "a blend mask named by a montage is ignored rather than
-    // applied" — and it could not fail. A mask's per-bone number is never read on this path
-    // (MontageBoneBlend.boneWeight answers with the montage's own weight for any mode that is not a
-    // factor), so applying one and refusing one produce the same pose to the last bit. What the
-    // refusal is actually worth is asserted where it can be: MontageBoneBlendTest's `assertNull` on
-    // the resolution.
+    // no test here that a blend mask named by a montage is ignored: one could not fail. A mask's per-bone number is
+    // never read on this path (MontageBoneBlend.boneWeight answers with the montage's own weight for any mode that is
+    // not a factor), so applying one and refusing one produce the same pose to the last bit. The refusal is asserted
+    // where it can be: MontageBoneBlendTest's `assertNull` on the resolution
 
     /**
-     * ⚠️ Two montages at once, which no other test here has. Each is folded in at its share of
-     * what has accumulated so far ({@code w / (accumulated + w)}) rather than laid over the last
-     * at its own weight — with one montage those are the same number, so the whole
-     * renormalisation is invisible until there are two.
+     * Two montages at once. Each is folded in at its share of what has accumulated so far
+     * ({@code w / (accumulated + w)}) rather than laid over the last at its own weight — with one montage those are the
+     * same number, so the whole renormalisation is invisible until there are two.
      */
     @Test
     void twoMontagesBlendByTheirShareOfWhatHasAccumulated() {
@@ -349,9 +345,9 @@ class MontagePoseTest {
     }
 
     /**
-     * A Force Root Lock clip's root is held at its first frame even where nothing takes its travel —
-     * Unreal's condition, "extracting, or {@code bForceRootLock}" ({@code AnimationDecompression.cpp:274}) —
-     * and its height with it: the climb an import that keeps the height leaves in the pose.
+     * A Force Root Lock clip's root is held at its first frame even where nothing takes its travel — Unreal's
+     * condition in {@code DecompressPose}, "extracting, or {@code bForceRootLock}" — and its height with it: the climb
+     * an import that keeps the height leaves in the pose.
      */
     @Test
     void aForceLockedClipHoldsItsRootWhereNothingTakesItsTravel() {
@@ -382,20 +378,18 @@ class MontagePoseTest {
     }
 
     /**
-     * <b>A montage can be sampled at a time it is not playing at, without moving it.</b>
+     * A montage can be sampled at a time it is not playing at, without moving it.
      *
-     * <p>⚠️⚠️⚠️ What the editor's effect scrub needs. An effect notify that is not attached to
-     * anything is placed <b>once</b>, from the pose at the instant it fired — but a scrub replays it
-     * long after the playhead has moved on, and asking the live pose there placed it wherever the
-     * playhead happened to be. Dragging the timeline dragged the effect along the bone with it,
-     * which is nothing the montage does when it is played.
+     * <p>What the editor's effect scrub needs. An effect notify that is not attached to anything is placed once, from
+     * the pose at the instant it fired — but a scrub replays it long after the playhead has moved on, and asking the
+     * live pose there placed it wherever the playhead happened to be: dragging the timeline dragged the effect along
+     * the bone, which is nothing the montage does when it is played.
      *
-     * <p>{@code spineClock} makes the assertion readable: the spine's x <i>is</i> the clip second
-     * times ten, so a pose sampled at 0.3 s that reads 3 was sampled at 0.3 s.
+     * <p>{@code spineClock} makes the assertion readable: the spine's x is the clip second times ten, so a pose sampled
+     * at 0.3 s that reads 3 was sampled at 0.3 s.
      *
-     * <p>⚠️ And the instance is <b>untouched</b> — the second half of this test. Sampling by driving
-     * the montage there and back would fire notifies, accumulate root motion and disturb the blend,
-     * once per replayed effect per frame of a drag.
+     * <p>And the instance is untouched — the second half of this test. Sampling by driving the montage there and back
+     * would fire notifies, accumulate root motion and disturb the blend, once per replayed effect per frame of a drag.
      */
     @Test
     void aMontageCanBePosedAtATimeItIsNotPlayingAtAndIsLeftWhereItWas() {
@@ -407,9 +401,8 @@ class MontagePoseTest {
         MontageInstance instance = player.instances().get(0);
         float playhead = instance.position();
         assertEquals(0.8f, playhead, 1e-3f, "the fixture is where the rest of this assumes");
-        // ⚠️ Remembered rather than asserted to a value: by 0.8 s of a 1 s montage this fixture is
-        // already auto-blending out, which has nothing to do with sampling. What has to hold is
-        // that sampling changes NOTHING, whatever state it found.
+        // remembered rather than asserted to a value: by 0.8 s of a 1 s montage this fixture is already auto-blending
+        // out, which has nothing to do with sampling. What has to hold is that sampling changes NOTHING
         boolean wasStopped = instance.isStopped();
         int wasSection = instance.currentSectionIndex();
 
@@ -423,7 +416,7 @@ class MontagePoseTest {
         assertTrue(MontagePose.sampleAt(instance, 0.6f, skeleton(), RootMotionMode.DEFAULT, out, cache));
         assertEquals(6f, spineX(out), 1e-4f, "and the argument is what decides");
 
-        // ⚠️ and the montage never moved
+        // and the montage never moved
         assertEquals(playhead, instance.position(), 1e-6f, "sampling moved the playhead");
         assertEquals(wasStopped, instance.isStopped(), "sampling changed whether it was stopping");
         assertEquals(wasSection, instance.currentSectionIndex(), "sampling moved it to another section");

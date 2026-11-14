@@ -12,7 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A node that throws</b> — Java has exceptions, Unreal has none: the exception goes on out of Start, Tick or Stop, and the
+ * A node that throws — Java has exceptions, Unreal has none: the exception goes on out of Start, Tick or Stop, and the
  * tree is not left inside the step it was in — else every later Start and Tick is refused as reentrant and every Stop put
  * off. A Stop leaves what was entered; it ticks and starts again.
  */

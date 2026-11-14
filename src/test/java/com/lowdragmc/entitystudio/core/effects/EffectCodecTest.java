@@ -176,10 +176,9 @@ class EffectCodecTest {
     }
 
     /**
-     * ⚠️⚠️ An execution row with <b>everything on it</b>, because a codec loses a field quietly.
-     * Comparing the whole record is what makes this assert the fields nobody thought about — a
-     * scoped modifier's operator, a conditional effect's required tags, the passed-in tags — rather
-     * than the two an author happened to write when the test was first put here.
+     * An execution row with everything on it, because a codec loses a field quietly. Comparing the whole record is what
+     * makes this assert the fields nobody thought about — a scoped modifier's operator, a conditional effect's required
+     * tags, the passed-in tags.
      */
     @Test
     void anExecutionRowSurvivesTheRoundTripWithEveryFieldSet() {
@@ -197,8 +196,8 @@ class EffectCodecTest {
                                         ModOp.ADD_BASE,
                                         EffectMagnitude.constant(-3f))),
                         List.of(new ConditionalEffect("es:ignite", GameplayTagContainer.parse("state.enraged")))))
-                // ⚠️ A second row, and one with no calculation: the "and also apply these" shape has
-                // its own branch in both halves of the codec and a single-row test misses it
+                // a second row, with no calculation: the "and also apply these" shape has its own branch in both
+                // halves of the codec, which a single-row test misses
                 .execution(new ExecutionDef(
                         "", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:always"))))
                 .build();
@@ -210,8 +209,8 @@ class EffectCodecTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Stacks-scale-modifiers survives a save, and a file without it means "on".</b> A flag
-     * the codec drops is one the editor silently resets on the author's next Save.
+     * Stacks-scale-modifiers survives a save, and a file without it means "on". A flag the codec drops is one the
+     * editor silently resets on the author's next Save.
      */
     @Test
     void theStackScalingFlagSurvivesAndDefaultsToOn() {
@@ -271,9 +270,8 @@ class EffectCodecTest {
     }
 
     /**
-     * ⚠️ The operator is stored by <b>name</b>. Unreal stores its ordinal and is stuck with
-     * {@code Override = 3} in the middle of the multiplies because the enum was reordered after
-     * assets existed. This asserts the name is what is on disk, so that reordering ours is harmless.
+     * The operator is stored by name, so reordering ours is harmless. Unreal stores its ordinal and is stuck with
+     * {@code Override = 3} in the middle of the multiplies because the enum was reordered after assets existed.
      */
     @Test
     void theOperatorIsOnDiskAsAName() {
@@ -293,8 +291,8 @@ class EffectCodecTest {
     }
 
     /**
-     * ⚠️ A file written by a build that knew an operator this one does not keeps the rest of its
-     * modifier rather than failing to load — the same rule an unregistered tag follows.
+     * A file written by a build that knew an operator this one does not keeps the rest of its modifier rather than
+     * failing to load — the same rule an unregistered tag follows.
      */
     @Test
     void anUnknownOperatorDegradesToThePlainAddRatherThanLosingTheLine() {

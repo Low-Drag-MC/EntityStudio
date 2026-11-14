@@ -35,10 +35,9 @@ class MotionWarpingTest {
     }
 
     /**
-     * <b>What the montage editor's preview travels by.</b> A Root Motion Scale window multiplies the
-     * travel under it and nothing else, and the range has to be broken at its edges — scaling a
-     * whole scrub because it happens to touch a window would move the body by a distance no play of
-     * the montage produces.
+     * What the montage editor's preview travels by. A Root Motion Scale window multiplies the travel under it and
+     * nothing else, so the range is broken at its edges: scaling a whole scrub because it touches a window would move
+     * the body by a distance no play of the montage produces.
      */
     @Test
     void aScaleWindowStretchesOnlyTheTravelUnderneathIt() {
@@ -236,9 +235,9 @@ class MotionWarpingTest {
 
     /**
      * Unreal drops a modifier whose position was moved by hand while it was active
-     * ({@code RootMotionModifier.cpp:319-323}) and lets the next update start it over — a section
-     * jump back into a window is a new pass, anchored where the jump landed, not a continuation of
-     * the old one from where the window first opened.
+     * ({@code URootMotionModifier::Update}) and lets the next update start it over: a section jump back into a window
+     * is a new pass, anchored where the jump landed, not a continuation of the old one from where the window first
+     * opened.
      */
     @Test
     void aJumpOfThePlayheadStartsTheWindowOver() {

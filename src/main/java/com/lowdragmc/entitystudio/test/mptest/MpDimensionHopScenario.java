@@ -13,13 +13,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
 /**
- * <b>A player wearing a character goes to another dimension and back, and can still walk.</b>
+ * A player wearing a character goes to another dimension and back, and can still walk.
  *
- * <p>Changing dimension gives the client a new player entity, so its prediction starts over — a new
- * copy of the mover, numbering its requests from zero. Measured: the server's copy is rebuilt too
- * (the player leaves one level and joins another), so the two start over together — 105 requests
- * run before the hop, 71 after it, from zero. That is what this keeps true; the case where the
- * server's copy is <i>not</i> rebuilt is {@link MpMoverToggleScenario}'s.
+ * <p>Changing dimension gives the client a new player entity, so its prediction starts over: a new copy of the mover,
+ * numbering its requests from zero. Measured: the server's copy is rebuilt too (the player leaves one level and joins
+ * another), so the two start over together (105 requests run before the hop, 71 after it, from zero). That is what
+ * this keeps true; the case where the server's copy is not rebuilt is {@link MpMoverToggleScenario}'s.
  */
 @LDLRegister(
         name = "es_mp_dimension_hop",
@@ -49,8 +48,8 @@ public class MpDimensionHopScenario implements MPScenario {
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
-        // ⚠️ Walking, not standing: a copy with nothing to ask for sends nothing, and three seconds
-        // of standing numbered four requests — too few for a session starting over to trip on
+        // Walking, not standing: a copy with nothing to ask for sends nothing, and three seconds of standing numbered
+        // four requests, too few for a session starting over to trip on
         s.client(
                 EsMpStage.DRIVER, "the driver predicts, and walks its requests well past zero", b -> b.timeoutMs(20_000)
                         .waitUntil("and this copy is the one predicting", ctx -> {

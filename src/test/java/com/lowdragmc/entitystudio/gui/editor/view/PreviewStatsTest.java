@@ -108,7 +108,7 @@ class PreviewStatsTest {
     }
 
     /**
-     * ⚠️ Drawn triangles, not unique ones — the GPU draws a shared mesh once per renderer, and the
+     * Drawn triangles, not unique ones — the GPU draws a shared mesh once per renderer, and the
      * question this readout answers is what the frame costs.
      */
     @Test

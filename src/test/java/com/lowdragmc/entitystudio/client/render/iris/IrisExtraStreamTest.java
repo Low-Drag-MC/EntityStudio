@@ -8,12 +8,11 @@ import org.junit.jupiter.api.Test;
 /**
  * The tangent basis and UV midpoints a shader pack reads off our meshes.
  *
- * <p>⚠️ Until this file existed, doc 37 Q5 was literally "nothing asserts that this is right" — 261
- * lines of arithmetic that decides how every normal-mapping pack lights our characters, verified
- * only by the character not looking obviously broken. A wrong tangent does not look broken: it looks
- * like a normal map applied at the wrong angle, which reads as the texture's fault.
+ * <p>This arithmetic decides how every normal-mapping pack lights our characters, and without this file nothing
+ * asserted it (doc 37 Q5). A wrong tangent does not look broken: it looks like a normal map applied at the wrong
+ * angle, which reads as the texture's fault.
  *
- * <p>It is all pure, so none of this needs a GL context or a pack.
+ * <p>All pure, so none of it needs a GL context or a pack.
  */
 class IrisExtraStreamTest {
 
@@ -68,14 +67,12 @@ class IrisExtraStreamTest {
 
     @Test
     void tangentStaysPerpendicularToTheNormal() {
-        // ⚠️ The Gram-Schmidt step is what guarantees this, and it is the one property a pack's TBN
-        // matrix cannot survive losing: a tangent leaning out of the surface tilts the whole basis,
-        // and the resulting lighting error moves with the camera, which reads as a shading bug.
+        // The Gram-Schmidt step guarantees this, and a pack's TBN matrix cannot survive losing it: a tangent leaning
+        // out of the surface tilts the whole basis, and the lighting error moves with the camera like a shading bug.
         //
-        // ⚠️⚠️ THE NORMAL HAS TO LEAN ALONG U, or this test asserts nothing. The first version used
-        // a normal already perpendicular to the raw tangent, which makes the projection a no-op —
-        // it passed, and a mutation removing Gram-Schmidt passed with it. A smooth-shaded mesh is
-        // exactly this case: its vertex normals are averages, not the face's.
+        // The normal has to lean along U, or this asserts nothing: a normal already perpendicular to the raw tangent
+        // makes the projection a no-op, and the first version passed with Gram-Schmidt removed. A smooth-shaded mesh
+        // is exactly this case: its vertex normals are averages, not the face's.
         float[] positions = {
             0, 0, 0,
             1, 0, 0,
@@ -107,9 +104,8 @@ class IrisExtraStreamTest {
     @Test
     void aMeshWithNoUnwrapGetsAUsableTangentRatherThanZeroOrNaN() {
         // Every vertex on the same UV is zero area in UV space, so Lengyel's accumulation is 0/0.
-        // ⚠️ The answer that matters is "something unit-length and perpendicular", not any
-        // particular direction: a zero tangent makes the pack's bitangent NaN, and a NaN in a TBN
-        // paints the surface black on some drivers and white on others.
+        // The answer that matters is "something unit-length and perpendicular", not any particular direction: a zero
+        // tangent makes the pack's bitangent NaN, which paints the surface black on some drivers and white on others.
         byte[] tangents = IrisExtraStream.tangents(quad(new float[] {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}));
 
         for (int v = 0; v < 4; v++) {
@@ -139,7 +135,7 @@ class IrisExtraStreamTest {
 
     @Test
     void aVertexNoTriangleUsesKeepsItsOwnCoordinate() {
-        // ⚠️ Not (0,0): a coordinate pointing at the origin of the texture is a real place, and a
+        // Not (0,0): a coordinate pointing at the origin of the texture is a real place, and a
         // pack computing texCoord - midCoord from it gets an offset the size of the whole UV space.
         float[] uv0 = {0, 0, 1, 0, 1, 1, 0.3f, 0.7f};
         SubMesh submesh = new SubMesh(

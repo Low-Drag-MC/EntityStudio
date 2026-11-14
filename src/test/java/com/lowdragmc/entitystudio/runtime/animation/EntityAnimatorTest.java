@@ -161,13 +161,9 @@ class EntityAnimatorTest {
     }
 
     /**
-     * A throttled animator must play the SAME amount of animation, in coarser steps. Discarding the
-     * skipped time would make distant characters move in slow motion and would silently shorten the
-     * event windows, which are computed from the time actually advanced.
-     *
-     * <p>Driven off screen, where the rate is 1 in 4 and interpolation is off — the case where the
-     * displayed pose has to land exactly where a full-rate one did, with no blend to hide a
-     * discrepancy.
+     * A throttled animator must play the same amount of animation, in coarser steps. Discarding the skipped time
+     * would make distant characters move in slow motion and silently shorten the event windows, which are computed
+     * from the time actually advanced. Driven off screen (1 in 4, no interpolation), so no blend hides a discrepancy.
      */
     @Test
     void throttlingCoarsensStepsWithoutLosingTime() {
@@ -202,10 +198,9 @@ class EntityAnimatorTest {
     }
 
     /**
-     * ⚠️ <b>The interpolated pose has to arrive.</b> A trailing blend whose alpha did not open up as
-     * the next evaluation approached would ease towards the target for ever and never reach it, so a
-     * distant character would animate at a permanently reduced amplitude — which reads as "the
-     * animation is wrong at a distance", not as a rate problem.
+     * The interpolated pose has to arrive. A trailing blend whose alpha did not open up as the next evaluation
+     * approached would never reach the target, so a distant character would animate at a permanently reduced
+     * amplitude, which reads as an animation problem rather than a rate one.
      */
     @Test
     void anInterpolatedPoseArrivesBeforeTheNextEvaluation() {
@@ -224,16 +219,15 @@ class EntityAnimatorTest {
         assertFalse(evaluated[4]);
         assertFalse(evaluated[5]);
 
-        // The graph is at 0.3 s — a third of the loop, so 3.0 — because the time skipped at frames
-        // 2, 4 and 5 was owed and handed over rather than dropped. And the DISPLAYED pose is there
-        // too: frame 5 is the last one before the next evaluation, so its alpha was 1.
+        // The graph is at 0.3 s (3.0) because skipped time was handed over rather than dropped; the displayed pose is
+        // there too, since frame 5 is the last before the next evaluation and its alpha was 1.
         EntityAnimator full = new EntityAnimator(binding());
         full.update(0.3f);
         assertEquals(3f, spineX(full), EPS);
         assertEquals(spineX(full), spineX(interpolated), EPS);
     }
 
-    /** ⚠️ It really does trail, which is the price: mid-way it is behind, and that is the design. */
+    /** It really does trail, which is the price: mid-way it is behind, by design. */
     @Test
     void anInterpolatedPoseTrailsInBetween() {
         EntityAnimator interpolated = new EntityAnimator(binding());
@@ -250,11 +244,9 @@ class EntityAnimatorTest {
     // ---- where the Event Graph runs
 
     /**
-     * ⚠️ <b>The author's Event Graph switch, at the seam it actually decides.</b> A blueprint whose
-     * graph writes something shared has to be able to keep it on the render thread — and "keeps it on
-     * the render thread" must mean it still runs, in {@code prepareFrame}, before the pose graph reads
-     * what it wrote. A switch that quietly skipped it instead would be a character that stops
-     * reacting, which is the failure this is worth a test for.
+     * The author's Event Graph switch, at the seam it decides. A blueprint whose graph writes something shared must
+     * be able to keep it on the render thread, and that must mean it still runs, in {@code prepareFrame}, before the
+     * pose graph reads what it wrote. A switch that quietly skipped it would be a character that stops reacting.
      */
     @Test
     void theEventGraphSwitchDecidesWhichHalfRunsIt() {
@@ -345,7 +337,7 @@ class EntityAnimatorTest {
         assertEquals(2, cache.size());
     }
 
-    /** A broken asset must not be retried every frame — that is a per-frame compile in disguise. */
+    /** A broken asset must not be retried every frame: that is a per-frame compile in disguise. */
     @Test
     void failuresAreCachedAndNotRetried() {
         AnimBindingCache cache = new AnimBindingCache();

@@ -16,7 +16,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Left and right</b> (doc 56 §17.14, 2e-3): the other side by UE's mirror names, else by where a bone stands; a body and a
+ * Left and right (doc 56 §17.14): the other side by UE's mirror names, else by where a bone stands; a body and a
  * joint made over through model space — the ones the other side is generated with.
  */
 class MirrorTest {

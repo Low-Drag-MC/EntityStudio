@@ -22,9 +22,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The mover's tag API</b> — Unreal's {@code UMoverComponent} tag functions and events (R10): what
- * the body holds, the loose tags added from outside, ending features by tag, and being told when a tag
- * comes or goes.
+ * The mover's tag API, Unreal's {@code UMoverComponent} tag functions and events: what the body holds, the loose
+ * tags added from outside, ending features by tag, and being told when a tag comes or goes.
  */
 class MoverGameplayTagsTest {
 
@@ -101,7 +100,7 @@ class MoverGameplayTagsTest {
 
     /**
      * Tag events once the tick has settled: the ones going first, then the ones arriving — Unreal's
-     * order ({@code MoverComponent.cpp:2786-2837}).
+     * order ({@code DispatchGameplayTagTransitionEvents}).
      */
     @Test
     void leavingTheGroundIsHeardAsTagsGoingAndComing() {
@@ -133,8 +132,8 @@ class MoverGameplayTagsTest {
 
     /**
      * Added from outside, announced at once and marked external — unless the simulation already
-     * gives the body that tag, in which case nothing changed as far as anybody can tell
-     * ({@code MoverComponent.cpp:745-801}).
+     * gives the body that tag, in which case nothing changed as far as anybody can tell (Unreal's
+     * {@code AddGameplayTag} / {@code RemoveGameplayTag}).
      */
     @Test
     void anExternalTagIsAnnouncedAtOnceUnlessAlreadyHeld() {
@@ -151,7 +150,7 @@ class MoverGameplayTagsTest {
     }
 
     /**
-     * ⚠️ A round after a correction is marked, so a listener can tell the server taking back what
+     * A round after a correction is marked, so a listener can tell the server taking back what
      * this copy predicted from anything new. Unreal's non-Chaos backends never set it.
      */
     @Test
@@ -204,7 +203,7 @@ class MoverGameplayTagsTest {
     }
 
     /**
-     * ⚠️ A listener that takes itself off while being told — a script switching itself off on the
+     * A listener that takes itself off while being told — a script switching itself off on the
      * air tag — does not cost the one after it the event.
      */
     @Test
@@ -241,7 +240,7 @@ class MoverGameplayTagsTest {
     }
 
     /**
-     * ⚠️ Unreal's order: the body's new set is in place before anybody is told, so a listener that
+     * Unreal's order: the body's new set is in place before anybody is told, so a listener that
      * puts a tag on from outside as the simulation takes it off — coyote time on leaving the ground —
      * is announced as putting it on, and later as taking it off.
      */
@@ -309,7 +308,7 @@ class MoverGameplayTagsTest {
         assertEquals(0f, rose, 1e-6f, "cancelled, it never does");
     }
 
-    /** ⚠️ Not on a proxy: its state is the server's, and what it cancelled comes back with the next. */
+    /** Not on a proxy: its state is the server's, and what it cancelled comes back with the next. */
     @Test
     void aProxyDoesNotCancel() {
         CharacterMovementComponent mover = standing();
@@ -340,7 +339,7 @@ class MoverGameplayTagsTest {
     }
 
     /**
-     * ⚠️ Running ones too, and at once: a move's cancel waits for the next flush, but whoever
+     * Running ones too, and at once: a move's cancel waits for the next flush, but whoever
      * cancelled it asking straight after must hear it gone — the same answer a modifier gives, which
      * leaves on the spot.
      */

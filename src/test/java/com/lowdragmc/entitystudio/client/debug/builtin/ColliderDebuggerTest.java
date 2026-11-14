@@ -14,7 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the collider debugger says</b> — the window's lines and {@code F3 + E}'s one, from readings built by
+ * What the collider debugger says — the window's lines and {@code F3 + E}'s one, from readings built by
  * hand: the server's, and this client's beside it. What a reading carries off a live volume is
  * {@code ColliderDebugGameTest}'s.
  */
@@ -115,7 +115,7 @@ class ColliderDebuggerTest {
         assertTrue(!text.contains("server") && !text.contains("≠"), "one copy, nothing to compare:\n" + text);
     }
 
-    /** ⭐ The blade an attack window lit: on, and saying it is on only because it is borrowed. */
+    /** The blade an attack window lit: on, and saying it is on only because it is borrowed. */
     @Test
     void aBorrowedBladeSaysItIsBorrowed() {
         List<DebugLine> lines = new ArrayList<>();
@@ -130,7 +130,7 @@ class ColliderDebuggerTest {
                 List.of(new DebugLine("  es:attack_volume · borrowed ×1 · 0 overlaps", DebugLine.MODIFIED)), brief);
     }
 
-    /** ⚠️ Off although borrowed — a write during the window wins over it — is said, not left to be guessed. */
+    /** Off although borrowed — a write during the window wins over it — is said, not left to be guessed. */
     @Test
     void aWriteThatOverrulesTheBorrowIsSaid() {
         List<DebugLine> lines = new ArrayList<>();
@@ -170,7 +170,7 @@ class ColliderDebuggerTest {
     // ---- two copies -----------------------------------------------------------------------------------
 
     /**
-     * ⭐⭐ <b>Where the two copies disagree, both are said</b> — the server's as it would be said alone, this client's
+     * Where the two copies disagree, both are said — the server's as it would be said alone, this client's
      * under it as {@code ≠ this client: …} — and where they agree, once. The case: a dedicated server poses no
      * joint, so its copy of a bone's volume is out of the world while this client's, posed, is in it.
      */
@@ -226,7 +226,7 @@ class ColliderDebuggerTest {
     }
 
     /**
-     * ⚠️ {@code F3 + E} reads this client's copy with {@code ColliderReading.brief}, which has no lists, names or
+     * {@code F3 + E} reads this client's copy with {@code ColliderReading.brief}, which has no lists, names or
      * shape: set beside the server's full reading it must agree wherever the counts do.
      */
     @Test
@@ -269,7 +269,7 @@ class ColliderDebuggerTest {
     }
 
     /**
-     * ⚠️ Overlaps are compared by <b>what</b> was met, not by its name: a dedicated server names a vanilla mob in
+     * Overlaps are compared by what was met, not by its name: a dedicated server names a vanilla mob in
      * its own language, and a list that differed only in that would be marked on every server that is not ours.
      */
     @Test
@@ -308,7 +308,7 @@ class ColliderDebuggerTest {
     // ---- caps -------------------------------------------------------------------------------------------
 
     /**
-     * ⚠️ A trigger in a crowd: the reading carries sixteen and the count, the window names eight and counts the
+     * A trigger in a crowd: the reading carries sixteen and the count, the window names eight and counts the
      * rest — and the count is the volume's, not the list's.
      */
     @Test

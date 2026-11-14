@@ -11,7 +11,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A change of up is drawn as a turn, not a cut</b> (doc 43, R9.6): the frame a body is drawn in
+ * A change of up is drawn as a turn, not a cut (doc 43): the frame a body is drawn in
  * eases from where the drawing was to where the simulation is — the whole blend for a flip, one tick
  * for the sliver a planet's curve turns it by.
  */
@@ -30,7 +30,7 @@ class DrawnFrameTest {
         assertEquals(1f, dot, 1e-5f, message + ": " + expected + " against " + actual);
     }
 
-    /** ⭐ The first up is where the body is: a body saved on the ceiling loads on the ceiling. */
+    /** The first up is where the body is: a body saved on the ceiling loads on the ceiling. */
     @Test
     void theFirstUpIsTakenAsItIs() {
         DrawnFrame frame = new DrawnFrame();
@@ -39,7 +39,7 @@ class DrawnFrameTest {
         assertEquals(-1f, up.y, 1e-5f, "drawn on the ceiling from the first frame: " + up);
     }
 
-    /** ⭐⭐ A flip takes the whole blend, eased at both ends, and lands on the simulation's frame. */
+    /** A flip takes the whole blend, eased at both ends, and lands on the simulation's frame. */
     @Test
     void aFlipIsDrawnOverTheWholeBlend() {
         DrawnFrame frame = new DrawnFrame();
@@ -55,9 +55,8 @@ class DrawnFrameTest {
         assertFalse(frame.isSettled(13.9f));
         assertTrue(frame.isSettled(14f));
 
-        // eased: a quarter of the way through the time is well short of a quarter of the turn —
-        // smoothstep puts it at 0.156 of it; ⚠️ "short of 0.25" was the first version of this, and a
-        // linear blend landed on 22.49999° and passed it
+        // eased: a quarter of the way through the time is smoothstep's 0.156 of the turn. Asserted as that value,
+        // not as "short of 0.25", which a linear blend (22.49999°) also passed
         float quarter = angleFromUp(upOf(frame.evaluate(6.5f, new Quaternionf())));
         assertEquals(0.15625f * 90f, quarter, 0.05f, "eased in");
         float half = angleFromUp(upOf(frame.evaluate(9f, new Quaternionf())));
@@ -95,7 +94,7 @@ class DrawnFrameTest {
     }
 
     /**
-     * ⭐ The twist the drawn angles took is taken back out of where the frame starts, so the body
+     * The twist the drawn angles took is taken back out of where the frame starts, so the body
      * the world sees does not move on the frame the change lands — the frame times the angles is
      * what it was.
      */

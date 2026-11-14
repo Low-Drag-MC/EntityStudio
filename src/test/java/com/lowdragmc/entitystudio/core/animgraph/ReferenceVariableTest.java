@@ -27,23 +27,18 @@ import org.junit.jupiter.api.Test;
 /**
  * A variable that holds an object instead of numbers — design doc 14 §7.4.
  *
- * <p><b>What this class is really guarding.</b> The parameter block is a {@code float[]} and every
- * variable in it is found by an offset computed from the widths of the ones before it. A value that
- * is not a number therefore has two ways to go wrong, and both are silent:
- *
- * <ul>
- *   <li>if it took a slot it does not use, every variable after it reads somebody else's number;</li>
- *   <li>if it takes no slot but something still asks for its offset, that offset belongs to the
- *       <i>next</i> variable — so reading the reference from an expression compiles, runs, and
- *       yields a plausible float.</li>
- * </ul>
+ * <p>The parameter block is a {@code float[]} and every variable in it is found by an offset computed from the
+ * widths of the ones before it. A value that is not a number therefore has two ways to go wrong, both silent: if it
+ * took a slot it does not use, every variable after it reads somebody else's number; if it takes no slot but
+ * something still asks for its offset, that offset belongs to the next variable — so reading the reference from an
+ * expression compiles, runs, and yields a plausible float.
  *
  * <p>Neither produces an exception, a warning, or a visibly broken frame. The tests below are
- * therefore mostly about <b>things that must be refused</b> rather than things that must work, and
- * the assertions are on compile errors and on the offsets of the variables standing <i>next to</i>
+ * therefore mostly about things that must be refused rather than things that must work, and
+ * the assertions are on compile errors and on the offsets of the variables standing next to
  * the reference — which is where the damage would show.
  *
- * <p>The type used here is registered by the test, not by {@code runtime}: {@code core} must be able
+ * <p>The type used here is made by the test, not by {@code runtime}: {@code core} must be able
  * to lay out, compile against and refuse a reference type it has never heard of, exactly as
  * {@code CustomVarTypeTest} does for a numeric width nobody anticipated.
  */
@@ -204,7 +199,7 @@ class ReferenceVariableTest {
     // ---- the refusals
 
     /**
-     * <b>The test this whole design turns on.</b>
+     * The test this whole design turns on.
      *
      * <p>{@code ExprProgram} is a register machine over floats, so a reference cannot be read from a
      * pose-graph expression — not "is awkward to", cannot. Without the refusal the compile succeeds:
@@ -276,17 +271,10 @@ class ReferenceVariableTest {
     }
 
     /**
-     * A placeholder for an absent mod's reference type must be zero-wide too.
+     * One graph, two instances, different clips, different poses (design doc 39's acceptance check).
      *
-     * <p>A width-1 stand-in is the same slot-shifting bug as above, arriving by a different route:
-     * the document loads, and every variable declared after the missing one reads its neighbour's
-     * value. Which is worse than the reference being unavailable, and much harder to attribute.
-     */
-    /**
-     * <b>Design doc 39's own V3 gate: one graph, two instances, different clips, different poses.</b>
-     *
-     * <p>⚠️⚠️ Everything else about the driven pin is asserted on a single instance, which cannot
-     * see the thing most likely to be wrong here: a binding is <b>shared by the whole crowd</b>, and
+     * <p>Everything else about the driven pin is asserted on a single instance, which cannot
+     * see the thing most likely to be wrong here: a binding is shared by the whole crowd, and
      * the clips a variable names are bound and cached on it. Only the immutable half may live there
      * — the binding, the sampler, the curve map. Put the playhead or the sample cursors there too
      * and two entities pointing one variable at two clips would read each other's state, which no
@@ -332,6 +320,13 @@ class ReferenceVariableTest {
         return pose.tx(1);
     }
 
+    /**
+     * A placeholder for an absent mod's reference type must be zero-wide too.
+     *
+     * <p>A width-1 stand-in is the same slot-shifting bug as above, arriving by a different route:
+     * the document loads, and every variable declared after the missing one reads its neighbour's
+     * value. Which is worse than the reference being unavailable, and much harder to attribute.
+     */
     @Test
     void aPlaceholderForAnAbsentReferenceTypeTakesNoSlotEither() {
         // The shape EsVarTypes.recorded() hands back for an id this build cannot resolve at a

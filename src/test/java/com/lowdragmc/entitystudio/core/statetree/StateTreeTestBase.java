@@ -16,11 +16,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 
 /**
- * <b>Unreal's {@code FStateTreeTestBase}, with the automation log rules</b> ({@code AutomationTest.cpp:180, 221-247,
- * 1376, 1820-1850, 2692-2710}): an Error logged during a test that the test did not declare fails it, and a declared message
- * must have turned up exactly as often as declared by the end of the test (after its last Stop) — a count of 0 meaning at
- * least once. As Unreal's, a declared message — {@link #expectError} or {@link #expectWarning} alike — matches a warning or an
- * error. Warnings fail nothing unless declared. Every execution context's log is looked at, and the runtime's own log
+ * Unreal's {@code FStateTreeTestBase}, with the automation log rules ({@code AutomationTest.cpp}: the output device's
+ * {@code Serialize}, {@code InternalStopTest}, {@code HasMetExpectedMessages}, {@code IsExpectedMessage}): an Error logged
+ * during a test that the test did not declare fails it, and a declared message must have turned up exactly as often as
+ * declared by the end of the test (after its last Stop) — a count of 0 meaning at least once. As Unreal's, a declared
+ * message — {@link #expectError} or {@link #expectWarning} alike — matches a warning or an error. Warnings fail nothing
+ * unless declared. Every execution context's log is looked at, and the runtime's own log
  * ({@link StateTreeLog#DEFAULT}, used where there is no context, as Unreal's global log is).
  */
 abstract class StateTreeTestBase {

@@ -7,8 +7,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's {@code OnMovementModeChanged}</b> — told of every change of mode as the tick makes it,
- * after the new mode has been entered ({@code MovementModeStateMachine.cpp:891}).
+ * Unreal's {@code OnMovementModeChanged} — told of every change of mode as the tick makes it, after the new mode has
+ * been entered ({@code UMovementModeStateMachine::AdvanceToNextMode}).
  */
 class MovementModeChangedTest {
 
@@ -77,7 +77,7 @@ class MovementModeChangedTest {
     }
 
     /**
-     * ⚠️ A prediction runs the modes on a copy, and a mode it only predicted the body into is no
+     * A prediction runs the modes on a copy, and a mode it only predicted the body into is no
      * change of the body's: the listener is the body's, and a copy of its environment does not
      * carry it.
      */

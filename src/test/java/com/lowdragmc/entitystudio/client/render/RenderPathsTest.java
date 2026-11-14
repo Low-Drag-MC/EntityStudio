@@ -8,13 +8,11 @@ import org.junit.jupiter.api.Test;
 /**
  * The render-path tallies — the instrument every later assertion in this refactor hangs off.
  *
- * <p>Worth its own test for a reason that sounds circular and is not: <b>this counter is what proves
- * the other tests are looking at the right thing</b>, and a counter that miscounts produces green
- * runs that mean nothing. This project has shipped a benchmark that measured zero for weeks and a
- * mutation sweep that reported every entry killed because the tool never started; both were silent
- * in exactly this way.
+ * <p>Worth its own test because this counter is what proves the other tests are looking at the right thing, and a
+ * counter that miscounts produces green runs that mean nothing — as a benchmark that measured zero for weeks once
+ * did here.
  *
- * <p>No GL here, and none needed — everything below is arithmetic over four ints.
+ * <p>No GL needed: everything below is arithmetic over four ints.
  */
 class RenderPathsTest {
 
@@ -49,9 +47,8 @@ class RenderPathsTest {
 
     @Test
     void aBatchReportsEverySubmeshItCarried() {
-        // ⚠️ The shape production has: the batcher counts the path once per subject as it is
-        // QUEUED, and one draw call when the whole group finally goes out. Five hundred to one is
-        // the ratio a scenario reads to prove a crowd really batched.
+        // The shape production has: the batcher counts the path once per subject as it is queued, and one draw call
+        // when the whole group goes out. Five hundred to one is the ratio a scenario reads to prove a crowd batched.
         count(RenderPath.COMPUTE_DEFORMED, 500);
         RenderPaths.countDrawCall();
 

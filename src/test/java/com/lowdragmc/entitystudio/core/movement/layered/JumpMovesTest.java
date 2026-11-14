@@ -13,13 +13,11 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * The two launch moves, with no world and no Minecraft — {@link JumpImpulseMove} and
- * {@link JumpToMove}.
+ * The two launch moves, with no world and no Minecraft: {@link JumpImpulseMove} and {@link JumpToMove}.
  *
- * <p>Most of these integrate the proposed velocity over the whole move rather than reading one
- * tick, because <b>the thing a {@code JumpTo} promises is about the whole path</b>: that it arrives
- * where it was aimed and peaks where it was told to. A per-tick assertion can be green for every
- * tick of an arc that goes to the wrong place.
+ * <p>Most of these integrate the proposed velocity over the whole move rather than reading one tick, because what a
+ * {@code JumpTo} promises is about the whole path: that it arrives where it was aimed and peaks where it was told to.
+ * A per-tick assertion can be green for every tick of an arc that goes to the wrong place.
  */
 class JumpMovesTest {
 
@@ -38,9 +36,8 @@ class JumpMovesTest {
     // ---- JumpImpulseMove ----
 
     /**
-     * ⚠️ The horizontal survives. A launch taken at a run should carry the run — Unreal keeps the
-     * part of the prior velocity that is not along up for exactly this, and a move that zeroed it
-     * would stop a sprinting body dead in the air.
+     * The horizontal survives. A launch taken at a run should carry the run: Unreal keeps the part of the prior
+     * velocity not along up for exactly this, and a move that zeroed it would stop a sprinting body dead in the air.
      */
     @Test
     void aJumpImpulseReplacesTheVerticalAndKeepsTheHorizontal() {
@@ -55,10 +52,9 @@ class JumpMovesTest {
     }
 
     /**
-     * <b>"Over duration" is the whole of the difference from a one-tick shove.</b> The upward speed
-     * is re-asserted every tick, so the climb is a fixed rate for that long whatever gravity is
-     * doing — which a {@code LinearVelocityMove} impulse cannot express, because after its one tick
-     * the mode owns the vertical again.
+     * "Over duration" is the whole of the difference from a one-tick shove. The upward speed is re-asserted every
+     * tick, so the climb is a fixed rate for that long whatever gravity is doing, which a {@code LinearVelocityMove}
+     * impulse cannot express: after its one tick the mode owns the vertical again.
      */
     @Test
     void aJumpImpulseHoldsTheClimbForItsWholeDuration() {
@@ -75,9 +71,9 @@ class JumpMovesTest {
     }
 
     /**
-     * ⚠️ Refused rather than reinterpreted. Adding an upward speed on top of what the mode proposed
-     * is a different move, and a body whose vertical is both integrated by gravity and added to by
-     * this climbs at a rate nobody chose. Unreal refuses it too, with an {@code ensureMsgf}.
+     * Refused rather than reinterpreted. Adding an upward speed on top of what the mode proposed is a different move,
+     * and a body whose vertical is both integrated by gravity and added to by this climbs at a rate nobody chose.
+     * Unreal refuses it too, with an {@code ensureMsgf}.
      */
     @Test
     void aJumpImpulseWithTheWrongMixModeContributesNothing() {
@@ -91,9 +87,8 @@ class JumpMovesTest {
     }
 
     /**
-     * ⭐ A launch off a moving platform keeps the platform's velocity, as Unreal's does
-     * ({@code BasicLayeredMoves.cpp:199-204}). This used to say we had no movement base to take it
-     * from — true once, and not for a long time.
+     * A launch off a moving platform keeps the platform's velocity, as Unreal's
+     * {@code FLayeredMove_JumpImpulseOverDuration::GenerateMove} does.
      */
     @Test
     void aJumpImpulseKeepsThePlatformsVelocity() {
@@ -111,12 +106,10 @@ class JumpMovesTest {
     // ---- JumpToMove ----
 
     /**
-     * ⭐⭐⭐ <b>It lands where it was aimed.</b>
-     *
-     * <p>The one assertion that says this is a path rather than a force: the sum of what it proposes
-     * over the whole duration is the displacement it was given, exactly. A move that got the
-     * fraction arithmetic wrong — Unreal's own does, see {@link JumpToMove}'s class note — still
-     * produces a plausible-looking arc every tick and simply never arrives.
+     * It lands where it was aimed: the sum of what it proposes over the whole duration is the displacement it was
+     * given, exactly, which says this is a path rather than a force. A move that got the fraction arithmetic wrong
+     * (Unreal's own does; see {@link JumpToMove}'s class note) still produces a plausible arc every tick and never
+     * arrives.
      */
     @Test
     void aJumpToArrivesExactlyWhereItWasAimed() {
@@ -130,11 +123,10 @@ class JumpMovesTest {
     }
 
     /**
-     * ⚠️ <b>Half a second, not one.</b> Unreal advances the arc by {@code DeltaSeconds} rather than
-     * by {@code DeltaSeconds / Duration}, which is only the same number when the duration is exactly
-     * one second — so a jump like this one covers half of what it was asked for there. This is the
-     * one place we knowingly differ, and this is the test that would go red if somebody "restored"
-     * Unreal's line.
+     * Any duration, not only one second. Unreal advances the arc by {@code DeltaSeconds} rather than by
+     * {@code DeltaSeconds / Duration}, the same number only when the duration is exactly one second, so a half-second
+     * jump there covers half of what it was asked for. This is the one place we knowingly differ, and the test that
+     * would go red if somebody "restored" Unreal's line.
      */
     @Test
     void aJumpToOfAnyDurationArrives() {
@@ -180,16 +172,12 @@ class JumpMovesTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Hang time, and it is the time-mapping curve that does it.</b>
+     * Hang time, and the time-mapping curve does it: a curve flat across the middle holds the body at the same point
+     * of the arc for that stretch, so it sits at the top and then drops. Nothing suspends gravity; for the whole
+     * duration this move is the answer, so there is none to suspend and no special case anywhere in the solver.
      *
-     * <p>A curve that is flat across the middle of the jump holds the body at the same point of the
-     * arc for that stretch, so it sits at the top and then drops. Nothing suspends gravity — for the
-     * whole duration this move <i>is</i> the answer, so there is no gravity to suspend, which is why
-     * this needs no special case anywhere else in the solver.
-     *
-     * <p>Measured against the same jump with no curve, because "the vertical speed was small" is
-     * true of the plain parabola at its apex too — for one tick. The difference is how <i>long</i>
-     * it stays small.
+     * <p>Against the same jump with no curve, because "the vertical speed was small" is true of the plain parabola at
+     * its apex too, for one tick. The difference is how long it stays small.
      */
     @Test
     void aFlatTimeMappingCurveMakesTheBodyHangAtTheTop() {
@@ -218,8 +206,8 @@ class JumpMovesTest {
     }
 
     /**
-     * ⚠️ <b>An up already in blocks is read as drawn</b> — a negative height says so, Unreal's rule —
-     * so a three-block hump peaks at three blocks.
+     * An up already in blocks is read as drawn (a negative height says so, Unreal's rule), so a three-block hump peaks
+     * at three blocks.
      */
     @Test
     void aPathOffsetUpInBlocksIsReadAsDrawn() {
@@ -348,9 +336,9 @@ class JumpMovesTest {
     }
 
     /**
-     * ⚠️ {@code elapsed} included, and the curves with it. A move that serialises its parameters and
-     * forgets where along the arc it was restarts the jump on every correction — which on a path
-     * move is not a small error, it is the body teleporting back to the launch point.
+     * {@code elapsed} included, and the curves with it. A move that serialises its parameters and forgets where along
+     * the arc it was restarts the jump on every correction, which on a path move teleports the body back to the launch
+     * point.
      */
     @Test
     void aJumpToSurvivesTheWire() {

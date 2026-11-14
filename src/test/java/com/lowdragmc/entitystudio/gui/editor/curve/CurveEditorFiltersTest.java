@@ -56,8 +56,8 @@ class CurveEditorFiltersTest {
         RichCurveKey first = curve.addKey(0.1f, 1);
         RichCurveKey last = curve.addKey(0.6f, 2);
         List<RichCurveKey> out = CurveEditorFilters.bake(model(curve), List.of(first, last), bakeEvery(0.25f));
-        // 0.1f and 0.6f are not whole frames at 60000/s: both deleted, the samples from 0.1 and 0.6 exactly, 2
-        // intervals
+        // 0.1f and 0.6f are not whole frames at 60000/s: both deleted, the samples from 0.1 and 0.6 exactly,
+        // 2 intervals
         assertEquals(3, curve.numKeys());
         assertFalse(curve.contains(first));
         assertFalse(curve.contains(last));

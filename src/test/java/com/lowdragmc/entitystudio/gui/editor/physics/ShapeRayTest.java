@@ -8,7 +8,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-/** <b>A click lands on the shape under it</b>: where each kind is entered, what misses, and a ray from inside passing through. */
+/** A click lands on the shape under it: where each kind is entered, what misses, and a ray from inside passing through. */
 class ShapeRayTest {
 
     private static final Matrix4f NO_BONE = new Matrix4f();

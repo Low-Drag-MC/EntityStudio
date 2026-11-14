@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** <b>What the Animation section says</b> of a single clip player — from plain data built by hand. */
+/** What the Animation section says of a single clip player — from plain data built by hand. */
 class AnimationDebuggerTest {
 
     private static final String CLIP = "file(./ldlib2/assets/estest/walk.es_clip.nbt)";
@@ -130,7 +130,7 @@ class AnimationDebuggerTest {
 
     // ---- F3 + E -------------------------------------------------------------------------------------------
 
-    /** ⭐ One line on {@code F3 + E}: the clip and the window's playhead, in the window's colours. */
+    /** One line on {@code F3 + E}: the clip and the window's playhead, in the window's colours. */
     @Test
     void theOverlayGetsOneLine() {
         assertEquals(

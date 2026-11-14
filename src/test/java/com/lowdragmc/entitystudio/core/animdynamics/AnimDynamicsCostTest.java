@@ -16,18 +16,11 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What a simulated chain costs per frame</b>.
- *
- * <h2>⚠️ Allocation, not time</h2>
- *
- * <p>A timing assertion on a shared machine is a flake generator: it passes on an idle laptop and
- * fails in a build that happens to be compiling something else. Allocation is not — it is decided by
- * the code, it is the same on every run, and for this feature it is <b>the thing that actually goes
- * wrong</b>. A chain that allocates one vector per body per substep is invisible in a profiler at
- * one character and is a garbage collection every few seconds in a fight with thirty of them.
- *
- * <p>So the assertion is that a thousand simulated frames allocate essentially nothing, and the
- * timing is printed for information rather than checked.
+ * What a simulated chain costs per frame, asserted as allocation rather than time. A timing assertion on a shared
+ * machine is a flake generator; allocation is decided by the code, the same on every run, and for this feature the
+ * thing that actually goes wrong: one vector per body per substep is invisible in a profiler at one character and a
+ * garbage collection every few seconds in a fight with thirty. So a thousand frames must allocate essentially
+ * nothing, and the timing is printed, not checked.
  */
 class AnimDynamicsCostTest {
 
@@ -35,10 +28,8 @@ class AnimDynamicsCostTest {
     private static final float BONE = 0.2f;
 
     /**
-     * ⭐⭐ <b>A frame of simulation allocates nothing.</b>
-     *
-     * <p>Everything the step needs is a field: the bodies, the constraint pool, the solver's
-     * {@code Scratch}. The only allocation in the whole feature is the one-off {@code build}.
+     * A frame of simulation allocates nothing: everything the step needs is a field (the bodies, the constraint pool,
+     * the solver's {@code Scratch}), and the only allocation is the one-off {@code build}.
      */
     @Test
     void steppingAChainAllocatesNothing() {
@@ -76,21 +67,17 @@ class AnimDynamicsCostTest {
                 "[anim dynamics] %d bones, 3 sphere limits: %d ns/frame, %d bytes/1000 frames%n",
                 BONES, each, allocated);
 
-        // ⚠️ Not zero: the pose rebuild in `step` below is the harness's, not the chain's, and
-        // ModelPose.computeFrom is outside what this measures. A few hundred bytes over a thousand
-        // frames is measurement noise; a few hundred thousand is a vector in the substep loop.
+        // Not zero: a few hundred bytes over a thousand frames is measurement noise; a few hundred thousand is a
+        // vector in the substep loop.
         assertTrue(
                 allocated < 64_000,
                 "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
     }
 
     /**
-     * ⭐⭐ <b>The whole frame the node runs — not just the solver — allocates nothing.</b>
-     *
-     * <p>What the runtime actually pays per chain per frame: the animated pose composed fresh (as
-     * the graph hands it in), the game-thread reading, a motion sample, the limit shapes placed on
-     * their bones, the step, and the local write-back. The solver test above is the arithmetic;
-     * this is the bill.
+     * The whole frame the node runs, not just the solver, allocates nothing: the animated pose composed fresh, the
+     * game-thread reading, a motion sample, the limit shapes placed on their bones, the step and the local write-back.
+     * The solver test above is the arithmetic; this is the bill.
      */
     @Test
     void aWholeNodeFrameAllocatesNothing() {
@@ -99,12 +86,9 @@ class AnimDynamicsCostTest {
     }
 
     /**
-     * ⭐⭐ <b>…and in another simulation space, which transforms the whole pose every frame.</b>
-     *
-     * <p>The copy of the pose into the space is a scratch that is allocated once and kept; a version
-     * that built it per frame would cost a pose's worth of matrices every frame on every chain that
-     * rides a bone. The per-body {@code Angular} setup is switched on here too, since its
-     * swing-twist split is the most arithmetic any single constraint does.
+     * And in another simulation space, which transforms the whole pose every frame. The copy of the pose into the space
+     * is a scratch allocated once and kept; built per frame it would cost a pose's worth of matrices every frame on
+     * every chain that rides a bone. The linear spring is on here too.
      */
     @Test
     void aWholeNodeFrameInABonesSpaceAllocatesNothing() {
@@ -187,8 +171,8 @@ class AnimDynamicsCostTest {
     }
 
     /**
-     * Two rows: a prototype for the chain, and one body on an {@code Angular} range with a sliding
-     * axis — the two constraint paths that cost the most, both on the bill.
+     * Two rows: a prototype for the chain, and one body on an {@code Angular} range (its swing-twist split is the most
+     * arithmetic any single constraint does) with a sliding axis. The two costliest constraint paths, both on the bill.
      */
     private static List<AnimPhysBodyDefinition> bodies() {
         AnimPhysBodyDefinition prototype = new AnimPhysBodyDefinition();

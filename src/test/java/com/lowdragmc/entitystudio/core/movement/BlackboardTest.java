@@ -12,7 +12,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The mover's blackboard</b> — Unreal's {@code UMoverBlackboard}, and the two things its shipped
+ * The mover's blackboard — Unreal's {@code UMoverBlackboard}, and the two things its shipped
  * modes leave on it: the last floor ({@code LastFloorResult}) and the last change of mode
  * ({@code LastModeChangeRecord}).
  *
@@ -51,7 +51,7 @@ class BlackboardTest {
         assertFalse(board.contains("b"), "a rollback forgets everything, as Unreal's does");
     }
 
-    /** ⭐ getOrAdd hands back the same object while it lasts — what keeps a per-tick write free. */
+    /** getOrAdd hands back the same object while it lasts — what keeps a per-tick write free. */
     @Test
     void getOrAddKeepsOneObjectUntilItIsForgotten() {
         MoverBlackboard board = new MoverBlackboard();
@@ -81,7 +81,7 @@ class BlackboardTest {
         return env.blackboard.tryGet(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class);
     }
 
-    /** ⭐ Walking on a floor leaves it, where the body stood — Unreal's walking does each check. */
+    /** Walking on a floor leaves it, where the body stood — Unreal's walking does each check. */
     @Test
     void walkingLeavesTheFloorItStandsOn() {
         MoveState state = Worlds.in(MovementModes.WALKING);
@@ -180,7 +180,7 @@ class BlackboardTest {
     // ---- the last change of mode ----
 
     /**
-     * ⭐ A change of mode is left on the rollback board, from where to where and on which tick —
+     * A change of mode is left on the rollback board, from where to where and on which tick —
      * inside a simulation frame, as the mover runs every step.
      */
     @Test
@@ -203,7 +203,7 @@ class BlackboardTest {
     }
 
     /**
-     * ⭐ The mode being entered can read what brought it there — Unreal records the change between
+     * The mode being entered can read what brought it there — Unreal records the change between
      * the old mode's {@code Deactivate} and the new one's {@code Activate}.
      */
     @Test
@@ -230,7 +230,7 @@ class BlackboardTest {
     }
 
     /**
-     * ⚠️ A prediction writes into a board of its own. Predicting a walk with no world under it
+     * A prediction writes into a board of its own. Predicting a walk with no world under it
      * falls, and a falling mode forgets the floor — which the live mover, still standing on it,
      * must not. And the fall's change of mode goes into the rollback board's prediction slot,
      * which is thrown away with the prediction.

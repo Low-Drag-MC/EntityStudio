@@ -36,7 +36,8 @@ class MotionWarpingUtilitiesTest {
 
     /**
      * Unreal's reads a clip's travel whether or not it has Enable Root Motion on ("ignoring bEnableRootMotion",
-     * {@code MotionWarpingComponent.cpp:70-71}) — where a montage would carry a body if it were played as root motion.
+     * {@code UMotionWarpingUtilities::ExtractRootMotionFromAnimation}): where a montage would carry a body if it were
+     * played as root motion.
      */
     @Test
     void aClipWithRootMotionOffStillHasItsTravelRead() {

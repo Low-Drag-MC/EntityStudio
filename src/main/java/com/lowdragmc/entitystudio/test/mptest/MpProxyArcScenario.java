@@ -30,29 +30,23 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 
 /**
- * <b>A thrown body, watched from another machine</b> — and the one thing about a knock-up that no
- * amount of single-process testing can reach.
+ * A thrown body, watched from another machine: the one thing about a knock-up that no single-process test can reach.
  *
- * <p>The arc is simulated by the <b>server</b>. A <i>watching</i> client draws it from the server's
- * frames, a few frames behind ({@code ProxyTimeline}, {@code MovementComponent.presentReplicated}) —
- * Unreal's interpolated simulated proxy.
+ * <p>The arc is simulated by the server. A watching client draws it from the server's frames, a few frames behind
+ * ({@code ProxyTimeline}, {@code MovementComponent.presentReplicated}): Unreal's interpolated simulated proxy.
  *
- * <p>⚠️⚠️ <b>The subject is the WATCHER's copy of a pig.</b> The pig is nobody's avatar, so on that
- * client it is {@link MovementRole#SIMULATED}. A knock-up is the worst case for a watched body,
- * because its speed changes fastest at the two moments a person is looking at: the throw and the
- * landing. Before the timeline this copy carried the pig on by its last velocity and refused the
- * server's positions while the move ran; it drew the climb a block and a half off, and a body being
- * dragged back to a packet goes backwards on the way up.
+ * <p>The subject is the watcher's copy of a pig. The pig is nobody's avatar, so on that client it is
+ * {@link MovementRole#SIMULATED}. A knock-up is the worst case for a watched body, because its speed changes fastest at
+ * the two moments a person is looking at: the throw and the landing. Before the timeline this copy carried the pig on
+ * by its last velocity and refused the server's positions while the move ran; it drew the climb a block and a half
+ * off, and a body dragged back to a packet goes backwards on the way up.
  *
- * <h2>What it measures, and what it is for</h2>
+ * <p>Measured per rendered frame on the watcher: the largest single-frame jump in the pig's drawn height, how many
+ * frames it did not move at all, and how far it ever went backwards on the way up. A body drawn between frames the
+ * server sent has no reason to do the last at all.
  *
- * <p>Per <b>rendered frame</b> on the watcher: the largest single-frame jump in the pig's drawn
- * height, how many frames it did not move at all, and how far it ever went backwards on the way up.
- * A body drawn between frames the server said has no reason to do the last at all.
- *
- * <p>⚠️ <b>It is also meant to be watched.</b> Run it with windows
- * ({@code gradlew runMpTest -PldMpTest=es_mp_proxy_arc}) and the second client is looking straight
- * at the arc: three throws with a pause between them, which is a demonstration as much as a test.
+ * <p>It is also meant to be watched. Run it with windows ({@code gradlew runMpTest -PldMpTest=es_mp_proxy_arc}) and
+ * the second client looks straight at the arc: three throws with a pause between them.
  */
 @LDLRegister(
         name = "es_mp_proxy_arc",
@@ -87,13 +81,13 @@ public class MpProxyArcScenario implements MPScenario {
 
     @Override
     public void define(MPScenarioBuilder s) {
-        // ⚠️ Side-on and a little back, not behind: an arc seen end-on is a dot that changes size,
-        // and nothing about its smoothness is visible from there.
-        // ⚠️ A file, in every process, exactly as EsMpFixtures writes its clips and montages: an
-        // authored move is an asset, and the server resolves it by reading one.
+        // A file, in every process, as EsMpFixtures writes its clips and montages: an authored move is an asset, and
+        // the server resolves it by reading one.
         s.server("write the knock-up graph where the server can read it", sc -> sc.put(GRAPH_REF, writeGraph()));
         s.allClients("and where this client can too", b -> b.step("write", ctx -> writeGraph()));
 
+        // Side-on and a little back, not behind: an arc seen end-on is a dot that changes size, and nothing about its
+        // smoothness is visible from there.
         s.server("stand the watcher where the arc is side-on", sc -> EsMpStage.stand(sc, 5, -4, -50f));
         s.serverSettle(10);
 
@@ -111,8 +105,7 @@ public class MpProxyArcScenario implements MPScenario {
         s.serverSettle(20);
 
         s.client(EsMpStage.WATCHER, "the watcher looks at it", b -> b
-                // ⚠️ First person: the subject is the pig, and this client's own player model in
-                // third person stands between the camera and it.
+                // First person: this client's own player model in third person stands between the camera and the pig.
                 .step("out of its own way, facing the pig", ctx -> {
                     EsMpClient.firstPerson(ctx);
                     EsMpClient.lookAtPoint(ctx, EsMpStage.X, EsMpStage.Y + 1.5, EsMpStage.Z);
@@ -122,8 +115,8 @@ public class MpProxyArcScenario implements MPScenario {
                 .waitUntil("and the pig has arrived on this client", ctx -> clientPig(ctx) != null)
                 .check("this client only watches it — nothing here drives a pig", ctx -> {
                     MovementComponent mover = proxyMover(ctx);
-                    // There is no mover until the throw lends one. What matters is that when there
-                    // is one it is a proxy, because that is the copy this whole scenario is about.
+                    // No mover until the throw lends one; when there is one it must be a proxy, the copy this scenario
+                    // is about.
                     ctx.log("mover before the throw: " + (mover == null ? "none" : mover.role()));
                     return mover == null || mover.role() == MovementRole.SIMULATED;
                 })
@@ -133,10 +126,9 @@ public class MpProxyArcScenario implements MPScenario {
             throwOnce(s, throwIndex);
         }
 
-        // ⚠️ The pig goes. Left where it landed, it stands in the next scenario's space:
-        // es_mp_wall_walk's driver walked into it, was pushed by it on the server and not on its own
-        // client, and was corrected for it; and es_mp_warp, which looks for "the pig near the
-        // driver", found this one at the stage centre instead of its own, a step from where it stands.
+        // The pig goes: scenarios share the world. Left where it landed, es_mp_wall_walk's driver walked into it, was
+        // pushed by it on the server and not on its own client, and was corrected for it; and es_mp_warp, which looks
+        // for "the pig near the driver", found this one instead of its own.
         s.teardownServer("take the pig away", sc -> {
             Integer id = sc.get(PIG);
             Entity pig = id == null ? null : sc.server().overworld().getEntity(id);
@@ -147,13 +139,10 @@ public class MpProxyArcScenario implements MPScenario {
     }
 
     /**
-     * One flight.
-     *
-     * <p>⚠️ The server throws and then gets out of the way: a {@code server} step is a barrier, so
-     * sampling the arc from both sides would serialise them and there would be no flight to watch.
-     * The dedicated server keeps ticking throughout the client block below, which is where the
-     * reading is taken — and the reading belongs there anyway, because what is in question is what
-     * the client <b>draws</b>.
+     * One flight. The server throws and then gets out of the way: a {@code server} step is a barrier, so sampling the
+     * arc from both sides would serialise them and there would be no flight to watch. The dedicated server keeps
+     * ticking throughout the client block below, which is where the reading belongs anyway: what is in question is what
+     * the client draws.
      */
     private void throwOnce(MPScenarioBuilder s, int index) {
         s.server("throw it, " + (index + 1) + " of " + THROWS, sc -> {
@@ -161,12 +150,10 @@ public class MpProxyArcScenario implements MPScenario {
             if (pig == null) {
                 return;
             }
-            // ⚠️⚠️ Resolved through the server's library, by the reference the FILE has — not
-            // compiled here and handed over. A GraphLayeredMove looks its graph up by name every
-            // tick, so one compiled on the spot and never put in a library resolves to nothing on the
-            // very next tick: the move contributes nothing, the lent mover hands itself back, and the
-            // body simply does not go anywhere. Measured, before this line: "started=true", and half
-            // a flight later "lent=false" with the pig still on the ground.
+            // Resolved through the server's library by the file's reference, not compiled here and handed over. A
+            // GraphLayeredMove looks its graph up by name every tick, so one compiled on the spot and never put in a
+            // library resolves to nothing on the next tick: the move contributes nothing, the lent mover hands itself
+            // back, and the body does not go anywhere ("started=true", then "lent=false" with the pig on the ground).
             CompiledMoveGraph graph = ESAssets.server().get(ESAssetKinds.COMPILED_MOVE_GRAPH, sc.get(GRAPH_REF));
             if (graph == null) {
                 sc.log("the server cannot resolve " + sc.<String>get(GRAPH_REF));
@@ -187,27 +174,23 @@ public class MpProxyArcScenario implements MPScenario {
                 ctx.put(WATCH_UNTIL, System.currentTimeMillis() + WATCH_MS);
                 ctx.put(SAW_MOVER, "none the whole way");
             });
-            // ⚠️ Every FRAME, not every N milliseconds. What a person sees is frames, and a window
-            // measured in milliseconds means something different on every machine — the lesson
-            // MpCharacterScenario records about sampling a walk.
+            // Sampled every frame, not every N milliseconds: what a person sees is frames (MpCharacterScenario records
+            // the same lesson about sampling a walk). The window itself is time: see WATCH_MS.
             b.timeoutMs(20_000).waitUntil("the whole flight, landing included", ctx -> {
                 Entity pig = clientPig(ctx);
                 List<Double> drawn = ctx.get(DRAWN);
-                // ⚠️⚠️⚠️ ONE SAMPLE PER RENDERED FRAME. A poll is not a frame: the runner polls far
-                // faster than the client draws, so without this the same frame is recorded several
-                // times over and every repeat counts as "it did not move". Every smoothness number
-                // this scenario produced before this line was measuring the polling rate.
+                // One sample per rendered frame. A poll is not a frame: the runner polls far faster than the client
+                // draws, so without this the same frame is recorded several times and every repeat counts as "it did
+                // not move", which measures the polling rate.
                 int frame = ESFrameDriver.frame();
                 if (frame == ctx.<Integer>get(LAST_FRAME)) {
                     return System.currentTimeMillis() >= ctx.<Long>get(WATCH_UNTIL);
                 }
                 ctx.put(LAST_FRAME, frame);
                 if (pig != null) {
-                    // ⚠️⚠️ The DRAWN height, not the tick height. `getY()` changes twenty times a
-                    // second whatever the frame rate, so counting frames in which it did not change
-                    // measures the ratio of frames to ticks and nothing else — which is what the
-                    // first version of this did, and it read 48 of 60 on a body that was in fact
-                    // being predicted perfectly. What a person sees is the interpolated position.
+                    // The drawn height, not the tick height: getY() changes twenty times a second whatever the frame
+                    // rate, so counting frames in which it did not change measures the ratio of frames to ticks (it
+                    // read 48 of 60 on a body predicted perfectly). A person sees the interpolated position.
                     double height = drawnHeight(ctx, pig);
                     if (!drawn.isEmpty()) {
                         double step = height - drawn.getLast();
@@ -217,9 +200,8 @@ public class MpProxyArcScenario implements MPScenario {
                         }
                     }
                     drawn.add(height);
-                    // ⚠️ The DRAWN height per frame, which is what a person sees — the same number
-                    // the checks use, so the trace and the verdict cannot disagree — with whether a
-                    // layered move is running in the frame drawn, and its velocity.
+                    // The drawn height, the same number the checks use so the trace and the verdict cannot
+                    // disagree, with whether a layered move is running in the frame drawn, and its velocity.
                     MovementComponent mover = proxyMover(ctx);
                     ctx.<List<String>>get(TRACE)
                             .add(String.format(
@@ -241,9 +223,8 @@ public class MpProxyArcScenario implements MPScenario {
                         + ", frames it did not move at all " + ctx.<Integer>get(STALLED)
                         + " of " + ctx.<List<Double>>get(DRAWN).size() + ", mover on this side: "
                         + ctx.<String>get(SAW_MOVER));
-                // ⚠️ The WHOLE flight. The first version printed the first fourteen frames, which
-                // is the climb — and the climb was never what was wrong. A body reported as
-                // "teleporting to the ground" was being measured only while it went up.
+                // The whole flight, not just the climb: the report was "it teleports to the ground", which a trace
+                // of the climb never shows.
                 ctx.log("trace: " + String.join(" ", ctx.<List<String>>get(TRACE)));
                 double worstStep = 0;
                 List<Double> path = ctx.get(DRAWN);
@@ -251,50 +232,37 @@ public class MpProxyArcScenario implements MPScenario {
                     worstStep = Math.max(worstStep, Math.abs(path.get(i) - path.get(i - 1)));
                 }
                 ctx.log("worst single-frame step over the WHOLE flight = " + worstStep);
-                // Loose on purpose: the window is frames and the flight is seconds, so how much of
-                // the arc it covers depends on the frame rate. What must be true is that this client
-                // saw it leave the ground.
+                // Loose on purpose: what must be true is that this client saw it leave the ground.
                 return rise > 0.5;
             });
-            // ⚠️⚠️ The smoothness reading is LOGGED, not asserted, and that is deliberate.
+            // The smoothness reading is logged, not asserted, deliberately: headless and windowed runs disagree about
+            // it by roughly ten times, because it counts rendered frames and a headless client does not render on a
+            // schedule (11, 7 and 24 stalled frames of 60 across three identical flights in one headless run). A
+            // threshold that survives that means nothing. It is for the run with windows, where a person can read the
+            // number beside what they are looking at.
             //
-            // Headless and windowed disagree about it by roughly ten times — the lesson the skirt
-            // work records — because the number counts rendered frames and a headless client does
-            // not render on a schedule. Measured here: 11, 7 and 24 stalled frames of 60 across
-            // three identical flights in one headless run. A threshold that survives that is not a
-            // threshold that means anything, and a threshold that does not is a scenario that goes
-            // red for the wrong reason.
-            //
-            // What it is for is the run with windows, where a person can read the number beside
-            // what they are looking at.
-            // ⭐⭐ The reading that "it jitters" turned out to be. A body on the way up that is
-            // drawn going DOWN is not smoothing and not lag: it is a copy that guessed forward being
-            // dragged back to where a packet says it was — measured at 1.66 blocks of backwards
-            // travel on a rise when the guess was a straight line. Drawn from the server's own
-            // frames there is nothing to be dragged back from: every height drawn is between two
-            // the server had, and the server's climb only climbs.
+            // What "it jitters" turned out to be: a body on the way up drawn going down is not smoothing and not lag,
+            // it is a copy that guessed forward being dragged back to where a packet says it was (1.66 blocks of
+            // backwards travel on a rise, when the guess was a straight line). Drawn from the server's own frames
+            // there is nothing to be dragged back from: every height drawn is between two the server had, and the
+            // server's climb only climbs.
             b.check("the drawn body does not travel backwards while it rises", ctx -> {
                 /*
-                 * ⚠️⚠️⚠️ Bounded by the APEX, not by a fraction of the rise.
-                 *
-                 * This used to ignore a dip once the running peak had passed 60% of the total rise,
-                 * as a stand-in for "it is coming down now". It is not one: the window covers the
-                 * whole flight on purpose, the total rise is measured over that same window, and
-                 * the descent — three blocks of it — got through often enough to fail this check on
-                 * a flight a person watching called smooth. The apex is where the climb ends, by
-                 * definition and without a constant.
+                 * Bounded by the apex, not by a fraction of the rise. Ignoring dips once the running peak passed 60%
+                 * of the rise let the descent (three blocks of it) through often enough to fail flights a person
+                 * watching called smooth, since the window covers the whole flight and the rise is measured over that
+                 * same window. The apex is where the climb ends, without a constant.
                  */
                 List<Double> path = ctx.get(DRAWN);
-                // ⚠️⚠️⚠️ BOTH ends of the climb are found, and both had to be: starting at the
-                // first sample counts the tail of the PREVIOUS flight's descent as backwards travel
-                // (see bottomOfTheClimb), and running past the apex counts this flight's own fall.
-                // Each of those was a separate red on this check, fixed at different times, and a
-                // merge that kept only one of the two fixes would quietly bring the other back.
+                // Both ends of the climb are found, and both had to be: starting at the first sample counts the tail
+                // of the previous flight's descent as backwards travel (see bottomOfTheClimb), and running past the
+                // apex counts this flight's own fall. Each was a separate red; keeping only one fix brings the other
+                // back.
                 int bottom = bottomOfTheClimb(path);
                 int apex = apexAfter(path);
                 double worstBackwards = 0;
-                // ⚠️ Against the RUNNING PEAK, so only a reversal counts. Comparing consecutive
-                // samples instead counts the ordinary slowing near the apex as backwards travel.
+                // Against the running peak, so only a reversal counts: comparing consecutive samples counts the
+                // ordinary slowing near the apex as backwards travel.
                 double peak = path.isEmpty() ? 0 : path.get(bottom);
                 for (int i = bottom; i <= apex && i < path.size(); i++) {
                     double y = path.get(i);
@@ -315,24 +283,20 @@ public class MpProxyArcScenario implements MPScenario {
     }
 
     /**
-     * How long to watch one flight, in milliseconds — <b>the whole of it, and the landing.</b>
+     * How long to watch one flight, in milliseconds: the whole of it, and the landing. {@code DURATION} plus enough to
+     * land and settle.
      *
-     * <p>⚠️⚠️⚠️ A FRAME COUNT was wrong here and hid the only part anybody complained about. The
-     * sampling has to be per frame (a poll is not a frame), but the <i>window</i> must not be: a
-     * headless client draws ten frames a tick and a windowed one about three, so sixty frames was
-     * three tenths of a second in one and a second in the other. Measured, it covered the climb and
-     * the hang and stopped before the descent — while the report was "it teleports to the ground".
-     *
-     * <p>So: window in time, samples per frame. {@code DURATION} plus enough to land and settle.
+     * <p>In time, not frames. The sampling has to be per frame, but the window must not be: a headless client draws
+     * about ten frames a tick and a windowed one about three, so a sixty-frame window was three tenths of a second in
+     * one and a second in the other. It covered the climb and the hang and stopped before the descent, the only part
+     * anybody complained about ("it teleports to the ground").
      */
     private static final int WATCH_MS = 2200;
 
     /**
-     * Writes {@link KnockUpExample}'s graph as an asset file in this process, and hands back the
-     * reference that names it.
-     *
-     * <p>⚠️ {@code move_graph} is the file type {@code ESAssetKinds.MOVE_GRAPH} reads them under;
-     * getting it wrong is a file nothing looks at rather than an error.
+     * Writes {@link KnockUpExample}'s graph as an asset file in this process, and hands back the reference that names
+     * it. {@code move_graph} is the file type {@code ESAssetKinds.MOVE_GRAPH} reads them under; getting it wrong is a
+     * file nothing looks at rather than an error.
      */
     private static String writeGraph() {
         File file = new File(LDLib2.getAssetsDir(), "MpKnockUp.move_graph.nbt");
@@ -347,16 +311,10 @@ public class MpProxyArcScenario implements MPScenario {
     }
 
     /**
-     * Where the climb this flight actually starts, as an index.
-     *
-     * <p>⚠️⚠️⚠️ The lowest sample, <b>not the first</b>, and the difference is a bug this check
-     * carried: the watch window opens before the throw, so its first samples can still be the tail
-     * of the previous flight coming down. Measuring "backwards travel" from the first sample then
-     * treats that whole descent as backwards travel — it reported exactly {@code rise(path)}, the
-     * giveaway that it was measuring the flight itself — and the guard meant to stop that
-     * ({@code peak < rise*0.6 + first}) is vacuously true when the peak IS the first sample. It
-     * went red on whichever arm happened to open its window mid-descent, which made the whole
-     * comparison look like noise.
+     * Where this flight's climb actually starts, as an index: the lowest sample, not the first. The watch window opens
+     * before the throw, so its first samples can still be the tail of the previous flight coming down, and measuring
+     * backwards travel from the first sample counts that whole descent (it reported exactly {@code rise(path)}). It
+     * went red on whichever flight opened its window mid-descent, which made the comparison look like noise.
      */
     private static int bottomOfTheClimb(List<Double> path) {
         int bottom = 0;
@@ -368,7 +326,7 @@ public class MpProxyArcScenario implements MPScenario {
         return bottom;
     }
 
-    /** The top of the climb that starts at {@link #bottomOfTheClimb} — where "on the way up" ends. */
+    /** The top of the climb that starts at {@link #bottomOfTheClimb}: where "on the way up" ends. */
     private static int apexAfter(List<Double> path) {
         int bottom = bottomOfTheClimb(path);
         int apex = bottom;
@@ -395,8 +353,8 @@ public class MpProxyArcScenario implements MPScenario {
     }
 
     /**
-     * Where this frame actually draws the body — {@code yOld} lerped toward {@code y} by how far
-     * through the tick the frame falls, which is what every entity renderer uses.
+     * Where this frame actually draws the body: {@code yOld} lerped toward {@code y} by how far through the tick the
+     * frame falls, which is what every entity renderer uses.
      */
     private static double drawnHeight(TestContext ctx, Entity entity) {
         float partial = ctx.mc().getTimer().getGameTimeDeltaPartialTick(true);

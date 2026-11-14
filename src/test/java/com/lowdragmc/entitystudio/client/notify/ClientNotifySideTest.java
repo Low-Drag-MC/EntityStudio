@@ -55,7 +55,7 @@ class ClientNotifySideTest {
         assertTrue(ClientNotifies.deliversHere(env), "a preview, whose tree rides no entity");
         env.setClientSide(true);
         assertTrue(ClientNotifies.deliversHere(env), "a client running a preview, which is both at once");
-        // ⚠️ and it closes again: the answer is read from the flags every time, not latched the
+        // and it closes again: the answer is read from the flags every time, not latched the
         // first time one of them was true
         env.setClientSide(false);
         env.setEditorPreview(false);

@@ -89,8 +89,8 @@ class MontageClaimsTest {
     }
 
     /**
-     * The tolerance is real time: a play at twice the pace is allowed twice the montage seconds —
-     * what four ticks in the server's queue come to at that pace.
+     * The tolerance is real time: a play at twice the pace is allowed twice the montage seconds, since the two are
+     * apart by however long the request waited in the server's queue.
      */
     @Test
     void thePositionIsHeldToHalfASecondOfRealTime() {
@@ -128,11 +128,11 @@ class MontageClaimsTest {
     }
 
     /**
-     * Borne out, but the play goes at another pace than the provisional one — a play faster than the montage's own,
-     * which the provisional run is held below: re-anchored at the play's pace, on from where the travel has got to at
-     * it, which is where the client's travel is. ⚠️ Not where the server's play is: that started when its RPC was
-     * read, here a tick after the request, and anchored there the server's travel ran a tick behind the client's for
-     * the rest of the montage (doc 54 §10).
+     * Borne out, but the play goes at another pace than the provisional one (a play faster than the montage's own,
+     * which the provisional run is held below): re-anchored at the play's pace, on from where the travel has got to,
+     * which is where the client's travel is. Not where the server's play is: that started when its RPC was read, here
+     * a tick after the request, and anchored there the server's travel ran a tick behind the client's for the rest of
+     * the montage (doc 54 §10).
      */
     @Test
     void aProvisionalStartBorneOutAtAnotherPaceIsReanchoredOnTheTravelsOwnClock() {
@@ -156,7 +156,7 @@ class MontageClaimsTest {
     }
 
     /**
-     * ⭐ <b>A client may lock its own turning, as an aimed move does on the copy that aimed it</b> — the turn is the
+     * A client may lock its own turning, as an aimed move does on the copy that aimed it — the turn is the
      * stricter of the claim's and the play's. The server's play of an aimed move is made by a copy that does not aim,
      * so it locks nothing (doc 54 §10); taken as the play has it, the server's travel turned freely under the client's
      * locked one, and restarted to do so.

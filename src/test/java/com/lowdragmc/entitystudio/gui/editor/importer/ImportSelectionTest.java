@@ -124,9 +124,9 @@ class ImportSelectionTest {
     }
 
     /**
-     * ⚠️ The selection is part of the key a cached import is checked against. An enum's own hash
-     * is its identity, a different number every launch, and would have re-imported the whole library
-     * every time the game started. This number is what the names hash to, in any game.
+     * The selection is part of the key a cached import is checked against. An enum's own hash is its identity, a
+     * different number every launch, and would re-import the whole library every time the game started. This number
+     * is what the names hash to, in any game.
      */
     @Test
     void theHashIsTheSameInEveryGame() {

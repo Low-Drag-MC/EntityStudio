@@ -12,7 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A locked field is taken out of the request, whoever wrote it</b> — and only that field, only while locked, and a
+ * A locked field is taken out of the request, whoever wrote it — and only that field, only while locked, and a
  * button held through the lock does not fire the tick it goes (doc 57 §4.2).
  */
 class MoveInputLocksTest {
@@ -77,7 +77,7 @@ class MoveInputLocksTest {
     }
 
     /**
-     * ⭐ A jump pressed in the middle of a swing and held must not fire the tick the swing's lock goes: the simulation
+     * A jump pressed in the middle of a swing and held must not fire the tick the swing's lock goes: the simulation
      * takes the press from the held bit going up, and the lock had it down.
      */
     @Test
@@ -105,7 +105,7 @@ class MoveInputLocksTest {
     }
 
     /**
-     * ⭐ A crouch is a level too: held through a swing, the body crouches as the swing lets go — not stands until shift
+     * A crouch is a level too: held through a swing, the body crouches as the swing lets go — not stands until shift
      * is pressed again.
      */
     @Test
@@ -162,7 +162,7 @@ class MoveInputLocksTest {
                 "a lock that would take nothing out must not read as one that works");
     }
 
-    /** ⭐ Another mod's block, declared with the one-line shapes, is lockable with nothing written for it. */
+    /** Another mod's block, declared with the one-line shapes, is lockable with nothing written for it. */
     @Test
     void anotherModsButtonIsLockableByDeclaringIt() {
         MoveInputLocks locks = new MoveInputLocks();

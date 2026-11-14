@@ -9,20 +9,16 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The slot, not the arithmetic</b> — that a movement mode's own {@link TurnGenerator} is asked,
- * and that it replaces the default rule rather than being added to it.
+ * The slot, not the arithmetic — that a movement mode's own {@link TurnGenerator} is asked, and that it replaces the
+ * default rule rather than being added to it.
  *
- * <h2>⚠️⚠️⚠️ Why this exists as its own test</h2>
+ * <p>Its own test because of a failure this repository keeps repeating: "the rule was transcribed and the extension
+ * point was never wired up" — a mixer that was hardcoded, a handle-adoption method with no callers, an editor node
+ * nothing could place, each with a green test of the rule beside it. A generator whose maths is perfect and whose
+ * slot the solver never reads would pass {@code TurnGeneratorTest} completely.
  *
- * <p>The failure this repository keeps repeating is <i>"the rule was transcribed and the extension
- * point was never wired up"</i> — a mixer that was hardcoded, a handle-adoption method with no
- * callers, an editor node nothing could place. Every one of those had a green test of the rule
- * beside it. A generator whose maths is perfect and whose slot the solver never reads would pass
- * {@code TurnGeneratorTest} completely, so the slot needs a test that fails when nobody asks.
- *
- * <p>It is therefore deliberately driven by a generator written <b>here</b>, not by either of the
- * built-in ones: a test using {@code LinearTurnGenerator} would still pass if the solver quietly
- * went on computing the same linear turn itself.
+ * <p>So it is driven by a generator written here, not a built-in one: a test using {@code LinearTurnGenerator} would
+ * still pass if the solver quietly went on computing the same linear turn itself.
  */
 class TurnGeneratorSlotTest {
 
@@ -126,8 +122,8 @@ class TurnGeneratorSlotTest {
     }
 
     /**
-     * ⭐ Unreal's ordering, which is what makes the slot mean anything: the shared helper fills a
-     * turn in and the generator <b>replaces</b> it ({@code WalkingMode.cpp:116-119}). A generator
+     * Unreal's ordering, which is what makes the slot mean anything: the shared helper fills a
+     * turn in and the generator replaces it ({@code UWalkingMode::GenerateMove}). A generator
      * whose answer were added to the default would be a body turning at some third speed nobody
      * authored.
      */
@@ -151,7 +147,7 @@ class TurnGeneratorSlotTest {
     }
 
     /**
-     * ⚠️ Null is "use the default", not "do not turn" — the distinction every mode that does not
+     * Null is "use the default", not "do not turn" — the distinction every mode that does not
      * declare a generator depends on.
      */
     @Test

@@ -16,15 +16,12 @@ import org.junit.jupiter.api.Test;
  * A kind of component is an object, and the things that are true of every component of that kind are
  * its fields.
  *
- * <p>They used to be spread over four places that agreed by convention: this registry held the
- * factory, two client-side maps held the drawer and the animator keyed by the same string, and
- * "one per object" was written into {@link ESObject} for everybody. Nothing checked that the four
- * agreed, and the failure when they did not was silent — a mistyped string in one map is a component
- * that is simply never drawn.
+ * <p>They were once spread over four places agreeing by convention (the factory here, two client-side maps keyed by the
+ * same string, "one per object" in {@link ESObject}), and a mistyped string in one map was a component silently never
+ * drawn.
  *
- * <p>⚠️ The registry is process-wide and every test in this run shares it, so nothing here asserts an
- * <b>absolute</b> index. What matters is that an index is stable, distinct, and never mistaken for
- * the id.
+ * <p>The registry is process-wide and every test in this run shares it, so nothing here asserts an absolute index;
+ * what matters is that an index is stable, distinct, and never mistaken for the id.
  */
 class ESComponentTypeTest {
 
@@ -44,13 +41,9 @@ class ESComponentTypeTest {
     }
 
     /**
-     * A second id for the same class, so no two tests declare one id differently.
-     *
-     * <p>⚠️ They did, and it is worth saying why rather than just fixing it: registering keeps the
-     * <b>first</b> type for an id, so a test that declared {@code es_test_twin} plainly and a test
-     * that declared it {@code allowMultiple} were fighting over which ran first — and JUnit's order
-     * is deterministic but arbitrary, so it passed. {@code ESComponents.register} now warns about
-     * exactly this, which is what found it.
+     * A second id for the same class, so no two tests declare one id differently. Registering keeps the first type for
+     * an id, so two tests declaring one id differently fight over JUnit's order, which is deterministic but arbitrary
+     * and so passes; {@code ESComponents.register} warns about it.
      */
     static final class Pair extends ESComponent {
         @Override
@@ -79,12 +72,9 @@ class ESComponentTypeTest {
     }
 
     /**
-     * An id nobody registered is an ordinary case, not an error.
-     *
-     * <p>Every test that declares a component class inline has one, and so does
-     * {@link UnknownComponent}, which stands in for a class this installation does not have. It must
-     * answer questions about itself rather than force a null check at every call site — and it must
-     * answer the <i>same object</i> each time, because components cache what they are given.
+     * An id nobody registered is an ordinary case, not an error: every test that declares a component class inline has
+     * one, and so does {@link UnknownComponent}. It must answer questions about itself rather than force a null check
+     * at every call site, and answer the same object each time, because components cache what they are given.
      */
     @Test
     void anUnregisteredIdStillHasAType() {
@@ -97,15 +87,9 @@ class ESComponentTypeTest {
     }
 
     /**
-     * <b>A second, differently-declared registration is ignored — and now says so.</b>
-     *
-     * <p>Keeping the first is right: an index that moved would move under every side table already
-     * built against it. What was wrong is that it happened <i>silently</i>, so somebody could add a
-     * declaration and watch it do nothing.
-     *
-     * <p>This project wrote that bug into its own tests within an hour of the feature landing — two
-     * of them declared one id {@code allowMultiple} and a third declared the same id plainly, and
-     * which won came down to the order JUnit happened to pick. Hence the warning, and hence this.
+     * A second, differently-declared registration is ignored, and warned about. Keeping the first is right: an index
+     * that moved would move under every side table built against it. Silently, somebody could add a declaration and
+     * watch it do nothing (see {@link Pair}).
      */
     @Test
     void aSecondDifferentDeclarationIsIgnoredRatherThanMerged() {
@@ -127,12 +111,10 @@ class ESComponentTypeTest {
     }
 
     /**
-     * ⚠️ <b>The index is local; the id is the identity.</b>
-     *
-     * <p>The index is assigned by registration order, which is the same on both sides only because
-     * one fixed sequence registers everything. Anything that has to mean the same thing across that
-     * boundary — the replication shape hash, the type written beside every saved slot — uses the id,
-     * and this is here so that "just use the index, it is faster" reads as the mistake it would be.
+     * The index is local; the id is the identity. The index follows registration order, the same on both sides only
+     * because one fixed sequence registers everything. Anything that must mean the same across that boundary (the
+     * replication shape hash, the type written beside every saved slot) uses the id; "just use the index, it is
+     * faster" would be a mistake.
      */
     @Test
     void theIdIsWhatTravelsAndTheIndexIsNot() {
@@ -149,9 +131,9 @@ class ESComponentTypeTest {
         ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
         Probe component = new Probe();
 
-        // ⚠️ Not assertSame on two calls: ESComponents.of interns BOTH answers (TYPES.get, and
-        // UNREGISTERED.computeIfAbsent), so identity holds with the component's own cache deleted.
-        // What the cache is for is not asking the registry on every draw of every component.
+        // Not assertSame on two calls: ESComponents.of interns both answers (TYPES.get and
+        // UNREGISTERED.computeIfAbsent), so identity holds with the component's own cache deleted. The cache is there
+        // so the registry is not asked on every draw of every component.
         assertSame(
                 ESComponents.of("es_test_probe"),
                 component.componentType(),
@@ -159,16 +141,10 @@ class ESComponentTypeTest {
     }
 
     /**
-     * ⚠️ <b>An unregistered answer is not cached, because it is not settled.</b>
-     *
-     * <p>A component built before its own type was declared would otherwise keep answering "unknown"
-     * for the rest of its life: no index, so it is never drawn and never animated; {@code ticks=true}
-     * and {@code allowsMultiple=false}, which are the wrong answers to two questions the tree asks.
-     * Every one of those failures is silent — the component is there, it is switched on, and nothing
-     * happens.
-     *
-     * <p>Production registers everything at start-up, so this is a latent trap rather than a live
-     * bug. It is a cheap one to close and an expensive one to find.
+     * An unregistered answer is not cached, because it is not settled. A component built before its own type was
+     * declared would otherwise answer "unknown" for life: no index, so never drawn or animated, and the defaults
+     * instead of what its type declares. Every one of those failures is silent. Production registers everything at
+     * start-up, so this is a latent trap rather than a live bug: cheap to close, expensive to find.
      */
     @Test
     void aTypeRegisteredAfterTheComponentWasBuiltIsStillPickedUp() {
@@ -220,12 +196,9 @@ class ESComponentTypeTest {
     }
 
     /**
-     * <b>A refused add does not report a change.</b>
-     *
-     * <p>{@link ESObject#structureEpoch()} is what every cache over a tree rebuilds against — the
-     * ticking list and the replication slots — and it used to be bumped before the refusals rather
-     * than after, so an add that changed nothing made both of them rebuild. Harmless per call and
-     * exactly wrong as a statement: "the shape changed" was being said about a shape that did not.
+     * A refused add does not report a change. {@link ESObject#structureEpoch()} is what every cache over a tree
+     * rebuilds against (the ticking list, the replication slots); bumped before the refusals, an add that changed
+     * nothing made both rebuild.
      */
     @Test
     void aRefusedAddDoesNotClaimTheShapeChanged() {
@@ -251,10 +224,8 @@ class ESComponentTypeTest {
     }
 
     /**
-     * <b>A kind that says nothing gets several</b> — Unity's convention, where
-     * {@code [DisallowMultipleComponent]} is the opt-in ({@link ESComponentType#disallowMultiple()}).
-     * It used to be one of each, written into {@code ESObject.addComponent} for every kind there will
-     * ever be.
+     * A kind that says nothing gets several: Unity's convention, where {@code [DisallowMultipleComponent]} is the
+     * opt-in ({@link ESComponentType#disallowMultiple()}).
      */
     @Test
     void aKindThatSaysNothingGetsSeveral() {
@@ -304,13 +275,9 @@ class ESComponentTypeTest {
     }
 
     /**
-     * ⚠️ <b>A declaration left out of {@code declaresTheSameAs} is a setting that silently does
-     * nothing.</b>
-     *
-     * <p>Registering keeps the <b>first</b> type for an id and warns when a later one declares
-     * something different. A field the comparison does not look at is a field somebody can set on a
-     * second registration, watch be discarded, and get no warning about — which is the exact failure
-     * that check exists for, and it can only be caught one field at a time.
+     * A declaration left out of {@code declaresTheSameAs} is a setting that silently does nothing. Registering keeps
+     * the first type for an id and warns when a later one differs; a field the comparison ignores can be set on a
+     * second registration and discarded with no warning. It can only be caught one field at a time.
      */
     @Test
     void twoDeclarationsThatDifferOnlyInCompanionsAreNotTheSame() {
@@ -341,12 +308,9 @@ class ESComponentTypeTest {
     // ---- what stands in for a kind this installation has no class for ----
 
     /**
-     * <b>A copy keeps an unknown kind as a load does.</b>
-     *
-     * <p>A copy used to ask the registry for a fresh instance and, getting none, drop the
-     * component — so a prefab template that had faithfully kept a stand-in handed out instances
-     * without it. A server instantiating a prefab with a client-only component on it is exactly
-     * that path.
+     * A copy keeps an unknown kind as a load does. A copy that asked the registry for a fresh instance and, getting
+     * none, dropped the component made a template that kept a stand-in hand out instances without it; a server
+     * instantiating a prefab with a client-only component on it is that path.
      */
     @Test
     void aDeepCopyKeepsAnUnknownComponentAndItsBytes() {
@@ -366,22 +330,18 @@ class ESComponentTypeTest {
     }
 
     /**
-     * The one that ships: a player input component cannot bind a key on its own.
-     *
-     * <p>It runs a script when an input action fires; which key produces an action is an
-     * {@code input_context}, deliberately a separate component — the split Unreal makes between the
-     * pawn that binds actions and the controller that owns the mapping contexts. Without the
-     * companion, adding the first one and assigning a script binds nothing at all and says nothing
-     * about why.
+     * The one that ships: a player input component cannot bind a key on its own. It runs a script when an input
+     * action fires; which key produces an action is an {@code input_context}, deliberately a separate component (the
+     * split Unreal makes between the pawn that binds actions and the controller that owns the mapping contexts).
+     * Without the companion, adding it and assigning a script binds nothing and says nothing about why.
      */
     @Test
     void thePlayerInputComponentBringsAnInputContextAndAController() {
         ESCommonComponents.register();
 
-        // ⚠️ Both, and neither is optional for a prefab that is supposed to walk. On its own this
-        // component binds no key (the context is what says which keys exist) and holds no camera
-        // (the controller is what turns it) — the two things an author most reasonably assumes
-        // "Player Input" already does.
+        // Both, and neither is optional for a prefab that walks: on its own this component binds no key (the context
+        // says which keys exist) and holds no camera (the controller turns it), the two things an author most
+        // reasonably assumes "Player Input" already does.
         assertEquals(
                 List.of("input_context", "controller"),
                 ESComponents.of("player_input").companions());

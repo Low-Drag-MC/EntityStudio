@@ -11,24 +11,20 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The frame's layout is derived from the schemas, not written down.</b>
- *
- * <p>It used to be a table of 36 hand-written indices, which mentioned four of
- * {@link CharacterMoveBlock}'s ten fields and none of {@link CharacterIntentBlock}'s six — so a
- * block growing a field, or a mod registering a block at all, was invisible to every authored graph
- * until somebody edited a second list. These tests are about the property that replaced it: <b>if it
- * is in the schema, it is a reading</b>.
+ * The frame's layout is derived from the schemas, not written down. A hand-written table of indices once covered a
+ * few of {@link CharacterMoveBlock}'s fields and none of {@link CharacterIntentBlock}'s, so a block growing a field, or
+ * a mod registering a block, was invisible to every authored graph until somebody edited a second list. The property
+ * here: if it is in the schema, it is a reading.
  */
 class MoveGraphContextTest {
 
     /**
-     * ⚠️⚠️ Without this the frame has <b>no blocks at all</b> and every check below reads as "the
-     * derivation does not work". A block registers when its class first loads, so in a bare JUnit
-     * nothing has loaded one — which is the whole hazard {@code MoveStateBlocks.bootstrap()} exists
-     * for, and which {@code EntityStudio}'s common setup does for the game.
+     * Without this the frame has no blocks at all and every check below reads as "the derivation does not work". A
+     * block registers when its class first loads, so in a bare JUnit nothing has loaded one: the hazard
+     * {@code MoveStateBlocks.bootstrap()} exists for, and which {@code EntityStudio}'s common setup does for the game.
      *
-     * <p>That it can happen late is also why the layout carries a {@link MoveGraphContext#generation}:
-     * a graph compiled before a block registered holds indices into a shorter frame.
+     * <p>That it can happen late is also why the layout carries a {@link MoveGraphContext#generation}: a graph
+     * compiled before a block registered holds indices into a shorter frame.
      */
     @BeforeAll
     static void registerTheBlocks() {
@@ -56,8 +52,8 @@ class MoveGraphContextTest {
     }
 
     /**
-     * ⭐ The four that the hand-written table left out. Every one of them is a thing a move would
-     * plainly want to know, and none of them was reachable.
+     * The character block's fields are readings, including those the hand-written table left out, each something a
+     * move would plainly want to know.
      */
     @Test
     void theCharacterBlocksFieldsAreAllReadable() {
@@ -93,9 +89,8 @@ class MoveGraphContextTest {
     }
 
     /**
-     * ⚠️⚠️ The two registries are separate and {@code es:character} is an id in <b>both</b>, so
-     * without the marker the intent block's yaw and pitch would land on a state block's names and
-     * one family would quietly win.
+     * The two registries are separate and {@code es:character} is an id in both, so without the marker the intent
+     * block's yaw and pitch would land on a state block's names and one family would quietly win.
      */
     @Test
     void aStateBlockAndAnIntentBlockOfTheSameIdDoNotCollide() {
@@ -110,7 +105,7 @@ class MoveGraphContextTest {
         }
     }
 
-    /** No two readings may overlap, whatever the registries hold — the layout is packed by hand. */
+    /** No two readings may overlap, whatever the registries hold: the layout is packed by hand. */
     @Test
     void everyReadingOwnsItsOwnSlots() {
         boolean[] taken = new boolean[MoveGraphContext.size()];
@@ -138,9 +133,9 @@ class MoveGraphContextTest {
     }
 
     /**
-     * ⚠️ A mover with no legs reads 0 rather than failing — a flying sword has no time in the air.
-     * The old table said so in a comment; now it falls out of {@code MoveState.schema} embedding
-     * blocks through the accessor that answers with defaults instead of creating one.
+     * A mover with no legs reads 0 rather than failing: a flying sword has no time in the air. It falls out of
+     * {@code MoveState.schema} embedding blocks through the accessor that answers with defaults instead of creating
+     * one.
      */
     @Test
     void aMoverWithoutTheBlockReadsZeroAndIsNotGivenOne() {
@@ -160,7 +155,7 @@ class MoveGraphContextTest {
         assertEquals(1f, read("move_input_type"), "a velocity");
     }
 
-    /** The MoveInput fields that had no slot at all — every turning move needs them. */
+    /** The MoveInput fields every turning move needs. */
     @Test
     void theControlAnglesAreReadable() {
         input.flags |= MoveFlags.LOOK;
@@ -169,8 +164,8 @@ class MoveGraphContextTest {
         input.orientationIntent.set(0.6f, 0f, -0.8f);
         assertEquals(45f, read("control_yaw"));
         assertEquals(-20f, read("control_pitch"));
-        // a direction, three consecutive slots, each component where it belongs — a swapped pair
-        // would still read as "a unit vector"
+        // a direction, three consecutive slots, each component where it belongs: a swapped pair would still read as
+        // "a unit vector"
         int slot = MoveGraphContext.slotOf("orientation_intent");
         assertNotEquals(-1, slot);
         float[] frame = frame();
@@ -180,10 +175,10 @@ class MoveGraphContextTest {
     }
 
     /**
-     * ⭐ <b>With nobody's look, the look is where the body faces now</b> — not the facing the request was written with: a
-     * request held for ticks (a body nothing steers holds its last) keeps that, and a graph turning the body to its look
-     * turned a body something else had turned since back to it. As an AI controller with no focus looks where its pawn
-     * faces each tick (Unreal's {@code UpdateControlRotation}).
+     * With nobody's look, the look is where the body faces now, not the facing the request was written with: a request
+     * held for ticks (a body nothing steers holds its last) keeps that, and a graph turning the body to its look turned
+     * a body something else had turned since back to it. As an AI controller with no focus looks where its pawn faces
+     * each tick (Unreal's {@code UpdateControlRotation}).
      */
     @Test
     void withNobodysLookTheLookIsWhereTheBodyFacesNow() {
@@ -196,16 +191,13 @@ class MoveGraphContextTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Which way the body is facing, as an angle</b> — what a turn generator drawn as a
-     * graph is entirely about: "am I further than 50° from where the camera looks" is one
-     * subtraction between this and {@code control_yaw}.
+     * Which way the body is facing, as an angle: what a turn generator drawn as a graph is about ("am I further than
+     * 50° from where the camera looks" is one subtraction between this and {@code control_yaw}).
      *
-     * <p>⚠️⚠️⚠️ <b>Nothing in the head provides it, and a commit that added one there was wrong.</b>
-     * These are ordinary {@code MoveState} fields, so the schema walk already puts them in the frame
-     * under their own names — and {@code readings.put(field.name(), …)} runs <i>after</i> the head,
-     * so a hand-written {@code yaw} slot is silently overwritten and never read. A mutation caught
-     * it: filling the hand-written slot from the controller's yaw instead changed no reading at all.
-     * This test is what says the reading exists, whoever provides it.
+     * <p>Nothing in the head provides it, and must not: these are ordinary {@code MoveState} fields, so the schema walk
+     * already puts them in the frame under their own names, and {@code readings.put(field.name(), …)} runs after the
+     * head, so a hand-written {@code yaw} slot is silently overwritten and never read (one was). This says the reading
+     * exists, whoever provides it.
      */
     @Test
     void theBodysOwnOrientationIsReadable() {
@@ -215,8 +207,8 @@ class MoveGraphContextTest {
         assertEquals(123f, read("yaw"));
         assertEquals(-30f, read("pitch"));
         assertEquals(7f, read("roll"));
-        // ⚠️ and it is the body's, not the controller's — the difference between the two is the
-        // only interesting thing about either
+        // and it is the body's, not the controller's: the difference between the two is the only interesting thing
+        // about either
         input.controlYaw = 45f;
         assertEquals(123f, read("yaw"));
     }

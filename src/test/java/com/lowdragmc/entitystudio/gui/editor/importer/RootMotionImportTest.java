@@ -40,10 +40,9 @@ class RootMotionImportTest {
     }
 
     /**
-     * The same walk, with the root's rotation starting at {@code restYaw} radians instead of at
-     * identity — a rig whose root carries a rest heading, which is what almost every real one does
-     * and what the identity-rooted fixture cannot tell apart from a split that throws that heading
-     * away.
+     * The same walk, the root's rotation starting at {@code restYaw} radians instead of identity — a rig whose root
+     * carries a rest heading, as almost every real one does, which the identity-rooted fixture cannot tell apart from
+     * a split that throws that heading away.
      */
     private Path writeWalkingGltf(float restYaw) throws IOException {
         return writeWalkingGltf(restYaw, 0f);
@@ -172,7 +171,7 @@ class RootMotionImportTest {
     }
 
     /**
-     * ⭐ <b>By default the height is lifted as well</b> ({@code extractVerticalRootMotion}): the curve
+     * By default the height is lifted as well ({@code extractVerticalRootMotion}): the curve
      * climbs with the root and the pose stays at the height it started from — the root bone an
      * Unreal rig stands on, made at import, which a body that is to rise with its animation needs.
      */
@@ -203,22 +202,20 @@ class RootMotionImportTest {
     }
 
     /**
-     * ⭐⭐ <b>Put back in the pose, either split is the file's own root.</b> That is what every
-     * animation a montage is not moving the body with gets — the default mode's walk cycles, the
-     * preview — so a source imported with its height must not lose a walk's bob, and one imported
-     * without must not gain anything.
+     * Put back in the pose, either split is the file's own root. That is what every animation a montage is not
+     * moving the body with gets — the default mode's walk cycles, the preview — so a source imported with its height
+     * must not lose a walk's bob, and one imported without must not gain anything.
      *
-     * <p>⚠️ From a root that starts <b>above</b> the model's zero, which is where a real hips is: at
-     * zero, putting back the curve's height and putting back its rise are the same number, and a
-     * write-back that forgot the first key's height would pass.
+     * <p>From a root that starts above the model's zero, where a real hips is: at zero, putting back the curve's
+     * height and putting back its rise are the same number, and a write-back that forgot the first key's height would
+     * pass.
      *
-     * <p>The same for the height alone ({@link ClipBinding#addRootRise}), which is what a player that
-     * never moves its owner and an additive's delta put back.
+     * <p>The same for the height alone ({@link ClipBinding#addRootRise}), which is what a player that never moves its
+     * owner and an additive's delta put back.
      *
-     * <p>⚠️⚠️ <b>And the heading</b>, from a rest heading that is not zero. The write-back used to put
-     * the travel back and leave the pose at the first key's heading: mc_man's run swings its root
-     * ±26° and starts at +26°, so every in-place run was turned 26° the whole way — reported as
-     * "按住 w 会边往前边左转". This asserted the position only, which is how it went unseen.
+     * <p>And the heading, from a non-zero rest heading. The write-back once put the travel back and left the pose at
+     * the first key's heading: mc_man's run swings its root ±26° from a start of +26°, so it was turned 26° the
+     * whole way (reported as "按住 w 会边往前边左转"), unseen while this asserted the position only.
      */
     @Test
     void putBackInThePoseEitherSplitIsTheOriginal() throws IOException {
@@ -320,24 +317,19 @@ class RootMotionImportTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The rotational half of the same rule, and the one the old note said could not be
-     * done safely.</b>
+     * The rotational half of the same rule.
      *
-     * <p>The split is {@code Q = twist · swing}: the heading leaves, the lean stays, and applying
-     * the heading back on top of the pose has to give the original rotation at every key. Getting
-     * it wrong in the obvious direction — lifting the <b>absolute</b> twist instead of leaving the
-     * rig's rest heading in the pose — passes the "the curve holds 90 degrees" assertion above and
-     * breaks every frame of every clip on a rig whose root does not start at identity.
+     * <p>The split is {@code Q = twist · swing}: the heading leaves, the lean stays, and applying the heading back on
+     * top of the pose has to give the original rotation at every key. Lifting the absolute twist instead of leaving the
+     * rig's rest heading in the pose passes "the curve holds 90 degrees" above and breaks every frame of every clip on
+     * a rig whose root does not start at identity.
      *
-     * <p>⚠️ The pose is asserted to hold <b>no</b> heading of its own at any key, which is what
-     * "the heading left" means, and the reconstruction is asserted separately so that a split which
-     * threw the lean away as well would still be caught.
+     * <p>The pose is asserted to hold no heading of its own at any key ("the heading left"), and the reconstruction
+     * separately, so a split that threw the lean away too would still be caught.
      *
-     * <p>⚠️⚠️ The original is the <b>same file imported with extraction off</b>, not a formula.
-     * The first version of this test computed it as {@code 90° · t} and failed at t=0.25 by four
-     * percent — because quaternion keys are sampled by <b>nlerp</b>, which is not constant angular
-     * velocity, so the animation's own yaw at a quarter of the way through is 21.6° and not 22.5°.
-     * A split can only be checked against what the clip actually does.
+     * <p>The original is the same file imported with extraction off, not a formula: quaternion keys are sampled by
+     * nlerp, which is not constant angular velocity, so the clip's yaw a quarter of the way through is 21.6°, not the
+     * 22.5° of {@code 90° · t}. A split can only be checked against what the clip actually does.
      */
     @Test
     void theHeadingLeavesThePoseAndPutsItBackExactly() throws IOException {
@@ -365,17 +357,12 @@ class RootMotionImportTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A rig whose root carries a rest heading keeps it.</b>
+     * A rig whose root carries a rest heading keeps it.
      *
-     * <p>This is the assertion the identity-rooted fixture above <b>cannot</b> make, and finding
-     * that out is the reason it exists: dropping the {@code twist₀} factor — lifting the absolute
-     * heading instead of the heading <i>relative to where the rig starts</i> — leaves every other
-     * test in this file green, because a root that starts at identity has a {@code twist₀} of
-     * identity and multiplying by it changes nothing.
-     *
-     * <p>On a real rig the same mistake rotates the whole character by its rest heading on frame
-     * one, for every clip, for ever. The old note in {@code RootMotionTrack} called that "visibly
-     * breaks the pose" and is why the extraction was left undone.
+     * <p>The assertion the identity-rooted fixture above cannot make: dropping the {@code twist₀} factor (lifting the
+     * absolute heading instead of the heading relative to where the rig starts) leaves every other test here green,
+     * because a root starting at identity has a {@code twist₀} of identity. On a real rig the same mistake rotates the
+     * whole character by its rest heading on frame one, for every clip.
      */
     @Test
     void aRootWithARestHeadingKeepsItInThePose() throws IOException {
@@ -408,10 +395,10 @@ class RootMotionImportTest {
     }
 
     /**
-     * ⭐⭐ <b>The turn left in the pose</b> ({@link ImportSettings#extractRootMotionTurn} off, Unity's <i>Root
-     * Transform Rotation: Bake Into Pose</i>): the travel still leaves, and the turn does not. The snow sword's hips
-     * twist 125° within one swing of a clip drawn in a fixed facing; lifted, that twist turned the body with every
-     * swing, and each move of a combo began where the last had turned it.
+     * The turn left in the pose ({@link ImportSettings#extractRootMotionTurn} off, Unity's Root Transform Rotation:
+     * Bake Into Pose): the travel still leaves, and the turn does not. Exists because the snow sword's hips twist 125°
+     * within one swing of a clip drawn in a fixed facing; lifted, that twist turned the body with every swing, and
+     * each move of a combo began where the last had turned it.
      */
     @Test
     void theTurnCanStayInThePose() throws IOException {
@@ -459,16 +446,14 @@ class RootMotionImportTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>One file, one root motion joint — for every clip</b>, as Unreal takes every clip's from
-     * the skeleton's root bone.
+     * One file, one root motion joint — for every clip, as Unreal takes every clip's from the skeleton's root bone.
      *
-     * <p>The rig is the wither queen's shape: an unweighted {@code Root} above an unweighted
-     * {@code Hips} — the centre of mass — above what the skin hangs on. The walk moves the root. The
-     * sway leaves the root where it is and moves and turns the hips, as an in-place idle, a stance or
-     * a laser held on the spot does. Chosen clip by clip, the sway's joint was the hips, and its turn
-     * and drift were lifted out of the pose as travel: played with root motion, the body kept facing
-     * the camera and the pose lost the turn — her block turned right, snapped front at its loop and
-     * ended facing left. Chosen for the file, the sway has no root motion and keeps its pose.
+     * <p>The rig is the wither queen's shape: an unweighted {@code Root} above an unweighted {@code Hips} (the centre
+     * of mass) above what the skin hangs on. The walk moves the root; the sway leaves the root and moves and turns the
+     * hips, as an in-place idle or stance does. Chosen clip by clip, the sway's joint was the hips and its turn and
+     * drift were lifted out as travel: played with root motion, the body kept facing the camera and the pose lost the
+     * turn (a block turned right, snapped front at its loop and ended facing left). Chosen for the file, the sway has
+     * no root motion and keeps its pose.
      */
     @Test
     void aClipWhoseRootStandsStillHasNoRootMotionAndKeepsItsPose() throws IOException {
@@ -598,12 +583,11 @@ class RootMotionImportTest {
     }
 
     /**
-     * ⚠️ <b>The heading of a root under a Mixamo Armature</b> — Z-up, and scaled 0.01. Its rotation
-     * was read off the basis with JOML's {@code getNormalizedRotation}, which does not normalise
-     * anything: it assumes unit columns, and on a basis a hundredth the size it answers "about 1° round
-     * X" for a quarter turn. The turn about the model's up was then looked for about the joint's own
-     * Z-up axes, found to be nothing, and every turning clip of such a rig kept its turn in the pose.
-     * The runtime's way back ({@link ClipBinding#addRootTurn}) read the same basis the same way.
+     * The heading of a root under a Mixamo Armature — Z-up, and scaled 0.01. Its rotation was once read off the basis
+     * with JOML's {@code getNormalizedRotation}, which does not normalise anything: it assumes unit columns, and on a
+     * basis a hundredth the size answers "about 1° round X" for a quarter turn. The turn about the model's up was then
+     * looked for about the joint's own Z-up axes, found to be nothing, and every turning clip of such a rig kept its
+     * turn in the pose. The runtime's way back ({@link ClipBinding#addRootTurn}) read the basis the same way.
      */
     @Test
     void aRootUnderAScaledZUpArmatureHasItsHeadingLiftedAndPutBack() throws IOException {

@@ -28,21 +28,19 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Motion warping across the wire</b> (doc 34 §3.5): the driver's light attack lunges onto a pig,
- * and the warp target that aims it is <b>the server's</b>.
+ * Motion warping across the wire (doc 34 §3.5): the driver's light attack lunges onto a pig, and the warp target that
+ * aims it is the server's.
  *
  * <ul>
- *   <li>the driver's script sets the target as it predicts the play, the server's script sets its
- *       own as it serves the request, and the component replicates the server's set to <b>every</b>
- *       client — so the watcher, whose copy runs no key handler, holds the pig as {@code target}
- *       too, and sees the driver's body arrive beside it;</li>
- *   <li>⚠️⚠️ <b>a target the client made up does not stick</b>: the driver replaces its own target
- *       with a point off to the left the moment it sees its stage play, and still ends up beside
- *       the pig where the server put it. The driver's targets ride its requests now (doc 54), and
- *       the server holds each to its own of the same name: three blocks off a pig that stands still
- *       is past what the pig can have moved since the driver drew it, so the server's stands, the
- *       server's path corrects the body, and the server's set overwrites the invention. A client
- *       can only ever <i>propose</i> where a lunge goes.</li>
+ *   <li>the driver's script sets the target as it predicts the play, the server's script sets its own as it serves the
+ *       request, and the component replicates the server's set to every client, so the watcher, whose copy runs no key
+ *       handler, holds the pig as {@code target} too, and sees the driver's body arrive beside it;</li>
+ *   <li>a target the client made up does not stick: the driver replaces its own target with a point off to the left
+ *       the moment it sees its stage play, and still ends up beside the pig where the server put it. The driver's
+ *       targets ride its requests (doc 54), and the server holds each to its own of the same name: three blocks off a
+ *       pig that stands still is past what the pig can have moved since the driver drew it, so the server's stands,
+ *       the server's path corrects the body, and the server's set overwrites the invention. A client can only ever
+ *       propose where a lunge goes.</li>
  * </ul>
  */
 @LDLRegister(
@@ -178,11 +176,9 @@ public class MpWarpScenario implements MPScenario {
                                         return false;
                                     }
                                     if (isDriver(ctx)) {
-                                        // ⚠️ The cheat: a target the server never set, written straight into this
-                                        // client's component after the script aimed the real one. (By name, not
-                                        // through mc().player: handing a LocalPlayer to a method typed Entity makes
-                                        // the verifier load LocalPlayer, and the dedicated server has no such class —
-                                        // the scenario then fails to register there at all.)
+                                        // The cheat: a target the server never set, written straight into this
+                                        // client's component after the script aimed the real one. By name, not
+                                        // through mc().player: see MpDodgeScenario.body.
                                         MotionWarpingComponent warping =
                                                 MotionWarpings.of(EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME));
                                         Vec3 invented = ctx.get(INVENTED);
@@ -215,8 +211,7 @@ public class MpWarpScenario implements MPScenario {
             AnimationBlueprintComponent blueprint = serverBlueprint(sc);
             return blueprint != null && blueprint.montages().instances().isEmpty();
         });
-        // ⚠️ Fetched, not put: scratch is per process, a value the server puts is invisible to
-        // every client — see MpKnockbackScenario
+        // Fetched, not put: scratch is per process (see MpKnockbackScenario)
         s.fetch(SERVER_X, "where the server has the driver, east", Double.class, sc -> sc.player(EsMpStage.DRIVER)
                 .getX());
         s.fetch(SERVER_Z, "and south", Double.class, sc -> sc.player(EsMpStage.DRIVER)
@@ -294,7 +289,7 @@ public class MpWarpScenario implements MPScenario {
         return nearest;
     }
 
-    /** Where this client has the driver's body — its own, or the proxy it draws. */
+    /** Where this client has the driver's body: its own, or the proxy it draws. */
     @Nullable
     private static Vec3 driverPosition(TestContext ctx) {
         var player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);

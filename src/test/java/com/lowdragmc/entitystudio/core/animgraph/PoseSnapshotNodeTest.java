@@ -63,7 +63,7 @@ class PoseSnapshotNodeTest {
         assertEquals(1, Math.abs(dot), EPS, what + " turn");
     }
 
-    /** ⭐ Saved under a name, the node of that name draws the pose that was taken, joint for joint. */
+    /** Saved under a name, the node of that name draws the pose that was taken, joint for joint. */
     @Test
     void theNodeDrawsThePoseSavedUnderItsName() {
         Skeleton skeleton = skeleton3();

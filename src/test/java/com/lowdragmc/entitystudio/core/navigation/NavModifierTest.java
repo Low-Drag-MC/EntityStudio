@@ -12,7 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Boxes that change the ground's area</b> (doc 60 §3.1): what a box covers, Unreal's order where several meet, what
+ * Boxes that change the ground's area (doc 60 §3.1): what a box covers, Unreal's order where several meet, what
  * the builder makes of them, what the search and the flying search do with it.
  */
 class NavModifierTest {
@@ -245,8 +245,8 @@ class NavModifierTest {
 
     @Test
     void aFlyerGoesRoundANullBoxInTheAir() {
-        // a wall of Null across the whole known world at x 9..11 — under the ground is air too — but for a hole at y
-        // 10..12, z 8..10
+        // a wall of Null across the whole known world at x 9..11 — under the ground is air too — but for a hole at
+        // y 10..12, z 8..10
         NavTestWorld world = new NavTestWorld()
                 .ground()
                 .modify(box(9, -32, -32, 12, 10, 64, NavAreas.NULL))

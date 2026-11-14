@@ -12,7 +12,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the viewport draws of a joint's limits is what the joint holds</b> (doc 56 §17.12): every point on the drawn cone
+ * What the viewport draws of a joint's limits is what the joint holds (doc 56 §17.12): every point on the drawn cone
  * measures, the way {@link JointAngles} measures a joint, exactly at the limit.
  */
 class ConstraintShapesTest {
@@ -89,8 +89,8 @@ class ConstraintShapesTest {
     @Test
     void oneSwingLimitedAndTheOtherFreeIsABandAsMineBox3dsDualConeHoldsIt() {
         // MineBox3D's b3GetDualConeAngle: swing 1 limited with swing 2 free holds asin(x · y) — x's lean toward y —
-        // whatever
-        // way swing 2 has turned it; measured here off the direction itself, not through the swing-twist reading
+        // whatever way swing 2 has turned it; measured here off the direction itself, not through the swing-twist
+        // reading
         ConstraintProfile p = swings(JointMotion.LIMITED, 30, JointMotion.FREE, 0, SwingShape.ELLIPSE);
         assertEquals(1, ConstraintShapes.band(p));
         List<List<Vector3f>> rims = ConstraintShapes.swingRims(p, 32);

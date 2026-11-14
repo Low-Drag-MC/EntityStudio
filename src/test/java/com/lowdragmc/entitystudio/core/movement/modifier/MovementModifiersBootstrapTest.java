@@ -14,17 +14,13 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The guard the other three movement registries have had and this one did not.</b>
+ * The guard the other movement registries have. A modifier travels as an index into the registered list,
+ * registration is a side effect of class-loading, and a decoder runs before anything has done anything, so the two
+ * ends of a connection can order the list differently and a slow arrives as a facing lock, with no error of any
+ * kind (as happened on the layered move registry).
  *
- * <p>A modifier travels as an <b>index into the registered list</b>, registration is a side effect
- * of class-loading, and a decoder runs before anything has done anything — so the two ends of a
- * connection can order the list differently and a slow arrives as a facing lock. The same bug on
- * the layered move registry cost two hours and produced no error of any kind.
- *
- * <p>⚠️ This registry was the one without the test, not the one without the bootstrap:
- * {@code MovementModifiers.bootstrap()} existed and was being called, and nothing anywhere checked
- * that it listed everything. The kind somebody adds and forgets to list is exactly the failure the
- * third test below catches, and it was catchable by nothing until now.
+ * <p>{@code MovementModifiers.bootstrap()} existed and was called, but nothing checked that it listed everything: a
+ * kind somebody adds and forgets to list is what {@link #everyModifierInThisBuildIsRegisteredByBootstrap} catches.
  */
 class MovementModifiersBootstrapTest {
 
@@ -62,15 +58,12 @@ class MovementModifiersBootstrapTest {
     }
 
     /**
-     * <b>The list in {@code bootstrap()} covers every {@link MovementModifier} that exists.</b>
+     * The list in {@code bootstrap()} covers every {@link MovementModifier} that exists, read off the compiled classes
+     * because a hand-kept list is the thing being checked.
      *
-     * <p>Read off the compiled classes rather than a hand-kept list, because a hand-kept list is the
-     * thing being checked.
-     *
-     * <p>⚠️ Against what {@code bootstrap()} LISTED, not against the live registry: registration is
-     * a side effect of class-loading and the tests here load every kind they exercise, so asking the
-     * registry would answer yes for a kind nobody listed and this guard would pass with the bug
-     * still in place.
+     * <p>Against what {@code bootstrap()} listed, not the live registry: registration is a side effect of
+     * class-loading and the tests here load every kind they exercise, so the registry would answer yes for a kind
+     * nobody listed and this guard would pass with the bug in place.
      */
     @Test
     void everyModifierInThisBuildIsRegisteredByBootstrap() throws Exception {

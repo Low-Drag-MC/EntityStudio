@@ -14,7 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Following a path, without a world</b> (doc 50 §5.4, §5.5): the request's ids and states as Unreal's, a request
+ * Following a path, without a world (doc 50 §5.4, §5.5): the request's ids and states as Unreal's, a request
  * replaced and a listener asking again from inside, reaching points and the goal, how fast it is asked to go, the end
  * of a partial path, being stuck and being off the way, and each kind of move as itself.
  */
@@ -483,7 +483,7 @@ class PathFollowerTest {
         assertTrue(notices.last().has(PathFollowingResult.PARTIAL_PATH));
 
         // at the end of an ordinary partial path — the foot of a wall — a frontier one round it is taken just the same
-        // (review C3: the rule went by the old path only)
+        // (the rule once went by the old path only)
         follower.requestMove(path(true, 0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK), PathFollower.Goal.at(30.5, 0, 0.5), 0);
         int told = notices.ids.size();
         follower.follow(body(4.5, 0, 0.5), DT, out);
@@ -514,7 +514,7 @@ class PathFollowerTest {
     /**
      * Going on through ground not built yet, a move gives up once it has walked eight times as far as its goal lay and
      * 128 blocks more — a goal nobody can reach is not walked round for ever (doc 50 §5.8) — and never more than 448
-     * blocks longer than straight, and 128 more (review D6). A body flung across has not walked it. A path through
+     * blocks longer than straight, and 128 more. A body flung across has not walked it. A path through
      * built ground is walked however long it is.
      */
     @Test
@@ -530,7 +530,7 @@ class PathFollowerTest {
             move(body, out);
         }
         assertTrue(notices.ids.isEmpty(), "still going, 180 blocks walked");
-        // flung forty blocks back along its way in a tick: no walk — counted, it would be past 208 at once (review U4)
+        // flung forty blocks back along its way in a tick: no walk — counted, it would be past 208 at once
         body.z -= 40;
         follower.follow(body, DT, out);
         assertTrue(notices.ids.isEmpty(), "still going after it was flung forty blocks back");
@@ -555,8 +555,8 @@ class PathFollowerTest {
         assertTrue(body.z > 299, "all 300 blocks: " + body.z);
 
         // and the walk before is not counted: from 300 blocks out, a frontier path back towards the goal is followed —
-        // its limit min(8 × 300, 300 + 448) + 128 from here — not given up at once (review C2: counted from the move's
-        // start, a long chase gave up the moment its goal stepped off the built ground)
+        // its limit min(8 × 300, 300 + 448) + 128 from here — not given up at once (counted from the move's start, a
+        // long chase once gave up the moment its goal stepped off the built ground)
         follower.setPath(frontier(0.5, 0, 300.5, START, 0.5, 0, 250.5, WALK));
         for (int i = 0; i < 20; i++) {
             follower.follow(body, DT, out);
@@ -565,8 +565,8 @@ class PathFollowerTest {
         assertEquals(told, notices.ids.size(), "still going, 300 blocks walked before");
 
         // a goal 300 blocks off across: the way round it grows no longer than 448 blocks past straight — given up at
-        // 300 + 448 + 128 = 876 blocks walked, not at 8 × 300 + 128 (review D6: an island across the water, its shore
-        // walked round for ten minutes)
+        // 300 + 448 + 128 = 876 blocks walked, not at 8 × 300 + 128 (without the cap, the shore of an island across the
+        // water was once walked round for ten minutes)
         follower.requestMove(
                 frontier(0.5, 0, 0.5, START, 0.5, 0, 1200.5, WALK), PathFollower.Goal.at(300.5, 0, 0.5), 0);
         body = body(0.5, 0, 0.5);
@@ -634,8 +634,8 @@ class PathFollowerTest {
 
     /**
      * Stuck detection switched part way through a move — Unreal's {@code SetBlockDetectionState}: switched on, the move
-     * under way is judged from then, from a first sample; switched off and on again, its samples start over (G3c review
-     * M1: switched from a script it waited for the next move).
+     * under way is judged from then, from a first sample; switched off and on again, its samples start over (switched
+     * from a script, it once waited for the next move).
      */
     @Test
     void stuckDetectionSwitchedDuringAMoveIsTakenUpAtOnceAndStartsOver() {
@@ -843,11 +843,11 @@ class PathFollowerTest {
         assertEquals(0, out.vy, "walking, the vertical is the ground's");
     }
 
-    // ---- the review round's (G3b) ----
+    // ---- corner cases ----
 
     /**
      * Passing near the goal on the wrong side of a wall is not being there: the goal is looked for only on the
-     * stretches within the acceptance radius of the way's end — Unreal's precise acceptance check (review S1).
+     * stretches within the acceptance radius of the way's end — Unreal's precise acceptance check.
      */
     @Test
     void theGoalIsLookedForOnlyOnTheStretchesNearTheEndOfTheWay() {
@@ -869,7 +869,7 @@ class PathFollowerTest {
         assertTrue(notices.last().isSuccess(), "2.24 across, on them: there");
     }
 
-    /** A move that ends while the body is in the air leaves it its jump, as Unreal's does (review S4). */
+    /** A move that ends while the body is in the air leaves it its jump, as Unreal's does. */
     @Test
     void aMoveThatEndsInTheAirDoesNotStopTheBodyThere() {
         PathFollower follower = new PathFollower();
@@ -891,7 +891,7 @@ class PathFollowerTest {
 
     /**
      * At the end of a partial path a whole one is taken however near its end lies across, and a partial one by how
-     * near it ends up and down too — the goal may be right overhead, up stairs not known before (review S5).
+     * near it ends up and down too — the goal may be right overhead, up stairs not known before.
      */
     @Test
     void aWholePathFoundAtThePartialEndIsTakenAndNearerCountsUpAndDown() {
@@ -921,7 +921,7 @@ class PathFollowerTest {
 
     /**
      * Knocked a block down off the ledge it walks along, it has left its way; walked up straightened stairs and on
-     * across a floor, a block and a half above the straight line between the ends, it has not (review S6).
+     * across a floor, a block and a half above the straight line between the ends, it has not.
      */
     @Test
     void aBlockDownOffALedgeIsOffTheWayAndStairsThenAFloorAreNot() {
@@ -939,7 +939,7 @@ class PathFollowerTest {
 
     /**
      * Nothing ends on a ladder — let go there, a body slides back down — and a rung is reached by getting to it, not
-     * by being half a block under it (review S7).
+     * by being half a block under it.
      */
     @Test
     void nothingEndsOnALadderAndARungHalfABlockUpIsNotReached() {
@@ -968,7 +968,7 @@ class PathFollowerTest {
         assertTrue(out.jump);
     }
 
-    /** Stuck detection keeps the world's time: a jump that fails over and over is stuck within seconds (review S9). */
+    /** Stuck detection keeps the world's time: a jump that fails over and over is stuck within seconds. */
     @Test
     void aJumpThatKeepsFailingIsStuckToo() {
         Notices notices = new Notices();

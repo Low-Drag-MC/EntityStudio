@@ -17,9 +17,9 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Gravity and up</b> (doc 43, R9.1) — Unreal's rules for resolving them
- * ({@code MoverComponent.cpp:2257-2300}), kept in the state so they are replayed, saved and sent, and
- * changed by an instant effect.
+ * Gravity and up (doc 43) — Unreal's rules for resolving them ({@code UMoverComponent::GetGravityAcceleration},
+ * {@code SetUpDirectionOverride}, {@code GetUpDirection}), kept in the state so they are replayed, saved and sent,
+ * and changed by an instant effect.
  */
 class GravityTest {
 
@@ -42,9 +42,9 @@ class GravityTest {
     }
 
     /**
-     * ⚠️ A world that pulls upward — vanilla's {@code GRAVITY} attribute may be negative — lifts the
-     * body; it does not turn it over. Up was worked out from the signed pull, so such a body stood
-     * on its head, and its pull along its new down had the same sign: it fell.
+     * A world that pulls upward — vanilla's {@code GRAVITY} attribute may be negative — lifts the body; it does not
+     * turn it over. Up was once worked out from the signed pull, so such a body stood on its head, and its pull
+     * along its new down had the same sign: it fell.
      */
     @Test
     void aWorldPullingUpwardLiftsTheBodyTheRightWayUp() {
@@ -68,7 +68,7 @@ class GravityTest {
         assertTrue(state.velocity.y > 0f, "and lifted: " + state.velocity);
     }
 
-    /** ⚠️ A gravity too large to square still has a direction: up is not the zero vector. */
+    /** A gravity too large to square still has a direction: up is not the zero vector. */
     @Test
     void aHugeGravityStillHasAnUp() {
         assertVec(0f, 1f, 0f, MovementUtils.upFromGravity(new Vector3f(0f, -3e20f, 0f), new Vector3f()), "up");
@@ -80,7 +80,7 @@ class GravityTest {
                 "sideways too");
     }
 
-    /** ⭐ Gravity alone turns up with it: up is away from gravity. */
+    /** Gravity alone turns up with it: up is away from gravity. */
     @Test
     void upIsAwayFromGravity() {
         GravityOverrides overrides = new GravityOverrides();
@@ -128,7 +128,7 @@ class GravityTest {
         assertFalse(overrides.setGravity(false, new Vector3f()), "and clearing twice changes nothing");
     }
 
-    /** ⚠️ It can arrive on a packet: a NaN here would be a NaN in every position after it. */
+    /** It can arrive on a packet: a NaN here would be a NaN in every position after it. */
     @Test
     void nothingNonFiniteIsTaken() {
         GravityOverrides overrides = new GravityOverrides();
@@ -154,7 +154,7 @@ class GravityTest {
 
     // ---- in the state ----
 
-    /** ⭐ Replayed, saved and sent: through the real schema and back, and a difference is a difference. */
+    /** Replayed, saved and sent: through the real schema and back, and a difference is a difference. */
     @Test
     void itTravelsWithTheState() {
         MoveState state = new MoveState();
@@ -219,8 +219,8 @@ class GravityTest {
     // ---- resolved for the step ----
 
     /**
-     * ⭐ The solver resolves up from the state before anything asks, and the mixer takes it: a move
-     * that overrides everything but the vertical keeps the mode's velocity along <b>this</b> up.
+     * The solver resolves up from the state before anything asks, and the mixer takes it: a move that overrides
+     * everything but the vertical keeps the mode's velocity along this up.
      */
     @Test
     void theStepResolvesUpAndTheMixerKeepsVerticalAlongIt() {

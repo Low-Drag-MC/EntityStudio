@@ -9,16 +9,14 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The wireframe is the shape.</b>
+ * The wireframe is the shape.
  *
- * <p>Every drawing of a volume — the editor's gizmo, F3+B, an open attack window, a notify's shape
- * being placed — goes through {@link ShapeOutline}, so an outline that does not match the volume is a
- * picture of a lie in four places at once. And the failure is <i>quiet</i>: a capsule drawn a radius
- * too tall looks like a capsule, and the author sizes it against the model until the drawing agrees
- * with their eye and the runtime does not.
+ * <p>Every drawing of a volume — the editor's gizmo, F3+B, an open attack window, a notify's shape being placed — goes
+ * through {@link ShapeOutline}, so an outline that does not match the volume is a picture of a lie in four places at
+ * once. And the failure is quiet: a capsule drawn a radius too tall looks like a capsule, and the author sizes it
+ * against the model until the drawing agrees with their eye and the runtime does not.
  *
- * <p>Asserted as geometry rather than as line counts wherever possible: a count would pass against
- * every wrong radius.
+ * <p>Asserted as geometry rather than as line counts wherever possible: a count would pass against every wrong radius.
  */
 class ShapeOutlineTest {
 
@@ -28,10 +26,9 @@ class ShapeOutlineTest {
     void aBoxIsTwelveDistinctEdgesOverAllEightCorners() {
         List<float[]> lines = ShapeOutline.edges(EsShape.box(1f, 2f, 3f));
         assertEquals(12, lines.size(), "a cube has twelve edges");
-        // ⚠️⚠️ Distinct edges and all eight corners, not merely "twelve lines that each look like an
-        // edge". Review broke the earlier version on paper: duplicating one entry of the pair table and
-        // dropping another kept the count at twelve and every corner at its half extents, so a box drawn
-        // with one edge missing and one doubled was green.
+        // distinct edges and all eight corners, not merely "twelve lines that each look like an edge": duplicating one
+        // entry of the pair table and dropping another keeps the count at twelve and every corner at its half
+        // extents, so a box drawn with one edge missing and one doubled would be green
         Set<String> edges = new HashSet<>();
         Set<String> corners = new HashSet<>();
         for (float[] line : lines) {
@@ -67,13 +64,13 @@ class ShapeOutlineTest {
     }
 
     /**
-     * ⚠️ Every point of a sphere's outline is exactly a radius from the middle — and the three rings are
-     * in three <b>different</b> planes.
+     * Every point of a sphere's outline is exactly a radius from the middle — and the three rings are in three
+     * different planes.
      *
-     * <p>⚠️⚠️ The plane count is the half review broke on paper: make all three circles the same one and
-     * the count is still {@code 3 × SEGMENTS} and every point is still exactly a radius out, so a sphere
-     * drawn as one flat disc outline three times over was green. That is precisely the failure the
-     * builder's own note names — "an author placing a sphere is judging where its edge is".
+     * <p>The plane count matters: make all three circles the same one and the count is still {@code 3 × SEGMENTS} and
+     * every point still exactly a radius out, so a sphere drawn as one flat disc outline three times over would be
+     * green. That is the failure {@link ShapeOutline}'s own note names — "an author placing a sphere is judging where
+     * its edge is".
      */
     @Test
     void aSpheresThreeRingsSitOnItsSurfaceInThreeDifferentPlanes() {
@@ -99,11 +96,11 @@ class ShapeOutlineTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A capsule's rings are at ±halfHeight and its caps stand on top of them.</b>
+     * A capsule's rings are at ±halfHeight and its caps stand on top of them.
      *
-     * <p>Which is what the field means to the runtime, and the thing every drawing of a capsule gets
-     * wrong in the same direction: rings at {@code ±(halfHeight + radius)} draw a capsule shorter than
-     * the one being swept, so an author shortens a volume that was already right.
+     * <p>Which is what the field means to the runtime, and the thing every drawing of a capsule gets wrong in the same
+     * direction: rings at {@code ±(halfHeight + radius)} draw a capsule shorter than the one being swept, so an author
+     * shortens a volume that was already right.
      */
     @Test
     void aCapsulesRingsAreAtItsHalfHeightAndItsCapsReachARadiusFurther() {
@@ -120,8 +117,8 @@ class ShapeOutlineTest {
                 float y = line[end * 3 + 1];
                 highest = Math.max(highest, y);
                 lowest = Math.min(lowest, y);
-                // ⚠️ Anywhere on the capsule, not just the rings: this is the test that a point never
-                // leaves the surface, which is what a wrong cap arc does
+                // anywhere on the capsule, not just the rings: this is the test that a point never leaves the surface,
+                // which is what a wrong cap arc does
                 assertTrue(
                         distanceToSurface(line, end, radius, halfHeight) < 1e-3f,
                         "a point off the capsule's surface: " + line[end * 3] + ", " + y + ", " + line[end * 3 + 2]);
@@ -134,9 +131,8 @@ class ShapeOutlineTest {
         }
         assertEquals(halfHeight + radius, highest, 1e-3f, "the cap stands a radius above the ring");
         assertEquals(-(halfHeight + radius), lowest, 1e-3f);
-        // ⚠️ Counted per end, not together: "at least two rings' worth of points at ±halfHeight" would
-        // survive losing one ring entirely, since the other one plus the side lines and the caps' first
-        // points make the total up on their own.
+        // counted per end, not together: "at least two rings' worth of points at ±halfHeight" would survive losing one
+        // ring entirely, since the other one plus the side lines and the caps' first points make the total up
         assertTrue(
                 onTopRing >= ShapeOutline.SEGMENTS,
                 "the top ring is drawn at the half height: " + onTopRing + " points");

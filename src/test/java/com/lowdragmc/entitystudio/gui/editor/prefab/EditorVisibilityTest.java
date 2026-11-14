@@ -8,12 +8,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The Hierarchy's eye belongs to a document, and the set it is kept in does not.</b>
+ * The Hierarchy's eye belongs to a document, and the set it is kept in does not.
  *
- * <p>A window can hold several editors at once (LDLib2 opens a second one when a second project is
- * loaded into it), and this set is a process-wide static. Closing a document used to {@code clear()}
- * it, so opening a second project turned every object the <i>other</i> editor had hidden back on,
- * with nothing on screen to say why.
+ * <p>A window can hold several editors at once (LDLib2 opens a second one when a second project is loaded into it),
+ * and this set is a process-wide static. Closing a document once {@code clear()}ed it, so opening a second project
+ * turned every object the other editor had hidden back on, with nothing on screen to say why.
  */
 class EditorVisibilityTest {
 

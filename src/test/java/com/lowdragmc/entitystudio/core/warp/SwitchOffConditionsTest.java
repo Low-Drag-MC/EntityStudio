@@ -157,9 +157,9 @@ class SwitchOffConditionsTest {
     }
 
     /**
-     * <b>Whether a body would let go of a target, asked without letting go</b> — what a server holds the steering
-     * client's aim to ({@code MotionWarpingIntentBlock.hold}): a {@code Cancel Warping} condition that holds there, and
-     * nothing else; nothing is cancelled, frozen or marked by asking.
+     * Whether a body would let go of a target, asked without letting go: what a server holds the steering client's aim
+     * to ({@code MotionWarpingIntentBlock.hold}). A {@code Cancel Warping} condition that holds there, and nothing
+     * else; nothing is cancelled, frozen or marked by asking.
      */
     @Test
     void wouldLetGoIsAskedWithoutLettingGo() {

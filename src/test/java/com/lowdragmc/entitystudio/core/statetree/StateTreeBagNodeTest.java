@@ -20,7 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A node whose properties are a bag</b> — the shape a graph-written node has (doc 52 §4.1, Unreal's Blueprint node, whose
+ * A node whose properties are a bag — the shape a graph-written node has (doc 52 §4.1, Unreal's Blueprint node, whose
  * instance data is an object of the Blueprint's class): a new one starts as its node's layout; the compiler holds its
  * Inputs, Contexts and Outputs to Unreal's rules; values flow through the bags at run time; a property renamed where the
  * layout comes from keeps what is bound to and from it, by its id; one removed drops what is bound into it, and a binding
@@ -294,7 +294,7 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         assertEquals(List.of("First hound 21 first", "Second hound 42 "), SEEN);
     }
 
-    /** ⚠️ Not Unreal's, which looks by name first: two properties that swapped names keep their own bindings. */
+    /** Not Unreal's, which looks by name first: two properties that swapped names keep their own bindings. */
     @Test
     void twoPropertiesThatSwappedNamesKeepTheirOwnBindings() {
         Tree t = tree(true);
@@ -577,7 +577,7 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
 
     /**
      * A node with no name of its own goes by the name it gives — in the editor, in the compiler's messages, at runtime —
-     * as Unreal's Blueprint node goes by its class's ({@code StateTreeEditorNode.cpp:201-234}); one given a name, by that.
+     * as Unreal's Blueprint node goes by its class's ({@code FStateTreeEditorNode::GetName}); one given a name, by that.
      */
     @Test
     void aNodeGoesByTheNameItGivesWhenItHasNoneOfItsOwn() {

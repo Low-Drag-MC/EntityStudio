@@ -15,22 +15,15 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * ⭐⭐⭐ <b>The mover asks its controller</b> — Unreal's {@code APawn::IsMoveInputIgnored}, which is
- * the single line {@code GetController() != nullptr && GetController()->IsMoveInputIgnored()}
- * ({@code Pawn.cpp:810}), and the gate it feeds in {@code Internal_AddMovementInput}.
+ * The mover asks its controller: Unreal's {@code APawn::IsMoveInputIgnored}, the single line
+ * {@code GetController() != nullptr && GetController()->IsMoveInputIgnored()}, and the gate it feeds in
+ * {@code Internal_AddMovementInput}. The counter is on one component and the push is refused on another; a lookup
+ * that found the wrong object, or none, would leave every lock silently doing nothing.
  *
- * <p>This is the join the controller refactor created, so nothing older is holding it: the counter
- * is on one component and the push is refused on another, and a lookup that found the wrong object
- * — or none — would leave every lock silently doing nothing.
- *
- * <h2>⚠️⚠️⚠️ What this file replaced could not fail</h2>
- *
- * <p>The test that used to cover the last case here asserted {@code requestedMove().length() == 0}
- * immediately after {@code addInputVector}, and <b>that is zero no matter what</b>:
- * {@code requestedMove} reads {@code pending.intent}, which only {@link MovementComponent#consumeInput}
- * ever fills. It passed with the lock, without the lock, and would have passed with
- * {@code addInputVector} deleted. Every case below takes the tick first, which is the only reason
- * any of them can go red.
+ * <p>Every case takes the tick first ({@link #pushed}), the only reason any of them can go red:
+ * {@code requestedMove} reads {@code pending.intent}, which only {@link MovementComponent#consumeInput} fills, so
+ * asserting it right after {@code addInputVector} is zero with or without the lock, or with {@code addInputVector}
+ * deleted. A test here once did exactly that.
  */
 class MoveInputGateTest {
 
@@ -64,10 +57,8 @@ class MoveInputGateTest {
     }
 
     /**
-     * ⚠️ <b>No controller is not a lock.</b> Unreal's pawn answers {@code false} for an unpossessed
-     * one, and every prefab authored before the controller component existed is in exactly that
-     * state: a body that stopped walking because nobody had added a component would be this
-     * refactor breaking every world that already exists.
+     * No controller is not a lock. Unreal's pawn answers {@code false} for an unpossessed one, and every prefab
+     * authored before the controller component existed is in that state: they must not stop walking.
      */
     @Test
     void aMoverWithNoControllerIsNotIgnored() {
@@ -79,8 +70,8 @@ class MoveInputGateTest {
     }
 
     /**
-     * ⚠️ A controller on the prefab that is switched off is the same as no controller — the counters
-     * are released when it stops running, and the search only looks at running components.
+     * A controller on the prefab that is switched off is the same as no controller: the counters are released when it
+     * stops running, and the search only looks at running components.
      */
     @Test
     void aSwitchedOffControllerHoldsNothing() {
@@ -97,14 +88,9 @@ class MoveInputGateTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A push made before the lock still lands</b>, and the tick after it does not — one tick
-     * of walking, which is Unreal's window too: it gates {@code AddMovementInput} and nothing
-     * downstream of it.
-     *
-     * <p>There was a clear-on-engage that closed this, and it had to go when {@code force} arrived:
-     * a second gate at consume time cannot tell a forced push from an ordinary one, so it swallowed
-     * the conveyor along with the walk. Pinned rather than left unstated, because "the lock is not
-     * retroactive" is exactly the kind of thing somebody reimplements by accident.
+     * A push made before the lock still lands, and the tick after it does not: one tick of walking, which is Unreal's
+     * window too, since it gates {@code AddMovementInput} and nothing downstream of it. Pinned because "the lock is
+     * not retroactive" is easy to undo by accident with a clear-on-engage.
      */
     @Test
     void aPushMadeBeforeTheLockStillLandsAndTheNextOneDoesNot() {
@@ -120,19 +106,14 @@ class MoveInputGateTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The request that travels says nothing about walking either.</b>
+     * The request that travels says nothing about walking either. A producer does not call {@code addInputVector}; it
+     * writes forward and strafe into the request the mover assembles, which is recorded and sent upstream. So zeroing
+     * it at the gather decides what the server is told: without it a client that locked its own movement still asks
+     * the server to walk, the server has no lock of its own, and the body walks while the client insists it stands
+     * still, a correction storm that presents as a network problem.
      *
-     * <p>A producer does not call {@code addInputVector} — it writes forward and strafe into the
-     * request the mover is assembling — and that request is <b>recorded and sent upstream</b>. So
-     * zeroing it at the gather is not a second helping of the same gate: it decides what the server
-     * is told. Leave it out and a client that locked its own movement still asks the server to walk,
-     * the server has no lock of its own to refuse with, and the body walks while the client insists
-     * it is standing still. That is a correction storm, and it presents as a network problem.
-     *
-     * <p>⚠️ This is the only thing holding that line. The end-to-end version in
-     * {@code ControllerGameTest} passes with the zeroing deleted, because the request loops back
-     * through {@code MoveIntent.applyTo} into the gate it already has — which is exactly the shape
-     * of "covered twice, and the important half not at all".
+     * <p>The only test holding that line: the end-to-end one in {@code ControllerGameTest} passes with the zeroing
+     * deleted, because the request loops back through {@code MoveIntent.applyTo} into the gate it already has.
      */
     @Test
     void theRequestAProducerBuiltCarriesNoWalkWhileTheLockIsHeld() {
@@ -194,9 +175,9 @@ class MoveInputGateTest {
     }
 
     /**
-     * ⚠️ <b>A velocity and a suggested mode last the tick they were given for</b>, like everything
-     * else in the intent. Latched, a path follower that stopped asking would keep the body going
-     * for ever, and a suggestion would be a standing order.
+     * A velocity and a suggested mode last the tick they were given for, like everything else in the intent. Latched,
+     * a path follower that stopped asking would keep the body going for ever, and a suggestion would be a standing
+     * order.
      */
     @Test
     void aVelocityAndASuggestionLastOneTick() {
@@ -219,13 +200,10 @@ class MoveInputGateTest {
     }
 
     /**
-     * ⭐ <b>A lock takes the walk and not the shove.</b> Unreal needs a {@code bForce} flag on
-     * {@code AddMovementInput} because a forced push goes through the same funnel there; here a
-     * conveyor, a wind volume or a knockback is a <b>layered move</b>, which never touches this
-     * method — so the same guarantee falls out of the architecture instead of out of a parameter.
-     *
-     * <p>Asserted rather than assumed, because "the lock does not eat a knockback" is the kind of
-     * thing that is true by accident until somebody routes a shove through the input vector.
+     * A lock takes the walk and not the shove. Unreal needs a {@code bForce} flag on {@code AddMovementInput} because a
+     * forced push goes through the same funnel there; here a conveyor, a wind volume or a knockback is a layered move,
+     * which never touches it, so the guarantee comes from the architecture instead of a parameter. Asserted because it
+     * holds only until somebody routes a shove through the input vector.
      */
     @Test
     void aLockTakesTheWalkAndNotTheShove() {

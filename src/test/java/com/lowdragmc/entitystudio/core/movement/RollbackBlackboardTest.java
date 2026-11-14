@@ -12,7 +12,7 @@ import com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.RollbackPolic
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The rollback blackboard</b> — Unreal's {@code URollbackBlackboard}, rule by rule: entries are
+ * The rollback blackboard — Unreal's {@code URollbackBlackboard}, rule by rule: entries are
  * declared with policies, a frame's writes become visible when it ends, a value is readable for as
  * long as its persistence says, a rollback erases what was written at or after the frame rewound
  * to and keeps the rest, and a prediction writes nothing that outlives it.
@@ -66,7 +66,7 @@ class RollbackBlackboardTest {
         assertNull(readIn(board, 2), "still current-frame-only");
     }
 
-    /** Unreal's three presets, policy for policy ({@code RollbackBlackboardLibrary.cpp:8-37}). */
+    /** Unreal's three presets, policy for policy ({@code URollbackBlackboardLibrary::Make*EntrySettings}). */
     @Test
     void thePresetsAreUnreals() {
         assertEquals(
@@ -105,7 +105,7 @@ class RollbackBlackboardTest {
 
     // ---- frames ----
 
-    /** ⭐ What a frame writes is what the world reads once it has ended. */
+    /** What a frame writes is what the world reads once it has ended. */
     @Test
     void aFramesWriteIsReadOnceItEnds() {
         RollbackBlackboard board = board(EntrySettings.defaults());
@@ -164,7 +164,7 @@ class RollbackBlackboardTest {
     // ---- rollback ----
 
     /**
-     * ⭐⭐ A rollback erases what was written at or after the frame rewound to, and keeps what came
+     * A rollback erases what was written at or after the frame rewound to, and keeps what came
      * before it.
      */
     @Test
@@ -218,7 +218,7 @@ class RollbackBlackboardTest {
     // ---- prediction ----
 
     /**
-     * ⭐ A prediction reads the live value, writes into its own slot, and leaves nothing behind —
+     * A prediction reads the live value, writes into its own slot, and leaves nothing behind —
      * not for the world, and not for the next prediction.
      */
     @Test
@@ -243,7 +243,7 @@ class RollbackBlackboardTest {
     // ---- restarting ----
 
     /**
-     * ⭐ A restart forgets the values and keeps the entries, so a simulation counting from zero again
+     * A restart forgets the values and keeps the entries, so a simulation counting from zero again
      * is not reading — or failing to read — values stamped in another numbering.
      */
     @Test

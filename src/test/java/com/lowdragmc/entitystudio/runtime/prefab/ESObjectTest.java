@@ -33,10 +33,8 @@ import org.junit.jupiter.api.Test;
 class ESObjectTest {
 
     /**
-     * Two objects that look alike are two objects.
-     *
-     * <p>The Hierarchy's tree nodes are value-equal over their key, and the TreeList keys its
-     * expansion and selection sets on them — so value equality here would silently collapse two
+     * Two objects that look alike are two objects. The Hierarchy's tree nodes are value-equal over their key, and the
+     * TreeList keys its expansion and selection sets on them, so value equality here would silently collapse two
      * same-named siblings into one row.
      */
     @Test
@@ -77,11 +75,9 @@ class ESObjectTest {
     }
 
     /**
-     * The accessors hand out the live vectors, and the matrix follows a later in-place write.
-     *
-     * <p>That is what lets a per-frame pose flush cost no allocation. A cached matrix invalidated
-     * only inside the setters would go stale here, and a stale bone matrix looks exactly like an
-     * animation bug rather than a caching one.
+     * The accessors hand out the live vectors, and the matrix follows a later in-place write, which lets a per-frame
+     * pose flush cost no allocation. A cached matrix invalidated only inside the setters would go stale here, and a
+     * stale bone matrix looks like an animation bug rather than a caching one.
      */
     @Test
     void transformAccessorsAreLiveAndMatricesFollow() {
@@ -248,12 +244,10 @@ class ESObjectTest {
     }
 
     /**
-     * <b>A nested prefab is posed by the nearest pose source</b>: its own if it carries one,
-     * otherwise whatever poses the object it hangs from — how far a Unity Animator reaches.
-     *
-     * <p>This used to stop at the nested prefab, for a reason that no longer holds: a mesh found the
-     * pose it skinned to by this search, and a model with no animation of its own would have skinned
-     * to the host's joints. A rig is stated now, not searched for (see {@link PoseSourceComponent}).
+     * A nested prefab is posed by the nearest pose source: its own if it carries one, otherwise whatever poses the
+     * object it hangs from, as far as a Unity Animator reaches. It once stopped at the nested prefab because a mesh
+     * found the pose it skinned to by this search; a rig is stated now, not searched for (see
+     * {@link PoseSourceComponent}).
      */
     @Test
     void aNestedPrefabIsPosedByTheNearestPoseSource() {
@@ -280,13 +274,10 @@ class ESObjectTest {
     }
 
     /**
-     * <b>A search down goes straight through a nested prefab.</b>
-     *
-     * <p>It used to stop at the top of one, which is the rule the user overturned for Unity's (doc 42
-     * §7.1): the use that matters most is a character that carries the blueprint, the mover and the
-     * colliders with its model nested inside, and every one of those finds what it works on by
-     * searching down into the model. The price is knowingly paid — a sword hung off a hand is part of
-     * the character's tree, and what the character finds in its tree includes the sword's.
+     * A search down goes straight through a nested prefab. It once stopped at the top of one; the user overturned
+     * that for Unity's rule (doc 42 §7.1): a character carries the blueprint, the mover and the colliders with its
+     * model nested inside, and each finds what it works on by searching down into the model. The price is knowingly
+     * paid: what the character finds in its tree includes a sword hung off its hand.
      */
     @Test
     void aSearchDownGoesThroughANestedPrefab() {
@@ -334,7 +325,7 @@ class ESObjectTest {
     }
 
     /**
-     * <b>And up</b>: something inside a nested prefab finds what the prefab around it carries — the
+     * And up: something inside a nested prefab finds what the prefab around it carries — the
      * blueprint inside a nested model finding the character's mover. The nearest one still wins, so
      * a nested prefab that carries its own is answered by its own.
      */
@@ -364,13 +355,10 @@ class ESObjectTest {
     }
 
     /**
-     * <b>A rejected match must not end the search.</b>
-     *
-     * <p>The singular search returns the first hit, and its callers then ask whether that hit is any
-     * good — is it switched on, is it the one in charge. Asking afterwards throws away the rest of
-     * the tree: a disabled component sitting earlier in document order made the whole prefab look as
-     * if it carried none, and what a caller does with "none" is hand the entity back to vanilla. The
-     * predicate has to be inside the walk, not after it.
+     * A rejected match must not end the search. Asking whether the singular search's first hit is any good (switched
+     * on, in charge) after the walk throws away the rest of the tree: a disabled component earlier in document order
+     * made the whole prefab look as if it carried none, and a caller hands "none" back to vanilla. The predicate has
+     * to be inside the walk.
      */
     @Test
     void aRejectedMatchDoesNotEndTheSearch() {
@@ -397,10 +385,9 @@ class ESObjectTest {
             return TYPE;
         }
 
-        // ⚠️ Written by hand. Placing a nested prefab copies every component through its data, and
-        // the inherited writer is LDLib2's, which needs an accessor registry this class does not
-        // install — green in the full suite, because some other class had installed it first, and
-        // red run on its own.
+        // Written by hand: placing a nested prefab copies every component through its data, and the inherited
+        // writer is LDLib2's, which needs an accessor registry this class does not install (green in the full suite
+        // because another class installed it first, red run on its own).
         @Override
         public CompoundTag serialize() {
             return new CompoundTag();
@@ -479,16 +466,14 @@ class ESObjectTest {
     }
 
     /**
-     * One pose source per object, refused at the tree rather than at each call site.
+     * One pose source per object, refused at the tree rather than at each call site. {@link ESObject#findPoseSource()}
+     * returns the nearest source, so a second one on the same object never blends: it hides the first, and the loser
+     * keeps evaluating with nothing reading it. Code that swaps a source strips the old one first (the examples remove
+     * the imported clip component before adding a blueprint); this is the half that holds when nothing strips it (a
+     * hand-edited or older save deserializing both).
      *
-     * <p>{@link ESObject#findPoseSource()} returns <i>the</i> nearest source, so a second one on the same
-     * object never blends — it hides the first, and the loser keeps evaluating with nothing reading
-     * it. The ABP preview strips the imported clip component before adding its blueprint for exactly
-     * this reason; this is the half that holds when the strip is not there (a hand-edited or older
-     * save deserializing both).
-     *
-     * <p>The second source is deliberately a <b>different class</b>: a second {@code FakePose} would
-     * be turned away by the one-component-per-class rule first and prove nothing about this one.
+     * <p>The second source is deliberately of a different class and type, so nothing but the pose-source rule can be
+     * what refuses it.
      */
     @Test
     void aSecondPoseSourceOnOneObjectIsRefused() {
@@ -559,7 +544,7 @@ class ESObjectTest {
         public void deserialize(CompoundTag tag) {}
     }
 
-    /** A second pose source of a different class — what the one-per-class rule does not catch. */
+    /** A second pose source of a different class and type. */
     private static final class OtherPose extends FakePose {
         private OtherPose(Skeleton skeleton) {
             super(skeleton);
@@ -572,7 +557,7 @@ class ESObjectTest {
     }
 
     static {
-        // deepCopy round-trips components through the registry
+        // copy() round-trips components through the registry
         ESComponents.register("fake_pose", () -> new FakePose(twoJointSkeleton()));
     }
 

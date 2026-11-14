@@ -121,7 +121,7 @@ class ModelImportTest {
     }
 
     /**
-     * ⚠️ A material written out on its own has to find its texture. Inside a cache the texture is
+     * A material written out on its own has to find its texture. Inside a cache the texture is
      * found by name among the caches; out here that would draw untextured, so the material names
      * the file written beside it.
      */

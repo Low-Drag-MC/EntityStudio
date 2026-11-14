@@ -8,7 +8,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What a press does to a combo</b> — doc 57 §11.3, as {@link ComboRules} answers it from the graph, the move playing
+ * What a press does to a combo — doc 57 §11.3, as {@link ComboRules} answers it from the graph, the move playing
  * and where its montage is.
  */
 class ComboRulesTest {

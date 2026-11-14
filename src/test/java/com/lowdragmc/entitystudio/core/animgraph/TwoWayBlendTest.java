@@ -168,9 +168,9 @@ class TwoWayBlendTest {
     // ---- Option
 
     /**
-     * Reset Child On Activation: a pose coming back from no weight starts from its beginning — <b>before</b> the update
-     * it comes back on (Unreal's {@code .cpp:67-84}), so that update's time is played from the start: 0.1 s in, not
-     * reset afterwards to 0 and not 0.6 s in.
+     * Reset Child On Activation: a pose coming back from no weight starts from its beginning — before the update
+     * it comes back on (Unreal's {@code FAnimNode_TwoWayBlend::Update_AnyThread}), so that update's time is played
+     * from the start: 0.1 s in, not reset afterwards to 0 and not 0.6 s in.
      */
     @Test
     void resetChildOnActivationRestartsAPoseThatComesBack() {

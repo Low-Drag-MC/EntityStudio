@@ -14,7 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The common conditions, run in a tree</b> — ours, against Unreal's {@code StateTreeCommonConditions.cpp} and
+ * The common conditions, run in a tree — ours, against Unreal's {@code StateTreeCommonConditions.cpp} and
  * {@code CompareNumbers} ({@code StateTreeConditionHelpers.h}): every operator, inverted or not, each Left bound to a
  * root parameter. Unreal's tests never use LessOrEqual or NotEqual and never run the float comparison.
  */

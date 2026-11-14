@@ -70,10 +70,10 @@ class ScriptFileTest {
     /**
      * Only a {@code file(./ldlib2/assets/…)} reference names a file; everything else is null.
      *
-     * <p>⚠️ Now with a reference that <b>does</b> resolve. Seven assertions that a reference is not
-     * a file and none that any reference is, is a shape {@code return null;} satisfies completely —
-     * and "this asset is not here" is a state the design tolerates quietly, so a {@code fileFor}
-     * that had stopped working would look exactly like a server with no scripts saved.
+     * <p>With a reference that does resolve: assertions that a reference is not a file and none that any reference is,
+     * is a shape {@code return null;} satisfies completely — and "this asset is not here" is a state the design
+     * tolerates quietly, so a {@code fileFor} that had stopped working would look exactly like a server with no
+     * scripts saved.
      */
     @Test
     void onlyAFileReferenceUnderTheAssetsFolderNamesAFile(@TempDir Path assets) {

@@ -83,10 +83,9 @@ class SkeletonWarpPointsTest {
         assertEquals(-1f, out[0], EPS);
         assertEquals(0f, out[2], EPS);
         assertEquals(0f, out[3], EPS);
-        // at the end the hand is at +x 2 and has turned +90° about +y of its own; the root's turn
-        // is root motion, not pose, so the root still faces −z. ⚠️ In the HAND's frame: the root is
-        // two units off to the hand's side — (0, 0, −2), not the (−2, 0, 0) that is the same
-        // difference left in model space, and what "two units away" was equally true of
+        // at the end the hand is at +x 2 and has turned +90° about +y of its own; the root's turn is root motion, not
+        // pose, so the root still faces −z. In the hand's frame the root is two units off to its side, (0, 0, −2),
+        // not the (−2, 0, 0) of the same difference left in model space, of which "two units away" is equally true
         assertTrue(points.rootRelativeToBone("hand", 1f, out));
         assertEquals(0f, out[0], EPS, "in the hand's own frame");
         assertEquals(-2f, out[2], EPS);

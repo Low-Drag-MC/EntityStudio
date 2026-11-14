@@ -17,11 +17,10 @@ import org.junit.jupiter.api.Test;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>The drawing has to say what the component says.</b>
+ * The drawing has to say what the component says.
  *
- * <p>A gizmo exists to be looked at, so the failure mode is not a crash — it is a picture that is
- * confidently wrong, and an author who drags an object to where the drawing told them the camera
- * would be. These are the numbers behind the drawing; where the camera <i>is</i> is
+ * <p>A gizmo's failure is not a crash but a confidently wrong picture, and an author who drags an object to where
+ * the drawing said the camera would be. These are the numbers behind the drawing; where the camera is is
  * {@code CameraComponent.restView}'s, held by {@code CameraAimGameTest} and {@code es_camera}.
  */
 class CameraGizmoTest {
@@ -40,8 +39,8 @@ class CameraGizmoTest {
     }
 
     /**
-     * ⭐ The angle at the apex <b>is</b> the field of view, which is the whole claim the drawing
-     * makes. A frustum drawn at a fixed spread would look like a camera and mean nothing.
+     * The angle at the apex is the field of view, which is the whole claim the drawing makes. A frustum drawn at a
+     * fixed spread would look like a camera and mean nothing.
      */
     @Test
     void theSpreadIsTheFieldOfView() {
@@ -69,7 +68,7 @@ class CameraGizmoTest {
     }
 
     /**
-     * ⭐⭐ An arm is drawn from its object up to the pivot and back to its end — the path the game's
+     * An arm is drawn from its object up to the pivot and back to its end — the path the game's
      * camera takes — for a body standing still: a player's eyes, the arm's length behind them.
      */
     @Test
@@ -122,7 +121,7 @@ class CameraGizmoTest {
     }
 
     /**
-     * ⚠️⚠️ The pick box is the marker, <b>on the lens</b>, in the terms the proxy reads it in:
+     * The pick box is the marker, on the lens, in the terms the proxy reads it in:
      * relative to the object's origin and at its scale, which the proxy puts back. The camera sits on
      * an object both moved and scaled in a tree, so the subtraction and the scale are both on the path
      * — and the lens is where third person puts a camera with no arm: four blocks behind the eyes the

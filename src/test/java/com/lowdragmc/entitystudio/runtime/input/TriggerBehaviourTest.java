@@ -20,11 +20,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * What each built-in trigger actually does, at one tick per 50 ms.
- *
- * <p>The tick length is the real one, because half of these are about time and a test at some other
- * rate would certify a rounding behaviour the game never sees. The clock is driven by hand
- * ({@link TestContext}), so no test here sleeps.
+ * What each built-in trigger actually does, stepped 50 ms at a time. The game evaluates triggers once per rendered
+ * frame, at whatever rate that is; here the clock is driven by hand ({@link TestContext}), so no test sleeps.
  */
 class TriggerBehaviourTest {
 
@@ -62,12 +59,12 @@ class TriggerBehaviourTest {
     }
 
     /**
-     * ⚠️ <b>The sub-tick tap, which has no level change to see.</b>
+     * The tap inside one evaluation, which has no level change to see.
      *
-     * <p>This runtime samples once per simulation tick. A key pressed and released inside 50 ms is
-     * therefore down at neither end of the tick, and a level comparison sees nothing at all — while
-     * a person sees a key they definitely pressed do nothing. The press count from the frame-level
-     * callback is the whole fix, and this is the only test that would notice it being dropped.
+     * <p>This runtime samples the key once per evaluation. A key pressed and released between two is down at neither,
+     * and a level comparison sees nothing at all — while a person sees a key they definitely pressed do nothing. The
+     * press count from the key callback is the whole fix, and this is the only test that would notice it being
+     * dropped.
      */
     @Test
     void pressedCatchesATapThatFitsInsideOneTick() {
@@ -113,11 +110,9 @@ class TriggerBehaviourTest {
     }
 
     /**
-     * ⚠️ The deviation from Unreal, asserted rather than left as a comment.
-     *
-     * <p>{@code UInputTriggerHold} compares {@code HeldDuration >= HoldTimeThreshold}, which at a
-     * threshold of zero is true for ever — so the action fires permanently after the first press.
-     * Zero is a number an author can type into the field.
+     * The deviation from Unreal, asserted rather than left as a comment. {@code UInputTriggerHold} compares
+     * {@code HeldDuration >= HoldTimeThreshold}, which at a threshold of zero is true for ever — so the action fires
+     * permanently after the first press. Zero is a number an author can type into the field.
      */
     @Test
     void aHoldOfZeroSecondsStillStopsWhenReleased() {
@@ -169,7 +164,7 @@ class TriggerBehaviourTest {
         assertEquals(TriggerState.TRIGGERED, states[4], "the second tap completes it");
     }
 
-    /** ⚠️ Too slow is not a double tap, and the window has to actually expire. */
+    /** Too slow is not a double tap, and the window has to actually expire. */
     @Test
     void twoTapsTooFarApartAreTwoSingleTaps() {
         RepeatedTapTrigger doubleTap = new RepeatedTapTrigger();
@@ -179,9 +174,8 @@ class TriggerBehaviourTest {
 
         TriggerState[] states = run(doubleTap, new TestContext(), true, false, false, false, false, true, false);
         assertEquals(TriggerState.NONE, states[4], "the window closes with nothing in it");
-        // ⚠️ Ongoing, not None: the late tap is not a failure, it is the first tap of a NEW
-        // sequence. Asserting None here — which the first version of this test did — would have been
-        // asserting that a double tap can never be started twice
+        // Ongoing, not None: the late tap is not a failure, it is the first tap of a new sequence.
+        // Asserting None here would be asserting that a double tap can never be started twice
         assertEquals(
                 TriggerState.ONGOING,
                 states[6],
@@ -190,8 +184,8 @@ class TriggerBehaviourTest {
     }
 
     /**
-     * ⭐ <b>Minecraft's double tap: the second press fires it, the moment it goes down</b>, and
-     * holding it on afterwards neither fires it again nor takes it back.
+     * Minecraft's double tap: the second press fires it, the moment it goes down, and holding it on afterwards neither
+     * fires it again nor takes it back.
      */
     @Test
     void aRepeatedPressFiresOnTheSecondPressWhileItIsHeld() {
@@ -210,7 +204,7 @@ class TriggerBehaviourTest {
         assertEquals(0.4f, copy.repeatSeconds, 0f);
     }
 
-    /** ⚠️ No hold limit — vanilla has none: a first press held past a tap's 0.2 s still counts. */
+    /** No hold limit — vanilla has none: a first press held past a tap's 0.2 s still counts. */
     @Test
     void aRepeatedPressDoesNotCareHowLongAPressIsHeld() {
         TriggerState[] states = run(new RepeatedPressTrigger(), new TestContext(), true, true, true, true, false, true);
@@ -238,11 +232,9 @@ class TriggerBehaviourTest {
     }
 
     /**
-     * ⚠️ The interval is deliberately <b>not</b> a whole number of ticks.
-     *
-     * <p>0.10 with a 0.05 tick puts every comparison exactly on the boundary, where accumulated
-     * float error decides the answer — so the test would be asserting the rounding behaviour of one
-     * machine's adds. 0.12 lands the pulses unambiguously between ticks.
+     * The interval is deliberately not a whole number of ticks. 0.10 with a 0.05 tick puts every comparison exactly
+     * on the boundary, where accumulated float error decides the answer — so the test would be asserting the rounding
+     * behaviour of one machine's adds. 0.12 lands the pulses unambiguously between ticks.
      */
     @Test
     void pulseFiresOnAnInterval() {
@@ -297,11 +289,9 @@ class TriggerBehaviourTest {
     }
 
     /**
-     * ⚠️ <b>The blocker is the half people forget.</b>
-     *
-     * <p>With "Space = jump" and "Shift+Space = dodge", jump must go quiet while Shift is down or
-     * the two fire together. This asserts the blocker refuses the action even though a perfectly
-     * good explicit trigger is met.
+     * The blocker is the half people forget. With "Space = jump" and "Shift+Space = dodge", jump must go quiet while
+     * Shift is down or the two fire together. This asserts the blocker refuses the action even though a perfectly good
+     * explicit trigger is met.
      */
     @Test
     void aChordBlockerSilencesTheUnchordedAction() {
@@ -324,11 +314,9 @@ class TriggerBehaviourTest {
     }
 
     /**
-     * ⚠️ <b>A copy must not share a timer.</b>
-     *
-     * <p>One action bound to two keys is two instances of its triggers. Sharing them means pressing
-     * either key advances both holds, so the second key completes instantly — which reads as a hold
-     * that sometimes does not need holding and is impossible to reproduce on purpose.
+     * A copy must not share a timer. One action bound to two keys is two instances of its triggers. Sharing them means
+     * pressing either key advances both holds, so the second key completes instantly — which reads as a hold that
+     * sometimes does not need holding and is impossible to reproduce on purpose.
      */
     @Test
     void copiesCarrySettingsButNotState() {

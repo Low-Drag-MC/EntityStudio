@@ -10,17 +10,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Splitting a component's frame in two</b> — the render-thread half and the half that may run on
- * a worker ({@link ESComponent#evaluateFrame()}).
+ * Splitting a component's frame in two: the render-thread half and the half that may run on a worker
+ * ({@link ESComponent#evaluateFrame()}). The split is derived from the class, as taking part in either pass is: a
+ * component that overrides one hook is unaffected, and one that overrides both declares where its boundary is.
  *
- * <p>The split is derived from the class, exactly as taking part in either pass is: a component that
- * overrides one hook is unaffected, and one that overrides both is declaring where its own boundary
- * is. Nothing opts in and nothing can disagree with itself.
- *
- * <p>⚠️ The property with teeth is the last one: a component the driver has taken away to run
- * elsewhere must <b>not</b> also have run inline. Getting that wrong would advance every playhead
- * twice a frame — which, as this project has already found out once, looks like nothing at all
- * because the second call gets a delta of about zero.
+ * <p>The property with teeth ({@link #withACollectorTheWorkerHalfIsHandedOverInsteadOfRun}): a component the driver
+ * has taken away to run elsewhere must not also have run inline. Getting that wrong advances every playhead twice a
+ * frame, which looks like nothing at all because the second call gets a delta of about zero.
  */
 class ComponentParallelFrameTest {
 
@@ -84,10 +80,9 @@ class ComponentParallelFrameTest {
     }
 
     /**
-     * ⚠️ <b>The escape hatch, and it has to work per instance.</b> Nothing can verify that a
-     * component this project did not write really keeps to the {@code evaluateFrame} contract, so an
-     * author has to be able to say no — and saying no must mean "runs where it always did", not
-     * "does not run".
+     * The escape hatch, per instance. Nothing can verify that a component this project did not write keeps to the
+     * {@code evaluateFrame} contract, so an author has to be able to say no, and no must mean "runs where it always
+     * did", not "does not run".
      */
     @Test
     void theInstanceSwitchKeepsItOffTheWorkerWithoutSkippingIt() {
@@ -128,8 +123,8 @@ class ComponentParallelFrameTest {
     }
 
     /**
-     * ⚠️ A component the pass skipped has not decided anything for this frame, so handing its worker
-     * half out would run it against whatever the <i>previous</i> frame decided — a frozen entity that
+     * A component the pass skipped has not decided anything for this frame, so handing its worker
+     * half out would run it against whatever the previous frame decided — a frozen entity that
      * carries on animating, which is the opposite of the saving the skip exists for.
      */
     @Test
@@ -212,7 +207,7 @@ class ComponentParallelFrameTest {
         }
     }
 
-    /** Overrides only {@code updateFrame} — every component in this project did until now. */
+    /** Overrides only {@code updateFrame}. */
     static final class WholeOnRenderThread extends ESComponent {
         @Override
         public String type() {

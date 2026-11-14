@@ -13,30 +13,21 @@ import net.minecraft.util.Mth;
 import org.joml.Vector3f;
 
 /**
- * <b>What a client that does not have the prefab actually does — measured, not assumed.</b>
+ * What a client that does not have the prefab actually does, measured rather than assumed.
  *
- * <p>{@code ESAssets.forServer} says, in as many words, that "a dedicated server needs those files
- * shipped to it; an id it cannot read degrades to an entity with no tree, which is what a client
- * without the asset does too." That sentence has been in the source for a while and <b>nobody had
- * ever seen it happen</b>:
- * in single player there is one game directory, so a side that is missing an asset is not a state
- * the game can be in.
+ * <p>{@code ESAssets.forServer} says "a dedicated server needs those files shipped to it; an id it cannot read
+ * degrades to an entity with no tree, which is what a client without the asset does too." Single player cannot show
+ * that: there is one game directory, so a side missing an asset is not a state the game can be in. So this scenario
+ * puts one client in that state on purpose: everyone authors the fixtures, then the watcher deletes the prefab from
+ * its own library and nothing else changes. The driver mounts it and strafes as usual.
  *
- * <p>So this scenario puts one client in exactly that state on purpose. Everyone authors the
- * fixtures; then the watcher <b>deletes the prefab from its own library</b> and nothing else changes.
- * The driver mounts it and strafes as usual.
+ * <p>Not a test of a bug: it pins the contract and prices it. Three things must hold no matter what (the game does not
+ * crash, the entity is still there, and the mount attachment still arrives, so the failure is asset resolution and not
+ * replication, two very different fixes), and those are the checks. The fourth is a number: how wrong the body angle
+ * drawn by an asset-less client is, the cost of not shipping prefabs in degrees rather than prose.
  *
- * <h2>This is not a test of a bug</h2>
- *
- * <p>It pins the contract and prices it. Three things must hold no matter what — the game does not
- * crash, the entity is still there, and the mount attachment still <i>arrives</i> (so the failure is
- * asset resolution and not replication, which are two very different fixes) — and those are the
- * checks. The fourth thing is a <b>number</b>: how wrong the body angle drawn by an asset-less client
- * is, which is the cost of not shipping prefabs, expressed in degrees rather than in prose.
- *
- * <p>It is also the test that will have to change when {@code assets/} versus {@code data/} is
- * finally decided (docs/design/README §3.1). The day the server ships prefabs to clients, the
- * watcher below will build a tree and this scenario will go red — deliberately, saying so, with the
+ * <p>It will have to change when {@code assets/} versus {@code data/} is decided (design README §3.1). The day the
+ * server ships prefabs to clients, the watcher below builds a tree and this scenario goes red, deliberately, with the
  * old number next to the new one.
  */
 @LDLRegister(
@@ -63,9 +54,8 @@ public class MpMissingPrefabScenario implements MPScenario {
         s.server("author the fixture prefabs on the server", sc -> EsMpFixtures.install());
         s.allClients("author them on each client too", b -> b.step("write", ctx -> EsMpFixtures.install()));
 
-        // ...and then take it away from exactly one of them. Deleting rather than never writing it,
-        // because the run directory survives between runs and "never written" would silently become
-        // "left over from last time" the first time this scenario is reordered.
+        // ...and then take it away from exactly one of them. Deleting rather than never writing it: the run directory
+        // survives between runs, and "never written" would silently become "left over from last time".
         s.client(
                 EsMpStage.WATCHER,
                 "the watcher loses the prefab from its library",
@@ -102,10 +92,9 @@ public class MpMissingPrefabScenario implements MPScenario {
                 MpMissingPrefabScenario::serverTravelYaw);
 
         s.client(EsMpStage.WATCHER, "the watcher, which does not have it, copes", b -> {
-            // The separation that makes this diagnosable. The mount is entity data and replicates
-            // whether or not this side can resolve it; only the TREE needs the file. If this check
-            // ever fails the fault is in replication and has nothing to do with assets, and the two
-            // would otherwise present identically as "the watcher sees nothing".
+            // The separation that makes this diagnosable: the mount is entity data and replicates whether or not this
+            // side can resolve it; only the tree needs the file. If this fails the fault is in replication, not assets,
+            // and the two would otherwise both present as "the watcher sees nothing".
             b.timeoutMs(20_000)
                     .waitUntil(
                             "the mount attachment still arrives",
@@ -125,10 +114,8 @@ public class MpMissingPrefabScenario implements MPScenario {
                 return speed > 0.5;
             });
 
-            // The price, in degrees. Not an assertion about a right answer — there is no right
-            // answer available to a client with no prefab — but a recorded measurement of how far
-            // out the drawn body is, which is what makes "ship prefabs to clients" a decision with a
-            // number attached rather than a matter of taste.
+            // The price, in degrees. Not an assertion (a client with no prefab has no right answer available) but a
+            // recorded measurement, which makes "ship prefabs to clients" a decision with a number attached.
             b.step("price the missing asset", ctx -> {
                 double server = ctx.get(SERVER_YAW);
                 double travel = ctx.get(SERVER_TRAVEL_YAW);

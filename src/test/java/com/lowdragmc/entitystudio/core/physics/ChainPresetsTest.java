@@ -6,7 +6,7 @@ import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** <b>Chain presets</b> (doc 56 §17.14): each swinging from its root's angle to its tip's; loaded, a copy. */
+/** Chain presets (doc 56 §17.14): each swinging from its root's angle to its tip's; loaded, a copy. */
 class ChainPresetsTest {
 
     @Test

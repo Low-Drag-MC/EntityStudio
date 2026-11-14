@@ -11,8 +11,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A turned box swept against the blocks</b> (doc 43, R9.4) — where it first touches, which way
- * the surface faces, and which way is out when it starts inside.
+ * A turned box swept against the blocks (doc 43): where it first touches, which way the surface faces, and which way
+ * is out when it starts inside.
  */
 class BoxCastTest {
 
@@ -28,7 +28,7 @@ class BoxCastTest {
         return body(new Vector3f(0f, 1f, 0f));
     }
 
-    /** ⭐ Straight down onto a floor: touches after the gap, and the floor faces up. */
+    /** Straight down onto a floor: touches after the gap, and the floor faces up. */
     @Test
     void fallingOntoAFloor() {
         SweepHit hit = new SweepHit();
@@ -41,9 +41,9 @@ class BoxCastTest {
     }
 
     /**
-     * ⭐ A sweep stops where the faces meet, not a skin into what it met: a body comes to rest where
-     * its sweep stopped, and resting inside what it landed on made its next move start inside it —
-     * see {@code OrientedMoverTest.aBodyThatLandedLeavesTheFloorFreely}.
+     * A sweep stops where the faces meet, not a skin into what it met: a body comes to rest where its sweep stopped,
+     * and resting inside what it landed on made its next move start inside it (see
+     * {@code OrientedMoverTest.aBodyThatLandedLeavesTheFloorFreely}).
      */
     @Test
     void aSweepStopsWhereTheFacesMeet() {
@@ -101,8 +101,8 @@ class BoxCastTest {
     }
 
     /**
-     * ⭐ Standing on the +x wall, the box's height runs along x: it reaches 1.8 along x, not along y,
-     * and falls toward -x onto the wall's face.
+     * Standing on the +x wall, the box's height runs along x: it reaches 1.8 along x, not along y, and falls toward
+     * -x onto the wall's face.
      */
     @Test
     void aBodyOnAWallIsTallAlongItsUp() {
@@ -134,9 +134,8 @@ class BoxCastTest {
     }
 
     /**
-     * ⭐⭐ A box turned by any frame, swept any way, against any block: the reported touch is the
-     * first moment the two overlap — checked against an independent separating-axis test sampled
-     * along the sweep.
+     * A box turned by any frame, swept any way, against any block: the reported touch is the first moment the two
+     * overlap, checked against an independent separating-axis test sampled along the sweep.
      */
     @Test
     void theFirstTouchIsTheFirstOverlap() {

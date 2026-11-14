@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * One axis of a blend space's input smoothing, against what Unreal's {@code FFIRFilterTimeBased}
- * answers ({@code AnimInterpFilter.cpp}) — the six types, the speed limit, the clamp, and the fold
- * round a wrapping axis that the withered report came down to.
+ * One axis of a blend space's input smoothing, against what Unreal's {@code FFIRFilterTimeBased} answers: the six
+ * types, the speed limit, the clamp, and the fold round a wrapping axis that a reported bug came down to (see
+ * {@link #aSignFlipAtTheSeamIsNoMoveAtAllOnAWrappingAxis}).
  */
 class BlendAxisFilterTest {
 
@@ -43,7 +43,7 @@ class BlendAxisFilterTest {
             BlendAxisFilter filter = new BlendAxisFilter();
             BlendSpace.Axis a = speedAxis(BlendSpace.Smoothing.of(0.5f, type));
             assertEquals(70f, filter.update(70f, a, DT), 1e-5f, type + " eased in from nothing");
-            // ⚠️ Including Ease In/Out, whose newest input weighs nothing: Unreal answers 0 here
+            // Including Ease In/Out, whose newest input weighs nothing: Unreal answers 0 here
             // (CalculateFilteredOutput with no weight), and a state re-entry would flash to 0
         }
     }
@@ -213,9 +213,9 @@ class BlendAxisFilterTest {
     }
 
     /**
-     * On an axis that does not wrap a spring stops at the end instead of swinging past it — there is
-     * nothing out there to blend — and loses its outward speed, so it comes straight back when the
-     * input does ({@code AnimInterpFilter.cpp:247-266}).
+     * On an axis that does not wrap a spring stops at the end instead of swinging past it (there is nothing out there
+     * to blend) and loses its outward speed, so it comes straight back when the input does, as the clamp in Unreal's
+     * {@code FFIRFilterTimeBased::UpdateAndGetFilteredData} does.
      */
     @Test
     void aSpringStopsAtTheEndOfAnAxisThatDoesNotWrap() {
@@ -295,8 +295,7 @@ class BlendAxisFilterTest {
      * nothing weighed); a Direction snapping to 0 — straight ahead — on a hitch is a pop, so this
      * answers the newest input instead.
      *
-     * <p>⚠️ The first-frame test above cannot reach this: a fresh filter takes its input before any
-     * window is averaged. The mutation sweep found that out.
+     * <p>The first-frame test above cannot reach this: a fresh filter takes its input before any window is averaged.
      */
     @Test
     void aWindowLeftWithNothingOfWeightAnswersItsNewestInput() {
@@ -326,9 +325,9 @@ class BlendAxisFilterTest {
     // ---- Wrap Input
 
     /**
-     * ⚠️⚠️⚠️ The report. Straight back is +180 or −180 depending on a rounding error, and while the
-     * view turns it flips between them every few frames. On a wrapping axis every type must hold
-     * still at straight back; without the fold a stateful one runs off toward 0 on every flip.
+     * The reported bug. Straight back is +180 or −180 depending on a rounding error, and while the view turns it
+     * flips between them every few frames. On a wrapping axis every type must hold still at straight back; without
+     * the fold a stateful one runs off toward 0 on every flip.
      */
     @Test
     void aSignFlipAtTheSeamIsNoMoveAtAllOnAWrappingAxis() {

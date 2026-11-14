@@ -11,11 +11,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The arithmetic behind marker sync, both directions — Unreal's
- * {@code GetMarkerSyncPositionFromMarkerIndicies} (:4177) and {@code GetCurrentTimeFromMarkers}
- * (:4229) with the pair search from {@code GetMarkerIndicesForPosition} (:4259).
+ * {@code GetMarkerSyncPositionFromMarkerIndicies} and {@code GetCurrentTimeFromMarkers} with the pair search
+ * from {@code GetMarkerIndicesForPosition}.
  *
- * <p>Every fixture here is built so a <b>walk and a run put their feet at different fractions of
- * their own cycles</b>. That is the only thing that separates marker sync from the phase sync it
+ * <p>Every fixture here is built so a walk and a run put their feet at different fractions of
+ * their own cycles. That is the only thing that separates marker sync from the phase sync it
  * sits on top of: if both clips stepped at the same fraction, the two would agree everywhere and a
  * completely broken implementation would pass.
  */
@@ -58,7 +58,7 @@ class MarkerSyncTest {
     }
 
     /**
-     * ⚠️ Past the last marker of a <b>looping</b> clip, the next marker is the first one of the next
+     * Past the last marker of a looping clip, the next marker is the first one of the next
      * lap — not the end of the clip.
      *
      * <p>Falling back to the clip boundary here would leave the stretch across the loop point as the
@@ -96,8 +96,8 @@ class MarkerSyncTest {
     // ---- follower: position -> time
 
     /**
-     * <b>The whole feature, in one assertion.</b> The leader is half way from LeftFoot to RightFoot;
-     * the follower must be half way between <i>its own</i> two, which is a completely different
+     * The whole feature, in one assertion. The leader is half way from LeftFoot to RightFoot;
+     * the follower must be half way between its own two, which is a completely different
      * fraction of its own cycle.
      */
     @Test
@@ -129,7 +129,7 @@ class MarkerSyncTest {
     }
 
     /**
-     * ⚠️ A clip that does not carry one of the names has no opinion, and says so.
+     * A clip that does not carry one of the names has no opinion, and says so.
      *
      * <p>Returning a guess — the phase, zero, the first marker — would look synced and be wrong,
      * which is worse than the honest weaker guarantee the caller falls back to.
@@ -176,7 +176,7 @@ class MarkerSyncTest {
     }
 
     /**
-     * ⚠️ The tie-break measures distance <b>the short way round</b> a looping clip.
+     * The tie-break measures distance the short way round a looping clip.
      *
      * <p>With a plain subtraction, a candidate at 0.05 and a playhead at 1.95 are 1.9 apart on a
      * 2-second loop rather than 0.1, so the pair on the far side of the clip wins and the follower

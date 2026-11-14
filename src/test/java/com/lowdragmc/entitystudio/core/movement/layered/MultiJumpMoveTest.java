@@ -85,9 +85,9 @@ class MultiJumpMoveTest {
     }
 
     /**
-     * ⚠️ A correction forgets the board, and the first tick it replays found no floor where the tick
-     * it replays had one — a jump off the ground taken for one in the air, and corrected again. With
-     * nothing on the board the legs answer, as the state the correction put back has them.
+     * A correction forgets the board, so the first tick it replays found no floor where the original tick had one: a
+     * jump off the ground taken for one in the air, and corrected again. With nothing on the board the legs answer, as
+     * the state the correction put back has them.
      */
     @Test
     void aForgottenFloorIsTheLegsToAnswerFor() {
@@ -189,8 +189,8 @@ class MultiJumpMoveTest {
     }
 
     /**
-     * ⭐ And the platform it leaves: Unreal's overriding jump adds the base's velocity
-     * ({@code MultiJumpLayeredMove.cpp:138-150}), its additive one does not.
+     * And the platform it leaves: Unreal's overriding jump adds the base's velocity
+     * ({@code FLayeredMove_MultiJump::PerformJump}), its additive one does not.
      */
     @Test
     void anOverridingJumpKeepsThePlatformsVelocityAndAnAdditiveOneDoesNot() {

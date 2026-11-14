@@ -21,14 +21,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A layered move that somebody authored rather than wrote</b> — the runtime half, with the
- * programs hand-assembled so that no compiler sits between the assertion and the thing asserted.
+ * A layered move that somebody authored rather than wrote: the runtime half, with the programs hand-assembled so no
+ * compiler sits between the assertion and the thing asserted.
  *
- * <p>The graphs here are the shapes real moves have: a constant push (Unreal's
- * {@code FLayeredMove_LinearVelocity}), one that counts (its {@code MultiJump}), one that reads the
- * frame. What is being tested is not the arithmetic — {@code ExprProgramTest} owns that — but the
- * <b>contract around it</b>: that state is an output, that a snapshot of it rolls back, that a
- * graph this side does not have is inert, and that the whole thing survives the wire.
+ * <p>The graphs are the shapes real moves have: a constant push (Unreal's {@code FLayeredMove_LinearVelocity}), one
+ * that counts (its {@code MultiJump}), one that reads the frame. Not the arithmetic ({@code ExprProgramTest} owns
+ * that) but the contract around it: state is an output, a snapshot of it rolls back, a graph this side does not have
+ * is inert, and the whole thing survives the wire.
  */
 class GraphLayeredMoveTest {
 
@@ -131,14 +130,12 @@ class GraphLayeredMoveTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>State is an output.</b>
+     * State is an output: the graph answers a proposal and what it will carry next tick, and the runtime stores it.
+     * This one counts and proposes what it counted up to, so a climbing reading means the second half of the result
+     * block came back.
      *
-     * <p>The graph answers a proposal <i>and</i> what it will be carrying next tick, and the runtime
-     * is what stores it. This counts: the velocity it proposes is what it counted up to, so a
-     * reading that climbs is a reading that the second half of the result block came back.
-     *
-     * <p>Unreal mutates its instanced data in place. We cannot — see {@link MoveGraphResult} — and
-     * this is the test that says the alternative works at all.
+     * <p>Unreal mutates its instanced data in place. We cannot (see {@link MoveGraphResult}), and this says the
+     * alternative works at all.
      */
     @Test
     void theGraphsOwnStateComesBackAsPartOfTheAnswer() {
@@ -153,12 +150,11 @@ class GraphLayeredMoveTest {
     }
 
     /**
-     * {@code velocity.y = state[0]}, and {@code state[0] += 1} — Unreal's {@code MultiJump} keeps
-     * its remaining jumps exactly like this.
+     * {@code velocity.y = state[0]}, and {@code state[0] += 1}: Unreal's {@code MultiJump} keeps its remaining jumps
+     * like this.
      *
-     * <p>⚠️ With no parameters, the state block starts at parameter index 0: the program reads one
-     * block and the compiler is what knows which half a slot is in. See
-     * {@code GraphLayeredMove.withState}.
+     * <p>With no parameters, the state block starts at parameter index 0: the program reads one block and only the
+     * compiler knows which half a slot is in. See {@code GraphLayeredMove.withState}.
      */
     private CompiledMoveGraph counter() {
         return compile(
@@ -186,12 +182,10 @@ class GraphLayeredMoveTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>And because it is an output, a rollback restores it.</b>
-     *
-     * <p>This is the assertion the whole design exists for. A correction hands the mover a state
-     * from some earlier tick and the inputs since; replaying has to arrive at the same place. A
-     * graph that wrote to its own fields would be reading the present on the second pass, and the
-     * replay would diverge — silently, and only under packet loss.
+     * And because it is an output, a rollback restores it: the assertion the design exists for. A correction hands the
+     * mover a state from an earlier tick and the inputs since, and replaying has to arrive at the same place. A graph
+     * that wrote to its own fields would read the present on the second pass and diverge, silently and only under
+     * packet loss.
      */
     @Test
     void aSnapshotOfAnAuthoredMoveReplaysToTheSameAnswer() {
@@ -223,7 +217,7 @@ class GraphLayeredMoveTest {
                     "replayed tick " + tick + " must reach the same answer, exactly");
         }
 
-        // and the snapshot itself was not advanced by either run — it is a state, not a view
+        // and the snapshot itself was not advanced by either run: it is a state, not a view
         LayeredMoveGroup again = new LayeredMoveGroup();
         again.copyFrom(snapshot);
         generate(again, 0.05f);
@@ -263,10 +257,9 @@ class GraphLayeredMoveTest {
     }
 
     /**
-     * ⚠️ A graph this side does not have contributes nothing <b>and gets out of the way</b>.
-     *
-     * <p>A server may ship an asset a client does not, and the move still replicates. Lingering
-     * would hold one of {@code MAX_MOVES} for ever with something that can never run.
+     * A graph this side does not have contributes nothing and gets out of the way. A server may ship an asset a client
+     * does not, and the move still replicates; lingering would hold one of {@code MAX_MOVES} for ever with something
+     * that can never run.
      */
     @Test
     void aGraphThisSideDoesNotHaveIsInertRatherThanFatal() {
@@ -293,16 +286,15 @@ class GraphLayeredMoveTest {
         group.add(move);
 
         assertNull(generate(group, 0.05f));
-        // dropped at the top of the NEXT round, which is where the group drops anything finished
+        // dropped at the top of the next round, which is where the group drops anything finished
         assertNull(generate(group, 0.05f));
         assertTrue(group.isEmpty());
     }
 
     /**
-     * ⚠️ The reference, the parameters and the state, exactly — {@code elapsed} included.
-     *
-     * <p>{@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMove} says why: a move that
-     * serialises its inputs and forgets its progress restarts on every correction.
+     * The reference, the parameters and the state, exactly, {@code elapsed} included: a move that serialises its inputs
+     * and forgets its progress restarts on every correction
+     * ({@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMove}).
      */
     @Test
     void anAuthoredMoveSurvivesTheWire() {

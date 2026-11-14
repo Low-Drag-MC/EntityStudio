@@ -12,16 +12,19 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>An effect taken off while it is still going on</b> (doc 33 §26.7) — a cure whose ability starts on the tag the
- * poison grants, which is a tag-triggered ability doing exactly what it is for, and which runs inside the poison's own
- * application: the tag goes on, the trigger fires, the cure takes the poison off, and only then does the application
- * get back to the rest of it.
+ * An effect taken off while it is still going on (doc 33 §26.7): a cure whose ability starts on the tag the poison
+ * grants — a tag-triggered ability doing exactly what it is for — runs inside the poison's own application. The tag
+ * goes on, the trigger fires, the cure takes the poison off, and only then does the application get back to the rest
+ * of it.
  *
- * <p>Unreal holds its list under a scope lock for the whole application ({@code GAMEPLAYEFFECT_SCOPE_LOCK},
- * {@code GameplayEffect.cpp:4175}), grants an effect's tags in one batch whose delegates run after every count moved,
- * and executes a period "on application" on the next tick, against a handle that by then names nothing
- * ({@code :4500-4503}, {@code :3372-3381}). So in Unreal a poison cured as it lands never bites, and nothing it held
- * is left behind.
+ * <p>Unreal holds its list under a scope lock for the whole application ({@code GAMEPLAYEFFECT_SCOPE_LOCK} in
+ * {@code ApplyGameplayEffectSpec}) and executes a period "on application" on the next tick, against a handle that by
+ * then names nothing ({@code SetTimerForNextTick}, {@code ExecutePeriodicGameplayEffect}). So in Unreal a poison cured
+ * as it lands never bites. But Unreal adds the effect's tags one at a time, each tag's delegates running at once
+ * ({@code UAbilitySystemComponent::UpdateTagMap_Internal}): the cure fires on the first tag and takes the effect off,
+ * the removal's decrement of a tag not yet held is dropped ({@code UpdateExplicitTags}), and the add loop then grants
+ * the second tag for good. Unreal leaks it; we hold the removal until the effect has finished going on, so nothing it
+ * held is left behind. Stricter than Unreal, on purpose.
  */
 class EffectRemovedWhileItLandsTest {
 
@@ -65,12 +68,11 @@ class EffectRemovedWhileItLandsTest {
     }
 
     /**
-     * ⭐ A poison that bites on application, cured by the first of the two tags it grants: it comes off whole — neither
+     * A poison that bites on application, cured by the first of the two tags it grants: it comes off whole — neither
      * tag held — it never bites, and what it tells says it went on and then came off, in that order.
      *
-     * <p>⚠️ The second tag is the one that was never granted when the cure ran: an effect undone as
-     * though it had finished going on releases what it never took, and then the rest of its going on takes it for
-     * good.
+     * <p>The second tag is the trap: it was never granted when the cure ran. An effect undone as though it had finished
+     * going on releases what it never took, and then the rest of its going on takes it for good.
      */
     @Test
     void aPoisonCuredAsItLandsComesOffWholeAndNeverBites() {

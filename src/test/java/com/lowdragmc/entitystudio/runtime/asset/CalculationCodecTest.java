@@ -15,10 +15,7 @@ import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
-/**
- * <b>A calculation is a document now</b> — a graph <i>and</i> the class defaults beside it
- * (doc 33 §24) — and the two things that must be true of that change are here.
- */
+/** A calculation is a document: a graph and the class defaults beside it (doc 33 §24). */
 class CalculationCodecTest {
 
     private static CompoundTag graphLike() {
@@ -76,9 +73,9 @@ class CalculationCodecTest {
     }
 
     /**
-     * ⚠️ An empty declaration allows everything — the stated deviation from Unreal, whose empty list
-     * means "reads nothing". Taking it literally would have zeroed every formula written before the
-     * field existed. See {@code CalculationSettings.allows}.
+     * An empty declaration allows everything: a deliberate deviation from Unreal, whose empty list means "reads
+     * nothing". Taking it literally would have zeroed every formula written before the field existed. See
+     * {@code CalculationSettings.allows}.
      */
     @Test
     void anEmptyDeclarationAllowsEverythingAndANonEmptyOneDoesNot() {
@@ -91,8 +88,8 @@ class CalculationCodecTest {
                 new CalculationSettings(List.of(armour), false, List.of(), GameplayTagContainer.EMPTY);
         assertTrue(declared.allows(armour));
         assertFalse(declared.allows(power));
-        // ⚠️ The side is part of the permission: the same attribute off the other body is a
-        // different capture, and Unreal's definition carries the side for exactly this reason.
+        // The side is part of the permission: the same attribute off the other body is a different capture, which
+        // is why Unreal's definition carries the side.
         assertFalse(declared.allows(AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.SOURCE, false)));
     }
 }

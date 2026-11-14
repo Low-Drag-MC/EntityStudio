@@ -10,12 +10,11 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The solver's half of based movement</b>: a body is carried — and turned — by what it stands on.
+ * The solver's half of based movement: a body is carried — and turned — by what it stands on.
  *
- * <p>Finding the base is the runtime's job and {@code BasedMovementGameTest} holds it down against a
- * real boat. What lives here is the arithmetic, and in particular the one part of it that is easy to
- * write wrong and impossible to see: the carry is <b>one tick's displacement spent once</b>, not
- * something scaled by a slice.
+ * <p>Finding the base is the runtime's job ({@code BasedMovementGameTest}, against a real boat). This is the
+ * arithmetic, and in particular the part that is easy to write wrong and impossible to see: the carry is one tick's
+ * displacement spent once, not something scaled by a slice.
  */
 class BasedMovementTest {
 
@@ -128,7 +127,7 @@ class BasedMovementTest {
     }
 
     /**
-     * ⭐ A standing body is moved by exactly one tick of its platform's travel — in a sweep of its
+     * A standing body is moved by exactly one tick of its platform's travel — in a sweep of its
      * own, before the mode's, as Unreal's based movement moves it ({@code ApplyMovementBaseChange}).
      */
     @Test
@@ -151,12 +150,11 @@ class BasedMovementTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>What a mode reads back as its own movement is its own.</b>
+     * What a mode reads back as its own movement is its own.
      *
-     * <p>A rider walking one way on a deck travelling the other, brushing a wall: the walk reads what
-     * it achieved back into its velocity whenever it touches something. With the deck's travel in
-     * the same sweep, what it achieved was the deck's — the rider's velocity turned round and it
-     * walked backwards across the deck with the key held forward.
+     * <p>A rider walking one way on a deck travelling the other, brushing a wall: the walk reads what it achieved
+     * back into its velocity whenever it touches something. With the deck's travel in the same sweep, what it
+     * achieved was the deck's — the rider's velocity turned round and it walked backwards with the key held forward.
      */
     @Test
     void aRiderBrushingAWallKeepsItsOwnWalk() {
@@ -182,15 +180,12 @@ class BasedMovementTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>One tick's carry however the tick is divided.</b>
+     * One tick's carry however the tick is divided.
      *
-     * <p>A mode that hands part of the tick to another makes the solver go round twice, and a slice's
-     * dt is all the time that is <i>left</i> — so the slices' dts sum to <b>more</b> than the tick
-     * (0.05 then 0.025 here). Anything spent per slice is therefore over-applied, and only on the
-     * ticks something interesting happened: stepping off a ledge, entering water. That is the kind of
+     * <p>A mode that hands part of the tick to another makes the solver go round twice, and a slice's dt is all the
+     * time that is left — so the slices' dts sum to more than the tick (0.05 then 0.025 here). Anything spent per
+     * slice is over-applied, and only on the ticks something happened (stepping off a ledge, entering water): an
      * error that reads as a twitch and gets blamed on the animation.
-     *
-     * <p>This test was written expecting the per-slice form to be correct and caught it instead.
      */
     @Test
     void theCarryIsOneTicksWorthHoweverTheTickIsSliced() {
@@ -214,15 +209,15 @@ class BasedMovementTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Being carried is not moving.</b>
+     * Being carried is not moving.
      *
-     * <p>While the body stands on the platform its velocity is its own — the speed it walks across
-     * the deck — as Unreal's based movement keeps it ("keep same velocity"). What it takes when it
-     * leaves is {@link MoveEnv#baseVelocity}: {@link #walkingOffAPlatformKeepsItsVelocity}.
+     * <p>While the body stands on the platform its velocity is its own — the speed it walks across the deck — as
+     * Unreal's based movement keeps it ("keep same velocity"). What it takes when it leaves is
+     * {@link MoveEnv#baseVelocity}: {@link #walkingOffAPlatformKeepsItsVelocity}.
      */
     @Test
     void theCarryIsNotAddedToTheBodysVelocity() {
-        // ⚠️ A mode that keeps whatever velocity the body had, so anything put into it shows: one
+        // A mode that keeps whatever velocity the body had, so anything put into it shows: one
         // that sets its own from nothing would wipe the evidence
         ModeTable table = new ModeTable().put(new Coasting("test:still")).starting("test:still");
         MoveState state = standing("test:still");
@@ -241,9 +236,8 @@ class BasedMovementTest {
     }
 
     /**
-     * ⭐ <b>Walking off a moving platform keeps its velocity</b> — "so we carry momentum", Unreal's
-     * walking ({@code WalkingMode.cpp:393-402}). It used to drop straight down beside a deck that
-     * sailed on, which is the rule Unreal's comment is there to state the opposite of.
+     * Walking off a moving platform keeps its velocity — "so we carry momentum", Unreal's walking mode
+     * ({@code CaptureFinalState}). It used to drop straight down beside a deck that sailed on.
      */
     @Test
     void walkingOffAPlatformKeepsItsVelocity() {
@@ -306,7 +300,7 @@ class BasedMovementTest {
     }
 
     /**
-     * ⚠️ A plane constraint beats a platform: a constrained body carried off its plane would be a
+     * A plane constraint beats a platform: a constrained body carried off its plane would be a
      * plane something can push you out of, which is not one.
      */
     @Test
@@ -338,13 +332,12 @@ class BasedMovementTest {
     // ---- the half a carried velocity could never express ----
 
     /**
-     * ⭐⭐⭐ <b>A turning platform turns its rider.</b>
+     * A turning platform turns its rider.
      *
-     * <p>This is the whole reason based movement stopped being "sample the platform's velocity and
-     * add it to the step": a velocity has no rotation in it, so a body on a boat that spun on the
-     * spot was left facing wherever it started. Unreal composes the base's rotation delta onto the
-     * component's quaternion in {@code ApplyMovementBaseChange}; here it is one turn applied to the
-     * facing before anything else looks at it.
+     * <p>The reason based movement stopped being "add the platform's velocity to the step": a velocity has no
+     * rotation in it, so a body on a boat that spun on the spot was left facing wherever it started. Unreal composes
+     * the base's rotation delta onto the component's quaternion in {@code ApplyMovementBaseChange}; here it is one
+     * turn applied to the facing before anything else looks at it.
      */
     @Test
     void aTurningPlatformTurnsTheBody() {
@@ -362,10 +355,9 @@ class BasedMovementTest {
     }
 
     /**
-     * ⚠️ <b>But not its momentum.</b> Unreal turns the component with its base and keeps the world
-     * velocity ("keep same velocity", {@code BasedMovementUtils.cpp:519-524}); turning the velocity
-     * too was ours. A rider walking across a turning deck is walked by its own input, which already
-     * points where it means to go.
+     * But not its momentum. Unreal turns the component with its base and keeps the world velocity ("keep same
+     * velocity", {@code UBasedMovementUtils::UpdateSimpleBasedMovement}); turning the velocity too was ours. A rider
+     * walking across a turning deck is walked by its own input, which already points where it means to go.
      */
     @Test
     void aTurningPlatformLeavesTheBodysVelocityAlone() {
@@ -384,7 +376,7 @@ class BasedMovementTest {
     }
 
     /**
-     * ⚠️ A platform that is not turning costs nothing and changes nothing — the ordinary case, and
+     * A platform that is not turning costs nothing and changes nothing — the ordinary case, and
      * the one where a stray rotation would be a body shivering on solid ground.
      */
     @Test
@@ -401,7 +393,7 @@ class BasedMovementTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The platform's turn happens once, not once per slice</b> — the same trap as the
+     * The platform's turn happens once, not once per slice — the same trap as the
      * displacement, on the axis nobody thinks to check. A tick sliced in two would otherwise spin
      * the rider twice as far.
      */
@@ -424,8 +416,8 @@ class BasedMovementTest {
     }
 
     /**
-     * ⭐ <b>The state knows where the body ended up</b>, because every sweep goes through the
-     * tracker. Without it the plane constraint below would be measuring a position a tick old.
+     * The state knows where the body ended up, because every sweep goes through the tracker. Without it the plane
+     * constraint would be measuring a position a tick old.
      */
     @Test
     void theStateFollowsTheBodyThroughTheSweep() {
@@ -447,7 +439,7 @@ class BasedMovementTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>What the sweep achieved, not what it was asked for.</b>
+     * What the sweep achieved, not what it was asked for.
      *
      * <p>A body stopped by a wall, stepped up onto a slab or shoved out of a block it was standing
      * inside all moved by something other than the delta they were handed, and the state has to

@@ -23,16 +23,16 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Events</b> — ours, written against Unreal's {@code FStateTreeEventQueue::SendEvent} / {@code ConsumeEvent}
- * ({@code StateTreeEvents.cpp:37-67}) and the consumption in {@code TriggerTransitions} (EC:6120-6128) and selection
- * (EC:5650-5658): no Unreal test leaves an event unconsumed, consumes one from a task, reads its origin or fills the queue
- * ({@code ue-test-suite.md} §4.4).
+ * Events — ours, written against Unreal's {@code FStateTreeEventQueue::SendEvent} / {@code ConsumeEvent} and the
+ * consumption in {@code TriggerTransitions} and selection ({@code RequestTransitionInternal}): no Unreal test leaves an
+ * event unconsumed, consumes one from a task, reads its origin or fills the queue ({@code ue-test-suite.md} §4.4).
  */
 class StateTreeEventTest extends StateTreeTestBase {
 
     /**
      * Root ⟨T: OnEvent Tag1 → Y, High⟩ → A ⟨T: OnEvent Tag1 → X, Normal⟩, X, Y. Transitions are tried leaf first and a
-     * later one only when strictly higher (EC:5990-5999), so Root's sees the event only if A's left it in the queue.
+     * later one only when strictly higher ({@code TriggerTransitions}), so Root's sees the event only if A's left it in the
+     * queue.
      */
     private static String afterTag1(boolean consumeOnSelect) {
         StateTreeEditorData data = newEditorData();
@@ -70,7 +70,8 @@ class StateTreeEventTest extends StateTreeTestBase {
     /**
      * Root ⟨T: OnEvent Tag1 → Y, High⟩ → A ⟨T: OnTick → B⟩, B (requires Tag1), Y. Selecting B uses the queued Tag1; Root's
      * later, higher transition sees it only if B left it there. (Inside an entered state's tasks the queue is already
-     * cleared — Unreal clears it as the transition pass ends, EC:5766-5778, before the transition is carried out.)
+     * cleared — Unreal clears it as the transition pass ends, in {@code TriggerTransitions}, before the transition is
+     * carried out.)
      */
     @Test
     void aRequiredEventNotConsumedOnSelectStaysForLaterTransitions() {
@@ -202,7 +203,7 @@ class StateTreeEventTest extends StateTreeTestBase {
         }
         assertEquals(64, exec.getEventsToProcess().size());
         assertEquals(0, exec.captured.errors.size());
-        // StateTreeEvents.cpp:47, word for word
+        // FStateTreeEventQueue::SendEvent's error, word for word
         expectError("SendEvent: Too many events send on '" + exec.getOwner() + "'. Dropping event " + TAG2, 1);
         exec.sendEvent(TAG2);
         assertEquals(64, exec.getEventsToProcess().size(), "the 65th is dropped");
@@ -219,7 +220,7 @@ class StateTreeEventTest extends StateTreeTestBase {
         data.addSubTree("Root").addChildState("A").addTask(new StandNoTick("TaskA"));
         TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
         exec.start();
-        // StateTreeEvents.cpp:41, word for word
+        // FStateTreeEventQueue::SendEvent's error, word for word
         expectError(
                 "SendEvent: An event with an invalid tag and payload has been sent to '" + exec.getOwner()
                         + "'. This is not allowed.",

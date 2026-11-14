@@ -24,7 +24,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The editor's node edits</b> ({@link StateTreeEditorOps}, the nodes section) — Unreal's node details, node picker,
+ * The editor's node edits ({@link StateTreeEditorOps}, the nodes section) — Unreal's node details, node picker,
  * copy and paste ({@code ue-editor.md} §4.2–§4.3, §7, §9) and the chips in a state's row (§3.3).
  */
 class StateTreeNodeOpsTest {

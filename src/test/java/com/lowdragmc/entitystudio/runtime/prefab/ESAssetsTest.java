@@ -180,7 +180,7 @@ class ESAssetsTest {
     }
 
     /**
-     * ⭐ A value derived reading another asset ({@link ESAssets#dependency}, doc 52 §4.19.6): made again once that asset
+     * A value derived reading another asset ({@link ESAssets#dependency}, doc 52 §4.19.6): made again once that asset
      * reads otherwise for it — another first letter here — kept while it changes otherwise, the new one compared once and
      * then known; made again for an asset gone, and for one there again; outside a derivation the same as
      * {@link ESAssets#get}.
@@ -283,7 +283,7 @@ class ESAssetsTest {
     }
 
     /**
-     * ⭐ The same reference is the same value while anything holds it — what a montage's identity is compared by — and
+     * The same reference is the same value while anything holds it — what a montage's identity is compared by — and
      * made again of a part that changed; another library makes its own.
      */
     @Test
@@ -309,7 +309,7 @@ class ESAssetsTest {
     }
 
     /**
-     * ⭐⭐ Nothing is kept of a value nothing holds — the references are anybody's to make up, a client's included, and
+     * Nothing is kept of a value nothing holds — the references are anybody's to make up, a client's included, and
      * every one kept for good would be kept for good — nor of a reference that makes none.
      */
     @Test
@@ -331,7 +331,7 @@ class ESAssetsTest {
     }
 
     /**
-     * ⭐ And its entry goes too, once its value has: the next composition sweeps out what was collected — down to the
+     * And its entry goes too, once its value has: the next composition sweeps out what was collected — down to the
      * reference's own text, which a client makes as long as it likes.
      */
     @Test

@@ -323,8 +323,8 @@ class BlendListTest {
 
     /**
      * Turned back mid-fade, the arm stays where it got to: the pose leaving starts its per-bone fade from the alpha it
-     * had reached ({@code StartAlpha}, {@code AnimNode_BlendListBase.cpp:204-207}), so its arm — already all the way
-     * there — begins from all the way there. Begun from nothing, the arm would drop to half on the frame of the turn.
+     * had reached ({@code StartAlpha}, in {@code FAnimNode_BlendListBase::Update_AnyThread}), so its arm — already
+     * all the way there — begins from all the way there. Begun from nothing, the arm would drop to half on the frame of the turn.
      */
     @Test
     void aPoseLeftMidFadeStartsItsPerBoneFadeFromWhereItHadGot() {

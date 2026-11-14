@@ -17,7 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** <b>Unreal's {@code StateTreeStatePathTest.cpp}, ported</b> ({@code 52-research/ue-linked-states.md} §10). */
+/** Unreal's {@code StateTreeStatePathTest.cpp}, ported ({@code 52-research/ue-linked-states.md} §10). */
 class StateTreeStatePathTest extends StateTreeTestBase {
 
     private static final StateTreeRunStatus RUNNING = StateTreeRunStatus.RUNNING;
@@ -75,7 +75,7 @@ class StateTreeStatePathTest extends StateTreeTestBase {
     }
 
     /**
-     * SP-01 {@code System.StateTree.StatePath.LinkStates} (SPT:18-445): frames and states take their ids from one counter in
+     * SP-01 {@code System.StateTree.StatePath.LinkStates}: frames and states take their ids from one counter in
      * the order a selection makes them — a frame, its states, the next frame, its states; which frames are made anew as the
      * tree moves between Linked and Linked Asset states and their subtrees.
      */

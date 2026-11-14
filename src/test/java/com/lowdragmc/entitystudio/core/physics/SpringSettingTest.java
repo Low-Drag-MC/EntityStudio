@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>UE's acceleration mode switched</b> (doc 56 §21.11.2): the spring and damper constants the simulation gets are the same
+ * UE's acceleration mode switched (doc 56 §21.11.2): the spring and damper constants the simulation gets are the same
  * numbers after as before — what UE's {@code SetAccelerationMode} does to a drive's stiffness and damping.
  */
 class SpringSettingTest {

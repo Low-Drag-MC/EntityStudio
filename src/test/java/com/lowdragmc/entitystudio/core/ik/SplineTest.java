@@ -9,9 +9,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The spline under Spline IK, against the rules Unreal's {@code FInterpCurveVector} follows.
  *
- * <p>Two of those rules are worth a test each because both are invisible in a picture of a curve
- * that looks fine: the <b>zero tangents at the ends</b>, and the fact that <b>parameter is not
- * distance</b> — which is the whole reason the arc-length table exists.
+ * <p>Two of those rules get a test each because both are invisible in a picture of a curve that looks fine: the zero
+ * tangents at the ends, and parameter not being distance, the reason the arc-length table exists.
  */
 class SplineTest {
 
@@ -39,10 +38,9 @@ class SplineTest {
     }
 
     /**
-     * <b>The ends are stationary.</b> Unreal's {@code AutoSetTangents} gives the first and last
-     * keys a tangent of zero, so the curve leaves the first point along the chain rather than
-     * along the line to the second. Measured as a curve that stays nearer its first point just
-     * after the start than a straight run would.
+     * The ends are stationary. Unreal's {@code AutoSetTangents} gives the first and last keys a tangent of zero, so
+     * the curve leaves the first point along the chain rather than along the line to the second. Measured as a curve
+     * that stays nearer its first point just after the start than a straight run would.
      */
     @Test
     void theEndsLeaveWithZeroTangent() {
@@ -74,11 +72,9 @@ class SplineTest {
     }
 
     /**
-     * <b>Walking by distance, which parameter cannot do.</b>
-     *
-     * <p>Stepping a bone's length along the curve has to give a point exactly that far away — on a
-     * bent curve, stepping the same amount in the <i>parameter</i> would give something else
-     * entirely, and the bones would stretch and squash as the curve bends.
+     * Walking by distance, which parameter cannot do: stepping a bone's length along the curve must give a point that
+     * far away. On a bent curve the same step in the parameter gives something else, and the bones would stretch and
+     * squash as the curve bends.
      */
     @Test
     void steppingBySphereIntersectionKeepsTheDistance() {
@@ -97,10 +93,9 @@ class SplineTest {
             worst = Math.max(worst, Math.abs(at.distance(previous) - 0.5f));
             previous = at;
         }
-        // ⚠️ Tighter than the table's own spacing (a fiftieth of a block), because that is the
-        // whole point of interpolating BETWEEN two table entries rather than taking the nearer
-        // one: landing on table points alone is accurate to half a spacing and no better, and a
-        // tolerance looser than the spacing cannot tell the two apart.
+        // Tighter than the table's spacing (a fiftieth of a block), the point of interpolating between two entries
+        // rather than taking the nearer: table points alone are accurate to half a spacing, and a looser tolerance
+        // cannot tell the two apart.
         assertTrue(worst < 0.005f, "each step is half a block along, worst error " + worst);
     }
 

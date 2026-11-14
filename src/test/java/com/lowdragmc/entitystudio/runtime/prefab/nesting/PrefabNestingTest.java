@@ -403,7 +403,7 @@ class PrefabNestingTest {
     }
 
     /**
-     * An occurrence is compared with the template it was <b>placed from</b>. The sword gaining a hilt
+     * An occurrence is compared with the template it was placed from. The sword gaining a hilt
      * while the knight is open must not make the knight's save say "hilt removed".
      */
     @Test

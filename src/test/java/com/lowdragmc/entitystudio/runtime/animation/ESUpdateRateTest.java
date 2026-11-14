@@ -11,10 +11,8 @@ import org.junit.jupiter.api.Test;
  * Update Rate Optimization: which frames an entity's animation is recomputed on, and what the ones
  * in between show.
  *
- * <p>Everything here is arithmetic over a frame counter, which is exactly why it is a unit test:
- * every one of these properties is invisible in a screenshot and expensive to see in a profiler, and
- * three of them (the stagger, the anti-deadlock, the owed time) are the ones a from-memory
- * implementation leaves out.
+ * <p>Arithmetic over a frame counter, so a unit test: these properties are invisible in a screenshot, and three of
+ * them (the stagger, the anti-deadlock, the owed time) are what a from-memory implementation leaves out.
  */
 class ESUpdateRateTest {
 
@@ -63,9 +61,8 @@ class ESUpdateRateTest {
     }
 
     /**
-     * ⚠️ Off screen is 1 frame in 4, <b>not frozen</b> — Unreal's {@code BaseNonRenderedUpdateRate}.
-     * Only reached by a component that asked to keep running while unseen; the default is that the
-     * frame pass never gets there at all.
+     * Off screen is 1 frame in 4, not frozen: Unreal's {@code BaseNonRenderedUpdateRate}. Only reached by a component
+     * that asked to keep running while unseen; by default the frame pass never gets there.
      */
     @Test
     void whatNothingIsDrawingRunsAtAQuarterRate() {
@@ -84,9 +81,8 @@ class ESUpdateRateTest {
     }
 
     /**
-     * The frame something comes into view is a full one. It has no recent pose to trail from — and
-     * the size that would have chosen its tier was measured while nothing was drawing it, so it is
-     * zero, which is the slowest tier.
+     * The frame something comes into view is a full one: it has no recent pose to trail from, and its size was
+     * measured while nothing drew it, so it is zero, the slowest tier.
      */
     @Test
     void comingIntoViewForcesAFullFrame() {
@@ -103,10 +99,8 @@ class ESUpdateRateTest {
     // ---- the stagger ----
 
     /**
-     * ⚠️ <b>Two entities at the same distance must not evaluate on the same frames.</b> Without the
-     * shift the total work is unchanged but its shape is: a spike every third frame instead of a
-     * third of the cost every frame, which is a stutter rather than a saving. This is the property
-     * that is completely invisible in an average.
+     * Two entities at the same distance must not evaluate on the same frames. Without the shift the total work is
+     * the same but arrives as a spike every third frame, a stutter rather than a saving, invisible in an average.
      */
     @Test
     void neighboursDoNotEvaluateOnTheSameFrames() {
@@ -134,10 +128,9 @@ class ESUpdateRateTest {
     // ---- the anti-deadlock ----
 
     /**
-     * ⚠️ <b>A rate that keeps changing must not step over the update frame for ever.</b> An entity
-     * walking towards the camera changes tier every few frames, and {@code counter % rate} against a
-     * moving rate can miss zero indefinitely — the entity would freeze while visibly on screen, and
-     * nothing in the code would look wrong.
+     * A rate that keeps changing must not step over the update frame for ever. An entity walking towards the camera
+     * changes tier every few frames, and {@code counter % rate} against a moving rate can miss zero indefinitely: the
+     * entity freezes on screen and nothing in the code looks wrong.
      */
     @Test
     void aChangingRateStillForcesAnUpdate() {
@@ -145,10 +138,9 @@ class ESUpdateRateTest {
         settle(rate, NEAR);
         int longestGap = 0;
         int sinceEvaluated = 0;
-        // ⚠️ Not any oscillation — THIS one. Rate 2 on odd frames and rate 3 on even ones is the
-        // sequence where `counter % rate` is never zero, so the entity would freeze on screen for
-        // five frames at a time. An alternation the other way round evaluates almost every frame and
-        // would pass this test with the safeguard deleted, which is what the first version of it did.
+        // This oscillation specifically: rate 2 on odd frames and 3 on even ones is the sequence where
+        // `counter % rate` is never zero (five frames frozen at a time). The other way round evaluates almost every
+        // frame and passes with the safeguard deleted.
         for (int id = 1; id <= 12; id++) {
             if (frame(rate, id, id % 2 == 1 ? MID : FAR)) {
                 sinceEvaluated = 0;
@@ -162,10 +154,9 @@ class ESUpdateRateTest {
     // ---- the owed time ----
 
     /**
-     * ⚠️ <b>Skipped time is handed over, not dropped.</b> A throttled character must play the same
-     * amount of animation as an unthrottled one. Dropping it makes distant characters walk in slow
-     * motion — an error proportional to the skip rate, so it grows with distance and reads as an
-     * animation bug rather than a throttling one.
+     * Skipped time is handed over, not dropped: a throttled character plays as much animation as an unthrottled one.
+     * Dropping it makes distant characters walk in slow motion, an error that grows with distance and reads as an
+     * animation bug.
      */
     @Test
     void everySkippedSecondIsHandedToTheFrameThatRuns() {
@@ -184,7 +175,7 @@ class ESUpdateRateTest {
         assertEquals(elapsed, played, EPS);
     }
 
-    /** And it is handed over exactly once — a second frame must not be paid the same debt again. */
+    /** And it is handed over exactly once: a second frame must not be paid the same debt again. */
     @Test
     void owedTimeIsNotHandedOverTwice() {
         ESUpdateRate rate = new ESUpdateRate(0);
@@ -204,8 +195,8 @@ class ESUpdateRateTest {
     // ---- interpolation ----
 
     /**
-     * The alpha opens up as the next evaluation approaches, so the displayed pose arrives exactly on
-     * the last frame before it rather than easing towards the target for ever.
+     * The alpha opens up as the next evaluation approaches, so the displayed pose arrives on the last frame before it
+     * rather than easing towards the target for ever.
      */
     @Test
     void theInterpolationAlphaReachesOneOnTheLastSkippedFrame() {
@@ -223,8 +214,8 @@ class ESUpdateRateTest {
     }
 
     /**
-     * Beyond four, interpolating looks worse than freezing: the pose visibly lags where the character
-     * is. Unreal caps it at the same place.
+     * Beyond four, interpolating looks worse than freezing: the pose visibly lags where the character is. Unreal caps
+     * it at the same place.
      */
     @Test
     void interpolationIsOffBeyondItsRateCap() {
@@ -257,7 +248,7 @@ class ESUpdateRateTest {
         assertThrows(IllegalArgumentException.class, () -> rate.setThresholds(0.1f, 0.2f));
     }
 
-    /** No thresholds means no throttling for anything on screen — the way to turn the feature off. */
+    /** No thresholds means no throttling for anything on screen: the way to turn the feature off. */
     @Test
     void anEmptyThresholdListNeverThrottlesWhatIsVisible() {
         ESUpdateRate rate = new ESUpdateRate(0);

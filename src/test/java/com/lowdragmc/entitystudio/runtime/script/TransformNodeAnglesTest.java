@@ -8,19 +8,17 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What {@code Get Local / World Rotation} reads back is what {@code Set Local / World Rotation} would write.</b>
+ * What {@code Get Local / World Rotation} reads back is what {@code Set Local / World Rotation} would write.
  *
- * <p>⚠️ The whole reason the read exists is "turn another five degrees": read the angles, add to
- * them, write them back. That only works if the decomposition is the <b>inverse of the writer's
- * composition</b> — the writer builds {@code rotationYXZ(yaw, pitch, roll)}, so the reader must use
- * YXZ and nothing else. Any other order gives three numbers that rebuild a <i>different</i>
- * rotation, and the object then drifts a little on every pass of a loop that is supposed to be
- * exact. This project has already paid for a quaternion↔euler round trip that did not close.
+ * <p>The whole reason the read exists is "turn another five degrees": read the angles, add to them, write them back.
+ * That only works if the decomposition is the inverse of the writer's composition — the writer builds
+ * {@code rotationYXZ(yaw, pitch, roll)}, so the reader must use YXZ and nothing else. Any other order gives three
+ * numbers that rebuild a different rotation, and the object then drifts a little on every pass of a loop that is
+ * supposed to be exact. This project has already paid for a quaternion↔euler round trip that did not close.
  *
- * <p>Asserted through the <b>quaternion</b> rather than the angles: two euler triples can name one
- * rotation (yaw 180 / pitch 0 is the same as yaw 0 / pitch 180 / roll 180), so comparing the numbers
- * would fail on a representation that is perfectly correct. What has to hold is that re-composing
- * them lands on the same orientation.
+ * <p>Asserted through the quaternion rather than the angles: two euler triples can name one rotation (yaw 180 / pitch
+ * 0 is the same as yaw 0 / pitch 180 / roll 180), so comparing the numbers would fail on a representation that is
+ * perfectly correct. What has to hold is that re-composing them lands on the same orientation.
  *
  * <p>The writer and the reader themselves — {@link ESTransform#fromDegrees} and {@link ESTransform#degrees} — not a
  * copy of them, which would go on passing whatever became of the real ones.
@@ -41,7 +39,7 @@ class TransformNodeAnglesTest {
         Quaternionf original = written(pitch, yaw, roll);
         Vector3f angles = read(original);
         Quaternionf again = written(angles.x, angles.y, angles.z);
-        // ⚠️ q and -q are the same rotation; compare the angle between them, not the components
+        // q and -q are the same rotation; compare the angle between them, not the components
         float between = (float)
                 Math.toDegrees(original.difference(again, new Quaternionf()).angle());
         assertEquals(

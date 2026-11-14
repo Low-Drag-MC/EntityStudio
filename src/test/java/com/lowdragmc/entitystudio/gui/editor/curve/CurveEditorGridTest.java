@@ -39,8 +39,8 @@ class CurveEditorGridTest {
 
     @Test
     void theAutomaticValueGridIsOneTwoOrFiveTimesAPowerOfTenNearAFifthOfTheHeight() {
-        // 100 pixels for 0 … 10: a fifth is 20 px = 2 units, order 1, scale 2 → base 2, 2^1 → a line every 2, four
-        // divisions
+        // 100 pixels for 0 … 10: a fifth is 20 px = 2 units, order 1, scale 2 → base 2, 2^1 → a line every 2,
+        // four divisions
         CurveEditorGrid.Lines lines = CurveEditorGrid.valueLines(0, 10, 100, 10);
         assertEquals(
                 List.of(0.0, 2.0, 4.0, 6.0, 8.0, 10.0),

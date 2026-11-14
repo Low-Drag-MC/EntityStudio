@@ -12,19 +12,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Every move-intent block must be registered before a packet can arrive, and the list that does
- * it must be complete.</b>
+ * Every move-intent block must be registered before a packet can arrive, and the list that does it must be complete.
  *
- * <p>The same test {@code MoveStateBlocksBootstrapTest} is, for the same latent fault, written
- * <i>before</i> the fault rather than after it. A block registers as a side effect of its declaring
- * class loading, so a copy of the game that has not touched that class builds a shorter
+ * <p>The same test as {@code MoveStateBlocksBootstrapTest}, for the same latent fault. A block registers as a side
+ * effect of its declaring class loading, so a copy of the game that has not touched that class builds a shorter
  * {@link MoveIntent#schema()} and decodes everything after the missing block into the wrong fields.
  *
- * <p>⚠️ <b>The exposure is worse on this side than on the state side.</b> A request is decoded by
- * the <b>server</b>, and a server never runs a producer: it has no reason to have touched a block's
- * class at all. On the state side the same fault took a walking character and animated it as
- * airborne on every watching client, silently. Here it would take a client's crouch and decode it as
- * somebody's aim axis.
+ * <p>The exposure is worse on this side than on the state side. A request is decoded by the server, and a server
+ * never runs a producer: it has no reason to have touched a block's class at all. On the state side the same fault
+ * animated a walking character as airborne on every watching client, silently; here it would decode a client's
+ * crouch as somebody's aim axis.
  */
 class MoveIntentBlocksBootstrapTest {
 
@@ -39,12 +36,11 @@ class MoveIntentBlocksBootstrapTest {
     }
 
     /**
-     * ⚠️ <b>The one that fails when somebody adds a block and forgets the list.</b>
+     * The one that fails when somebody adds a block and forgets the list.
      *
-     * <p>Reads the compiled classes rather than trusting the registry: asking the registry what it
-     * contains after touching everything would answer "everything", which is the question that
-     * cannot fail. Only the main output is scanned, so a block a test declares — and
-     * {@code MoveIntentTest} declares one on purpose — is not held to this.
+     * <p>Reads the compiled classes rather than trusting the registry: asking the registry what it contains after
+     * touching everything would answer "everything", which cannot fail. Only the main output is scanned, so a block a
+     * test declares ({@code MoveIntentTest} declares one on purpose) is not held to this.
      */
     @Test
     void everyDeclaredBlockIsInTheBootstrapList() {
@@ -63,10 +59,9 @@ class MoveIntentBlocksBootstrapTest {
                 if (!MoveIntentBlockType.class.isAssignableFrom(field.getType())) {
                     continue;
                 }
-                // ⚠️ A registration site is a STATIC field, and this used to be left to the catch
-                // below — which does not catch what an instance field actually throws
-                // (Field.get(null) raises NPE, not a ReflectiveOperationException). It held only
-                // while nothing here happened to hold one; MoveGraphContext now does.
+                // A registration site is a STATIC field. The catch below does not catch what an
+                // instance field throws (Field.get(null) raises NPE, not a ReflectiveOperationException),
+                // and MoveGraphContext holds one.
                 if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }

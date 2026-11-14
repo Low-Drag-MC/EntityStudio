@@ -32,8 +32,8 @@ class IKChainTest {
         float upper = links[2].distance(links[1]);
         float lower = links[1].distance(links[0]);
         chain.initialize(links, 3, NO_HINGE, false, 15f);
-        // ⚠️ sideways, not forward: a goal in front of the knee's lean puts the reach line in front
-        // of the knee, and the knee then bends BACK — which is right, and not what this test is about
+        // sideways, not forward: a goal in front of the knee's lean puts the reach line in front of the knee, and the
+        // knee then bends back, which is right but not what this test is about
         Vector3f goal = new Vector3f(0.3f, 0.2f, 0f);
         chain.reachTarget(goal, 1e-3f, 12, 1f, 1f);
         assertEquals(0f, chain.location(0).distance(goal), EPS, "the foot is on the goal");
@@ -43,8 +43,8 @@ class IKChainTest {
     }
 
     /**
-     * ⭐ The remembered bend: a leg too straight to say which way it bends reuses the direction it
-     * last bent in — Unreal's way of keeping the animator's pole vector without asking for one.
+     * The remembered bend: a leg too straight to say which way it bends reuses the direction it last bent in, Unreal's
+     * way of keeping the animator's pole vector without asking for one.
      */
     @Test
     void aStraightLegReusesTheBendItRemembers() {
@@ -115,10 +115,9 @@ class IKChainTest {
     }
 
     /**
-     * A goal right under the hip that the chain can only reach by folding: with a limit of 80° it
-     * must stay open and fall short; without one it folds and reaches. Both halves, so a limit that
-     * does nothing cannot pass — a chain of this shape folds to 30°-ish angles on its own, which is
-     * why the minimum here is steep.
+     * A goal right under the hip that the chain can only reach by folding: with a limit of 80° it must stay open and
+     * fall short; without one it folds and reaches. Both halves, so a limit that does nothing cannot pass. The minimum
+     * is steep because a chain of this shape folds to 30°-ish angles on its own.
      */
     @Test
     void theRotationLimitKeepsAFoldedLegOpen() {

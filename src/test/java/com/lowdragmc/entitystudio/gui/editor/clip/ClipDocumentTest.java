@@ -222,16 +222,12 @@ class ClipDocumentTest {
     }
 
     /**
-     * ⚠️ This test used to assert the <b>opposite</b>, and it was wrong.
+     * This test once asserted the opposite, wrongly: "switching to CUBIC reproduces the same curve", which the
+     * one-sided neighbour slopes of the time did — each Hermite segment collapsed onto its own chord, so the setting
+     * changed nothing anyone could see (reported as "cubic 和 linear 感觉渲染没区别"). A bug with a green test over it.
      *
-     * <p>It pinned "switching to CUBIC reproduces the same curve", which the one-sided neighbour
-     * slopes it was written against genuinely did — each Hermite segment collapsed back onto its own
-     * chord. So the setting changed nine numbers per key and changed nothing anyone could see, which
-     * is exactly what was reported: <i>"cubic 和 linear 感觉渲染没区别"</i>. The test name promised
-     * the behaviour was intended; it was a bug with a green test standing over it.
-     *
-     * <p>Unreal's automatic tangent is the central difference through the two neighbours
-     * ({@code RichCurve.cpp:680-755}), which is a real curve.
+     * <p>Unreal's automatic tangent ({@code FRichCurve::AutoSetTangents}) is the central difference through the two
+     * neighbours, which is a real curve.
      */
     @Test
     void switchingALinearChannelToCubicActuallyCurvesIt() {
@@ -283,10 +279,9 @@ class ClipDocumentTest {
     }
 
     /**
-     * The Skeleton Tree greys out a joint this clip does not animate. A joint the base animation
-     * ignores but the author has corrected <b>is</b> animated by the clip anyone plays, because the
-     * correction is baked into the tracks on the way out — so it must stop being greyed the moment
-     * it is keyed, or the tree goes on calling a bone unused after it has been posed.
+     * The Skeleton Tree greys out a joint this clip does not animate. A joint the base animation ignores but the
+     * author has corrected is animated by the clip anyone plays (the correction is baked into the tracks on the way
+     * out), so it must stop being greyed the moment it is keyed.
      */
     @Test
     void aJointWithOnlyACorrectionCountsAsAnimated() {
@@ -305,10 +300,9 @@ class ClipDocumentTest {
     // ------------------------------------------------------------------ the preview rig
 
     /**
-     * What the editor previews this clip on — a Source Model or a Prefab, and the skeleton when that
-     * is not the subject's own — is saved <b>with the clip</b>, in the editor-only segment the
-     * runtime never reads. It lived on the view before, which meant picking one, saving, and
-     * reopening put you back where you started.
+     * What the editor previews this clip on — a Source Model or a Prefab, and the skeleton when that is not the
+     * subject's own — is saved with the clip, in the editor-only segment the runtime never reads. On the view, picking
+     * one, saving and reopening put you back where you started.
      */
     @Test
     void thePreviewSubjectSurvivesBeingSavedAndReopened() {
@@ -365,11 +359,9 @@ class ClipDocumentTest {
     }
 
     /**
-     * ⚠️ Choosing a preview subject is an edit; the inference that fills one in when a tab opens is not.
-     *
-     * <p>This editor has had the "unsaved from the moment it opened" bug twice, and both times the
-     * cause was the same shape: something that runs by itself on arrival moved the version, so Save
-     * cleared a flag that came straight back. Inference is a guess offered on arrival.
+     * Choosing a preview subject is an edit; the inference that fills one in when a tab opens is not. The "unsaved from
+     * the moment it opened" bug happened twice here, both times something running by itself on arrival moving the
+     * version, so Save cleared a flag that came straight back. Inference is a guess offered on arrival.
      */
     @Test
     void inferringAPreviewIsNotAnEditButChoosingOneIs() {
@@ -531,9 +523,9 @@ class ClipDocumentTest {
         doc.addNotifyTrack();
         ClipDocument.NotifyItem swing = doc.addNotify(0.3f, 2, new TestNotifies.Named("swing"));
         assertEquals(3, doc.notifyTrackCount());
-        // ⚠️ Through the list, not the document: the document's Remove Track always takes the
-        // notifies with it (the lane's menu says how many first), so the refusal for an occupied
-        // track is only reachable here — and it is the whole of what withNotifies=false means.
+        // Through the list, not the document: the document's Remove Track always takes the notifies with it (the
+        // lane's menu says how many first), so the refusal for an occupied track is only reachable here — and it is
+        // the whole of what withNotifies=false means.
         assertFalse(doc.notifyLanes().removeTrack(2, false), "track 2 carries a notify");
         assertFalse(doc.notifyLanes().removeTrack(0, false), "so does track 0 (the clip's footstep)");
         assertTrue(doc.removeNotifyTrack(1), "track 1 is empty");
@@ -660,28 +652,18 @@ class ClipDocumentTest {
     // ------------------------------------------------------------------ wire format
 
     /**
-     * {@link com.lowdragmc.entitystudio.runtime.asset.ClipCodec} writes these as bytes. Reordering
-     * either enum silently reinterprets every clip already on disk.
-     */
-    /**
-     * ⚠️ A write that changes nothing the file records is not an edit.
+     * A write that changes nothing the file records is not an edit — the "always dirty" bug.
      *
-     * <p>This is the "always dirty" bug, and it is worth the whole comment. The Basic Settings row
-     * <b>reads</b> {@code duration()} — the effective duration, {@code max(authored, contentEnd)} —
-     * and <b>writes</b> {@code setAuthoredDuration}, the floor. A clip imported at 50/3 seconds
-     * displays as {@code 16.6667}, and the value that comes back out of the widget is that rounded
-     * number, not the one that went in. It differs from {@code authoredDuration} in the seventh
-     * decimal, so the setter took it, bumped the version, and the document was dirty.
+     * <p>The Basic Settings row reads {@code duration()} (the effective duration, {@code max(authored, contentEnd)})
+     * and writes {@code setAuthoredDuration}, the floor. A clip imported at 50/3 seconds displays as {@code 16.6667},
+     * and that rounded number comes back out of the widget, differing from {@code authoredDuration} in the seventh
+     * decimal: the setter took it, bumped the version, and the document was dirty. Again on every rebuild, with no
+     * history entry ({@code commitEdit} found the two tags identical and pushed nothing, but the version had moved):
+     * "Unsaved changes" forever, neither findable nor undoable.
      *
-     * <p>Then it happened again on the next rebuild. Save cleared the flag and the very next commit
-     * set it back, with <b>no history entry to show for it</b> — the snapshot comparison in
-     * {@code commitEdit} found the two tags identical and pushed nothing, but the version had
-     * already moved. An author sees "Unsaved changes" forever and can neither find nor undo it.
-     *
-     * <p>The fix is not to round the display. It is that {@code authoredDuration} below the content
-     * <b>is not written to the file at all</b> ({@code sourceAsset} uses {@code duration()}), so a
-     * change to it that leaves {@code duration()} where it was has changed nothing that could ever
-     * be saved.
+     * <p>The fix is not to round the display: {@code authoredDuration} below the content is not written to the file
+     * at all ({@code sourceAsset} uses {@code duration()}), so a change that leaves {@code duration()} where it was has
+     * changed nothing that could ever be saved.
      */
     @Test
     void aDurationWriteThatChangesNothingObservableIsNotAnEdit() {
@@ -721,6 +703,10 @@ class ClipDocumentTest {
         assertEquals(9f, document.duration(), EPS);
     }
 
+    /**
+     * {@link com.lowdragmc.entitystudio.runtime.asset.ClipCodec} writes these as bytes. Reordering either enum silently
+     * reinterprets every clip already on disk.
+     */
     @Test
     void trackPathAndInterpolationOrdinalsAreTheWireFormat() {
         assertEquals(0, TrackPath.TRANSLATION.ordinal());
@@ -756,7 +742,7 @@ class ClipDocumentTest {
         assertTrue(doc.toAsset().enableRootMotion());
     }
 
-    /** The same for Force Root Lock — ⚠️ {@code restore} copies field by field, so the undo stack needs it named there. */
+    /** The same for Force Root Lock — {@code restore} copies field by field, so the undo stack needs it named there. */
     @Test
     void theForceRootLockIsPartOfTheDocumentItsAssetAndItsSnapshot() {
         ClipDocument doc = ClipDocument.empty("c");
@@ -777,7 +763,7 @@ class ClipDocumentTest {
 
     /**
      * The additive settings are the clip's, so they go through the asset, the file and the undo
-     * stack — doc 30 §3.2. ⚠️ {@code restore} copies field by field, so a field left out of it is
+     * stack — doc 30 §3.2. {@code restore} copies field by field, so a field left out of it is
      * one the undo stack silently drops.
      */
     @Test

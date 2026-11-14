@@ -24,8 +24,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * An authority's montages arriving at another copy (doc 24 §4.5): the records round-trip, and
- * {@link MontageReplication#apply} does what {@code OnRep_ReplicatedAnimMontage} does
- * ({@code ASC_Abilities.cpp:3279-3502}).
+ * {@link MontageReplication#apply} does what {@code OnRep_ReplicatedAnimMontage} does.
  */
 class MontageReplicationTest {
 
@@ -121,18 +120,15 @@ class MontageReplicationTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A record about a play this copy already finished is old news, not a new montage.</b>
+     * A record about a play this copy already finished is old news, not a new montage.
      *
-     * <p>The copy that holds the controls plays under a prediction key and the authority echoes
-     * that key back. In a chain whose stages cut each other the predicted instance is routinely
-     * gone before its record arrives — and treating that record as an unknown montage plays the
-     * whole thing again.
+     * <p>The copy that holds the controls plays under a prediction key and the authority echoes that key back. In a
+     * chain whose stages cut each other the predicted instance is routinely gone before its record arrives — and
+     * treating that record as an unknown montage plays the whole thing again.
      *
-     * <p>⚠️⚠️⚠️ Which is worse than a duplicated animation. The second play carries <b>no
-     * prediction key</b>, so the travel it installs is queued from the montage rather than from the
-     * owner's request stream and the server never hears about it: first that desynchronised the
-     * body, and once that was refused, what a player saw instead was an attack playing with no root
-     * motion at all. Reported as "withered 第三段 light 有时只有动画、原地不动".
+     * <p>Which is worse than a duplicated animation. The second play carries no prediction key, so the travel it
+     * installs is queued from the montage rather than from the owner's request stream and the server never hears about
+     * it: first that desynchronised the body, and once that was refused, an attack played with no root motion at all.
      */
     @Test
     void aRecordForAPlayThisCopyAlreadyFinishedIsNotPlayedAgain() {
@@ -151,8 +147,8 @@ class MontageReplicationTest {
                 copy.instances().isEmpty(),
                 "the authority's record replayed a montage this copy had already finished: " + copy.instances());
 
-        // ⚠️ The control, in the same fixture: a copy that did NOT predict it — a watcher — is
-        // being told about somebody else's montage and must play it.
+        // the control, in the same fixture: a copy that did NOT predict it — a watcher — is being told about somebody
+        // else's montage and must play it
         mapping.clear();
         replicate(false);
         assertEquals(1, copy.instances().size(), "a watcher still gets told about it");
@@ -161,13 +157,12 @@ class MontageReplicationTest {
     @Test
     void aPredictedPlayTheAuthorityHasNotConfirmedIsLeftAlone() {
         int predicted = copy.play(montage, REF, 1f, 0f, true, MontagePlayer.nextPredictionKey());
-        // ⚠️ The authority lists a DIFFERENT montage of its own, so apply() really runs. With an
-        // empty record list the whole body of apply() is unreachable and an empty method would
-        // pass this test.
+        // the authority lists a DIFFERENT montage of its own, so apply() really runs. With an empty record list the
+        // whole body of apply() is unreachable and an empty method would pass this test
         Clip other = clip("other", 1f);
         library.with(other);
-        // ⚠️ A different group. In the same group the authority's play legitimately stops the
-        // prediction, and this test would be measuring that rule instead of the one it names.
+        // a different group: in the same group the authority's play legitimately stops the prediction, and this test
+        // would be measuring that rule instead of the one it names
         Montage otherMontage = MontagePlayerTest.montage(
                 "other_m",
                 "Upper",
@@ -195,7 +190,7 @@ class MontageReplicationTest {
     /**
      * A combo: the owning client jumps to the next stage the frame it is pressed and sends the
      * request. Records the authority wrote before it served the request still name the stage the
-     * jump left — and this montage's sections are <b>not</b> linked, so the guard for a copy that
+     * jump left — and this montage's sections are not linked, so the guard for a copy that
      * followed an authored link does not apply. Without the prediction mark, the copy was pulled
      * back to the start of the stage it had just left, and jumped forward again a record later.
      */
@@ -222,10 +217,9 @@ class MontageReplicationTest {
         authority.advance(0.1f);
         MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
         assertEquals("B", mine.currentSection(), "not dragged back to the stage the jump left");
-        // ⚠️ Exactly where the jump left it, not merely ">= 0.5": the jump set the position to B's
-        // start and `apply` skips a copy whose section is still predicted, so any other number is
-        // the older record having moved it — which is the whole bug. A one-sided bound was equally
-        // happy with a copy flung to the end of the montage.
+        // exactly where the jump left it, not merely ">= 0.5": the jump set the position to B's start and `apply` skips
+        // a copy whose section is still predicted, so any other number is the older record having moved it — the whole
+        // bug. A one-sided bound is equally happy with a copy flung to the end of the montage
         assertEquals(0.5f, mine.position(), EPS, "nor rewound, nor dragged anywhere else");
         assertTrue(mine.isSectionPredicted(), "and still waiting for the authority to get there");
 
@@ -235,7 +229,7 @@ class MontageReplicationTest {
         MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
         assertFalse(mine.isSectionPredicted(), "confirmed");
         assertEquals("B", mine.currentSection());
-        // ⚠️ and the authority ending it does not stop the copy that predicted it, mid-jump or not:
+        // and the authority ending it does not stop the copy that predicted it, mid-jump or not:
         // what takes a prediction back is its rejection (theCopyThatPredictedAMontageIsNotStoppedBy…)
         assertTrue(copy.jumpToSection("A", unlinked, true));
         authority.stop(0f, null);
@@ -269,24 +263,21 @@ class MontageReplicationTest {
     }
 
     /**
-     * <b>The copy that predicted a montage keeps its own playhead.</b>
+     * The copy that predicted a montage keeps its own playhead.
      *
-     * <p>⚠️⚠️⚠️ Drift correction is for a <i>watcher</i>: it has no clock of its own worth trusting,
-     * so the authority's is the only truth it has. The copy that <b>predicted</b> the montage is the
-     * opposite case — it is deliberately ahead, by exactly the round trip its prediction exists to
-     * hide, and a record is written one round trip ago. Correcting it against that record drags the
-     * animation backwards on the one copy a player is looking at, and does it again every time the
-     * gap reopens, which it does immediately because the gap <i>is</i> the prediction.
+     * <p>Drift correction is for a watcher: it has no clock of its own worth trusting, so the authority's is the only
+     * truth it has. The copy that predicted the montage is the opposite case — it is deliberately ahead, by exactly the
+     * round trip its prediction exists to hide, and a record is written one round trip ago. Correcting it against that
+     * record drags the animation backwards on the one copy a player is looking at, and does it again every time the
+     * gap reopens, which it does immediately because the gap is the prediction.
      *
-     * <p>⚠️ {@link MontageReplication#POSITION_ERROR} is 0.1 s and a round trip is about two ticks —
-     * 0.1 s. So this fires intermittently rather than never or always, which is exactly how it was
-     * reported: 瞬移、漂移, sometimes, with no pattern a player could name.
+     * <p>{@link MontageReplication#POSITION_ERROR} is 0.1 s and a round trip is about two ticks — 0.1 s. So this fires
+     * intermittently rather than never or always: a jump or a drift, sometimes, with no pattern a player could name.
      *
-     * <p>Unreal draws the same line: the position correction lives in {@code
-     * OnRep_ReplicatedAnimMontage}, which is the spectator path, and GAS does not even put the
-     * position on the wire unless a game opts in ({@code bRepPosition} defaults false, and the
-     * plugin itself never writes it). What an owner gets instead is rejection — the authority
-     * refusing the ability stops the predicted montage through the prediction key, not the record.
+     * <p>Unreal draws the same line: {@code OnRep_ReplicatedAnimMontage} applies the record, position correction
+     * included, only where the montage is not locally controlled — the spectator path. What an owner gets instead is
+     * rejection: the authority refusing the ability stops the predicted montage through the prediction key, not the
+     * record.
      */
     @Test
     void theCopyThatPredictedAMontageIsNotDraggedBackToTheAuthoritysPlayhead() {
@@ -303,7 +294,7 @@ class MontageReplicationTest {
         replicate();
         assertEquals(0.25f, mine.position(), EPS, "the copy that predicted it stays where its own clock put it");
 
-        // ⚠️ nor stopped by it — see theCopyThatPredictedAMontageIsNotStoppedByTheAuthoritysRecord
+        // nor stopped by it — see theCopyThatPredictedAMontageIsNotStoppedByTheAuthoritysRecord
         authority.stop(0f, null);
         replicate();
         assertFalse(mine.isStopped(), "the authority's stop is not this copy's rejection");
@@ -314,9 +305,8 @@ class MontageReplicationTest {
         authority.play(montage, REF, 1f, 0f, true);
         replicate();
         authority.jumpToSection("B", montage);
-        // ⚠️ The authority runs on past the section's start before the record is written. Without
-        // this the two branches below are indistinguishable: both would land on 0.5, and deleting
-        // the section branch entirely would leave the test green.
+        // the authority runs on past the section's start before the record is written. Without this the two branches
+        // are indistinguishable: both would land on 0.5, and deleting the section branch would leave the test green
         authority.advance(0.1f);
         replicate();
         assertEquals(0.5f, copy.instances().get(0).position(), EPS, "the section's start, not the authority's 0.6");
@@ -325,9 +315,9 @@ class MontageReplicationTest {
 
     @Test
     void aCopyThatHasAlreadyMovedOnToTheNextSectionIsLeftWhereItIs() {
-        // ⚠️ The record is a round trip old. Near a boundary it names the section the playhead has
-        // just left, and rewinding to that section's start replays the whole of it — a stutter at
-        // every boundary, on a copy that was exactly right. Unreal guards the same way.
+        // the record is a round trip old. Near a boundary it names the section the playhead has just left, and
+        // rewinding to that section's start replays the whole of it — a stutter at every boundary, on a copy that was
+        // exactly right. Unreal guards the same way
         authority.play(montage, REF, 1f, 0f, true);
         replicate();
         copy.advance(0.52f); // this copy has crossed into B
@@ -341,8 +331,8 @@ class MontageReplicationTest {
 
     @Test
     void aCorrectionBackwardsMovesThePlayheadWithoutFiringWhatItPassesAgain() {
-        // ⚠️ Since notifies fire on a backwards step, walking the events on a backwards correction
-        // would fire everything in the overlap a second time — a damage window that opens twice.
+        // notifies fire on a backwards step, so walking the events on a backwards correction would fire everything in
+        // the overlap a second time — a damage window that opens twice
         authority.play(montage, REF, 1f, 0f, true);
         replicate();
         // both stay inside section A: a copy that has crossed into the next section is left alone
@@ -357,11 +347,10 @@ class MontageReplicationTest {
     }
 
     /**
-     * ⚠️ The rate branch of {@code apply} — {@code if (record.playRate() != local.playRate())} — is
-     * reached by nothing else here: every other test plays at 1 on both sides, where the comparison
-     * is false and deleting the branch changes nothing. The rate is the one thing a copy cannot
-     * infer from the position it is corrected to, because it is what decides where the copy goes
-     * <i>between</i> two records.
+     * The rate branch of {@code apply} — {@code if (record.playRate() != local.playRate())} — is reached by nothing
+     * else here: every other test plays at 1 on both sides, where the comparison is false and deleting the branch
+     * changes nothing. The rate is the one thing a copy cannot infer from the position it is corrected to, because it
+     * decides where the copy goes between two records.
      */
     @Test
     void theAuthoritysPlayRateReachesTheCopyOnTheFirstRecordAndOnAChange() {
@@ -384,9 +373,8 @@ class MontageReplicationTest {
 
     @Test
     void aStoppedRecordDoesNotBlendTheMontageBackInOnItsWayToStoppingIt() {
-        // ⚠️ Writing a section link calls onPositionChanged, which blends a stopping montage back
-        // IN. Applying the links before the stopped branch made a fading montage bump back to full
-        // weight and then restart its blend out.
+        // writing a section link calls onPositionChanged, which blends a stopping montage back IN. Applying the links
+        // before the stopped branch made a fading montage bump back to full weight and then restart its blend out
         int id = authority.play(montage, REF, 1f, 0f, true);
         replicate();
         authority.advance(0.1f);
@@ -405,21 +393,19 @@ class MontageReplicationTest {
 
     @Test
     void thePositionOnTheWireKeepsAThousandthOfASecond() {
-        // ⚠️ Every other test here uses hundredths, which a coarser unit would round to just as
-        // well. POSITION_ERROR is 0.1 s, so a copy can legitimately sit 0.099 s away — a wire that
-        // rounded to hundredths would move the difference around by up to half a hundredth.
+        // every other test here uses hundredths, which a coarser unit would round to just as well. POSITION_ERROR is
+        // 0.1 s, so a copy can legitimately sit 0.099 s away — a wire that rounded to hundredths would move the
+        // difference around by up to half a hundredth
         authority.play(montage, REF, 1f, 0.1234f, true);
         MontageReplication.Record record = records().get(0);
         assertEquals(0.123f, record.position(), 1e-6f);
     }
 
     /**
-     * ⚠️⚠️ <b>The authority's stop is not a stop for the copy that predicted the montage</b> — Unreal
-     * applies none of the record on the owner. The authority is often ahead in position, so its
-     * blend-out at the end, or the next stage of a chain cutting in, arrives while this copy is still
-     * playing its own. Taken as a stop, it cut the copy as interrupted and the ability playing it
-     * ended early: the Wither Queen's parry with the block waiting on the key coming up half-way
-     * through, and her third attack out of the big laser before its window was over.
+     * The authority's stop is not a stop for the copy that predicted the montage — Unreal applies none of the record
+     * on the owner. The authority is often ahead in position, so its blend-out at the end, or the next stage of a chain
+     * cutting in, arrives while this copy is still playing its own. Taken as a stop, it cut the copy as interrupted and
+     * the ability playing it ended early: a parry whose block waited on the key came up half-way through.
      */
     @Test
     void theCopyThatPredictedAMontageIsNotStoppedByTheAuthoritysRecord() {
@@ -459,7 +445,7 @@ class MontageReplicationTest {
         assertNotNull(cut);
         assertFalse(cut.isStopped(), "the authority's cut is its own, not a rejection");
 
-        // ⚠️ the control: a copy that did not predict it — a watcher — is stopped by the same record
+        // the control: a copy that did not predict it — a watcher — is stopped by the same record
         mapping.clear();
         MontageInstance watched = copy.instance(copy.play(montage, REF, 1f, 0f, true));
         assertNotNull(watched);
@@ -502,11 +488,10 @@ class MontageReplicationTest {
     }
 
     /**
-     * ⚠️ A count is a varInt, and a varInt carries no sign: five bytes with the high bit set decode
-     * to a negative number, which {@code Math.min(count, remaining)} passes straight through.
-     * {@code new ArrayList<>(-1)} and {@code new int[-1]} then throw out of the client's packet
-     * handling — a frame from anywhere (a truncated one, a mismatched build) killing the
-     * connection rather than being ignored.
+     * A count is a varInt, and a varInt carries no sign: five bytes with the high bit set decode to a negative number,
+     * which {@code Math.min(count, remaining)} passes straight through. {@code new ArrayList<>(-1)} and
+     * {@code new int[-1]} then throw out of the client's packet handling — a frame from anywhere (a truncated one, a
+     * mismatched build) killing the connection rather than being ignored.
      */
     @Test
     void aFrameWhoseCountsDecodeNegativeIsReadAsEmptyRatherThanThrowing() {
@@ -537,8 +522,8 @@ class MontageReplicationTest {
     }
 
     /**
-     * ⭐ <b>A link the owner changed ahead of the authority it asked is not undone by a record written before the
-     * authority was asked</b> (doc 33 §35.31 F) — an ability's {@code Montage Set Next Section Name} on the copy that
+     * A link the owner changed ahead of the authority it asked is not undone by a record written before the authority
+     * was asked (doc 33 §35.31 F) — an ability's {@code Montage Set Next Section Name} on the copy that
      * predicts: the relink goes up under a key of its own, and until the authority is heard to have answered it, an
      * older record still carrying the authored link is not a correction. Once the key is settled the records rule again,
      * a relink the authority makes on its own included.
@@ -585,11 +570,10 @@ class MontageReplicationTest {
     }
 
     /**
-     * ⭐⭐ <b>A copy that followed its own held link out of a section is not pulled back into it</b> — the relink made
-     * late in the section: this copy crosses the boundary through its new link before the authority has served the
-     * request, and a record written before then still names the section it left, with the link it replaced. Taken at its
-     * word, the copy replayed the whole of that section (and its travel was re-anchored there, which the server never
-     * bore out).
+     * A copy that followed its own held link out of a section is not pulled back into it — the relink made late in the
+     * section: this copy crosses the boundary through its new link before the authority has served the request, and a
+     * record written before then still names the section it left, with the link it replaced. Taken at its word, the
+     * copy replayed the whole of that section (and its travel was re-anchored there, which the server never bore out).
      */
     @Test
     void aCopyThatFollowedItsOwnHeldLinkIsNotPulledBack() {
@@ -628,7 +612,7 @@ class MontageReplicationTest {
     }
 
     /**
-     * <b>Only the copy's own held link says it moved on</b> — a copy that holds A's relink to B but is somewhere else for
+     * Only the copy's own held link says it moved on — a copy that holds A's relink to B but is somewhere else for
      * another reason (a jump of its own to C) is still put back by a record naming A.
      */
     @Test
@@ -653,7 +637,7 @@ class MontageReplicationTest {
     }
 
     /**
-     * ⭐⭐ <b>Nor is it moved by an authority that went on through the link it replaced</b> — the relink made just before
+     * Nor is it moved by an authority that went on through the link it replaced — the relink made just before
      * the section's end with the authority a little ahead: the authority crosses by the old link before the request
      * reaches it, and its record names where that link leads. This copy — still in its own section, or already where its
      * own link took it — was put into that section; and when the request then moved the authority back to where this copy
@@ -704,8 +688,8 @@ class MontageReplicationTest {
     }
 
     /**
-     * ⭐⭐ <b>Two rate changes inside one round trip are not frozen a second time by the authority's echo of the
-     * first</b> — a hit-stop: slowed to 0.05, restored to 1, before any answer. Released by a record that agrees, the
+     * Two rate changes inside one round trip are not frozen a second time by the authority's echo of the first — a
+     * hit-stop: slowed to 0.05, restored to 1, before any answer. Released by a record that agrees, the
      * restore would be "confirmed" by an older record that happens to say 1 too, and the authority's record of the 0.05
      * would then freeze this copy again. Held by the key of the last change, it is not.
      */
@@ -744,7 +728,7 @@ class MontageReplicationTest {
     }
 
     /**
-     * ⚠️ <b>A key given up on is a hold let go of.</b> The stale sweep forgets a key without running anything
+     * A key given up on is a hold let go of. The stale sweep forgets a key without running anything
      * ({@code PredictionKeyDelegates.dropStale}, Unreal's default); a hold that waited for a callback would then wait for
      * ever and the copy would never take the authority's rate again.
      */

@@ -31,7 +31,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Bindings as the editor makes them</b> ({@link StateTreeEditorBindings}) — Unreal's binding extension in Details
+ * Bindings as the editor makes them ({@link StateTreeEditorBindings}) — Unreal's binding extension in Details
  * ({@code 52-research/ue-binding-ui.md}) and the Bindings tab. What the editor says is read through the English the game
  * carries.
  */
@@ -648,7 +648,10 @@ class StateTreeEditorBindingsTest {
 
     // ---- the Bindings tab ----
 
-    /** Unreal's {@code SBindingView} cells ({@code SPropertyBindingView.cpp:65-198}; {@code StateTreeTypes.cpp:141-155}). */
+    /**
+     * Unreal's {@code SBindingView} cells ({@code SPropertyBindingView.cpp};
+     * {@code FStateTreeBindableStructDesc::ToString}).
+     */
     @Test
     void theBindingsTabNamesEachSideByItsKindAndPlaceAndFlagsWhatIsGone() {
         Tree t = tree();

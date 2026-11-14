@@ -12,7 +12,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The mixer is the mover's, and so is the last say over a proposal</b> — Unreal's replaceable
+ * The mixer is the mover's, and so is the last say over a proposal — Unreal's replaceable
  * {@code UMovementMixer} and its {@code ProcessGeneratedMovement}.
  *
  * <p>The mixing rules themselves are pinned in {@code LayeredMoveMixingTest} and
@@ -39,7 +39,7 @@ class MovementMixerTest {
     // ---- the mixer is replaceable ----
 
     /**
-     * ⭐ The solver mixes with the mixer it is handed. This one refuses every additive layer, so a
+     * The solver mixes with the mixer it is handed. This one refuses every additive layer, so a
      * body walking forward with a sideways push goes straight on — with the default it drifts.
      */
     @Test
@@ -82,7 +82,7 @@ class MovementMixerTest {
     }
 
     /**
-     * The vertical an {@code OVERRIDE_EXCEPT_VERTICAL} leaves alone is along <b>up</b>, not along Y
+     * The vertical an {@code OVERRIDE_EXCEPT_VERTICAL} leaves alone is along up, not along Y
      * — Unreal projects onto its {@code UpDirection}. With up along X, it is X that is kept.
      */
     @Test
@@ -101,7 +101,7 @@ class MovementMixerTest {
     }
 
     /**
-     * ⚠️ The mixer lives as long as the mover and keeps the round's highest priority, so it has to
+     * The mixer lives as long as the mover and keeps the round's highest priority, so it has to
      * be reset every round — Unreal calls {@code ResetMixerState} before each. Otherwise a
      * high-priority override that has ended still outranks the low-priority one that follows it, and
      * the later one is silently not applied.
@@ -137,7 +137,7 @@ class MovementMixerTest {
 
     // ---- ProcessGeneratedMovement ----
 
-    /** ⭐ The last say: whatever it does to the proposal is what is executed. */
+    /** The last say: whatever it does to the proposal is what is executed. */
     @Test
     void processingHasTheLastSayOverWhatIsExecuted() {
         ProcessGeneratedMovement noSideways = (state, slice, proposed) -> {
@@ -155,7 +155,7 @@ class MovementMixerTest {
     }
 
     /**
-     * It sees the proposal <b>after</b> a finished move's finish velocity — Unreal applies the
+     * It sees the proposal after a finished move's finish velocity — Unreal applies the
      * residual first and processes the result — so it can have the last say over that too.
      */
     @Test
@@ -259,11 +259,11 @@ class MovementMixerTest {
     }
 
     /**
-     * ⚠️ The two whole-proposal overrides take a move's preferred mode as Unreal's copy of its step
-     * does — the move's, or none ({@code MovementMixer.cpp:66, 79}). Kept when the override had none,
-     * an additive jump's air mode outlived the dash that overrode everything it proposed. Override
-     * Velocity keeps an earlier one unless it has its own, and does not take its own over an
-     * Override All's (:44-47).
+     * The two whole-proposal overrides take a move's preferred mode as Unreal's copy of its step does — the move's,
+     * or none ({@code UMovementMixer::MixLayeredMove}'s {@code OutCumulativeMove = MoveStep}). Kept when the override
+     * had none, an additive jump's air mode outlived the dash that overrode everything it proposed. Override Velocity
+     * keeps an earlier one unless it has its own, and does not take its own over an Override All's (the same
+     * function).
      */
     @Test
     void aWholeOverrideTakesTheMovesModeRequestOrNone() {

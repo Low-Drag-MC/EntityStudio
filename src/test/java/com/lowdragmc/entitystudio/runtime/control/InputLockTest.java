@@ -5,17 +5,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>The look and move locks, as counters</b> — Unreal's {@code AController} flags, whose whole
- * content is the arithmetic ({@code Controller.cpp:185-203}).
+ * The look and move locks, as counters — Unreal's {@code AController} {@code IgnoreMoveInput} /
+ * {@code IgnoreLookInput}, whose whole content is the arithmetic in {@code SetIgnoreLookInput} and its siblings.
  *
- * <p>{@code MovementGameTest} proves the move lock's <i>effect</i> through a real body; this proves
- * the counting, which is the part that has no world in it. ⚠️ The look half has no effect test at
- * all — what it gates is {@code addYawInput} and a client mixin, both at the point a mouse movement
- * becomes a turn — so this is the only thing holding it, which is worth knowing when reading it.
+ * <p>{@code MovementGameTest} proves the move lock's effect through a real body, and {@code ControllerGameTest} the
+ * look lock's on {@code addYawInput}; the vanilla-mouse check in {@code MouseHandlerMixin} has no effect test. This
+ * proves the counting, which is the part that has no world in it.
  *
- * <p>⚠️⚠️ <b>This used to live in {@code runtime.movement} and call these on the mover.</b> They are
- * the controller's in Unreal and they are the controller's here now; the move that made this file
- * change packages is the whole point of {@link ControllerComponent}.
+ * <p>The locks are the controller's, as in Unreal, not the mover's (they used to be), which is the point of
+ * {@link ControllerComponent}.
  */
 class InputLockTest {
 
@@ -41,10 +39,9 @@ class InputLockTest {
     }
 
     /**
-     * ⚠️ <b>The same for move, spelled out rather than assumed from the look one.</b> A mutation
-     * sweep found this missing: {@code setIgnoreMoveInput} could be rewritten as a plain boolean and
-     * every unit test stayed green, because the only stacking case named the <i>look</i> lock. The
-     * two are separate fields with separate call sites and nothing makes them agree.
+     * The same for move, spelled out rather than assumed from the look one: the two are separate fields with
+     * separate call sites and nothing makes them agree. Without this, {@code setIgnoreMoveInput} rewritten as a plain
+     * boolean kept every unit test green.
      */
     @Test
     void theMoveLocksStackTheSameWay() {
@@ -60,9 +57,8 @@ class InputLockTest {
     }
 
     /**
-     * ⚠️ The clamp at zero, which is what stops an over-release from being a credit. Without it,
-     * two stray {@code false}s make the next lock take three calls to undo — and the symptom is a
-     * camera that will not lock, in a system whose whole job is locking it.
+     * The clamp at zero, which is what stops an over-release from being a credit. Without it, two stray
+     * {@code false}s make the next lock take three calls to undo — and the symptom is a camera that will not lock.
      */
     @Test
     void releasingMoreThanWasTakenDoesNotBankCredit() {
@@ -104,9 +100,9 @@ class InputLockTest {
     }
 
     /**
-     * <b>The client calls land on the same counters</b> — {@code ClientIgnoreLookInput} is
-     * {@code SetIgnoreLookInput} with a wire in front of it, and this is the "without a wire" half: a
-     * controller on no body is on no player's, so each is taken where it is called, never sent.
+     * The client calls land on the same counters: {@code ClientIgnoreLookInput} is {@code SetIgnoreLookInput} with a
+     * wire in front of it, and this is the "without a wire" half — a controller on no body is on no player's, so each
+     * is taken where it is called, never sent.
      */
     @Test
     void theClientCallsTakeTheSameLocks() {
@@ -122,15 +118,14 @@ class InputLockTest {
     }
 
     /**
-     * <b>What the client calls send lands on the right counter</b> — each remote call by the name the client calls
-     * send it under, each onto its own lock. The calls above never send for a controller on no player, so the
-     * declarations are reached here directly.
+     * What the client calls send lands on the right counter — each remote call by the name the client calls send it
+     * under, each onto its own lock. The calls above never send for a controller on no player, so the declarations are
+     * reached here directly.
      *
-     * <p>⚠️ Reachable because a component with no entity behind it is the standalone case and {@code ESRpc} runs
-     * every kind locally there ("the editor, a test's stub"). So this covers the declaration, the argument decode
-     * and the dispatch — everything except the hop, which is {@code ESRpc}'s own and tested with it.
-     * {@code ControllerGameTest} pins that the declared kind really is {@code CLIENT}, because nothing here could
-     * tell.
+     * <p>Reachable because a component with no entity behind it is the standalone case and {@code ESRpc} runs every
+     * kind locally there. So this covers the declaration, the argument decode and the dispatch — everything except the
+     * hop, which is {@code ESRpc}'s own and tested with it. {@code ControllerGameTest} pins that the declared kind
+     * really is {@code CLIENT}, because nothing here could tell.
      */
     @Test
     void eachRemoteCallTakesItsOwnLock() {
@@ -152,7 +147,7 @@ class InputLockTest {
     }
 
     /**
-     * ⚠️ Taking the prefab off releases what it was holding. A controller that went away mid-lock
+     * Taking the prefab off releases what it was holding. A controller that went away mid-lock
      * would leave a body unable to walk with the only object that could free it gone — Unreal's
      * {@code UnPossess}, after which the pawn asks a null controller and is not ignored.
      */

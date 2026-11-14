@@ -26,11 +26,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The transition settings a state machine's wire carries beyond duration and priority — the blend
- * mode and its drawn curve, {@code Disabled}, and {@code Min Time Before Re-entry}. Unreal's
- * {@code AnimStateTransitionNode.h:45-104}; the plan and the field-by-field comparison are in
- * memory under {@code entitystudio-transition-settings}.
+ * mode and its drawn curve, {@code Disabled}, the transition notifies and {@code Min Time Before Re-entry} —
+ * Unreal's {@code UAnimStateTransitionNode} properties.
  *
- * <p>Asserted on the <b>posed skeleton</b>, because a setting that is carried into the compiled
+ * <p>Asserted on the posed skeleton, because a setting that is carried into the compiled
  * graph and then never read looks exactly like a setting that works.
  */
 class TransitionSettingsTest {
@@ -94,7 +93,7 @@ class TransitionSettingsTest {
     // ============================================================ blend mode
 
     /**
-     * ⚠️⚠️ The default is Unreal's, and it is <b>not linear</b>
+     * The default is Unreal's, and it is not linear
      * ({@code UE::Anim::DefaultBlendOption} = {@code HermiteCubic}). Every transition in this
      * project was linear before this setting existed, which is the bug this test would have caught.
      */
@@ -137,7 +136,7 @@ class TransitionSettingsTest {
     /**
      * However it is shaped, it arrives on the target — an easing is not an offset.
      *
-     * <p>⚠️ Sampled <b>just before</b> the end as well as after it, and against the mode's own
+     * <p>Sampled just before the end as well as after it, and against the mode's own
      * number. Reading only after {@code update(1.1f)} proves nothing about the easing at all: the
      * transition has finished by then and the pose comes from the target's subtree alone, so
      * deleting the blend mode entirely would still pass. The 0.999 sample is every one of the
@@ -198,8 +197,8 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️ Custom with no curve — shown as the Linear it plays — or with the Linear preset loaded into
-     * it is <b>exactly linear</b> — Unreal's Custom with no curve falls through to linear — so
+     * Custom with no curve — shown as the Linear it plays — or with the Linear preset loaded into
+     * it is exactly linear — Unreal's Custom with no curve falls through to linear — so
      * switching the mode alone cannot change a blend.
      */
     @Test
@@ -227,8 +226,8 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A side of the crossfade whose weight is 0 still gets its time.</b> Unreal updates
-     * both states for the whole transition ({@code AnimNode_StateMachine.cpp:898-914}, "update both
+     * A side of the crossfade whose weight is 0 still gets its time. Unreal updates
+     * both states for the whole transition ({@code FAnimNode_StateMachine::UpdateTransitionStates}, "update both
      * states"), and a drawn curve is what makes the difference visible: this one holds at 0 for the
      * first half, so a relevancy gate on the blend weight would freeze the target's playhead for
      * half a second and then blend in a pose half a second stale.
@@ -236,11 +235,10 @@ class TransitionSettingsTest {
      * <p>The target's clip ramps, so its own playhead is readable straight off the pose — with a
      * constant clip (every other fixture in this file) the freeze is invisible.
      *
-     * <p>⚠️⚠️ <b>Two steps, and the first one lands inside the flat stretch.</b> One big
+     * <p>Two steps, and the first one lands inside the flat stretch. One big
      * {@code update(0.75f)} cannot see this at all: by the time it is read the alpha has left 0, so
      * both sides were relevant for that step and got their time. The freeze only happens on a step
-     * taken <i>while</i> the weight is 0 — the mutation sweep is what pointed that out, by surviving
-     * the single-step version of this test.
+     * taken while the weight is 0 (a mutation survived the single-step version of this test).
      */
     @Test
     void theSideOfACrossfadeAtZeroWeightStillAdvancesItsOwnClip() {
@@ -336,8 +334,9 @@ class TransitionSettingsTest {
     // ============================================================ disabled
 
     /**
-     * ⚠️ A disabled transition is <b>not compiled</b>, as Unreal does not bake it
-     * ({@code AnimGraphNode_StateMachineBase.cpp:658}). So the rule going true does nothing at all.
+     * A disabled transition is not compiled, as Unreal does not bake it
+     * ({@code UAnimGraphNode_StateMachineBase::OnProcessDuringCompilation}). So the rule going true does nothing at
+     * all.
      */
     @Test
     void aDisabledTransitionIsNeverTakenHoweverTrueItsRuleGoes() {
@@ -358,7 +357,7 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️ Disabled is skipped <b>before</b> its rule graph is compiled, which is what the setting is
+     * Disabled is skipped before its rule graph is compiled, which is what the setting is
      * for: "parking a transition you are not finished with" (its tooltip). Here the wire names a
      * rule graph that is not there at all — an error the compiler reports for any live transition —
      * and the compile comes out clean because the wire is switched off.
@@ -433,8 +432,8 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️ Unreal fires Start from {@code TransitionToState} ({@code AnimNode_StateMachine.cpp:1406}),
-     * i.e. when the transition is <b>taken</b> — not when the blend reaches anywhere.
+     * Unreal fires Start from {@code FAnimNode_StateMachine::TransitionToState}, i.e. when the transition is
+     * taken — not when the blend reaches anywhere.
      */
     @Test
     void theStartNotifyFiresTheUpdateTheTransitionIsTaken() {
@@ -456,7 +455,7 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️ End is the <b>crossfade</b> finishing ({@code AnimNode_StateMachine.cpp:555}), which is
+     * End is the crossfade finishing ({@code FAnimNode_StateMachine::Update_AnyThread}), which is
      * strictly later than the state change: the machine decides where it is going the moment the
      * transition is taken, and the blend then runs for its duration.
      */
@@ -491,7 +490,7 @@ class TransitionSettingsTest {
     }
 
     /**
-     * What it queues has to be the <b>same kind of thing</b> a clip's "New Notify..." makes, or it
+     * What it queues has to be the same kind of thing a clip's "New Notify..." makes, or it
      * would not reach the Event Graph's {@code On Anim Notify} — which is the whole point of the
      * setting. Unreal's transition notifies likewise arrive as {@code AnimNotify_<Name>}.
      */
@@ -508,8 +507,8 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️ A transition's End notify is held on the machine's state while the blend runs, so what
-     * the <b>next</b> transition fires when it finishes has to be its own — a transition that names
+     * A transition's End notify is held on the machine's state while the blend runs, so what
+     * the next transition fires when it finishes has to be its own — a transition that names
      * none must be silent, however loud the one before it was.
      */
     @Test
@@ -529,9 +528,9 @@ class TransitionSettingsTest {
     // ============================================================ interrupt
 
     /**
-     * ⚠️⚠️ A transition taken while another is still blending interrupts it: the one cut short fires
-     * its Interrupt notify ({@code AnimNode_StateMachine.cpp:1296-1299}) and never its End — End is
-     * only ever the newest crossfade's ({@code :553-555}), and finishing the newer one retires the
+     * A transition taken while another is still blending interrupts it: the one cut short fires
+     * its Interrupt notify ({@code FAnimNode_StateMachine::TransitionToState}) and never its End — End is
+     * only ever the newest crossfade's ({@code Update_AnyThread}), and finishing the newer one retires the
      * older unfinished.
      */
     @Test
@@ -565,9 +564,9 @@ class TransitionSettingsTest {
     /**
      * A transition that finished was not interrupted, whatever is taken after it.
      *
-     * <p>⚠️ <b>Including on the very update it finishes</b>, which is where this differs from Unreal
+     * <p>Including on the very update it finishes, which is where this differs from Unreal
      * by one frame: Unreal asks the rules before it advances the crossfades
-     * ({@code AnimNode_StateMachine.cpp:457-501}, then {@code :519-525}), so there the crossfade is
+     * (both in {@code FAnimNode_StateMachine::Update_AnyThread}), so there the crossfade is
      * still running when B → A is taken, and fires Interrupt rather than End. This machine advances
      * first and asks after (§6.3), so it has already arrived.
      */
@@ -595,7 +594,7 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️ End is only ever the <b>newest</b> crossfade's ({@code AnimNode_StateMachine.cpp:553-555}):
+     * End is only ever the newest crossfade's ({@code FAnimNode_StateMachine::Update_AnyThread}):
      * one a newer transition went on from finishes beneath it in silence — the machine is not
      * arriving there any more.
      */
@@ -615,7 +614,7 @@ class TransitionSettingsTest {
         assertEquals(20f, spineX(instance), EPS);
     }
 
-    // ⚠️ Not asserted: that the notify is queued with the MACHINE's weight rather than 1, which it
+    // Not asserted: that the notify is queued with the MACHINE's weight rather than 1, which it
     // is. It cannot be observed through a graph — the queue's threshold is the same number the pose
     // graph prunes a branch below (NotifyEvent.DEFAULT_WEIGHT_THRESHOLD), so a machine light enough
     // for the difference to matter was never updated at all.
@@ -623,7 +622,7 @@ class TransitionSettingsTest {
     // ============================================================ min time before re-entry
 
     /**
-     * ⚠️⚠️ The de-bounce is measured against the <b>target</b> state's last entry, which is what
+     * The de-bounce is measured against the target state's last entry, which is what
      * stops two states whose rules are both true from trading places every frame — and the reason
      * it is not "how long since this transition fired".
      */
@@ -634,10 +633,10 @@ class TransitionSettingsTest {
 
         instance.update(0.1f);
         assertEquals(10f, spineX(instance), EPS, "A → B on the first update; B is now on cooldown");
-        // ⚠️ B → A is NOT blocked: A is the state the machine started in, and a state nobody has
+        // B → A is NOT blocked: A is the state the machine started in, and a state nobody has
         // transitioned into has no recorded entry time. Unreal is the same — its
-        // LastStateEntryTime is zero-initialised and only written by SetState
-        // (AnimNode_StateMachine.cpp:1223), so against a running world's clock the entry state
+        // LastStateEntryTime is zero-initialised and only written by
+        // FAnimNode_StateMachine::SetState, so against a running world's clock the entry state
         // reads as "ages ago". Kept rather than tidied: it is the behaviour authors tune against.
         instance.update(0.1f);
         assertEquals(0f, spineX(instance), EPS, "back to A, which had never been entered");
@@ -660,12 +659,12 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The de-bounce is a fact about the TARGET STATE, not about this transition.</b> The
+     * The de-bounce is a fact about the TARGET STATE, not about this transition. The
      * two-state fixture above cannot tell the difference — the only way into B is A → B, so "B was
      * entered 0.2s ago" and "this transition fired 0.2s ago" are the same instant, and a
      * per-transition timestamp would pass every assertion in this file.
      *
-     * <p>So: three states, and the transition under test has <b>never fired</b>. Coming into B
+     * <p>So: three states, and the transition under test has never fired. Coming into B
      * through A and leaving for C still puts C → B on cooldown, because the cooldown belongs to B.
      */
     @Test
@@ -733,7 +732,7 @@ class TransitionSettingsTest {
         return instance;
     }
 
-    /** ⚠️ "Never been there" must not read as "just been there", or a machine can never start moving. */
+    /** "Never been there" must not read as "just been there", or a machine can never start moving. */
     @Test
     void aDelayDoesNotBlockTheFirstEverEntryIntoAState() {
         AnimGraphInstance instance = machine(Map.of("duration", 0f, "minTimeBeforeReentry", 10f));

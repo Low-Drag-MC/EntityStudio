@@ -8,14 +8,9 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * What gathering the transform into its own object made possible, and what it makes dangerous.
- *
- * <p>The composition rules themselves — parent × local, a driven bone reading the pose, reparenting
- * that preserves world position — are exercised by {@code ESObjectTest}, which goes through
- * {@link ESObject#transform()} and so is the regression net for the move. This covers the two things
- * that are genuinely new: <b>world-space placement</b>, which no single accessor could express while
- * the pieces were spread across {@code ESObject}, and the <b>scratch-matrix contract</b>, which was
- * an implementation detail of a private field and is now a property of a public class.
+ * {@link ESTransform}'s own contract. The composition rules (parent × local, a driven bone reading the pose,
+ * reparenting that preserves world position) are {@code ESObjectTest}'s, through {@link ESObject#transform()}. This
+ * covers world-space placement and the scratch-matrix contract, which is a property of a public class.
  */
 class ESTransformTest {
 
@@ -25,7 +20,7 @@ class ESTransformTest {
         return object;
     }
 
-    // ---- world-space placement: new ----
+    // ---- world-space placement ----
 
     @Test
     void settingAWorldPositionUnderAnUntransformedParentIsTheLocalOne() {
@@ -58,17 +53,15 @@ class ESTransformTest {
         assertEquals(6f, world.y, 1e-4f);
     }
 
-    // ---- the scratch contract: newly public, and the thing most likely to bite ----
+    // ---- the scratch contract: the thing most likely to bite ----
 
     /**
-     * <b>The matrices are scratch, and this is the documented contract.</b>
-     *
-     * <p>Not an accident to be tidied away later: {@code ESTransform} deliberately does not cache
-     * world matrices (a bone's changes when the pose does, with nothing touching the object, so a
-     * dirty flag would be invalidated from the wrong side and a stale one is invisible). The price
-     * is that the returned instance is reused, and a caller that keeps it gets whatever the next
-     * call wrote. {@code SkinnedMeshRendererComponent.boneMatrices} copies for exactly this reason —
-     * an array of aliases would be N references to the last joint evaluated.
+     * The matrices are scratch, and this is the documented contract, not an accident to tidy away: {@code ESTransform}
+     * deliberately does not cache world matrices (a bone's changes when the pose does, with nothing touching the
+     * object, so a dirty flag would be invalidated from the wrong side and a stale one is invisible). The returned
+     * instance is reused, so a caller that keeps it gets whatever the next call wrote;
+     * {@code SkinnedMeshRendererComponent.boneMatrices} copies for this reason, or it would be N references to the
+     * last joint evaluated.
      */
     @Test
     void twoCallsHandBackTheSameInstance() {

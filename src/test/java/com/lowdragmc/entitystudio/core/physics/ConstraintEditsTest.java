@@ -11,7 +11,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-/** <b>The editor's constraint commands</b> (doc 56 §17.12, 2c-2): UE's Ctrl+Y, Snap, Reset, Q, 1 / 2 / 3, 4 and presets. */
+/** The editor's constraint commands (doc 56 §17.12): UE's Ctrl+Y, Snap, Reset, Q, 1 / 2 / 3, 4 and presets. */
 class ConstraintEditsTest {
 
     private static PhysicsTestModels.Model braid() {

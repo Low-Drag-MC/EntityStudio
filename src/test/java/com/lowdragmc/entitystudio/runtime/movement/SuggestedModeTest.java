@@ -15,13 +15,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A request's suggested mode is taken only where the mode's own rules would let the body be.</b>
+ * A request's suggested mode is taken only where the mode's own rules would let the body be.
  *
- * <p>A client fills it in (Unreal's {@code SuggestedMovementMode}) and the server simulates from it,
- * so it is a client choosing a mode. Unreal queues it unchecked. Here the mode's rules are asked
- * first, and one they would send straight back is not entered at all — no {@code onEnter}, no change
- * announced — which the body is never allowed to feel: a survival player whose controls suggest
- * flying jumps exactly as high as one whose controls do not.
+ * <p>A client fills it in (Unreal's {@code SuggestedMovementMode}) and the server simulates from it, so it is a client
+ * choosing a mode. Unreal queues it unchecked; here the mode's rules are asked first, and one they would send straight
+ * back is not entered at all (no {@code onEnter}, no change announced), so the body never feels it: a survival player
+ * whose controls suggest flying jumps exactly as high as one whose controls do not.
  *
  * <p>The mover here samples no world, so it may not fly: no entity has told it otherwise.
  */
@@ -71,7 +70,7 @@ class SuggestedModeTest {
     }
 
     /**
-     * ⚠️ The reason for asking before entering rather than leaving afterwards: flight's
+     * The reason for asking before entering rather than leaving afterwards: flight's
      * {@code onEnter} clears {@code grounded}, and a jump on the same tick then loses its take-off
      * tick — gravity taken off first, a third of a block lower.
      */

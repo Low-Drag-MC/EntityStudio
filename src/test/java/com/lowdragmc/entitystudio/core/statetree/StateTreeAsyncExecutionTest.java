@@ -26,9 +26,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Unreal's {@code StateTreeTestAsyncExecution.cpp}, ported</b> ({@code ue-test-suite.md} §3.11): weak handles made in a
- * node, used between ticks — AE-21 with the property functions ({@code StateTreePropertyFunctionTest}). ⏳ AE-08 needs
- * delegates — it comes with them. Tests and checks that are ours, not Unreal's, say so.
+ * Unreal's {@code StateTreeTestAsyncExecution.cpp}, ported ({@code ue-test-suite.md} §3.11): weak handles made in a node,
+ * used between ticks — AE-21 with the property functions ({@code StateTreePropertyFunctionTest}). Not ported yet: AE-08
+ * needs delegates — it comes with them. Tests and checks that are ours, not Unreal's, say so.
  */
 class StateTreeAsyncExecutionTest extends StateTreeTestBase {
 
@@ -181,8 +181,8 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
     }
 
     /**
-     * Ours, next to AE-06: a status set from outside only goes up ({@code SetStatusWithPriority},
-     * {@code StateTreeAsyncExecutionContext.cpp:238}) — a Succeeded after a Failed leaves it Failed.
+     * Ours, next to AE-06: a status set from outside only goes up ({@code SetTaskStatusWithPriority}, in the strong
+     * context's {@code FinishTask}) — a Succeeded after a Failed leaves it Failed.
      */
     @Test
     void aFinishFromOutsideIsNotTakenBack() {
@@ -203,8 +203,9 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
     }
 
     /**
-     * Ours: what a weak handle does between ticks wakes a sleeping tree — Unreal's {@code ScheduleNextTick} in the strong
-     * context's calls ({@code StateTreeAsyncExecutionContext.cpp:61-73, 76-98, 175-254, 256-273}).
+     * Ours: what a weak handle does between ticks wakes a sleeping tree — Unreal's {@code ScheduleNextTick} behind the
+     * strong context's calls ({@code SendEvent}, {@code RequestTransition}, {@code FinishTask},
+     * {@code UpdateScheduledTickRequest}).
      */
     @Test
     void weakHandleCallsWakeTheTree() {
@@ -243,7 +244,8 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
     /**
      * Ours (Unreal pins it only in WC-02, a linked-asset test): a handle is valid only up to the frame's last entered node —
      * stopping, a global task that already exited is no longer reachable from the one exiting after it
-     * ({@code StateTreeAsyncExecutionContext.cpp:372}; the index lowered after each exit, EC:4681).
+     * (the strong context's {@code GetActivePathInfo}; the index lowered after each exit, in
+     * {@code StopGlobalsForFrameInternal}).
      */
     @Test
     void aHandleToANodeThatAlreadyExitedIsInvalid() {

@@ -33,8 +33,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>A turn override: where it says to face, and how the simulation turns the body toward it</b> (doc 57 §4.1) — both
- * halves, because the facing alone at the mode's rate would be "the camera steers the laser" turning at whatever the
+ * A turn override: where it says to face, and how the simulation turns the body toward it (doc 57 §4.1). Both halves,
+ * because the facing alone at the mode's rate would be "the camera steers the laser" turning at whatever the
  * character's walk turns at, and the rate alone with the producers' facing would be no override at all.
  */
 class TurnOverrideTest {
@@ -298,8 +298,8 @@ class TurnOverrideTest {
     }
 
     /**
-     * ⭐ "The camera steers this attack": a character whose clips own the facing (allowTurnDuringRootMotion off) still
-     * turns after the camera inside the window — the window's turn and the clip's compose — and a locked window leaves
+     * "The camera steers this attack": a character whose clips own the facing (allowTurnDuringRootMotion off) still
+     * turns after the camera inside the window, the window's turn and the clip's composing, and a locked window leaves
      * the clip's alone.
      */
     @Test

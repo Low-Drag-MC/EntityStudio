@@ -20,7 +20,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Chains</b> (doc 56 §17.14): a body a bone below the root, each joined to the one above; the settings shaped along it;
+ * Chains (doc 56 §17.14): a body a bone below the root, each joined to the one above; the settings shaped along it;
  * made again over hand edits; what leaves it going unless edited; its own group and pair rules; taken out whole.
  */
 class ChainGeneratorTest {

@@ -14,7 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What a trigger says of itself to the debugger</b> — Unreal's {@code UInputTrigger::GetDebugState}, which
+ * What a trigger says of itself to the debugger — Unreal's {@code UInputTrigger::GetDebugState}, which
  * {@code showdebug EnhancedInput} prints after each mapping. The strings are Unreal's ({@code InputTriggers.h}),
  * so somebody who has read that screen reads this one.
  *

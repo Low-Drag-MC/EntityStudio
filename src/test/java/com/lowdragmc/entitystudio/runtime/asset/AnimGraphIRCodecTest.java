@@ -19,8 +19,8 @@ import org.junit.jupiter.api.Test;
 public class AnimGraphIRCodecTest {
 
     /**
-     * A four-wide type {@code core} does not define — <b>derived, not registered</b>. The bake path
-     * stores type ids, so a type the animation system was never told about has to survive one.
+     * A four-wide type {@code core} does not define, derived rather than registered. The bake path stores type ids,
+     * so a type the animation system was never told about has to survive one.
      */
     private static final VarType CUSTOM = EsVarTypes.of(EsVarTypes.handleFor(Vector4f.class));
 
@@ -28,14 +28,10 @@ public class AnimGraphIRCodecTest {
     private static final VarType REFERENCE = EsVarTypes.of(EsVarTypes.handleFor(Runnable.class));
 
     /**
-     * A reference type nothing registered — the mod that defined it was removed — must come back
-     * <b>zero-width</b>.
-     *
-     * <p>The tempting shortcut is to infer width from the {@code defaultN} keys, and it is wrong
-     * here in a way that has no symptom: a scalar and a reference both write exactly one
-     * {@code default}, so a reference would stand in at width 1, take a float slot it does not use,
-     * and push every variable declared after it onto somebody else's value. The variable after it
-     * carries a distinctive number precisely so that failure is visible here.
+     * A reference type nothing registered (its mod was removed) must come back zero-width. Inferring width from the
+     * {@code defaultN} keys is wrong here with no symptom: a scalar and a reference both write one {@code default}, so
+     * the reference would take a float slot at width 1 and push every later variable onto somebody else's value. The
+     * variable after it carries a distinctive number so that failure shows.
      */
     @Test
     void anAbsentReferenceTypeComesBackWithoutTakingASlot() {
@@ -136,11 +132,9 @@ public class AnimGraphIRCodecTest {
                         // components deliberately all different: writing only the first used to
                         // survive this test because equality compared identities
                         new IRVariable("facing", VarType.VECTOR, new float[] {0.25f, -2f, 1f}),
-                        // a type core does not define, at a width nothing here was written for:
-                        // the bake path stores type IDS now, so a mod's type has to survive it
+                        // a type core does not define, at a width nothing here was written for (see CUSTOM)
                         new IRVariable("tint", CUSTOM, new float[] {0.1f, 0.2f, 0.3f, 0.4f}),
-                        // a reference: no numbers, and it must survive with its type and its
-                        // place in the layout intact
+                        // a reference: no numbers; its type and its place in the layout must survive
                         IRVariable.reference("mount", REFERENCE)),
                 Map.of(smNode.toString(), sm));
 

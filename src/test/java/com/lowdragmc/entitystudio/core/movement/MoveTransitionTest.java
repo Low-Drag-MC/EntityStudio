@@ -11,11 +11,11 @@ import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition
 import org.junit.jupiter.api.Test;
 
 /**
- * A rule on the table holds <b>whatever mode is running</b>, including modes it has never heard of.
+ * A rule on the table holds whatever mode is running, including modes it has never heard of.
  *
- * <p>That is the entire reason {@link MoveTransition} exists as a separate thing from a mode calling
- * {@link ProposedMove#requestMode}, and it is a property no single-mode test can show: the same rule
- * has to fire from walking, from falling, and from a mode written after the rule was.
+ * <p>The reason {@link MoveTransition} exists apart from a mode calling {@link ProposedMove#requestMode}, and a
+ * property no single-mode test can show: the same rule has to fire from walking, from falling, and from a mode
+ * written after the rule was.
  */
 class MoveTransitionTest {
 
@@ -28,9 +28,8 @@ class MoveTransitionTest {
     /**
      * A world that is floor everywhere.
      *
-     * <p>Needed wherever the mover is supposed to stay walking: walking asks for falling the moment
-     * a sweep reports no ground under it, which is correct and which made the first version of three
-     * of these tests assert the wrong thing.
+     * <p>Needed wherever the mover is supposed to stay walking: walking asks for falling the moment a sweep reports no
+     * ground under it, so a test of walking against {@link #NOWHERE} asserts the wrong thing.
      */
     private static final MoveExecutor FLOOR = (delta, out) -> {
         out.reset();
@@ -67,12 +66,11 @@ class MoveTransitionTest {
     }
 
     /**
-     * <b>The point of the whole mechanism.</b> One rule, three source modes, and none of the three
-     * mentions water.
+     * The point of the whole mechanism. One rule, three source modes, and none of the three mentions water.
      *
-     * <p>{@code CUSTOM} is the one that matters: it is written here, in a test, long after the rule
-     * was — which is what "a mode added later gets the behaviour for free" means. Written into each
-     * mode instead, this mode would walk along the bottom of the ocean and nothing would say so.
+     * <p>{@code CUSTOM} is the one that matters: written here, long after the rule was — what "a mode added later gets
+     * the behaviour for free" means. Written into each mode instead, this mode would walk along the bottom of the
+     * ocean and nothing would say so.
      */
     @Test
     void oneRuleFiresFromEveryMode() {
@@ -115,12 +113,12 @@ class MoveTransitionTest {
     }
 
     /**
-     * The rule is evaluated <b>before</b> the mode moves anything.
+     * The rule is evaluated before the mode moves anything.
      *
-     * <p>Otherwise entering water costs a tick of walking physics first — the mover accelerates to a
-     * land speed it cannot have, and the frame that gets drawn is of a creature sprinting under
-     * water. Shown by the velocity after one tick: walking would have accelerated hard toward
-     * {@code maxWalkSpeed}, swimming accelerates gently toward its own much lower {@code swimSpeed}.
+     * <p>Otherwise entering water costs a tick of walking physics first — the mover accelerates to a land speed it
+     * cannot have, and the frame that gets drawn is of a creature sprinting under water. Shown by the velocity after
+     * one tick: walking would have accelerated hard toward {@code maxSpeed}, swimming accelerates gently toward its own
+     * much lower {@code swimSpeed}.
      */
     @Test
     void theRuleWinsBeforeTheModeSpendsTheTick() {

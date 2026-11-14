@@ -34,10 +34,9 @@ class EsVarTypesTest {
     }
 
     /**
-     * ⚠️ <b>Narrowing on purpose.</b> The float block is what {@code ExprProgram} reads and it is a
-     * float machine; a Double variable parked in the reference lane instead would keep every digit
-     * and be unusable in a transition rule or a blend weight, which is the worse surprise because
-     * nothing can work around it.
+     * Narrowing on purpose. The float block is what {@code ExprProgram} reads, a float machine; a Double variable in
+     * the reference lane would keep every digit and be unusable in a transition rule or a blend weight, the worse
+     * surprise because nothing can work around it.
      */
     @Test
     void doubleAndLongNarrowRatherThanBecomingReferences() {
@@ -54,13 +53,10 @@ class EsVarTypesTest {
     }
 
     /**
-     * ⚠️ <b>Every vector handle has a default value to seed a constant from.</b>
-     *
-     * <p>{@code TypeHandleHelpers.fromType} answers a {@code Vector4f} with a <i>different</i>
-     * handle from KilaGraph's canonical {@code VEC4} — same class, no colour, no default supplier —
-     * and a constant built from that one holds null, which the accessor then reads {@code .x} off.
-     * {@link EsVarTypes#handleFor} exists to ask the question the other way, and this is what says
-     * so.
+     * Every vector handle has a default value to seed a constant from. {@code TypeHandleHelpers.fromType} answers a
+     * {@code Vector4f} with a different handle from KilaGraph's canonical {@code VEC4} (same class, no colour, no
+     * default supplier), and a constant built from it holds null, which the accessor then reads {@code .x} off.
+     * {@link EsVarTypes#handleFor} exists to ask the question the other way.
      */
     @Test
     void aVectorHandleCarriesTheDefaultAConstantIsSeededFrom() {
@@ -72,9 +68,8 @@ class EsVarTypesTest {
     }
 
     /**
-     * <b>The point of the whole change.</b> Neither of these was ever registered with the animation
-     * system, and both are perfectly good variables — one the Event Graph can set and a pose node
-     * can read.
+     * The point of deriving: neither of these was ever registered with the animation system, and both are good
+     * variables, one the Event Graph can set and a pose node can read.
      */
     @Test
     void aTypeNobodyToldUsAboutIsAReferenceVariable() {
@@ -89,16 +84,12 @@ class EsVarTypesTest {
     }
 
     /**
-     * <b>A number may always be ticked "replicate"</b> — design doc 39 §7.
+     * A number may always be ticked "replicate" (design doc 39 §7): numbers travel as {@code AnimContext}'s own tags
+     * and never meet a codec, so this arm holds with no registry consulted.
      *
-     * <p>They travel as {@code AnimContext}'s own tags, a name and four bytes, and never meet a
-     * codec — so this arm of the rule holds with no registry consulted, which is what makes it
-     * assertable here at all.
-     *
-     * <p>⚠️ <b>The other arm is a GameTest</b> ({@code ReferenceVariableGameTest}), not an omission.
-     * It asks {@code AccessorRegistries}, whose {@code init()} cannot run outside a launched game —
-     * so in a bare JVM every non-numeric type answers "not replicable" and an {@code assertFalse}
-     * here would pass because nothing is registered rather than because the answer is right.
+     * <p>The other arm is a GameTest ({@code ReferenceVariableGameTest}), not an omission. It asks
+     * {@code AccessorRegistries}, whose {@code init()} cannot run outside a launched game, so in a bare JVM every
+     * non-numeric type answers "not replicable" and an {@code assertFalse} here would pass for the wrong reason.
      */
     @Test
     void aNumberMayAlwaysBeReplicated() {
@@ -117,9 +108,9 @@ class EsVarTypesTest {
     }
 
     /**
-     * ⚠️ <b>What replaces the placeholder registry.</b> A document naming a type nothing can resolve
-     * keeps its recorded width, so every variable declared after it stays on its own slot. The old
-     * answer registered a stand-in — which then <i>refused</i> the real type when the mod came back.
+     * A document naming a type nothing can resolve keeps its recorded width, so every variable declared after it
+     * stays on its own slot. This replaced registering a stand-in, which then refused the real type when the mod came
+     * back.
      */
     @Test
     void anUnresolvableTypeKeepsTheWidthTheDocumentRecorded() {

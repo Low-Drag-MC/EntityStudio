@@ -10,10 +10,10 @@ import org.junit.jupiter.api.Test;
 /**
  * The elytra: the four terms of vanilla's flight model, each shown doing its own job.
  *
- * <p>None of these assert an absolute number, and that is deliberate. The transcription is checked
- * by <b>relations</b> — a dive is faster than level flight, pulling up costs speed and buys height —
- * because those are the properties a player has muscle memory for, and because a single wrong
- * constant shows up in the relations while a whole reasonable-looking model can hit any one number.
+ * <p>None of these assert an absolute number, deliberately. The transcription is checked by relations — a dive is
+ * faster than level flight, pulling up costs speed and buys height — because those are what a player has muscle
+ * memory for, and because a single wrong constant shows up in the relations while a whole reasonable-looking model
+ * can hit any one number.
  */
 class GlidingModeTest {
 
@@ -90,12 +90,8 @@ class GlidingModeTest {
     }
 
     /**
-     * <b>The body really is tilted, and it levels out afterwards.</b>
-     *
-     * <p>{@link MoveState#pitch} had no writer at all before this mode — its own javadoc said so —
-     * so this is both the first proof that it works and the guard on the thing that goes wrong when
-     * the only writer forgets to clean up: a character that glided once, walking around nose-down
-     * for the rest of its life.
+     * The body really is tilted, and it levels out afterwards: a writer of {@link MoveState#pitch} that forgets to
+     * clean up leaves a character that glided once walking around nose-down for the rest of its life.
      */
     @Test
     void theBodyPitchesToTheLookAndLevelsOnTheWayOut() {

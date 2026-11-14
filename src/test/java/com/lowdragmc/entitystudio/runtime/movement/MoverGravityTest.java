@@ -15,7 +15,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>Gravity and up on the mover</b> (doc 43, R9.1) — Unreal's {@code SetGravityOverride},
+ * Gravity and up on the mover (doc 43) — Unreal's {@code SetGravityOverride},
  * {@code SetUpDirectionOverride}, {@code GetGravityAcceleration}, {@code GetUpDirection} and the
  * two transforms, on a real component.
  */
@@ -82,7 +82,7 @@ class MoverGravityTest {
         return mover;
     }
 
-    /** ⭐ Overridden on the next frame — through an effect, so every copy that simulates does it there. */
+    /** Overridden on the next frame — through an effect, so every copy that simulates does it there. */
     @Test
     void anOverrideTakesHoldOnTheNextFrame() {
         CharacterMovementComponent mover = mover();
@@ -147,7 +147,7 @@ class MoverGravityTest {
         assertEquals(-2f, mover.verticalSpeed(), 1e-5f, "falling onto it");
     }
 
-    /** ⚠️ A proxy does not simulate, so it cannot be told to — as it cannot be queued anything. */
+    /** A proxy does not simulate, so it cannot be told to — as it cannot be queued anything. */
     @Test
     void aProxyIsRefused() {
         CharacterMovementComponent mover = mover();

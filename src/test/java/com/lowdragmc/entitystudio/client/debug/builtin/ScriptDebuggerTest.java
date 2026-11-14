@@ -19,7 +19,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What the Script section says</b> — from two copies' readings built by hand. What a reading carries off a
+ * What the Script section says — from two copies' readings built by hand. What a reading carries off a
  * running script is {@code ScriptDebugGameTest}'s: building a graph needs the node registry.
  */
 class ScriptDebuggerTest {
@@ -61,7 +61,7 @@ class ScriptDebuggerTest {
     }
 
     /**
-     * ⭐ The bug class: a value one copy holds and the other does not — the server's first, it is the authority, and
+     * The bug class: a value one copy holds and the other does not — the server's first, it is the authority, and
      * this client's after it, the way every debugger sets two copies side by side.
      */
     @Test
@@ -88,7 +88,7 @@ class ScriptDebuggerTest {
         assertEquals(1, agreeing.size(), "nothing differs, the state alone:\n" + text(agreeing));
     }
 
-    /** ⚠️ The overlay names a few differences and counts the rest: a script with a dozen counters would bury it. */
+    /** The overlay names a few differences and counts the rest: a script with a dozen counters would bury it. */
     @Test
     void theOverlayNamesAFewDifferencesAndCountsTheRest() {
         List<Variable> mine = new ArrayList<>();
@@ -149,7 +149,7 @@ class ScriptDebuggerTest {
     }
 
     /**
-     * ⚠️⚠️ A reading names at most {@value ScriptDebugSnapshot#LATENT_CAP} waits, the first in uid order on either
+     * A reading names at most {@value ScriptDebugSnapshot#LATENT_CAP} waits, the first in uid order on either
      * side: past the server's cut there is nothing to compare with, and a wait there is not this client's alone.
      */
     @Test
@@ -169,7 +169,7 @@ class ScriptDebuggerTest {
     }
 
     /**
-     * ⚠️ A server's list is cut at {@value ScriptDebugSnapshot#VARIABLE_CAP}: past its end there is nothing to compare
+     * A server's list is cut at {@value ScriptDebugSnapshot#VARIABLE_CAP}: past its end there is nothing to compare
      * with, which is not the same as the server's graph not declaring the variable.
      */
     @Test

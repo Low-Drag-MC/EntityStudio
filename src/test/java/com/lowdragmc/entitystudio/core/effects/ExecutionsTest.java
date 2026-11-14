@@ -16,11 +16,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link Executions}, {@link ExecutionDef} and the built-in {@link DamageExecution} — the M3a
- * layer: "read several attributes, write one answer, once".
+ * {@link Executions}, {@link ExecutionDef} and the built-in {@link DamageExecution}: "read several attributes, write
+ * one answer, once".
  *
- * <p>What is worth asserting here is almost entirely <b>order and scope</b>, because the arithmetic
- * is three lines and the hard parts are when things run and what they are allowed to see.
+ * <p>What is worth asserting here is almost entirely order and scope: the arithmetic is three lines, and the hard parts
+ * are when things run and what they are allowed to see.
  */
 class ExecutionsTest {
 
@@ -30,8 +30,8 @@ class ExecutionsTest {
 
     @AfterEach
     void putTheRegistryBack() {
-        // ⚠️ Every test that registers its own has to, or the next file to run inherits it. The
-        // reset re-installs the built-ins, which is why es:damage_execution still works afterwards.
+        // every test that registers its own has to, or the next file to run inherits it. The reset re-installs the
+        // built-ins, which is why es:damage_execution still works afterwards
         Executions.resetForTests();
     }
 
@@ -44,9 +44,9 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️⚠️ The reset <b>puts the built-ins back</b>. A reset that emptied the registry would take
-     * the damage formula away from every test that ran after it, and the symptom — damage silently
-     * becoming zero — reads as a broken formula rather than as a broken fixture.
+     * The reset puts the built-ins back. A reset that emptied the registry would take the damage formula away from
+     * every test that ran after it, and the symptom — damage silently becoming zero — reads as a broken formula rather
+     * than a broken fixture.
      */
     @Test
     void resettingForTestsForgetsWhatATestAddedAndKeepsTheBuiltIns() {
@@ -60,9 +60,8 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️ A name nobody registered does nothing and says so — the {@link CustomMagnitudes} rule. An
-     * asset naming a calculation from a mod that is not installed goes quiet; it does not throw
-     * inside a tick.
+     * A name nobody registered does nothing and says so — the {@link CustomMagnitudes} rule. An asset naming a
+     * calculation from a mod that is not installed goes quiet; it does not throw inside a tick.
      */
     @Test
     void anUnregisteredCalculationChangesNothingAndDoesNotThrow() {
@@ -79,10 +78,9 @@ class ExecutionsTest {
     // ---- order ------------------------------------------------------------------------------
 
     /**
-     * ⚠️⚠️⚠️ <b>Modifiers first, then executions</b> — Unreal's order
-     * ({@code GameplayEffect.cpp:3233} then {@code :3266}), and it is load-bearing: this is what
-     * makes "strip the armour, then compute the damage" one effect. Run the other way round the
-     * pair silently means nothing, and nothing else in the suite would notice.
+     * Modifiers first, then executions — Unreal's order in {@code ExecuteActiveEffectsFrom}, and load-bearing: it is
+     * what makes "strip the armour, then compute the damage" one effect. Run the other way round the pair silently
+     * means nothing, and nothing else in the suite would notice.
      */
     @Test
     void anExecutionSeesWhatTheModifiersAlreadyDid() {
@@ -104,10 +102,9 @@ class ExecutionsTest {
     // ---- scoped modifiers -------------------------------------------------------------------
 
     /**
-     * ⚠️⚠️ The half that is easy to fake: a scoped modifier adjusts what the <b>calculation</b>
-     * reads and <b>never touches the attribute</b>. An implementation that applied it and undid it
-     * afterwards would pass "the armour is unchanged at the end" — so this asserts the stronger
-     * thing, that nothing on the body ever observed the adjusted value.
+     * The half that is easy to fake: a scoped modifier adjusts what the calculation reads and never touches the
+     * attribute. An implementation that applied it and undid it afterwards would pass "the armour is unchanged at the
+     * end", so this asserts the stronger thing: nothing on the body ever observed the adjusted value.
      */
     @Test
     void aScopedModifierMovesWhatTheCalculationReadsAndNothingElse() {
@@ -140,12 +137,11 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A capture is a side as well as an attribute.</b> "The target's armour" and "the
-     * source's armour" are two captures, and a scoped modifier over one must leave the other alone.
+     * A capture is a side as well as an attribute. "The target's armour" and "the source's armour" are two captures,
+     * and a scoped modifier over one must leave the other alone.
      *
-     * <p>Found by the mutation table: keying the adjustment by attribute id alone <b>survived</b>
-     * every other test in this file, because not one of them captured the same attribute from both
-     * sides at once — and a damage formula that reads both is the normal case.
+     * <p>Keying the adjustment by attribute id alone passes every other test in this file, as none of them captures the
+     * same attribute from both sides at once — and a damage formula that reads both is the normal case.
      */
     @Test
     void aScopedModifierOverOneSideLeavesTheOtherSideAlone() {
@@ -196,7 +192,7 @@ class ExecutionsTest {
         assertEquals(2f, seen.getFirst(), EPS);
     }
 
-    /** ⚠️ Unset reads as the fallback, not as zero — a formula multiplying by it must still work. */
+    /** Unset reads as the fallback, not as zero — a formula multiplying by it must still work. */
     @Test
     void aTransientNobodySetReadsAsTheFallback() {
         Body body = new Body();
@@ -279,12 +275,11 @@ class ExecutionsTest {
     // ---- stacking ---------------------------------------------------------------------------
 
     /**
-     * The engine scales what an execution emitted by the stack count, exactly as it scales an
-     * ordinary modifier ({@code GameplayEffect.cpp:3291}).
+     * The engine scales what an execution emitted by the stack count, exactly as it scales an ordinary modifier (as
+     * Unreal's {@code ExecuteActiveEffectsFrom} does unless the output says it handled the count).
      *
-     * <p>⚠️ Driven by the <b>tick</b>, not by the second application. A second application of a
-     * periodic effect adds a stack and refreshes the clock; it does not execute. Asserting on the
-     * application is how I first wrote this and it measured nothing.
+     * <p>Driven by the tick, not by the second application: a second application of a periodic effect adds a stack and
+     * refreshes the clock but does not execute, so asserting on the application measures nothing.
      */
     @Test
     void theStackCountScalesWhatAnExecutionEmitted() {
@@ -307,8 +302,8 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️ Unless the calculation says it already did. Three stacks of "the higher of two numbers" is
-     * not three times anything, and the engine scaling it would invent a number nobody computed.
+     * Unless the calculation says it already did. Three stacks of "the higher of two numbers" is not three times
+     * anything, and the engine scaling it would invent a number nobody computed.
      */
     @Test
     void aCalculationThatHandledStacksItselfIsNotScaledAgain() {
@@ -371,7 +366,7 @@ class ExecutionsTest {
         assertTrue(body.tags.hasTag(BURNING));
     }
 
-    /** ⚠️ And does not when it said the hit came to nothing — the "armour is not working" bug. */
+    /** And does not when it said the hit came to nothing — the "armour is not working" bug. */
     @Test
     void aConditionalEffectIsHeldBackWhenTheExecutionSaysSo() {
         Body body = new Body();
@@ -392,10 +387,10 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️⚠️ A row with <b>no calculation at all</b> applies its effects unconditionally — Unreal's
-     * own default ({@code GameplayEffect.cpp:3272}, "Default to true if there is no CalculationClass
-     * specified"). That is what makes a calculation-less row a usable "and also apply these" list,
-     * and it is the one branch an implementation is most likely to get backwards.
+     * A row with no calculation at all applies its effects unconditionally — Unreal's own default in
+     * {@code ExecuteActiveEffectsFrom} ("Default to true if there is no CalculationClass specified"). That is what
+     * makes a calculation-less row a usable "and also apply these" list, and it is the branch an implementation is most
+     * likely to get backwards.
      */
     @Test
     void aRowWithNoCalculationAppliesItsEffectsUnconditionally() {
@@ -415,7 +410,7 @@ class ExecutionsTest {
         assertTrue(body.tags.hasTag(BURNING));
     }
 
-    /** ⚠️ But a row whose calculation is missing must not fire what that calculation would have gated. */
+    /** But a row whose calculation is missing must not fire what that calculation would have gated. */
     @Test
     void aRowWhoseCalculationIsNotInstalledHoldsItsEffectsBack() {
         Body body = new Body();
@@ -437,7 +432,7 @@ class ExecutionsTest {
         assertFalse(body.tags.hasTag(BURNING), "a missing formula is not a formula that said yes");
     }
 
-    /** The condition is about the <b>applier</b>'s tags, which is the only reason it cannot be a plain list. */
+    /** The condition is about the applier's tags, which is the only reason it cannot be a plain list. */
     @Test
     void aConditionalEffectChecksTheAppliersTags() {
         Body body = new Body();
@@ -461,8 +456,8 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️ The applier's <b>own</b> tags — Unreal's {@code CapturedSourceTags.GetActorTags()} ({@code GameplayEffect.cpp:3315}),
-     * not what the spec says about itself: a blow an ability tagged {@code state.enraged} does not make the caster enraged.
+     * The applier's own tags — Unreal's {@code CapturedSourceTags.GetActorTags()} — not what the spec says about
+     * itself: a blow an ability tagged {@code state.enraged} does not make the caster enraged.
      */
     @Test
     void aConditionalEffectReadsTheAppliersOwnTagsNotTheSpecs() {
@@ -494,14 +489,12 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>The applier's library, not the victim's.</b> A conditional effect is named by an
-     * asset that belongs to whoever swung, so a victim with no library of their own — a vanilla
-     * zombie, a mob from another mod — must still catch fire.
+     * The applier's library, not the victim's. A conditional effect is named by an asset that belongs to whoever
+     * swung, so a victim with no library of their own — a vanilla zombie, a mob from another mod — must still catch
+     * fire.
      *
-     * <p>This is the M2 bug one level down: {@code Apply Effect} was taught to resolve through the
-     * source and the effects <i>that</i> effect names were not, so "who did I hit" decided whether
-     * the follow-up existed. Silently, both ways. A game test found it; this pins it for a tenth of
-     * a second instead of five.
+     * <p>{@code Apply Effect} once resolved through the source while the effects that effect names did not, so "who
+     * did I hit" silently decided whether the follow-up existed.
      */
     @Test
     void aConditionalEffectIsFoundInTheAppliersLibraryNotTheVictims() {
@@ -522,7 +515,7 @@ class ExecutionsTest {
         assertTrue(victim.tags.hasTag(BURNING), "the attacker's library was asked");
     }
 
-    /** ⚠️ And the fallback still works: an effect a body applied to itself has no other library. */
+    /** And the fallback still works: an effect a body applied to itself has no other library. */
     @Test
     void aSpecWithNoLibraryOfItsOwnFallsBackToTheBodysOwn() {
         Body body = new Body();
@@ -545,10 +538,9 @@ class ExecutionsTest {
     // ---- the meta attributes ----------------------------------------------------------------
 
     /**
-     * ⚠️⚠️⚠️ <b>The rule {@code AttributeSets} has promised since M1 and did not have.</b>
-     * {@code es:damage} was declared, granted and documented as "an execution writes it and the
-     * set's own rule turns it into a real change to health" — and nothing in the project read it.
-     * An effect that wrote damage changed nothing at all.
+     * {@code es:damage} is what an execution writes, and the set's own rule turns it into a real change to health. It
+     * was once declared, granted and documented that way while nothing in the project read it, so an effect that wrote
+     * damage changed nothing at all.
      */
     @Test
     void writingTheDamageMetaAttributeTakesHealth() {
@@ -579,9 +571,9 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Consumed once, after the whole pass — not once per write.</b> An execution emitting
-     * {@code damage += 10} and then {@code damage ×= 0.5} means 5. Consuming on each write means 10
-     * and then 5, which is <b>15</b>, and the effect deals three times what it says.
+     * Consumed once, after the whole pass — not once per write. An execution emitting {@code damage += 10} and then
+     * {@code damage ×= 0.5} means 5. Consuming on each write means 10 and then 5, which is 15: three times what it
+     * says.
      */
     @Test
     void theDamageScratchpadIsConsumedOnceAfterEverythingHasWrittenToIt() {
@@ -598,7 +590,7 @@ class ExecutionsTest {
         assertEquals(15f, body.health(), EPS, "20 − 5, not 20 − 15");
     }
 
-    /** ⚠️ Nothing is left behind for the next effect to add again — the poison tick carrying a sword hit. */
+    /** Nothing is left behind for the next effect to add again — the poison tick carrying a sword hit. */
     @Test
     void theScratchpadDoesNotCarryIntoTheNextEffect() {
         Body body = new Body();
@@ -637,12 +629,10 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️ Armour over the damage is a blocked hit, not a heal.
+     * Armour over the damage is a blocked hit, not a heal.
      *
-     * <p>⚠️⚠️ <b>The victim starts hurt on purpose.</b> At full health the max-health clamp catches
-     * the heal and the assertion passes on a formula that is adding six — which is exactly what the
-     * mutation table proved: "armour over the damage heals the victim" <b>survived</b> the version
-     * of this test that started at 20. A clamp is not a test.
+     * <p>The victim starts hurt on purpose: at full health the max-health clamp catches the heal, and the assertion
+     * passes on a formula that is adding six. A clamp is not a test.
      */
     @Test
     void armourAboveTheDamageBlocksItRatherThanHealing() {
@@ -655,9 +645,8 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️⚠️ And a fully blocked hit takes its conditional effects with it — otherwise "and also set
-     * them on fire" fires off a hit that did nothing, which is exactly what makes a player say the
-     * armour is not working.
+     * And a fully blocked hit takes its conditional effects with it — otherwise "and also set them on fire" fires off a
+     * hit that did nothing, which is what makes a player say the armour is not working.
      */
     @Test
     void aFullyBlockedHitDoesNotBringItsConditionalEffects() {
@@ -700,9 +689,8 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Snapshotted.</b> A hit is as strong as the swing that threw it: the attacker's power
-     * is read into the spec when it is made, so a buff expiring while the arrow is in the air must
-     * not weaken the arrow.
+     * Snapshotted. A hit is as strong as the swing that threw it: the attacker's power is read into the spec when it is
+     * made, so a buff expiring while the arrow is in the air must not weaken the arrow.
      */
     @Test
     void theAttackersPowerIsTheOneTheSwingWasMadeWith() {
@@ -719,10 +707,9 @@ class ExecutionsTest {
     // ---- snapshot vs live, which is the same flag both halves of the layer read ---------------
 
     /**
-     * ⚠️⚠️ The other branch, and the reason the flag exists. A capture that asked <b>not</b> to be
-     * snapshotted reads the applier as they are <b>now</b> — a lasting aura whose strength follows
-     * the caster. Without this test the whole flag could be hard-wired to "always frozen" and every
-     * other test in this file would still pass.
+     * The other branch, and the reason the flag exists. A capture that asked not to be snapshotted reads the applier as
+     * they are now — a lasting aura whose strength follows the caster. Without this test the flag could be hard-wired
+     * to "always frozen" and every other test in this file would still pass.
      */
     @Test
     void aLiveSourceCaptureReadsTheApplierAsTheyAreNow() {
@@ -774,8 +761,8 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️ A snapshot keeps base and current apart, so a capture asking for either gets what it would
-     * have got then. Freezing only the current would make {@code BASE_VALUE} read the buffed number.
+     * A snapshot keeps base and current apart, so a capture asking for either gets what it would have got then.
+     * Freezing only the current would make {@code BASE_VALUE} read the buffed number.
      */
     @Test
     void aSnapshotKeepsTheBaseAndTheBonusApart() {
@@ -820,10 +807,10 @@ class ExecutionsTest {
         assertTrue(effect.executions().isEmpty());
     }
 
-    // ---- Minecraft's own armour curve (M3b-2) -------------------------------------------------
+    // ---- Minecraft's own armour curve ---------------------------------------------------------
 
     /**
-     * ⭐ <b>Against arithmetic done by hand from Minecraft's constants, not against our own output.</b>
+     * Against arithmetic done by hand from Minecraft's constants, not against our own output.
      *
      * <pre>
      *   armour 20, toughness 0, hit 8
@@ -832,9 +819,8 @@ class ExecutionsTest {
      *   out  = 8 × (1 − 16/25)    = 2.88
      * </pre>
      *
-     * <p>⚠️ 2.88, not "20% of 8". The familiar "full diamond is 80% reduction" is the value of the
-     * ceiling term alone and it is <b>not</b> what a hit of this size gets — my first cut of this
-     * test asserted the folklore and the formula was right.
+     * <p>2.88, not "20% of 8": the familiar "full diamond is 80% reduction" is the ceiling term alone, not what a hit
+     * of this size gets.
      */
     @Test
     void theVanillaArmourCurveMatchesMinecraftsArithmetic() {
@@ -842,11 +828,9 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Toughness matters more the bigger the hit</b>, which is the whole reason it exists: it
-     * is a divisor on the term that erodes armour, so it does nothing much against a nibble and a
-     * great deal against something that would otherwise punch straight through.
-     *
-     * <p>The gap it makes at a hit of 8 is under one; at 60 it is several times that.
+     * Toughness matters more the bigger the hit, which is the reason it exists: it is a divisor on the term that erodes
+     * armour, so it does little against a nibble and a great deal against something that would otherwise punch
+     * straight through. The gap it makes at a hit of 8 is under one; at 60 it is several times that.
      */
     @Test
     void toughnessMattersMoreTheBiggerTheHit() {
@@ -859,9 +843,8 @@ class ExecutionsTest {
     }
 
     /**
-     * ⚠️ <b>Heavy armour always keeps a fifth of its value</b> ({@code MIN_ARMOR_RATIO}). Without
-     * that floor a big enough hit negates armour entirely, which is not how Minecraft behaves and is
-     * the difference between "diminishing" and "useless".
+     * Heavy armour always keeps a fifth of its value ({@code MIN_ARMOR_RATIO}). Without that floor a big enough hit
+     * negates armour entirely, which is not how Minecraft behaves: the difference between "diminishing" and "useless".
      */
     @Test
     void armourIsNeverNegatedCompletelyByASingleHugeHit() {

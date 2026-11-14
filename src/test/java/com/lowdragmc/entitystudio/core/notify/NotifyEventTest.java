@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@link NotifyEvent}: Unreal's defaults, and the rule that instant-or-window is the
- * <b>type's</b> word rather than the duration's.
+ * type's word rather than the duration's.
  */
 class NotifyEventTest {
 

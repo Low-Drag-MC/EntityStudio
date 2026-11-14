@@ -15,10 +15,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * The six built-in types: registered on both sides, placed where Unreal places them, and every
- * one of them <b>named</b> — which the editor leans on three times over: the double-click on the
- * bar, the names offered again under "Add Notify...", and the name a "Replace with..." carries
- * across. A type whose {@code canRelabel} says no is invisible to all three.
+ * Six of the built-in types — named, montage and script notifies, each as an instant and a window: registered on both
+ * sides, placed where Unreal places them, and every one of them named — which the editor leans on three times over:
+ * the double-click on the bar, the names offered again under "Add Notify...", and the name a "Replace with..."
+ * carries across. A type whose {@code canRelabel} says no is invisible to all three.
  */
 class RuntimeNotifyTypesTest {
 
@@ -63,7 +63,7 @@ class RuntimeNotifyTypesTest {
         assertEquals(NotifyKind.STATE, NotifyTypes.byId(MontageNotifyWindow.ID).kind());
     }
 
-    /** ⚠️ Caught by the notify-track uitest: "Replace with Script" lost the name because nothing said it could take one. */
+    /** Caught by the notify-track uitest: "Replace with Script" lost the name because nothing said it could take one. */
     @Test
     void everyBuiltInTypeCarriesANameTheEditorCanRetype() {
         for (String id : BUILT_IN) {

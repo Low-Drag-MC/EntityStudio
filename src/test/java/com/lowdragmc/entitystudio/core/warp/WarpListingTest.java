@@ -12,16 +12,16 @@ import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>How a warp is written</b> — {@link WarpListing}, which {@code /es warp} prints and the debugger's Motion
- * Warping section reads its text from; and the verdicts {@link SwitchOffConditions} keeps for it.
+ * How a warp is written: {@link WarpListing}, which {@code /es warp} prints and the debugger's Motion Warping section
+ * reads its text from; and the verdicts {@link SwitchOffConditions} keeps for it.
  */
 class WarpListingTest {
 
     private static final Vector3d ORIGIN = new Vector3d();
 
     /**
-     * ⭐ {@code /es warp} still prints what it printed before the listing moved here: the targets as a list,
-     * the conditions when there are any, then each montage move's warping with the windows open on it.
+     * {@code /es warp} prints what it printed before the listing moved here: the targets as a list, the conditions
+     * when there are any, then each montage move's warping with the windows open on it.
      */
     @Test
     void theCommandsLineIsWhatItAlwaysWas() {
@@ -108,8 +108,8 @@ class WarpListingTest {
     }
 
     /**
-     * ⭐ What the last pass made of each condition — Unreal's {@code TRUE}/{@code FALSE} beside it — and the two
-     * ways one is passed over without an answer, which are not "false".
+     * What the last pass made of each condition (Unreal's {@code TRUE}/{@code FALSE} beside it), and the two ways one
+     * is passed over without an answer, which are not "false".
      */
     @Test
     void eachConditionKeepsWhatTheLastPassMadeOfIt() {
