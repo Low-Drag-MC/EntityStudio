@@ -46,6 +46,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -631,6 +632,7 @@ public final class ScriptMembersGameTest {
             WarpEvents.RootMotionCall.class,
             WarpEvents.ConditionCall.class,
             FxPlaybacks.class,
+            ESPreload.class,
             WorldReticleComponent.class,
             HitResult.class,
             OverlapResult.class,

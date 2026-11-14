@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsSenseGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 
 /**
  * What the framework's own asset kinds and objects need in turn — both sides'. The client adds what only it does
@@ -89,9 +90,18 @@ public final class BuiltinPreloads {
                 (payload, ref, context) -> context.script(
                         StateTreeNodeGraphCodec.graphOf(payload),
                         EsStateTreeNodeGraph.factory(StateTreeNodeGraphCodec.settingsOf(payload).base)));
-        // a state tree and a movement graph are compiled where they run: the compile reads graphs
-        Preloads.kind(
-                ESAssetKinds.STATE_TREE, (tree, ref, context) -> context.asset(ESAssetKinds.COMPILED_STATE_TREE, ref));
+        // a state tree and a movement graph are compiled where they run: the compile reads graphs. A tree runs on the
+        // server, and on a client only when its component says so
+        Preloads.kind(ESAssetKinds.STATE_TREE, (tree, ref, context) -> {
+            if (!context.clientSide()) {
+                context.asset(ESAssetKinds.COMPILED_STATE_TREE, ref);
+            }
+        });
+        Preloads.object(StateTreeComponent.class, (component, context) -> {
+            if (context.clientSide() && component.runsOnClients()) {
+                context.asset(ESAssetKinds.COMPILED_STATE_TREE, component.getStateTree());
+            }
+        });
         Preloads.loadOnGameThread(ESAssetKinds.COMPILED_STATE_TREE);
         Preloads.kind(ESAssetKinds.COMPILED_STATE_TREE, (tree, ref, context) -> {
             for (int i = 0; i < tree.numNodes(); i++) {

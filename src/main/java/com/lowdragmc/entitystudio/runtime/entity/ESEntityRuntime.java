@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import java.util.*;
 import java.util.function.Predicate;
+import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.OwnableEntity;
@@ -536,6 +537,10 @@ public final class ESEntityRuntime {
      */
     private void preloadLater(ResourceLocation prefab) {
         boolean client = entity.level().isClientSide();
+        // not under the GameTest harness: its fixtures' libraries are written for the server thread alone
+        if (!client && entity.getServer() instanceof GameTestServer) {
+            return;
+        }
         if (client ? ESClientConfig.preloadOnSpawn() : ESServerConfig.preloadOnSpawn()) {
             ESPreload.of(client).spawned(prefab);
         }

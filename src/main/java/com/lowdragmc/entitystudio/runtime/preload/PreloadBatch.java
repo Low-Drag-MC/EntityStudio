@@ -39,14 +39,26 @@ final class PreloadBatch implements PreloadContext {
     private final AtomicInteger loaded = new AtomicInteger();
     private final CompletableFuture<Void> done = new CompletableFuture<>();
 
+    /** The side's session it was asked in ({@link Preloader#generation}): past it, nothing more of it runs. */
+    private final int generation;
+
     PreloadBatch(Preloader side, ESAssets library, boolean inline) {
         this.side = side;
         this.library = library;
         this.inline = inline;
+        this.generation = side.generation();
     }
 
     CompletableFuture<Void> done() {
         return done;
+    }
+
+    /**
+     * The side went away or dropped what it loaded since this was asked: what is left of it would fill caches just
+     * emptied, from a library that may be gone. It finishes without doing it.
+     */
+    boolean stale() {
+        return side.generation() != generation;
     }
 
     int loaded() {
@@ -70,7 +82,8 @@ final class PreloadBatch implements PreloadContext {
 
     @Override
     public void asset(ESAssetKind<?> kind, @Nullable String ref) {
-        if (ref == null || ref.isEmpty()) {
+        // a server never loads what only a client draws (ESAssets.forServer strips it anyway, a test's library may not)
+        if (ref == null || ref.isEmpty() || stale() || (!side.isClient() && kind.isClientOnly())) {
             return;
         }
         if (kind == ESAssetKinds.PREFAB) {
@@ -96,14 +109,24 @@ final class PreloadBatch implements PreloadContext {
 
     @Override
     public void prefab(@Nullable ResourceLocation prefab) {
-        if (prefab == null || !seen.add("prefab|" + prefab)) {
+        if (prefab == null || stale() || !seen.add("prefab|" + prefab)) {
             return;
         }
         if (BuiltInPrefabs.has(prefab)) {
             // built in code each time: built where it will be used
             onGameThread(() -> walk(BuiltInPrefabs.instantiate(prefab)), "prefab", prefab.toString());
         } else {
-            onWorker(() -> walk(library.get(ESAssetKinds.PREFAB, prefab.toString())), "prefab", prefab.toString());
+            // baked on the game thread, walked on the worker: a bake holds the templates' lock, which every spawn on
+            // this side waits for
+            onGameThread(
+                    () -> {
+                        ESObject template = library.get(ESAssetKinds.PREFAB, prefab.toString());
+                        if (template != null) {
+                            onWorker(() -> walk(template), "prefab", prefab.toString());
+                        }
+                    },
+                    "prefab",
+                    prefab.toString());
         }
     }
 
@@ -121,7 +144,7 @@ final class PreloadBatch implements PreloadContext {
 
     @Override
     public void fx(@Nullable String fx) {
-        if (fx == null || fx.isEmpty() || !side.isClient() || !seen.add("fx|" + fx)) {
+        if (fx == null || fx.isEmpty() || !side.isClient() || stale() || !seen.add("fx|" + fx)) {
             return;
         }
         if (inline) {
@@ -149,7 +172,7 @@ final class PreloadBatch implements PreloadContext {
 
     @Override
     public void script(@Nullable CompoundTag graph, Supplier<? extends EsScriptGraph> type) {
-        if (graph == null || graph.isEmpty() || !scripts.add(graph)) {
+        if (graph == null || graph.isEmpty() || stale() || !scripts.add(graph)) {
             return;
         }
         // read for sharing on the thread that runs it: a graph's prepared form is one thread's
@@ -165,6 +188,9 @@ final class PreloadBatch implements PreloadContext {
     private void onGameThread(Runnable job, String what, String ref) {
         if (inline) {
             run(job, what, ref);
+            return;
+        }
+        if (stale()) {
             return;
         }
         pending.incrementAndGet();
@@ -187,6 +213,9 @@ final class PreloadBatch implements PreloadContext {
             run(job, what, ref);
             return;
         }
+        if (stale()) {
+            return;
+        }
         pending.incrementAndGet();
         try {
             PreloadLanes.WORKER.execute(() -> {
@@ -200,6 +229,9 @@ final class PreloadBatch implements PreloadContext {
     }
 
     private void run(Runnable job, String what, String ref) {
+        if (stale()) {
+            return;
+        }
         try {
             job.run();
         } catch (Throwable e) {

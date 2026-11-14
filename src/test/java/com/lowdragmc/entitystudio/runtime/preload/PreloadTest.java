@@ -109,11 +109,11 @@ class PreloadTest {
         PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
         Preloader preloader = new Preloader(false, this::library, lane);
         PreloadHandle handle = preloader.preload(PREFAB);
-        // the worker reads the prefab and the words; the drawn kind is the game thread's
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (lane.pending() < 2 && System.nanoTime() < deadline) {
-            Thread.sleep(5);
-        }
+        // the prefab is baked on the game thread; the worker walks it and reads the words; the drawn kind is the game
+        // thread's again
+        assertEquals(1, lane.pending(), "the prefab's bake queued for the game thread");
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        awaitQueued(lane, 2);
         assertEquals(2, lane.pending(), "both drawn assets queued for the game thread");
         assertFalse(handle.isDone(), "not done while game-thread work is queued");
         assertTrue(
@@ -138,13 +138,25 @@ class PreloadTest {
         PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
         Preloader preloader = new Preloader(false, this::library, lane);
         PreloadHandle handle = preloader.preload(PREFAB);
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (lane.pending() < 2 && System.nanoTime() < deadline) {
-            Thread.sleep(5);
-        }
-        lane.clear();
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        awaitQueued(lane, 2);
+        preloader.stopped();
         handle.done().get(10, TimeUnit.SECONDS);
         assertTrue(asked.stream().noneMatch(entry -> entry.startsWith("estest_preload_drawn")));
+        assertFalse(preloader.isPreloaded(PREFAB), "what a stopped side never finished is not preloaded");
+        // and a preload asked for before it went, finishing after, runs nothing more when the game thread drains
+        PreloadHandle late = preloader.preload(PREFAB);
+        preloader.stopped();
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        late.done().get(10, TimeUnit.SECONDS);
+        assertTrue(asked.stream().noneMatch(entry -> entry.startsWith("estest_preload_drawn")));
+    }
+
+    private static void awaitQueued(PreloadLanes.GameLane lane, int jobs) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (lane.pending() < jobs && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
     }
 
     @Test

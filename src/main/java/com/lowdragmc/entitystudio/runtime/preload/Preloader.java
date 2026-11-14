@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -37,6 +38,8 @@ public final class Preloader {
     private final Set<ResourceLocation> preloaded = ConcurrentHashMap.newKeySet();
 
     private volatile boolean live;
+    /** Bumped whenever this side goes away or drops what it loaded: what a preload asked for before is then not done. */
+    private final AtomicInteger generation = new AtomicInteger();
 
     Preloader(boolean client, Supplier<ESAssets> library, PreloadLanes.GameLane lane) {
         this.client = client;
@@ -58,6 +61,10 @@ public final class Preloader {
         return lane;
     }
 
+    int generation() {
+        return generation.get();
+    }
+
     /**
      * Loads {@code prefab} and everything it names in the background: its meshes, materials and animations, what its
      * abilities and scripts play and spawn, the effects of their notifies. Reading and decoding run on a worker, work
@@ -73,7 +80,11 @@ public final class Preloader {
         prefabs.forEach(batch::prefab);
         batch.seal();
         List<ResourceLocation> asked = List.copyOf(prefabs);
-        batch.done().thenRun(() -> preloaded.addAll(asked));
+        batch.done().thenRun(() -> {
+            if (!batch.stale()) {
+                preloaded.addAll(asked);
+            }
+        });
         return new PreloadHandle(batch);
     }
 
@@ -146,16 +157,21 @@ public final class Preloader {
         }
     }
 
-    /** This side went away: what is queued for its game thread is dropped. */
+    /** This side went away: what is under way stops, and what is queued for its game thread is dropped. */
     void stopped() {
         live = false;
+        generation.incrementAndGet();
         spawned.clear();
         preloaded.clear();
         lane.clear();
     }
 
-    /** What was loaded was dropped ({@code /es reload}, a re-import): preloaded again as it is next needed. */
+    /**
+     * What was loaded was dropped ({@code /es reload}, a re-import): what is under way stops — it would fill the caches
+     * with what was just dropped — and what is kept is preloaded again.
+     */
     void reloaded() {
+        generation.incrementAndGet();
         spawned.clear();
         preloaded.clear();
         if (live && !kept.isEmpty()) {
