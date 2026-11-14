@@ -67,9 +67,11 @@ public final class AnimationBlueprintRun implements LatentHost, ScriptTaskHost {
 
     /**
      * The mover this blueprint animates — the nearest one above it in its prefab, while it is moving a body — or
-     * nothing: Unreal's {@code TryGetPawnOwner()->GetMovementComponent()}. Nothing in an editor preview, whose mover
-     * moves no body and still holds the numbers it was built with; a Not Null on it (Unreal's Is Valid) is the guard
-     * every update opens with. Wire it into the Target of what reads the mover — left unwired, a Target reads nothing.
+     * nothing. Nothing in an editor preview, whose mover moves no body and still holds the numbers it was built with; a
+     * Not Null on it is the guard every update opens with. Wire it into the Target of what reads the mover — left
+     * unwired, a Target reads nothing.
+     *
+     * @implNote Unreal's {@code TryGetPawnOwner()->GetMovementComponent()}; the Not Null guard is Unreal's Is Valid.
      */
     @Nullable
     @ScriptCallable(
@@ -82,8 +84,8 @@ public final class AnimationBlueprintRun implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * What a named curve of the playing animation is at — Unreal's {@code GetCurveValue}: the value the last update
-     * blended, so one update behind a graph that reads it; 0 for a curve nothing plays.
+     * What a named curve of the playing animation is at: the value the last update blended, so one update behind a
+     * graph that reads it; 0 for a curve nothing plays.
      *
      * @param curveName the curve's name, as the clip names it
      * @implNote Unreal's {@code UAnimInstance::GetCurveValue} reads the proxy's curves, filled during evaluation, so

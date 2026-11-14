@@ -523,11 +523,11 @@ public class AbilitySystemComponent extends ESComponent
     // ---- reading: every layer together ----
 
     /**
-     * Whether the body holds the tag, or any tag under it — Unreal's {@code HasMatchingGameplayTag}: holding
-     * {@code state.stunned.hard} matches {@code state.stunned}. However it came to hold it: an ability's, an effect's,
-     * one the server told it about.
+     * Whether the body holds the tag, or any tag under it: holding {@code state.stunned.hard} matches
+     * {@code state.stunned}. However it came to hold it: an ability's, an effect's, one the server told it about.
      *
      * @param tagToCheck the tag
+     * @implNote Unreal's {@code HasMatchingGameplayTag}.
      */
     @ScriptCallable(name = "hasMatchingGameplayTag", pure = true, category = "es_tags", keywords = "has tag")
     public boolean hasTag(@Nullable GameplayTag tagToCheck) {
@@ -549,10 +549,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether the body holds any of the tags, each matched as Has Matching Gameplay Tag matches it — Unreal's
-     * {@code HasAnyMatchingGameplayTags}. False for none at all.
+     * Whether the body holds any of the tags, each matched as Has Matching Gameplay Tag matches it. False for none at
+     * all.
      *
      * @param tagContainer the tags
+     * @implNote Unreal's {@code HasAnyMatchingGameplayTags}.
      */
     @ScriptCallable(name = "hasAnyMatchingGameplayTags", pure = true, category = "es_tags", keywords = "has any tags")
     public boolean hasAny(@Nullable GameplayTagContainer tagContainer) {
@@ -565,10 +566,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether the body holds every one of the tags, each matched as Has Matching Gameplay Tag matches it — Unreal's
-     * {@code HasAllMatchingGameplayTags}. True for none at all: nothing is asked.
+     * Whether the body holds every one of the tags, each matched as Has Matching Gameplay Tag matches it. True for none
+     * at all: nothing is asked.
      *
      * @param tagContainer the tags
+     * @implNote Unreal's {@code HasAllMatchingGameplayTags}.
      */
     @ScriptCallable(name = "hasAllMatchingGameplayTags", pure = true, category = "es_tags", keywords = "has all tags")
     public boolean hasAll(@Nullable GameplayTagContainer tagContainer) {
@@ -622,10 +624,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How many times the body holds the tag, the tags under it counted too — Unreal's {@code GetGameplayTagCount}: two
-     * effects each granting it hold it twice.
+     * How many times the body holds the tag, the tags under it counted too: two effects each granting it hold it
+     * twice.
      *
      * @param gameplayTag the tag
+     * @implNote Unreal's {@code GetGameplayTagCount}.
      */
     @ScriptCallable(name = "getGameplayTagCount", pure = true, category = "es_tags", keywords = "tag count")
     public int tagCount(@Nullable GameplayTag gameplayTag) {
@@ -650,10 +653,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Every tag the body holds, as one set — Unreal's {@code GetOwnedGameplayTags}: what a tag query is asked about,
-     * and what the tag library's set functions take.
+     * Every tag the body holds, as one set: what a tag query is asked about, and what the tag library's set functions
+     * take.
      *
      * @return a set of its own, built for the asking
+     * @implNote Unreal's {@code GetOwnedGameplayTags}.
      */
     @ScriptCallable(name = "getOwnedGameplayTags", pure = true, category = "es_tags", keywords = "owned tags")
     public GameplayTagContainer ownedTags() {
@@ -677,10 +681,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether the tags the body holds satisfy a query — Unreal's {@code MatchesGameplayTagQuery}, which its
-     * Blueprints reach as Does Container Match Tag Query on Get Owned Gameplay Tags.
+     * Whether the tags the body holds satisfy a query.
      *
      * @param tagQuery the query
+     * @implNote Unreal's {@code MatchesGameplayTagQuery}, which its Blueprints reach as Does Container Match Tag Query
+     *           on Get Owned Gameplay Tags.
      */
     @ScriptCallable(name = "matchesGameplayTagQuery", pure = true, category = "es_tags", keywords = "tag query")
     public boolean matches(GameplayTagQuery tagQuery) {
@@ -862,14 +867,15 @@ public class AbilitySystemComponent extends ESComponent
     // ---- loose tags, from a script (doc 47) ----
 
     /**
-     * Holds a tag on the body, {@code count} more times — Unreal's {@code AddLooseGameplayTag}: until Remove Loose
-     * Gameplay Tag lets go of it as many times. This copy's alone, unless {@code shouldReplicate}: then the server's,
-     * told to everyone who sees the body, and a client asking is refused.
+     * Holds a tag on the body, {@code count} more times, until Remove Loose Gameplay Tag lets go of it as many times.
+     * This copy's alone, unless {@code shouldReplicate}: then the server's, told to everyone who sees the body, and a
+     * client asking is refused.
      *
      * @param gameplayTag     the tag
      * @param count           how many times more
      * @param shouldReplicate the server's, told to every watcher, rather than this copy's alone
      * @return whether it is held — false with no tag, or when a client asked for a replicated one
+     * @implNote Unreal's {@code AddLooseGameplayTag}.
      */
     @ScriptCallable(name = "addLooseGameplayTag", category = "es_tags", keywords = "add tag")
     public boolean addLooseGameplayTag(
@@ -881,13 +887,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Lets go of a tag {@code count} times; never below zero — Unreal's {@code RemoveLooseGameplayTag}, and the other
-     * half of Add Loose Gameplay Tag: {@code shouldReplicate} as it was added.
+     * Lets go of a tag {@code count} times; never below zero. The other half of Add Loose Gameplay Tag:
+     * {@code shouldReplicate} as it was added.
      *
      * @param gameplayTag     the tag
      * @param count           how many times
      * @param shouldReplicate it was added as the server's
      * @return whether it was let go of — false with no tag, or when a client asked for a replicated one
+     * @implNote Unreal's {@code RemoveLooseGameplayTag}.
      */
     @ScriptCallable(name = "removeLooseGameplayTag", category = "es_tags", keywords = "remove tag")
     public boolean removeLooseGameplayTag(
@@ -899,12 +906,13 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Holds every one of the tags on the body once more — Unreal's {@code AddLooseGameplayTags}, the one its
-     * Blueprints have. This copy's alone, unless {@code shouldReplicate}, as Add Loose Gameplay Tag.
+     * Holds every one of the tags on the body once more. This copy's alone, unless {@code shouldReplicate}, as Add
+     * Loose Gameplay Tag.
      *
      * @param gameplayTags    the tags
      * @param shouldReplicate the server's, told to every watcher, rather than this copy's alone
      * @return whether they are held — false for none, or when a client asked for replicated ones
+     * @implNote Unreal's {@code AddLooseGameplayTags}, the one its Blueprints have.
      */
     @ScriptCallable(name = "addLooseGameplayTags", category = "es_tags", keywords = "add tags")
     public boolean addLooseGameplayTags(
@@ -917,12 +925,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Lets go of every one of the tags once — Unreal's {@code RemoveLooseGameplayTags}: as one change, whoever listens
-     * told once all of them are off.
+     * Lets go of every one of the tags once, as one change: whoever listens is told once all of them are off.
      *
      * @param gameplayTags    the tags
      * @param shouldReplicate they were added as the server's
      * @return whether they were let go of — false for none, or when a client asked for replicated ones
+     * @implNote Unreal's {@code RemoveLooseGameplayTags}.
      */
     @ScriptCallable(name = "removeLooseGameplayTags", category = "es_tags", keywords = "remove tags")
     public boolean removeLooseGameplayTags(
@@ -1682,20 +1690,19 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Sets the body's attribute bases to what their level curves give at a level — Unreal's
-     * {@code InitAttributeSetDefaults}: on a level gained, or, with Initial Init, as a body starts over (respawned,
-     * say). An attribute with no level curve is left as it is, and so is one whose curve does not reach the level (a
-     * warning is logged once). One marked Initial Only is set only with Initial Init — Unreal's
-     * {@code ShouldInitProperty}. Each base is kept under its ceiling attribute, and ceilings are set first, so a
-     * raised ceiling lets what is under it rise. A level below one sets nothing and logs a warning. Server only:
-     * clients are sent the numbers.
+     * Sets the body's attribute bases to what their level curves give at a level: on a level gained, or, with Initial
+     * Init, as a body starts over (respawned, say). An attribute with no level curve is left as it is, and so is one
+     * whose curve does not reach the level (a warning is logged once). One marked Initial Only is set only with Initial
+     * Init. Each base is kept under its ceiling attribute, and ceilings are set first, so a raised ceiling lets what is
+     * under it rise. A level below one sets nothing and logs a warning. Server only: clients are sent the numbers.
      *
      * @param level       the level, one at the least
-     * @param initialInit whether to set what is set only at first as well — Unreal's {@code bInitialInit}, as a body
-     *                    starts: health refilled
-     * @implNote A node of ours: Unreal's is reached from C++ alone, through the ability system globals' initter
-     *           ({@code FAttributeSetInitterDiscreteLevels}). An attribute with no curve is left as Unreal leaves one
-     *           its tables do not name; a level below one is skipped as Unreal skips a level its tables have not got.
+     * @param initialInit whether to set what is set only at first as well, as a body starts: health refilled
+     * @implNote Unreal's {@code InitAttributeSetDefaults}; Initial Only is its {@code ShouldInitProperty}, Initial Init
+     *           its {@code bInitialInit}. A node of ours: Unreal's is reached from C++ alone, through the ability
+     *           system globals' initter ({@code FAttributeSetInitterDiscreteLevels}). An attribute with no curve is
+     *           left as Unreal leaves one its tables do not name; a level below one is skipped as Unreal skips a level
+     *           its tables have not got.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public void initAttributeSetDefaults(int level, boolean initialInit) {
@@ -2358,13 +2365,13 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Runs the ability of a grant, if it may run — Unreal's {@code TryActivateAbility}, by the handle Give Ability
-     * handed back.
+     * Runs the ability of a grant, if it may run, by the handle Give Ability handed back.
      *
      * @param handle                the grant
      * @param allowRemoteActivation whether an ability that runs on the other side may be sent there;
      *                              without it such an ability is simply refused here
      * @return whether it started, or was sent to where it runs
+     * @implNote Unreal's {@code TryActivateAbility}.
      */
     @ScriptCallable
     public boolean tryActivateAbility(int handle, @ScriptPin(defaultValue = "true") boolean allowRemoteActivation) {
@@ -2433,23 +2440,23 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Tries to start every granted ability whose asset tags carry all of the given tags — Unreal's
-     * {@code TryActivateAbilitiesByTag}.
+     * Tries to start every granted ability whose asset tags carry all of the given tags.
      *
      * <p>Named by what the abilities are rather than which one: {@code ability.attack} starts whichever attack this
-     * body has that may start now. Only those whose tag requirements hold are tried — Unreal's default, which is what
-     * lets two abilities under one tag choose between themselves by their requirements — and each is then tried as Try
-     * Activate Ability tries it, so its cooldown, its cost and its execution policy still have their say.
+     * body has that may start now. Only those whose tag requirements hold are tried, which is what lets two abilities
+     * under one tag choose between themselves by their requirements, and each is then tried as Try Activate Ability
+     * tries it, so its cooldown, its cost and its execution policy still have their say.
      *
      * @param gameplayTagContainer  the tags every one of them carries
-     * @param allowRemoteActivation whether one that runs on the other side may be sent there — Unreal's
-     *                              {@code bAllowRemoteActivation}
+     * @param allowRemoteActivation whether one that runs on the other side may be sent there
      * @return whether any of them started, or was sent to where it runs
-     * @implNote Every one of them is tried whatever one throws as it starts — what the first threw goes to the caller
-     *           once all are tried, what the others threw kept under it. Then there is no answer: those that started
-     *           run on, but the caller has the throw instead of whether any did, and a script calling it reads false
-     *           (its call is dropped and logged). Unreal's Blueprint error stays in its ability and the node answers
-     *           whether any started.
+     * @implNote Unreal's {@code TryActivateAbilitiesByTag}; trying only those whose tag requirements hold is its
+     *           default, and Allow Remote Activation its {@code bAllowRemoteActivation}.
+     *           <p>Every one of them is tried whatever one throws as it starts — what the first threw goes to the
+     *           caller once all are tried, what the others threw kept under it. Then there is no answer: those that
+     *           started run on, but the caller has the throw instead of whether any did, and a script calling it reads
+     *           false (its call is dropped and logged). Unreal's Blueprint error stays in its ability and the node
+     *           answers whether any started.
      */
     @ScriptCallable(keywords = "activate ability by tag")
     public boolean tryActivateAbilitiesByTag(
@@ -2476,16 +2483,17 @@ public class AbilitySystemComponent extends ESComponent
      * combo graph has a move named {@code move}. What an AI's brain uses: it picks a move, not a key. A player's press
      * is a gameplay event, as ever. A move no such graph has, or one on cooldown, is refused before anything starts.
      *
-     * <p>A combo not going is started as a trigger starts its ability — Unreal's
-     * {@code TriggerAbilityFromGameplayEvent}: only on the side with the network authority to, and its activation
-     * checks still have their say. The move goes with the start, so a start that waits for a window, or is sent to the
-     * other side, still begins at it. A running combo that a player's client predicts cannot be jumped, on either side
-     * — the other side would never hear of the jump — and the node answers false.
+     * <p>A combo not going is started as a trigger starts its ability: only on the side with the network authority to,
+     * and its activation checks still have their say. The move goes with the start, so a start that waits for a
+     * window, or is sent to the other side, still begins at it. A running combo that a player's client predicts cannot
+     * be jumped, on either side — the other side would never hear of the jump — and the node answers false.
      *
      * @param abilityTags the asset tags the combo's ability carries — all of them; none for any combo of the body's, the
      *                    one whose graph has the move (as Get Combo Move reads any)
      * @param move        the move's name in its combo graph
      * @return whether the combo started at the move, or went on to it
+     * @implNote A combo not going starts as Unreal's {@code TriggerAbilityFromGameplayEvent} starts a triggered
+     *           ability.
      */
     @ScriptCallable(keywords = {"combo", "move", "activate combo"})
     public boolean tryActivateComboAt(
@@ -2733,19 +2741,19 @@ public class AbilitySystemComponent extends ESComponent
     // ---- abilities, from a script (doc 47): Unreal's BlueprintCallable surface on the component ----
 
     /**
-     * Runs a granted ability, if it may run — Unreal's {@code TryActivateAbilityByClass}. Refused when the body has not
-     * been granted it, by its gates (tags, cost, cooldown), and — for one instanced per actor — when it is already
-     * running, unless it has Retrigger Instanced Ability, which ends that run and starts again; one instanced per
-     * execution runs again beside the first. Where it runs is its
-     * execution policy: asked on the server for a player's body, a locally predicted ability is handed to that
-     * player's client.
+     * Runs a granted ability, if it may run. Refused when the body has not been granted it, by its gates (tags, cost,
+     * cooldown), and — for one instanced per actor — when it is already running, unless it has Retrigger Instanced
+     * Ability, which ends that run and starts again; one instanced per execution runs again beside the first. Where it
+     * runs is its execution policy: asked on the server for a player's body, a locally predicted ability is handed to
+     * that player's client.
      *
      * <p>A body granted the same ability twice activates the first grant.
      *
      * @param abilityToActivate     the ability
-     * @param allowRemoteActivation whether one that runs on the other side may be sent there — Unreal's
-     *                              {@code bAllowRemoteActivation}
+     * @param allowRemoteActivation whether one that runs on the other side may be sent there
      * @return whether it started, or was sent to where it runs
+     * @implNote Unreal's {@code TryActivateAbilityByClass}; Allow Remote Activation is its
+     *           {@code bAllowRemoteActivation}.
      */
     @ScriptCallable(keywords = "activate ability")
     public boolean tryActivateAbilityByClass(
@@ -2757,9 +2765,10 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Says a granted ability that is running is finished, so that it may be activated again — for an ability of this
-     * body named from outside it. Unreal has only the ability's own End Ability; this is that, asked of the body.
+     * body named from outside it: the ability's own End Ability, asked of the body.
      *
      * @param ability the ability
+     * @implNote Unreal has only the ability's own End Ability.
      */
     @ScriptCallable
     public void endAbilityByClass(@ScriptPin(kind = "asset:" + ESAssetKinds.ABILITY_ID) String ability) {
@@ -2770,10 +2779,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether a granted ability is running right now — Unreal's Is Active on the ability the grant made. An ability the
-     * body has not been granted is not.
+     * Whether a granted ability is running right now. An ability the body has not been granted is not.
      *
      * @param ability the ability
+     * @implNote Unreal's Is Active on the ability the grant made.
      */
     @ScriptCallable(pure = true)
     public boolean isAbilityActive(@ScriptPin(kind = "asset:" + ESAssetKinds.ABILITY_ID) String ability) {
@@ -2799,13 +2808,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Grants an ability at a level, answering to an input — Unreal's {@code GiveAbility}. The owner's client is told.
+     * Grants an ability at a level, answering to an input. The owner's client is told.
      *
      * @param abilityClass the ability
      * @param level        what it is granted at — the level its cost and cooldown are applied at and Get Ability Level
      *                     reads; an effect its graph applies takes the level its own node is given
      * @param inputID      the input it answers to (Press Input ID); -1 for none
      * @return the grant's handle — what Clear Ability takes; 0 when nothing was granted
+     * @implNote Unreal's {@code GiveAbility}.
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public int giveAbility(
@@ -2826,11 +2836,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * What an effect says it is to a player — its UI Data component's name, description and icon — Unreal's
-     * {@code GetGameplayEffectUIData}: what a buff bar reads, so an effect a mod added shows as its author meant.
-     * Empty for an effect with none, or one that is not in this body's library.
+     * What an effect says it is to a player — its UI Data component's name, description and icon: what a buff bar
+     * reads, so an effect a mod added shows as its author meant. Empty for an effect with none, or one that is not in
+     * this body's library.
      *
      * @param gameplayEffectClass the effect
+     * @implNote Unreal's {@code GetGameplayEffectUIData}.
      */
     @ScriptCallable(pure = true, category = "es_effects")
     public EffectComponents.UIData getGameplayEffectUIData(
@@ -2843,15 +2854,15 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Grants an ability, runs it once, and takes the grant away again when it ends — Unreal's
-     * {@code K2_GiveAbilityAndActivateOnce}: a scroll read, a shrine's blessing, one use of something the body does not
-     * keep. The server's, as every grant is. Refused for an ability that only runs on its player's client, which the
-     * server cannot start; one that cannot start now is not granted at all.
+     * Grants an ability, runs it once, and takes the grant away again when it ends: a scroll read, a shrine's blessing,
+     * one use of something the body does not keep. The server's, as every grant is. Refused for an ability that only
+     * runs on its player's client, which the server cannot start; one that cannot start now is not granted at all.
      *
      * @param abilityClass the ability
      * @param level        what it is granted at
      * @param inputID      the input it answers to while it runs; -1 for none
      * @return the grant's handle; 0 when it was not granted, or granted and could not start
+     * @implNote Unreal's {@code K2_GiveAbilityAndActivateOnce}.
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public int giveAbilityAndActivateOnce(
@@ -2923,17 +2934,21 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes back the grant under a handle — Unreal's {@code ClearAbility}. Every run of it is ended first — ended,
-     * not cancelled, as Unreal ends them.
+     * Takes back the grant under a handle. Every run of it is ended first — ended, not cancelled.
      *
      * @param handle the grant, as Give Ability handed it back
+     * @implNote Unreal's {@code ClearAbility}, which ends the runs too rather than cancelling them.
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void clearAbility(int handle) {
         revokeAbility(handle);
     }
 
-    /** Takes back every grant — Unreal's {@code ClearAllAbilities}. What is running is ended first, not cancelled. */
+    /**
+     * Takes back every grant. What is running is ended first, not cancelled.
+     *
+     * @implNote Unreal's {@code ClearAllAbilities}.
+     */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void clearAllAbilities() {
         for (AbilitySpec spec : abilities()) {
@@ -2942,9 +2957,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes back every grant answering to an input — Unreal's {@code ClearAllAbilitiesWithInputID}.
+     * Takes back every grant answering to an input.
      *
      * @param inputID the input
+     * @implNote Unreal's {@code ClearAllAbilitiesWithInputID}.
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void clearAllAbilitiesWithInputID(int inputID) {
@@ -2952,8 +2968,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The handles of every grant on the body — Unreal's {@code GetAllAbilities}. On the owner's client too, which is
-     * told each grant.
+     * The handles of every grant on the body. On the owner's client too, which is told each grant.
+     *
+     * @implNote Unreal's {@code GetAllAbilities}.
      */
     @ScriptCallable
     public List<Integer> getAllAbilities() {
@@ -2965,9 +2982,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The handles of the grants answering to an input — Unreal's {@code FindAllAbilitiesWithInputID}.
+     * The handles of the grants answering to an input.
      *
      * @param inputID the input
+     * @implNote Unreal's {@code FindAllAbilitiesWithInputID}.
      */
     @ScriptCallable
     public List<Integer> findAllAbilitiesWithInputID(int inputID) {
@@ -2979,15 +2997,16 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The handles of the grants whose abilities carry the tags as asset tags — Unreal's
-     * {@code FindAllAbilitiesWithTags}: with Exact Match, every one of them; without, any of them. Either way a tag is
-     * matched by itself and by the tags under it — an ability that is {@code ability.attack.heavy} has
-     * {@code ability.attack}. No tags at all: every grant with Exact Match, none without.
+     * The handles of the grants whose abilities carry the tags as asset tags: with Exact Match, every one of them;
+     * without, any of them. Either way a tag is matched by itself and by the tags under it — an ability that is
+     * {@code ability.attack.heavy} has {@code ability.attack}. No tags at all: every grant with Exact Match, none
+     * without.
      *
-     * <p>Exact Match is Unreal's name for "all of them", not a tag-for-tag match.
+     * <p>Exact Match means "all of them", not a tag-for-tag match.
      *
      * @param tags       the tags
      * @param exactMatch every one of the tags, rather than any of them
+     * @implNote Unreal's {@code FindAllAbilitiesWithTags}; Exact Match is its name for "all of them".
      */
     @ScriptCallable
     public List<Integer> findAllAbilitiesWithTags(
@@ -3004,10 +3023,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The handles of the grants whose abilities' asset tags match a query — Unreal's
-     * {@code FindAllAbilitiesMatchingQuery}. An empty query matches nothing.
+     * The handles of the grants whose abilities' asset tags match a query. An empty query matches nothing.
      *
      * @param query the query
+     * @implNote Unreal's {@code FindAllAbilitiesMatchingQuery}.
      */
     @ScriptCallable
     public List<Integer> findAllAbilitiesMatchingQuery(@Nullable GameplayTagQuery query) {
@@ -3024,12 +3043,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The player pressed the input the grants carrying {@code inputID} answer to — Unreal's {@code PressInputID}: one
-     * not running starts; one running is told, and a Wait Input Press in it fires. When it is the body's confirm or
-     * cancel input and something waits on a confirm or cancel, that is told instead. What a script calls from the key
-     * it bound to that input.
+     * The player pressed the input the grants carrying {@code inputID} answer to: one not running starts; one running
+     * is told, and a Wait Input Press in it fires. When it is the body's confirm or cancel input and something waits on
+     * a confirm or cancel, that is told instead. What a script calls from the key it bound to that input.
      *
      * @param inputID the input — what the grants were given it as
+     * @implNote Unreal's {@code PressInputID}.
      */
     @ScriptCallable
     public void pressInputID(int inputID) {
@@ -3037,10 +3056,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The player let go of the input — Unreal's {@code ReleaseInputID}, the release half of Press Input ID. A release
-     * never starts anything.
+     * The player let go of the input: the release half of Press Input ID. A release never starts anything.
      *
      * @param inputID the input
+     * @implNote Unreal's {@code ReleaseInputID}.
      */
     @ScriptCallable
     public void releaseInputID(int inputID) {
@@ -3269,12 +3288,13 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether any of {@code tags}, each with the tags above it, is blocked — Unreal's {@code AreAbilityTagsBlocked}:
-     * "expand the passed in tags to get parents, not the blocked tags". A block on {@code ability.attack} stops an
+     * Whether any of {@code tags}, each with the tags above it, is blocked. A block on {@code ability.attack} stops an
      * ability that is {@code ability.attack.heavy}; one on {@code ability.attack.heavy} does not stop one that is only
      * {@code ability.attack}.
      *
      * @param tags an ability's asset tags, or any tags to ask about
+     * @implNote Unreal's {@code AreAbilityTagsBlocked}: "expand the passed in tags to get parents, not the blocked
+     *           tags".
      */
     @ScriptCallable(pure = true)
     public boolean areAbilityTagsBlocked(@Nullable GameplayTagContainer tags) {
@@ -4340,7 +4360,9 @@ public class AbilitySystemComponent extends ESComponent
     private boolean userAbilityActivationInhibited;
 
     /**
-     * Whether the player may not start abilities right now — Unreal's {@code GetUserAbilityActivationInhibited}.
+     * Whether the player may not start abilities right now.
+     *
+     * @implNote Unreal's {@code GetUserAbilityActivationInhibited}.
      */
     @ScriptCallable(pure = true)
     public boolean getUserAbilityActivationInhibited() {
@@ -4348,17 +4370,17 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Stops the player starting abilities, or lets them again — Unreal's {@code SetUserAbilityActivationInhibited}:
-     * "from an input perspective", a menu pulled up. Every start on this copy is refused while it holds — by name, by
-     * tag, by input, by an event — and nothing else is: a press told to a running ability, a commit, the server starting
-     * one for this player (each side keeps its own, and it is never sent). Not for a silence or a stun: those are
-     * effects.
+     * Stops the player starting abilities, or lets them again — for what the player's input may do, as while a menu
+     * is pulled up. Every start on this copy is refused while it holds — by name, by tag, by input, by an event — and
+     * nothing else is: a press told to a running ability, a commit, the server starting one for this player (each side
+     * keeps its own, and it is never sent). Not for a silence or a stun: those are effects.
      *
-     * <p>It works only on the copy that is steered here — Unreal's {@code IsLocallyControlled}; anywhere else it does
-     * nothing. It is not counted: set twice and cleared once, it is clear (setting it while already set logs a warning
-     * once).
+     * <p>It works only on the copy that is steered here; anywhere else it does nothing. It is not counted: set twice
+     * and cleared once, it is clear (setting it while already set logs a warning once).
      *
      * @param newInhibit whether to stop the player starting abilities
+     * @implNote Unreal's {@code SetUserAbilityActivationInhibited}, "from an input perspective"; only where
+     *           {@code IsLocallyControlled}.
      */
     @ScriptCallable
     public void setUserAbilityActivationInhibited(boolean newInhibit) {
@@ -6341,10 +6363,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether a cue is on this body — Unreal's {@code IsGameplayCueActive}: an effect's or one put on by itself, by tag.
+     * Whether a cue is on this body, by tag: an effect's or one put on by itself.
      *
      * @param gameplayCueTag the cue
      * @return whether the body holds it
+     * @implNote Unreal's {@code IsGameplayCueActive}.
      */
     @ScriptCallable(pure = true, category = "es_gameplay_cue")
     public boolean isGameplayCueActive(GameplayTag gameplayCueTag) {
@@ -7382,8 +7405,8 @@ public class AbilitySystemComponent extends ESComponent
     // the call is the script's own body's.
 
     /**
-     * Puts an effect on this body, from this body, at a level — Unreal's {@code ApplyGameplayEffectToSelf}. The effect
-     * is named by its library reference and read through this body's library.
+     * Puts an effect on this body, from this body, at a level. The effect is named by its library reference and read
+     * through this body's library.
      *
      * <p>Applying is the server's, as attributes are the server's: on a client the effect goes on only as a prediction,
      * inside an ability's prediction window; anywhere else nothing happens and a warning is logged once.
@@ -7394,6 +7417,7 @@ public class AbilitySystemComponent extends ESComponent
      *                            times, which asks its stacking rules that many times
      * @return the active effect's handle — what Remove Active Gameplay Effect takes; 0 for an instant one that applied
      *         and left nothing behind, -1 when it did not apply
+     * @implNote Unreal's {@code ApplyGameplayEffectToSelf}.
      */
     @ScriptCallable(category = "es_effects")
     public int applyGameplayEffectToSelf(
@@ -7405,9 +7429,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Puts an effect on another body, from this one, at a level — Unreal's {@code ApplyGameplayEffectToTarget}.
-     * Unwired, the target is the body the hit this run answers struck — what an On Hit is about; with no hit and no
-     * target nothing is applied, as Unreal's does nothing without one.
+     * Puts an effect on another body, from this one, at a level. Unwired, the target is the body the hit this run
+     * answers struck — what an On Hit is about; with no hit and no target nothing is applied.
      *
      * <p>Applying is the server's — see Apply Gameplay Effect To Self. A body with no Ability System component takes
      * nothing, and a warning is logged once (Apply Gameplay Effect To Targets reaches such a body).
@@ -7417,6 +7440,7 @@ public class AbilitySystemComponent extends ESComponent
      * @param level               the effect's level — what every scalable magnitude in it reads
      * @param stacks              how many stacks this one application is worth
      * @return the active effect's handle — see Apply Gameplay Effect To Self
+     * @implNote Unreal's {@code ApplyGameplayEffectToTarget}, which does nothing without a target either.
      */
     @ScriptCallable(category = "es_effects")
     public int applyGameplayEffectToTarget(
@@ -7436,19 +7460,20 @@ public class AbilitySystemComponent extends ESComponent
      * Puts one effect on every body in a list, from this body — what an area attack is made of: wire an overlap's, a
      * trace's or a sweep's bodies straight in. Each body gets its own context. A body with no Ability System component
      * takes it too, as an attack window's hit effect reaches one; Apply Gameplay Effect To Target, by contrast, applies
-     * nothing to such a body. Unreal applies to a list through target data: Ability Target Data From Actor Array, then
-     * an ability's Apply Gameplay Effect To Target.
+     * nothing to such a body.
      *
-     * <p>Every body in the list takes it, this one too, as in Unreal: the overlap and trace functions leave it out with
-     * Ignore Self, and a list that names it on purpose means it. The server's — or the owning client's inside an
-     * ability's prediction window, which predicts it as Unreal's {@code ApplyGameplayEffectSpecToTarget} does; anywhere
-     * else a client applies nothing.
+     * <p>Every body in the list takes it, this one too: the overlap and trace functions leave it out with Ignore Self,
+     * and a list that names it on purpose means it. The server's — or the owning client's inside an ability's
+     * prediction window, which predicts it; anywhere else a client applies nothing.
      *
      * @param gameplayEffectClass the effect
      * @param targets             the bodies
      * @param level               the effect's level
      * @param stacks              how many stacks each body takes at once
      * @return how many bodies took it
+     * @implNote Unreal applies to a list through target data: Ability Target Data From Actor Array, then an ability's
+     *           Apply Gameplay Effect To Target. Self is not left out, as in Unreal; the client predicts it as Unreal's
+     *           {@code ApplyGameplayEffectSpecToTarget} does.
      */
     @ScriptCallable(category = "es_effects")
     public int applyGameplayEffectToTargets(
@@ -7474,13 +7499,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A spec of an effect from this body, to be filled in before it is applied — Unreal's {@code MakeOutgoingSpec}:
-     * Assign Tag Set By Caller Magnitude, then Apply Gameplay Effect Spec To Target. This body is its source: its
-     * numbers, its library, the ability the run is inside and the hit it is answering.
+     * A spec of an effect from this body, to be filled in before it is applied: Assign Tag Set By Caller Magnitude,
+     * then Apply Gameplay Effect Spec To Target. This body is its source: its numbers, its library, the ability the run
+     * is inside and the hit it is answering.
      *
      * @param gameplayEffectClass the effect
      * @param level               the effect's level
      * @return the spec; nothing when the effect is not in the library
+     * @implNote Unreal's {@code MakeOutgoingSpec}.
      */
     @Nullable
     @ScriptCallable(name = "makeOutgoingSpec", pure = true, category = "es_effects")
@@ -7503,11 +7529,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Puts on this body a spec Make Outgoing Spec made — Unreal's {@code ApplyGameplayEffectSpecToSelf}. The authority
-     * rule is Apply Gameplay Effect To Self's.
+     * Puts on this body a spec Make Outgoing Spec made. The authority rule is Apply Gameplay Effect To Self's.
      *
      * @param specHandle the spec
      * @return the active effect's handle — see Apply Gameplay Effect To Self
+     * @implNote Unreal's {@code ApplyGameplayEffectSpecToSelf}.
      */
     @ScriptCallable(category = "es_effects")
     public int applyGameplayEffectSpecToSelf(ScriptContext context, @Nullable EffectSpec specHandle) {
@@ -7517,12 +7543,13 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Puts on another body a spec Make Outgoing Spec made — Unreal's {@code ApplyGameplayEffectSpecToTarget}. Unwired,
-     * the target is the body the hit this run answers struck, else nobody — as Apply Gameplay Effect To Target's.
+     * Puts on another body a spec Make Outgoing Spec made. Unwired, the target is the body the hit this run answers
+     * struck, else nobody — as Apply Gameplay Effect To Target's.
      *
      * @param specHandle   the spec
      * @param targetEntity who receives it
      * @return the active effect's handle — see Apply Gameplay Effect To Self
+     * @implNote Unreal's {@code ApplyGameplayEffectSpecToTarget}.
      */
     @ScriptCallable(category = "es_effects")
     public int applyGameplayEffectSpecToTarget(
@@ -7535,15 +7562,15 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes one active effect off by the handle an apply gave back — Unreal's {@code RemoveActiveGameplayEffect}. By
-     * handle, as that is the only form that can mean this one: two copies of one asset from two casters are two
-     * active effects.
+     * Takes one active effect off by the handle an apply gave back. By handle, as that is the only form that can mean
+     * this one: two copies of one asset from two casters are two active effects.
      *
      * @param handle         the active effect
      * @param stacksToRemove how many of its stacks; -1, or as many as it has, for the whole effect — fewer only take the
      *                       count down, which is no removal: nothing that comes with one, its "removed" included, is set
      *                       off
-     * @return whether there was such an effect to take stacks off — true for a count taken down too, as Unreal's
+     * @return whether there was such an effect to take stacks off — true for a count taken down too
+     * @implNote Unreal's {@code RemoveActiveGameplayEffect}, which answers true for a count taken down too.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public boolean removeActiveGameplayEffect(int handle, @ScriptPin(defaultValue = "-1") int stacksToRemove) {
@@ -7561,12 +7588,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes off every active effect of one definition — and with an instigator, only the ones it applied — Unreal's
-     * {@code RemoveActiveGameplayEffectBySourceEffect}.
+     * Takes off every active effect of one definition — and with an instigator, only the ones it applied.
      *
      * @param gameplayEffect                   the effect
      * @param instigatorAbilitySystemComponent only what this body applied; unwired, whoever applied it
      * @param stacksToRemove                   how many stacks of each; -1 for all of them
+     * @implNote Unreal's {@code RemoveActiveGameplayEffectBySourceEffect}.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public void removeActiveGameplayEffectBySourceEffect(
@@ -7608,11 +7635,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes off every active effect whose asset tags hold any of these — Unreal's
-     * {@code RemoveActiveEffectsWithTags}.
+     * Takes off every active effect whose asset tags hold any of these.
      *
      * @param tags any of these
      * @return how many came off
+     * @implNote Unreal's {@code RemoveActiveEffectsWithTags}.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public int removeActiveEffectsWithTags(GameplayTagContainer tags) {
@@ -7620,13 +7647,13 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes off every active effect whose source spec tags hold any of these — Unreal's
-     * {@code RemoveActiveEffectsWithSourceTags}. Those are the tags its application carries: its effect's asset tags,
-     * those added when it was applied, and those passed on to it — an ability's own apply nodes pass on the ability's
-     * asset tags.
+     * Takes off every active effect whose source spec tags hold any of these. Those are the tags its application
+     * carries: its effect's asset tags, those added when it was applied, and those passed on to it — an ability's own
+     * apply nodes pass on the ability's asset tags.
      *
      * @param tags any of these
      * @return how many came off
+     * @implNote Unreal's {@code RemoveActiveEffectsWithSourceTags}.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public int removeActiveEffectsWithSourceTags(GameplayTagContainer tags) {
@@ -7634,11 +7661,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes off every active effect whose asset or granted tags hold any of these — Unreal's
-     * {@code RemoveActiveEffectsWithAppliedTags}.
+     * Takes off every active effect whose asset or granted tags hold any of these.
      *
      * @param tags any of these
      * @return how many came off
+     * @implNote Unreal's {@code RemoveActiveEffectsWithAppliedTags}.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public int removeActiveEffectsWithAppliedTags(GameplayTagContainer tags) {
@@ -7647,10 +7674,12 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Takes off every active effect whose asset or granted tags hold any of these — the same as Remove Active Effects
-     * With Applied Tags, as Unreal's {@code RemoveActiveEffectsWithGrantedTags} asks the same query.
+     * With Applied Tags.
      *
      * @param tags any of these
      * @return how many came off
+     * @implNote Unreal's {@code RemoveActiveEffectsWithGrantedTags}, which asks the same query as its
+     *           {@code RemoveActiveEffectsWithAppliedTags}.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public int removeActiveEffectsWithGrantedTags(GameplayTagContainer tags) {
@@ -7658,11 +7687,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The handles of every active effect that answers {@code query} — Unreal's {@code GetActiveEffects}, Get Active
-     * Gameplay Effects For Query. A client finds the copies it was sent and its own predictions.
+     * The handles of every active effect that answers {@code query}. A client finds the copies it was sent and its own
+     * predictions.
      *
      * @param query which; unwired, every one
      * @return their handles, in the order they went on
+     * @implNote Unreal's {@code GetActiveEffects}, Get Active Gameplay Effects For Query.
      */
     @ScriptCallable(category = "es_effects")
     public List<Integer> getActiveEffects(@Nullable EffectQuery query) {
@@ -7674,10 +7704,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The handles of every active effect whose asset tags hold all of these — Unreal's {@code GetActiveEffectsWithAllTags}.
+     * The handles of every active effect whose asset tags hold all of these.
      *
      * @param tags all of these
      * @return their handles
+     * @implNote Unreal's {@code GetActiveEffectsWithAllTags}.
      */
     @ScriptCallable(category = "es_effects")
     public List<Integer> getActiveEffectsWithAllTags(GameplayTagContainer tags) {
@@ -7719,14 +7750,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Sets an active effect's level — Unreal's {@code SetActiveGameplayEffectLevel}: its modifiers worked out again at
-     * it. Its clock is left as it was: how long it lasts and how often it ticks do not change.
+     * Sets an active effect's level: its modifiers worked out again at it. Its clock is left as it was: how long it
+     * lasts and how often it ticks do not change.
      *
      * @param activeHandle the active effect
      * @param newLevel     its level from now on
-     * @implNote Unreal's {@code FGameplayEffectSpec::SetLevel} works the duration and period out again into the spec
-     *           while the timers set at application keep running on the old ones, so what it reports and when it ends
-     *           disagree; ours keeps both as they were.
+     * @implNote Unreal's {@code SetActiveGameplayEffectLevel}. Its {@code FGameplayEffectSpec::SetLevel} works the
+     *           duration and period out again into the spec while the timers set at application keep running on the
+     *           old ones, so what it reports and when it ends disagree; ours keeps both as they were.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public void setActiveGameplayEffectLevel(int activeHandle, int newLevel) {
@@ -7736,10 +7767,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The same for every active effect that answers {@code query} — Unreal's {@code SetActiveGameplayEffectLevelUsingQuery}.
+     * Sets the level of every active effect that answers {@code query}, as Set Active Gameplay Effect Level does for
+     * one.
      *
      * @param query    which; unwired, every one
      * @param newLevel their level from now on
+     * @implNote Unreal's {@code SetActiveGameplayEffectLevelUsingQuery}.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public void setActiveGameplayEffectLevelUsingQuery(@Nullable EffectQuery query, int newLevel) {
@@ -7749,12 +7782,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Sets one Set By Caller number on an active effect — Unreal's {@code UpdateActiveGameplayEffectSetByCallerMagnitude}:
-     * its modifiers worked out again with it.
+     * Sets one Set By Caller number on an active effect: its modifiers worked out again with it.
      *
      * @param activeHandle   the active effect
      * @param setByCallerTag the number's tag
      * @param newValue       the number from now on
+     * @implNote Unreal's {@code UpdateActiveGameplayEffectSetByCallerMagnitude}.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public void updateActiveGameplayEffectSetByCallerMagnitude(
@@ -7772,12 +7805,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * What one stack of an active effect's first modifier on {@code attribute} is worth — Unreal's
-     * {@code GetGameplayEffectMagnitude}, whatever the modifier's tag requirements: -1 when it has no such modifier or
-     * there is no such effect. A client's copy gives what it was sent.
+     * What one stack of an active effect's first modifier on {@code attribute} is worth, whatever the modifier's tag
+     * requirements: -1 when it has no such modifier or there is no such effect. A client's copy gives what it was sent.
      *
      * @param handle    the active effect
      * @param attribute the attribute its modifier is on
+     * @implNote Unreal's {@code GetGameplayEffectMagnitude}.
      */
     @ScriptCallable(category = "es_effects")
     public float getGameplayEffectMagnitude(int handle, AttributeRef attribute) {
@@ -7785,9 +7818,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How many stacks an active effect has — Unreal's {@code GetActiveGameplayEffectStackCount}; 0 for none.
+     * How many stacks an active effect has; 0 for none.
      *
      * @param activeHandle the active effect
+     * @implNote Unreal's {@code GetActiveGameplayEffectStackCount}.
      */
     @ScriptCallable(category = "es_effects")
     public int getActiveGameplayEffectStackCount(int activeHandle) {
@@ -7796,9 +7830,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How many stacks its effect allows — Unreal's {@code GetActiveGameplayEffectStackLimitCount}; 0 for none.
+     * How many stacks its effect allows; 0 for none.
      *
      * @param activeHandle the active effect
+     * @implNote Unreal's {@code GetActiveGameplayEffectStackLimitCount}.
      */
     @ScriptCallable(category = "es_effects")
     public int getActiveGameplayEffectStackLimitCount(int activeHandle) {
@@ -7807,10 +7842,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * When an active effect's clock last started, in world seconds — Unreal's {@code GetActiveGameplayEffectStartTime}
-     * ({@code StartWorldTime}); 0 for none.
+     * When an active effect's clock last started, in world seconds; 0 for none.
      *
      * @param activeHandle the active effect
+     * @implNote Unreal's {@code GetActiveGameplayEffectStartTime} ({@code StartWorldTime}).
      */
     @ScriptCallable(category = "es_effects")
     public float getActiveGameplayEffectStartTime(int activeHandle) {
@@ -7819,10 +7854,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * When an active effect runs out, in world seconds — Unreal's {@code GetActiveGameplayEffectExpectedEndTime}
-     * ({@code GetEndTime}): -1 for one that never does, 0 for none.
+     * When an active effect runs out, in world seconds: -1 for one that never does, 0 for none.
      *
      * @param activeHandle the active effect
+     * @implNote Unreal's {@code GetActiveGameplayEffectExpectedEndTime} ({@code GetEndTime}).
      */
     @ScriptCallable(category = "es_effects")
     public float getActiveGameplayEffectExpectedEndTime(int activeHandle) {
@@ -7835,9 +7870,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The effect an active one is — Unreal's {@code GetGameplayEffectFromActiveEffectHandle}; empty for none.
+     * The effect an active one is; empty for none.
      *
      * @param activeHandle the active effect
+     * @implNote Unreal's {@code GetGameplayEffectFromActiveEffectHandle}.
      */
     @ScriptCallable(category = "es_effects")
     public String getGameplayEffectFromActiveEffectHandle(int activeHandle) {
@@ -7846,10 +7882,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A line saying what an active effect is and how it stands — Unreal's {@code GetActiveGameplayEffectDebugString}
-     * ({@code GetActiveGEDebugString}): its effect, its stacks, its level and its time.
+     * A line saying what an active effect is and how it stands: its effect, its stacks, its level and its time.
      *
      * @param activeHandle the active effect
+     * @implNote Unreal's {@code GetActiveGameplayEffectDebugString} ({@code GetActiveGEDebugString}).
      */
     @ScriptCallable(category = "es_effects")
     public String getActiveGameplayEffectDebugString(int activeHandle) {
@@ -7872,10 +7908,11 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Takes off every active effect whose asset tags match a query — what a cure is made of. Asked of the effect's asset
      * tags, its own and the ones its application was given, not of what it grants the body: "cure poison" is about
-     * which effects are poisons. Unreal's {@code RemoveActiveEffects} with an asset tag query.
+     * which effects are poisons.
      *
      * @param query the query
      * @return how many came off
+     * @implNote Unreal's {@code RemoveActiveEffects} with an asset tag query.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY, keywords = "cure")
     public int removeActiveEffectsMatchingQuery(GameplayTagQuery query) {
@@ -7883,11 +7920,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How many stacks of an effect the body carries — Unreal's {@code GetGameplayEffectCount}, and the "has it?"
-     * question too: compare it to zero. A client knows only what the server told it: every client under Full, the
-     * owner under Mixed, nobody under Minimal.
+     * How many stacks of an effect the body carries, and the "has it?" question too: compare it to zero. A client knows
+     * only what the server told it: every client under Full, the owner under Mixed, nobody under Minimal.
      *
      * @param sourceGameplayEffect the effect
+     * @implNote Unreal's {@code GetGameplayEffectCount}.
      */
     @ScriptCallable(pure = true, category = "es_effects")
     public int getGameplayEffectCount(
@@ -7896,11 +7933,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How long an active effect has left, in seconds — Unreal's {@code GetActiveGameplayEffectRemainingDuration}. -1
-     * for one that never runs out, 0 for no such effect. A handle is this copy's own: a client's predicted one is gone
-     * once the server's answer arrives under a handle of its own.
+     * How long an active effect has left, in seconds. -1 for one that never runs out, 0 for no such effect. A handle is
+     * this copy's own: a client's predicted one is gone once the server's answer arrives under a handle of its own.
      *
      * @param activeHandle the active effect
+     * @implNote Unreal's {@code GetActiveGameplayEffectRemainingDuration}.
      */
     @ScriptCallable(category = "es_effects")
     public float getActiveGameplayEffectRemainingDuration(int activeHandle) {
@@ -7909,10 +7946,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * How long an active effect lasts in all, in seconds — Unreal's {@code GetActiveGameplayEffectTotalDuration}. -1
-     * for one that never runs out, 0 for no such effect.
+     * How long an active effect lasts in all, in seconds. -1 for one that never runs out, 0 for no such effect.
      *
      * @param activeHandle the active effect
+     * @implNote Unreal's {@code GetActiveGameplayEffectTotalDuration}.
      */
     @ScriptCallable(category = "es_effects")
     public float getActiveGameplayEffectTotalDuration(int activeHandle) {
@@ -7924,10 +7961,11 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The number gameplay reads off one of the body's attributes: its base seen through every modifier on it — Unreal's
-     * {@code GetFloatAttribute}. 0 for an attribute the body has not got. A client reads what the server sent.
+     * The number gameplay reads off one of the body's attributes: its base seen through every modifier on it. 0 for an
+     * attribute the body has not got. A client reads what the server sent.
      *
      * @param attribute the attribute, {@code es:health} style
+     * @implNote Unreal's {@code GetFloatAttribute}.
      */
     @ScriptCallable(pure = true, category = "es_effects")
     public float getFloatAttribute(AttributeRef attribute) {
@@ -7935,10 +7973,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * An attribute's base — what permanent changes have left it at, before any modifier: Unreal's
-     * {@code GetFloatAttributeBase}.
+     * An attribute's base: what permanent changes have left it at, before any modifier.
      *
      * @param attribute the attribute, {@code es:health} style
+     * @implNote Unreal's {@code GetFloatAttributeBase}.
      */
     @ScriptCallable(pure = true, category = "es_effects")
     public float getFloatAttributeBase(AttributeRef attribute) {
@@ -9216,15 +9254,20 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Tells whatever on the body is waiting on the player's confirm — a Wait Confirm Cancel, a target actor waiting
-     * to be confirmed — once, then it is forgotten: Unreal's {@code InputConfirm}. What a script calls from the key it
-     * chose for confirming.
+     * to be confirmed — once, then it is forgotten. What a script calls from the key it chose for confirming.
+     *
+     * @implNote Unreal's {@code InputConfirm}.
      */
     @ScriptCallable
     public void inputConfirm() {
         localInputConfirm();
     }
 
-    /** The cancel half of Input Confirm — Unreal's {@code InputCancel}. */
+    /**
+     * The cancel half of Input Confirm: tells whatever on the body is waiting on the player's cancel, once.
+     *
+     * @implNote Unreal's {@code InputCancel}.
+     */
     @ScriptCallable
     public void inputCancel() {
         localInputCancel();
@@ -9481,13 +9524,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Confirms every target actor the body's abilities have up, each one that allows a confirm now — Unreal's
-     * {@code TargetConfirm}. Not the player's confirm, which only what listens for it hears.
+     * Confirms every target actor the body's abilities have up, each one that allows a confirm now. Not the player's
+     * confirm, which only what listens for it hears.
      *
-     * @implNote Every one, whatever another throws — its making of the data, a confirm of its own — as Unreal's
-     *           {@code TargetConfirm} walks them all; one still up after it threw stays listed, so a later Target
-     *           Cancel reaches it, and the first throw goes to the caller once all are through. One whose asking whether
-     *           it may confirm throws is taken as a no and logged once, as when its player confirms.
+     * @implNote Unreal's {@code TargetConfirm}. Every one, whatever another throws — its making of the data, a confirm
+     *           of its own — as Unreal's {@code TargetConfirm} walks them all; one still up after it threw stays
+     *           listed, so a later Target Cancel reaches it, and the first throw goes to the caller once all are
+     *           through. One whose asking whether it may confirm throws is taken as a no and logged once, as when its
+     *           player confirms.
      */
     @ScriptCallable
     public void targetConfirm() {
@@ -9517,12 +9561,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Cancels every target actor the body's abilities have up — Unreal's {@code TargetCancel}.
+     * Cancels every target actor the body's abilities have up.
      *
-     * @implNote Every one, whatever another's cancel throws — a cancel of its own, the going of what else its prefab
-     *           holds — as Target Confirm does; one still up after it threw stays listed, so a later Target Cancel
-     *           reaches it, and the first throw goes to the caller once all are through. (What listens for its cancel,
-     *           and its own end of play, are logged where they throw.)
+     * @implNote Unreal's {@code TargetCancel}. Every one, whatever another's cancel throws — a cancel of its own, the
+     *           going of what else its prefab holds — as Target Confirm does; one still up after it threw stays listed,
+     *           so a later Target Cancel reaches it, and the first throw goes to the caller once all are through. (What
+     *           listens for its cancel, and its own end of play, are logged where they throw.)
      */
     @ScriptCallable
     public void targetCancel() {

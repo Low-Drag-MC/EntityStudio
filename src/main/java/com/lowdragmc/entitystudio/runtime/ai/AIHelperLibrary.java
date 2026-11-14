@@ -45,12 +45,12 @@ public final class AIHelperLibrary {
     private AIHelperLibrary() {}
 
     /**
-     * The AI steering {@code controlledActor} — Unreal's {@code Get AI Controller}; none for a body no
-     * {@code ai_controller} steers. Unwired, the script's own body.
+     * The AI steering {@code controlledActor}; none for a body no {@code ai_controller} steers. Unwired, the script's
+     * own body.
      *
      * @param controlledActor the body
-     * @implNote Unreal's means to default to self as well, but its {@code DefaultToSelf} meta names
-     *           {@code ControlledObject}, not the pin, so there the pin stays empty.
+     * @implNote Unreal's {@code Get AI Controller}. Unreal's means to default to self as well, but its
+     *           {@code DefaultToSelf} meta names {@code ControlledObject}, not the pin, so there the pin stays empty.
      */
     @ScriptCallable(
             name = "getAIController",
@@ -63,14 +63,14 @@ public final class AIHelperLibrary {
     }
 
     /**
-     * Sends the body {@code controller} steers to {@code goal}, wherever it goes — Unreal's {@code Simple Move To Actor}:
-     * Move To Actor with every default, and nothing handed back; its Move Completed still says how it ends. A player's
-     * controller: not yet — a player's body is steered by its own client, and moving it along a path needs that client to
-     * follow one; it does nothing, and says so once.
+     * Sends the body {@code controller} steers to {@code goal}, wherever it goes: Move To Actor with every default, and
+     * nothing handed back; its Move Completed still says how it ends. A player's controller: not yet — a player's body is
+     * steered by its own client, and moving it along a path needs that client to follow one; it does nothing, and says so
+     * once.
      *
      * @param controller whose body
      * @param goal       the body to go to
-     * @implNote Players are left for later (doc 50 §5.11).
+     * @implNote Unreal's {@code Simple Move To Actor}. Players are left for later (doc 50 §5.11).
      */
     @ScriptCallable(
             category = "es_ai/es_navigation",
@@ -84,12 +84,12 @@ public final class AIHelperLibrary {
     }
 
     /**
-     * Sends the body {@code controller} steers to {@code goal} — Unreal's {@code Simple Move To Location}: Move To
-     * Location with every default, and nothing handed back. A player's controller does nothing yet, as
-     * {@link #simpleMoveToActor}'s.
+     * Sends the body {@code controller} steers to {@code goal}: Move To Location with every default, and nothing handed
+     * back. A player's controller does nothing yet, as with Simple Move To Actor.
      *
      * @param controller whose body
      * @param goal       where to go
+     * @implNote Unreal's {@code Simple Move To Location}.
      */
     @ScriptCallable(
             category = "es_ai/es_navigation",
@@ -103,11 +103,12 @@ public final class AIHelperLibrary {
     }
 
     /**
-     * The way the body {@code controller} steers is following — Unreal's {@code Get Current Path}: the move's own,
-     * shared — found again as the move finds it again, saying so, and its own once the move is over
-     * ({@link NavigationPath}). None when it follows nothing, or while a move waits for its first path.
+     * The way the body {@code controller} steers is following: the move's own, shared — found again as the move finds it
+     * again, saying so, and its own once the move is over ({@link NavigationPath}). None when it follows nothing, or
+     * while a move waits for its first path.
      *
      * @param controller whose body
+     * @implNote Unreal's {@code Get Current Path}.
      */
     @ScriptCallable(pure = true, category = "es_ai/es_navigation")
     @Nullable
@@ -120,10 +121,10 @@ public final class AIHelperLibrary {
     }
 
     /**
-     * The corners of the way the body {@code controller} steers is following — Unreal's {@code Get Current Path
-     * Points}; none when it follows nothing.
+     * The corners of the way the body {@code controller} steers is following; none when it follows nothing.
      *
      * @param controller whose body
+     * @implNote Unreal's {@code Get Current Path Points}.
      */
     @ScriptCallable(pure = true, category = "es_ai/es_navigation")
     public static List<Vector3f> getCurrentPathPoints(@Nullable ControllerComponent controller) {
@@ -139,12 +140,12 @@ public final class AIHelperLibrary {
     }
 
     /**
-     * Which point of its way the body {@code controller} steers left last — Unreal's {@code Get Current Path Index}: the
-     * start of the stretch it walks. −1 when it follows nothing, where Unreal's says 0.
+     * Which point of its way the body {@code controller} steers left last: the start of the stretch it walks. −1 when it
+     * follows nothing.
      *
      * @param controller whose body
-     * @implNote Unreal's own comment promises {@code INDEX_NONE} with no path, but it returns the path following's
-     *           segment start, which is 0 then.
+     * @implNote Unreal's {@code Get Current Path Index}, which says 0 with no path: its own comment promises
+     *           {@code INDEX_NONE}, but it returns the path following's segment start, which is 0 then.
      */
     @ScriptCallable(pure = true, category = "es_ai/es_navigation")
     public static int getCurrentPathIndex(@Nullable ControllerComponent controller) {
@@ -156,10 +157,11 @@ public final class AIHelperLibrary {
     }
 
     /**
-     * The point of its way the next jump, drop, climb or door starts from — Unreal's {@code Get Next Nav Link Index},
-     * those being the moves a navigation mesh makes links of; −1 when there is none ahead, or no way.
+     * The point of its way the next jump, drop, climb or door starts from; −1 when there is none ahead, or no way.
      *
      * @param controller whose body
+     * @implNote Unreal's {@code Get Next Nav Link Index}: jumps, drops, climbs and doors are the moves a navigation mesh
+     *           makes links of.
      */
     @ScriptCallable(pure = true, category = "es_ai/es_navigation")
     public static int getNextNavLinkIndex(@Nullable ControllerComponent controller) {
@@ -178,10 +180,11 @@ public final class AIHelperLibrary {
     }
 
     /**
-     * Whether {@code location} is a real place — Unreal's {@code Is Valid AI Location}: every component a number, and
-     * none as large as the largest float, which is how "no place" is said.
+     * Whether {@code location} is a real place: every component a number, and none as large as the largest float, which
+     * is how "no place" is said.
      *
      * @param location the place
+     * @implNote Unreal's {@code Is Valid AI Location}.
      */
     @ScriptCallable(name = "isValidAILocation", pure = true)
     public static boolean isValidAILocation(Vector3fc location) {
@@ -191,10 +194,10 @@ public final class AIHelperLibrary {
     }
 
     /**
-     * Whether {@code directionVector} is a real direction — Unreal's {@code Is Valid AI Direction}: a real place, and not
-     * nothing.
+     * Whether {@code directionVector} is a real direction: a real place, and not nothing.
      *
      * @param directionVector the direction
+     * @implNote Unreal's {@code Is Valid AI Direction}.
      */
     @ScriptCallable(name = "isValidAIDirection", pure = true)
     public static boolean isValidAIDirection(Vector3fc directionVector) {
@@ -203,9 +206,10 @@ public final class AIHelperLibrary {
     }
 
     /**
-     * Whether {@code rotation} is a real one — Unreal's {@code Is Valid AI Rotation}: anything but "no rotation".
+     * Whether {@code rotation} is a real one: anything but "no rotation".
      *
      * @param rotation pitch, yaw, roll
+     * @implNote Unreal's {@code Is Valid AI Rotation}.
      */
     @ScriptCallable(name = "isValidAIRotation", pure = true)
     public static boolean isValidAIRotation(Vector3fc rotation) {

@@ -7,11 +7,11 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /**
- * One time a sense perceived something, or lost it — Unreal's {@code FAIStimulus}: which sense, where, how strongly, how
- * long ago, and whether it is perceived now.
+ * One time a sense perceived something, or lost it: which sense, where, how strongly, how long ago, and whether it is
+ * perceived now.
  *
  * <p>A lost one keeps the strength it was perceived with. A stimulus of strength 0 or less counts as never having
- * happened, as Unreal's {@code GetAge} has it.
+ * happened.
  *
  * @param sense              the sense, by id
  * @param age                seconds since it was sensed, in steps of the perception system's aging
@@ -23,7 +23,8 @@ import org.joml.Vector3f;
  * @param successfullySensed whether this is the sense perceiving it, rather than losing it
  * @param expired            whether it aged past {@code expirationAge}
  * @param onlyOnChange       whether its sense tells only when perceiving it changes — sight — rather than every time
- * @implNote A sense reports a lost stimulus with strength −1 (Unreal's {@code SensingFailed} constructor), but such a
+ * @implNote Unreal's {@code FAIStimulus}; strength 0 or less never having happened is its {@code GetAge}.
+ *           A sense reports a lost stimulus with strength −1 (Unreal's {@code SensingFailed} constructor), but such a
  *           one is never stored: the listener marks the one it holds for that sense as no longer sensed, keeping its
  *           strength, as Unreal's {@code ProcessStimuli} does, and that is what a script is told and reads; with none
  *           held, nothing is stored. A value: aging makes a new one, where Unreal's {@code FAIStimulus} is aged in place.

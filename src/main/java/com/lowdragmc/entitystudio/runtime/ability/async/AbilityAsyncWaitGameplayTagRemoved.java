@@ -29,8 +29,7 @@ public final class AbilityAsyncWaitGameplayTagRemoved extends AbilityAsyncWaitGa
     }
 
     /**
-     * Waits until a body no longer has a tag — Unreal's {@code WaitGameplayTagRemoveFromActor}. Answers at once when it
-     * has not got it.
+     * Waits until a body no longer has a tag. Answers at once when it has not got it.
      *
      * @param host            the run holding it
      * @param targetActor     the body to watch; unwired, the script's own

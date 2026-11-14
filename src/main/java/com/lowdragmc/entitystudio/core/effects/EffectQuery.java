@@ -57,8 +57,8 @@ public record EffectQuery(
     }
 
     /**
-     * Makes a query that picks active effects — Unreal's {@code Make GameplayEffectQuery}. Every part that is set must
-     * match; a part left unset asks nothing, so a query with nothing set matches every effect.
+     * Makes a query that picks active effects. Every part that is set must match; a part left unset asks nothing, so a
+     * query with nothing set matches every effect.
      *
      * @param owningTagQuery          asked of the effect's asset tags and the tags it grants
      * @param effectTagQuery          asked of its asset tags
@@ -70,6 +70,7 @@ public record EffectQuery(
      * @param effectSource            only an effect whose context names this source object
      * @param effectDefinition        only an effect of this definition
      * @return the query
+     * @implNote Unreal's {@code Make GameplayEffectQuery}.
      */
     @ScriptCallable(pure = true, category = "es_effects")
     public static EffectQuery makeGameplayEffectQuery(

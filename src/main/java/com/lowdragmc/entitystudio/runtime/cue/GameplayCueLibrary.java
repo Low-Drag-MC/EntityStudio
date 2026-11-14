@@ -20,9 +20,8 @@ public final class GameplayCueLibrary {
     private GameplayCueLibrary() {}
 
     /**
-     * Plays a cue once on a body — Unreal's {@code Execute GameplayCue On Actor (Burst)}. On a body with an ability
-     * system it plays only when called on the authority — the server, for an entity — which sends it to every client;
-     * on a body without one it plays on this copy alone.
+     * Plays a cue once on a body. On a body with an ability system it plays only when called on the authority — the
+     * server, for an entity — which sends it to every client; on a body without one it plays on this copy alone.
      *
      * @param actor          the body; unwired, this script's own
      * @param gameplayCueTag the cue
@@ -43,9 +42,9 @@ public final class GameplayCueLibrary {
     }
 
     /**
-     * Puts a cue on a body until it is taken off — Unreal's {@code Add GameplayCue On Actor (Looping)}. On a body with an
-     * ability system it works only when called on the authority — the server, for an entity — which sends it to every
-     * client; on a body without one it plays on this copy alone.
+     * Puts a cue on a body until it is taken off. On a body with an ability system it works only when called on the
+     * authority — the server, for an entity — which sends it to every client; on a body without one it plays on this
+     * copy alone.
      *
      * @param actor          the body; unwired, this script's own
      * @param gameplayCueTag the cue
@@ -66,9 +65,8 @@ public final class GameplayCueLibrary {
     }
 
     /**
-     * Takes a cue off a body — Unreal's {@code Remove GameplayCue On Actor (Looping)}. On a body with an ability system
-     * it works only when called on the authority — the server, for an entity; on a body without one it takes it off this
-     * copy alone.
+     * Takes a cue off a body. On a body with an ability system it works only when called on the authority — the server,
+     * for an entity; on a body without one it takes it off this copy alone.
      *
      * @param actor          the body; unwired, this script's own
      * @param gameplayCueTag the cue
@@ -89,12 +87,14 @@ public final class GameplayCueLibrary {
     }
 
     /**
-     * Parameters for a cue played where something was hit — Unreal's {@code MakeGameplayCueParametersFromHitResult}:
-     * the cue plays at the impact point of a blocking hit, otherwise at the hit's location, facing along the surface's
-     * normal. Unlike Unreal's, the hit itself is kept in the effect context too.
+     * Parameters for a cue played where something was hit: the cue plays at the impact point of a blocking hit,
+     * otherwise at the hit's location, facing along the surface's normal. The hit itself is kept in the effect context
+     * too.
      *
      * @param hitResult the hit
      * @return the parameters
+     * @implNote Unreal's {@code MakeGameplayCueParametersFromHitResult}, which does not keep the hit in the effect
+     *           context.
      */
     @ScriptCallable(pure = true)
     public static GameplayCueParameters makeGameplayCueParametersFromHitResult(@Nullable HitResult hitResult) {

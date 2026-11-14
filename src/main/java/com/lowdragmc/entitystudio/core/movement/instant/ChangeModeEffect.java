@@ -39,10 +39,11 @@ public final class ChangeModeEffect extends InstantMoveEffect {
 
     /**
      * Enter it again even when the body is in it, running its enter again — how a mode that remembers something about
-     * the world is told to look again. Unreal's {@code bShouldReenter}.
+     * the world is told to look again.
      *
-     * @implNote Not cosmetic: re-entering is how a mode is made to run its {@code onEnter} again. Off by default,
-     * because the ordinary meaning of "put me in walking" is "if I am not already".
+     * @implNote Unreal's {@code bShouldReenter}. Not cosmetic: re-entering is how a mode is made to run its
+     * {@code onEnter} again. Off by default, because the ordinary meaning of "put me in walking" is "if I am not
+     * already".
      */
     @ScriptProperty(name = "shouldReenter")
     public boolean reenter;

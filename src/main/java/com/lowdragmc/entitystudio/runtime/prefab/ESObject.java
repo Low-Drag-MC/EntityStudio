@@ -151,8 +151,10 @@ public class ESObject implements ESTarget, Destroyable {
     // ---- switches ----
 
     /**
-     * This object's own switch, whatever its parents' are — Unity's {@code activeSelf}, the Hierarchy's check box.
-     * Whether it actually runs is Is Active In Tree.
+     * This object's own switch, whatever its parents' are — the Hierarchy's check box. Whether it actually runs is Is
+     * Active In Tree.
+     *
+     * @implNote Unity's {@code activeSelf}.
      */
     @ScriptCallable(name = "isObjectEnabled", pure = true, keywords = "active self")
     public boolean isEnabled() {
@@ -160,13 +162,13 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Switches this object — and everything under it — on or off: Unity's {@code SetActive}. Off stops its ticking,
-     * its animation and its drawing; every component on it and below hears it at once.
+     * Switches this object — and everything under it — on or off. Off stops its ticking, its animation and its
+     * drawing; every component on it and below hears it at once.
      *
      * @param enabled on or off
-     * @implNote Tells every component that stopped or started running ({@link ESComponent#onEnable},
-     * {@link ESComponent#onDisable}) at once, in both directions: "you are off now" is only useful before what it
-     * should release has been missed for a frame.
+     * @implNote Unity's {@code SetActive}. Tells every component that stopped or started running
+     * ({@link ESComponent#onEnable}, {@link ESComponent#onDisable}) at once, in both directions: "you are off now" is
+     * only useful before what it should release has been missed for a frame.
      */
     @ScriptCallable(name = "setObjectEnabled", keywords = "set active")
     public void setEnabled(boolean enabled) {
@@ -188,14 +190,14 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Whether this object is actually running — Unity's {@code activeInHierarchy}: switched on here and at
-     * every parent, and part of a live tree.
+     * Whether this object is actually running: switched on here and at every parent, and part of a live tree.
      *
-     * @implNote {@link #isEnabledInTree()} and in a tree somebody owns. The ownership half makes it safe to act on: a
-     * tree part-way through deserialization has no owner, so nothing in it is briefly "active" before its parents and
-     * siblings exist (the problem {@code onAttach} has). Anything that acts — the mover deciding whether vanilla keeps
-     * the body, a component told it has started — needs this. Anything describing the document, like a Hierarchy row
-     * greying out, wants {@link #isEnabledInTree()}: a tree the editor has not adopted yet should not read as all off.
+     * @implNote Unity's {@code activeInHierarchy}. {@link #isEnabledInTree()} and in a tree somebody owns. The
+     * ownership half makes it safe to act on: a tree part-way through deserialization has no owner, so nothing in it is
+     * briefly "active" before its parents and siblings exist (the problem {@code onAttach} has). Anything that acts —
+     * the mover deciding whether vanilla keeps the body, a component told it has started — needs this. Anything
+     * describing the document, like a Hierarchy row greying out, wants {@link #isEnabledInTree()}: a tree the editor
+     * has not adopted yet should not read as all off.
      */
     @ScriptCallable(name = "isActiveInTree", pure = true, keywords = "active in hierarchy")
     public boolean isActiveInTree() {
@@ -414,7 +416,11 @@ public class ESObject implements ESTarget, Destroyable {
 
     // ---- hierarchy ----
 
-    /** The object above this one — Unity's {@code transform.parent}. Nothing at the tree's root. */
+    /**
+     * The object above this one. Nothing at the tree's root.
+     *
+     * @implNote Unity's {@code transform.parent}.
+     */
     @Nullable
     @ScriptCallable(name = "getParent", pure = true)
     public ESObject parent() {
@@ -471,12 +477,13 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Who the prefab this object is in was spawned for — Unreal's {@code GetInstigator}: the Instigator pin of the
-     * Spawn Prefab that made it, the body responsible for what it does.
+     * Who the prefab this object is in was spawned for: the Instigator pin of the Spawn Prefab that made it, the body
+     * responsible for what it does.
      *
-     * <p>The spawning side's: a client's copy of a body a server spawned does not know it, where Unreal replicates it.
+     * <p>Only the spawning side knows it: a client's copy of a body a server spawned does not.
      *
      * @return who it was spawned for; nobody when the spawn said nobody
+     * @implNote Unreal's {@code GetInstigator}, which Unreal replicates and we do not.
      */
     @Nullable
     @ScriptCallable(name = "getInstigator", pure = true)
@@ -495,21 +502,23 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Puts a prefab into the world — Unreal's {@code Spawn Actor from Class}: the class picked on the node, its spawn
-     * parameters the pins under it, set before its {@code Begin Play}, which runs before the node goes on.
+     * Puts a prefab into the world: the class picked on the node, with its spawn parameters as the pins under it, set
+     * before its {@code Begin Play}, which runs before the node goes on.
      *
      * <p>It spawns on the machine that runs it. On the server it stands on a body of its own, which every player near
-     * it is told about — Unreal's actor that replicates — unless Server Only keeps it there. On a client it goes into
-     * that client's level alone, as Unreal's spawn on a client does. A script runs on the server and on every client
-     * that has its body, so gate the spawn on the side that should make it.
+     * it is told about, unless Server Only keeps it there. On a client it goes into that client's level alone. A
+     * script runs on the server and on every client that has its body, so gate the spawn on the side that should make
+     * it.
      *
      * @param context     the run
      * @param prefabClass the prefab, and what to set on it first
      * @param location    where it stands, in the level
      * @param rotation    pitch, yaw and roll in degrees, in the level — the three {@code Set World Rotation} takes
-     * @param serverOnly  spawned on the server, told to no player — Unreal's actor with {@code Replicates} off
-     * @param instigator  who it is spawned for — Unreal's {@code Instigator}; unwired, nobody
+     * @param serverOnly  spawned on the server, told to no player
+     * @param instigator  who it is spawned for; unwired, nobody
      * @return its root; nothing when the class could not be spawned here
+     * @implNote Unreal's {@code Spawn Actor from Class}. The server's body is Unreal's actor that replicates, Server
+     *     Only its {@code Replicates} off, and a client's spawn stays on that client as Unreal's does.
      */
     @Nullable
     @ScriptCallable(keywords = "spawn actor from class")
@@ -572,11 +581,13 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Takes the prefab this object is in out of the world — Unreal's {@code DestroyActor}: its body with it, when it
-     * is a body's own; the mount it is worn as, when some other entity wears it; the tree, when it stands by itself.
+     * Takes the prefab this object is in out of the world: its body with it, when it is a body's own; the mount it is
+     * worn as, when some other entity wears it; the tree, when it stands by itself.
      *
-     * <p>A body and a mount are the server's to take away, as a replicated actor is its authority's: on a client this
-     * logs a warning and does nothing.
+     * <p>A body and a mount are the server's to take away: on a client this logs a warning and does nothing.
+     *
+     * @implNote Unreal's {@code DestroyActor}; a body and a mount are the server's as a replicated actor is its
+     *     authority's.
      */
     @ScriptCallable(keywords = "destroy actor")
     public void destroyPrefab() {
@@ -849,14 +860,15 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * An object of the tree by path, from this one down — Unity's {@code Transform.Find}: {@code arm/hand/sword} walks
-     * the children by name, one segment a level, and pins one object down when a name is shared; a single name
-     * searches the whole subtree — this one first, then its children, depth first, so a grandchild counts — and takes
-     * the first match. Several matches are Find Objects' business.
+     * An object of the tree by path, from this one down: {@code arm/hand/sword} walks the children by name, one
+     * segment a level, and pins one object down when a name is shared; a single name searches the whole subtree — this
+     * one first, then its children, depth first, so a grandchild counts — and takes the first match. Several matches
+     * are Find Objects' business.
      *
      * @param path the object's name as the Hierarchy shows it, or a path of names from here down: {@code brain/hand}
      * @return the object; nothing when nothing matches — and a call given an empty target does nothing, so a missing
      *         child fails quietly rather than acting on the wrong object
+     * @implNote Unity's {@code Transform.Find}.
      */
     @Nullable
     @ScriptCallable(name = "findObject", pure = true)
@@ -1088,13 +1100,14 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * A component of a kind on this object — Unreal's {@code GetComponentByClass}. This object's own only: a component
-     * on a child is the child's. Get Component In Parent looks up, Get Components lists them all.
+     * A component of a kind on this object. This object's own only: a component on a child is the child's. Get
+     * Component In Parent looks up, Get Components lists them all.
      *
      * @param type  the kind, as the Add Component menu lists it; empty for any kind, so Index counts every component
      * @param index which one, when the object has several of the kind (a second script component) — 0 is the first in
      *              the Inspector's order; past the last gives nothing
      * @return the component, or nothing
+     * @implNote Unreal's {@code GetComponentByClass}.
      */
     @Nullable
     @ScriptCallable(name = "getComponent", pure = true)
@@ -1109,10 +1122,11 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Every component of a kind on this object, in the order they sit on it — Unreal's {@code GetComponentsByClass}.
+     * Every component of a kind on this object, in the order they sit on it.
      *
      * @param type the kind, as the Add Component menu lists it; empty for every component of the object
      * @return the components
+     * @implNote Unreal's {@code GetComponentsByClass}.
      */
     @ScriptCallable(name = "getComponents", pure = true)
     public List<ESComponent> componentsOfType(@ScriptPin(kind = "component_type") String type) {
@@ -1126,13 +1140,13 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * The nearest component of a kind on this object or an ancestor — Unity's {@code GetComponentInParent}: the
-     * other direction from Get Component, and the one that finds the character's mover from a bone. A nested prefab is
-     * no wall: from inside a sword nested in a hand, it finds the sword's own if it carries one, and the character's if
-     * it does not.
+     * The nearest component of a kind on this object or an ancestor: the other direction from Get Component, and the
+     * one that finds the character's mover from a bone. A nested prefab is no wall: from inside a sword nested in a
+     * hand, it finds the sword's own if it carries one, and the character's if it does not.
      *
      * @param type the kind, as the Add Component menu lists it; empty for any
      * @return the component, or nothing
+     * @implNote Unity's {@code GetComponentInParent}.
      */
     @Nullable
     @ScriptCallable(name = "getComponentInParent", pure = true)

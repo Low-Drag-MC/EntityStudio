@@ -11,7 +11,7 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a gameplay event carries — Unreal's {@code FGameplayEventData}, with every one of its fields.
+ * What a gameplay event carries.
  *
  * <p>An event is the ability system's message: something happened, it is named by a tag, and whoever
  * listens for that tag hears it. The sender does not need to know who listens — the code that lands a
@@ -21,16 +21,15 @@ import org.jetbrains.annotations.Nullable;
  * @param instigator      whoever caused it, or null
  * @param target          whoever it happened to, or null
  * @param magnitude       a number the event carries — how hard, how far, how many
- * @param instigatorTags  what the cause was — an attack's own tags ({@code attack.heavy}); Unreal's
- *                        {@code InstigatorTags}
- * @param targetTags      what the one it happened to was at that moment — its owned tags; Unreal's
- *                        {@code TargetTags}
- * @param context         where it came from, the hit included — Unreal's {@code ContextHandle}
- * @param targetData      who and where — for a hit, one entry holding the hit; Unreal's {@code TargetData}.
- *                        Never null
- * @param optionalObject  anything else the sender wants to hand over, or null — Unreal's
- *                        {@code OptionalObject}
- * @param optionalObject2 a second one — Unreal's {@code OptionalObject2}
+ * @param instigatorTags  what the cause was — an attack's own tags ({@code attack.heavy})
+ * @param targetTags      what the one it happened to was at that moment — its owned tags
+ * @param context         where it came from, the hit included
+ * @param targetData      who and where — for a hit, one entry holding the hit. Never null
+ * @param optionalObject  anything else the sender wants to hand over, or null
+ * @param optionalObject2 a second one
+ * @implNote Unreal's {@code FGameplayEventData}, with every one of its fields under its names
+ *           ({@code InstigatorTags}, {@code TargetTags}, {@code ContextHandle}, {@code TargetData},
+ *           {@code OptionalObject}, {@code OptionalObject2}).
  */
 @ScriptStruct
 @ScriptClass(threadSafe = true)

@@ -35,8 +35,7 @@ public final class WaitConfirmTask implements AbilityTask {
     }
 
     /**
-     * Waits until the server confirms this run — Unreal's {@code WaitConfirm}. At once where the run is not a
-     * prediction waiting on one.
+     * Waits until the server confirms this run. At once where the run is not a prediction waiting on one.
      *
      * @param owningAbility the ability it waits in
      * @return the task

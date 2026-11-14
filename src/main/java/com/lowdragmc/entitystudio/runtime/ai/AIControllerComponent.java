@@ -130,8 +130,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
             .build();
 
     /**
-     * What a move pays and will not cross when its request does not say — Unreal's {@code DefaultNavigationFilterClass};
-     * blank for navigation's own default.
+     * What a move pays and will not cross when its request does not say; blank for navigation's own default.
+     *
+     * @implNote Unreal's {@code DefaultNavigationFilterClass}.
      */
     @Configurable(
             name = "es.ai_controller.default_navigation_filter",
@@ -140,8 +141,10 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     private NavFilterName defaultNavigationFilter = NavFilterName.NONE;
 
     /**
-     * Whether an AI MoveTo keeps looking at the body it goes to rather than where it goes — Unreal's
-     * {@code bAllowStrafe}. Move To Actor / Location take their own, and leave this as it is.
+     * Whether an AI MoveTo keeps looking at the body it goes to rather than where it goes. Move To Actor / Location
+     * take their own, and leave this as it is.
+     *
+     * @implNote Unreal's {@code bAllowStrafe}.
      */
     @Configurable(name = "es.ai_controller.allow_strafe", tips = "es.ai_controller.allow_strafe.tips")
     @ScriptProperty(getter = "allowStrafe", setter = "setAllowStrafe")
@@ -149,7 +152,8 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
 
     /**
      * With nothing to look at, whether it looks where the body faces — off, it keeps looking where it last looked.
-     * Unreal's {@code bSetControlRotationFromPawnOrientation}.
+     *
+     * @implNote Unreal's {@code bSetControlRotationFromPawnOrientation}.
      */
     @Configurable(
             name = "es.ai_controller.control_rotation_from_pawn",
@@ -161,21 +165,21 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     private boolean controlRotationFromPawn = true;
 
     /**
-     * Its body's team, a gameplay tag ({@code team.something}), none for no team — Unreal's
-     * {@code AAIController::TeamID}, which is a number there. The same team is friendly and another hostile, unless Set
-     * Team Attitude, a team settings table or a mod's solver says otherwise. Set in the Inspector here, where Unreal's is
-     * set in C++.
+     * Its body's team, a gameplay tag ({@code team.something}), none for no team. The same team is friendly and another
+     * hostile, unless Set Team Attitude, a team settings table or a mod's solver says otherwise.
      *
-     * @implNote A tag rather than Unreal's number: readable, picked from the declared tags, and extendable by another
-     *           mod's tag table (doc 52 §4.19.21).
+     * @implNote Unreal's {@code AAIController::TeamID}, a number set in C++; set in the Inspector here. A tag rather
+     *           than Unreal's number: readable, picked from the declared tags, and extendable by another mod's tag table
+     *           (doc 52 §4.19.21).
      */
     @Configurable(name = "es.ai_controller.team", tips = "es.ai_controller.team.tips")
     @ScriptProperty(getter = "getTeam", setter = "setTeam")
     private GameplayTag team = TeamAgent.NO_TEAM;
 
     /**
-     * Whether letting the body go stops the brain beside it — Unreal's {@code bStopAILogicOnUnposses}: off, the AI's logic
-     * goes on past the body.
+     * Whether letting the body go stops the brain beside it: off, the AI's logic goes on past the body.
+     *
+     * @implNote Unreal's {@code bStopAILogicOnUnposses}.
      */
     @Configurable(
             name = "es.ai_controller.stop_ai_logic_on_unpossess",
@@ -342,9 +346,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Moves the body to {@code goal}, wherever it goes — Unreal's {@code Move To Actor}. Unlike Unreal's, Can Strafe is
-     * off by default: every way of asking for a move has the same defaults. A move under way ends
-     * {@code ABORTED | NEW_REQUEST | FORCED_SCRIPT}. Move Completed says how this one ends.
+     * Moves the body to {@code goal}, wherever it goes. Can Strafe is off by default: every way of asking for a move has
+     * the same defaults. A move under way ends {@code ABORTED | NEW_REQUEST | FORCED_SCRIPT}. Move Completed says how
+     * this one ends.
      *
      * @param goal             the body to go to
      * @param acceptanceRadius how near is near enough, blocks; −1 for a tenth of this body's radius
@@ -354,8 +358,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
      * @param filterClass      which ground it crosses and what that costs; blank for this controller's default
      * @param allowPartialPath set off toward a goal it cannot reach, to as near as it gets
      * @return whether a move was made, and its id — what Move Completed names it by
-     * @implNote The pin defaults are {@link MoveRequest}'s, one set for every way in (doc 50 §5.5 deviation 3): Unreal's
-     *           {@code MoveToActor}, {@code MoveToLocation}, AI MoveTo node and request struct each have their own.
+     * @implNote Unreal's {@code Move To Actor}. The pin defaults are {@link MoveRequest}'s, one set for every way in
+     *           (doc 50 §5.5 deviation 3): Unreal's {@code MoveToActor}, {@code MoveToLocation}, AI MoveTo node and
+     *           request struct each have their own; its Move To Actor has Can Strafe on.
      */
     @ScriptCallable(
             name = "moveToActor",
@@ -395,9 +400,8 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Moves the body to {@code dest} — Unreal's {@code Move To Location}. Unlike Unreal's, Project Destination To
-     * Navigation is on and Can Strafe off by default: every way of asking for a move has the same defaults. A move under
-     * way ends {@code ABORTED | NEW_REQUEST | FORCED_SCRIPT}.
+     * Moves the body to {@code dest}. Project Destination To Navigation is on and Can Strafe off by default: every way of
+     * asking for a move has the same defaults. A move under way ends {@code ABORTED | NEW_REQUEST | FORCED_SCRIPT}.
      *
      * @param dest                           where to go
      * @param acceptanceRadius               how near is near enough, blocks; −1 for a tenth of this body's radius
@@ -409,7 +413,8 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
      *                                       default
      * @param allowPartialPath               set off toward a place it cannot reach, to as near as it gets
      * @return whether a move was made, and its id — what Move Completed names it by
-     * @implNote The pin defaults are {@link MoveRequest}'s, one set for every way in (doc 50 §5.5 deviation 3).
+     * @implNote Unreal's {@code Move To Location}. The pin defaults are {@link MoveRequest}'s, one set for every way in
+     *           (doc 50 §5.5 deviation 3); Unreal's has Project Destination To Navigation off and Can Strafe on.
      */
     @ScriptCallable(
             name = "moveToLocation",
@@ -440,8 +445,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Stops moving — Unreal's {@code StopMovement}: the move ends {@code ABORTED | MOVEMENT_STOP | FORCED_SCRIPT},
-     * and the body stops.
+     * Stops moving: the move ends {@code ABORTED | MOVEMENT_STOP | FORCED_SCRIPT}, and the body stops.
+     *
+     * @implNote Unreal's {@code StopMovement}.
      */
     @ScriptCallable(
             category = "es_ai/es_navigation",
@@ -455,14 +461,22 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
         }
     }
 
-    /** Where moving is: idle, waiting for its path, paused, or moving — Unreal's {@code GetMoveStatus}. */
+    /**
+     * Where moving is: idle, waiting for its path, paused, or moving.
+     *
+     * @implNote Unreal's {@code GetMoveStatus}.
+     */
     @ScriptCallable(pure = true, category = "es_ai/es_navigation")
     public PathFollowingStatus getMoveStatus() {
         PathFollowingComponent following = pathFollowing();
         return following == null ? PathFollowingStatus.IDLE : following.status();
     }
 
-    /** Whether the path being followed stops short of its goal — Unreal's {@code HasPartialPath}. */
+    /**
+     * Whether the path being followed stops short of its goal.
+     *
+     * @implNote Unreal's {@code HasPartialPath}.
+     */
     @ScriptCallable(pure = true, category = "es_ai/es_navigation")
     public boolean hasPartialPath() {
         PathFollowingComponent following = pathFollowing();
@@ -476,7 +490,11 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
         return following == null ? null : following.currentTargetLocation();
     }
 
-    /** The point being walked to; zero when there is none — Unreal's {@code GetImmediateMoveDestination}. */
+    /**
+     * The point being walked to; zero when there is none.
+     *
+     * @implNote Unreal's {@code GetImmediateMoveDestination}.
+     */
     @ScriptCallable(name = "getImmediateMoveDestination", pure = true, category = "es_ai/es_navigation")
     public Vector3f immediateMoveDestination() {
         Vec3 at = getImmediateMoveDestination();
@@ -484,9 +502,10 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Whether a body that stops getting anywhere ends its move Blocked — Unreal's {@code SetMoveBlockDetection}.
+     * Whether a body that stops getting anywhere ends its move Blocked.
      *
      * @param enable on or off
+     * @implNote Unreal's {@code SetMoveBlockDetection}.
      */
     @ScriptCallable(category = "es_ai/es_navigation", side = ScriptSide.AUTHORITY_ONLY)
     public void setMoveBlockDetection(boolean enable) {
@@ -496,7 +515,11 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
         }
     }
 
-    /** The {@code path_following} moves go through — Unreal's {@code GetPathFollowingComponent} — or none. */
+    /**
+     * The {@code path_following} moves go through, or none.
+     *
+     * @implNote Unreal's {@code GetPathFollowingComponent}.
+     */
     @ScriptCallable(pure = true, category = "es_ai/es_navigation")
     @Nullable
     public PathFollowingComponent getPathFollowingComponent() {
@@ -534,7 +557,11 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
         }
     }
 
-    /** The {@code ai_perception} beside it, or none — Unreal's {@code GetAIPerceptionComponent}. */
+    /**
+     * The {@code ai_perception} beside it, or none.
+     *
+     * @implNote Unreal's {@code GetAIPerceptionComponent}.
+     */
     @ScriptCallable(pure = true, category = "es_ai/es_perception")
     @Nullable
     public AIPerceptionComponent getAIPerceptionComponent() {
@@ -546,11 +573,12 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Asks where {@code predictedActor} will be — Unreal's {@code RequestControllerPredictionEvent}: its perception is
-     * told, as a prediction stimulus, where the body will be in {@code predictionTime} seconds.
+     * Asks where {@code predictedActor} will be: its perception is told, as a prediction stimulus, where the body will be
+     * in {@code predictionTime} seconds.
      *
      * @param predictedActor the body foreseen
      * @param predictionTime how far ahead, seconds
+     * @implNote Unreal's {@code RequestControllerPredictionEvent}.
      */
     @ScriptCallable(
             category = "es_ai/es_perception",
@@ -572,18 +600,17 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     public void actorsPerceptionUpdated(List<Entity> updatedActors) {}
 
     /**
-     * Whether nothing blocks its eyes from {@code other} — Unreal's {@code AAIController::LineOfSightTo}: from
-     * {@code viewPoint} — its body's eyes when that is the zero vector — to the middle of {@code other}; failing that, for
-     * a living body within 80 blocks, to the top of it (Unreal's head, the capsule's top). Unreal's extra looks at the
-     * four sides are off by default ({@code bSkipExtraLOSChecks}), and are not made here; {@code alternateChecks} changes
-     * nothing for that reason.
+     * Whether nothing blocks its eyes from {@code other}: from {@code viewPoint} — its body's eyes when that is the zero
+     * vector — to the middle of {@code other}; failing that, for a living body within 80 blocks, to the top of it.
      *
      * @param other           the body looked at
-     * @param viewPoint       where it looks from; the zero vector for its body's eyes
-     * @param alternateChecks Unreal's switch for its side looks, which are off; kept for its sake, changes nothing
+     * @param viewPoint where it looks from; the zero vector for its body's eyes
+     * @implNote Unreal's {@code AAIController::LineOfSightTo}; the top is Unreal's head, the capsule's top. Unreal's
+     *           extra looks at the four sides are off by default ({@code bSkipExtraLOSChecks}) and are not made here,
+     *           so its switch for them ({@code bAlternateChecks}) has no pin: it would change nothing.
      */
     @ScriptCallable(pure = true, category = "es_ai/es_perception")
-    public boolean lineOfSightTo(@Nullable Entity other, Vector3fc viewPoint, boolean alternateChecks) {
+    public boolean lineOfSightTo(@Nullable Entity other, Vector3fc viewPoint) {
         Entity body = hostEntity();
         if (other == null || body == null || other.level() != body.level()) {
             return false;
@@ -736,10 +763,10 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Looks at {@code newFocus} — Unreal's {@code SetFocus}, at the gameplay priority as Unreal's Blueprint one
-     * is: above the move's own focus; none clears it.
+     * Looks at {@code newFocus}, at the gameplay priority: above the move's own focus; none clears it.
      *
      * @param newFocus what to look at
+     * @implNote Unreal's {@code SetFocus}, at the gameplay priority as its Blueprint one is.
      */
     @ScriptCallable(
             name = "setFocus",
@@ -757,9 +784,10 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Looks at {@code fp} — Unreal's {@code SetFocalPoint}, at the gameplay priority as Unreal's Blueprint one is.
+     * Looks at {@code fp}, at the gameplay priority: above the move's own focus.
      *
      * @param fp where to look
+     * @implNote Unreal's {@code SetFocalPoint}, at the gameplay priority as its Blueprint one is.
      */
     @ScriptCallable(
             name = "setFocalPoint",
@@ -777,7 +805,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Forgets the gameplay focus — Unreal's {@code ClearFocus} as its Blueprint one is: the move's own focus stays.
+     * Forgets the gameplay focus: the move's own focus stays.
+     *
+     * @implNote Unreal's {@code ClearFocus} as its Blueprint one is.
      */
     @ScriptCallable(
             name = "clearFocus",
@@ -788,8 +818,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * What it looks at, of the highest priority that has a focus — Unreal's {@code GetFocusActor} — or none, when that
-     * one is a point.
+     * What it looks at, of the highest priority that has a focus, or none, when that one is a point.
+     *
+     * @implNote Unreal's {@code GetFocusActor}.
      */
     @ScriptCallable(pure = true)
     @Nullable
@@ -818,8 +849,10 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Where it looks, of the highest priority that has a focus — Unreal's {@code GetFocalPoint}; an invalid location
-     * (Is Valid AI Location says no) when there is none.
+     * Where it looks, of the highest priority that has a focus; an invalid location (Is Valid AI Location says no) when
+     * there is none.
+     *
+     * @implNote Unreal's {@code GetFocalPoint}.
      */
     @ScriptCallable(name = "getFocalPoint", pure = true)
     public Vector3f focalPoint() {
@@ -827,10 +860,11 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * Where it would look on {@code actor} — a living body's eyes, the middle of anything else — Unreal's
-     * {@code GetFocalPointOnActor}; an invalid location for none.
+     * Where it would look on {@code actor} — a living body's eyes, the middle of anything else; an invalid location for
+     * none.
      *
      * @param actor the body
+     * @implNote Unreal's {@code GetFocalPointOnActor}.
      */
     @ScriptCallable(pure = true)
     public Vector3f getFocalPointOnActor(@Nullable Entity actor) {

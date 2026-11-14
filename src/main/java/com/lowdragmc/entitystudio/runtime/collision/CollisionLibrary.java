@@ -59,8 +59,8 @@ public final class CollisionLibrary {
     // ---- line ----
 
     /**
-     * Whoever a line between two points meets, asking a channel — Unreal's Line Trace By Channel, single and multi in
-     * one.
+     * Whoever a line between two points meets, asking a channel: the first thing that blocks it, and everything met
+     * up to there, from one trace.
      *
      * <p>Hit is "something blocked", not "something was met": an attack overlaps a hurt box, so a trace by the
      * attack channel straight through a body says no and still lists the body in Hits. Use Line Trace For Objects when
@@ -80,6 +80,7 @@ public final class CollisionLibrary {
      * @param traceColor      the colour the query is drawn in
      * @param traceHitColor   the colour of what it met
      * @param drawTime        how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Line Trace By Channel, single and multi in one.
      */
     @ScriptCallable(keywords = {"line trace single", "multi line trace", "raycast", "raytrace"})
     @ScriptPin(split = true)
@@ -114,8 +115,8 @@ public final class CollisionLibrary {
     }
 
     /**
-     * Whoever a line between two points meets, of some object types — Unreal's Line Trace For Objects, single and
-     * multi in one. Every hit blocks, so the first one met is the answer, and Hits lists everything along the line.
+     * Whoever a line between two points meets, of some object types. Every hit blocks, so the first one met is the
+     * answer, and Hits lists everything along the line.
      *
      * <p>Unlike the By Channel and By Profile traces, an entity's box is met as well as its volumes, whenever its
      * object type is one of those listed.
@@ -129,6 +130,7 @@ public final class CollisionLibrary {
      * @param traceColor     the colour the query is drawn in
      * @param traceHitColor  the colour of what it met
      * @param drawTime       how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Line Trace For Objects, single and multi in one.
      */
     @ScriptCallable(keywords = {"line trace single for objects", "multi line trace for objects", "raycast"})
     @ScriptPin(split = true)
@@ -162,8 +164,8 @@ public final class CollisionLibrary {
     }
 
     /**
-     * Whoever a line between two points meets, asked as a profile — Unreal's Line Trace By Profile, single and multi in
-     * one.
+     * Whoever a line between two points meets, asked as a profile: the first thing that blocks it, and everything met
+     * up to there, from one trace.
      *
      * <p>Hit is "something blocked", not "something was met" — see Line Trace By Channel.
      *
@@ -181,6 +183,7 @@ public final class CollisionLibrary {
      * @param traceColor      the colour the query is drawn in
      * @param traceHitColor   the colour of what it met
      * @param drawTime        how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Line Trace By Profile, single and multi in one.
      */
     @ScriptCallable(keywords = {"line trace single by profile", "multi line trace by profile", "raycast"})
     @ScriptPin(split = true)
@@ -217,7 +220,7 @@ public final class CollisionLibrary {
     // ---- sphere ----
 
     /**
-     * Whoever a sphere travelling between two points meets, asking a channel — Unreal's Sphere Trace By Channel.
+     * Whoever a sphere travelling between two points meets, asking a channel.
      *
      * <p>Blocks, volumes and entities' boxes are all met by the whole sphere.
      *
@@ -232,6 +235,7 @@ public final class CollisionLibrary {
      * @param traceColor      the colour the query is drawn in
      * @param traceHitColor   the colour of what it met
      * @param drawTime        how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Sphere Trace By Channel.
      */
     @ScriptCallable(keywords = {"sphere trace single", "multi sphere trace", "sweep"})
     @ScriptPin(split = true)
@@ -267,7 +271,7 @@ public final class CollisionLibrary {
     }
 
     /**
-     * Whoever a sphere travelling between two points meets, of some object types — Unreal's Sphere Trace For Objects.
+     * Whoever a sphere travelling between two points meets, of some object types.
      *
      * <p>Blocks, volumes and entities' boxes are all met by the whole sphere.
      *
@@ -281,6 +285,7 @@ public final class CollisionLibrary {
      * @param traceColor     the colour the query is drawn in
      * @param traceHitColor  the colour of what it met
      * @param drawTime       how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Sphere Trace For Objects.
      */
     @ScriptCallable(keywords = {"sphere trace single for objects", "multi sphere trace for objects", "sweep"})
     @ScriptPin(split = true)
@@ -315,7 +320,7 @@ public final class CollisionLibrary {
     }
 
     /**
-     * Whoever a sphere travelling between two points meets, asked as a profile — Unreal's Sphere Trace By Profile.
+     * Whoever a sphere travelling between two points meets, asked as a profile.
      *
      * <p>Blocks, volumes and entities' boxes are all met by the whole sphere.
      *
@@ -330,6 +335,7 @@ public final class CollisionLibrary {
      * @param traceColor      the colour the query is drawn in
      * @param traceHitColor   the colour of what it met
      * @param drawTime        how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Sphere Trace By Profile.
      */
     @ScriptCallable(keywords = {"sphere trace single by profile", "multi sphere trace by profile", "sweep"})
     @ScriptPin(split = true)
@@ -367,7 +373,7 @@ public final class CollisionLibrary {
     // ---- box ----
 
     /**
-     * Whoever a box travelling between two points meets, asking a channel — Unreal's Box Trace By Channel.
+     * Whoever a box travelling between two points meets, asking a channel.
      *
      * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
@@ -383,6 +389,7 @@ public final class CollisionLibrary {
      * @param traceColor      the colour the query is drawn in
      * @param traceHitColor   the colour of what it met
      * @param drawTime        how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Box Trace By Channel.
      */
     @ScriptCallable(keywords = {"box trace single", "multi box trace", "sweep"})
     @ScriptPin(split = true)
@@ -419,7 +426,7 @@ public final class CollisionLibrary {
     }
 
     /**
-     * Whoever a box travelling between two points meets, of some object types — Unreal's Box Trace For Objects.
+     * Whoever a box travelling between two points meets, of some object types.
      *
      * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
@@ -434,6 +441,7 @@ public final class CollisionLibrary {
      * @param traceColor     the colour the query is drawn in
      * @param traceHitColor  the colour of what it met
      * @param drawTime       how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Box Trace For Objects.
      */
     @ScriptCallable(keywords = {"box trace single for objects", "multi box trace for objects", "sweep"})
     @ScriptPin(split = true)
@@ -469,7 +477,7 @@ public final class CollisionLibrary {
     }
 
     /**
-     * Whoever a box travelling between two points meets, asked as a profile — Unreal's Box Trace By Profile.
+     * Whoever a box travelling between two points meets, asked as a profile.
      *
      * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
@@ -485,6 +493,7 @@ public final class CollisionLibrary {
      * @param traceColor      the colour the query is drawn in
      * @param traceHitColor   the colour of what it met
      * @param drawTime        how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Box Trace By Profile.
      */
     @ScriptCallable(keywords = {"box trace single by profile", "multi box trace by profile", "sweep"})
     @ScriptPin(split = true)
@@ -523,7 +532,7 @@ public final class CollisionLibrary {
     // ---- capsule ----
 
     /**
-     * Whoever a capsule travelling between two points meets, asking a channel — Unreal's Capsule Trace By Channel.
+     * Whoever a capsule travelling between two points meets, asking a channel.
      *
      * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
@@ -540,6 +549,7 @@ public final class CollisionLibrary {
      * @param traceColor      the colour the query is drawn in
      * @param traceHitColor   the colour of what it met
      * @param drawTime        how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Capsule Trace By Channel.
      */
     @ScriptCallable(keywords = {"capsule trace single", "multi capsule trace", "sweep"})
     @ScriptPin(split = true)
@@ -577,7 +587,7 @@ public final class CollisionLibrary {
     }
 
     /**
-     * Whoever a capsule travelling between two points meets, of some object types — Unreal's Capsule Trace For Objects.
+     * Whoever a capsule travelling between two points meets, of some object types.
      *
      * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
@@ -593,6 +603,7 @@ public final class CollisionLibrary {
      * @param traceColor     the colour the query is drawn in
      * @param traceHitColor  the colour of what it met
      * @param drawTime       how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Capsule Trace For Objects.
      */
     @ScriptCallable(keywords = {"capsule trace single for objects", "multi capsule trace for objects", "sweep"})
     @ScriptPin(split = true)
@@ -629,7 +640,7 @@ public final class CollisionLibrary {
     }
 
     /**
-     * Whoever a capsule travelling between two points meets, asked as a profile — Unreal's Capsule Trace By Profile.
+     * Whoever a capsule travelling between two points meets, asked as a profile.
      *
      * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
@@ -646,6 +657,7 @@ public final class CollisionLibrary {
      * @param traceColor      the colour the query is drawn in
      * @param traceHitColor   the colour of what it met
      * @param drawTime        how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Capsule Trace By Profile.
      */
     @ScriptCallable(keywords = {"capsule trace single by profile", "multi capsule trace by profile", "sweep"})
     @ScriptPin(split = true)
@@ -685,7 +697,7 @@ public final class CollisionLibrary {
     // ---- sphere overlaps ----
 
     /**
-     * Every entity in a sphere, of some object types — Unreal's Sphere Overlap Actors.
+     * Every entity in a sphere, of some object types.
      *
      * <p>A radius has no facing in it: an attack that should only hit what is in front wants the character's own
      * attack volume, through Attack Overlap, which is directional because the blade is.
@@ -701,6 +713,7 @@ public final class CollisionLibrary {
      * @param traceColor     the colour the query is drawn in
      * @param traceHitColor  the colour of what it found
      * @param drawTime       how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Sphere Overlap Actors.
      */
     @ScriptCallable(keywords = {"area", "radius"})
     @ScriptPin(split = true)
@@ -843,7 +856,7 @@ public final class CollisionLibrary {
     // ---- box overlaps ----
 
     /**
-     * Every entity in a box, of some object types — Unreal's Box Overlap Actors With Orientation.
+     * Every entity in a box, of some object types.
      *
      * @param around         what the box sits on while Box Pos is left at zero; unwired, this script's own object
      * @param boxPos         where the box's centre is, in the level; zero, wired or not,
@@ -857,6 +870,7 @@ public final class CollisionLibrary {
      * @param traceColor     the colour the query is drawn in
      * @param traceHitColor  the colour of what it found
      * @param drawTime       how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Box Overlap Actors With Orientation.
      */
     @ScriptCallable(keywords = {"area", "box overlap actors with orientation"})
     @ScriptPin(split = true)
@@ -996,7 +1010,7 @@ public final class CollisionLibrary {
     // ---- capsule overlaps ----
 
     /**
-     * Every entity in a capsule, of some object types — Unreal's Capsule Overlap Actors With Orientation.
+     * Every entity in a capsule, of some object types.
      *
      * @param around         what the capsule sits on while Capsule Pos is left at zero; unwired, this script's own
      *                       object
@@ -1012,6 +1026,7 @@ public final class CollisionLibrary {
      * @param traceColor     the colour the query is drawn in
      * @param traceHitColor  the colour of what it found
      * @param drawTime       how long a Draw Time drawing stays, seconds
+     * @implNote Unreal's Capsule Overlap Actors With Orientation.
      */
     @ScriptCallable(keywords = {"area", "capsule overlap actors with orientation"})
     @ScriptPin(split = true)

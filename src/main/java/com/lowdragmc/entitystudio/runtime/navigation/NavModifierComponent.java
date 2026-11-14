@@ -31,12 +31,20 @@ public class NavModifierComponent extends ESComponent {
 
     public static final String TYPE = "nav_modifier";
 
-    /** The area given inside the box — Unreal's {@code AreaClass}. Blank changes nothing. */
+    /**
+     * The area given inside the box. Blank changes nothing.
+     *
+     * @implNote Unreal's {@code AreaClass}.
+     */
     @Configurable(name = "es.nav_modifier.area_class", tips = "es.nav_modifier.area_class.tips")
     @ScriptProperty(readOnly = true, getter = "areaClass")
     private NavAreaName areaClass = NavAreaName.of(NavAreas.NULL);
 
-    /** Only the cells of this area are given it — Unreal's {@code AreaClassToReplace}. Blank: every cell. */
+    /**
+     * Only the cells of this area are given it. Blank: every cell.
+     *
+     * @implNote Unreal's {@code AreaClassToReplace}.
+     */
     @Configurable(name = "es.nav_modifier.area_class_to_replace", tips = "es.nav_modifier.area_class_to_replace.tips")
     @ScriptProperty(readOnly = true, getter = "areaClassToReplace")
     private NavAreaName areaClassToReplace = NavAreaName.NONE;
@@ -90,9 +98,10 @@ public class NavModifierComponent extends ESComponent {
     }
 
     /**
-     * The area given inside the box from now on — Unreal's {@code SetAreaClass}; built again by the next tick.
+     * The area given inside the box from now on; built again by the next tick.
      *
      * @param area a ground area's id; blank changes nothing
+     * @implNote Unreal's {@code SetAreaClass}.
      */
     @ScriptCallable(name = "setAreaClass")
     public void setAreaClass(@Nullable NavAreaName area) {
@@ -100,10 +109,10 @@ public class NavModifierComponent extends ESComponent {
     }
 
     /**
-     * Only the cells of this area given it from now on — Unreal's {@code SetAreaClassToReplace}; built again by the
-     * next tick.
+     * Only the cells of this area given it from now on; built again by the next tick.
      *
      * @param area a ground area's id; blank for every cell
+     * @implNote Unreal's {@code SetAreaClassToReplace}.
      */
     @ScriptCallable(name = "setAreaClassToReplace")
     public void setAreaClassToReplace(@Nullable NavAreaName area) {

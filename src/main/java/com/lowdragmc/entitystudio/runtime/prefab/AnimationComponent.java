@@ -36,7 +36,11 @@ public class AnimationComponent extends PoseSourceComponent {
     @Configurable(name = "es.abp.skeleton")
     @ESAssetRef(ESAssetKinds.SKELETON_ID)
     private AssetRef skeleton = AssetRef.EMPTY;
-    /** How fast the clip plays — 1 as authored, 2 twice as fast; Unreal's {@code Get/SetPlayRate} on a skeletal mesh. */
+    /**
+     * How fast the clip plays — 1 as authored, 2 twice as fast.
+     *
+     * @implNote Unreal's {@code Get/SetPlayRate} on a skeletal mesh.
+     */
     @Configurable(name = "speed")
     @ScriptProperty(
             getter = "playRate",
@@ -137,14 +141,22 @@ public class AnimationComponent extends PoseSourceComponent {
     //
     // Acts on the copy it is called on: the playhead is not replicated, as Unreal's single-node instance's is not.
 
-    /** Plays the clip from where it is — Unreal's {@code Play} on a skeletal mesh; whether it loops is the clip's. */
+    /**
+     * Plays the clip from where it is; whether it loops is the clip's.
+     *
+     * @implNote Unreal's {@code Play} on a skeletal mesh.
+     */
     @ScriptCallable(category = "es_animation_playback")
     public void play() {
         resolve();
         playing = true;
     }
 
-    /** Holds the clip where it is. Unreal's {@code Stop} on a skeletal mesh does this; ours rewinds too. */
+    /**
+     * Holds the clip where it is. Stop rewinds it as well.
+     *
+     * @implNote Unreal's {@code Stop} on a skeletal mesh does this; ours rewinds too.
+     */
     @ScriptCallable(category = "es_animation_playback")
     public void pause() {
         playing = false;
@@ -153,7 +165,7 @@ public class AnimationComponent extends PoseSourceComponent {
     /**
      * Stops the clip and rewinds it to the start, cutting every open notify state short.
      *
-     * <p>Unreal's {@code Stop} leaves the position where it was — that is Pause here.
+     * @implNote Unreal's {@code Stop} leaves the position where it was — that is Pause here.
      */
     @ScriptCallable(category = "es_animation_playback")
     public void stop() {
@@ -162,27 +174,35 @@ public class AnimationComponent extends PoseSourceComponent {
         endNotifyStates(); // a rewind cuts every open window short; nothing will tick it again
     }
 
-    /** Whether the clip is advancing — Unreal's {@code IsPlaying} on a skeletal mesh. */
+    /**
+     * Whether the clip is advancing.
+     *
+     * @implNote Unreal's {@code IsPlaying} on a skeletal mesh.
+     */
     @ScriptCallable(category = "es_animation_playback", pure = true)
     public boolean isPlaying() {
         return playing;
     }
 
-    /** Where the playhead is, in seconds — Unreal's {@code GetPosition} on a skeletal mesh. */
+    /**
+     * Where the playhead is, in seconds.
+     *
+     * @implNote Unreal's {@code GetPosition} on a skeletal mesh.
+     */
     @ScriptCallable(name = "getPosition", category = "es_animation_playback", pure = true)
     public float getTime() {
         return time;
     }
 
     /**
-     * Jumps the playhead, in seconds, and poses the body there at once, playing or not — Unreal's {@code SetPosition}
-     * on a skeletal mesh.
+     * Jumps the playhead, in seconds, and poses the body there at once, playing or not.
      *
-     * <p>With Fire Notifies the notifies it jumps over fire at once, as Unreal's do — going forward only: a jump back
-     * fires none, where Unreal's plays the stretch backwards.
+     * <p>With Fire Notifies the notifies it jumps over fire at once — going forward only: a jump back fires none.
      *
      * @param inPos        where to, in seconds; below zero is the start
      * @param fireNotifies whether the notifies between here and there fire
+     * @implNote Unreal's {@code SetPosition} on a skeletal mesh, which fires the notifies it jumps over too, but on a
+     *     jump back plays the stretch backwards.
      */
     @ScriptCallable(category = "es_animation_playback")
     public void setPosition(float inPos, @ScriptPin(defaultValue = "true") boolean fireNotifies) {
@@ -242,11 +262,12 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /**
-     * Puts a clip on, stopped at its start, at a speed of 1 — Unreal's {@code SetAnimation} on a skeletal mesh, which
-     * resets the time and the play rate and stops playing — the same clip again as well: that is how one is started
+     * Puts a clip on, stopped at its start, at a speed of 1 — the same clip again as well: that is how one is started
      * over.
      *
      * @param newAnimToPlay the clip; none takes it off
+     * @implNote Unreal's {@code SetAnimation} on a skeletal mesh, which resets the time and the play rate and stops
+     *     playing.
      */
     @ScriptCallable(category = "es_animation_playback")
     public void setAnimation(@ScriptPin(kind = "asset:" + ESAssetKinds.CLIP_ID) String newAnimToPlay) {
@@ -260,11 +281,11 @@ public class AnimationComponent extends PoseSourceComponent {
     }
 
     /**
-     * Puts a clip on and plays it from its start — Unreal's {@code PlayAnimation} on a skeletal mesh: Set Animation,
-     * then Play; the same clip again starts it over. Whether it loops is the clip's own setting, where Unreal's takes a
-     * Looping pin.
+     * Puts a clip on and plays it from its start: Set Animation, then Play; the same clip again starts it over. Whether
+     * it loops is the clip's own setting.
      *
      * @param newAnimToPlay the clip
+     * @implNote Unreal's {@code PlayAnimation} on a skeletal mesh, which takes a Looping pin instead.
      */
     @ScriptCallable(category = "es_animation_playback")
     public void playAnimation(@ScriptPin(kind = "asset:" + ESAssetKinds.CLIP_ID) String newAnimToPlay) {

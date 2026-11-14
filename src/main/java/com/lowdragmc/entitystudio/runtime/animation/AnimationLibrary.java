@@ -17,9 +17,8 @@ public final class AnimationLibrary {
     private AnimationLibrary() {}
 
     /**
-     * Which way a body moves relative to the way it faces, degrees — Unreal's {@code Calculate Direction}, what feeds a
-     * directional blend space: 0 straight ahead, -90 strafing left, +90 strafing right, ±180 straight back. Zero while
-     * the body is still.
+     * Which way a body moves relative to the way it faces, degrees — what feeds a directional blend space: 0 straight
+     * ahead, -90 strafing left, +90 strafing right, ±180 straight back. Zero while the body is still.
      *
      * @param velocity world-space velocity, or any world direction the body travels — what it was asked to do, say.
      *                 The part along Up is ignored.
@@ -29,7 +28,8 @@ public final class AnimationLibrary {
      *                 body between strafes as the last of its momentum drains
      * @param up       the up the facing is measured about — a body's yaw is an angle about its own up, so one running
      *                 along a wall runs along the wall's ground. Unwired, the world's.
-     * @implNote Unreal's takes the whole rotation ({@code CalculateDirection(Velocity, BaseRotation)}); a yaw and the up
+     * @implNote Unreal's {@code Calculate Direction}, which takes the whole rotation
+     * ({@code CalculateDirection(Velocity, BaseRotation)}); a yaw and the up
      * it is about are the same thing in two pieces. Minecraft's forward is {@code (-sin yaw, 0, cos yaw)} — the minus
      * is Minecraft's, and hand-building this from four trig nodes got it mirrored twice (west and east swapped), which
      * is why it is one call.

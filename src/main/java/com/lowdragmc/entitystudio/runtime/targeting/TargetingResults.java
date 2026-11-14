@@ -10,13 +10,13 @@ import net.minecraft.world.entity.Entity;
 
 /**
  * What a finished search found — what Perform Targeting Async Action, Perform Filtering Async Action, Perform Targeting
- * Request and Perform Filtering Request hand over and Execute Targeting Request returns, where Unreal's hand the
- * request's handle to read it from ({@code FTargetingRequestHandle}).
+ * Request and Perform Filtering Request hand over and Execute Targeting Request returns.
  *
  * @param targets    the bodies, in the preset's order
  * @param hitResults where each was found
- * @param targetData the same as target data, one hit each — for an effect or a wait; Unreal's plugin has no such
- *                   conversion
+ * @param targetData the same as target data, one hit each — for an effect or a wait
+ * @implNote Unreal's hand the request's handle to read it from ({@code FTargetingRequestHandle}); its plugin has no
+ *           conversion to target data.
  */
 @ScriptStruct
 @ScriptClass(category = "es_targeting")

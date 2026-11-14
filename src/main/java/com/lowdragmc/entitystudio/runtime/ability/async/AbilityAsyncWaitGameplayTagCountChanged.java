@@ -41,7 +41,7 @@ public final class AbilityAsyncWaitGameplayTagCountChanged extends AbilityAsync 
     }
 
     /**
-     * Says each time a tag's count changes on a body — Unreal's {@code WaitGameplayTagCountChangedOnActor}.
+     * Says each time a tag's count changes on a body.
      *
      * @param host        the run holding it
      * @param targetActor the body to watch; unwired, the script's own

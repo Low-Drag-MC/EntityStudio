@@ -76,8 +76,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     private boolean disableRigidBodyAnimNode;
 
     /**
-     * Whether the bodies that do not simulate follow the animation, or stay where they are — Unreal's
-     * {@code KinematicBonesUpdateType}.
+     * Whether the bodies that do not simulate follow the animation, or stay where they are.
+     *
+     * @implNote Unreal's {@code KinematicBonesUpdateType}.
      */
     @Configurable(
             name = "entitystudio.animation.kinematic_bones_update_type",
@@ -88,7 +89,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Whether a joint whose motor pulls toward a position aims at the angle the animation has it at each tick — so a
-     * ragdoll with motors on holds the animation's pose — Unreal's {@code bUpdateJointsFromAnimation}.
+     * ragdoll with motors on holds the animation's pose.
+     *
+     * @implNote Unreal's {@code bUpdateJointsFromAnimation}.
      */
     @Configurable(
             name = "entitystudio.animation.update_joints_from_animation",
@@ -96,14 +99,22 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     @ScriptProperty(getter = "updateJointsFromAnimation", setter = "setUpdateJointsFromAnimation")
     private boolean updateJointsFromAnimation;
 
-    /** Whether radial impulses leave this body alone — Unreal's {@code bIgnoreRadialImpulse}. */
+    /**
+     * Whether radial impulses leave this body alone.
+     *
+     * @implNote Unreal's {@code bIgnoreRadialImpulse}.
+     */
     @Configurable(
             name = "entitystudio.animation.ignore_radial_impulse",
             tips = "entitystudio.animation.ignore_radial_impulse.tips")
     @ScriptProperty(getter = "ignoreRadialImpulse", setter = "setIgnoreRadialImpulse")
     private boolean ignoreRadialImpulse;
 
-    /** Whether radial forces leave this body alone — Unreal's {@code bIgnoreRadialForce}. */
+    /**
+     * Whether radial forces leave this body alone.
+     *
+     * @implNote Unreal's {@code bIgnoreRadialForce}.
+     */
     @Configurable(
             name = "entitystudio.animation.ignore_radial_force",
             tips = "entitystudio.animation.ignore_radial_force.tips")
@@ -122,9 +133,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     private ProfileName collisionProfile = ProfileName.of(CollisionProfiles.RAGDOLL);
 
     /**
-     * Whether an entity walking into its bodies in the level may step up onto them — Unreal's skinned mesh's
-     * {@code CanCharacterStepUpOn}, its owner's answer by default as there: a character's ragdoll goes by its body
-     * shape, which says no unless set otherwise.
+     * Whether an entity walking into its bodies in the level may step up onto them. By default its owner's answer: a
+     * character's ragdoll goes by its body shape, which says no unless set otherwise.
+     *
+     * @implNote Unreal's skinned mesh's {@code CanCharacterStepUpOn}, whose default is its owner's answer too.
      */
     @Configurable(
             name = "entitystudio.animation.can_character_step_up_on",
@@ -294,7 +306,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         physicsAsset = ref == null ? AssetRef.EMPTY : ref;
     }
 
-    /** The physics asset its bodies are made from, none for none — Unreal's {@code GetPhysicsAsset}. */
+    /**
+     * The physics asset its bodies are made from, none for none.
+     *
+     * @implNote Unreal's {@code GetPhysicsAsset}.
+     */
     @ScriptCallable(category = "es_physics", pure = true)
     @ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICS_ASSET_ID)
     public String getPhysicsAsset() {
@@ -303,10 +319,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Its bodies from another physics asset from now on — or, with Force Re Init, the same made again: those in the level
-     * let go, made again from it the next time they are needed, at the pose then. Unreal's {@code SetPhysicsAsset}.
+     * let go, made again from it the next time they are needed, at the pose then.
      *
      * @param newPhysicsAsset the physics asset; none for none
      * @param forceReInit     the bodies made again even when it is the one they are made from
+     * @implNote Unreal's {@code SetPhysicsAsset}.
      */
     @ScriptCallable(category = "es_physics")
     public void setPhysicsAsset(
@@ -322,8 +339,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * Its bodies in the level let go — a ragdoll, a struck arm, the cloth hanging off them — and made again from its
      * physics asset the next time they are needed, at the pose then; the asset, the pose and where it stands untouched.
      * How a body that got up from a ragdoll hands what swings back to its Rigid Body node: kept, the cloth hanging off the
-     * bodies that follow the animation again is yanked as they go back to standing. Unreal's {@code RecreatePhysicsState},
-     * which Unreal leaves to C++ — its blueprints set the same physics asset again with Force Re Init.
+     * bodies that follow the animation again is yanked as they go back to standing. Set Physics Asset with the same
+     * asset and Force Re Init does the same.
+     *
+     * @implNote Unreal's {@code RecreatePhysicsState}, which Unreal leaves to C++ — its blueprints set the same physics
+     *     asset again with Force Re Init.
      */
     @ScriptCallable(
             category = "es_physics",
@@ -334,16 +354,21 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Lets this body's Rigid Body nodes simulate, or stops them: stopped, they pass the animation through and let their
-     * physics go; let again, they start from the animation. Unreal's {@code SetAllowRigidBodyAnimNode}.
+     * physics go; let again, they start from the animation.
      *
      * @param allow whether they simulate
+     * @implNote Unreal's {@code SetAllowRigidBodyAnimNode}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllowRigidBodyAnimNode(boolean allow) {
         disableRigidBodyAnimNode = !allow;
     }
 
-    /** Whether this body's Rigid Body nodes may simulate — Unreal's {@code !bDisableRigidBodyAnimNode}. */
+    /**
+     * Whether this body's Rigid Body nodes may simulate.
+     *
+     * @implNote Unreal's {@code !bDisableRigidBodyAnimNode}.
+     */
     @ScriptCallable(category = "es_physics", pure = true)
     public boolean allowsRigidBodyAnimNode() {
         return !disableRigidBodyAnimNode;
@@ -385,17 +410,22 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         ignoreRadialForce = ignore;
     }
 
-    /** The profile its bodies are on — Unreal's {@code GetCollisionProfileName}. */
+    /**
+     * The profile its bodies are on.
+     *
+     * @implNote Unreal's {@code GetCollisionProfileName}.
+     */
     @ScriptCallable(name = "getCollisionProfileName", pure = true)
     public String collisionProfile() {
         return collisionProfile.id();
     }
 
     /**
-     * Puts its bodies on another profile — Unreal's {@code SetCollisionProfileName}: the running bodies too, where they
-     * are. A blank name, or one not registered, changes nothing.
+     * Puts its bodies on another profile: the running bodies too, where they are. A blank name, or one not registered,
+     * changes nothing.
      *
      * @param profile the profile's id — {@code es:physics_actor}, say
+     * @implNote Unreal's {@code SetCollisionProfileName}.
      */
     @ScriptCallable(name = "setCollisionProfileName")
     public void setCollisionProfile(@ScriptPin(kind = "collision_profile") String profile) {
@@ -486,9 +516,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Makes the body's Default bodies simulate — fall, be pushed, lie where they land — or follow the animation again;
-     * simulating ones are taken into the pose whole. Unreal's {@code SetSimulatePhysics}.
+     * simulating ones are taken into the pose whole.
      *
      * @param simulate whether they simulate
+     * @implNote Unreal's {@code SetSimulatePhysics}.
      */
     @ScriptCallable(category = "es_physics")
     public void setSimulatePhysics(boolean simulate) {
@@ -499,9 +530,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Whether a bone's body simulates, or the root body's for none — Unreal's {@code IsSimulatingPhysics}.
+     * Whether a bone's body simulates, or the root body's for none.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code IsSimulatingPhysics}.
      */
     @ScriptCallable(category = "es_physics", pure = true)
     public boolean isSimulatingPhysics(String boneName) {
@@ -509,10 +541,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Makes every body simulate or follow the animation, whatever the asset says of it — Unreal's
-     * {@code SetAllBodiesSimulatePhysics}.
+     * Makes every body simulate or follow the animation, whatever the asset says of it.
      *
      * @param newSimulate whether they simulate
+     * @implNote Unreal's {@code SetAllBodiesSimulatePhysics}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllBodiesSimulatePhysics(boolean newSimulate) {
@@ -523,12 +555,13 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Makes the bodies at and under a bone simulate or follow the animation — an arm gone limp, a body from the waist up —
-     * Unreal's {@code SetAllBodiesBelowSimulatePhysics}.
+     * Makes the bodies at and under a bone simulate or follow the animation — an arm gone limp, a body from the waist
+     * up.
      *
      * @param boneName    the bone they hang from; none, with Include Self, is every body
      * @param newSimulate whether they simulate
      * @param includeSelf the bone's own body too
+     * @implNote Unreal's {@code SetAllBodiesBelowSimulatePhysics}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllBodiesBelowSimulatePhysics(
@@ -540,10 +573,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Makes one bone's body simulate or follow the animation — Unreal's {@code SetBodySimulatePhysics}.
+     * Makes one bone's body simulate or follow the animation.
      *
      * @param boneName the bone; none for the root body
      * @param simulate whether it simulates
+     * @implNote Unreal's {@code SetBodySimulatePhysics}.
      */
     @ScriptCallable(category = "es_physics")
     public void setBodySimulatePhysics(String boneName, boolean simulate) {
@@ -554,8 +588,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Puts the asset's Simulated and Kinematic bodies back to what their type says — Unreal's
-     * {@code ResetAllBodiesSimulatePhysics}.
+     * Puts the asset's Simulated and Kinematic bodies back to what their type says.
+     *
+     * @implNote Unreal's {@code ResetAllBodiesSimulatePhysics}.
      */
     @ScriptCallable(category = "es_physics")
     public void resetAllBodiesSimulatePhysics() {
@@ -567,9 +602,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * How much of the simulation the pose takes: above 0 the Default bodies simulate, at 0 they follow the animation; below
-     * 1 each takes that much and no more. Unreal's {@code SetPhysicsBlendWeight}.
+     * 1 each takes that much and no more.
      *
      * @param physicsBlendWeight 0 the animation, 1 the simulation
+     * @implNote Unreal's {@code SetPhysicsBlendWeight}.
      */
     @ScriptCallable(category = "es_physics")
     public void setPhysicsBlendWeight(float physicsBlendWeight) {
@@ -580,10 +616,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Takes simulating bodies into the pose whole (on), or each by its own blend weight (off) — Unreal's
-     * {@code SetEnablePhysicsBlending}.
+     * Takes simulating bodies into the pose whole (on), or each by its own blend weight (off).
      *
      * @param newBlendPhysics whether they are taken whole
+     * @implNote Unreal's {@code SetEnablePhysicsBlending}.
      */
     @ScriptCallable(category = "es_physics")
     public void setEnablePhysicsBlending(boolean newBlendPhysics) {
@@ -591,10 +627,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How much of each body's simulation the pose takes — Unreal's {@code SetAllBodiesPhysicsBlendWeight}.
+     * How much of each body's simulation the pose takes.
      *
      * @param physicsBlendWeight    0 the animation, 1 the simulation
      * @param skipCustomPhysicsType leave the asset's Simulated and Kinematic bodies as they are
+     * @implNote Unreal's {@code SetAllBodiesPhysicsBlendWeight}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllBodiesPhysicsBlendWeight(float physicsBlendWeight, boolean skipCustomPhysicsType) {
@@ -605,13 +642,13 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How much of the simulation of the bodies at and under a bone the pose takes — Unreal's
-     * {@code SetAllBodiesBelowPhysicsBlendWeight}.
+     * How much of the simulation of the bodies at and under a bone the pose takes.
      *
      * @param boneName              the bone they hang from; none, with Include Self, is every body
      * @param physicsBlendWeight    0 the animation, 1 the simulation
      * @param skipCustomPhysicsType leave the asset's Simulated and Kinematic bodies as they are
      * @param includeSelf           the bone's own body too
+     * @implNote Unreal's {@code SetAllBodiesBelowPhysicsBlendWeight}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllBodiesBelowPhysicsBlendWeight(
@@ -628,11 +665,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Gives the bodies at and under a bone more of the simulation, up to all of it — or less with a negative amount; called
-     * every tick it fades a hit reaction in or out. Unreal's {@code AccumulateAllBodiesBelowPhysicsBlendWeight}.
+     * every tick it fades a hit reaction in or out.
      *
      * @param boneName              the bone they hang from
      * @param addPhysicsBlendWeight how much more of the simulation each takes
      * @param skipCustomPhysicsType leave the asset's Simulated and Kinematic bodies as they are
+     * @implNote Unreal's {@code AccumulateAllBodiesBelowPhysicsBlendWeight}.
      */
     @ScriptCallable(category = "es_physics")
     public void accumulateAllBodiesBelowPhysicsBlendWeight(
@@ -645,12 +683,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Takes the bodies at and under a bone out of the simulation where they are — they neither move nor touch anything, and
-     * the pose shows the animation there — or puts them back in where the bone is drawn. Unreal's
-     * {@code SetAllBodiesBelowPhysicsDisabled}.
+     * the pose shows the animation there — or puts them back in where the bone is drawn.
      *
      * @param boneName    the bone they hang from; none, with Include Self, is every body
      * @param disabled    out of the simulation, or back in
      * @param includeSelf the bone's own body too
+     * @implNote Unreal's {@code SetAllBodiesBelowPhysicsDisabled}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllBodiesBelowPhysicsDisabled(
@@ -663,9 +701,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Removes the bodies at and under a bone, and the joints holding them: those bones show the animation from then on,
-     * until the bodies are made again. Unreal's {@code TermBodiesBelow}.
+     * until the bodies are made again.
      *
      * @param parentBoneName the bone they hang from
+     * @implNote Unreal's {@code TermBodiesBelow}.
      */
     @ScriptCallable(category = "es_physics")
     public void termBodiesBelow(String parentBoneName) {
@@ -677,11 +716,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Pushes a bone's body through its centre — a change of momentum at once, or with Vel Change a change of speed whatever
-     * it weighs. Only a simulating body moves. Unreal's {@code AddImpulse}.
+     * it weighs. Only a simulating body moves.
      *
      * @param impulse   kg times blocks per second; blocks per second with Vel Change
      * @param boneName  the bone; none for the root body
      * @param velChange the impulse is a change of speed, its mass left out
+     * @implNote Unreal's {@code AddImpulse}.
      */
     @ScriptCallable(category = "es_physics")
     public void addImpulse(Vector3f impulse, String boneName, boolean velChange) {
@@ -692,12 +732,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Pushes a bone's body at a point in the world, which turns it too — where a blow lands. Unreal's
-     * {@code AddImpulseAtLocation}.
+     * Pushes a bone's body at a point in the world, which turns it too — where a blow lands.
      *
      * @param impulse  kg times blocks per second
      * @param location where, in the world
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code AddImpulseAtLocation}.
      */
     @ScriptCallable(category = "es_physics")
     public void addImpulseAtLocation(Vector3f impulse, Vector3d location, String boneName) {
@@ -708,12 +748,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Changes the speed of a bone's body by as much at a point in the world, whatever it weighs, which turns it too —
-     * Unreal's {@code AddVelocityChangeImpulseAtLocation}.
+     * Changes the speed of a bone's body by as much at a point in the world, whatever it weighs, which turns it too.
      *
      * @param impulse  blocks per second
      * @param location where, in the world
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code AddVelocityChangeImpulseAtLocation}.
      */
     @ScriptCallable(category = "es_physics")
     public void addVelocityChangeImpulseAtLocation(Vector3f impulse, Vector3d location, String boneName) {
@@ -724,12 +764,13 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Pushes every body at and under a bone through its centre — Unreal's {@code AddImpulseToAllBodiesBelow}.
+     * Pushes every body at and under a bone through its centre.
      *
      * @param impulse     kg times blocks per second for each; blocks per second with Vel Change
      * @param boneName    the bone they hang from; none, with Include Self, is every body
      * @param velChange   the impulse is a change of speed, each one's mass left out
      * @param includeSelf the bone's own body too
+     * @implNote Unreal's {@code AddImpulseToAllBodiesBelow}.
      */
     @ScriptCallable(category = "es_physics")
     public void addImpulseToAllBodiesBelow(
@@ -745,11 +786,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Twists a bone's body about the world's axes — a turning impulse at once, or with Vel Change a change of spin whatever
-     * it weighs. Unreal's {@code AddAngularImpulseInRadians}.
+     * it weighs.
      *
      * @param impulse   kg·block² per second about each axis; radians per second with Vel Change
      * @param boneName  the bone; none for the root body
      * @param velChange the impulse is a change of spin, how hard it turns left out
+     * @implNote Unreal's {@code AddAngularImpulseInRadians}.
      */
     @ScriptCallable(category = "es_physics")
     public void addAngularImpulseInRadians(Vector3f impulse, String boneName, boolean velChange) {
@@ -760,11 +802,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * {@code Add Angular Impulse in Radians}, in degrees — Unreal's {@code AddAngularImpulseInDegrees}.
+     * {@code Add Angular Impulse in Radians}, in degrees.
      *
      * @param impulse   the impulse, in degrees; degrees per second with Vel Change
      * @param boneName  the bone; none for the root body
      * @param velChange the impulse is a change of spin, how hard it turns left out
+     * @implNote Unreal's {@code AddAngularImpulseInDegrees}.
      */
     @ScriptCallable(category = "es_physics")
     public void addAngularImpulseInDegrees(Vector3f impulse, String boneName, boolean velChange) {
@@ -772,12 +815,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Pushes a bone's body through its centre for the next tick — a steady push, called every tick it is wanted. Unreal's
-     * {@code AddForce}.
+     * Pushes a bone's body through its centre for the next tick — a steady push, called every tick it is wanted.
      *
      * @param force       newtons; blocks per second² with Accel Change
      * @param boneName    the bone; none for the root body
      * @param accelChange the force is an acceleration, its mass left out
+     * @implNote Unreal's {@code AddForce}.
      */
     @ScriptCallable(category = "es_physics")
     public void addForce(@ScriptPin(name = "Force") Vector3f force, String boneName, boolean accelChange) {
@@ -788,12 +831,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Pushes a bone's body for the next tick at a point in the world, which turns it too — Unreal's
-     * {@code AddForceAtLocation}.
+     * Pushes a bone's body for the next tick at a point in the world, which turns it too.
      *
      * @param force    newtons
      * @param location where, in the world
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code AddForceAtLocation}.
      */
     @ScriptCallable(category = "es_physics")
     public void addForceAtLocation(@ScriptPin(name = "Force") Vector3f force, Vector3d location, String boneName) {
@@ -805,11 +848,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * {@code Add Force at Location} with the force and the point in the body's own frame, as it is now — a thruster on a
-     * limb. Unreal's {@code AddForceAtLocationLocal}.
+     * limb.
      *
      * @param force    newtons, along the body's own axes
      * @param location where, in the body's own frame
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code AddForceAtLocationLocal}.
      */
     @ScriptCallable(category = "es_physics")
     public void addForceAtLocationLocal(@ScriptPin(name = "Force") Vector3f force, Vector3f location, String boneName) {
@@ -820,13 +864,13 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Pushes every body at and under a bone through its centre for the next tick — Unreal's
-     * {@code AddForceToAllBodiesBelow}.
+     * Pushes every body at and under a bone through its centre for the next tick.
      *
      * @param force       newtons for each; blocks per second² with Accel Change
      * @param boneName    the bone they hang from; none, with Include Self, is every body
      * @param accelChange the force is an acceleration, each one's mass left out
      * @param includeSelf the bone's own body too
+     * @implNote Unreal's {@code AddForceToAllBodiesBelow}.
      */
     @ScriptCallable(category = "es_physics")
     public void addForceToAllBodiesBelow(
@@ -841,11 +885,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Turns a bone's body about the world's axes for the next tick — Unreal's {@code AddTorqueInRadians}.
+     * Turns a bone's body about the world's axes for the next tick.
      *
      * @param torque      N·m about each axis; radians per second² with Accel Change
      * @param boneName    the bone; none for the root body
      * @param accelChange the torque is a change of spin a second, how hard it turns left out
+     * @implNote Unreal's {@code AddTorqueInRadians}.
      */
     @ScriptCallable(category = "es_physics")
     public void addTorqueInRadians(Vector3f torque, String boneName, boolean accelChange) {
@@ -856,11 +901,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * {@code Add Torque in Radians}, in degrees — Unreal's {@code AddTorqueInDegrees}.
+     * {@code Add Torque in Radians}, in degrees.
      *
      * @param torque      the torque, in degrees; degrees per second² with Accel Change
      * @param boneName    the bone; none for the root body
      * @param accelChange the torque is a change of spin a second, how hard it turns left out
+     * @implNote Unreal's {@code AddTorqueInDegrees}.
      */
     @ScriptCallable(category = "es_physics")
     public void addTorqueInDegrees(Vector3f torque, String boneName, boolean accelChange) {
@@ -870,13 +916,14 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     /**
      * Pushes the bodies within a radius away from a point, or pulls them toward it with a negative strength — a blast.
      * The strength is shared by mass, so all of the body moves alike, unless Vel Change makes it each one's change of
-     * speed; the Rigid Body nodes' bodies are pushed too. Unreal's {@code AddRadialImpulse}.
+     * speed; the Rigid Body nodes' bodies are pushed too.
      *
      * @param origin    the middle, in the world
      * @param radius    how far it reaches, blocks
      * @param strength  kg times blocks per second for the whole body; blocks per second with Vel Change
      * @param falloff   Constant: as strong at the edge; Linear: fading to nothing there
      * @param velChange the strength is a change of speed for each body, its mass left out
+     * @implNote Unreal's {@code AddRadialImpulse}.
      */
     @ScriptCallable(category = "es_physics")
     public void addRadialImpulse(
@@ -892,14 +939,14 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * {@code Add Radial Impulse} as a force for the next tick — a wind from a point, called every tick it blows. Unreal's
-     * {@code AddRadialForce}.
+     * {@code Add Radial Impulse} as a force for the next tick — a wind from a point, called every tick it blows.
      *
      * @param origin      the middle, in the world
      * @param radius      how far it reaches, blocks
      * @param strength    newtons for the whole body; blocks per second² with Accel Change
      * @param falloff     Constant: as strong at the edge; Linear: fading to nothing there
      * @param accelChange the strength is an acceleration for each body, its mass left out
+     * @implNote Unreal's {@code AddRadialForce}.
      */
     @ScriptCallable(category = "es_physics")
     public void addRadialForce(
@@ -915,11 +962,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Sets how fast a bone's body moves, blocks per second — Unreal's {@code SetPhysicsLinearVelocity}.
+     * Sets how fast a bone's body moves, blocks per second.
      *
      * @param newVel       the speed and direction
      * @param addToCurrent add it to the speed it has
      * @param boneName     the bone; none for the root body
+     * @implNote Unreal's {@code SetPhysicsLinearVelocity}.
      */
     @ScriptCallable(category = "es_physics")
     public void setPhysicsLinearVelocity(Vector3f newVel, boolean addToCurrent, String boneName) {
@@ -930,9 +978,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How fast a bone's body moves, blocks per second — Unreal's {@code GetPhysicsLinearVelocity}.
+     * How fast a bone's body moves, blocks per second.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code GetPhysicsLinearVelocity}.
      */
     @ScriptCallable(category = "es_physics", pure = true)
     public Vector3f getPhysicsLinearVelocity(String boneName) {
@@ -940,11 +989,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How fast a bone's body moves at a point in the world, its turning counted — Unreal's
-     * {@code GetPhysicsLinearVelocityAtPoint}.
+     * How fast a bone's body moves at a point in the world, its turning counted.
      *
      * @param point    where, in the world
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code GetPhysicsLinearVelocityAtPoint}.
      */
     @ScriptCallable(category = "es_physics", pure = true)
     public Vector3f getPhysicsLinearVelocityAtPoint(Vector3d point, String boneName) {
@@ -952,10 +1001,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Sets how fast every body moves — Unreal's {@code SetAllPhysicsLinearVelocity}.
+     * Sets how fast every body moves.
      *
      * @param newVel       the speed and direction, blocks per second
      * @param addToCurrent add it to the speed each has
+     * @implNote Unreal's {@code SetAllPhysicsLinearVelocity}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllPhysicsLinearVelocity(Vector3f newVel, boolean addToCurrent) {
@@ -966,11 +1016,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Sets how fast every body at and under a bone moves — Unreal's {@code SetAllBodiesBelowLinearVelocity}.
+     * Sets how fast every body at and under a bone moves.
      *
      * @param boneName       the bone they hang from
      * @param linearVelocity the speed and direction, blocks per second
      * @param includeSelf    the bone's own body too
+     * @implNote Unreal's {@code SetAllBodiesBelowLinearVelocity}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllBodiesBelowLinearVelocity(
@@ -982,9 +1033,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How fast a bone's body moves, blocks per second — Unreal's {@code GetBoneLinearVelocity}.
+     * How fast a bone's body moves, blocks per second.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code GetBoneLinearVelocity}.
      */
     @ScriptCallable(category = "es_physics")
     public Vector3f getBoneLinearVelocity(String boneName) {
@@ -992,12 +1044,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Sets how fast a bone's body spins about the world's axes, radians per second — Unreal's
-     * {@code SetPhysicsAngularVelocityInRadians}.
+     * Sets how fast a bone's body spins about the world's axes, radians per second.
      *
      * @param newAngVel    the spin about each axis
      * @param addToCurrent add it to the spin it has
      * @param boneName     the bone; none for the root body
+     * @implNote Unreal's {@code SetPhysicsAngularVelocityInRadians}.
      */
     @ScriptCallable(category = "es_physics")
     public void setPhysicsAngularVelocityInRadians(Vector3f newAngVel, boolean addToCurrent, String boneName) {
@@ -1008,12 +1060,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * {@code Set Physics Angular Velocity in Radians}, in degrees per second — Unreal's
-     * {@code SetPhysicsAngularVelocityInDegrees}.
+     * {@code Set Physics Angular Velocity in Radians}, in degrees per second.
      *
      * @param newAngVel    the spin about each axis, degrees per second
      * @param addToCurrent add it to the spin it has
      * @param boneName     the bone; none for the root body
+     * @implNote Unreal's {@code SetPhysicsAngularVelocityInDegrees}.
      */
     @ScriptCallable(category = "es_physics")
     public void setPhysicsAngularVelocityInDegrees(Vector3f newAngVel, boolean addToCurrent, String boneName) {
@@ -1021,10 +1073,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How fast a bone's body spins about the world's axes, radians per second — Unreal's
-     * {@code GetPhysicsAngularVelocityInRadians}.
+     * How fast a bone's body spins about the world's axes, radians per second.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code GetPhysicsAngularVelocityInRadians}.
      */
     @ScriptCallable(category = "es_physics", pure = true)
     public Vector3f getPhysicsAngularVelocityInRadians(String boneName) {
@@ -1032,9 +1084,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How fast a bone's body spins, degrees per second — Unreal's {@code GetPhysicsAngularVelocityInDegrees}.
+     * How fast a bone's body spins, degrees per second.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code GetPhysicsAngularVelocityInDegrees}.
      */
     @ScriptCallable(category = "es_physics", pure = true)
     public Vector3f getPhysicsAngularVelocityInDegrees(String boneName) {
@@ -1042,10 +1095,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Sets how fast every body spins, each about its own centre — Unreal's {@code SetAllPhysicsAngularVelocityInRadians}.
+     * Sets how fast every body spins, each about its own centre.
      *
      * @param newAngVel    the spin about each world axis, radians per second
      * @param addToCurrent add it to the spin each has
+     * @implNote Unreal's {@code SetAllPhysicsAngularVelocityInRadians}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllPhysicsAngularVelocityInRadians(Vector3f newAngVel, boolean addToCurrent) {
@@ -1056,18 +1110,22 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * {@code Set All Physics Angular Velocity in Radians}, in degrees per second — Unreal's
-     * {@code SetAllPhysicsAngularVelocityInDegrees}.
+     * {@code Set All Physics Angular Velocity in Radians}, in degrees per second.
      *
      * @param newAngVel    the spin about each world axis, degrees per second
      * @param addToCurrent add it to the spin each has
+     * @implNote Unreal's {@code SetAllPhysicsAngularVelocityInDegrees}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllPhysicsAngularVelocityInDegrees(Vector3f newAngVel, boolean addToCurrent) {
         setAllPhysicsAngularVelocityInRadians(radians(newAngVel), addToCurrent);
     }
 
-    /** Wakes every body, so a resting one moves again — Unreal's {@code WakeAllRigidBodies}. */
+    /**
+     * Wakes every body, so a resting one moves again.
+     *
+     * @implNote Unreal's {@code WakeAllRigidBodies}.
+     */
     @ScriptCallable(category = "es_physics")
     public void wakeAllRigidBodies() {
         PoseSourcePhysics p = physicsInLevel();
@@ -1077,8 +1135,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Puts every body to sleep where it is — still until something touches or pushes it. Unreal's
-     * {@code PutAllRigidBodiesToSleep}.
+     * Puts every body to sleep where it is — still until something touches or pushes it.
+     *
+     * @implNote Unreal's {@code PutAllRigidBodiesToSleep}.
      */
     @ScriptCallable(category = "es_physics")
     public void putAllRigidBodiesToSleep() {
@@ -1089,9 +1148,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Wakes a bone's body — Unreal's {@code WakeRigidBody}.
+     * Wakes a bone's body.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code WakeRigidBody}.
      */
     @ScriptCallable(category = "es_physics")
     public void wakeRigidBody(String boneName) {
@@ -1102,9 +1162,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Puts a bone's body to sleep where it is — Unreal's {@code PutRigidBodyToSleep}.
+     * Puts a bone's body to sleep where it is.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code PutRigidBodyToSleep}.
      */
     @ScriptCallable(category = "es_physics")
     public void putRigidBodyToSleep(String boneName) {
@@ -1114,17 +1175,21 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         }
     }
 
-    /** Whether any simulating body is awake — moving, or able to — Unreal's {@code IsAnyRigidBodyAwake}. */
+    /**
+     * Whether any simulating body is awake — moving, or able to.
+     *
+     * @implNote Unreal's {@code IsAnyRigidBodyAwake}.
+     */
     @ScriptCallable(category = "es_physics")
     public boolean isAnyRigidBodyAwake() {
         return physics.isAnyRigidBodyAwake();
     }
 
     /**
-     * Lets every body fall, or none — a body whose asset says it does not fall still does not. Unreal's
-     * {@code SetEnableGravity}.
+     * Lets every body fall, or none — a body whose asset says it does not fall still does not.
      *
      * @param gravityEnabled whether they fall
+     * @implNote Unreal's {@code SetEnableGravity}.
      */
     @ScriptCallable(category = "es_physics")
     public void setEnableGravity(boolean gravityEnabled) {
@@ -1134,17 +1199,22 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         }
     }
 
-    /** Whether the bodies fall, as Set Enable Gravity last said — Unreal's {@code IsGravityEnabled}. */
+    /**
+     * Whether the bodies fall, as Set Enable Gravity last said.
+     *
+     * @implNote Unreal's {@code IsGravityEnabled}.
+     */
     @ScriptCallable(category = "es_physics", pure = true)
     public boolean isGravityEnabled() {
         return physics.isGravityEnabled();
     }
 
     /**
-     * Lets a bone's body fall, or not — Unreal's {@code SetEnableBodyGravity}.
+     * Lets a bone's body fall, or not.
      *
      * @param enableGravity whether it falls
      * @param boneName      the bone; none for the root body
+     * @implNote Unreal's {@code SetEnableBodyGravity}.
      */
     @ScriptCallable(category = "es_physics")
     public void setEnableBodyGravity(boolean enableGravity, String boneName) {
@@ -1155,9 +1225,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Whether a bone's body falls — Unreal's {@code IsBodyGravityEnabled}.
+     * Whether a bone's body falls.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code IsBodyGravityEnabled}.
      */
     @ScriptCallable(category = "es_physics")
     public boolean isBodyGravityEnabled(String boneName) {
@@ -1165,11 +1236,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Lets the bodies at and under a bone fall, or not — Unreal's {@code SetEnableGravityOnAllBodiesBelow}.
+     * Lets the bodies at and under a bone fall, or not.
      *
      * @param enableGravity whether they fall
      * @param boneName      the bone they hang from; none, with Include Self, is every body
      * @param includeSelf   the bone's own body too
+     * @implNote Unreal's {@code SetEnableGravityOnAllBodiesBelow}.
      */
     @ScriptCallable(category = "es_physics")
     public void setEnableGravityOnAllBodiesBelow(
@@ -1180,34 +1252,43 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         }
     }
 
-    /** What all the bodies weigh, kilograms; 0 while there are none — Unreal's {@code GetMass}. */
+    /**
+     * What all the bodies weigh, kilograms; 0 while there are none.
+     *
+     * @implNote Unreal's {@code GetMass}.
+     */
     @ScriptCallable(category = "es_physics", pure = true)
     public float getMass() {
         return physics.mass();
     }
 
     /**
-     * What a bone's body weighs, kilograms — with Scale Mass times its mass scale once more, as Unreal's
-     * {@code GetBoneMass} has it.
+     * What a bone's body weighs, kilograms. Its mass scale is in that already; Scale Mass multiplies by it once more.
      *
      * @param boneName  the bone; none for the root body
      * @param scaleMass times its mass scale
+     * @implNote Unreal's {@code GetBoneMass}, whose Scale Mass applies the scale a second time too.
      */
     @ScriptCallable(category = "es_physics")
     public float getBoneMass(String boneName, @ScriptPin(defaultValue = "true") boolean scaleMass) {
         return physics.boneMass(none(boneName), scaleMass);
     }
 
-    /** Where all of the bodies balance, in the world — Unreal's {@code GetSkeletalCenterOfMass}. */
+    /**
+     * Where all of the bodies balance, in the world.
+     *
+     * @implNote Unreal's {@code GetSkeletalCenterOfMass}.
+     */
     @ScriptCallable(category = "es_physics")
     public Vector3d getSkeletalCenterOfMass() {
         return physics.skeletalCenterOfMass();
     }
 
     /**
-     * Where a bone's body balances, in the world — Unreal's {@code GetCenterOfMass}.
+     * Where a bone's body balances, in the world.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code GetCenterOfMass}.
      */
     @ScriptCallable(category = "es_physics", pure = true)
     public Vector3d getCenterOfMass(String boneName) {
@@ -1215,11 +1296,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Moves where a bone's body balances, in its own frame from where its shapes put it — Unreal's
-     * {@code SetCenterOfMass}.
+     * Moves where a bone's body balances, in its own frame from where its shapes put it.
      *
      * @param centerOfMassOffset how far, blocks, along the body's own axes
      * @param boneName           the bone; none for the root body
+     * @implNote Unreal's {@code SetCenterOfMass}.
      */
     @ScriptCallable(category = "es_physics")
     public void setCenterOfMass(Vector3f centerOfMassOffset, String boneName) {
@@ -1230,10 +1311,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Makes a bone's body heavier or lighter than its shapes and material make it — Unreal's {@code SetMassScale}.
+     * Makes a bone's body heavier or lighter than its shapes and material make it.
      *
      * @param boneName  the bone; none for the root body
      * @param massScale times what it weighs
+     * @implNote Unreal's {@code SetMassScale}.
      */
     @ScriptCallable(category = "es_physics")
     public void setMassScale(String boneName, @ScriptPin(defaultValue = "1") float massScale) {
@@ -1244,9 +1326,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How much heavier or lighter a bone's body is than its shapes and material make it — Unreal's {@code GetMassScale}.
+     * How much heavier or lighter a bone's body is than its shapes and material make it.
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code GetMassScale}.
      */
     @ScriptCallable(category = "es_physics", pure = true)
     public float getMassScale(String boneName) {
@@ -1254,9 +1337,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Makes every body heavier or lighter than its shapes and material make it — Unreal's {@code SetAllMassScale}.
+     * Makes every body heavier or lighter than its shapes and material make it.
      *
      * @param massScale times what each weighs
+     * @implNote Unreal's {@code SetAllMassScale}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllMassScale(@ScriptPin(defaultValue = "1") float massScale) {
@@ -1268,11 +1352,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Makes a bone's body weigh so many kilograms — or with Override Mass off, what its shapes and material make it again.
-     * Unreal's {@code SetMassOverrideInKg}.
      *
      * @param boneName     the bone; none for the root body
      * @param massInKg     what it weighs
      * @param overrideMass whether it weighs that, or what its shapes make it
+     * @implNote Unreal's {@code SetMassOverrideInKg}.
      */
     @ScriptCallable(category = "es_physics")
     public void setMassOverrideInKg(
@@ -1286,9 +1370,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How hard a bone's body is to turn about each of its own axes, kg·block² — Unreal's {@code GetInertiaTensor}.
+     * How hard a bone's body is to turn about each of its own axes, kg·block².
      *
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code GetInertiaTensor}.
      */
     @ScriptCallable(category = "es_physics", pure = true)
     public Vector3f getInertiaTensor(String boneName) {
@@ -1296,11 +1381,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * A spin a second times how hard a bone's body is to turn, in the world — the torque that turns it that fast. Unreal's
-     * {@code ScaleByMomentOfInertia}.
+     * A spin a second times how hard a bone's body is to turn, in the world — the torque that turns it that fast.
      *
      * @param inputVector the change of spin a second, radians, about the world's axes
      * @param boneName    the bone; none for the root body
+     * @implNote Unreal's {@code ScaleByMomentOfInertia}.
      */
     @ScriptCallable(category = "es_physics", pure = true)
     public Vector3f scaleByMomentOfInertia(Vector3f inputVector, String boneName) {
@@ -1308,10 +1393,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Sweeps a bone's body when it moves fast, so it does not pass through thin things — Unreal's {@code SetUseCCD}.
+     * Sweeps a bone's body when it moves fast, so it does not pass through thin things.
      *
      * @param useCcd   whether it is swept
      * @param boneName the bone; none for the root body
+     * @implNote Unreal's {@code SetUseCCD}.
      */
     @ScriptCallable(category = "es_physics", displayName = "Set Use CCD")
     public void setUseCcd(boolean useCcd, String boneName) {
@@ -1322,9 +1408,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Sweeps every body when it moves fast — Unreal's {@code SetAllUseCCD}.
+     * Sweeps every body when it moves fast.
      *
      * @param useCcd whether they are swept
+     * @implNote Unreal's {@code SetAllUseCCD}.
      */
     @ScriptCallable(category = "es_physics", displayName = "Set All Use CCD")
     public void setAllUseCcd(boolean useCcd) {
@@ -1336,9 +1423,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Makes every body touch as a physical material does — its friction and bounce — or each its own again for none. What
-     * they weigh stays as their own materials make it, as in Unreal. Unreal's {@code SetPhysMaterialOverride}.
+     * they weigh stays as their own materials make it.
      *
      * @param newPhysMaterial the physical material; none for each body's own
+     * @implNote Unreal's {@code SetPhysMaterialOverride}, which leaves the mass to the bodies' own materials too.
      */
     @ScriptCallable(category = "es_physics")
     public void setPhysMaterialOverride(
@@ -1353,11 +1441,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Swaps one joint to a constraint profile of the physics asset — Unreal's {@code SetConstraintProfile}.
+     * Swaps one joint to a constraint profile of the physics asset.
      *
      * @param jointName         the joint: its child bone's name, unless renamed
      * @param profileName       the profile; none for the joint's default
      * @param defaultIfNotFound a joint the profile does not have goes back to its default, rather than stay as it is
+     * @implNote Unreal's {@code SetConstraintProfile}.
      */
     @ScriptCallable(category = "es_physics")
     public void setConstraintProfile(
@@ -1369,11 +1458,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Swaps every joint to a constraint profile of the physics asset — loose for a fall, stiff for a pose. Unreal's
-     * {@code SetConstraintProfileForAll}.
+     * Swaps every joint to a constraint profile of the physics asset — loose for a fall, stiff for a pose.
      *
      * @param profileName       the profile; none for each joint's default
      * @param defaultIfNotFound a joint the profile does not have goes back to its default, rather than stay as it is
+     * @implNote Unreal's {@code SetConstraintProfileForAll}.
      */
     @ScriptCallable(category = "es_physics")
     public void setConstraintProfileForAll(
@@ -1385,11 +1474,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * The joint name of one of the physics asset's constraints, by its index — what On Constraint Broken hands over. Unreal's
-     * {@code FindConstraintBoneName}.
+     * The joint name of one of the physics asset's constraints, by its index — what On Constraint Broken hands over.
      *
      * @param constraintIndex the asset's constraint index
      * @return the joint name; none for no such constraint
+     * @implNote Unreal's {@code FindConstraintBoneName}.
      */
     @ScriptCallable(category = "es_physics")
     public String findConstraintBoneName(int constraintIndex) {
@@ -1399,11 +1488,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Breaks a joint and gives the bone's body a push where the blow lands — a limb torn loose. What hangs from a broken
-     * joint is let go into the simulation, its joints' motors off. Unreal's {@code BreakConstraint}.
+     * joint is let go into the simulation, its joints' motors off.
      *
      * @param impulse     kg times blocks per second on the bone's body
      * @param hitLocation where, in the world
      * @param boneName    the joint: its child bone's name, unless renamed
+     * @implNote Unreal's {@code BreakConstraint}.
      */
     @ScriptCallable(category = "es_physics")
     public void breakConstraint(Vector3f impulse, Vector3d hitLocation, String boneName) {
@@ -1414,13 +1504,13 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Holds a joint to these angles either way — 0 locks that axis, 180 or more frees it. Unreal's
-     * {@code SetAngularLimits}.
+     * Holds a joint to these angles either way — 0 locks that axis, 180 or more frees it.
      *
      * @param boneName          the joint: its child bone's name, unless renamed
      * @param swing1LimitAngle  degrees
      * @param twistLimitAngle   degrees
      * @param swing2LimitAngle  degrees
+     * @implNote Unreal's {@code SetAngularLimits}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAngularLimits(
@@ -1443,10 +1533,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             @ScriptProperty float swing1Angle, @ScriptProperty float twistAngle, @ScriptProperty float swing2Angle) {}
 
     /**
-     * A joint's angles now, as its limits measure them, degrees; all 0 for none or a broken one. Unreal's
-     * {@code GetCurrentJointAngles}.
+     * A joint's angles now, as its limits measure them, degrees; all 0 for none or a broken one.
      *
      * @param boneName the joint: its child bone's name, unless renamed
+     * @implNote Unreal's {@code GetCurrentJointAngles}.
      */
     @ScriptCallable(category = "es_physics")
     @ScriptPin(split = true)
@@ -1461,12 +1551,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Turns every joint's angular motor toward its target orientation on or off — twist and swing each. Unreal's
-     * {@code SetAllMotorsAngularPositionDrive}.
+     * Turns every joint's angular motor toward its target orientation on or off — twist and swing each.
      *
      * @param enableSwingDrive      the swing motor
      * @param enableTwistDrive      the twist motor
      * @param skipCustomPhysicsType leave the joints of the asset's Simulated and Kinematic bodies as they are
+     * @implNote Unreal's {@code SetAllMotorsAngularPositionDrive}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllMotorsAngularPositionDrive(
@@ -1478,12 +1568,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * Turns every joint's angular motor toward its target spin on or off — Unreal's
-     * {@code SetAllMotorsAngularVelocityDrive}.
+     * Turns every joint's angular motor toward its target spin on or off.
      *
      * @param enableSwingDrive      the swing motor
      * @param enableTwistDrive      the twist motor
      * @param skipCustomPhysicsType leave the joints of the asset's Simulated and Kinematic bodies as they are
+     * @implNote Unreal's {@code SetAllMotorsAngularVelocityDrive}.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllMotorsAngularVelocityDrive(
@@ -1495,12 +1585,14 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * How strong every joint's angular motors are — Unreal's {@code SetAllMotorsAngularDriveParams}, its stiffness and
-     * damping written as the physics asset writes them: a spring.
+     * How strong every joint's angular motors are, their stiffness and damping given as a spring, the way the physics
+     * asset gives them.
      *
      * @param spring                how hard they pull and how they settle
      * @param forceLimit            the most torque they use, N·m; 0 for no limit
      * @param skipCustomPhysicsType leave the joints of the asset's Simulated and Kinematic bodies as they are
+     * @implNote Unreal's {@code SetAllMotorsAngularDriveParams}, with its stiffness and damping written as the physics
+     *     asset writes them.
      */
     @ScriptCallable(category = "es_physics")
     public void setAllMotorsAngularDriveParams(SpringSetting spring, float forceLimit, boolean skipCustomPhysicsType) {
@@ -1511,11 +1603,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * The pose as it is drawn now — the simulation blended in — kept to come back to: Unreal's {@code SnapshotPose}. What a
-     * body getting up from lying as a ragdoll blends out of; an Animation Blueprint keeps one by name with Save Pose
-     * Snapshot. Not valid while there is no pose.
+     * The pose as it is drawn now — the simulation blended in — kept to come back to. What a body getting up from lying
+     * as a ragdoll blends out of; an Animation Blueprint keeps one by name with Save Pose Snapshot. Not valid while
+     * there is no pose.
      *
      * @return the snapshot
+     * @implNote Unreal's {@code SnapshotPose}.
      */
     @ScriptCallable(category = "es_animation")
     public PoseSnapshot snapshotPose() {

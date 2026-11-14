@@ -34,8 +34,9 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     private ESObjectRef rootBone = new ESObjectRef();
 
     /**
-     * Bounded by the mesh's own box as imported, carried by its root, never by its pose source's physics bodies — Unreal's
-     * {@code bComponentUseFixedSkelBounds}.
+     * Bounded by the mesh's own box as imported, carried by its root, never by its pose source's physics bodies.
+     *
+     * @implNote Unreal's {@code bComponentUseFixedSkelBounds}.
      */
     @Configurable(name = "es.bounds.use_fixed_skel_bounds", tips = "es.bounds.use_fixed_skel_bounds.tips")
     @ScriptProperty(
@@ -46,8 +47,9 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     private boolean useFixedSkelBounds;
 
     /**
-     * Bounded by every body of its pose source's physics asset, not only those set to Consider for Bounds — Unreal's
-     * {@code bConsiderAllBodiesForBounds}.
+     * Bounded by every body of its pose source's physics asset, not only those set to Consider for Bounds.
+     *
+     * @implNote Unreal's {@code bConsiderAllBodiesForBounds}.
      */
     @Configurable(name = "es.bounds.consider_all_bodies", tips = "es.bounds.consider_all_bodies.tips")
     @ScriptProperty(

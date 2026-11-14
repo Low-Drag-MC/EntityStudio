@@ -69,8 +69,8 @@ public final class WaitNetSyncTask implements AbilityTask {
     }
 
     /**
-     * Goes on once the client's run and the server's have both reached this point — Unreal's {@code WaitNetSync}. At
-     * once where there is nobody on the other side to wait for.
+     * Goes on once the client's run and the server's have both reached this point. At once where there is nobody on the
+     * other side to wait for.
      *
      * @param owningAbility the ability it waits in
      * @param syncType      who waits for whom

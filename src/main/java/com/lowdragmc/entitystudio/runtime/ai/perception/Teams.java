@@ -333,10 +333,11 @@ public final class Teams {
     // ---- for graphs ----
 
     /**
-     * {@code actor}'s team — Unreal's {@code GetGenericTeamId}: its AI controller's, or the one it was put on.
+     * {@code actor}'s team: its AI controller's, or the one it was put on.
      *
      * @param actor whose; unwired, this script's own body
      * @return its team's tag; none when it is on no team
+     * @implNote Unreal's {@code GetGenericTeamId}.
      */
     @ScriptCallable(
             pure = true,
@@ -346,11 +347,12 @@ public final class Teams {
     }
 
     /**
-     * Puts {@code actor} on {@code team} — Unreal's {@code SetGenericTeamId}: on its AI controller when it has one; any
-     * other entity — a vanilla mob it summoned, a player — keeps it on itself, through a save. None takes it off teams.
+     * Puts {@code actor} on {@code team}: on its AI controller when it has one; any other entity — a vanilla mob it
+     * summoned, a player — keeps it on itself, through a save. None takes it off teams.
      *
      * @param actor whose; unwired, this script's own body
      * @param team  the team's tag; none for no team
+     * @implNote Unreal's {@code SetGenericTeamId}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -373,10 +375,11 @@ public final class Teams {
     }
 
     /**
-     * How {@code actor} takes {@code other} — Unreal's {@code GetTeamAttitudeTowards}: friendly, neutral or hostile.
+     * How {@code actor} takes {@code other}: friendly, neutral or hostile.
      *
      * @param actor whose view; unwired, this script's own body
      * @param other of whom
+     * @implNote Unreal's {@code GetTeamAttitudeTowards}.
      */
     @ScriptCallable(
             pure = true,
@@ -387,11 +390,12 @@ public final class Teams {
     }
 
     /**
-     * How team {@code teamA} takes team {@code teamB} — Unreal's {@code FGenericTeamId::GetAttitude(TeamA, TeamB)}: what
-     * was set while running, the tables, or the same team friendly and another hostile.
+     * How team {@code teamA} takes team {@code teamB}: what was set while running, the tables, or the same team friendly
+     * and another hostile.
      *
      * @param teamA whose view
      * @param teamB of which team
+     * @implNote Unreal's {@code FGenericTeamId::GetAttitude(TeamA, TeamB)}.
      */
     @ScriptCallable(
             pure = true,
@@ -401,14 +405,14 @@ public final class Teams {
     }
 
     /**
-     * Whether {@code instigator} may hurt {@code damagedActor} — Lyra's {@code CanCauseDamage}: yes, unless both are on
-     * a team, the instigator takes the other as friendly, and the instigator's team keeps friendly fire off. Damage
-     * reaching a living body is checked this way, unless the blow says Hit Allies; an attack's sweep leaves out who it may
-     * not hurt.
+     * Whether {@code instigator} may hurt {@code damagedActor}: yes, unless both are on a team, the instigator takes the
+     * other as friendly, and the instigator's team keeps friendly fire off. Damage reaching a living body is checked this
+     * way, unless the blow says Hit Allies; an attack's sweep leaves out who it may not hurt.
      *
      * @param instigator   who would be responsible; unwired, this script's own body
-     * @param damagedActor who would be hurt — Lyra's Target
-     * @implNote The check on arriving damage is {@code TeamDamageGate}; the friendship test is {@link #friendsByTeam}.
+     * @param damagedActor who would be hurt
+     * @implNote Lyra's {@code CanCauseDamage}, whose {@code damagedActor} is its Target. The check on arriving damage is
+     *           {@code TeamDamageGate}; the friendship test is {@link #friendsByTeam}.
      */
     @ScriptCallable(
             pure = true,

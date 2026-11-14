@@ -78,12 +78,13 @@ public class ControllerComponent extends ESComponent {
 
     /**
      * Where the body is aimed — its view — in Minecraft's degrees: yaw 0 looks along +Z and 90 along −X, pitch is
-     * negative looking up, and a view has no roll. Unreal's {@code GetControlRotation}.
+     * negative looking up, and a view has no roll.
      *
      * <p>Not the way the body faces, which is its mover's: the two differ the whole time somebody strafes or backs
      * away, and that difference is what an aim offset is made of.
      *
      * @return x pitch, y yaw, z roll (0)
+     * @implNote Unreal's {@code GetControlRotation}.
      */
     @ScriptCallable(pure = true)
     public Vector3f getControlRotation() {
@@ -91,14 +92,15 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * Points the view outright — Unreal's {@code SetControlRotation}. For what decides where the body looks rather
-     * than nudging it: a cutscene framing a shot, a lock-on snapping to a target, a spawn facing down a corridor.
+     * Points the view outright. For what decides where the body looks rather than nudging it: a cutscene framing a
+     * shot, a lock-on snapping to a target, a spawn facing down a corridor.
      *
-     * <p>The look lock does not stop it, as Unreal's does not: the lock is about input, and a cutscene takes it in
-     * order to aim the camera itself. It takes effect where it runs — it turns the body's own angles, which for a
-     * player are their camera — so on the server it aims a mob, and on a player's machine their view.
+     * <p>The look lock does not stop it: the lock is about input, and a cutscene takes it in order to aim the camera
+     * itself. It takes effect where it runs — it turns the body's own angles, which for a player are their camera — so
+     * on the server it aims a mob, and on a player's machine their view.
      *
      * @param newRotation x pitch, held within ±90; y yaw; z roll, which a view does not have and is not used
+     * @implNote Unreal's {@code SetControlRotation}, which the look lock does not stop either.
      */
     @ScriptCallable(name = "setControlRotation")
     public void setControlRotation(Vector3f newRotation) {
@@ -170,21 +172,22 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * Turns the view — Unreal's {@code AddYawInput} and {@code AddPitchInput} in one, with one pin so a Look
-     * action's value wires straight in: that value came through Minecraft's own sensitivity curve, smoothing, spyglass
-     * factor and inverted-Y, so the camera behaves as vanilla's does, and a Scalar on the binding is sensitivity, a
-     * Response Curve acceleration, a Dead Zone a threshold.
+     * Turns the view, side to side and up and down together, with one pin so a Look action's value wires straight
+     * in: that value came through Minecraft's own sensitivity curve, smoothing, spyglass factor and inverted-Y, so the
+     * camera behaves as vanilla's does, and a Scalar on the binding is sensitivity, a Response Curve acceleration, a
+     * Dead Zone a threshold.
      *
      * <p>From an input handler of the body this steers it is spent once at the end of that frame, with everything else
-     * the frame asked for — Unreal's {@code RotationInput}, spent by {@code UpdateRotation}. From anywhere else — an
-     * ability, a Tick, another object's script — at once: that frame is not one this controller's input is collecting.
-     * Nothing turns while the view is locked (Set Ignore Look Input).
+     * the frame asked for. From anywhere else — an ability, a Tick, another object's script — at once: that frame is
+     * not one this controller's input is collecting. Nothing turns while the view is locked (Set Ignore Look Input).
      *
      * <p>Vanilla stops turning the player's camera with the mouse only while an active input context binds a mouse
      * axis, and then this is what turns it. A prefab that never binds the mouse keeps vanilla's camera, and a turn
      * asked for here comes on top of it.
      *
-     * @implNote The mouse is taken from vanilla in {@code MouseHandlerMixin}, on {@code ESInputRuntime.consumesMouse}.
+     * @implNote Unreal's {@code AddYawInput} and {@code AddPitchInput} in one; what a handler asks for collects as
+     * Unreal's {@code RotationInput} does, spent by {@code UpdateRotation}. The mouse is taken from vanilla in
+     * {@code MouseHandlerMixin}, on {@code ESInputRuntime.consumesMouse}.
      *
      * @param run  the run
      * @param look X turns left and right, Y up and down, in vanilla's units ({@code Entity.turn} takes 0.15 of a degree
@@ -217,11 +220,10 @@ public class ControllerComponent extends ESComponent {
     // ---- the two locks ----
 
     /**
-     * Takes a lock on walking, or gives one back — Unreal's {@code SetIgnoreMoveInput}. Locks stack: each
-     * needs its own release, or Reset Ignore Move Input frees them all. So two things holding the controls at once
-     * compose — a cutscene's lock survives an ability that ends during it and gives its own back — and a graph that
-     * takes a lock and never gives it back leaves the body unable to walk: {@code /es lock reset} frees a player
-     * from one that shipped.
+     * Takes a lock on walking, or gives one back. Locks stack: each needs its own release, or Reset Ignore Move
+     * Input frees them all. So two things holding the controls at once compose — a cutscene's lock survives an
+     * ability that ends during it and gives its own back — and a graph that takes a lock and never gives it back
+     * leaves the body unable to walk: {@code /es lock reset} frees a player from one that shipped.
      *
      * <p>The walk and only the walk: a locked body may still jump, still be aimed by a script, and still carries
      * whatever else its input asks for — a stun that should stop those says so separately.
@@ -239,27 +241,35 @@ public class ControllerComponent extends ESComponent {
         ignoreMoveInput = Math.max(ignoreMoveInput + (newMoveInput ? 1 : -1), 0);
     }
 
-    /** Releases every lock on walking, however many were taken — Unreal's {@code ResetIgnoreMoveInput}. */
+    /**
+     * Releases every lock on walking, however many were taken.
+     *
+     * @implNote Unreal's {@code ResetIgnoreMoveInput}.
+     */
     @ScriptCallable(keywords = "clear ignore move input")
     public void resetIgnoreMoveInput() {
         ignoreMoveInput = 0;
     }
 
-    /** Whether anything holds a lock on walking — Unreal's {@code IsMoveInputIgnored}. */
+    /**
+     * Whether anything holds a lock on walking.
+     *
+     * @implNote Unreal's {@code IsMoveInputIgnored}.
+     */
     @ScriptCallable(pure = true)
     public boolean isMoveInputIgnored() {
         return ignoreMoveInput > 0;
     }
 
     /**
-     * Takes a lock on the view, or gives one back — the camera stops turning. Unreal's {@code SetIgnoreLookInput},
-     * stacking as the walk's does.
+     * Takes a lock on the view, or gives one back — the camera stops turning. Locks stack as the walk's do.
      *
      * <p>Not "the body may not turn during this attack": a root motion montage already owns the body's facing while
      * it plays. This holds the camera, which is a much more noticeable thing.
      *
      * @param newLookInput true takes a lock, false gives one back
-     * @implNote Read in {@link #addYawInput} and {@code MouseHandlerMixin}. Unreal's GameplayAbilities never takes it:
+     * @implNote Unreal's {@code SetIgnoreLookInput}. Read in {@link #addYawInput} and {@code MouseHandlerMixin}.
+     * Unreal's GameplayAbilities never takes it:
      * it blocks ability bindings, not the view.
      */
     @ScriptCallable
@@ -267,22 +277,31 @@ public class ControllerComponent extends ESComponent {
         ignoreLookInput = Math.max(ignoreLookInput + (newLookInput ? 1 : -1), 0);
     }
 
-    /** Releases every lock on the view, however many were taken — Unreal's {@code ResetIgnoreLookInput}. */
+    /**
+     * Releases every lock on the view, however many were taken.
+     *
+     * @implNote Unreal's {@code ResetIgnoreLookInput}.
+     */
     @ScriptCallable(keywords = "clear ignore look input")
     public void resetIgnoreLookInput() {
         ignoreLookInput = 0;
     }
 
-    /** Whether anything holds a lock on the view — Unreal's {@code IsLookInputIgnored}. */
+    /**
+     * Whether anything holds a lock on the view.
+     *
+     * @implNote Unreal's {@code IsLookInputIgnored}.
+     */
     @ScriptCallable(pure = true)
     public boolean isLookInputIgnored() {
         return ignoreLookInput > 0;
     }
 
     /**
-     * Releases every lock on walking and on the view at once — Unreal's {@code ResetIgnoreInputFlags}. It frees
-     * locks something else took too: for the end of a sequence that owns the whole screen, not the middle of one
-     * that shares it.
+     * Releases every lock on walking and on the view at once. It frees locks something else took too: for the end
+     * of a sequence that owns the whole screen, not the middle of one that shares it.
+     *
+     * @implNote Unreal's {@code ResetIgnoreInputFlags}.
      */
     @ScriptCallable
     public void resetIgnoreInputFlags() {
@@ -306,8 +325,8 @@ public class ControllerComponent extends ESComponent {
     // ---- reaching the player's own copy ----
 
     /**
-     * Takes a lock on walking, or gives one back, on the machine that makes the walk — Unreal's
-     * {@code ClientIgnoreMoveInput}, and what gameplay on the server wants: a player's walk is made on their own
+     * Takes a lock on walking, or gives one back, on the machine that makes the walk — what gameplay on the server
+     * wants: a player's walk is made on their own
      * machine and only replayed on the server, so a lock taken on the server's copy stops nothing. Sent to the player
      * whose body this is on, and run here when this is that player's machine. Any other body's input is made where
      * it runs, on the server, and the lock is taken here: an AI's, a tamed animal's, a vehicle's — which its own mover
@@ -316,9 +335,10 @@ public class ControllerComponent extends ESComponent {
      * @param ignore true takes a lock, false gives one back
      * @return whether it was taken or sent — false only for a player's body on another player's machine, where there
      * is nothing to do
-     * @implNote Sent with {@code RpcKind.CLIENT} to the player whose body this is: a client reads only its own
-     * player's controller ({@code ESClientInput}). Unreal's is on {@code APlayerController} alone and not
-     * Blueprint-callable, leaving the choice to its callers; here it is made once.
+     * @implNote Unreal's {@code ClientIgnoreMoveInput}. Sent with {@code RpcKind.CLIENT} to the player whose body
+     * this is: a client reads only its own player's controller ({@code ESClientInput}). Unreal's is on
+     * {@code APlayerController} alone and not Blueprint-callable, leaving the choice to its callers; here it is made
+     * once.
      */
     @ScriptCallable
     public boolean clientIgnoreMoveInput(boolean ignore) {
@@ -330,11 +350,12 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * The view's half of Client Ignore Move Input — Unreal's {@code ClientIgnoreLookInput}: the lock taken where the
-     * view is turned, the machine of the player whose body this is on, or here for any other body.
+     * The view's half of Client Ignore Move Input: the lock taken where the view is turned, the machine of the player
+     * whose body this is on, or here for any other body.
      *
      * @param ignore true takes a lock, false gives one back
      * @return whether it was taken or sent — false only for a player's body on another player's machine
+     * @implNote Unreal's {@code ClientIgnoreLookInput}.
      */
     @ScriptCallable
     public boolean clientIgnoreLookInput(boolean ignore) {
@@ -347,11 +368,11 @@ public class ControllerComponent extends ESComponent {
 
     /**
      * Releases every lock, on walking and on the view, where they are held — the machine of the player whose body this
-     * is on, or here for any other body. Not in Unreal.
+     * is on, or here for any other body.
      *
      * @return whether it was released or sent — false only for a player's body on another player's machine
-     * @implNote Unreal's way out of a camera locked twice is a console command that already runs on the machine with
-     * the problem; here a command runs on the server, and this is what reaches the stuck player.
+     * @implNote Not in Unreal: its way out of a camera locked twice is a console command that already runs on the
+     * machine with the problem; here a command runs on the server, and this is what reaches the stuck player.
      */
     @ScriptCallable
     public boolean clientResetIgnoreInputFlags() {

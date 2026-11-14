@@ -35,11 +35,12 @@ public final class ActorLibrary {
     private ActorLibrary() {}
 
     /**
-     * The distance from one actor to another — Unreal's {@code GetDistanceTo}.
+     * The distance from one actor to another.
      *
      * @param actor      from whom; unwired, this script's own body
      * @param otherActor to whom
      * @return blocks; 0 with nobody on either end
+     * @implNote Unreal's {@code GetDistanceTo}.
      */
     @ScriptCallable(
             pure = true,
@@ -52,12 +53,12 @@ public final class ActorLibrary {
     }
 
     /**
-     * The distance from one actor to another, squared — Unreal's {@code GetSquaredDistanceTo}: what to compare with a
-     * range squared, without the square root.
+     * The distance from one actor to another, squared: what to compare with a range squared, without the square root.
      *
      * @param actor      from whom; unwired, this script's own body
      * @param otherActor to whom
      * @return blocks squared; 0 with nobody on either end
+     * @implNote Unreal's {@code GetSquaredDistanceTo}.
      */
     @ScriptCallable(
             pure = true,
@@ -70,12 +71,12 @@ public final class ActorLibrary {
     }
 
     /**
-     * The distance from one actor to another along the ground, how far apart they stand up and down left out — Unreal's
-     * {@code GetHorizontalDistanceTo}.
+     * The distance from one actor to another along the ground, how far apart they stand up and down left out.
      *
      * @param actor      from whom; unwired, this script's own body
      * @param otherActor to whom
      * @return blocks; 0 with nobody on either end
+     * @implNote Unreal's {@code GetHorizontalDistanceTo}.
      */
     @ScriptCallable(
             pure = true,
@@ -88,11 +89,12 @@ public final class ActorLibrary {
     }
 
     /**
-     * The distance from one actor to another along the ground, squared — Unreal's {@code GetSquaredHorizontalDistanceTo}.
+     * The distance from one actor to another along the ground, squared.
      *
      * @param actor      from whom; unwired, this script's own body
      * @param otherActor to whom
      * @return blocks squared; 0 with nobody on either end
+     * @implNote Unreal's {@code GetSquaredHorizontalDistanceTo}.
      */
     @ScriptCallable(
             pure = true,
@@ -105,11 +107,12 @@ public final class ActorLibrary {
     }
 
     /**
-     * How far apart two actors stand up and down, whichever is higher — Unreal's {@code GetVerticalDistanceTo}.
+     * How far apart two actors stand up and down, whichever is higher.
      *
      * @param actor      from whom; unwired, this script's own body
      * @param otherActor to whom
      * @return blocks; 0 with nobody on either end
+     * @implNote Unreal's {@code GetVerticalDistanceTo}.
      */
     @ScriptCallable(
             pure = true,
@@ -122,14 +125,14 @@ public final class ActorLibrary {
     }
 
     /**
-     * Which way the other actor is from where one faces — Unreal's {@code GetDotProductTo}: the way it faces dotted with
-     * the way to the other. 1 straight ahead, 0 square to one side, -1 straight behind; the cosine of the angle between
-     * the two, so "within 30° of straight ahead" is "at least cos 30°".
+     * Which way the other actor is from where one faces: the way it faces dotted with the way to the other. 1 straight
+     * ahead, 0 square to one side, -1 straight behind; the cosine of the angle between the two, so "within 30° of
+     * straight ahead" is "at least cos 30°".
      *
      * @param actor      whose facing; unwired, this script's own body
      * @param otherActor the one it is facing or not
-     * @return -1 to 1; 0 for two actors in one place; -2 with no other actor, as Unreal's failure; 0 with no actor, as
-     *         Unreal's call on None
+     * @return -1 to 1; 0 for two actors in one place; -2 with no other actor; 0 with no actor
+     * @implNote Unreal's {@code GetDotProductTo}: -2 is its failure, and 0 with no actor its call on None.
      */
     @ScriptCallable(
             pure = true,
@@ -140,17 +143,17 @@ public final class ActorLibrary {
     }
 
     /**
-     * Which way the other actor is from where one faces, along the ground — Unreal's {@code GetHorizontalDotProductTo}:
-     * the way to the other levelled first, so a target on a ledge above is still straight ahead. 1 straight ahead, 0
-     * square to one side, -1 straight behind.
+     * Which way the other actor is from where one faces, along the ground: the way to the other levelled first, so a
+     * target on a ledge above is still straight ahead. 1 straight ahead, 0 square to one side, -1 straight behind.
      *
-     * <p>As Unreal's, the way the actor faces is not levelled, only the way to the other: a body tipped nose down answers
-     * less than 1 for what is straight ahead of it.
+     * <p>The way the actor faces is not levelled, only the way to the other: a body tipped nose down answers less than 1
+     * for what is straight ahead of it.
      *
      * @param actor      whose facing; unwired, this script's own body
      * @param otherActor the one it is facing or not
-     * @return -1 to 1; 0 for two actors standing one above the other; -2 with no other actor, as Unreal's failure; 0
-     *         with no actor, as Unreal's call on None
+     * @return -1 to 1; 0 for two actors standing one above the other; -2 with no other actor; 0 with no actor
+     * @implNote Unreal's {@code GetHorizontalDotProductTo}, which does not level the facing either: -2 is its failure,
+     *           and 0 with no actor its call on None.
      */
     @ScriptCallable(
             pure = true,

@@ -34,7 +34,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitOverlapTask implements AbilityTask {
 
     /**
-     * What On Overlap hands over — Unreal's {@code FWaitOverlapDelegate}.
+     * What On Overlap hands over.
      *
      * @param targetData the body it began overlapping, as one entry — its volume, when it was one of its volumes
      */
@@ -62,8 +62,7 @@ public final class WaitOverlapTask implements AbilityTask {
     }
 
     /**
-     * Waits for this body to start overlapping something — Unreal's {@code WaitForOverlap}. Once. Unlike Unreal's,
-     * which only hears blocking hits, it hears an overlap beginning.
+     * Waits for this body to start overlapping something. Once.
      *
      * @param owningAbility the ability it waits in
      * @param volume        one volume of this body to watch; unwired, the whole body

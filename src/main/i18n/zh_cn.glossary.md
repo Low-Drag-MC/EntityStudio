@@ -11,7 +11,8 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 - **原样保留**：`%s` `%1$s` 这类占位符（个数、编号必须和英文一致，顺序可以调）、`§` 颜色码、`\n` 换行、⚠️ ⭐ 等符号、
   代码标识符（`QueueNextMode`、`SetMorphTarget`、`bRemoveZeroWeight`）、源码位置（`SkeletalMeshComponent.cpp:4042-4054`）、
   按键名（`Shift`、`Alt`）、命令（`/es mount …`）、产品名（Unreal、Unity、Minecraft、LDLib2、KilaGraph、Photon、Iris、GAS、Mover）。
-- "Unreal's X" → "即 Unreal 的 X" / "对应 Unreal 的 X"；X 是标识符就原样保留。
+- 说明里不提别的引擎（Unreal / Unity 等）：用户 2026-11-14「我们应该是自己把功能说明清楚，而不是让用户自己去看 unreal unity 的实现」。
+  英文原文若还有这类对照，译文照样去掉并直接说清功能，同时报给维护者改英文。
 - 布尔引脚说明里的 "On: … / Off: …" → "开：… / 关：…"。
 - 节点标题、字段名用短词（UI 空间有限），`Get X` → `获取X`，`Set X` → `设置X`，`Is X` / `Has X` → `是否X` / `是否有X`，
   `On X`（事件）→ `当X时` 或 `X时`，`Break X` → `拆分X`，`Make X` → `构建X`，`Add X` → `添加X`，`Remove X` → `移除X`，
@@ -19,7 +20,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 - 描述里提到别的节点/字段时，用它在本表或已翻译条目里的中文名；实在拿不准就保留英文名。
 - 单独一个英文字母 / 轴名（A、B、X、Y、Z、W、R、G）不译。
 - **Actor 不译**（UE 中文版就保留 Actor）：`Sphere Overlap Actors` → `球体重叠 Actor`；说明文字里的 body 才是"身体"。
-- 事件节点：`Event X` → `事件X`（不加空格，= UE 的"事件开始运行"）；Begin Play / End Play → 开始运行 / 结束运行；Tick → 每刻。
+- 事件节点：`Event X` → `事件X`（不加空格，= UE 的"事件开始运行"）；Begin Play / End Play → 开始运行 / 结束运行；Tick → 每 tick。
 - `Queue X` → `排入X`（说明里 Mover 的 queue 动词也说「排入」，不用「排队」）；Details（面板）→ 细节（不用「详情」）；Set By Caller 保留英文（GAS 原名）。
 - 已定的个别词：montage segment → 区段；Anim Dynamics 的 Body → 刚体；Look At → 注视；collision Block → 阻挡（盾牌的 block 才是格挡）；
   Collision Profile / Preset → 预设；片段编辑器里的 duration → 时长（GAS 的仍是持续时间）；FOV → 视场角。
@@ -77,7 +78,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | category | 分类（不用「类别」） |
 | default | 默认 |
 | enabled / disabled | 启用 / 禁用（不用「停用」） |
-| tick | 刻（游戏刻）；"per tick" = 每刻，"next tick" = 下一刻（说明里不留英文 tick） |
+| tick | **tick（不译）**；"per tick" = 每 tick，"next tick" = 下一个 tick（用户 2026-11-14：「我觉得就是英文的 tick 比较好，不要是所有的东西都必须用中文来表示」） |
 | frame | 帧 |
 | second(s) | 秒 |
 | block (Minecraft) | 方块（距离单位也是"格"：`1.5 blocks` = 1.5 格） |
@@ -115,7 +116,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | animation blueprint (ABP) | 动画蓝图 |
 | anim graph | 动画图表 |
 | state machine / state / transition | 状态机 / 状态 / 过渡 |
-| state tree（StateTree，doc 52）/ its state / transition / run status / scheduled tick | 状态树 / 状态 / 过渡 / 运行状态 / 计划刻 |
+| state tree（StateTree，doc 52）/ its state / transition / run status / scheduled tick | 状态树 / 状态 / 过渡 / 运行状态 / 计划 tick |
 | transition rule | 过渡规则 |
 | entry (state machine) | 入口 |
 | blend / blend space / blend profile | 混合 / 混合空间 / 混合配置 |

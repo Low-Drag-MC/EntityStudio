@@ -9,10 +9,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * Something reported to a sense written as a graph — Unreal's {@code UAISenseEvent}, which a game subclasses for what
- * its sense needs to know and hands to {@code ReportPerceptionEvent}. Unreal's subclass is the game's own type;
- * here it is one shape for every such sense — who, about whom, where, how strongly, and a tag to tell kinds apart —
- * read in its {@code On Update}.
+ * Something reported to a sense written as a graph: one shape for every such sense — who, about whom, where, how
+ * strongly, and a tag to tell kinds apart — read in its {@code On Update}.
  *
  * @param sense      the sense it is for, by id — a sense asset's reference
  * @param instigator who it is about, or who made it
@@ -20,6 +18,8 @@ import org.joml.Vector3f;
  * @param location   where
  * @param strength   how strongly
  * @param tag        what kind, for the sense to tell apart
+ * @implNote Unreal's {@code UAISenseEvent}, which a game subclasses for what its sense needs to know and hands to
+ *           {@code ReportPerceptionEvent}; there the subclass is the game's own type, here one shape serves every sense.
  */
 @ScriptStruct
 @ScriptClass(category = "es_ai/es_perception")

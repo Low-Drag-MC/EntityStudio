@@ -40,11 +40,11 @@ public final class AbilitySystemLibrary {
     private AbilitySystemLibrary() {}
 
     /**
-     * A body's Ability System component — Unreal's {@code GetAbilitySystemComponent}: the one on the prefabs it wears,
-     * the one on the prefab that moves the body when several have one. Nothing for a body carrying none, a vanilla
-     * zombie's.
+     * A body's Ability System component: the one on the prefabs it wears, the one on the prefab that moves the body
+     * when several have one. Nothing for a body carrying none, a vanilla zombie's.
      *
      * @param actor the body
+     * @implNote Unreal's {@code GetAbilitySystemComponent}.
      */
     @Nullable
     @ScriptCallable(pure = true)
@@ -56,10 +56,11 @@ public final class AbilitySystemLibrary {
     // ---- a grant's ability (doc 33 §35.35 E) ----
 
     /**
-     * What Get Gameplay Ability From Spec Handle hands over — Unreal's return value and its {@code bIsInstance}.
+     * What Get Gameplay Ability From Spec Handle hands over: the grant's ability, and whether it is an instance.
      *
      * @param ability    the grant's ability: its one instance, or what stands for its class
      * @param isInstance whether it is an Instanced Per Actor grant's instance rather than what stands for its class
+     * @implNote Unreal's return value and its {@code bIsInstance}.
      */
     @ScriptStruct
     @ScriptClass(category = "es_abilities")
@@ -67,13 +68,14 @@ public final class AbilitySystemLibrary {
             @ScriptProperty @Nullable AbilityActivation ability, @ScriptProperty boolean isInstance) {}
 
     /**
-     * A grant's ability — Unreal's {@code GetGameplayAbilityFromSpecHandle}: an Instanced Per Actor grant's one
-     * instance, with Is Instance true; otherwise what stands for its class — Unreal's class default object, here the
-     * instance the grant keeps for questions, which never runs — with Is Instance false. Nothing, with a warning logged
-     * once, for no ability system or a grant it has not got.
+     * A grant's ability: an Instanced Per Actor grant's one instance, with Is Instance true; otherwise what stands for
+     * its class — the instance the grant keeps for questions, which never runs — with Is Instance false. Nothing, with
+     * a warning logged once, for no ability system or a grant it has not got.
      *
      * @param abilitySystem     whose grant
      * @param abilitySpecHandle the grant — the handle Give Ability handed back
+     * @implNote Unreal's {@code GetGameplayAbilityFromSpecHandle}; what stands for the class is where Unreal hands over
+     *           its class default object.
      */
     @ScriptCallable(pure = true)
     @ScriptPin(split = true)
@@ -98,12 +100,13 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether an ability is running — Unreal's {@code IsGameplayAbilityActive}, "Is Active": from its start through its
-     * own end — its On End, and who hears it end, still see it active, as Unreal's {@code IsActive} does. Unwired, the
-     * ability whose graph asks. What stands for an ability's class — Get Gameplay Ability From Spec Handle's with Is
-     * Instance false — never runs: asking it logs a warning once and answers no, as Unreal's does.
+     * Whether an ability is running: from its start through its own end — its On End, and who hears it end, still see
+     * it active. Unwired, the ability whose graph asks. What stands for an ability's class — Get Gameplay Ability From
+     * Spec Handle's with Is Instance false — never runs: asking it logs a warning once and answers no.
      *
      * @param gameplayAbility the ability
+     * @implNote Unreal's {@code IsGameplayAbilityActive} ("Is Active"). Its {@code IsActive} also stays true through
+     *           the ability's own end, and its class default object also warns and answers no.
      */
     @ScriptCallable(pure = true, displayName = "Is Active")
     public static boolean isGameplayAbilityActive(
@@ -123,11 +126,12 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether a body has been given any ability carrying an asset tag — Unreal's {@code HasAnyAbilitiesWithAssetTag}:
-     * of the abilities' own asset tags, the tag or one under it.
+     * Whether a body has been given any ability carrying an asset tag: of the abilities' own asset tags, the tag or one
+     * under it.
      *
      * @param abilitySystemComponent whose grants
      * @param assetTag               the tag
+     * @implNote Unreal's {@code HasAnyAbilitiesWithAssetTag}.
      */
     @ScriptCallable(pure = true)
     public static boolean hasAnyAbilitiesWithAssetTag(
@@ -144,19 +148,21 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Tells a body that something happened, named by a tag — Unreal's {@code SendGameplayEventToActor}: abilities it
-     * triggers start, then whoever was waiting on it is told. On whichever copy it is sent on: which of the abilities
-     * it triggers may start there is the ability system's rule — a player's predicted ability on their own client, a
-     * server-run one on the server — and a Wait Gameplay Event hears it on the copy it was sent to.
+     * Tells a body that something happened, named by a tag: abilities it triggers start, then whoever was waiting on it
+     * is told. On whichever copy it is sent on: which of the abilities it triggers may start there is the ability
+     * system's rule — a player's predicted ability on their own client, a server-run one on the server — and a Wait
+     * Gameplay Event hears it on the copy it was sent to.
      *
      * <p>An instigator the payload leaves empty is this body, and an empty target is the body told — a payload left
-     * unwired, both. Unreal's passes the payload on as it is: there, a Make Gameplay Event Data that set only a
-     * magnitude reaches the ability with nobody in it.
+     * unwired, both.
      *
      * @param actor    who to tell
      * @param eventTag what happened
      * @param payload  everything to carry — Make Gameplay Event Data; the tag is this call's, or its own when the call's
-     *                 is left empty (unlike Unreal's, which sends under the call's tag whatever the payload's is)
+     *                 is left empty
+     * @implNote Unreal's {@code SendGameplayEventToActor}. Unreal's passes the payload on as it is: there, a Make
+     *           Gameplay Event Data that set only a magnitude reaches the ability with nobody in it. It also sends
+     *           under the call's tag whatever the payload's is.
      */
     @ScriptCallable(category = "es_effects")
     public static void sendGameplayEventToActor(
@@ -211,14 +217,14 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The number a Set By Caller magnitude in the effect reads under a tag — Unreal's
-     * {@code AssignTagSetByCallerMagnitude}: the blow a guard took, the distance a charge covered. Into the spec itself,
-     * which it hands on.
+     * The number a Set By Caller magnitude in the effect reads under a tag: the blow a guard took, the distance a
+     * charge covered. Into the spec itself, which it hands on.
      *
      * @param specHandle the spec, as Make Outgoing Spec made it
      * @param dataTag    the tag the effect reads it under
      * @param magnitude  the number
      * @return the same spec, with the number in it
+     * @implNote Unreal's {@code AssignTagSetByCallerMagnitude}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
@@ -238,12 +244,12 @@ public final class AbilitySystemLibrary {
 
     /**
      * This application of the effect will grant {@code newGameplayTag} to the body it is applied to, for as long as it is
-     * on and awake, beside the tags the effect itself grants — Unreal's {@code AddGrantedTag}. What makes one buff
-     * asset a buff "from the fire totem".
+     * on and awake, beside the tags the effect itself grants. What makes one buff asset a buff "from the fire totem".
      *
      * @param specHandle     the spec, as Make Outgoing Spec made it
      * @param newGameplayTag the tag
      * @return the same spec, granting the tag
+     * @implNote Unreal's {@code AddGrantedTag}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
@@ -255,11 +261,12 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The same for several tags — Unreal's {@code AddGrantedTags}.
+     * Add Granted Tag for several tags at once.
      *
      * @param specHandle      the spec
      * @param newGameplayTags the tags
      * @return the same spec, granting the tags
+     * @implNote Unreal's {@code AddGrantedTags}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
@@ -271,10 +278,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Every tag this application grants — the effect's own and the ones added to it — Unreal's {@code GetGrantedTags}.
+     * Every tag this application grants — the effect's own and the ones added to it.
      *
      * @param specHandle the spec
      * @return its granted tags; none for no spec
+     * @implNote Unreal's {@code GetGrantedTags}.
      */
     @ScriptCallable(category = "es_effects")
     public static GameplayTagContainer getGrantedTags(@Nullable EffectSpec specHandle) {
@@ -283,11 +291,12 @@ public final class AbilitySystemLibrary {
 
     /**
      * Adds a tag to what this application is — its asset tags, which queries match and tag requirements read as the
-     * source's — Unreal's {@code AddAssetTag}: what an attack says a blow was, {@code attack.heavy}.
+     * source's: what an attack says a blow was, {@code attack.heavy}.
      *
      * @param specHandle     the spec
      * @param newGameplayTag the tag
      * @return the same spec, carrying the tag
+     * @implNote Unreal's {@code AddAssetTag}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
@@ -299,11 +308,12 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The same for several tags — Unreal's {@code AddAssetTags}.
+     * Add Asset Tag for several tags at once.
      *
      * @param specHandle      the spec
      * @param newGameplayTags the tags
      * @return the same spec, carrying the tags
+     * @implNote Unreal's {@code AddAssetTags}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
@@ -315,10 +325,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Every asset tag of this application — the effect's own and the ones added to it — Unreal's {@code GetAssetTags}.
+     * Every asset tag of this application — the effect's own and the ones added to it.
      *
      * @param specHandle the spec
      * @return its asset tags; none for no spec
+     * @implNote Unreal's {@code GetAssetTags}.
      */
     @ScriptCallable(category = "es_effects")
     public static GameplayTagContainer getAssetTags(@Nullable EffectSpec specHandle) {
@@ -326,12 +337,13 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * How long this application lasts, whatever the effect's own duration says — Unreal's {@code SetDuration}, which
-     * locks it there. Only an effect with a duration has one to set.
+     * How long this application lasts, whatever the effect's own duration says: once set, it is no longer worked out
+     * from the effect. Only an effect with a duration has one to set.
      *
      * @param specHandle the spec
      * @param duration   seconds
      * @return the same spec, lasting that long
+     * @implNote Unreal's {@code SetDuration}, which locks the duration there.
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
@@ -343,12 +355,13 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * How many stacks this one application is worth — Unreal's {@code SetStackCount}: one application of three stacks,
-     * which asks the stacking rules once, not three applications.
+     * How many stacks this one application is worth: one application of three stacks, which asks the stacking rules
+     * once, not three applications.
      *
      * @param specHandle the spec
      * @param stackCount how many; below one is one
      * @return the same spec, worth that many
+     * @implNote Unreal's {@code SetStackCount}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
@@ -360,11 +373,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Worth as many stacks as the effect allows — Unreal's {@code SetStackCountToMax}. Nothing for an effect with no
-     * limit.
+     * Worth as many stacks as the effect allows. Nothing for an effect with no limit.
      *
      * @param specHandle the spec
      * @return the same spec, at its limit
+     * @implNote Unreal's {@code SetStackCountToMax}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
@@ -376,10 +389,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Where this application came from — Unreal's {@code GetEffectContext}.
+     * Where this application came from: its effect context.
      *
      * @param specHandle the spec
      * @return its context; the empty one for no spec
+     * @implNote Unreal's {@code GetEffectContext}.
      */
     @ScriptCallable(category = "es_effects")
     public static EffectContext getEffectContext(@Nullable EffectSpec specHandle) {
@@ -389,11 +403,12 @@ public final class AbilitySystemLibrary {
     // ---- target data: making one ----
 
     /**
-     * Target data holding one hit — Unreal's {@code AbilityTargetDataFromHitResult}. Its origin is where the trace
-     * started, turned toward where it went; its end point is where the travelling shape was when it met.
+     * Target data holding one hit. Its origin is where the trace started, turned toward where it went; its end point is
+     * where the travelling shape was when it met.
      *
      * @param hitResult a trace's Blocking Hit, a Break of one of its Hits
      * @return one entry, or none for no hit
+     * @implNote Unreal's {@code AbilityTargetDataFromHitResult}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static TargetDataHandle abilityTargetDataFromHitResult(@Nullable HitResult hitResult) {
@@ -401,12 +416,13 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * One entry per hit — what Unreal's target actors make of a multi-trace
-     * ({@code MakeTargetDataHandleFromHitResults}); Unreal has no Blueprint function for it. Wire a trace's Hits
-     * straight in: applying an effect to it gives each body its own hit.
+     * Target data holding one entry per hit. Wire a trace's Hits straight in: applying an effect to it gives each body
+     * its own hit.
      *
      * @param hitResults a trace's Hits
      * @return one entry per hit, in the same order
+     * @implNote What Unreal's target actors make of a multi-trace ({@code MakeTargetDataHandleFromHitResults}); Unreal
+     *           has no Blueprint function for it.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static TargetDataHandle abilityTargetDataFromHitResults(List<HitResult> hitResults) {
@@ -414,13 +430,12 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Target data naming one body — Unreal's {@code AbilityTargetDataFromActor}.
-     *
-     * <p>Unlike Unreal's, it has no origin: Unreal's has the world's centre as one, so an effect reading its origin
-     * would push away from the level's zero.
+     * Target data naming one body. It has no origin: Target Data Has Origin answers false for it.
      *
      * @param actor the body
      * @return one entry naming it
+     * @implNote Unreal's {@code AbilityTargetDataFromActor}. Unlike Unreal's, it has no origin: Unreal's has the
+     *           world's centre as one, so an effect reading its origin would push away from the level's zero.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static TargetDataHandle abilityTargetDataFromActor(@Nullable Entity actor) {
@@ -428,13 +443,13 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Target data naming a list of bodies — Unreal's {@code AbilityTargetDataFromActorArray}: one entry for all of
-     * them, or one each.
+     * Target data naming a list of bodies: one entry for all of them, or one each.
      *
      * @param actorArray         the bodies — an overlap's Actors, Get All Actors From Target Data
      * @param oneTargetPerHandle one entry per body rather than one for all. A body that has left the world is then
      *                           left out
      * @return the entry, or the entries
+     * @implNote Unreal's {@code AbilityTargetDataFromActorArray}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static TargetDataHandle abilityTargetDataFromActorArray(
@@ -443,12 +458,13 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Target data of two points and no bodies — Unreal's {@code AbilityTargetDataFromLocations}: a ground target, a
-     * line from the hand. Filter Target Data always drops it, as Unreal's does, because it names nobody.
+     * Target data of two points and no bodies: a ground target, a line from the hand. Filter Target Data always drops
+     * it, because it names nobody.
      *
      * @param sourceLocation where from — its origin
      * @param targetLocation where to — its end point
      * @return one entry
+     * @implNote Unreal's {@code AbilityTargetDataFromLocations}; Unreal's Filter Target Data drops it too.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static TargetDataHandle abilityTargetDataFromLocations(
@@ -457,17 +473,18 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * A place to aim from or to — Unreal's {@code FGameplayAbilityTargetingLocationInfo}: a point written down, or a
-     * body or an object of a tree that is read when the target data is read, not when it is made.
+     * A place to aim from or to: a point written down, or a body or an object of a tree that is read when the target
+     * data is read, not when it is made.
      *
      * @param locationType    Literal: the position and rotation below. Actor: wherever Source Actor is, turned as it
-     *                        faces. Object: wherever Source Object is — a hand, a muzzle; Unreal's socket. A body or
-     *                        object that is gone reads as the world's centre
+     *                        faces. Object: wherever Source Object is — a hand, a muzzle. A body or object that is gone
+     *                        reads as the world's centre
      * @param literalPosition for Literal: the point
      * @param literalRotation for Literal: the turn, as yaw, pitch and roll degrees
      * @param sourceActor     for Actor: the body
      * @param sourceObject    for Object: the object of a tree
      * @return the location
+     * @implNote Unreal's {@code FGameplayAbilityTargetingLocationInfo}; Object is where Unreal has a socket.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static TargetingLocation makeTargetingLocation(
@@ -485,12 +502,12 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The first target data's entries, then the second's — Unreal's {@code AppendTargetDataHandle}. Neither input is
-     * changed.
+     * The first target data's entries, then the second's. Neither input is changed.
      *
      * @param targetHandle the first
      * @param handleToAdd  the second
      * @return both, in order
+     * @implNote Unreal's {@code AppendTargetDataHandle}.
      */
     @ScriptCallable(category = "es_target_data")
     public static TargetDataHandle appendTargetDataHandle(
@@ -499,14 +516,14 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Keeps the bodies a filter passes — Unreal's {@code FilterTargetData}, with Unreal's rules: an entry naming no
-     * body is dropped whatever the filter, one that loses every body is dropped, and one that loses some keeps the
-     * rest.
+     * Keeps the bodies a filter passes: an entry naming no body is dropped whatever the filter, one that loses every
+     * body is dropped, and one that loses some keeps the rest.
      *
      * @param targetDataHandle what to filter
      * @param actorFilterClass from Make Filter Handle. Unwired keeps every body — and still drops the entries naming
      *                         none
      * @return what passed
+     * @implNote Unreal's {@code FilterTargetData}, with its rules.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static TargetDataHandle filterTargetData(
@@ -515,14 +532,16 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * A filter for Filter Target Data — Unreal's {@code MakeFilterHandle} with the filter's fields as pins. The self
-     * test, then the type, and Reverse Filter flips the whole answer: a reversed No Self keeps only self.
+     * A filter for Filter Target Data, its fields as pins. The self test, then the type, and Reverse Filter flips the
+     * whole answer: a reversed No Self keeps only self.
      *
      * @param selfFilter        Any: self or not. No Self: everyone but Filter Actor. No Others: Filter Actor alone
      * @param filterActor       who self is
-     * @param requiredActorType keep only bodies of this type — Unreal's Required Actor Class. Empty keeps every type
+     * @param requiredActorType keep only bodies of this type. Empty keeps every type
      * @param reverseFilter     keep exactly what would otherwise go
      * @return the filter
+     * @implNote Unreal's {@code MakeFilterHandle} with the filter's fields as pins; Required Actor Type is its Required
+     *           Actor Class.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static TargetDataFilter makeFilterHandle(
@@ -539,9 +558,10 @@ public final class AbilitySystemLibrary {
     // takes, so an origin's turn wires straight into a sweep's.
 
     /**
-     * How many entries — Unreal's {@code GetDataCountFromTargetData}. A sweep that met three bodies is three.
+     * How many entries the target data has. A sweep that met three bodies is three.
      *
      * @param targetData the target data
+     * @implNote Unreal's {@code GetDataCountFromTargetData}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static int getDataCountFromTargetData(@Nullable TargetDataHandle targetData) {
@@ -549,11 +569,12 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The bodies one entry names — Unreal's {@code GetActorsFromTargetData}.
+     * The bodies one entry names.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
      * @return the bodies it names that are still in the world
+     * @implNote Unreal's {@code GetActorsFromTargetData}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static List<Entity> getActorsFromTargetData(@Nullable TargetDataHandle targetData, int index) {
@@ -561,10 +582,10 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Every entry's bodies in order — Unreal's {@code GetAllActorsFromTargetData}. Repeats are kept, as Unreal keeps
-     * them: a body hit in two places is in the list twice.
+     * Every entry's bodies in order. Repeats are kept: a body hit in two places is in the list twice.
      *
      * @param targetData the target data
+     * @implNote Unreal's {@code GetAllActorsFromTargetData}, which keeps repeats too.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static List<Entity> getAllActorsFromTargetData(@Nullable TargetDataHandle targetData) {
@@ -572,11 +593,12 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether one entry names a body — Unreal's {@code DoesTargetDataContainActor}.
+     * Whether one entry names a body.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
      * @param actor      the body
+     * @implNote Unreal's {@code DoesTargetDataContainActor}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static boolean doesTargetDataContainActor(
@@ -585,10 +607,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether one entry names any body — Unreal's {@code TargetDataHasActor}.
+     * Whether one entry names any body.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
+     * @implNote Unreal's {@code TargetDataHasActor}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static boolean targetDataHasActor(@Nullable TargetDataHandle targetData, int index) {
@@ -596,10 +619,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether one entry holds a hit — Unreal's {@code TargetDataHasHitResult}.
+     * Whether one entry holds a hit.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
+     * @implNote Unreal's {@code TargetDataHasHitResult}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static boolean targetDataHasHitResult(@Nullable TargetDataHandle targetData, int index) {
@@ -607,11 +631,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The hit one entry holds, or nothing — Unreal's {@code GetHitResultFromTargetData}. Break Hit Result reads the
-     * part, the point, the normal.
+     * The hit one entry holds, or nothing. Break Hit Result reads the part, the point, the normal.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
+     * @implNote Unreal's {@code GetHitResultFromTargetData}.
      */
     @Nullable
     @ScriptCallable(category = "es_target_data", pure = true)
@@ -620,10 +644,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether one entry has an origin — Unreal's {@code TargetDataHasOrigin}. A hit always does.
+     * Whether one entry has an origin. A hit always does.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
+     * @implNote Unreal's {@code TargetDataHasOrigin}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static boolean targetDataHasOrigin(@Nullable TargetDataHandle targetData, int index) {
@@ -631,11 +656,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Where one entry's aim came from, in the level: a hit's trace start, a list's source — the position half of
-     * Unreal's {@code GetTargetDataOrigin}.
+     * Where one entry's aim came from, in the level: a hit's trace start, a list's source.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
+     * @implNote The position half of Unreal's {@code GetTargetDataOrigin}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static Vector3f getTargetDataOrigin(@Nullable TargetDataHandle targetData, int index) {
@@ -643,11 +668,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Which way one entry pointed from its origin — toward the first body, for a list: the rotation half of Unreal's
-     * {@code GetTargetDataOrigin}.
+     * Which way one entry pointed from its origin — toward the first body, for a list.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
+     * @implNote The rotation half of Unreal's {@code GetTargetDataOrigin}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static Vector3f getTargetDataOriginRotation(@Nullable TargetDataHandle targetData, int index) {
@@ -655,10 +680,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether one entry has an end point — Unreal's {@code TargetDataHasEndPoint}. A hit always does.
+     * Whether one entry has an end point. A hit always does.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
+     * @implNote Unreal's {@code TargetDataHasEndPoint}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static boolean targetDataHasEndPoint(@Nullable TargetDataHandle targetData, int index) {
@@ -666,11 +692,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Where one entry lands, in the level: a hit's location, a list's first body — Unreal's
-     * {@code GetTargetDataEndPoint}.
+     * Where one entry lands, in the level: a hit's location, a list's first body.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
+     * @implNote Unreal's {@code GetTargetDataEndPoint}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static Vector3f getTargetDataEndPoint(@Nullable TargetDataHandle targetData, int index) {
@@ -678,11 +704,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * One entry's end's turn — only two points carry one: the rotation half of Unreal's
-     * {@code GetTargetDataEndPointTransform}.
+     * One entry's end's turn — only target data of two points carries one.
      *
      * @param targetData the target data
      * @param index      which entry, from 0
+     * @implNote The rotation half of Unreal's {@code GetTargetDataEndPointTransform}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
     public static Vector3f getTargetDataEndPointRotation(@Nullable TargetDataHandle targetData, int index) {
@@ -700,9 +726,10 @@ public final class AbilitySystemLibrary {
     // numbers and its part's name whatever happened to the bodies since.
 
     /**
-     * Who is responsible for the effect — the player who fired: Unreal's {@code EffectContextGetInstigatorActor}.
+     * Who is responsible for the effect — the player who fired.
      *
      * @param effectContext an event's context, a calculation's Get Effect Context
+     * @implNote Unreal's {@code EffectContextGetInstigatorActor}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects", pure = true)
@@ -712,9 +739,10 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * What physically did it — the arrow, the thrown weapon: Unreal's {@code EffectContextGetEffectCauser}.
+     * What physically did it — the arrow, the thrown weapon.
      *
      * @param effectContext the context
+     * @implNote Unreal's {@code EffectContextGetEffectCauser}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects", pure = true)
@@ -724,10 +752,10 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * What the effect came from — a weapon, an item — when the applier said: Unreal's
-     * {@code EffectContextGetSourceObject}. Held weakly, as Unreal's is.
+     * What the effect came from — a weapon, an item — when the applier said. Held weakly: nothing once it is gone.
      *
      * @param effectContext the context
+     * @implNote Unreal's {@code EffectContextGetSourceObject}, held weakly as Unreal's is.
      */
     @Nullable
     @ScriptCallable(category = "es_effects", pure = true)
@@ -736,10 +764,10 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The ability that applied the effect, by its id — empty when none did. Unreal reads it off the context as
-     * {@code GetAbility}.
+     * The ability that applied the effect, by its id — empty when none did.
      *
      * @param effectContext the context
+     * @implNote Unreal reads it off the context as {@code GetAbility}.
      */
     @ScriptCallable(category = "es_effects", pure = true)
     public static String effectContextGetAbility(@Nullable EffectContext effectContext) {
@@ -747,9 +775,10 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The level of the ability that applied the effect — Unreal's {@code GetAbilityLevel} on the context.
+     * The level of the ability that applied the effect.
      *
      * @param effectContext the context
+     * @implNote Unreal's {@code GetAbilityLevel} on the context.
      */
     @ScriptCallable(category = "es_effects", pure = true)
     public static int effectContextGetAbilityLevel(@Nullable EffectContext effectContext) {
@@ -757,9 +786,10 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether the effect carries the hit that brought it — Unreal's {@code EffectContextHasHitResult}.
+     * Whether the effect carries the hit that brought it.
      *
      * @param effectContext the context
+     * @implNote Unreal's {@code EffectContextHasHitResult}.
      */
     @ScriptCallable(category = "es_effects", pure = true)
     public static boolean effectContextHasHitResult(@Nullable EffectContext effectContext) {
@@ -767,10 +797,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The hit that brought the effect — which part, which point, which way — or nothing: Unreal's
-     * {@code EffectContextGetHitResult}. What makes a headshot a branch in a formula.
+     * The hit that brought the effect — which part, which point, which way — or nothing. What makes a headshot a branch
+     * in a formula.
      *
      * @param effectContext the context
+     * @implNote Unreal's {@code EffectContextGetHitResult}.
      */
     @Nullable
     @ScriptCallable(category = "es_effects", pure = true)
@@ -781,9 +812,10 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether the effect says where it came from — Unreal's origin on the context.
+     * Whether the effect says where it came from — an origin for Effect Context Get Origin to read.
      *
      * @param effectContext the context
+     * @implNote Unreal's origin on the context.
      */
     @ScriptCallable(category = "es_effects", pure = true)
     public static boolean effectContextHasOrigin(@Nullable EffectContext effectContext) {
@@ -791,10 +823,11 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Where the effect came from, in the level: a hit's trace start, or the target data's origin — Unreal's
-     * {@code EffectContextGetOrigin}; the level's zero when it says nothing.
+     * Where the effect came from, in the level: a hit's trace start, or the target data's origin; the level's zero when
+     * it says nothing.
      *
      * @param effectContext the context
+     * @implNote Unreal's {@code EffectContextGetOrigin}.
      */
     @ScriptCallable(category = "es_effects", pure = true)
     public static Vector3f effectContextGetOrigin(@Nullable EffectContext effectContext) {
@@ -803,9 +836,10 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The bodies the aim named, when the applier added them — Unreal's {@code GetActors} on the context.
+     * The bodies the aim named, when the applier added them.
      *
      * @param effectContext the context
+     * @implNote Unreal's {@code GetActors} on the context.
      */
     @ScriptCallable(category = "es_effects", pure = true)
     public static List<Entity> effectContextGetActors(ScriptContext context, @Nullable EffectContext effectContext) {
@@ -841,14 +875,15 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The number a Set By Caller magnitude in the effect reads under a plain name rather than a tag — Unreal's
-     * {@code AssignSetByCallerMagnitude}, which "the tag version should normally be used" over: an effect made in the
-     * editor asks by tag, so only Java code that asks by name — a magnitude or a formula written in Java — reads this.
+     * The number a Set By Caller magnitude in the effect reads under a plain name rather than a tag. Assign Tag Set By
+     * Caller Magnitude is the one to use normally: an effect made in the editor asks by tag, so only Java code that
+     * asks by name — a magnitude or a formula written in Java — reads this.
      *
      * @param specHandle the spec, as Make Outgoing Spec made it
      * @param dataName   the name the effect reads it under
      * @param magnitude  the number
      * @return the same spec, with the number in it
+     * @implNote Unreal's {@code AssignSetByCallerMagnitude}, which "the tag version should normally be used" over.
      */
     @Nullable
     @ScriptCallable(category = "es_effects")

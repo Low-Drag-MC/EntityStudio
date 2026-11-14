@@ -96,12 +96,13 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * Puts a warp target of this name on the body at a fixed place, with no particular facing — Unreal's
-     * {@code AddOrUpdateWarpTargetFromLocation}. Replaces one already there.
+     * Puts a warp target of this name on the body at a fixed place, with no particular facing. Replaces one already
+     * there.
      *
      * @param name     the warp target's name, as a warp notify names it
      * @param location where, in the level
      * @return false when refused: an empty name, or the body carries as many targets as it can
+     * @implNote Unreal's {@code AddOrUpdateWarpTargetFromLocation}.
      */
     @ScriptCallable(name = "addOrUpdateWarpTargetFromLocation")
     public boolean addOrUpdateWarpTargetFromLocation(String name, Vector3f location) {
@@ -109,14 +110,14 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * Puts a warp target of this name on the body at a fixed place, facing Yaw — Unreal's
-     * {@code AddOrUpdateWarpTargetFromLocationAndRotation}. Replaces one already there.
+     * Puts a warp target of this name on the body at a fixed place, facing Yaw. Replaces one already there.
      *
      * @param name     the warp target's name, as a warp notify names it
      * @param location where, in the level
      * @param yaw      the body yaw, in degrees, the body ends up facing there
      * @return false when refused: an empty name, or the body carries as many targets as it can
-     * @implNote A yaw where Unreal takes a whole rotation: a warp here turns the body about the vertical only.
+     * @implNote Unreal's {@code AddOrUpdateWarpTargetFromLocationAndRotation}. A yaw where Unreal takes a whole
+     * rotation: a warp here turns the body about the vertical only.
      */
     @ScriptCallable(name = "addOrUpdateWarpTargetFromLocationAndYaw")
     public boolean addOrUpdateWarpTargetFromLocationAndYaw(String name, Vector3f location, float yaw) {
@@ -124,8 +125,7 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * Puts a warp target of this name on the body at an entity, or at a bone of it — Unreal's
-     * {@code AddOrUpdateWarpTargetFromComponent}. Replaces one already there.
+     * Puts a warp target of this name on the body at an entity, or at a bone of it. Replaces one already there.
      *
      * @param name           the warp target's name, as a warp notify names it
      * @param entity         the entity to warp to
@@ -136,6 +136,7 @@ public class MotionWarpingComponent extends ESComponent {
      * @param offset         {@code x} forward, {@code y} up, {@code z} right, per the direction
      * @param rotationOffset degrees added to the facing
      * @return false when refused: an empty name, no entity, or the body carries as many targets as it can
+     * @implNote Unreal's {@code AddOrUpdateWarpTargetFromComponent}.
      */
     @ScriptCallable(name = "addOrUpdateWarpTargetFromEntity")
     public boolean addOrUpdateWarpTargetFromEntity(
@@ -161,10 +162,11 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * Removes the warp target of this name — Unreal's {@code RemoveWarpTarget} — and its switch-off conditions.
+     * Removes the warp target of this name and its switch-off conditions.
      *
      * @param name the warp target's name
      * @return whether there was one
+     * @implNote Unreal's {@code RemoveWarpTarget}.
      */
     @ScriptCallable
     public boolean removeWarpTarget(String name) {
@@ -177,10 +179,11 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * Removes the warp targets of these names — Unreal's {@code RemoveWarpTargets} — and their switch-off conditions.
+     * Removes the warp targets of these names and their switch-off conditions.
      *
      * @param names the warp targets' names
      * @return how many there were
+     * @implNote Unreal's {@code RemoveWarpTargets}.
      */
     @ScriptCallable
     public int removeWarpTargets(List<String> names) {
@@ -201,10 +204,11 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * Removes every warp target on the body and their switch-off conditions — Unreal's {@code RemoveAllWarpTargets}.
-     * A condition attached to a name no target has yet stays, as there.
+     * Removes every warp target on the body and their switch-off conditions. A condition attached to a name no
+     * target has yet stays.
      *
      * @return how many targets there were
+     * @implNote Unreal's {@code RemoveAllWarpTargets}, which keeps such a condition too.
      */
     @ScriptCallable
     public int removeAllWarpTargets() {
@@ -219,11 +223,12 @@ public class MotionWarpingComponent extends ESComponent {
     }
 
     /**
-     * The warp target of this name as it stands — Unreal's {@code FindWarpTarget}, with execution pins as Unreal's
-     * has: read its place, facing and whether it follows off the target itself; nothing when there is none.
+     * The warp target of this name as it stands: read its place, facing and whether it follows off the target
+     * itself; nothing when there is none.
      *
      * @param name the warp target's name
      * @return the target, or nothing
+     * @implNote Unreal's {@code FindWarpTarget}, with execution pins as Unreal's has.
      */
     @Nullable
     @ScriptCallable
@@ -239,11 +244,12 @@ public class MotionWarpingComponent extends ESComponent {
     // ---- switch-off conditions: Unreal's AddSwitchOffCondition / RemoveSwitchOffConditions ----
 
     /**
-     * Attaches a switch-off condition to the warp target of this name — Unreal's {@code AddSwitchOffCondition}.
-     * Judged every tick while the body solves; its effect lands on the target.
+     * Attaches a switch-off condition to the warp target of this name. Judged every tick while the body solves; its
+     * effect lands on the target.
      *
      * @param targetName the warp target's name
      * @param condition  what to judge — one of the Create Switch Off … Condition functions'
+     * @implNote Unreal's {@code AddSwitchOffCondition}.
      */
     @ScriptCallable
     public void addSwitchOffCondition(String targetName, @Nullable SwitchOffCondition condition) {

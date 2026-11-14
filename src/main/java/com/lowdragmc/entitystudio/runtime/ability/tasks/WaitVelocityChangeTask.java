@@ -46,7 +46,7 @@ public final class WaitVelocityChangeTask implements AbilityTask {
     }
 
     /**
-     * Waits until the body moves fast enough along a direction — Unreal's {@code CreateWaitVelocityChange}.
+     * Waits until the body moves fast enough along a direction.
      *
      * @param owningAbility    the ability it waits in
      * @param direction        the direction, any length

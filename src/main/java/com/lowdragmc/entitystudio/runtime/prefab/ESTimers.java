@@ -174,10 +174,11 @@ public final class ESTimers {
     // ---- steering ----
 
     /**
-     * Stops the timer — Unreal's {@code Clear and Invalidate Timer by Handle}.
+     * Stops the timer for good: afterwards its handle finds no timer.
      *
      * @param handle what {@code Set Timer by Event} handed back
      * @return false when there was none by that handle
+     * @implNote Unreal's {@code Clear and Invalidate Timer by Handle}.
      */
     @ScriptCallable(name = "clearTimer")
     public boolean clear(Handle handle) {
@@ -210,10 +211,11 @@ public final class ESTimers {
     }
 
     /**
-     * Stops the timer counting until it is unpaused — Unreal's {@code Pause Timer by Handle}.
+     * Stops the timer counting until it is unpaused.
      *
      * @param handle what {@code Set Timer by Event} handed back
      * @return false when there was none by that handle
+     * @implNote Unreal's {@code Pause Timer by Handle}.
      */
     @ScriptCallable(name = "pauseTimer")
     public boolean pause(Handle handle) {
@@ -226,10 +228,11 @@ public final class ESTimers {
     }
 
     /**
-     * Lets a paused timer go on from where it was paused — Unreal's {@code Unpause Timer by Handle}.
+     * Lets a paused timer go on from where it was paused.
      *
      * @param handle what {@code Set Timer by Event} handed back
      * @return false when there was none by that handle
+     * @implNote Unreal's {@code Unpause Timer by Handle}.
      */
     @ScriptCallable(name = "unpauseTimer")
     public boolean unpause(Handle handle) {
@@ -244,9 +247,10 @@ public final class ESTimers {
     // ---- asking ----
 
     /**
-     * Whether a timer by that handle is still set, paused or not — Unreal's {@code Does Timer Exist by Handle}.
+     * Whether a timer by that handle is still set, paused or not.
      *
      * @param handle what {@code Set Timer by Event} handed back
+     * @implNote Unreal's {@code Does Timer Exist by Handle}.
      */
     @ScriptCallable(name = "doesTimerExist", pure = true)
     public boolean exists(Handle handle) {
@@ -254,9 +258,10 @@ public final class ESTimers {
     }
 
     /**
-     * Whether the timer is set and not paused — Unreal's {@code Is Timer Active by Handle}.
+     * Whether the timer is set and not paused.
      *
      * @param handle what {@code Set Timer by Event} handed back
+     * @implNote Unreal's {@code Is Timer Active by Handle}.
      */
     @ScriptCallable(name = "isTimerActive", pure = true)
     public boolean isActive(Handle handle) {
@@ -265,9 +270,10 @@ public final class ESTimers {
     }
 
     /**
-     * Whether the timer is set and paused — Unreal's {@code Is Timer Paused by Handle}.
+     * Whether the timer is set and paused.
      *
      * @param handle what {@code Set Timer by Event} handed back
+     * @implNote Unreal's {@code Is Timer Paused by Handle}.
      */
     @ScriptCallable(name = "isTimerPaused", pure = true)
     public boolean isPaused(Handle handle) {
@@ -276,10 +282,10 @@ public final class ESTimers {
     }
 
     /**
-     * Seconds until it next fires — Unreal's {@code Get Timer Remaining Time by Handle}, and its answers where there
-     * is none: 0 for a handle never set, -1 for a timer that is gone.
+     * Seconds until it next fires; 0 for a handle never set, -1 for a timer that is gone.
      *
      * @param handle what {@code Set Timer by Event} handed back
+     * @implNote Unreal's {@code Get Timer Remaining Time by Handle}, its 0 and -1 answers included.
      */
     @ScriptCallable(name = "getTimerRemaining", pure = true)
     public float remaining(Handle handle) {
@@ -291,10 +297,10 @@ public final class ESTimers {
     }
 
     /**
-     * Seconds since it was set or last fired — Unreal's {@code Get Timer Elapsed Time by Handle}: 0 for a handle
-     * never set, -1 for a timer that is gone.
+     * Seconds since it was set or last fired; 0 for a handle never set, -1 for a timer that is gone.
      *
      * @param handle what {@code Set Timer by Event} handed back
+     * @implNote Unreal's {@code Get Timer Elapsed Time by Handle}.
      */
     @ScriptCallable(name = "getTimerElapsed", pure = true)
     public float elapsed(Handle handle) {
@@ -317,9 +323,11 @@ public final class ESTimers {
     }
 
     /**
-     * Seconds this clock has ticked — the tree's age in game time, Unreal's
-     * {@code GetGameTimeSinceCreation}. It starts from zero each time the prefab is instantiated, and counts in the
-     * prefab editor too, which ticks its document. The world's own clock is the World Time node.
+     * Seconds this clock has ticked — the tree's age in game time. It starts from zero each time the prefab is
+     * instantiated, and counts in the prefab editor too, which ticks its document. The world's own clock is the World
+     * Time node.
+     *
+     * @implNote Unreal's {@code GetGameTimeSinceCreation}.
      */
     @ScriptCallable(name = "getTimeSinceCreation", pure = true)
     public float now() {

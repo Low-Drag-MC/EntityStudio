@@ -184,8 +184,9 @@ public final class ScriptSense extends AISense {
     // ---- what its graph does ----
 
     /**
-     * The bodies of its listeners — Unreal's {@code GetAllListenerActors}: every body whose perception had this sense on
-     * when it started listening.
+     * The bodies of its listeners: every body whose perception had this sense on when it started listening.
+     *
+     * @implNote Unreal's {@code GetAllListenerActors}.
      */
     @ScriptCallable(pure = true)
     public List<Entity> getAllListenerActors() {
@@ -199,16 +200,19 @@ public final class ScriptSense extends AISense {
         return bodies;
     }
 
-    /** Its listeners — Unreal's {@code GetAllListenerComponents}. */
+    /**
+     * Its listeners.
+     *
+     * @implNote Unreal's {@code GetAllListenerComponents}.
+     */
     @ScriptCallable(pure = true)
     public List<AIPerceptionComponent> getAllListenerComponents() {
         return List.copyOf(listenerContainer);
     }
 
     /**
-     * Tells {@code listener} it perceived {@code source} with this sense — or lost it — as a built-in sense tells one;
-     * Unreal's Blueprint sense has no way to, which leaves it nothing to sense with. Only a listener with this sense on
-     * hears it.
+     * Tells {@code listener} it perceived {@code source} with this sense — or lost it — as a built-in sense tells one.
+     * Only a listener with this sense on hears it.
      *
      * @param listener           the perception told
      * @param source             what it perceived
@@ -217,6 +221,7 @@ public final class ScriptSense extends AISense {
      * @param receiverLocation   where the listener was; the zero vector for its eyes
      * @param tag                what kind, for whoever is told to tell apart
      * @param successfullySensed perceived; off, lost
+     * @implNote Not in Unreal: its Blueprint sense has no way to, which leaves it nothing to sense with.
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void registerStimulus(

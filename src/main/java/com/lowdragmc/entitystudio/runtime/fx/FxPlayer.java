@@ -22,16 +22,18 @@ import org.jetbrains.annotations.Nullable;
 public interface FxPlayer {
 
     /**
-     * Starts the FX, or restarts it when it is already playing — Unreal's {@code Activate (bReset)} on a Niagara
-     * component. Nothing on a server, where no effect is drawn.
+     * Starts the FX, or restarts it when it is already playing. Nothing on a server, where no effect is drawn.
+     *
+     * @implNote Unreal's {@code Activate (bReset)} on a Niagara component.
      */
     @ScriptCallable(name = "playFX")
     void play();
 
     /**
-     * Stops the FX — Unreal's {@code Deactivate}.
+     * Stops the FX.
      *
      * @param force drop what is visible at once, rather than let it drain
+     * @implNote Unreal's {@code Deactivate}.
      */
     @ScriptCallable(name = "stopFX")
     void stop(boolean force);
@@ -45,34 +47,39 @@ public interface FxPlayer {
     @ScriptCallable(name = "getComponentFX", pure = true)
     FxHandle instance();
 
-    /** The FX this component plays, by its id — Unreal's {@code Get Niagara System Asset}. */
+    /**
+     * The FX this component plays, by its id.
+     *
+     * @implNote Unreal's {@code Get Niagara System Asset}.
+     */
     @ScriptCallable(name = "getFXAsset", pure = true, keywords = "get niagara system asset")
     @ScriptPin(kind = "fx")
     String fx();
 
     /**
-     * Makes this component play another FX — Unreal's {@code Set Niagara System Asset}. What was showing goes at
-     * once; the new FX starts if the old one was playing, or if Play On Enable is on. The same FX again changes
-     * nothing.
+     * Makes this component play another FX. What was showing goes at once; the new FX starts if the old one was
+     * playing, or if Play On Enable is on. The same FX again changes nothing.
      *
      * @param fx the FX's id, {@code photon:test} say; empty plays nothing
-     * @implNote As {@code UNiagaraComponent::SetAsset}: the same asset returns, the instance is destroyed, and
-     * {@code bAutoActivate || bWasActive} activates the new one.
+     * @implNote Unreal's {@code Set Niagara System Asset}, as {@code UNiagaraComponent::SetAsset}: the same asset
+     * returns, the instance is destroyed, and {@code bAutoActivate || bWasActive} activates the new one.
      */
     @ScriptCallable(name = "setFXAsset", keywords = "set niagara system asset")
     void setFx(@ScriptPin(kind = "fx") String fx);
 
     /**
-     * Whether the FX starts when the component does — Unreal's {@code bAutoActivate}, which Set FX Asset reads
-     * too.
+     * Whether the FX starts when the component does; Set FX Asset reads it too.
+     *
+     * @implNote Unreal's {@code bAutoActivate}.
      */
     @ScriptCallable(pure = true, keywords = "auto activate")
     boolean playOnEnable();
 
     /**
-     * Sets Play On Enable — Unreal's {@code Set Auto Activate}. Nothing starts or stops now.
+     * Sets Play On Enable. Nothing starts or stops now.
      *
      * @param playOnEnable start with the component
+     * @implNote Unreal's {@code Set Auto Activate}.
      */
     @ScriptCallable(keywords = "set auto activate")
     void setPlayOnEnable(boolean playOnEnable);

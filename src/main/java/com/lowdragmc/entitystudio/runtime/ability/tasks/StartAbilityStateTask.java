@@ -55,8 +55,8 @@ public final class StartAbilityStateTask implements AbilityTask {
     }
 
     /**
-     * Puts the ability in a named state until it is ended or interrupted — Unreal's {@code StartAbilityState}. End it
-     * with End Ability State: ended or confirmed by task name instead, it says neither, as in Unreal.
+     * Puts the ability in a named state until it is ended or interrupted. End it with End Ability State: ended or
+     * confirmed by task name instead, it says neither.
      *
      * @param owningAbility   the ability it waits in
      * @param stateName       the state's name, which is also the task's

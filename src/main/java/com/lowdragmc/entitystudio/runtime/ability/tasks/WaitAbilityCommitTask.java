@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitAbilityCommitTask implements AbilityTask {
 
     /**
-     * What On Commit hands over — Unreal's {@code FWaitAbilityCommitDelegate}.
+     * What On Commit hands over.
      *
      * @param activatedAbility the run that committed
      */
@@ -65,7 +65,7 @@ public final class WaitAbilityCommitTask implements AbilityTask {
     }
 
     /**
-     * Waits for an ability carrying a tag, and not another, to commit — Unreal's {@code WaitForAbilityCommit}.
+     * Waits for an ability carrying a tag, and not another, to commit.
      *
      * @param owningAbility the ability it waits in
      * @param withTag       one of its asset tags must be this, or under it; none, any
@@ -83,7 +83,7 @@ public final class WaitAbilityCommitTask implements AbilityTask {
     }
 
     /**
-     * Waits for an ability whose asset tags match a query to commit — Unreal's {@code WaitForAbilityCommit_Query}.
+     * Waits for an ability whose asset tags match a query to commit.
      *
      * @param owningAbility the ability it waits in
      * @param query         what its asset tags must match

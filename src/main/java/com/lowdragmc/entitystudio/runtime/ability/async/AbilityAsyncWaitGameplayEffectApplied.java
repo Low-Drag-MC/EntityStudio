@@ -78,9 +78,8 @@ public final class AbilityAsyncWaitGameplayEffectApplied extends AbilityAsync {
     }
 
     /**
-     * Waits until an effect is applied to a body that passes every filter given — Unreal's
-     * {@code WaitGameplayEffectAppliedToActor}. On Applied fires for each until the action is ended, or once with
-     * Trigger Once.
+     * Waits until an effect is applied to a body that passes every filter given. On Applied fires for each until the
+     * action is ended, or once with Trigger Once.
      *
      * @param host                   the run holding it
      * @param targetActor            the body to listen to; unwired, the script's own

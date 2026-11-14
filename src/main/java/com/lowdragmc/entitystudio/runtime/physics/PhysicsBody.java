@@ -84,13 +84,13 @@ public final class PhysicsBody {
         return level;
     }
 
-    /** Whether the body is still there — Unreal's {@code IsValid}: a crate broken, or its level gone, is not. */
+    /** Whether the body is still there: a crate broken, or its level gone, is not. */
     @ScriptCallable(pure = true)
     public boolean isValid() {
         return body.isValid();
     }
 
-    /** Whether the physics moves it rather than something placing it — Unreal's {@code IsSimulatingPhysics}. */
+    /** Whether the physics moves it rather than something placing it. */
     @ScriptCallable(pure = true)
     public boolean isSimulatingPhysics() {
         if (!body.isValid()) {
@@ -99,7 +99,7 @@ public final class PhysicsBody {
         return SyncedBodies.isReplica(body) ? SyncedBodies.isDynamicOnServer(body) : body.type() == BodyType.DYNAMIC;
     }
 
-    /** How heavy it is — Unreal's {@code GetMass}. */
+    /** How heavy it is. */
     @ScriptCallable(pure = true)
     public float getMass() {
         if (!body.isValid()) {
@@ -112,7 +112,7 @@ public final class PhysicsBody {
         return mass.mass;
     }
 
-    /** Where its centre of mass is, in the level — Unreal's {@code GetCenterOfMass}. */
+    /** Where its centre of mass is, in the level. */
     // a place in the level is in doubles everywhere a script is handed one: a float is a block apart at
     // eight million
     @ScriptCallable(pure = true)
@@ -120,13 +120,17 @@ public final class PhysicsBody {
         return body.isValid() ? body.worldCenter(new Vector3d()) : new Vector3d();
     }
 
-    /** Where it is, in the level — Unreal's {@code GetComponentLocation}. */
+    /**
+     * Where it is, in the level.
+     *
+     * @implNote Unreal's {@code GetComponentLocation}.
+     */
     @ScriptCallable(pure = true)
     public Vector3d getWorldLocation() {
         return body.isValid() ? body.position(new Vector3d()) : new Vector3d();
     }
 
-    /** How fast it moves, blocks per second — Unreal's {@code GetPhysicsLinearVelocity}. */
+    /** How fast it moves, blocks per second. */
     @ScriptCallable(pure = true)
     public Vector3f getPhysicsLinearVelocity() {
         Vector3f out = new Vector3f();
@@ -140,7 +144,7 @@ public final class PhysicsBody {
         return out;
     }
 
-    /** How fast it turns, radians per second about each axis — Unreal's {@code GetPhysicsAngularVelocityInRadians}. */
+    /** How fast it turns, radians per second about each axis. */
     @ScriptCallable(pure = true)
     public Vector3f getPhysicsAngularVelocityInRadians() {
         Vector3f out = new Vector3f();
@@ -154,15 +158,15 @@ public final class PhysicsBody {
         return out;
     }
 
-    /** Whether it is awake — Unreal's {@code IsAnyRigidBodyAwake}. A sleeping body moves only when something wakes it. */
+    /** Whether it is awake. A sleeping body moves only when something wakes it. */
     @ScriptCallable(pure = true)
     public boolean isAnyRigidBodyAwake() {
         return body.isValid() && body.isAwake();
     }
 
     /**
-     * Pushes it through its centre of mass — Unreal's {@code AddImpulse}: a change of momentum at once, or with
-     * {@code velChange} a change of velocity whatever it weighs.
+     * Pushes it through its centre of mass: a change of momentum at once, or with {@code velChange} a change of
+     * velocity whatever it weighs.
      *
      * @param impulse   mass times blocks per second; blocks per second with {@code velChange}
      * @param velChange the impulse is a change of velocity, its mass left out
@@ -181,7 +185,7 @@ public final class PhysicsBody {
     }
 
     /**
-     * Pushes it at a point, which turns it too — Unreal's {@code AddImpulseAtLocation}: where a blow lands.
+     * Pushes it at a point, which turns it too: where a blow lands.
      *
      * @param impulse  mass times blocks per second
      * @param location where, in the level
@@ -199,8 +203,7 @@ public final class PhysicsBody {
     }
 
     /**
-     * Pushes it through its centre of mass for the next tick — Unreal's {@code AddForce}: asked every tick, a steady
-     * push; once, a tick's worth.
+     * Pushes it through its centre of mass for the next tick: asked every tick, a steady push; once, a tick's worth.
      *
      * @param force       mass times blocks per second per second; blocks per second per second with {@code accelChange}
      * @param accelChange the force is an acceleration, its mass left out
@@ -211,7 +214,7 @@ public final class PhysicsBody {
     }
 
     /**
-     * Pushes it at a point for the next tick — Unreal's {@code AddForceAtLocation}.
+     * Pushes it at a point for the next tick.
      *
      * @param force    mass times blocks per second per second
      * @param location where, in the level
@@ -222,7 +225,7 @@ public final class PhysicsBody {
     }
 
     /**
-     * Turns it for the next tick — Unreal's {@code AddTorqueInRadians}.
+     * Turns it for the next tick.
      *
      * @param torque      about each axis, in the level; radians per second per second with {@code accelChange}
      * @param accelChange the torque is an angular acceleration, its inertia left out
@@ -233,7 +236,7 @@ public final class PhysicsBody {
     }
 
     /**
-     * Turns it at once — Unreal's {@code AddAngularImpulseInRadians}.
+     * Turns it at once.
      *
      * @param impulse   about each axis, in the level; radians per second with {@code velChange}
      * @param velChange the impulse is a change of angular velocity, its inertia left out
@@ -252,7 +255,7 @@ public final class PhysicsBody {
     }
 
     /**
-     * Sets how fast it moves — Unreal's {@code SetPhysicsLinearVelocity}.
+     * Sets how fast it moves.
      *
      * @param velocity     blocks per second
      * @param addToCurrent added to how fast it moves now
@@ -267,7 +270,7 @@ public final class PhysicsBody {
     }
 
     /**
-     * Sets how fast it turns — Unreal's {@code SetPhysicsAngularVelocityInRadians}.
+     * Sets how fast it turns.
      *
      * @param velocity     radians per second about each axis
      * @param addToCurrent added to how fast it turns now
@@ -281,7 +284,7 @@ public final class PhysicsBody {
         body.setAngularVelocity(to.x, to.y, to.z);
     }
 
-    /** Wakes it — Unreal's {@code WakeRigidBody}. */
+    /** Wakes it. */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void wakeRigidBody() {
         if (pushes()) {
@@ -289,7 +292,7 @@ public final class PhysicsBody {
         }
     }
 
-    /** Puts it to sleep, still until something wakes it — Unreal's {@code PutRigidBodyToSleep}. */
+    /** Puts it to sleep, still until something wakes it. */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void putRigidBodyToSleep() {
         if (pushes()) {

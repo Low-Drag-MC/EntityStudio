@@ -24,13 +24,19 @@ public final class TeleportEffect extends InstantMoveEffect {
     @ScriptProperty
     public Vector3d targetLocation = new Vector3d();
 
-    /** Keep the facing the body has; off turns it to Target Yaw. Unreal's {@code bUseActorRotation}. */
+    /**
+     * Keep the facing the body has; off turns it to Target Yaw.
+     *
+     * @implNote Unreal's {@code bUseActorRotation}.
+     */
     @ScriptProperty
     public boolean useActorRotation = true;
 
     /**
-     * Which way to face afterwards, degrees, when Use Actor Rotation is off. Unlike Unreal's Target Rotation, which
-     * is a whole rotator, this is a yaw only: the body turns about its up and keeps its pitch and roll.
+     * Which way to face afterwards, degrees, when Use Actor Rotation is off. A yaw only: the body turns about its up
+     * and keeps its pitch and roll.
+     *
+     * @implNote Unreal's {@code TargetRotation} is a whole rotator.
      */
     @ScriptProperty
     public float targetYaw;

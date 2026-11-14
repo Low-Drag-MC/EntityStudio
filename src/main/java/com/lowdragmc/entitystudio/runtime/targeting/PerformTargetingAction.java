@@ -32,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
 @ScriptClass(category = "es_targeting")
 public final class PerformTargetingAction implements ScriptTask {
 
-    /** The search finished — Unreal's {@code Targeted}. */
+    /** The search finished. */
     @ScriptDelegate
     public final MulticastDelegate<TargetingResults> targeted = new MulticastDelegate<>();
 
@@ -59,8 +59,7 @@ public final class PerformTargetingAction implements ScriptTask {
     }
 
     /**
-     * Runs a targeting preset from a body — Unreal's {@code PerformTargetingRequest}, which its menu calls
-     * {@code Perform Targeting Async Action}.
+     * Runs a targeting preset from a body.
      *
      * @param host              the run holding it
      * @param context           the run
@@ -69,6 +68,7 @@ public final class PerformTargetingAction implements ScriptTask {
      * @param useAsyncTargeting spread the search over ticks, 10 ms of each at most, answering later
      * @param instigator        who is responsible, when that is someone else — what "ignore the instigator" leaves out
      * @return the action, or nothing for a preset the library has not got or no body to search from
+     * @implNote Unreal's {@code PerformTargetingRequest}, which its menu calls {@code Perform Targeting Async Action}.
      */
     @ScriptCallable(name = "performTargetingAsyncAction", keywords = "perform targeting request")
     @Nullable
@@ -83,8 +83,7 @@ public final class PerformTargetingAction implements ScriptTask {
     }
 
     /**
-     * Runs a preset's filters and sorts over bodies found some other way — Unreal's {@code PerformFilteringRequest},
-     * which its menu calls {@code Perform Filtering Async Action}.
+     * Runs a preset's filters and sorts over bodies found some other way.
      *
      * @param host              the run holding it
      * @param context           the run
@@ -94,6 +93,7 @@ public final class PerformTargetingAction implements ScriptTask {
      * @param inTargets         the bodies to start from
      * @param instigator        who is responsible, when that is someone else — what "ignore the instigator" leaves out
      * @return the action, or nothing for a preset the library has not got or no body to search from
+     * @implNote Unreal's {@code PerformFilteringRequest}, which its menu calls {@code Perform Filtering Async Action}.
      */
     @ScriptCallable(name = "performFilteringAsyncAction", keywords = "perform filtering request")
     @Nullable
@@ -109,9 +109,8 @@ public final class PerformTargetingAction implements ScriptTask {
     }
 
     /**
-     * Runs a targeting preset now and hands over what it found — Unreal's {@code ExecuteTargetingRequest}, whose
-     * completion is told before it returns; here what it found is what it returns. For a script that holds no task —
-     * a montage notify's — where Perform Targeting Async Action could not wait on anything.
+     * Runs a targeting preset now and returns what it found. For a script that holds no task — a montage notify's —
+     * where Perform Targeting Async Action could not wait on anything.
      *
      * @param context         the run
      * @param sourceActor     the body to search from; unwired, the script's own
@@ -119,6 +118,8 @@ public final class PerformTargetingAction implements ScriptTask {
      * @param inTargets       bodies to run the preset's filters and sorts over rather than select; empty to select
      * @param instigator      who is responsible, when that is someone else — what "ignore the instigator" leaves out
      * @return what the search found; nothing found for a preset the library has not got or no body to search from
+     * @implNote Unreal's {@code ExecuteTargetingRequest}, whose completion is told before it returns; here what it
+     *           found is what it returns.
      */
     @ScriptCallable(keywords = {"perform targeting", "find targets"})
     public static TargetingResults executeTargetingRequest(
@@ -186,8 +187,7 @@ public final class PerformTargetingAction implements ScriptTask {
                     null, instigator != null ? instigator : tree.instigator(), tree.levelOrigin(1f), "", null);
         }
         WarnOnce.warn(
-                "targeting-no-source",
-                "[es] Perform Targeting has no body to search from — Unreal's hands back nothing then too");
+                "targeting-no-source", "[es] Perform Targeting has no body to search from, so it hands back nothing");
         return null;
     }
 

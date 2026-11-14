@@ -1202,8 +1202,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Plays a montage — Unreal's {@code Montage_Play}: no callbacks, so it works where a task cannot be held (a notify's
-     * script); {@code Play Montage} is the one that calls back. Under a prediction key where a play wants one.
+     * Plays a montage, with no callbacks, so it works where a task cannot be held (a notify's script);
+     * {@code Play Montage} is the one that calls back. Under a prediction key where a play wants one.
      *
      * @param montageToPlay          the montage
      * @param inPlayRate             how fast
@@ -1211,8 +1211,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * @param inTimeToStartMontageAt where to start, in seconds
      * @param stopAllMontages        stop whatever else plays in the montage's group first
      * @return the montage's length or its duration, as asked; 0 when nothing played
-     * @implNote The duration is the length over the rate, signed, as Unreal's (which also multiplies the montage's own
-     * rate scale — ours have none). At a rate of 0 it answers the length, where Unreal's divides by zero.
+     * @implNote Unreal's {@code Montage_Play}. The duration is the length over the rate, signed, as Unreal's (which
+     * also multiplies the montage's own rate scale — ours have none). At a rate of 0 it answers the length, where
+     * Unreal's divides by zero.
      */
     @ScriptCallable(category = "es_montage")
     public float montagePlay(
@@ -1242,11 +1243,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Blends a montage out — Unreal's {@code Montage_Stop}: the playing instance of the montage named, or every playing
-     * one with none named.
+     * Blends a montage out: the playing instance of the montage named, or every playing one with none named.
      *
      * @param inBlendOutTime how long the blend-out takes, in seconds; below zero, the montage's own
      * @param montage        which
+     * @implNote Unreal's {@code Montage_Stop}.
      */
     @ScriptCallable(category = "es_montage")
     public void montageStop(
@@ -1259,12 +1260,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Jumps a playing montage to a section — Unreal's {@code Montage_JumpToSection}: to its start, or its end when
-     * playing backwards. The copy steering the body jumps ahead of the server it is about to ask, as it plays ahead of
-     * it: the jump is a prediction, and the server's older records do not pull it back.
+     * Jumps a playing montage to a section: to its start, or its end when playing backwards. The copy steering the body
+     * jumps ahead of the server it is about to ask, as it plays ahead of it: the jump is a prediction, and the server's
+     * older records do not pull it back.
      *
      * @param sectionName the section
      * @param montage     which; empty for the one playing
+     * @implNote Unreal's {@code Montage_JumpToSection}.
      */
     @ScriptCallable(category = "es_montage")
     public void montageJumpToSection(
@@ -1278,15 +1280,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Relinks which section plays after another — Unreal's {@code Montage_SetNextSection}: a combo's next swing queued
-     * while this one plays. An empty next section unlinks; one that names no section of the montage is refused and the
-     * link is kept, where Unreal's unlinks.
+     * Relinks which section plays after another: a combo's next swing queued while this one plays. An empty next
+     * section unlinks; one that names no section of the montage is refused and the link is kept.
      *
      * @param sectionNameToChange the section whose next one changes
      * @param nextSection         what plays after it
      * @param montage             which; empty for the one playing
-     * @implNote Unreal's {@code SetNextSectionID} checks only the section being changed; an unknown next name becomes
-     * {@code INDEX_NONE} there, an unlink. Refused here because a typo would silently cut a combo chain.
+     * @implNote Unreal's {@code Montage_SetNextSection}. Its {@code SetNextSectionID} checks only the section being
+     * changed; an unknown next name becomes {@code INDEX_NONE} there, an unlink. Refused here because a typo would
+     * silently cut a combo chain.
      */
     @ScriptCallable(category = "es_montage")
     public void montageSetNextSection(
@@ -1307,10 +1309,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Whether a montage is playing and not blending out — Unreal's {@code Montage_IsPlaying}; with none named, whether
-     * any is.
+     * Whether a montage is playing and not blending out; with none named, whether any is.
      *
      * @param montage which
+     * @implNote Unreal's {@code Montage_IsPlaying}.
      */
     @ScriptCallable(category = "es_montage", pure = true)
     public boolean montageIsPlaying(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
@@ -1319,9 +1321,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Whether a montage is on and not blending out, paused or not — Unreal's {@code Montage_IsActive}.
+     * Whether a montage is on and not blending out, paused or not.
      *
      * @param montage which; empty for any
+     * @implNote Unreal's {@code Montage_IsActive}.
      */
     @ScriptCallable(category = "es_montage", pure = true)
     public boolean montageIsActive(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
@@ -1330,12 +1333,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Changes the speed of a montage already playing — Unreal's {@code Montage_SetPlayRate}; with none named, of every
-     * active one. Replicated as state, not as a call: a server's change reaches the clients on the next update, and an
-     * owning client that changes it alone is pulled back to the server's rate.
+     * Changes the speed of a montage already playing; with none named, of every active one. Replicated as state, not
+     * as a call: a server's change reaches the clients on the next update, and an owning client that changes it alone
+     * is pulled back to the server's rate.
      *
      * @param montage     which
      * @param newPlayRate 1 is normal speed; below zero plays backwards
+     * @implNote Unreal's {@code Montage_SetPlayRate}.
      */
     @ScriptCallable(category = "es_montage")
     public void montageSetPlayRate(
@@ -1348,10 +1352,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The speed a montage is playing at, 0 when it is not playing — Unreal's {@code Montage_GetPlayRate}. A montage
-     * frozen at rate 0 answers 0 as well; Montage Is Playing tells the two apart.
+     * The speed a montage is playing at, 0 when it is not playing. A montage frozen at rate 0 answers 0 as well;
+     * Montage Is Playing tells the two apart.
      *
      * @param montage which; empty for the one playing
+     * @implNote Unreal's {@code Montage_GetPlayRate}.
      */
     @ScriptCallable(category = "es_montage", pure = true)
     public float montageGetPlayRate(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
@@ -1360,9 +1365,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Where a playing montage is, in seconds, 0 when it is not playing — Unreal's {@code Montage_GetPosition}.
+     * Where a playing montage is, in seconds, 0 when it is not playing.
      *
      * @param montage which; empty for the one playing
+     * @implNote Unreal's {@code Montage_GetPosition}.
      */
     @ScriptCallable(category = "es_montage", pure = true)
     public float montageGetPosition(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
@@ -1371,10 +1377,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Moves a playing montage to a point, in seconds — Unreal's {@code Montage_SetPosition}.
+     * Moves a playing montage to a point, in seconds.
      *
      * @param montage     which; empty for the one playing
      * @param newPosition where
+     * @implNote Unreal's {@code Montage_SetPosition}.
      */
     @ScriptCallable(category = "es_montage")
     public void montageSetPosition(
@@ -1386,9 +1393,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The section a playing montage is in, empty when it is not playing — Unreal's {@code Montage_GetCurrentSection}.
+     * The section a playing montage is in, empty when it is not playing.
      *
      * @param montage which; empty for the one playing
+     * @implNote Unreal's {@code Montage_GetCurrentSection}.
      */
     @ScriptCallable(category = "es_montage", pure = true)
     public String montageGetCurrentSection(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
@@ -1397,8 +1405,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Whether any montage is on at all, paused or blending out included — Unreal's {@code IsAnyMontagePlaying}. Montage
-     * Is Playing with no montage named leaves those two out.
+     * Whether any montage is on at all, paused or blending out included. Montage Is Playing with no montage named
+     * leaves those two out.
+     *
+     * @implNote Unreal's {@code IsAnyMontagePlaying}.
      */
     @ScriptCallable(category = "es_montage", pure = true)
     public boolean isAnyMontagePlaying() {
@@ -3443,12 +3453,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private static final double TELEPORT_DISTANCE = 8.0;
 
     /**
-     * Resets the physics of this body's Rigid Body nodes at their next evaluation — Unreal's
-     * {@code ResetAnimInstanceDynamics}: after moving the body somewhere by hand, so what hangs off it is not dragged
-     * across the gap.
+     * Resets the physics of this body's Rigid Body nodes at their next evaluation: after moving the body somewhere by
+     * hand, so what hangs off it is not dragged across the gap.
      *
      * @param type TeleportPhysics carries the bodies along with the body as they hang now; ResetPhysics puts them back
      *             to the animation, still
+     * @implNote Unreal's {@code ResetAnimInstanceDynamics}.
      */
     @ScriptCallable(category = "es_physics")
     public void resetAnimInstanceDynamics(RigidBodyTeleportType type) {
@@ -3459,11 +3469,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Keeps the pose as it is drawn now under a name, for this blueprint's Pose Snapshot nodes of that name — Unreal's
-     * {@code SavePoseSnapshot}: a body that lay as a ragdoll keeps where it lies, and its getting up blends out of it.
-     * One per name; saving again replaces it.
+     * Keeps the pose as it is drawn now under a name, for this blueprint's Pose Snapshot nodes of that name: a body
+     * that lay as a ragdoll keeps where it lies, and its getting up blends out of it. One per name; saving again
+     * replaces it.
      *
      * @param snapshotName the name the Pose Snapshot node reads
+     * @implNote Unreal's {@code SavePoseSnapshot}.
      */
     @ScriptCallable(category = "es_animation")
     public void savePoseSnapshot(String snapshotName) {

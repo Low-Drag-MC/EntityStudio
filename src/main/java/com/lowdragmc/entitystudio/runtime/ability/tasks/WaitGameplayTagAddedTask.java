@@ -27,8 +27,7 @@ public final class WaitGameplayTagAddedTask extends WaitGameplayTagTask {
     }
 
     /**
-     * Waits until a tag is on the body — Unreal's {@code WaitGameplayTagAdd}. At once when it already is; then, unless
-     * only once, every time it comes back.
+     * Waits until a tag is on the body. At once when it already is; then, unless only once, every time it comes back.
      *
      * @param owningAbility            the ability it waits in
      * @param tag                      the tag — or one under it

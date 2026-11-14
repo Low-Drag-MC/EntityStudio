@@ -248,11 +248,12 @@ public final class DebugDraw {
     }
 
     /**
-     * Every persistent debug line in the script's level, gone — Unreal's {@code FlushPersistentDebugLines}: what the
-     * Persistent debug type draws stays until this. Each side flushes its own level, as each side drew into its own.
-     * From chat: {@code /es collision flushpersistentdebuglines}.
+     * Every persistent debug line in the script's level, gone: what the Persistent debug type draws stays until this.
+     * Each side flushes its own level, as each side drew into its own. From chat:
+     * {@code /es collision flushpersistentdebuglines}.
      *
      * @param context the run, whose level it is
+     * @implNote Unreal's {@code FlushPersistentDebugLines}.
      */
     @ScriptCallable(name = "flushPersistentDebugLines", category = "es_collision")
     public static void flushPersistent(ScriptContext context) {

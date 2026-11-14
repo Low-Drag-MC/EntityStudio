@@ -149,7 +149,7 @@ public final class ESTransform implements ITransform, IConfigurable {
      * Scales this object within its parent — the Inspector's Scale row.
      *
      * <p>Local only: there is no Set World Scale. Get World Scale is the product of every parent's scale, which can be
-     * read but not written, as Unity's lossy scale.
+     * read but not written.
      *
      * @param scale the three factors
      * @implNote No world write because "set it to 2" could only be honoured by dividing the parents' product out, and
@@ -235,8 +235,10 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * Every parent's scale multiplied together — Unity's {@code lossyScale}, Unreal's {@code GetWorldScale3D}. A
-     * prefab mounted to fit its body's height includes the scale that fits it. Read only: see Set Local Scale.
+     * Every parent's scale multiplied together. A prefab mounted to fit its body's height includes the scale that fits
+     * it. Read only: see Set Local Scale.
+     *
+     * @implNote Unity's {@code lossyScale}, Unreal's {@code GetWorldScale3D}.
      */
     @ScriptCallable(name = "getWorldScale", pure = true)
     public Vector3f levelScale() {
@@ -265,16 +267,16 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * Places this object at a point in the level, leaving its children where they are relative to it — Unreal's
-     * {@code SetWorldLocation}, Unity's {@code transform.position}. The point is in the space Get World Position
-     * answers in, and is undone through the entity and every parent, so "put the sword tip here" works on a body
-     * that has turned.
+     * Places this object at a point in the level, leaving its children where they are relative to it. The point is in
+     * the space Get World Position answers in, and is undone through the entity and every parent, so "put the sword
+     * tip here" works on a body that has turned.
      *
      * <p>A bone an animation is driving cannot be moved, and says so rather than appearing to work: the next pose
      * would overwrite it. Same rule as the editor's gizmo.
      *
      * @param position where, in the level
      * @return whether it was written — false on a driven bone
+     * @implNote Unreal's {@code SetWorldLocation}, Unity's {@code transform.position}.
      */
     @ScriptCallable(
             name = "setWorldPosition",
@@ -289,11 +291,12 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * Turns this object to face a direction in the level — Unreal's {@code SetWorldRotation}. Refused on a bone an
-     * animation is driving, as Set World Position is.
+     * Turns this object to face a direction in the level. Refused on a bone an animation is driving, as Set World
+     * Position is.
      *
      * @param rotation x pitch, y yaw, z roll in degrees, in the level — the three Get World Rotation answers
      * @return whether it was written — false on a driven bone
+     * @implNote Unreal's {@code SetWorldRotation}.
      */
     @ScriptCallable(name = "setWorldRotation")
     public boolean setLevelRotationDegrees(Vector3f rotation) {

@@ -307,11 +307,11 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * Switches this component on or off — Unity's {@code Behaviour.enabled}, the switch on its bar in the Inspector.
-     * Off, a component stops ticking, a script stops hearing input, rpc and montage events, a renderer stops drawing.
+     * Switches this component on or off — the switch on its bar in the Inspector. Off, a component stops ticking, a
+     * script stops hearing input, rpc and montage events, a renderer stops drawing.
      *
      * @param enabled on or off
-     * @implNote Delivering {@link #onEnable} or {@link #onDisable} now.
+     * @implNote Delivering {@link #onEnable} or {@link #onDisable} now. Unity's {@code Behaviour.enabled}.
      */
     @ScriptCallable(name = "setComponentEnabled")
     public void setEnabled(boolean enabled) {

@@ -164,20 +164,22 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     // ------------------------------------------------------------------ morph targets (doc 31)
 
     /**
-     * Sets how far this renderer is deformed towards a named morph target — Unreal's
-     * {@code SetMorphTarget}.
+     * Sets how far this renderer is deformed towards a named morph target.
      *
      * <p>The name is not checked against the mesh: a weight for a name the mesh lacks is kept, and takes effect once
      * this renderer draws a mesh that has it.
      *
      * <p>From a script it reaches every renderer of the target — a character whose head and body are two
-     * meshes takes one call. It overrides an animation curve of the same name, as Unreal's does.
+     * meshes takes one call. It overrides an animation curve of the same name.
      *
-     * @param morph             the morph target's name — Unreal's {@code MorphTargetName}; empty sets nothing
+     * @param morph             the morph target's name; empty sets nothing
      * @param weight            how far, 0 to 1
      * @param removeZeroWeight  a weight of 0 takes the override away, handing the shape back to any curve that drives
-     *                          it — Unreal's {@code bRemoveZeroWeight}; off, it holds the shape at 0 over the curve
-     * @implNote A weight of zero is removed rather than stored, unless asked to be kept: the renderer walks the map to
+     *                          it; off, it holds the shape at 0 over the curve
+     * @implNote Unreal's {@code SetMorphTarget} ({@code MorphTargetName}, {@code bRemoveZeroWeight}), which overrides
+     * an animation curve too.
+     *
+     * <p>A weight of zero is removed rather than stored, unless asked to be kept: the renderer walks the map to
      * decide whether to take the morph path at all, and a table of zeroes would keep an entity on the per-entity buffer
      * path for ever after one expression had faded out.
      *
@@ -256,13 +258,14 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * The weight Set Morph Weight left on a named morph target — Unreal's {@code GetMorphTarget}, which reads only
-     * what was set, never an animation curve. Asked of the whole body
-     * the way Set Morph Weight reaches it: the first renderer at or below that has one set for the name answers.
+     * The weight Set Morph Weight left on a named morph target — only what was set, never an animation curve. Asked
+     * of the whole body the way Set Morph Weight reaches it: the first renderer at or below that has one set for the
+     * name answers.
      *
      * @param body  a renderer, or an object whose renderers to ask
      * @param morph the morph target's name
      * @return the weight; 0 when nothing there has one set
+     * @implNote Unreal's {@code GetMorphTarget}.
      */
     @ScriptCallable(name = "getMorphWeight", pure = true, category = "es_morph")
     public static float morphWeightOf(@ScriptPin(defaultToSelf = true) @Nullable ESTarget body, String morph) {
@@ -303,7 +306,9 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     /**
      * Forgets every scripted weight — what "back to the neutral face" means — and with them every override: curves
-     * drive what they drive again. Unreal's {@code ClearMorphTargets}.
+     * drive what they drive again.
+     *
+     * @implNote Unreal's {@code ClearMorphTargets}.
      */
     @ScriptCallable(each = true, category = "es_morph")
     public void clearMorphWeights() {
@@ -512,12 +517,12 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * Every scalar parameter of that name, on every material this renderer draws with — Unreal's
-     * {@code SetScalarParameterValueOnMaterials}: this renderer's alone, the material assets untouched. A
-     * material whose shader has no float parameter of the name is left as it is.
+     * Sets every scalar parameter of that name, on every material this renderer draws with: this renderer's alone, the
+     * material assets untouched. A material whose shader has no float parameter of the name is left as it is.
      *
      * @param parameterName  the parameter's name in the shader
      * @param parameterValue its value
+     * @implNote Unreal's {@code SetScalarParameterValueOnMaterials}.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setScalarParameterValueOnMaterials(String parameterName, float parameterValue) {
@@ -525,11 +530,13 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * Unreal's {@code SetVectorParameterValueOnMaterials}: every vector parameter of that name, the vector as
-     * a colour with full alpha — Unreal's vector parameters are four channels and it converts the same way.
+     * Sets every vector parameter of that name, on every material this renderer draws with, to the vector; one with
+     * four channels, a colour say, gets an alpha of 1.
      *
      * @param parameterName  the parameter's name in the shader
      * @param parameterValue its value, alpha 1
+     * @implNote Unreal's {@code SetVectorParameterValueOnMaterials}: Unreal's vector parameters are four channels and
+     *     it converts the same way.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setVectorParameterValueOnMaterials(String parameterName, Vector3f parameterValue) {
@@ -538,10 +545,12 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * Unreal's {@code SetColorParameterValueOnMaterials}: every vector parameter of that name — a tint, say.
+     * Sets every vector or colour parameter of that name, on every material this renderer draws with, to the colour —
+     * a tint, say.
      *
      * @param parameterName  the parameter's name in the shader
      * @param parameterValue the colour, red green blue alpha in x y z w; past 1 brighter than white
+     * @implNote Unreal's {@code SetColorParameterValueOnMaterials}.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setColorParameterValueOnMaterials(
@@ -619,12 +628,12 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     // ------------------------------------------------------------------ overlays (doc 48 §5.5)
 
     /**
-     * The first overlay that is set — Unreal's {@code GetOverlayMaterial}, which has only one; Get Overlay Materials
-     * gives the whole list.
+     * The first overlay that is set; Get Overlay Materials gives the whole list.
      *
      * @param getMaterialSlot read the slot's own overlays rather than this renderer's
      * @param slotIndex       which slot, when {@code getMaterialSlot}
      * @return the material's reference, or empty for none
+     * @implNote Unreal's {@code GetOverlayMaterial}, where there is only one overlay.
      */
     @ScriptCallable(pure = true, category = "es_material")
     public String getOverlayMaterial(boolean getMaterialSlot, int slotIndex) {
@@ -648,13 +657,13 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * Sets the overlay to that one material, or clears the overlays for an empty one — Unreal's
-     * {@code SetOverlayMaterial}. Like Unreal's at runtime, a change on this renderer only: not sent to the other
-     * side.
+     * Sets the overlay to that one material, or clears the overlays for an empty one. A change on this renderer only:
+     * not sent to the other side.
      *
      * @param newOverlayMaterial the material, or empty for none
      * @param setMaterialSlot    set one slot's overlays rather than this renderer's
      * @param slotIndex          which slot, when {@code setMaterialSlot}
+     * @implNote Unreal's {@code SetOverlayMaterial}, which at runtime is not replicated either.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setOverlayMaterial(
@@ -671,12 +680,12 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * Sets the whole list of overlays, drawn in order over the sections' own materials. An empty entry is
      * kept and draws nothing — it is the row an author has added and not filled in yet.
      *
-     * <p>A slot this renderer's mesh does not have is ignored, as Unreal grows its per-slot list only up to
-     * the mesh's material count.
+     * <p>A slot this renderer's mesh does not have is ignored.
      *
      * @param newOverlayMaterials the materials, in the order they are drawn
      * @param setMaterialSlot     set one slot's overlays rather than this renderer's
      * @param slotIndex           which slot, when {@code setMaterialSlot}
+     * @implNote The slot rule follows Unreal, which grows its per-slot list only up to the mesh's material count.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setOverlayMaterials(List<String> newOverlayMaterials, boolean setMaterialSlot, int slotIndex) {
@@ -697,17 +706,21 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         invalidate();
     }
 
-    /** How far from the camera overlays are still drawn; 0 for always — Unreal's {@code GetOverlayMaterialMaxDrawDistance}. */
+    /**
+     * How far from the camera overlays are still drawn; 0 for always.
+     *
+     * @implNote Unreal's {@code GetOverlayMaterialMaxDrawDistance}.
+     */
     @ScriptCallable(pure = true, category = "es_material")
     public float getOverlayMaterialMaxDrawDistance() {
         return overlayMaxDrawDistance;
     }
 
     /**
-     * Sets how far from the camera overlays are still drawn — Unreal's
-     * {@code SetOverlayMaterialMaxDrawDistance}.
+     * Sets how far from the camera overlays are still drawn.
      *
      * @param maxDrawDistance blocks from the camera, 0 for always
+     * @implNote Unreal's {@code SetOverlayMaterialMaxDrawDistance}.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setOverlayMaterialMaxDrawDistance(float maxDrawDistance) {

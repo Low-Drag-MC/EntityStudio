@@ -29,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitGameplayEffectAppliedToSelfTask extends WaitGameplayEffectAppliedTask {
 
     /**
-     * What one application hands over — Unreal's {@code FGameplayEffectAppliedSelfDelegate}.
+     * What one application hands over.
      *
      * @param source       the body whose effect it is — its instigator's, or nothing when it had none
      * @param specHandle   the application: its level, its context, its tags
@@ -77,9 +77,8 @@ public final class WaitGameplayEffectAppliedToSelfTask extends WaitGameplayEffec
     }
 
     /**
-     * Waits until an effect is applied to this body that passes every filter given — Unreal's
-     * {@code WaitGameplayEffectAppliedToSelf}. On Applied fires for each, until the ability ends, or once with
-     * Trigger Once.
+     * Waits until an effect is applied to this body that passes every filter given. On Applied fires for each, until
+     * the ability ends, or once with Trigger Once.
      *
      * @param owningAbility          the ability it waits in
      * @param sourceFilter           which bodies' effects count, by the body that applied it; none wired, every one
@@ -120,9 +119,8 @@ public final class WaitGameplayEffectAppliedToSelfTask extends WaitGameplayEffec
     }
 
     /**
-     * Waits until an effect is applied to this body that passes the filter and matches every tag query given — Unreal's
-     * {@code WaitGameplayEffectAppliedToSelf_Query}. An empty query asks nothing. On Applied fires for each, until the
-     * ability ends, or once with Trigger Once.
+     * Waits until an effect is applied to this body that passes the filter and matches every tag query given. An empty
+     * query asks nothing. On Applied fires for each, until the ability ends, or once with Trigger Once.
      *
      * @param owningAbility          the ability it waits in
      * @param sourceFilter           which bodies' effects count, by the body that applied it; none wired, every one

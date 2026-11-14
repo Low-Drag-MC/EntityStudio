@@ -21,8 +21,8 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 /**
- * What a cue is told — Unreal's {@code FGameplayCueParameters}, the part of it a notify here reads. A struct a script
- * makes and breaks, for the cue functions that take parameters (Execute GameplayCueWithParams On Owner and the like).
+ * What a cue is told. A struct a script makes and breaks, for the cue functions that take parameters (Execute
+ * GameplayCueWithParams On Owner and the like).
  *
  * @param normalizedMagnitude the effect's level placed in the cue's Min Level to Max Level range — {@code 0..1}, how
  *                            big to play it
@@ -34,12 +34,14 @@ import org.joml.Vector3dc;
  * @param gameplayEffectLevel the effect's level
  * @param abilityLevel        the level of the ability that played it
  * @param targetAttachComponent the object of the body's tree it plays on instead of the body — a montage's cue plays
- *                            on the object the montage animates, as Unreal's plays on its mesh; none for the body. An
- *                            object outside the body's own tree is ignored, and the cue plays on the body
+ *                            on the object the montage animates; none for the body. An object outside the body's own
+ *                            tree is ignored, and the cue plays on the body
  * @param matchedTagName      the tag the notify that plays it answers — the cue's own, or the nearest parent with one;
  *                            filled in as it is played
  * @param originalTag         the cue's own tag; filled in as it is played
- * @implNote {@code targetAttachComponent} crosses the wire as {@code NetObjects} names it — any mount's, on an entity;
+ * @implNote Unreal's {@code FGameplayCueParameters}, the part of it a notify here reads; a montage's cue goes on the
+ *           animated object as Unreal's goes on its mesh.
+ *           {@code targetAttachComponent} crosses the wire as {@code NetObjects} names it — any mount's, on an entity;
  *           on none, an object of the body's own tree — and is played on only when it is of the body's own tree
  *           ({@code CueSpawnContext.anchor}).
  */

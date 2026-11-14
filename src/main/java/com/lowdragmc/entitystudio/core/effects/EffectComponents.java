@@ -497,16 +497,16 @@ public final class EffectComponents {
     }
 
     /**
-     * What to show a player — Unreal's {@code UGameplayEffectUIData} component, and its
-     * {@code UGameplayEffectUIData_TextOnly}'s description.
+     * What to show a player about an effect: its name, what it does and its icon.
      *
-     * <p>Carried rather than acted on, as Unreal's is: a HUD asks what is on a body and reads these off — Get Gameplay
-     * Effect UI Data, Unreal's {@code GetGameplayEffectUIData} — which is the only way a buff bar can show the right name
-     * and icon for an effect a mod added.
+     * <p>Carried rather than acted on: a HUD asks what is on a body and reads these off — Get Gameplay Effect UI Data —
+     * which is the only way a buff bar can show the right name and icon for an effect a mod added.
      *
      * @param nameKey        what the effect is called to a player — a lang key, or plain text
      * @param descriptionKey what it does, the same way
      * @param icon           a texture, as a resource location
+     * @implNote Unreal's {@code UGameplayEffectUIData} component, and its {@code UGameplayEffectUIData_TextOnly}'s
+     *           description; carried rather than acted on, as Unreal's is ({@code GetGameplayEffectUIData}).
      */
     @ScriptStruct
     @ScriptClass(threadSafe = true)

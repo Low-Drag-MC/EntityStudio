@@ -29,7 +29,7 @@ public final class MathLibrary {
     private MathLibrary() {}
 
     /**
-     * The sine of an angle in degrees — Unreal's {@code Sin (Degrees)}.
+     * The sine of an angle in degrees.
      *
      * @param degrees the angle
      */
@@ -42,7 +42,7 @@ public final class MathLibrary {
     }
 
     /**
-     * The cosine of an angle in degrees — Unreal's {@code Cos (Degrees)}.
+     * The cosine of an angle in degrees.
      *
      * @param degrees the angle
      */
@@ -55,7 +55,7 @@ public final class MathLibrary {
     }
 
     /**
-     * The tangent of an angle in degrees — Unreal's {@code Tan (Degrees)}.
+     * The tangent of an angle in degrees.
      *
      * @param degrees the angle
      */
@@ -68,7 +68,7 @@ public final class MathLibrary {
     }
 
     /**
-     * The angle, in degrees, whose sine this is — Unreal's {@code Asin (Degrees)}: from -90 to 90.
+     * The angle, in degrees, whose sine this is: from -90 to 90.
      *
      * @param value the sine, from -1 to 1
      */
@@ -81,7 +81,7 @@ public final class MathLibrary {
     }
 
     /**
-     * The angle, in degrees, whose cosine this is — Unreal's {@code Acos (Degrees)}: from 0 to 180.
+     * The angle, in degrees, whose cosine this is: from 0 to 180.
      *
      * @param value the cosine, from -1 to 1
      */
@@ -94,7 +94,7 @@ public final class MathLibrary {
     }
 
     /**
-     * The angle, in degrees, whose tangent this is — Unreal's {@code Atan (Degrees)}: from -90 to 90.
+     * The angle, in degrees, whose tangent this is: from -90 to 90.
      *
      * @param value the tangent
      */
@@ -107,8 +107,8 @@ public final class MathLibrary {
     }
 
     /**
-     * The angle, in degrees, of the point (x, y) about the origin — Unreal's {@code Atan2 (Degrees)}: from -180 to 180,
-     * the whole circle Atan cannot tell apart.
+     * The angle, in degrees, of the point (x, y) about the origin: from -180 to 180, the whole circle Atan cannot tell
+     * apart.
      *
      * @param y the point's y
      * @param x the point's x
@@ -122,8 +122,8 @@ public final class MathLibrary {
     }
 
     /**
-     * An angle folded into (-180, 180] — Unreal's {@code NormalizeAxis}: the only way a difference of two yaws stays
-     * meaningful, however many turns apart they were.
+     * An angle folded into (-180, 180]: the only way a difference of two yaws stays meaningful, however many turns apart
+     * they were.
      *
      * @param angle degrees
      */
@@ -136,7 +136,7 @@ public final class MathLibrary {
     }
 
     /**
-     * An angle folded into [0, 360) — Unreal's {@code ClampAxis}.
+     * An angle folded into [0, 360).
      *
      * @param angle degrees
      */
@@ -151,8 +151,8 @@ public final class MathLibrary {
     // ---- Interp To: Unreal's Kismet nodes over FMath's InterpTo functions ----
 
     /**
-     * One step of a number toward a target, a part of the way that is left — Unreal's {@code FInterp To}: it starts
-     * fast and eases out. Feed the result back in as Current next time. A speed at or below zero jumps to the target.
+     * One step of a number toward a target, a part of the way that is left: it starts fast and eases out. Feed the
+     * result back in as Current next time. A speed at or below zero jumps to the target.
      *
      * @param current     the value now
      * @param targetValue the value it is heading for
@@ -170,8 +170,8 @@ public final class MathLibrary {
     }
 
     /**
-     * One step of a number toward a target at a constant rate — Unreal's {@code FInterp To Constant}: Interp Speed
-     * units a second, arriving without slowing down.
+     * One step of a number toward a target at a constant rate: Interp Speed units a second, arriving without slowing
+     * down.
      *
      * @param current     the value now
      * @param targetValue the value it is heading for
@@ -194,8 +194,8 @@ public final class MathLibrary {
     }
 
     /**
-     * One step of a vector toward a target, a part of the way that is left — Unreal's {@code VInterp To}: smooth
-     * tracking of a position. A speed at or below zero jumps to the target.
+     * One step of a vector toward a target, a part of the way that is left: smooth tracking of a position. A speed at
+     * or below zero jumps to the target.
      *
      * @param current     the vector now
      * @param targetValue the vector it is heading for
@@ -216,8 +216,8 @@ public final class MathLibrary {
     }
 
     /**
-     * One step of a vector toward a target at a constant rate — Unreal's {@code VInterp To Constant}: Interp Speed
-     * blocks a second along the straight line, arriving without slowing down.
+     * One step of a vector toward a target at a constant rate: Interp Speed blocks a second along the straight line,
+     * arriving without slowing down.
      *
      * @param current     the vector now
      * @param targetValue the vector it is heading for
@@ -241,7 +241,7 @@ public final class MathLibrary {
     }
 
     /**
-     * One step of a 2D vector toward a target, a part of the way that is left — Unreal's {@code Vector2D Interp To}.
+     * One step of a 2D vector toward a target, a part of the way that is left.
      *
      * @param current     the vector now
      * @param targetValue the vector it is heading for
@@ -262,7 +262,7 @@ public final class MathLibrary {
     }
 
     /**
-     * One step of a 2D vector toward a target at a constant rate — Unreal's {@code Vector2D Interp To Constant}.
+     * One step of a 2D vector toward a target at a constant rate.
      *
      * @param current     the vector now
      * @param targetValue the vector it is heading for
@@ -286,9 +286,9 @@ public final class MathLibrary {
     }
 
     /**
-     * One step of a rotation toward a target, a part of the way that is left — Unreal's {@code RInterp To}: each of
-     * pitch, yaw and roll (degrees, x y z) the short way round, the result folded into (-180, 180]. No time passed, or
-     * already there: Current as it is; a speed at or below zero jumps to the target.
+     * One step of a rotation toward a target, a part of the way that is left: each of pitch, yaw and roll (degrees,
+     * x y z) the short way round, the result folded into (-180, 180]. No time passed, or already there: Current as it
+     * is; a speed at or below zero jumps to the target.
      *
      * @param current     the rotation now
      * @param targetValue the rotation it is heading for
@@ -319,8 +319,8 @@ public final class MathLibrary {
     }
 
     /**
-     * One step of a rotation toward a target at a constant rate — Unreal's {@code RInterp To Constant}: each of pitch,
-     * yaw and roll at most Interp Speed degrees a second, the short way round, the result folded into (-180, 180].
+     * One step of a rotation toward a target at a constant rate: each of pitch, yaw and roll at most Interp Speed
+     * degrees a second, the short way round, the result folded into (-180, 180].
      *
      * @param current     the rotation now
      * @param targetValue the rotation it is heading for
@@ -349,8 +349,8 @@ public final class MathLibrary {
     }
 
     /**
-     * One step of a colour toward a target, a part of the way that is left — Unreal's {@code Interpolate
-     * (LinearColor)}, alpha included. A speed at or below zero jumps to the target.
+     * One step of a colour toward a target, a part of the way that is left, alpha included. A speed at or below zero
+     * jumps to the target.
      *
      * @implNote As Unreal's {@code FMath::CInterpTo}.
      *

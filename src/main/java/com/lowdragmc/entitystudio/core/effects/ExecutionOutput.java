@@ -90,14 +90,15 @@ public final class ExecutionOutput {
     // ---- what a calculation graph writes (doc 47) ----
 
     /**
-     * The formula's answer — Unreal's {@code AddOutputModifier}. Almost always onto {@code es:damage} rather than
-     * {@code es:health}: the meta attribute is what lets "how much damage" and "what damage does to this body" be two
-     * decisions, and what carries the number out to Minecraft's health bar. Called several times, the amounts add up.
-     * One on an attribute the target does not have does nothing.
+     * The formula's answer. Almost always onto {@code es:damage} rather than {@code es:health}: the meta attribute is
+     * what lets "how much damage" and "what damage does to this body" be two decisions, and what carries the number out
+     * to Minecraft's health bar. Called several times, the amounts add up. One on an attribute the target does not have
+     * does nothing.
      *
      * @param attribute the attribute, {@code es:damage} style
      * @param op        how it combines
      * @param magnitude how much
+     * @implNote Unreal's {@code AddOutputModifier}.
      */
     @ScriptCallable(name = "addOutputModifier")
     public void addOutputModifierFromScript(
@@ -108,12 +109,13 @@ public final class ExecutionOutput {
     }
 
     /**
-     * Whether the effect row's "and also apply these" happens — Unreal's {@code MarkConditionalGameplayEffectsToTrigger}.
-     * Unlike Unreal's, they happen unless the formula turns them off. Turn them off for a fully blocked hit: when armour
-     * is at or above the damage, "and also set them on fire" off a hit that did nothing makes the armour look broken.
+     * Whether the effect row's "and also apply these" happens. They happen unless the formula turns them off. Turn
+     * them off for a fully blocked hit: when armour is at or above the damage, "and also set them on fire" off a hit
+     * that did nothing makes the armour look broken.
      *
      * @param shouldTrigger whether they follow
-     * @implNote Unreal's {@code FGameplayEffectCustomExecutionOutput} starts with {@code bTriggerConditionalGameplayEffects}
+     * @implNote Unreal's {@code MarkConditionalGameplayEffectsToTrigger}, with the opposite starting value. Unreal's
+     *           {@code FGameplayEffectCustomExecutionOutput} starts with {@code bTriggerConditionalGameplayEffects}
      *           false, so an Unreal execution must call {@code MarkConditionalGameplayEffectsToTrigger} for them to
      *           apply; only a row with no calculation applies them unconditionally. Ours starts true.
      */
@@ -123,10 +125,11 @@ public final class ExecutionOutput {
     }
 
     /**
-     * Stops the engine multiplying this formula's answer by the stack count — Unreal's
-     * {@code MarkStackCountHandledManually}. Right to leave alone for almost everything — three stacks of a poison hurt
-     * three times as much — and wrong for anything with a curve, where the formula reads Stacks off Event Calculate and
-     * decides for itself.
+     * Stops the engine multiplying this formula's answer by the stack count. Right to leave alone for almost
+     * everything — three stacks of a poison hurt three times as much — and wrong for anything with a curve, where the
+     * formula reads Stacks off Event Calculate and decides for itself.
+     *
+     * @implNote Unreal's {@code MarkStackCountHandledManually}.
      */
     @ScriptCallable(name = "markStackCountHandledManually")
     public void markStackCountHandledManuallyFromScript() {
@@ -134,8 +137,10 @@ public final class ExecutionOutput {
     }
 
     /**
-     * Stops the engine playing the effect's cues for this execution — Unreal's {@code MarkGameplayCuesHandledManually}.
-     * For a formula that decides what the hit looks like itself.
+     * Stops the engine playing the effect's cues for this execution. For a formula that decides what the hit looks like
+     * itself.
+     *
+     * @implNote Unreal's {@code MarkGameplayCuesHandledManually}.
      */
     @ScriptCallable(name = "markGameplayCuesHandledManually")
     public void markGameplayCuesHandledManuallyFromScript() {

@@ -108,9 +108,8 @@ public final class WaitAttributeChangeTask implements AbilityTask {
     }
 
     /**
-     * Waits until an attribute moves — Unreal's {@code WaitForAttributeChange}. The source tags are asked of the effect
-     * whose execution moved it: with With Src Tag set, a change no execution made — a lasting effect coming on or off,
-     * a clamp — is not heard.
+     * Waits until an attribute moves. The source tags are asked of the effect whose execution moved it: with With Src
+     * Tag set, a change no execution made — a lasting effect coming on or off, a clamp — is not heard.
      *
      * @param owningAbility         the ability it waits in
      * @param attribute             the attribute
@@ -140,9 +139,8 @@ public final class WaitAttributeChangeTask implements AbilityTask {
     }
 
     /**
-     * Waits until an attribute moves to pass a test — Unreal's {@code WaitForAttributeChangeWithComparison}. The source
-     * tags are asked of the effect whose execution moved it: with In With Tag set, a change no execution made — a
-     * lasting effect coming on or off, a clamp — is not heard.
+     * Waits until an attribute moves to pass a test. The source tags are asked of the effect whose execution moved it:
+     * with In With Tag set, a change no execution made — a lasting effect coming on or off, a clamp — is not heard.
      *
      * @param owningAbility         the ability it waits in
      * @param inAttribute           the attribute

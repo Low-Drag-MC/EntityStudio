@@ -40,7 +40,7 @@ public final class ESServerConfig {
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        builder.comment("Navigation (doc 50)").push("navigation");
+        builder.comment("Navigation").push("navigation");
         NAVIGATION_THREADS = builder.comment(
                         "Worker threads for building navigation data and finding paths.",
                         "-1 picks for this machine: on a dedicated server cores minus two, at most six; in"
@@ -56,7 +56,7 @@ public final class ESServerConfig {
         NAVIGATION_BUILD_AHEAD = builder.comment(
                         "Build navigation ahead of a body going to a goal on ground not built yet: along the way on from"
                                 + " where its path ends, toward the goal (short of the goal's own ground).",
-                        "Off, ground is built round invokers only, as in Unreal, and a far goal is gone toward by a guess"
+                        "Off, ground is built round invokers only, and a far goal is gone toward by a guess"
                                 + " across ground nobody has built, put right as the body comes to it.")
                 .define("buildAhead", true);
         NAVIGATION_BUDGET_MICROS = builder.comment(
@@ -72,19 +72,18 @@ public final class ESServerConfig {
                                 + " graph is still built.")
                 .define("useRegionGraph", true);
         builder.pop();
-        builder.comment("AI perception (doc 50 §6)").push("perception");
+        builder.comment("AI perception").push("perception");
         PERCEPTION_FORGET_STALE = builder.comment(
                         "Forget a body once nothing is perceiving it any more and its stimuli have aged past their"
-                                + " sense's max age — Unreal's bForgetStaleActors.",
+                                + " sense's max age.",
                         "Off, a body once perceived stays known until it goes away.")
                 .define("forgetStaleActors", false);
         PERCEPTION_SIGHT_TRACES = builder.comment(
-                        "Line-of-sight checks sight makes per tick at most, all listeners together — Unreal's"
-                                + " MaxTracesPerTick, six a frame, here the same number a second at twenty ticks.")
+                        "Line-of-sight checks sight makes per tick at most, all listeners together. The longest unchecked"
+                                + " and nearest go first; a pair not checked keeps what it last saw until its turn.")
                 .defineInRange("sightTracesPerTick", DEFAULT_SIGHT_TRACES, 1, 10_000);
         PERCEPTION_SIGHT_BUDGET_MICROS = builder.comment(
-                        "Server-thread time per tick sight may spend, in microseconds — Unreal's"
-                                + " MaxTimeSlicePerTick.")
+                        "Server-thread time per tick sight may spend, in microseconds.")
                 .defineInRange("sightBudgetMicros", DEFAULT_SIGHT_BUDGET_MICROS, 50, 50_000);
         PERCEPTION_HEAR_GAME_EVENTS = builder.comment(
                         "Every vanilla game event with a source body — a step, a splash, a block broken, a door"
@@ -95,15 +94,15 @@ public final class ESServerConfig {
         PERCEPTION_REPORT_DAMAGE = builder.comment(
                         "Damage a body takes is reported to its own perception's damage sense, its attacker the"
                                 + " source.",
-                        "Off, only damage reported on purpose (Report Damage Event) is perceived — Unreal's way.")
+                        "Off, only damage reported on purpose (Report Damage Event) is perceived.")
                 .define("reportDamage", true);
         PERCEPTION_VANILLA_ALLIES = builder.comment(
                         "Two bodies vanilla calls allied — one scoreboard team, a pet and its owner — are friendly"
                                 + " to each other where neither carries a team id of its own.",
-                        "Off, as in Unreal: a body without a team id is neutral to everybody.")
+                        "Off, a body without a team id is neutral to everybody.")
                 .define("vanillaAlliesAreFriendly", false);
         builder.pop();
-        builder.comment("Physics (doc 56)").push("physics");
+        builder.comment("Physics").push("physics");
         MAX_MOVING_RAGDOLLS = builder.comment(MAX_MOVING_RAGDOLLS_COMMENT)
                 .defineInRange("maxMovingRagdolls", DEFAULT_MOVING_RAGDOLLS, 0, 1024);
         builder.pop();

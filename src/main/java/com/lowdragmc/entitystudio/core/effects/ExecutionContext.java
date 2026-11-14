@@ -212,12 +212,12 @@ public final class ExecutionContext {
     }
 
     /**
-     * A number the effect's row set for this run only, or {@code fallback} when it set none — Unreal's transient
-     * scoped modifier ({@code AttemptCalculateTransientAggregatorMagnitude}): how a head shot, a crit or a combo
-     * finisher gets its multiplier without every one of them needing its own effect asset.
+     * A number the effect's row set for this run only, or {@code fallback} when it set none: how a head shot, a crit or
+     * a combo finisher gets its multiplier without every one of them needing its own effect asset.
      *
      * @param name     the value's name
      * @param fallback what an unset one reads
+     * @implNote Unreal's transient scoped modifier ({@code AttemptCalculateTransientAggregatorMagnitude}).
      */
     @ScriptCallable(name = "getScopedValue", pure = true)
     public float transientValue(String name, float fallback) {
@@ -236,15 +236,14 @@ public final class ExecutionContext {
     }
 
     /**
-     * A number the ability that applied this effect worked out itself, or Default If Not Found — Unreal's
-     * {@code GetSetByCallerMagnitude}. An unset one is not an error: the built-in damage formula falls back to the
-     * attacker's attack power when nothing is set under the tag {@code damage}, and an incoming vanilla hit arrives
-     * under that same tag.
+     * A number the ability that applied this effect worked out itself, or Default If Not Found. An unset one is not an
+     * error: the built-in damage formula falls back to the attacker's attack power when nothing is set under the tag
+     * {@code damage}, and an incoming vanilla hit arrives under that same tag.
      *
      * @param dataTag           what the caller set it under
      * @param defaultIfNotFound what an unset one reads
-     * @implNote No warning when the tag is unset, unlike Unreal's {@code WarnIfNotFound} default: a formula that falls
-     *           back is the ordinary case here.
+     * @implNote Unreal's {@code GetSetByCallerMagnitude}. No warning when the tag is unset, unlike Unreal's
+     *           {@code WarnIfNotFound} default: a formula that falls back is the ordinary case here.
      */
     @ScriptCallable(name = "getSetByCallerMagnitude", pure = true)
     public float setByCaller(GameplayTag dataTag, float defaultIfNotFound) {
@@ -271,9 +270,10 @@ public final class ExecutionContext {
     }
 
     /**
-     * Where the effect being calculated came from — Unreal's {@code ExecutionParams.GetOwningSpec().GetContext()}.
-     * Effect Context Get Hit Result reads the hit off it — which part, which point, which way — so a headshot is a
-     * branch in the formula.
+     * Where the effect being calculated came from. Effect Context Get Hit Result reads the hit off it — which part,
+     * which point, which way — so a headshot is a branch in the formula.
+     *
+     * @implNote Unreal's {@code ExecutionParams.GetOwningSpec().GetContext()}.
      */
     @ScriptCallable(pure = true)
     public EffectContext getEffectContext() {
@@ -281,21 +281,21 @@ public final class ExecutionContext {
     }
 
     /**
-     * One number off one of the two bodies — Unreal's {@code AttemptCalculateCapturedAttributeMagnitude}, with this
-     * execution's scoped modifiers folded in.
+     * One number off one of the two bodies, with this execution's scoped modifiers folded in.
      *
      * <p>Pick the side with care: armour read off the attacker instead of the target looks right while both bodies
      * have the same armour, and is wrong in a real fight.
      *
      * <p>Once the calculation lists any Relevant Attributes To Capture in its Details, an attribute and side not on
-     * that list reads 0 and logs a warning. With an empty list every attribute can be read — unlike Unreal, where an
-     * empty list reads nothing.
+     * that list reads 0 and logs a warning. With an empty list every attribute can be read.
      *
      * @param attribute   the attribute, {@code es:armor} style
      * @param side        the attacker (SOURCE) or whoever is being hit (TARGET)
      * @param calculation the current value (MAGNITUDE), the base (BASE_VALUE), or the buffs alone (BONUS_MAGNITUDE)
      * @param snapshot    as it was when the effect was made rather than now — a hit is as strong as the swing that
      *                    threw it. Only means anything on the source side: a target is read live
+     * @implNote Unreal's {@code AttemptCalculateCapturedAttributeMagnitude}. An empty list reading everything is ours:
+     *           in Unreal an empty list reads nothing.
      */
     @ScriptCallable(pure = true)
     public float captureAttribute(

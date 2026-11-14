@@ -33,7 +33,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitGameplayEffectBlockedImmunityTask implements AbilityTask {
 
     /**
-     * An effect an immunity turned away — Unreal's {@code FGameplayEffectBlockedDelegate}.
+     * An effect an immunity turned away.
      *
      * @param blockedSpec                  the application that was turned away
      * @param immunityGameplayEffectHandle the handle of the effect on the body whose immunity did it
@@ -72,8 +72,8 @@ public final class WaitGameplayEffectBlockedImmunityTask implements AbilityTask 
     }
 
     /**
-     * Waits until an immunity on the body turns an effect away — Unreal's {@code WaitGameplayEffectBlockedByImmunity}.
-     * Blocked fires for each whose tags meet the requirements, until the ability ends, or once with Only Trigger Once.
+     * Waits until an immunity on the body turns an effect away. Blocked fires for each whose tags meet the
+     * requirements, until the ability ends, or once with Only Trigger Once.
      *
      * @param owningAbility          the ability it waits in
      * @param sourceTagRequirements  what the one applying it held when it made the spec, with the spec's own tags

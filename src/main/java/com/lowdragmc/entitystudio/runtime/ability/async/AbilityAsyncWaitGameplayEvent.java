@@ -51,7 +51,7 @@ public final class AbilityAsyncWaitGameplayEvent extends AbilityAsync {
     }
 
     /**
-     * Waits until an event is sent to a body — Unreal's {@code WaitGameplayEventToActor}.
+     * Waits until an event is sent to a body.
      *
      * @param host            the run holding it
      * @param targetActor     the body whose events it waits for; unwired, the script's own

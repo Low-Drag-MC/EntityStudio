@@ -280,9 +280,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     // ---- facing: Unreal's two flags, on the producer where Unreal has them ----
 
     /**
-     * Face the way you move, or else face where the camera looks while moving. Unreal's
-     * {@code bOrientRotationToMovement}, a setting of its example character (the thing producing input)
-     * rather than of the Mover plugin.
+     * Face the way you move, or else face where the camera looks while moving.
      *
      * <p>Only decides where the body is asked to face. How fast it gets there is the mode's
      * turn rate or turn generator, and the Leashed To Look generator is what makes "face the camera"
@@ -291,7 +289,9 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * <p>Read where the input is made, on the controlling player's own machine: a script that turns it
      * off to strafe while aiming has to set it there.
      *
-     * @implNote Unreal's is a field of {@code AMoverExamplesCharacter}, read in {@code ProduceInput}. It was on
+     * @implNote Unreal's {@code bOrientRotationToMovement}, a setting of its example character (the thing
+     * producing input) rather than of the Mover plugin: a field of {@code AMoverExamplesCharacter}, read in
+     * {@code ProduceInput}. It was on
      * the shared settings here until the settings were aligned, which put a producer's decision where only the
      * mover could see it.
      */
@@ -305,14 +305,15 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     private boolean orientRotationToMovement = true;
 
     /**
-     * Keep turning toward the last direction after the push stops — "this makes the character
-     * finish orienting after a quick stick flick". Unreal's {@code bMaintainLastInputOrientation}.
+     * Keep turning toward the last direction after the push stops, so a quick tap or stick flick still
+     * finishes the turn.
      *
-     * <p>On by default, which Unreal's is not. Off, a body that was half way through a turn when the key
-     * came up stops half way round, which reads as an animation fault at Minecraft's turn rates.
+     * <p>On by default. Off, a body that was half way through a turn when the key came up stops half way
+     * round, which reads as an animation fault at Minecraft's turn rates.
      *
-     * @implNote The quote is {@code AMoverExamplesCharacter::bMaintainLastInputOrientation}'s. On by default
-     * because it was the behaviour every prefab here was authored against.
+     * @implNote Unreal's {@code AMoverExamplesCharacter::bMaintainLastInputOrientation} ("this makes the
+     * character finish orienting after a quick stick flick"), which is off by default there. On by default
+     * here because it was the behaviour every prefab here was authored against.
      */
     @Configurable(
             name = "es.player_input.maintain_last_orientation",
@@ -327,12 +328,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
 
     /**
      * Say what is asked for relative to the platform the body stands on, rather than to the
-     * world — Unreal's example producer's {@code bUseBaseRelativeMovement}, default and all.
+     * world.
      *
      * <p>A request is simulated later than it is made — on the server a round trip later, again on
      * every replay — and a platform that turned in between would carry a world-space "walk that
      * way" off at an angle. Relative to the platform it means the same thing whenever it is run.
      * Off, requests stay in world space whatever the body stands on.
+     *
+     * @implNote Unreal's example producer's {@code bUseBaseRelativeMovement}, default and all.
      */
     @Configurable(name = "es.player_input.base_relative_movement", tips = "es.player_input.base_relative_movement.tips")
     @ScriptProperty(

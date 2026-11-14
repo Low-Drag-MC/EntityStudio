@@ -391,13 +391,14 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     // =====================================================================================================================
 
     /**
-     * StateTree Send Event — Unreal's {@code SendEvent}: to the tree this node runs in, for the tree's next tick; said in
-     * the log when the tree is not there to take it.
+     * Sends an event to the tree this node runs in, for the tree's next tick; said in the log when the tree is not there
+     * to take it.
      *
      * @param tag     what the event is — what the tree's transitions and states wait for
      * @param payload what it carries, which a binding can read; nothing for none
      * @param origin  who sent it, for the debugger; blank for none
-     * @implNote Through the weak execution context, as Unreal's {@code UStateTreeNodeBlueprintBase::SendEvent}.
+     * @implNote Unreal's {@code SendEvent}: through the weak execution context, as Unreal's
+     *           {@code UStateTreeNodeBlueprintBase::SendEvent}.
      */
     @ScriptCallable(name = "stateTreeSendEvent")
     public void sendEvent(GameplayTag tag, @Nullable Object payload, String origin) {
@@ -409,11 +410,12 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     }
 
     /**
-     * StateTree Request Transition — Unreal's {@code RequestTransition}: always for the next transition pass, never there
-     * and then; said in the log when the node is no longer where it was asked from.
+     * Asks the tree to go to another state: always for the next transition pass, never there and then; said in the log
+     * when the node is no longer where it was asked from.
      *
      * @param targetState where to go — a State Link the tree's Details set on the node
      * @param priority    how it ranks against the tree's own transitions that pass
+     * @implNote Unreal's {@code RequestTransition}.
      */
     @ScriptCallable(name = "stateTreeRequestTransition")
     public void requestTransition(
@@ -530,13 +532,13 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
         }
 
         /**
-         * Finish Task — Unreal's {@code FinishTask}: inside Enter State or Tick it is what they return; anywhere else —
-         * after a wait, in a timer, in Exit State or State Completed — it is seen at the tree's next tick, silently
-         * nothing once the task has left.
+         * Ends the task, succeeded or failed: inside Enter State or Tick it is what they return; anywhere else — after a
+         * wait, in a timer, in Exit State or State Completed — it is seen at the tree's next tick, silently nothing once
+         * the task has left.
          *
          * @param succeeded whether the task succeeded; off, it failed
-         * @implNote Outside Enter State and Tick it goes through the weak execution context, as Unreal's
-         *           {@code UStateTreeTaskBlueprintBase::FinishTask}.
+         * @implNote Unreal's {@code FinishTask}. Outside Enter State and Tick it goes through the weak execution context,
+         *           as Unreal's {@code UStateTreeTaskBlueprintBase::FinishTask}.
          */
         @ScriptCallable
         public void finishTask(@ScriptPin(defaultValue = "true") boolean succeeded) {

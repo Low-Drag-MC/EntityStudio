@@ -100,8 +100,8 @@ public final class MotionWarpings {
     // ---- switch-off conditions: Unreal's CreateSwitchOff…Condition ----
 
     /**
-     * A condition that holds when the body is nearer or farther than a distance from the location — Unreal's
-     * {@code CreateSwitchOffDistanceCondition}. Add it to a warp target with Add Switch Off Condition.
+     * A condition that holds when the body is nearer or farther than a distance from the location. Add it to a warp
+     * target with Add Switch Off Condition.
      *
      * @param effect        what holding does to the target: stop following, stop warping, pause the warp, or pause the
      *                      root motion
@@ -110,6 +110,7 @@ public final class MotionWarpings {
      * @param distance      how far, in blocks
      * @param useWarpTarget measure against the warp target it sits on; off, against the entity
      * @param entity        what to measure against when Use Warp Target is off
+     * @implNote Unreal's {@code CreateSwitchOffDistanceCondition}.
      */
     @ScriptCallable(name = "createSwitchOffDistanceCondition", pure = true)
     public static SwitchOffCondition distanceCondition(
@@ -123,8 +124,7 @@ public final class MotionWarpings {
     }
 
     /**
-     * A condition that holds when the location is more or less than an angle off where the body faces — Unreal's
-     * {@code CreateSwitchOffAngleToTargetCondition}.
+     * A condition that holds when the location is more or less than an angle off where the body faces.
      *
      * @param effect         what holding does to the target
      * @param operator       less or more than the angle
@@ -132,6 +132,7 @@ public final class MotionWarpings {
      * @param ignoreVertical measure horizontally only
      * @param useWarpTarget  measure against the warp target it sits on; off, against the entity
      * @param entity         what to measure against when Use Warp Target is off
+     * @implNote Unreal's {@code CreateSwitchOffAngleToTargetCondition}.
      */
     @ScriptCallable(name = "createSwitchOffAngleToTargetCondition", pure = true)
     public static SwitchOffCondition angleCondition(
@@ -145,8 +146,7 @@ public final class MotionWarpings {
     }
 
     /**
-     * Two conditions joined by or, or by and, judged against the same location — Unreal's
-     * {@code CreateSwitchOffCompositeCondition}; this one's effect is what applies.
+     * Two conditions joined by or, or by and, judged against the same location; this one's effect is what applies.
      *
      * @param effect        what holding does to the target
      * @param a             one condition
@@ -155,6 +155,7 @@ public final class MotionWarpings {
      * @param useWarpTarget measure against the warp target it sits on; off, against the entity
      * @param entity        what to measure against when Use Warp Target is off
      * @return the condition; nothing when either side is missing
+     * @implNote Unreal's {@code CreateSwitchOffCompositeCondition}.
      */
     @Nullable
     @ScriptCallable(name = "createSwitchOffCompositeCondition", pure = true)
@@ -179,13 +180,14 @@ public final class MotionWarpings {
     }
 
     /**
-     * A condition the script decides — Unreal's {@code CreateSwitchOffBlueprintableCondition}: an On Warp Condition
-     * entry of this event runs and answers with Set Warp Condition. Nothing answering means it does not hold.
+     * A condition the script decides: an On Warp Condition entry of this event runs and answers with Set Warp
+     * Condition. Nothing answering means it does not hold.
      *
      * @param effect        what holding does to the target
      * @param event         the On Warp Condition entry's event
      * @param useWarpTarget measure against the warp target it sits on; off, against the entity
      * @param entity        what to measure against when Use Warp Target is off
+     * @implNote Unreal's {@code CreateSwitchOffBlueprintableCondition}.
      */
     @ScriptCallable(name = "createSwitchOffScriptCondition", pure = true)
     public static SwitchOffCondition scriptCondition(
@@ -207,16 +209,17 @@ public final class MotionWarpings {
     // And Wait), whose reference these take as well. Unreal's taking the clip itself is not made (doc 33 §37.10).
 
     /**
-     * Where a montage's root motion takes a body between two of its times — Unreal's
-     * {@code ExtractRootMotionFromAnimation}, the translation of it: in the animation's own space where Start Time has
-     * the root heading (forward −Z, up +Y, right +X), in blocks as the animation was imported, the prefab's own scale
-     * not applied. "Where would this attack land", asked before a warp target is looked for there. As Unreal's, read
+     * Where a montage's root motion takes a body between two of its times: in the animation's own space where Start
+     * Time has the root heading (forward −Z, up +Y, right +X), in blocks as the animation was imported, the prefab's
+     * own scale not applied. "Where would this attack land", asked before a warp target is looked for there. Read
      * whether or not the clips have Enable Root Motion on, and backwards for a range that runs backwards. Zero for a
      * montage that cannot be found or carries no root motion.
      *
      * @param animation the montage
      * @param startTime from, track seconds
      * @param endTime   to, track seconds
+     * @implNote The translation of Unreal's {@code ExtractRootMotionFromAnimation}, which also ignores whether root
+     * motion is enabled and reads a backwards range backwards.
      */
     @ScriptCallable(keywords = {"root motion", "travel", "where it lands"})
     public static Vector3f extractRootMotionFromAnimation(
@@ -232,12 +235,13 @@ public final class MotionWarpings {
     }
 
     /**
-     * How far a montage's root motion turns a body between two of its times, degrees — the rotation of Unreal's
-     * {@code ExtractRootMotionFromAnimation}, about the up axis.
+     * How far a montage's root motion turns a body between two of its times, degrees about the up axis — the turn
+     * that Extract Root Motion From Animation leaves out.
      *
      * @param animation the montage
      * @param startTime from, track seconds
      * @param endTime   to, track seconds
+     * @implNote The rotation of Unreal's {@code ExtractRootMotionFromAnimation}.
      */
     @ScriptCallable(keywords = {"root motion", "turn"})
     public static float extractRootMotionYawFromAnimation(
@@ -253,10 +257,11 @@ public final class MotionWarpings {
     }
 
     /**
-     * Every Motion Warping window of a montage — Unreal's {@code GetMotionWarpingWindowsFromAnimation}. Unlike
-     * Unreal's, it lists the windows on the montage's clips as well as its own, as the warp itself uses both.
+     * Every Motion Warping window of a montage: the ones on its clips as well as its own, as the warp itself uses
+     * both.
      *
-     * @implNote Unreal's reads the montage's own notifies only; see {@code MotionWarpingUtilities}.
+     * @implNote Unreal's {@code GetMotionWarpingWindowsFromAnimation} reads the montage's own notifies only; see
+     * {@code MotionWarpingUtilities}.
      *
      * @param animation the montage
      */
@@ -270,12 +275,12 @@ public final class MotionWarpings {
     }
 
     /**
-     * The Motion Warping windows of a montage that warp toward one target — Unreal's
-     * {@code GetMotionWarpingWindowsForWarpTargetFromAnimation}: the stretch a target set now would bend, and so where
-     * to measure "where would it land" to. No name finds none.
+     * The Motion Warping windows of a montage that warp toward one target: the stretch a target set now would bend,
+     * and so where to measure "where would it land" to. No name finds none.
      *
      * @param animation      the montage
      * @param warpTargetName the target
+     * @implNote Unreal's {@code GetMotionWarpingWindowsForWarpTargetFromAnimation}.
      */
     @ScriptCallable(keywords = {"warp window"})
     public static List<MotionWarpingWindowData> getMotionWarpingWindowsForWarpTargetFromAnimation(

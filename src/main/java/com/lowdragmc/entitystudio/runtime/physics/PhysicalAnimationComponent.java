@@ -49,7 +49,11 @@ public class PhysicalAnimationComponent extends ESComponent {
     @ESComponentRefType(PoseSourceComponent.class)
     private ESComponentRef poseSourceRef = new ESComponentRef();
 
-    /** How strong every pull is, times — Unreal's {@code StrengthMultiplyer}; 0 lets everything go limp. */
+    /**
+     * How strong every pull is, times; 0 lets everything go limp.
+     *
+     * @implNote Unreal's {@code StrengthMultiplyer}, its spelling kept.
+     */
     @Configurable(
             name = "es.physical_animation.strength_multiplyer",
             tips = "es.physical_animation.strength_multiplyer.tips")
@@ -198,9 +202,8 @@ public class PhysicalAnimationComponent extends ESComponent {
     // ---- Unreal's functions -----------------------------------------------------------------------------------------
 
     /**
-     * The pose source whose bodies it pulls from now on, what it pulled let go — Unreal's {@code SetSkeletalMeshComponent};
-     * none goes back to the nearest at or above this one's object. As in Unreal, the settings applied so far are
-     * forgotten too: apply them again afterwards.
+     * The pose source whose bodies it pulls from now on, what it pulled let go; none goes back to the nearest at or
+     * above this one's object. The settings applied so far are forgotten too: apply them again afterwards.
      *
      * @param inSkeletalMeshComponent the pose source
      */
@@ -215,7 +218,6 @@ public class PhysicalAnimationComponent extends ESComponent {
 
     /**
      * Pulls one bone's body toward the animation as the settings say — or lets it go with settings that pull nothing.
-     * Unreal's {@code ApplyPhysicalAnimationSettings}.
      *
      * @param bodyName              the bone
      * @param physicalAnimationData how it is pulled
@@ -232,8 +234,7 @@ public class PhysicalAnimationComponent extends ESComponent {
     }
 
     /**
-     * Pulls every body at and under a bone toward the animation as the settings say — Unreal's
-     * {@code ApplyPhysicalAnimationSettingsBelow}.
+     * Pulls every body at and under a bone toward the animation as the settings say.
      *
      * @param bodyName              the bone they hang from; none, with Include Self, is every body
      * @param physicalAnimationData how they are pulled
@@ -253,7 +254,7 @@ public class PhysicalAnimationComponent extends ESComponent {
 
     /**
      * Pulls every body at and under a bone toward the animation as one of the physics asset's physical animation profiles
-     * has it — Unreal's {@code ApplyPhysicalAnimationProfileBelow}.
+     * has it.
      *
      * @param bodyName      the bone they hang from; none, with Include Self, is every body
      * @param profileName   the profile
@@ -280,8 +281,7 @@ public class PhysicalAnimationComponent extends ESComponent {
     }
 
     /**
-     * How strong every pull is, times — 0 lets everything go limp, 1 is as the settings say. Unreal's
-     * {@code SetStrengthMultiplyer}.
+     * How strong every pull is, times — 0 lets everything go limp, 1 is as the settings say.
      *
      * @param inStrengthMultiplyer times; not below 0
      */
@@ -302,7 +302,7 @@ public class PhysicalAnimationComponent extends ESComponent {
 
     /**
      * Where a bone's body is pulled to, in the world — where the animation has the bone — or, for a body it does not pull,
-     * where its bone is drawn; the origin for none. Unreal's {@code GetBodyTargetTransform}.
+     * where its bone is drawn; the origin for none.
      *
      * @param bodyName the bone
      */

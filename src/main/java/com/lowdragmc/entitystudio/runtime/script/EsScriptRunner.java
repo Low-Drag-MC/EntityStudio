@@ -241,7 +241,7 @@ public final class EsScriptRunner {
             NodeModel entry = entries.getFirst();
             WarnOnce.warn(
                     "script-recursion-" + entry.getUid(),
-                    "script runs went {} deep in one another — Unreal's infinite script recursion — at '{}': what was asked"
+                    "script runs went {} deep in one another (a script that keeps setting itself off) at '{}': what was asked"
                             + " for after that was dropped until the outermost run ended",
                     RECURSE_LIMIT,
                     entry.getTitle().getString());

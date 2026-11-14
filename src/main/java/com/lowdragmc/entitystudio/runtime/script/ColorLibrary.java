@@ -82,7 +82,7 @@ public final class ColorLibrary {
     // ---- made and taken apart ----
 
     /**
-     * A colour from its four channels — Unreal's {@code Make Color}. Red, green or blue past 1 is brighter than white.
+     * A colour from its four channels. Red, green or blue past 1 is brighter than white.
      *
      * @param r red
      * @param g green
@@ -97,7 +97,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * A colour's four channels — Unreal's {@code Break Color}.
+     * A colour's four channels.
      *
      * @param inColor the colour
      */
@@ -124,7 +124,7 @@ public final class ColorLibrary {
     // ---- HSV ----
 
     /**
-     * A colour from a hue, a saturation and a value — Unreal's {@code HSV to RGB}.
+     * A colour from a hue, a saturation and a value.
      *
      * @param h hue, degrees around the colour wheel: 0 red, 120 green, 240 blue
      * @param s saturation, 0 grey to 1 the pure hue
@@ -137,8 +137,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * A colour holding a hue, saturation and value in its red, green and blue, made into the colour they name —
-     * Unreal's {@code HSV to RGB (Vector)}.
+     * A colour holding a hue, saturation and value in its red, green and blue, made into the colour they name.
      *
      * @param hsv hue in red, saturation in green, value in blue
      * @return the colour
@@ -154,9 +153,11 @@ public final class ColorLibrary {
     }
 
     /**
-     * Unreal's {@code HSV to RGB linear color}: the same as HSV to RGB (Vector), handed back as its result.
+     * The same as HSV to RGB (Vector): a colour holding a hue, saturation and value in its red, green and blue, made
+     * into the colour they name.
      *
      * @param hsv hue in red, saturation in green, value in blue
+     * @implNote Unreal has both nodes; this one hands the colour back as its plain result.
      */
     @ScriptCallable(
             pure = true,
@@ -167,7 +168,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * A colour's hue, saturation and value — Unreal's {@code RGB to HSV}.
+     * A colour's hue, saturation and value.
      *
      * @param inColor the colour
      */
@@ -192,7 +193,7 @@ public final class ColorLibrary {
             @ScriptProperty float h, @ScriptProperty float s, @ScriptProperty float v, @ScriptProperty float a) {}
 
     /**
-     * A colour's hue, saturation and value in the red, green and blue of a colour — Unreal's {@code RGB to HSV (Vector)}.
+     * A colour's hue, saturation and value in the red, green and blue of a colour.
      *
      * @param rgb the colour
      * @return hue in red, saturation in green, value in blue
@@ -208,9 +209,10 @@ public final class ColorLibrary {
     }
 
     /**
-     * Unreal's {@code RGB to HSV (LinearColor)}: the same as RGB to HSV (Vector), handed back as its result.
+     * The same as RGB to HSV (Vector): a colour's hue, saturation and value in the red, green and blue of a colour.
      *
      * @param rgb the colour
+     * @implNote Unreal has both nodes; this one hands the colour back as its plain result.
      */
     @ScriptCallable(
             pure = true,
@@ -223,8 +225,7 @@ public final class ColorLibrary {
     // ---- conversions — what a wire does by itself (PinTypes.colorWire), as nodes, and to and from text ----
 
     /**
-     * A grey as bright as a number, alpha 1 — Unreal's {@code To LinearColor (Float)}. A number wired straight into a
-     * colour is read the same way.
+     * A grey as bright as a number, alpha 1. A number wired straight into a colour is read the same way.
      *
      * @param inFloat the brightness of each of red, green and blue
      */
@@ -237,8 +238,8 @@ public final class ColorLibrary {
     }
 
     /**
-     * A vector's x y z as a colour's red green blue, alpha 1 — Unreal's {@code To LinearColor (Vector)}. A vector wired
-     * straight into a colour is read the same way.
+     * A vector's x y z as a colour's red green blue, alpha 1. A vector wired straight into a colour is read the same
+     * way.
      *
      * @param inVec the vector
      */
@@ -251,8 +252,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * A colour's red green blue as a vector's x y z — Unreal's {@code To Vector (LinearColor)}. A colour wired
-     * straight into a vector is read the same way.
+     * A colour's red green blue as a vector's x y z. A colour wired straight into a vector is read the same way.
      *
      * @param inLinearColor the colour
      */
@@ -266,8 +266,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * A colour as text, {@code (R=…,G=…,B=…,A=…)} — Unreal's {@code To String (LinearColor)}, which String To Color
-     * reads back.
+     * A colour as text, {@code (R=…,G=…,B=…,A=…)}, which String To Color reads back.
      *
      * @param inColor the colour
      */
@@ -281,8 +280,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * A colour read out of text holding {@code R=}, {@code G=} and {@code B=}, and {@code A=} or not — Unreal's
-     * {@code String To Color}.
+     * A colour read out of text holding {@code R=}, {@code G=} and {@code B=}, and {@code A=} or not.
      *
      * @param inString the text
      */
@@ -312,8 +310,8 @@ public final class ColorLibrary {
     public record ColorFromString(@ScriptProperty HDRColor outConvertedColor, @ScriptProperty boolean outIsValid) {}
 
     /**
-     * A colour as the hex a colour picker shows, {@code RRGGBBAA} — Unreal's {@code ToHex}. Each channel is rounded to
-     * a byte as the picker rounds it, not turned to sRGB first: Minecraft draws the numbers as they are.
+     * A colour as the hex a colour picker shows, {@code RRGGBBAA}. Each channel is rounded to a byte as the picker
+     * rounds it, not turned to sRGB first: Minecraft draws the numbers as they are.
      *
      * @param inColor the colour
      */
@@ -335,11 +333,11 @@ public final class ColorLibrary {
     // ---- reading one ----
 
     /**
-     * A colour moved toward grey by its own brightness — Unreal's {@code Desaturate (LinearColor)}: 0 leaves it, 1 is
-     * the grey; the alpha goes toward 0 with it, as Unreal's does.
+     * A colour moved toward grey by its own brightness: 0 leaves it, 1 is the grey; the alpha goes toward 0 with it.
      *
      * @param inColor        the colour
      * @param inDesaturation how far: 0 none, 1 all the way
+     * @implNote The alpha fading with it is Unreal's {@code Desaturate (LinearColor)}, kept as it is.
      */
     @ScriptCallable(pure = true, displayName = "Desaturate (LinearColor)")
     public static HDRColor linearColorDesaturated(HDRColor inColor, float inDesaturation) {
@@ -353,7 +351,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * How far apart two colours are, alpha included — Unreal's {@code Distance (LinearColor)}.
+     * How far apart two colours are, alpha included.
      *
      * @param c1 one colour
      * @param c2 the other
@@ -367,7 +365,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * The colour with another alpha — Unreal's {@code New Opacity (LinearColor)}.
+     * The colour with another alpha.
      *
      * @param inColor   the colour
      * @param inOpacity its new alpha
@@ -382,10 +380,11 @@ public final class ColorLibrary {
     }
 
     /**
-     * How bright a colour looks — Unreal's {@code Luminance (LinearColor)}, weighted by its working colour space's
-     * factors (sRGB's: 0.2126, 0.7152, 0.0722).
+     * How bright a colour looks: its red, green and blue weighted by sRGB's factors, 0.2126, 0.7152 and 0.0722.
      *
      * @param inColor the colour
+     * @implNote Unreal's {@code Luminance (LinearColor)} weighs by its working colour space's factors; here they are
+     * fixed at sRGB's.
      */
     @ScriptCallable(pure = true, displayName = "Luminance (LinearColor)", keywords = "brightness")
     public static float linearColorGetLuminance(HDRColor inColor) {
@@ -393,7 +392,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * The largest of a colour's four channels — Unreal's {@code Max (LinearColor)}.
+     * The largest of a colour's four channels.
      *
      * @param inColor the colour
      */
@@ -404,7 +403,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * The smallest of a colour's four channels — Unreal's {@code Min (LinearColor)}.
+     * The smallest of a colour's four channels.
      *
      * @param inColor the colour
      */
@@ -417,7 +416,7 @@ public final class ColorLibrary {
     // ---- between two ----
 
     /**
-     * Part of the way from one colour to another, channel by channel — Unreal's {@code Lerp (LinearColor)}.
+     * Part of the way from one colour to another, channel by channel.
      *
      * @param a     where it starts, at 0
      * @param b     where it ends, at 1
@@ -438,8 +437,8 @@ public final class ColorLibrary {
     }
 
     /**
-     * Part of the way from one colour to another round the colour wheel — Unreal's {@code Lerp Using HSV
-     * (LinearColor)}: the hue the short way, saturation, value and alpha straight.
+     * Part of the way from one colour to another round the colour wheel: the hue the short way, saturation, value and
+     * alpha straight.
      *
      * @param a     where it starts, at 0
      * @param b     where it ends, at 1
@@ -473,8 +472,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * Whether two colours are within a tolerance of each other in every channel — Unreal's {@code Near Equal
-     * (LinearColor)}.
+     * Whether two colours are within a tolerance of each other in every channel.
      *
      * @param a         one colour
      * @param b         the other
@@ -495,7 +493,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * Whether two colours are the same in every channel — Unreal's {@code Equal (LinearColor)}.
+     * Whether two colours are the same in every channel.
      *
      * @param a one colour
      * @param b the other
@@ -511,7 +509,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * Whether two colours differ in any channel — Unreal's {@code Not Equal (LinearColor)}.
+     * Whether two colours differ in any channel.
      *
      * @param a one colour
      * @param b the other
@@ -525,7 +523,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * Channel by channel, alpha included — Unreal's {@code LinearColor + LinearColor}.
+     * Two colours added, channel by channel, alpha included.
      *
      * @param a one colour
      * @param b the other
@@ -541,7 +539,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * Channel by channel, alpha included — Unreal's {@code LinearColor - LinearColor}.
+     * One colour minus another, channel by channel, alpha included.
      *
      * @param a the colour taken from
      * @param b the colour taken
@@ -557,7 +555,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * Channel by channel, alpha included — Unreal's {@code LinearColor * LinearColor}: a tint.
+     * Two colours multiplied, channel by channel, alpha included: a tint.
      *
      * @param a one colour
      * @param b the other
@@ -573,7 +571,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * Every channel, alpha included, by a number — Unreal's {@code LinearColor * Float}.
+     * Every channel, alpha included, multiplied by a number.
      *
      * @param a the colour
      * @param b the number
@@ -588,7 +586,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * Channel by channel, alpha included — Unreal's {@code LinearColor / LinearColor}.
+     * One colour divided by another, channel by channel, alpha included.
      *
      * @param a the colour divided
      * @param b the colour divided by
@@ -604,7 +602,7 @@ public final class ColorLibrary {
     }
 
     /**
-     * One of two colours — Unreal's {@code Select Color}.
+     * One of two colours: A when Select A is on, otherwise B.
      *
      * @param a       the colour when Select A
      * @param b       the colour otherwise

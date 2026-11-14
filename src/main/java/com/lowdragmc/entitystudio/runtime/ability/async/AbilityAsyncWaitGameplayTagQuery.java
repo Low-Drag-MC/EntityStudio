@@ -55,8 +55,7 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
     }
 
     /**
-     * Waits until a body's tags match a query, or stop matching — Unreal's {@code WaitGameplayTagQueryOnActor}. Triggers
-     * at once when the condition already holds.
+     * Waits until a body's tags match a query, or stop matching. Triggers at once when the condition already holds.
      *
      * @param host             the run holding it
      * @param targetActor      the body to watch; unwired, the script's own

@@ -8,13 +8,14 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a listener knows of one body, for a script — Unreal's {@code FActorPerceptionBlueprintInfo}: the body, the last
- * stimulus of each sense that perceived it, and whether it was hostile or friendly when first perceived.
+ * What a listener knows of one body, for a script: the body, the last stimulus of each sense that perceived it, and
+ * whether it was hostile or friendly when first perceived.
  *
  * @param target            the body; none for one the listener knows nothing of
  * @param lastSensedStimuli the last stimulus of each sense that perceived it
  * @param hostile           whether it was hostile when first perceived
  * @param friendly          whether it was friendly when first perceived
+ * @implNote Unreal's {@code FActorPerceptionBlueprintInfo}.
  */
 @ScriptStruct
 @ScriptClass(category = "es_ai/es_perception")

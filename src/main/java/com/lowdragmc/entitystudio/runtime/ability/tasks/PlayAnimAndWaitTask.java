@@ -93,8 +93,7 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
     }
 
     /**
-     * Plays a clip as a montage on a slot and waits for it — Unreal's {@code Play Anim And Wait}
-     * ({@code CreatePlayAnimAndWaitProxy}).
+     * Plays a clip as a montage on a slot and waits for it.
      *
      * @param owningAbility       the ability it plays in
      * @param taskInstanceName    a name to end or cancel it by

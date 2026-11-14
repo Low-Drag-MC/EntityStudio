@@ -755,8 +755,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The movement mode a fresh body begins in, and stays in until something changes it — Unreal's Starting Movement
-     * Mode. Empty, or a mode its mover does not have, for the mover's own.
+     * The movement mode a fresh body begins in, and stays in until something changes it. Empty, or a mode its mover
+     * does not have, for the mover's own.
+     *
+     * @implNote Unreal's Starting Movement Mode.
      */
     @Configurable(name = "es.movement.starting_mode", tips = "es.movement.starting_mode.tips")
     @ScriptProperty(readOnly = true, getter = "startingMovementMode", kind = "movement_mode")
@@ -994,9 +996,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * How fast the body is moving, blocks per second, world space — Unreal's {@code GetVelocity}. The movement's own
-     * number, the one its modes and blueprints go by — not the entity's motion per tick, which for a driven body is
-     * what is left of what the mover wrote.
+     * How fast the body is moving, blocks per second, world space. The movement's own number, the one its modes and
+     * blueprints go by — not the entity's motion per tick, which for a driven body is what is left of what the mover
+     * wrote.
+     *
+     * @implNote Unreal's {@code GetVelocity}.
      */
     @ScriptCallable(pure = true, threadSafe = true)
     public Vector3f getVelocity() {
@@ -1005,8 +1009,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     /**
      * How fast the body moves through the world, blocks per second: Get Velocity plus Get Movement Base Velocity. A
-     * shot leading a target on a moving deck aims by this. Get Velocity leaves the base out, as Unreal's does, because
-     * the walk an animation plays is the body's own.
+     * shot leading a target on a moving deck aims by this. Get Velocity leaves the base out because the walk an
+     * animation plays is the body's own.
+     *
+     * @implNote Unreal's {@code GetVelocity} leaves the base out too.
      */
     @ScriptCallable(
             pure = true,
@@ -1018,10 +1024,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- what the body stands on (doc 58) ----
 
     /**
-     * What the body stands on and is carried by — Unreal's {@code GetMovementBase}: a boat, a lift, a rigid
-     * body's deck, a shulker. None on the ground and in the air. A body that jumped off a deck has none until it
-     * lands, as in Unreal, even though it is still measured against the deck so the two ends agree where it is. The
-     * Based Movement functions ask about it.
+     * What the body stands on and is carried by: a boat, a lift, a rigid body's deck, a shulker. None on the ground
+     * and in the air. A body that jumped off a deck has none until it lands, even though it is still measured against
+     * the deck so the two ends agree where it is. The Based Movement functions ask about it.
+     *
+     * @implNote Unreal's {@code GetMovementBase}, which has none after a jump off until landing too.
      */
     @Nullable
     @ScriptCallable(
@@ -1032,11 +1039,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Which part of its base the body stands on — Unreal's {@code GetMovementBaseBoneName}. -1 for the whole of it, and
-     * with no base. The parts are the rigid bodies of an entity's prefab other than its root object's, which counts as
-     * the whole; the number tells them apart and means nothing more.
+     * Which part of its base the body stands on. -1 for the whole of it, and with no base. The parts are the rigid
+     * bodies of an entity's prefab other than its root object's, which counts as the whole; the number tells them
+     * apart and means nothing more.
      *
-     * @implNote The mount's index and the body's index in that tree ({@code MineBox3DBodyKind.childBodyIndex}).
+     * @implNote Unreal's {@code GetMovementBaseBoneName}. The mount's index and the body's index in that tree
+     * ({@code MineBox3DBodyKind.childBodyIndex}).
      */
     @ScriptCallable(pure = true, threadSafe = true)
     public int getMovementBasePart() {
@@ -1071,12 +1079,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final Vector3d baseVelocityRead = new Vector3d();
 
     /**
-     * Which way, and how hard, the body was last asked to move — Unreal's {@code GetLastInputVector}: world space, and
-     * never longer than 1, so half a stick is half. What a walk starts on before the body has any speed, and stops on
-     * while it still has plenty. Only the copy that simulates the body has one — the player's own, the server's; a
-     * body watched from another client answers zero, as a simulated proxy's last input is zero in Unreal.
+     * Which way, and how hard, the body was last asked to move: world space, and never longer than 1, so half a stick
+     * is half. What a walk starts on before the body has any speed, and stops on while it still has plenty. Only the
+     * copy that simulates the body has one — the player's own, the server's; a body watched from another client
+     * answers zero.
      *
      * For animation, which has to look the same on every client, read Get Movement Intent.
+     *
+     * @implNote Unreal's {@code GetLastInputVector}; a simulated proxy's last input is zero in Unreal too.
      */
     @ScriptCallable(
             pure = true,
@@ -1087,14 +1097,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Which way the body is trying to go — Unreal Mover's {@code GetMovementIntent}: world space, length 0 to 1, the
-     * intent its movement mode settled on this tick. It is kept in the replicated state, so every client has it, a
+     * Which way the body is trying to go: world space, length 0 to 1, the intent its movement mode settled on this
+     * tick. It is kept in the replicated state, so every client has it, a
      * body watched from another player's client included. That makes it the one an animation graph reads for "is
      * it trying to move": full while the body walks into a wall with no speed at all, zero while a platform or a
      * knockback carries it along with plenty.
      *
-     * @implNote Unreal lerps it between states on a simulated proxy; a watcher here takes each tick's value as it
-     * comes.
+     * @implNote Unreal Mover's {@code GetMovementIntent}. Unreal lerps it between states on a simulated proxy; a
+     * watcher here takes each tick's value as it comes.
      */
     @ScriptCallable(
             pure = true,
@@ -1104,7 +1114,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return movementIntent(new Vector3f());
     }
 
-    /** The movement mode the body is in — Unreal's {@code GetMovementModeName}; empty before it has one. */
+    /**
+     * The movement mode the body is in; empty before it has one.
+     *
+     * @implNote Unreal's {@code GetMovementModeName}.
+     */
     @ScriptCallable(pure = true, threadSafe = true)
     @ScriptPin(kind = "movement_mode")
     public String getMovementModeName() {
@@ -1126,8 +1140,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * How fast the body moves along its ground, blocks per second — the speed a walk or a run is picked by: Unreal's
-     * {@code VSizeXY(Velocity)}, taken across the body's own up rather than the world's.
+     * How fast the body moves along its ground, blocks per second — the speed a walk or a run is picked by: its
+     * velocity with the part along its up left out, the body's own up rather than the world's.
+     *
+     * @implNote Unreal's {@code VSizeXY(Velocity)}, taken across the body's own up.
      */
     @ScriptCallable(
             pure = true,
@@ -1138,15 +1154,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The fastest the body's mode lets it go right now, blocks per second — Unreal's {@code GetMaxSpeed}: the mode's
-     * own top speed, the walk's for a mode that sets none; zero for a mover with no character movement settings.
+     * The fastest the body's mode lets it go right now, blocks per second: the mode's own top speed, the walk's for a
+     * mode that sets none; zero for a mover with no character movement settings.
+     *
+     * @implNote Unreal's {@code GetMaxSpeed}.
      */
     @ScriptCallable(pure = true, threadSafe = true)
     public float getMaxSpeed() {
         return maxSpeed();
     }
 
-    /** Which way the body faces, degrees, Minecraft's yaw — Unreal's {@code GetActorRotation().Yaw}. */
+    /**
+     * Which way the body faces, degrees, Minecraft's yaw.
+     *
+     * @implNote Unreal's {@code GetActorRotation().Yaw}.
+     */
     @ScriptCallable(
             pure = true,
             threadSafe = true,
@@ -1156,33 +1178,41 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * How far the body is tipped nose-up or down, degrees, positive nose-down — Minecraft's, the opposite of
-     * Unreal's {@code GetActorRotation().Pitch}.
+     * How far the body is tipped nose-up or down, degrees, positive nose-down, as Minecraft measures it.
+     *
+     * @implNote The opposite sign of Unreal's {@code GetActorRotation().Pitch}.
      */
     @ScriptCallable(pure = true, threadSafe = true, keywords = "actor rotation")
     public float getActorPitch() {
         return pitch();
     }
 
-    /** How far the body is rolled, degrees, positive right side down — Unreal's {@code GetActorRotation().Roll}. */
+    /**
+     * How far the body is rolled, degrees, positive right side down.
+     *
+     * @implNote Unreal's {@code GetActorRotation().Roll}.
+     */
     @ScriptCallable(pure = true, threadSafe = true, keywords = "actor rotation")
     public float getActorRoll() {
         return roll();
     }
 
     /**
-     * How fast the body is turning, degrees per second, as (pitch, yaw, roll) — Unreal's
-     * {@code GetAngularVelocityDegreesFromSyncState}: the turn the last tick did, not the one anything asked for. The yaw
-     * is positive turning right, Minecraft's yaw growing; a body turning on the spot is one whose speed is nothing and
-     * whose yaw rate is not.
+     * How fast the body is turning, degrees per second, as (pitch, yaw, roll): the turn the last tick did, not the one
+     * anything asked for. The yaw is positive turning right, Minecraft's yaw growing; a body turning on the spot is one
+     * whose speed is nothing and whose yaw rate is not.
      *
-     * <p>Unlike Unreal's world-space axis, these are the rates of the three angles: a graph written from Unreal's reads
-     * the yaw at {@code .Y}, not {@code .Z} (which is the roll here). For a body that stays upright the yaw rate is the
-     * same number either way.
+     * <p>These are the rates of the three angles, not a turn about one axis: the yaw rate is {@code Y}, and {@code Z}
+     * is the roll's.
      *
      * <p>On a client's copy of a body somebody else moves, it is blended between two of the server's frames as the
-     * body is drawn — the last frame's rate to this one's — as Unreal's interpolated sync state is, so the rate does not
-     * step at each tick under a body drawn turning smoothly.
+     * body is drawn — the last frame's rate to this one's — so the rate does not step at each tick under a body drawn
+     * turning smoothly.
+     *
+     * @implNote Unreal's {@code GetAngularVelocityDegreesFromSyncState}. Unlike Unreal's world-space axis, these are
+     * the rates of the three angles: a graph written from Unreal's reads the yaw at {@code .Y}, not {@code .Z}. For a
+     * body that stays upright the yaw rate is the same number either way. The blend on a watched body is as Unreal's
+     * interpolated sync state's.
      */
     @ScriptCallable(
             pure = true,
@@ -1200,8 +1230,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     /**
      * Where the body is being told to look, yaw, degrees — the facing itself until anything steers it, so an aim
-     * offset worked out from the two is zero on a body nobody aims: Unreal's {@code GetBaseAimRotation().Yaw}, which
-     * is the controller's rotation when there is one and the actor's otherwise.
+     * offset worked out from the two is zero on a body nobody aims.
+     *
+     * @implNote Unreal's {@code GetBaseAimRotation().Yaw}, which is the controller's rotation when there is one and
+     * the actor's otherwise.
      */
     @ScriptCallable(
             pure = true,
@@ -1212,8 +1244,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Where the body is being told to look, pitch, degrees, positive down — Minecraft's, the opposite of
-     * Unreal's {@code GetBaseAimRotation().Pitch}; the body's own pitch until anything steers it.
+     * Where the body is being told to look, pitch, degrees, positive down, as Minecraft measures it; the body's own
+     * pitch until anything steers it.
+     *
+     * @implNote The opposite sign of Unreal's {@code GetBaseAimRotation().Pitch}.
      */
     @ScriptCallable(
             pure = true,
@@ -1310,9 +1344,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * Ends every push the body is under — every layered move, a montage's own travel included: a parry that cancels
      * a knock-up, a cleanse, a landing that cuts a dash short. A cancel that spared some kinds would not be one; to
      * end only some, tag them and Cancel Features With Tag. The server's call, since what it ends is in the state
-     * the server sends. Not in Unreal, where tagging is the only way.
+     * the server sends.
      *
      * @return how many were ended
+     * @implNote Not in Unreal, where tagging is the only way.
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public int cancelMovementEffects() {
@@ -1670,16 +1705,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Overrides this body's gravity, or goes back to the world's — Unreal's {@code SetGravityOverride}. Up follows
-     * gravity unless it is overridden too.
+     * Overrides this body's gravity, or goes back to the world's. Up follows gravity unless it is overridden too.
      *
-     * <p>It takes hold on this copy's next tick — Unreal's at once, because its gravity is not simulation state and
-     * ours is — and on this copy only: a body another machine simulates refuses it. Not in answer to a hit this end
-     * does not decide, which would turn the body twice; hits are the server's, as the instant-effect nodes treat them.
+     * <p>It takes hold on this copy's next tick, and on this copy only: a body another machine simulates refuses it.
+     * Not in answer to a hit this end does not decide, which would turn the body twice; hits are the server's, as the
+     * instant-effect nodes treat them.
      *
      * @param overrideGravity     true to use Gravity Acceleration, false to go back to the world's
      * @param gravityAcceleration blocks per second squared, the way the body falls
      * @return false for a copy that does not simulate its own movement, and in answer to another end's hit
+     * @implNote Unreal's {@code SetGravityOverride}, which takes hold at once, because its gravity is not simulation
+     * state and ours is.
      */
     @ScriptCallable(name = "setGravityOverride")
     public boolean setGravityOverrideFrom(
@@ -1690,13 +1726,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Overrides which way is up for this body, or goes back to the up gravity implies —
-     * Unreal's {@code SetUpDirectionOverride}, the same way as Set Gravity Override: on this copy, from its next
-     * tick.
+     * Overrides which way is up for this body, or goes back to the up gravity implies — the same way as Set Gravity
+     * Override: on this copy, from its next tick.
      *
      * @param overrideUpDirection true to use Up Direction, false to go back to the up gravity implies
      * @param upDirection         which way is up; its length does not matter
      * @return false for a copy that does not simulate its own movement, and in answer to another end's hit
+     * @implNote Unreal's {@code SetUpDirectionOverride}.
      */
     @ScriptCallable(name = "setUpDirectionOverride")
     public boolean setUpDirectionOverrideFrom(
@@ -1723,8 +1759,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * What this body falls under, blocks per second squared — Unreal's {@code GetGravityAcceleration}: the override,
-     * zero included, or the world's pull straight down. With exec pins, as Unreal's is ({@code BlueprintPure = false}).
+     * What this body falls under, blocks per second squared: the override, zero included, or the world's pull
+     * straight down.
+     *
+     * @implNote Unreal's {@code GetGravityAcceleration}. With exec pins, as Unreal's is
+     * ({@code BlueprintPure = false}).
      */
     @ScriptCallable(threadSafe = true)
     public Vector3f getGravityAcceleration() {
@@ -1737,9 +1776,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Which way is up for this body — Unreal's {@code GetUpDirection}; one block long, never zero (a call with no
-     * mover to ask answers zero, as Unreal's on None does). With exec pins, as Unreal's is ({@code BlueprintPure =
-     * false}).
+     * Which way is up for this body; one block long, never zero (a call with no mover to ask answers zero).
+     *
+     * @implNote Unreal's {@code GetUpDirection}, which answers zero on None too. With exec pins, as Unreal's is
+     * ({@code BlueprintPure = false}).
      */
     @ScriptCallable(threadSafe = true)
     public Vector3f getUpDirection() {
@@ -1795,19 +1835,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Changes the terms this body moves under, for a while — Unreal's {@code QueueMovementModifier}, the third of
-     * Mover's channels. A layered move proposes motion and an instant effect writes state once; this scales, caps or
-     * gates the numbers the movement mode is about to use, for as long as it lasts. A slow written as a layered move
-     * fights the mode instead of scaling it; one written as an instant effect lasts a tick.
+     * Changes the terms this body moves under, for a while. A layered move proposes motion and an instant effect
+     * writes state once; this scales, caps or gates the numbers the movement mode is about to use, for as long as it
+     * lasts. A slow written as a layered move fights the mode instead of scaling it; one written as an instant effect
+     * lasts a tick.
      *
      * <p>The kind is picked on the node, searched, and its own settings are the pins, so a kind another mod registers
      * is reachable too.
      *
-     * <p>The server's call, which is stricter than Unreal's (any end may queue one there): it decides who is slowed,
-     * and a client's own would be removed by the next correction. A client's run skips it; a body on a client — one a
-     * prefab spawned on that client steers — is refused, and said once.
+     * <p>The server's call: it decides who is slowed, and a client's own would be removed by the next correction. A
+     * client's run skips it; a body on a client — one a prefab spawned on that client steers — is refused, and said
+     * once.
      *
-     * @implNote The pins are the kind's {@code @ScriptProperty} fields ({@code KindExpansion}).
+     * @implNote Unreal's {@code QueueMovementModifier}, the third of Mover's channels. Server-only is stricter than
+     * Unreal's, where any end may queue one. The pins are the kind's {@code @ScriptProperty} fields
+     * ({@code KindExpansion}).
      *
      * @param movementModifier the kind and its settings
      * @param duration         seconds; negative lasts until something cancels it, zero applies for exactly one tick
@@ -1847,29 +1889,28 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Runs a layered move on a body — Unreal's {@code Queue Layered Move}: a movement graph somebody drew, carrying
-     * its own mix mode, priority, duration and finish velocity, or one of Unreal's shipped moves; the parameters it
-     * declares are the pins.
+     * Runs a layered move on a body: a movement graph somebody drew, carrying its own mix mode, priority, duration and
+     * finish velocity, or one of the built-in moves; the parameters it declares are the pins.
      *
      * <p>It works on a body with no mover of its own too: a vanilla pig is lent one for the length of the move and has
      * it taken away afterwards. That is what lets a knock-up hang on anything, which vanilla's own movement, pulling the
      * body down every tick, cannot do.
      *
-     * <p>The server's call, which is stricter than Unreal's (any end may queue one there): a move a predicting client
-     * started on its own is a guess the server never made, and the next correction is right to remove it. A client's run
-     * skips it; a body on a client — one a prefab spawned on that client steers — is refused, and said once. Queueing a
-     * move that will do nothing is not free either — the body is ours for its duration, its AI and vanilla's knockback
-     * suspended — so branch before it rather than queue a silent one.
+     * <p>The server's call: a move a predicting client started on its own is a guess the server never made, and the
+     * next correction is right to remove it. A client's run skips it; a body on a client — one a prefab spawned on
+     * that client steers — is refused, and said once. Queueing a move that will do nothing is not free either — the
+     * body is ours for its duration, its AI and vanilla's knockback suspended — so branch before it rather than queue
+     * a silent one.
      *
      * @param run          the run
      * @param body         who to move; unwired, the body the hit this run answers struck, else the script's own
      * @param move         the move, and what its parameters carry
-     * @param gameplayTags the tags the move gives the body while it runs — what Cancel Features With Tag ends it by.
-     *                     Unreal's Blueprint move has none, so there a move a script queued could never be cancelled by
-     *                     one
+     * @param gameplayTags the tags the move gives the body while it runs — what Cancel Features With Tag ends it by
      * @return whether it started: false on a body nothing can drive, on a client, or for a move this side cannot make
-     * @implNote The lent mover is {@link TemporaryMovers}'s; vanilla's {@code aiStep} subtracts gravity every tick with no
-     * seam to suspend it. The tags are {@code LayeredMove.gameplayTags}.
+     * @implNote Unreal's {@code Queue Layered Move}, which any end may queue; server-only here is stricter. Unreal's
+     * Blueprint move has no tags, so there a move a script queued could never be cancelled by one. The lent mover is
+     * {@link TemporaryMovers}'s; vanilla's {@code aiStep} subtracts gravity every tick with no seam to suspend it.
+     * The tags are {@code LayeredMove.gameplayTags}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -1906,12 +1947,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Ends the modifier with this handle — Unreal's {@code CancelModifierFromHandle}. The server's call, as queueing
-     * one is: it decides who is slowed, and a client's own cancel would be undone by the next correction.
+     * Ends the modifier with this handle. The server's call, as queueing one is: it decides who is slowed, and a
+     * client's own cancel would be undone by the next correction.
      *
      * @param modifierHandle what Queue Movement Modifier handed back — on this side: a handle is the machine's that
      *                       made it
      * @return whether one was running or queued; false when it had already ended, which is no mistake
+     * @implNote Unreal's {@code CancelModifierFromHandle}.
      */
     @ScriptCallable(name = "cancelModifierFromHandle", side = ScriptSide.AUTHORITY_ONLY)
     public boolean cancelModifier(int modifierHandle) {
@@ -1923,11 +1965,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Whether the modifier with this handle is running or waiting to — Unreal's
-     * {@code IsModifierActiveOrQueued}. False once it has ended or been cancelled, which is how a
-     * caller holding a handle learns its slow wore off.
+     * Whether the modifier with this handle is running or waiting to. False once it has ended or been cancelled,
+     * which is how a caller holding a handle learns its slow wore off.
      *
      * @param modifierHandle what Queue Movement Modifier handed back
+     * @implNote Unreal's {@code IsModifierActiveOrQueued}.
      */
     @ScriptCallable(pure = true)
     public boolean isModifierActiveOrQueued(int modifierHandle) {
@@ -2012,20 +2054,20 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Puts this body in a movement mode on its next tick — Unreal's {@code QueueNextMode}. What a montage that rises
-     * is played in, as in Unreal: flying before it
-     * starts, falling after it ends. A mode entered this way is the game's decision, so flight entered by it stays
-     * without creative permission until something asks for another.
+     * Puts this body in a movement mode on its next tick. A montage that rises is played between two of these:
+     * flying before it starts, falling after it ends. A mode entered this way is the game's decision, so flight
+     * entered by it stays without creative permission until something asks for another.
      *
      * <p>A request, not a lock: the mode's rules still run afterwards — a body sent to falling while standing on the
-     * ground is back in walking a tick later. On whichever end runs it, as Unreal's: the server's is the server's, the
-     * predicting owner's its prediction, and a copy that does not simulate its body answers no. Not in answer to a hit
-     * this end does not decide, which would change the mode twice.
+     * ground is back in walking a tick later. On whichever end runs it: the server's is the server's, the predicting
+     * owner's its prediction, and a copy that does not simulate its body answers no. Not in answer to a hit this end
+     * does not decide, which would change the mode twice.
      *
      * @param run             the run
      * @param desiredModeName the mode
      * @param shouldReenter   enter it again even when the body is in it, running its enter again
      * @return whether it was queued
+     * @implNote Unreal's {@code QueueNextMode}; the rising montage and running on whichever end are as in Unreal.
      */
     @ScriptCallable(name = "queueNextMode", keywords = "queue next movement mode")
     public boolean queueNextModeFrom(
@@ -2037,11 +2079,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Writes this body's state once, on its next tick — Unreal's {@code Queue Instant Movement Effect}, the second
-     * of Mover's channels: a teleport, a jump impulse, a velocity — the
-     * answer to "where is Add Impulse", which Mover has none of either, since an impulse has to ride a channel that
-     * replays or the owner predicting it and the server are corrected every time — a mode, gravity, up, a sprint, or a
-     * kind another mod registers. The kind is picked on the node, searched, and its settings are the pins.
+     * Writes this body's state once, on its next tick: a teleport, a jump impulse, a velocity, a mode, gravity, up, a
+     * sprint, or a kind another mod registers. The kind is picked on the node, searched, and its settings are the
+     * pins.
+     *
+     * <p>There is no separate Add Impulse: an impulse is a velocity queued here, because it has to ride a channel
+     * that replays, or the owner predicting it and the server are corrected every time.
      *
      * <p>On whichever end runs it, as {@code Queue Next Mode} is: the server's is the server's, the predicting owner's
      * its prediction, and a copy that does not simulate its body answers no. Not in answer to a hit this end does not
@@ -2050,6 +2093,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * @param run                   the run
      * @param instantMovementEffect the kind and its settings
      * @return whether it was queued — false with no kind picked, or one nothing here registered
+     * @implNote Unreal's {@code Queue Instant Movement Effect}, the second of Mover's channels; Mover has no Add
+     * Impulse either.
      */
     @ScriptCallable(
             keywords = {
@@ -2067,14 +2112,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Writes this body's state once, a few frames from now — Unreal's {@code Schedule Instant Movement Effect}: far
-     * enough ahead (Event Scheduling Min Delay) that two ends whose own scripts schedule the same effect run it on the
-     * same frame. On this copy only, as Queue Instant Movement Effect is.
+     * Writes this body's state once, a few frames from now: far enough ahead (Event Scheduling Min Delay) that two
+     * ends whose own scripts schedule the same effect run it on the same frame. On this copy only, as Queue Instant
+     * Movement Effect is.
      *
      * @param run                   the run
      * @param instantMovementEffect the kind and its settings
      * @return whether it was scheduled — false with no kind picked, for a copy that does not simulate, and when the
      *         queue is full
+     * @implNote Unreal's {@code Schedule Instant Movement Effect}.
      */
     @ScriptCallable(keywords = {"teleport", "jump impulse", "apply velocity", "instant effect", "same frame"})
     public boolean scheduleInstantMovementEffect(ScriptContext run, @Nullable InstantMoveEffect instantMovementEffect) {
@@ -2084,13 +2130,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Writes this body's state once, on the same frame on the server and on the client driving it — Unreal's
-     * {@code Schedule Instant Movement Effect (Authority)}: a knockback, a launch pad, a teleport the server decided
-     * on, without correcting the client predicting the body. The cost is the delay, which an anticipation animation
-     * hides.
+     * Writes this body's state once, on the same frame on the server and on the client driving it: a knockback, a
+     * launch pad, a teleport the server decided on, without correcting the client predicting the body. The cost is
+     * the delay, which an anticipation animation hides.
      *
      * @param instantMovementEffect the kind and its settings
      * @return whether it was scheduled — false with no kind picked and when the queue is full
+     * @implNote Unreal's {@code Schedule Instant Movement Effect (Authority)}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -5268,11 +5314,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- gameplay tags: Unreal's UMoverComponent tag API ----
 
     /**
-     * Every tag the body holds — Unreal's {@code GetGameplayTags}: what its mode, its running
-     * modifiers and layered moves and its stance give it, and the ones added from outside. A new
-     * container, the caller's to keep.
+     * Every tag the body holds: what its mode, its running modifiers and layered moves and its stance
+     * give it, and the ones added from outside. A new container, the caller's to keep.
      *
-     * @implNote The simulation's are collected by {@link StateTags}.
+     * @implNote Unreal's {@code GetGameplayTags}. The simulation's are collected by {@link StateTags}.
      */
     @ScriptCallable(pure = true)
     public GameplayTagContainer getGameplayTags() {
@@ -5284,10 +5329,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Whether the body holds a tag — Unreal's {@code HasGameplayTag}. What "is it in the air" is asked with.
+     * Whether the body holds a tag. What "is it in the air" is asked with.
      *
      * @param tagToFind  the tag
      * @param exactMatch that very tag, rather than it or a tag under it
+     * @implNote Unreal's {@code HasGameplayTag}.
      */
     @ScriptCallable(pure = true, threadSafe = true, keywords = "has tag")
     public boolean hasGameplayTag(GameplayTag tagToFind, boolean exactMatch) {
@@ -5305,16 +5351,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Gives the body a tag from outside the simulation — Unreal's {@code AddGameplayTag}: a loose tag, held
-     * until Remove Gameplay Tag takes it off, which every question about the body's tags counts.
+     * Gives the body a tag from outside the simulation: a loose tag, held until Remove Gameplay Tag takes it off,
+     * which every question about the body's tags counts.
      *
-     * <p>Unreal's, down to what it does not do: this copy's alone — not sent to anyone, not rolled back, not saved,
-     * not counted (added twice, it goes on one removal). So the landing does not read it: to stop one, queue a
-     * modifier carrying {@code mover.disable_landing}. Two things do read it, as in Unreal — the jump and root
-     * motion's vertical — so on a body a player predicts, add those on both copies.
+     * <p>This copy's alone — not sent to anyone, not rolled back, not saved, not counted (added twice, it goes on one
+     * removal). So the landing does not read it: to stop one, queue a modifier carrying
+     * {@code mover.disable_landing}. Two things do read it — the jump and root motion's vertical — so on a body a
+     * player predicts, add those on both copies.
      *
      * @param tagToAdd the tag
-     * @implNote Kept away from what the simulation reads: {@link MoverTags#DISABLE_LANDING} counts only from the
+     * @implNote Unreal's {@code AddGameplayTag}, down to what it does not do, and to the two things that read it.
+     * Kept away from what the simulation reads: {@link MoverTags#DISABLE_LANDING} counts only from the
      * state, as ChaosMover's does. The jump reads it in {@code canActorJump}, before the tick; one added on a predicted
      * body is a disagreement the server corrects unless every simulating copy adds it, and a replay re-runs the past
      * with the tags as they are now.
@@ -5333,9 +5380,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Add Gameplay Tag for each of a set — Unreal's {@code AddGameplayTags}.
+     * Add Gameplay Tag for each of a set.
      *
      * @param tagsToAdd the tags
+     * @implNote Unreal's {@code AddGameplayTags}.
      */
     @ScriptCallable(keywords = "add tags")
     public void addGameplayTags(GameplayTagContainer tagsToAdd) {
@@ -5346,10 +5394,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Takes off a tag Add Gameplay Tag put on — Unreal's {@code RemoveGameplayTag}. Not one the body's mode, stance,
-     * modifiers or moves give it: those are the simulation's.
+     * Takes off a tag Add Gameplay Tag put on. Not one the body's mode, stance, modifiers or moves give it: those are
+     * the simulation's.
      *
      * @param tagToRemove the tag
+     * @implNote Unreal's {@code RemoveGameplayTag}.
      */
     @ScriptCallable(keywords = "remove tag")
     public void removeGameplayTag(GameplayTag tagToRemove) {
@@ -5362,9 +5411,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Remove Gameplay Tag for each of a set — Unreal's {@code RemoveGameplayTags}.
+     * Remove Gameplay Tag for each of a set.
      *
      * @param tagsToRemove the tags
+     * @implNote Unreal's {@code RemoveGameplayTags}.
      */
     @ScriptCallable(keywords = "remove tags")
     public void removeGameplayTags(GameplayTagContainer tagsToRemove) {
@@ -5374,17 +5424,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Ends every layered move and modifier carrying a tag — Unreal's {@code CancelFeaturesWithTag}, and what
-     * a cleanse is: the thing that removes a debuff is usually not the thing that applied it, and every slow that
-     * wants to be clearable says so by being tagged. A queued one never starts, a running one ends the way any end
-     * does. Never the mode.
+     * Ends every layered move and modifier carrying a tag — what a cleanse is: the thing that removes a debuff is
+     * usually not the thing that applied it, and every slow that wants to be clearable says so by being tagged. A
+     * queued one never starts, a running one ends the way any end does. Never the mode.
      *
-     * <p>On the copy it runs on, as Unreal's: on a body a player predicts it holds when both copies do it — a script
-     * that runs on both does — and a copy that does not simulate its own movement refuses.
+     * <p>On the copy it runs on: on a body a player predicts it holds when both copies do it — a script that runs on
+     * both does — and a copy that does not simulate its own movement refuses.
      *
      * @param tagToCancel       the tag
      * @param requireExactMatch that very tag, rather than it or a tag under it
-     * @return whether anything carried it — ours; Unreal's hands back nothing
+     * @return whether anything carried it
+     * @implNote Unreal's {@code CancelFeaturesWithTag}, which also runs on the copy it is called on. The result is
+     * ours; Unreal's hands back nothing.
      */
     @ScriptCallable
     public boolean cancelFeaturesWithTag(GameplayTag tagToCancel, boolean requireExactMatch) {
@@ -5401,13 +5452,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Whether a layered move or modifier, running, queued or scheduled, carries a tag — Unreal's
-     * {@code HasFeaturesWithTag} as its header describes it.
+     * Whether a layered move or modifier, running, queued or scheduled, carries a tag.
      *
      * @param tagToFind         the tag
      * @param requireExactMatch that very tag, rather than it or a tag under it
-     * @implNote Unreal's implementation looks at the queues alone, so a feature already running is not found there;
-     * this finds both.
+     * @implNote Unreal's {@code HasFeaturesWithTag} as its header describes it. Unreal's implementation looks at the
+     * queues alone, so a feature already running is not found there; this finds both.
      */
     @ScriptCallable(pure = true)
     public boolean hasFeaturesWithTag(GameplayTag tagToFind, boolean requireExactMatch) {
@@ -6327,10 +6377,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             @ScriptProperty boolean grounded) {}
 
     /**
-     * Where this body is heading, if nothing changes — Unreal's {@code GetPredictedTrajectory}, read at its end:
-     * the real movement run forward on a copy, every mode, layered move, transition rule and modifier honoured because
-     * they are the same objects. An AI asking whether it is about to walk off a ledge, a camera leading the body, an
-     * animation starting a stop before the body stops.
+     * Where this body is heading, if nothing changes: the real movement run forward on a copy, every mode, layered
+     * move, transition rule and modifier honoured because they are the same objects. An AI asking whether it is about
+     * to walk off a ledge, a camera leading the body, an animation starting a stop before the body stops.
      *
      * <p>It hands back an offset, not a place: a world position is the number a float is worst at. A prediction cannot
      * see walls, cannot see the world change, and assumes the same input is held the whole way — read the mode rather
@@ -6340,6 +6389,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * @param samples how many steps to get there — fewer is not just cheaper but different, since acceleration and
      *                mode changes are decided per step; one a tick, twenty a second, is what the real run does
      * @return where it ends up; nothing moved when it looks no time ahead
+     * @implNote Unreal's {@code GetPredictedTrajectory}, read at its end.
      */
     @ScriptCallable(keywords = {"predicted trajectory", "future trajectory"})
     public PredictedMovement predictMovement(

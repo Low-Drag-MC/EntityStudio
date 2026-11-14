@@ -11,7 +11,9 @@ import java.util.Objects;
 /**
  * A spring and damper as an author writes one: a frequency and a damping ratio, which move any mass alike —
  * how fast it springs back and how many times it swings before it stops — or, in physical mode, a stiffness and a damper
- * in physical units, which heavier bodies follow more slowly (UE's acceleration mode off).
+ * in physical units, which heavier bodies follow more slowly.
+ *
+ * @implNote Physical mode is UE's acceleration mode off.
  */
 @ScriptStruct
 @ScriptClass(category = "es_physics", threadSafe = true)

@@ -336,8 +336,10 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     // =====================================================================================================================
 
     /**
-     * Unreal's {@code StartLogic}: starts the tree — anew, if it runs already. Callable on every machine, as Unreal's: a
-     * copy that does not run here (a client's, unless the tree runs on clients too) does nothing.
+     * Starts the tree — anew, if it runs already. Callable on every machine: a copy that does not run here (a client's,
+     * unless the tree runs on clients too) does nothing.
+     *
+     * @implNote Unreal's {@code StartLogic}, callable on every machine as Unreal's is.
      */
     @Override
     @ScriptCallable
@@ -345,7 +347,11 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         startTree();
     }
 
-    /** Unreal's {@code RestartLogic}: the same as Start Logic. */
+    /**
+     * The same as Start Logic.
+     *
+     * @implNote Unreal's {@code RestartLogic}.
+     */
     @Override
     @ScriptCallable
     public void restartLogic() {
@@ -353,9 +359,10 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's {@code StopLogic}: stops the tree; it stays stopped until started again.
+     * Stops the tree; it stays stopped until started again.
      *
      * @param reason why, for the log
+     * @implNote Unreal's {@code StopLogic}.
      */
     @Override
     @ScriptCallable
@@ -417,14 +424,22 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         }
     }
 
-    /** Unreal's {@code IsRunning}: started and not stopped — a tree that finished still is. */
+    /**
+     * Whether the tree is started and not stopped — a tree that finished still is.
+     *
+     * @implNote Unreal's {@code IsRunning}.
+     */
     @Override
     @ScriptCallable(pure = true)
     public boolean isRunning() {
         return running;
     }
 
-    /** Unreal's {@code IsPaused}: paused, not ticked, until resumed. */
+    /**
+     * Whether the tree is paused: not ticked until resumed.
+     *
+     * @implNote Unreal's {@code IsPaused}.
+     */
     @Override
     @ScriptCallable(pure = true)
     public boolean isPaused() {
@@ -511,10 +526,11 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     // =====================================================================================================================
 
     /**
-     * Unreal's {@code SetStateTree}: refused while the tree runs; checked at once when the component is in the world (a
+     * Sets the state tree it runs: refused while the tree runs; checked at once when the component is in the world (a
      * prefab being put together in code has nothing to check it against yet).
      *
      * @param stateTree the state tree asset to run from the next Start Logic
+     * @implNote Unreal's {@code SetStateTree}.
      */
     @ScriptCallable
     public void setStateTree(@ScriptPin(kind = "asset:" + ESAssetKinds.STATE_TREE_ID) String stateTree) {
@@ -538,9 +554,10 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's {@code SetStartLogicAutomatically}: whether the tree starts as the body begins.
+     * Sets whether the tree starts as the body begins.
      *
      * @param startLogicAutomatically on, it starts by itself; off, it waits for Start Logic
+     * @implNote Unreal's {@code SetStartLogicAutomatically}.
      */
     @ScriptCallable
     public void setStartLogicAutomatically(boolean startLogicAutomatically) {
@@ -664,12 +681,13 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's AddLinkedStateTreeOverrides, with a State Tree asset: the Linked Asset states with this tag run that tree, at
-     * its own parameters, instead of their own asset — the tag's row replaced where it is. Refused, said, for a tree that
-     * cannot be found or is not of this component's kind. (Unreal's node fed by Make State Tree Reference.)
+     * The Linked Asset states with this tag run that State Tree asset, at its own parameters, instead of their own asset
+     * — the tag's row replaced where it is. Refused, said, for a tree that cannot be found or is not of this component's
+     * kind.
      *
      * @param stateTag  the tag of the Linked Asset states that run it
      * @param stateTree the tree they run instead of their own
+     * @implNote Unreal's AddLinkedStateTreeOverrides, its node fed by Make State Tree Reference; a State Tree asset here.
      */
     @ScriptCallable
     public void addLinkedStateTreeOverrides(
@@ -685,10 +703,10 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's RemoveLinkedStateTreeOverrides: the Linked Asset states with this tag run their own asset again — the tag's
-     * row taken off.
+     * The Linked Asset states with this tag run their own asset again — the tag's row taken off.
      *
      * @param stateTag the tag whose row goes
+     * @implNote Unreal's RemoveLinkedStateTreeOverrides.
      */
     @ScriptCallable
     public void removeLinkedStateTreeOverrides(GameplayTag stateTag) {
@@ -1016,13 +1034,13 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     // =====================================================================================================================
 
     /**
-     * Unreal's {@code SendStateTreeEvent}: queued for the tree's next transitions, and the tree woken for them. Callable on
-     * every machine; a copy whose tree does not run here (a client's, unless it runs on clients too) lets it go unsaid —
-     * the copy Unreal has there would have no tree to tell.
+     * Sends the tree an event: queued for the tree's next transitions, and the tree woken for them. Callable on every
+     * machine; a copy whose tree does not run here (a client's, unless it runs on clients too) lets it go unsaid.
      *
      * @param tag     what the event is — what an On Event transition waits for
      * @param payload anything handed along with it, which a transition may bind from
      * @param origin  who sent it, for the debugger
+     * @implNote Unreal's {@code SendStateTreeEvent}; the copy Unreal has on such a machine would have no tree to tell.
      */
     @ScriptCallable
     public void sendStateTreeEvent(GameplayTag tag, @Nullable Object payload, String origin) {
@@ -1046,7 +1064,11 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         sendStateTreeEvent(tag, null, "");
     }
 
-    /** Unreal's {@code GetStateTreeRunStatus}. */
+    /**
+     * How the tree is doing: Running, Stopped, Succeeded, Failed or Unset.
+     *
+     * @implNote Unreal's {@code GetStateTreeRunStatus}.
+     */
     @ScriptCallable(pure = true)
     public StateTreeRunStatus getStateTreeRunStatus() {
         return instanceData.executionState().treeRunStatus();

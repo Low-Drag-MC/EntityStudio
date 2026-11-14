@@ -78,10 +78,10 @@ public class SwimmingSettings implements MovementSettings {
     public float lavaFactor = 0.35f;
 
     /**
-     * How deep the fluid has to be before the body swims in it, blocks — Unreal's
-     * {@code SwimmingStartImmersionDepth}.
+     * How deep the fluid has to be before the body swims in it, blocks.
      *
-     * @implNote Here rather than on the transition that reads it, because it is the same quantity the mode
+     * @implNote Unreal's {@code SwimmingStartImmersionDepth}. Here rather than on the transition that reads it,
+     * because it is the same quantity the mode
      * is about: "deep enough to swim" and "how I swim" are one feature, and an author who raises one
      * expects to find the other beside it.
      */
@@ -93,8 +93,7 @@ public class SwimmingSettings implements MovementSettings {
     public float startImmersionDepth = 0.6f;
 
     /**
-     * How fast a swimmer climbs out onto a bank, blocks per second up — vanilla's 0.3 a tick,
-     * Unreal's character's {@code OutofWaterZ}; zero, it never does.
+     * How fast a swimmer climbs out onto a bank, blocks per second up — vanilla's 0.3 a tick; zero, it never does.
      *
      * <p>A swimmer pushed against something, with room for it 0.6 higher and out of the water there, is given
      * this upward speed — every tick it is still pushed against it, so it climbs the bank's face while in the water
@@ -103,8 +102,8 @@ public class SwimmingSettings implements MovementSettings {
      * little lower than vanilla's.
      *
      * @implNote Vanilla's is in {@code LivingEntity.travel}; ours is {@code SwimmingMode.climbOut}, which says why
-     * the climb is lower. Unreal's Mover has no such thing; without it a body that went into a pond could not get
-     * out.
+     * the climb is lower. Unreal's character has it as {@code OutofWaterZ}; Unreal's Mover has no such thing, and
+     * without it a body that went into a pond could not get out.
      */
     @Configurable(name = "es.movement.out_of_water_speed", tips = "es.movement.out_of_water_speed.tips")
     @ConfigNumber(

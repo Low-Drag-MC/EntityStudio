@@ -36,9 +36,9 @@ public interface FxHandle {
      * How fast it plays: 1 normal, 0.5 half speed, 0 frozen. Scales both the particles and the FX's
      * own timeline; above 1 it costs the extra simulated time and nothing else.
      *
-     * @param rate 1 normal, 0.5 half speed, 0 frozen — 1 until set, as Niagara's {@code SetCustomTimeDilation}
-     *             starts
-     * @implNote {@code FXRuntime.setRate}; the pin's 1 is Unreal's C++ default. Write-only on purpose: a notify knows
+     * @param rate 1 normal, 0.5 half speed, 0 frozen — 1 until set
+     * @implNote {@code FXRuntime.setRate}; the pin's 1 is Unreal's C++ default, and 1 until set is where Niagara's
+     *           {@code SetCustomTimeDilation} starts. Write-only on purpose: a notify knows
      * what it asked for and a script has its own number, so a getter would have no caller.
      */
     @ScriptCallable(name = "setFXPlayRate")
@@ -52,13 +52,13 @@ public interface FxHandle {
     boolean set(String object, String path, Object value);
 
     /**
-     * Writes a number into one of the FX's runtime slots — Unreal's {@code Set Float Parameter}; false when there is
-     * no such object or slot.
+     * Writes a number into one of the FX's runtime slots; false when there is no such object or slot.
      *
      * @param object an object's name in the FX editor
      * @param path   the slot's key, the dotted one the FX timeline uses ({@code physics.friction})
      * @param value  the number
      * @return false when there is no such object or slot
+     * @implNote Unreal's {@code Set Float Parameter}.
      */
     @ScriptCallable(name = "setFXFloat")
     default boolean setFloat(String object, String path, float value) {
@@ -66,14 +66,15 @@ public interface FxHandle {
     }
 
     /**
-     * Writes a colour into one of the FX's colour slots — Unreal's {@code Set Color Parameter}
-     * ({@code UFXSystemComponent::SetColorParameter}, Niagara's {@code Set Variable (LinearColor)}); false when there
-     * is no such object or colour slot. Past 1 goes in as an HDR colour's intensity.
+     * Writes a colour into one of the FX's colour slots; false when there is no such object or colour slot. Past 1 goes
+     * in as an HDR colour's intensity.
      *
      * @param object an object's name in the FX editor
      * @param path   the colour slot's key, the dotted one the FX timeline uses
      * @param value  the colour
      * @return false when there is no such object or colour slot
+     * @implNote Unreal's {@code Set Color Parameter} ({@code UFXSystemComponent::SetColorParameter}, Niagara's
+     *           {@code Set Variable (LinearColor)}).
      */
     @ScriptCallable(name = "setFXColor")
     default boolean setColor(String object, String path, HDRColor value) {

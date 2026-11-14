@@ -9,18 +9,19 @@ import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * "All of these, none of those, and this" — Unreal's {@code FGameplayTagRequirements}: the gate an effect puts on
- * the target it is applied to, that an effect keeps checking while it lasts, that an ability puts on its owner.
+ * "All of these, none of those, and this": the gate an effect puts on the target it is applied to, that an effect
+ * keeps checking while it lasts, that an ability puts on its owner.
  *
  * <p>Met by tags that hold every one of Require Tags, none of Ignore Tags, and — only when a query is written —
  * match Tag Query. Every part empty means every set of tags passes, which is what an unconfigured requirement should
  * mean.
  *
- * <p>A script makes one with Make Gameplay Tag Requirements and takes one apart with its Break — Unreal's
- * {@code BlueprintType} struct, what a {@code Wait Gameplay Effect Applied} is given.
+ * <p>A script makes one with Make Gameplay Tag Requirements and takes one apart with its Break — what a
+ * {@code Wait Gameplay Effect Applied} is given.
  *
- * @implNote Every part empty passes, as in Unreal's {@code RequirementsMet}. Mutable and {@code @Configurable}, because
- * it is a sub-object of an asset the Inspector edits in place; the three rows draw with the tag types' own widgets.
+ * @implNote Unreal's {@code FGameplayTagRequirements}, its {@code BlueprintType} struct. Every part empty passes, as in
+ * Unreal's {@code RequirementsMet}. Mutable and {@code @Configurable}, because it is a sub-object of an asset the
+ * Inspector edits in place; the three rows draw with the tag types' own widgets.
  */
 @ScriptStruct
 @ScriptClass(threadSafe = true)
@@ -64,27 +65,27 @@ public final class GameplayTagRequirements {
         return require.isEmpty() && ignore.isEmpty() && query.isEmpty();
     }
 
-    /** Every one of these must be held — Unreal's {@code RequireTags}. */
+    /** Every one of these must be held. */
     @ScriptProperty(name = "requireTags")
     public GameplayTagContainer require() {
         return require;
     }
 
-    /** None of these may be held — Unreal's {@code IgnoreTags}. */
+    /** None of these may be held. */
     @ScriptProperty(name = "ignoreTags")
     public GameplayTagContainer ignore() {
         return ignore;
     }
 
-    /** And, when one is written, this must match — Unreal's {@code TagQuery}. */
+    /** And, when one is written, this must match. */
     @ScriptProperty(name = "tagQuery")
     public GameplayTagQuery query() {
         return query;
     }
 
     /**
-     * Requirements for a script to hand on — Unreal's Make of {@code FGameplayTagRequirements}: all of the tags to
-     * require, none of the tags to ignore, and a query that must match when one is written.
+     * Requirements for a script to hand on: all of the tags to require, none of the tags to ignore, and a query that
+     * must match when one is written.
      *
      * @param requireTags every one of these must be held
      * @param ignoreTags  none of these may be held

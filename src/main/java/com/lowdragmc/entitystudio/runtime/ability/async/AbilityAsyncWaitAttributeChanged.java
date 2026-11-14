@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
 
     /**
-     * What the Changed output hands over — Unreal's {@code FAsyncWaitAttributeChangedDelegate}.
+     * What the Changed output hands over.
      *
      * @param attribute the attribute that moved
      * @param newValue  its current value now
@@ -62,7 +62,7 @@ public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
     }
 
     /**
-     * Says each time an attribute of a body moves — Unreal's {@code WaitForAttributeChanged}.
+     * Says each time an attribute of a body moves.
      *
      * @param host            the run holding it
      * @param targetActor     the body to watch; unwired, the script's own

@@ -51,9 +51,8 @@ public final class WaitConfirmCancelTask implements AbilityTask {
     }
 
     /**
-     * Waits for the player to confirm or cancel — Unreal's {@code WaitConfirmCancel}: {@code Input Confirm} or
-     * {@code Input Cancel} on the copy the player steers, what that copy tells the server on the server's. The first
-     * ends it.
+     * Waits for the player to confirm or cancel: {@code Input Confirm} or {@code Input Cancel} on the copy the player
+     * steers, what that copy tells the server on the server's. The first ends it.
      *
      * @param owningAbility the ability it waits in
      * @return the task

@@ -231,7 +231,11 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         return null;
     }
 
-    /** The body a script pushes and reads — Unreal's primitive's physics functions; null with none. */
+    /**
+     * The body a script pushes and reads; null with none.
+     *
+     * @implNote Where Unreal's primitive's physics functions are.
+     */
     @Nullable
     @ScriptCallable(pure = true)
     public PhysicsBody getPhysicsBody() {
@@ -795,15 +799,15 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
 
     // ---- from a script: Unreal's primitive's ----
 
-    /** Whether the physics moves it — Unreal's {@code IsSimulatingPhysics}. */
+    /** Whether the physics moves it. */
     @ScriptCallable(pure = true)
     public boolean isSimulatingPhysics() {
         return simulatePhysics;
     }
 
     /**
-     * Hands it to the physics, or takes it back — Unreal's {@code SetSimulatePhysics}. Taken back, it stays where it is
-     * and follows its object from there; on the root, the entity stays where the body was.
+     * Hands it to the physics, or takes it back. Taken back, it stays where it is and follows its object from there; on
+     * the root, the entity stays where the body was.
      *
      * @param simulate the physics moves it
      */
@@ -828,14 +832,18 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /** What it weighs, in Unreal's kilograms — not simulating too — Unreal's {@code GetMass}; 0 before it is made. */
+    /**
+     * What it weighs, in kilograms — not simulating too; 0 before it is made.
+     *
+     * @implNote Unreal's {@code GetMass}, in the kilograms Unreal's mass formula gives ({@code weigh}).
+     */
     @ScriptCallable(pure = true)
     public float getMass() {
         return body == null ? 0 : massNow;
     }
 
     /**
-     * Gives it a mass of its own, or its shapes' again — Unreal's {@code SetMassOverrideInKg}.
+     * Gives it a mass of its own, or its shapes' again.
      *
      * @param massInKg       what it weighs
      * @param overrideMass   weigh it so; off, its shapes and material weigh it
@@ -849,14 +857,14 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /** Whether gravity pulls it — Unreal's {@code IsGravityEnabled}. */
+    /** Whether gravity pulls it. */
     @ScriptCallable(pure = true)
     public boolean isGravityEnabled() {
         return enableGravity;
     }
 
     /**
-     * Unreal's {@code SetEnableGravity}.
+     * Sets whether gravity pulls it.
      *
      * @param enable gravity pulls it
      */
@@ -871,7 +879,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Unreal's {@code SetLinearDamping}.
+     * Sets how fast its motion fades by itself.
      *
      * @param damping how fast its motion fades
      */
@@ -885,7 +893,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Unreal's {@code SetAngularDamping}.
+     * Sets how fast its spin fades by itself.
      *
      * @param damping how fast its spin fades
      */
@@ -899,7 +907,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Pushes it through its centre of mass — Unreal's {@code AddImpulse}.
+     * Pushes it through its centre of mass.
      *
      * @param impulse   mass times blocks per second; blocks per second with {@code velChange}
      * @param velChange the impulse is a change of velocity, its mass left out
@@ -913,7 +921,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Pushes it at a point, which turns it too — Unreal's {@code AddImpulseAtLocation}.
+     * Pushes it at a point, which turns it too.
      *
      * @param impulse  mass times blocks per second
      * @param location where, in the level
@@ -927,7 +935,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Pushes it for the next tick — Unreal's {@code AddForce}.
+     * Pushes it for the next tick.
      *
      * @param force       mass times blocks per second per second; an acceleration with {@code accelChange}
      * @param accelChange the force is an acceleration, its mass left out
@@ -941,7 +949,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Turns it for the next tick — Unreal's {@code AddTorqueInRadians}.
+     * Turns it for the next tick.
      *
      * @param torque      about each axis, in the level
      * @param accelChange the torque is an angular acceleration, its inertia left out
@@ -955,7 +963,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Sets how fast it moves — Unreal's {@code SetPhysicsLinearVelocity}.
+     * Sets how fast it moves.
      *
      * @param velocity     blocks per second, in the level
      * @param addToCurrent added to what it has
@@ -968,7 +976,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /** How fast it moves, blocks per second — Unreal's {@code GetPhysicsLinearVelocity}; a client's, the server's. */
+    /** How fast it moves, blocks per second; a client's, the server's. */
     @ScriptCallable(pure = true)
     public Vector3f getPhysicsLinearVelocity() {
         PhysicsBody read = getPhysicsBody();
@@ -976,7 +984,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Pushes it at a point for the next tick — Unreal's {@code AddForceAtLocation}.
+     * Pushes it at a point for the next tick.
      *
      * @param force    mass times blocks per second per second
      * @param location where, in the level
@@ -990,7 +998,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Spins it at once — Unreal's {@code AddAngularImpulseInRadians}.
+     * Spins it at once.
      *
      * @param impulse   about each axis, in the level; radians per second with {@code velChange}
      * @param velChange the impulse is a change of angular velocity, its inertia left out
@@ -1004,7 +1012,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Sets how fast it turns — Unreal's {@code SetPhysicsAngularVelocityInDegrees}.
+     * Sets how fast it turns.
      *
      * @param angVel       degrees a second about each axis, in the level
      * @param addToCurrent added to what it has
@@ -1018,7 +1026,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /** How fast it turns, degrees a second — Unreal's {@code GetPhysicsAngularVelocityInDegrees}. */
+    /** How fast it turns, degrees a second. */
     @ScriptCallable(pure = true)
     public Vector3f getPhysicsAngularVelocityInDegrees() {
         PhysicsBody read = getPhysicsBody();
@@ -1028,7 +1036,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * How fast a point of it moves, blocks a second — Unreal's {@code GetPhysicsLinearVelocityAtPoint}.
+     * How fast a point of it moves, blocks a second.
      *
      * @param point where, in the level
      */
@@ -1038,7 +1046,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         return current == null ? new Vector3f() : current.pointVelocity(point.x, point.y, point.z, new Vector3f());
     }
 
-    /** Where its centre of mass is, in the level — Unreal's {@code GetCenterOfMass}. */
+    /** Where its centre of mass is, in the level. */
     @ScriptCallable(pure = true)
     public Vector3d getCenterOfMass() {
         PhysicsBody read = getPhysicsBody();
@@ -1046,7 +1054,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Moves its centre of mass from its shapes' middle — Unreal's {@code SetCenterOfMass}.
+     * Moves its centre of mass from its shapes' middle.
      *
      * @param centerOfMassOffset in its own frame, blocks
      */
@@ -1058,14 +1066,14 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /** Unreal's {@code GetMassScale}. */
+    /** What the mass its shapes give it is multiplied by. */
     @ScriptCallable(pure = true)
     public float getMassScale() {
         return massScale;
     }
 
     /**
-     * Unreal's {@code SetMassScale}: times the mass its shapes give it.
+     * Multiplies the mass its shapes give it.
      *
      * @param inMassScale the multiplier
      */
@@ -1078,7 +1086,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Sweeps it, so a fast one does not pass through thin things — Unreal's {@code SetUseCCD}.
+     * Sweeps it, so a fast one does not pass through thin things.
      *
      * @param inUseCCD swept
      */
@@ -1091,8 +1099,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Makes it touch as a physical material does, and weigh as it says — Unreal's {@code SetPhysMaterialOverride}, which on
-     * a primitive replaces its material. Its shapes are made again.
+     * Makes it touch as a physical material does, and weigh as it says, in place of the one it had. Its shapes are made
+     * again.
      *
      * @param newPhysMaterial the physical material; none for the default one
      */
@@ -1105,8 +1113,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Pushes it away from a point — Unreal's {@code AddRadialImpulse}: nothing past the radius, and with a Linear
-     * falloff harder the nearer.
+     * Pushes it away from a point: nothing past the radius, and with a Linear falloff harder the nearer.
      *
      * @param origin    where from, in the level
      * @param radius    how far it reaches, blocks
@@ -1142,7 +1149,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Pushes it away from a point for the next tick — Unreal's {@code AddRadialForce}.
+     * Pushes it away from a point for the next tick.
      *
      * @param origin      where from, in the level
      * @param radius      how far it reaches, blocks
@@ -1184,7 +1191,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         return toward.mul(strength * scale / distance);
     }
 
-    /** Unreal's {@code WakeRigidBody}. */
+    /** Wakes it. */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void wakeRigidBody() {
         PhysicsBody woken = getPhysicsBody();
@@ -1193,7 +1200,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /** Unreal's {@code PutRigidBodyToSleep}. */
+    /** Puts it to sleep, still until something wakes it. */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void putRigidBodyToSleep() {
         PhysicsBody slept = getPhysicsBody();
@@ -1202,7 +1209,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /** Unreal's {@code IsAnyRigidBodyAwake}. */
+    /** Whether it is awake. A sleeping body moves only when something wakes it. */
     @ScriptCallable(pure = true)
     public boolean isAnyRigidBodyAwake() {
         PhysicsBody read = getPhysicsBody();

@@ -52,8 +52,7 @@ public final class WaitGameplayEffectStackChangeTask implements AbilityTask {
     }
 
     /**
-     * Waits on the stack count of the effect under a handle — Unreal's {@code WaitForGameplayEffectStackChange}: On
-     * Change each time it moves, until the ability ends.
+     * Waits on the stack count of the effect under a handle: On Change each time it moves, until the ability ends.
      *
      * @param owningAbility         the ability it waits in
      * @param handle                the active effect, as Apply Gameplay Effect handed it back

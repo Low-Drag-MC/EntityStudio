@@ -11,10 +11,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * A pose kept to come back to — Unreal's {@code FPoseSnapshot}: every joint's transform relative to its parent, by
- * the joint's name, as the pose was drawn when it was taken — what a body getting up from a ragdoll blends out of, through
- * the Pose Snapshot node. Named joints, so a snapshot fits another rig with the same bone names (UE's per-bone matching).
- * Never changed once taken.
+ * A pose kept to come back to: every joint's transform relative to its parent, by the joint's name, as the pose was
+ * drawn when it was taken — what a body getting up from a ragdoll blends out of, through the Pose Snapshot node. Named
+ * joints, so a snapshot fits another rig with the same bone names. Never changed once taken.
+ *
+ * @implNote Unreal's {@code FPoseSnapshot} ({@code SnapshotName}, {@code bIsValid}, {@code BoneNames}); fitting another
+ *           rig by bone name is UE's per-bone matching.
  */
 @ScriptStruct
 @ScriptClass(category = "es_animation", threadSafe = true)
@@ -107,19 +109,19 @@ public final class PoseSnapshot {
         }
     }
 
-    /** The name it was saved under — UE's {@code SnapshotName}. */
+    /** The name it was saved under. */
     @ScriptProperty
     public String snapshotName() {
         return snapshotName;
     }
 
-    /** Whether it holds a pose — UE's {@code bIsValid}: a body with no pose takes none. */
+    /** Whether it holds a pose: a body with no pose takes none. */
     @ScriptProperty(name = "isValid")
     public boolean isValid() {
         return valid;
     }
 
-    /** How many bones it holds — UE's {@code BoneNames}' count. */
+    /** How many bones it holds. */
     @ScriptProperty
     public int boneCount() {
         return boneNames.length;

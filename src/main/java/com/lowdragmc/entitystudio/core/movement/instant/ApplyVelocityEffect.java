@@ -26,7 +26,11 @@ public final class ApplyVelocityEffect extends InstantMoveEffect {
     @ScriptProperty
     public Vector3f velocityToApply = new Vector3f();
 
-    /** Add to the velocity the body has; off replaces it. Unreal's {@code bAdditiveVelocity}. */
+    /**
+     * Add to the velocity the body has; off replaces it.
+     *
+     * @implNote Unreal's {@code bAdditiveVelocity}.
+     */
     @ScriptProperty(name = "additiveVelocity")
     public boolean additive;
 

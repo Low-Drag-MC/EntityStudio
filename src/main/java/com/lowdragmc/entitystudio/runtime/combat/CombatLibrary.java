@@ -42,8 +42,8 @@ public final class CombatLibrary {
     // ---- the hit this run answers: On Hit, On Take Hit ----
 
     /**
-     * A number the attack carries — one of its Set By Caller rows, by tag: the same number its effects read (Unreal's
-     * {@code GetSetByCallerMagnitude}, asked of the hit this run answers rather than of a spec).
+     * A number the attack carries — one of its Set By Caller rows, by tag, read off the hit this run answers: the same
+     * number its effects read.
      *
      * <p>What it is for: "this blow launches its victim eight blocks" lives on the montage beside the animation, and the
      * graph that queues the launch reads it here. Outside a hit's run there is nothing to read, and it answers the
@@ -51,6 +51,7 @@ public final class CombatLibrary {
      *
      * @param dataTag           the row's tag
      * @param defaultIfNotFound what it answers when the attack carries no such row
+     * @implNote Unreal's {@code GetSetByCallerMagnitude}, asked of the hit this run answers rather than of a spec.
      */
     @ScriptCallable(pure = true, keywords = "set by caller")
     public static float getHitSetByCallerMagnitude(
@@ -88,8 +89,8 @@ public final class CombatLibrary {
     // ---- damage ----
 
     /**
-     * Hurts something, with an attacker — Unreal's {@code ApplyDamage}. The attacker is what makes it damage: the death
-     * message, the aggro, the kill credit and vanilla's knockback direction all come from it.
+     * Hurts something, with an attacker. The attacker is what makes it damage: the death message, the aggro, the kill
+     * credit and vanilla's knockback direction all come from it.
      *
      * <p>That is the difference from the Damage Entity node, which deals generic damage with no attacker: no "X was slain
      * by Y", no aggro, no player statistic or advancement, no enchantment hooks, and vanilla's knockback has no direction
@@ -120,7 +121,8 @@ public final class CombatLibrary {
      * @param hitAllies       hurt the instigator's teammates too; off, a teammate takes nothing unless the team lets its
      *                        members hurt each other, or this is the body an attack told to strike allies struck
      * @return what got through, after armour, absorption and a Set Damage — 0 for an invulnerable, dead or immune
-     *         target, or a teammate, as Unreal's return value
+     *         target, or a teammate
+     * @implNote Unreal's {@code ApplyDamage}; the result is what its return value is too.
      */
     @ScriptCallable(keywords = {"hurt", "attack", "health"})
     public static float applyDamage(
@@ -174,9 +176,8 @@ public final class CombatLibrary {
     }
 
     /**
-     * Hurts something at a point — Unreal's {@code ApplyPointDamage}: the victim's {@code On Point Damage} reads where,
-     * which part and from which way. The hit is usually a trace's blocking hit; with no Hit Info it deals nothing (use
-     * Apply Damage). Server only.
+     * Hurts something at a point: the victim's {@code On Point Damage} reads where, which part and from which way. The
+     * hit is usually a trace's blocking hit; with no Hit Info it deals nothing (use Apply Damage). Server only.
      *
      * @param damagedActor     who to hurt; unwired, whoever the hit met
      * @param baseDamage       the raw number
@@ -188,6 +189,7 @@ public final class CombatLibrary {
      * @param hitAllies        hurt the instigator's teammates too; off, a teammate takes nothing unless the team lets
      *                         its members hurt each other
      * @return what got through
+     * @implNote Unreal's {@code ApplyPointDamage}.
      */
     @ScriptCallable(keywords = {"hurt", "headshot"})
     public static float applyPointDamage(
@@ -219,27 +221,29 @@ public final class CombatLibrary {
     }
 
     /**
-     * Hurts everything around a point — Unreal's {@code ApplyRadialDamage}: full at the centre, falling off to nothing at
-     * the radius (or full everywhere); a wall on the prevention channel shelters what stands behind it.
+     * Hurts everything around a point: full at the centre, falling off to nothing at the radius (or full everywhere); a
+     * wall on the prevention channel shelters what stands behind it.
      *
      * <p>Every body and every volume in the radius is a candidate; each is struck only if a line from the centre to its
      * middle meets nothing else first, and each victim takes the damage of its nearest part. Server only.
      *
      * @param baseDamage              at the epicentre
-     * @param origin                  the epicentre — Unreal's Origin; left at zero, the middle of this body, or where a
-     *                                prefab put in the level by itself stands
+     * @param origin                  the epicentre; left at zero, the middle of this body, or where a prefab put in the
+     *                                level by itself stands
      * @param damageRadius            how far it reaches, in blocks
      * @param damageType              a registered damage type id — {@code minecraft:explosion}; empty picks from the
      *                                instigator
      * @param ignoreActors            bodies it leaves alone
-     * @param damageCauser            what went off — the blast leaves it out, as Unreal's does, and it shelters nobody
+     * @param damageCauser            what went off — the blast leaves it out, and it shelters nobody
      * @param instigatedBy            who is responsible
      * @param doFullDamage            full damage everywhere in the radius
      * @param damagePreventionChannel what a wall has to block to shelter a victim — {@code es:visibility}, which every
      *                                block blocks; empty shelters nobody
      * @param hitAllies               hurt the instigator's teammates too; off, they are left out unless the team lets
      *                                its members hurt each other
-     * @return the bodies it reached — Unreal answers only whether there were any
+     * @return the bodies it reached
+     * @implNote Unreal's {@code ApplyRadialDamage}, which leaves the causer out too. Unreal answers only whether any body
+     * was reached.
      */
     @ScriptCallable(keywords = {"explosion", "blast", "area"})
     public static List<Entity> applyRadialDamage(
@@ -276,9 +280,9 @@ public final class CombatLibrary {
     }
 
     /**
-     * Hurts everything around a point, with a falloff — Unreal's {@code ApplyRadialDamageWithFalloff}: the base damage
-     * inside the inner radius, the minimum at the outer one, {@code (1 − t)^falloff} between. Candidates and shelter as
-     * Apply Radial Damage; each victim takes the damage of its nearest part.
+     * Hurts everything around a point, with a falloff: the base damage inside the inner radius, the minimum at the outer
+     * one, {@code (1 − t)^falloff} between. Candidates and shelter as Apply Radial Damage; each victim takes the damage
+     * of its nearest part.
      *
      * @param baseDamage              inside the inner radius
      * @param minimumDamage           at the outer radius
@@ -294,6 +298,7 @@ public final class CombatLibrary {
      * @param hitAllies               hurt the instigator's teammates too; off, they are left out unless the team lets
      *                                its members hurt each other
      * @return the bodies it reached
+     * @implNote Unreal's {@code ApplyRadialDamageWithFalloff}.
      */
     @ScriptCallable(keywords = {"explosion", "blast", "area"})
     public static List<Entity> applyRadialDamageWithFalloff(
@@ -565,15 +570,16 @@ public final class CombatLibrary {
     // ---- where a damage came from ----
 
     /**
-     * Where a damage landed — Unreal's {@code GetBestHitInfo}: our aimed damage's hit, the nearest part a blast reached,
-     * where a vanilla arrow or a vanilla player's swing met the victim. Break Hit Result reads the part, the point, the
-     * normal.
+     * Where a damage landed: our aimed damage's hit, the nearest part a blast reached, where a vanilla arrow or a
+     * vanilla player's swing met the victim. Break Hit Result reads the part, the point, the normal.
      *
-     * <p>Nothing for a mob's melee, a fall, a creeper. Unlike Unreal's, which makes a hit up there (the victim's centre,
-     * from the instigator): a made-up hit would name a part nobody struck. Not Null tells.
+     * <p>Nothing for a mob's melee, a fall, a creeper: no hit is made up for them, as a made-up hit would name a part
+     * nobody struck. Not Null tells.
      *
      * @param damageSource the damage; unwired, the one this run is answering
      * @param victim       whose hit; unwired, the victim of the damage this run is answering, else this body
+     * @implNote Unreal's {@code GetBestHitInfo}, which makes a hit up when there is none (the victim's centre, from the
+     * instigator).
      */
     @Nullable
     @ScriptCallable(pure = true)
@@ -583,10 +589,12 @@ public final class CombatLibrary {
     }
 
     /**
-     * Which way a damage travelled — Unreal's impulse direction from {@code GetBestHitInfo}; zero when nothing says.
+     * Which way a damage travelled — out from a blast's centre, along a shot, or from whoever dealt it toward the
+     * victim; zero when nothing says.
      *
      * @param damageSource the damage; unwired, the one this run is answering
      * @param victim       whose; unwired, the victim of the damage this run is answering, else this body
+     * @implNote Unreal's impulse direction from {@code GetBestHitInfo}.
      */
     @ScriptCallable(pure = true)
     public static Vector3f getDamageDirection(

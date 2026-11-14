@@ -38,15 +38,15 @@ public final class PerceptionLibrary {
     private PerceptionLibrary() {}
 
     /**
-     * Makes a noise — Unreal's {@code ReportNoiseEvent}: heard by every listener with hearing whose range times the
-     * loudness — and the max range times the loudness, when it has one — reaches it; its maker the source. A noise nobody
-     * made is not heard.
+     * Makes a noise: heard by every listener with hearing whose range times the loudness — and the max range times the
+     * loudness, when it has one — reaches it; its maker the source. A noise nobody made is not heard.
      *
      * @param noiseLocation where the noise is made
      * @param loudness      how loud: heard as far as a listener's hearing range times this
      * @param instigator    who made it — what a listener perceives
      * @param maxRange      no farther than this times the loudness, blocks; 0 for no limit but the listener's own
      * @param tag           what kind of noise, for whoever hears it to tell apart
+     * @implNote Unreal's {@code ReportNoiseEvent}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -82,9 +82,8 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * {@code noiseMaker} makes a noise — Unreal's {@code AActor::MakeNoise}: where it stands unless a place is given (a
-     * zero vector is none), its instigator the one given — or, as Unreal's falls back to the actor's own instigator, a
-     * projectile's owner, or else the maker itself.
+     * {@code noiseMaker} makes a noise: where it stands unless a place is given (a zero vector is none), its instigator
+     * the one given — or, with none given, a projectile's owner, or else the maker itself.
      *
      * @param noiseMaker      the body the noise comes from
      * @param loudness        how loud: heard as far as a listener's hearing range times this
@@ -92,6 +91,8 @@ public final class PerceptionLibrary {
      * @param noiseLocation   where the noise is made; the zero vector for where the maker stands
      * @param maxRange        no farther than this times the loudness, blocks; 0 for no limit but the listener's own
      * @param tag             what kind of noise, for whoever hears it to tell apart
+     * @implNote Unreal's {@code AActor::MakeNoise}; a projectile's owner stands for Unreal's fallback to the actor's own
+     *           instigator.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -118,9 +119,9 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * Reports a hurt — Unreal's {@code ReportDamageEvent}: {@code damagedActor}'s perception perceives
-     * {@code instigator}, whatever the distance, strength the damage. A place left as the zero vector is none: where it
-     * came from falls back on where it landed, and that on the hurt body. A hurt nobody did is not perceived.
+     * Reports a hurt: {@code damagedActor}'s perception perceives {@code instigator}, whatever the distance, strength the
+     * damage. A place left as the zero vector is none: where it came from falls back on where it landed, and that on the
+     * hurt body. A hurt nobody did is not perceived.
      *
      * @param damagedActor  the body hurt, whose perception perceives it
      * @param instigator    who did it — what that perception perceives
@@ -128,6 +129,7 @@ public final class PerceptionLibrary {
      * @param eventLocation where it came from; the zero vector for none
      * @param hitLocation   where it landed; the zero vector for none
      * @param tag           what kind of hurt, for whoever feels it to tell apart
+     * @implNote Unreal's {@code ReportDamageEvent}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -164,12 +166,13 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * Reports a touch — Unreal's {@code ReportTouchEvent}: {@code touchReceiver}'s perception perceives
-     * {@code otherActor} there, at strength 1, unless its touch config leaves that kind of body out.
+     * Reports a touch: {@code touchReceiver}'s perception perceives {@code otherActor} there, at strength 1, unless its
+     * touch config leaves that kind of body out.
      *
      * @param touchReceiver the body touched, whose perception perceives it
      * @param otherActor    who touched it — what that perception perceives
      * @param location      where
+     * @implNote Unreal's {@code ReportTouchEvent}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -193,9 +196,9 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * Tells {@code broadcaster}'s team about {@code enemy} — Unreal's {@code FAITeamStimulusEvent}, which Unreal reports
-     * from C++ alone: every listener with the team sense on the broadcaster's team, within {@code eventRange} of
-     * where it stands now, perceives the enemy at {@code lastKnownLocation}, the news as old as {@code informationAge}.
+     * Tells {@code broadcaster}'s team about {@code enemy}: every listener with the team sense on the broadcaster's team,
+     * within {@code eventRange} of where it stands now, perceives the enemy at {@code lastKnownLocation}, the news as old
+     * as {@code informationAge}.
      *
      * @param broadcaster       who tells — its team is who hears
      * @param enemy             whom about — what they perceive
@@ -203,6 +206,7 @@ public final class PerceptionLibrary {
      * @param eventRange        how far from the broadcaster a teammate hears it, blocks
      * @param informationAge    how old the news is, seconds
      * @param strength          the stimulus's strength
+     * @implNote Unreal's {@code FAITeamStimulusEvent}, which Unreal reports from C++ alone.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -239,13 +243,13 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * Asks where {@code predictedActor} will be — Unreal's {@code RequestPawnPredictionEvent}: {@code requestor}'s
-     * perception is told, as a prediction stimulus, where the body will be in {@code predictionTime} seconds — where it
-     * is now plus its velocity times that.
+     * Asks where {@code predictedActor} will be: {@code requestor}'s perception is told, as a prediction stimulus, where
+     * the body will be in {@code predictionTime} seconds — where it is now plus its velocity times that.
      *
      * @param requestor      the body asking, whose perception is told
      * @param predictedActor the body foreseen
      * @param predictionTime how far ahead, seconds
+     * @implNote Unreal's {@code RequestPawnPredictionEvent}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -272,9 +276,8 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * Reports something to a sense written as a graph — Unreal's {@code ReportPerceptionEvent}: the sense's next
-     * {@code On Update} is handed it, and is asked for at once. Dropped when the level has no such sense — nobody has it
-     * to be told.
+     * Reports something to a sense written as a graph: the sense's next {@code On Update} is handed it, and is asked for
+     * at once. Dropped when the level has no such sense — nobody has it to be told.
      *
      * @param sense      the sense asset it is for
      * @param instigator who it is about, or who made it
@@ -282,6 +285,7 @@ public final class PerceptionLibrary {
      * @param location    where
      * @param strength    how strongly
      * @param tag         what kind, for the sense to tell apart
+     * @implNote Unreal's {@code ReportPerceptionEvent}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -317,11 +321,12 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * Makes {@code targetActor} a source of {@code sense} — Unreal's {@code RegisterPerceptionStimuliSource}: from the
-     * next tick. False for a sense asset, or for an id that is no sense.
+     * Makes {@code targetActor} a source of {@code sense}, from the next tick. False for a sense asset, or for an id that
+     * is no sense.
      *
      * @param sense       the sense it is to be perceived by
      * @param targetActor the body
+     * @implNote Unreal's {@code RegisterPerceptionStimuliSource}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -339,9 +344,10 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * Which sense a stimulus is of — Unreal's {@code GetSenseClassForStimulus}: its id.
+     * Which sense a stimulus is of: its id.
      *
      * @param stimulus the stimulus
+     * @implNote Unreal's {@code GetSenseClassForStimulus}.
      */
     @ScriptCallable(pure = true)
     public static String getSenseClassForStimulus(AIStimulus stimulus) {

@@ -109,10 +109,10 @@ public final class GameplayTagLibrary {
     }
 
     /**
-     * The tag one level up — {@code ability.attack} of {@code ability.attack.heavy}; the empty tag for a root. Not in
-     * Unreal's library; its C++ {@code FGameplayTag::RequestDirectParent}.
+     * The tag one level up — {@code ability.attack} of {@code ability.attack.heavy}; the empty tag for a root.
      *
      * @param gameplayTag the tag
+     * @implNote Not in Unreal's library; its C++ {@code FGameplayTag::RequestDirectParent}.
      */
     @ScriptCallable(pure = true)
     public static GameplayTag getTagDirectParent(GameplayTag gameplayTag) {
@@ -121,9 +121,10 @@ public final class GameplayTagLibrary {
     }
 
     /**
-     * How many levels the tag has: 1 for a root, 0 for the empty tag. Not in Unreal's library.
+     * How many levels the tag has: 1 for a root, 0 for the empty tag.
      *
      * @param gameplayTag the tag
+     * @implNote Not in Unreal's library.
      */
     @ScriptCallable(pure = true)
     public static int getTagDepth(GameplayTag gameplayTag) {
@@ -231,11 +232,12 @@ public final class GameplayTagLibrary {
     }
 
     /**
-     * The container with the tag added — Unreal adds it to the container wired in.
+     * The container with the tag added. The container wired in is left as it is: set the variable with the result.
      *
      * @param tagContainer the container
      * @param tag          the tag to add
      * @return the container with it
+     * @implNote Unreal adds it to the container wired in; see the class note.
      */
     @ScriptCallable(pure = true, displayName = "Add Gameplay Tag to Container")
     public static GameplayTagContainer addGameplayTag(GameplayTagContainer tagContainer, GameplayTag tag) {
@@ -245,11 +247,12 @@ public final class GameplayTagLibrary {
     }
 
     /**
-     * The container without the tag — Unreal removes it from the container wired in, and says whether it was there.
+     * The container without the tag. The container wired in is left as it is: set the variable with the result.
      *
      * @param tagContainer the container
      * @param tag          the tag to take out; only the tag itself, not the tags under it
      * @return the container without it
+     * @implNote Unreal removes it from the container wired in, and says whether it was there; see the class note.
      */
     @ScriptCallable(pure = true, displayName = "Remove Gameplay Tag from Container")
     public static GameplayTagContainer removeGameplayTag(GameplayTagContainer tagContainer, GameplayTag tag) {
@@ -259,11 +262,13 @@ public final class GameplayTagLibrary {
     }
 
     /**
-     * The container with every tag of the other added — Unreal adds them to the container wired in.
+     * The container with every tag of the other added. The container wired in is left as it is: set the variable with
+     * the result.
      *
      * @param inOutTagContainer the container
      * @param inTagContainer    the tags to add
      * @return the container with them
+     * @implNote Unreal adds them to the container wired in; see the class note.
      */
     @ScriptCallable(pure = true)
     public static GameplayTagContainer appendGameplayTagContainers(

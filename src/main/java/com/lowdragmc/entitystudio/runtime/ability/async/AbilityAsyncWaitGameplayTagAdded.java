@@ -28,7 +28,7 @@ public final class AbilityAsyncWaitGameplayTagAdded extends AbilityAsyncWaitGame
     }
 
     /**
-     * Waits until a body has a tag — Unreal's {@code WaitGameplayTagAddToActor}. Answers at once when it already has it.
+     * Waits until a body has a tag. Answers at once when it already has it.
      *
      * @param host            the run holding it
      * @param targetActor     the body to watch; unwired, the script's own

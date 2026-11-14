@@ -26,8 +26,8 @@ public final class TimerLibrary {
     private TimerLibrary() {}
 
     /**
-     * Runs an event every Time seconds, or once after Time seconds — Unreal's Set Timer by Event. Setting a timer for
-     * an event that already has one replaces it; a Time that is not above zero clears it and sets nothing.
+     * Runs an event every Time seconds, or once after Time seconds. Setting a timer for an event that already has one
+     * replaces it; a Time that is not above zero clears it and sets nothing.
      *
      * @param event                     the event to run — what Create Event makes, with the values it hands over
      * @param time                      seconds between firings
@@ -76,7 +76,7 @@ public final class TimerLibrary {
     }
 
     /**
-     * Runs an event on the next tick, before the components — Unreal's Set Timer for Next Tick by Event.
+     * Runs an event on the next tick, before the components.
      *
      * @param event the event to run — what Create Event makes, with the values it hands over
      * @return the timer, for the timer functions; none when nothing was set
@@ -94,9 +94,9 @@ public final class TimerLibrary {
     }
 
     /**
-     * Runs an object's event by its name every Time seconds, or once after Time seconds — Unreal's Set Timer by
-     * Function Name. The event is the first of the object's scripts' Custom Script Events by that name, and takes no
-     * parameters, as Unreal's function may not.
+     * Runs an object's event by its name every Time seconds, or once after Time seconds. The event is the first of the
+     * object's scripts' Custom Script Events by that name; one that takes parameters is refused, as a timer has no
+     * values to hand it — give such an event to Set Timer by Event through Create Event.
      *
      * @param object                    whose event; unwired, this script's own object
      * @param functionName              the Custom Script Event's name
@@ -130,7 +130,7 @@ public final class TimerLibrary {
     }
 
     /**
-     * Runs an object's event by its name on the next tick — Unreal's Set Timer for Next Tick by Function Name.
+     * Runs an object's event by its name on the next tick.
      *
      * @param object       whose event; unwired, this script's own object
      * @param functionName the Custom Script Event's name
@@ -180,7 +180,7 @@ public final class TimerLibrary {
                 WarnOnce.warn(
                         "timer-params:" + event,
                         "[es] {} was given '{}', which takes parameters — a timer runs "
-                                + "it with none, as Unreal refuses such a function; give it to Set Timer by Event through "
+                                + "it with none, so it is refused; give it to Set Timer by Event through "
                                 + "Create Event instead",
                         what,
                         event);

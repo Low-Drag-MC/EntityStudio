@@ -96,8 +96,9 @@ public class BodyShapeComponent extends ESComponent {
     protected boolean overrideStepHeight = false;
 
     /**
-     * How high the body steps without jumping, in blocks, while Override Step Height is on — Unreal's
-     * {@code MaxStepHeight}. Vanilla's player is 0.6.
+     * How high the body steps without jumping, in blocks, while Override Step Height is on. Vanilla's player is 0.6.
+     *
+     * @implNote Unreal's {@code MaxStepHeight}.
      */
     @Configurable(name = "es.body.step_height", tips = "es.body.step_height.tips")
     @ConfigNumber(
@@ -116,10 +117,11 @@ public class BodyShapeComponent extends ESComponent {
 
     /**
      * Whether the box meets the level's rigid bodies, such as crates: they stop, carry and push it, and it pushes them
-     * unless its mover's Rigid Bodies setting is Walls (the default); off, the two pass through each other. Unreal's
-     * capsule with its physics collision on, and off as a game turns it when the character's ragdoll takes over. Traces
-     * and overlaps follow the collision profile, not this. Set from a script, it changes only the side the script runs
-     * on.
+     * unless its mover's Rigid Bodies setting is Walls (the default); off, the two pass through each other. Turn it off
+     * when the character's ragdoll takes over. Traces and overlaps follow the collision profile, not this. Set from a
+     * script, it changes only the side the script runs on.
+     *
+     * @implNote Unreal's capsule with its physics collision on, and off as a game turns it when the ragdoll takes over.
      */
     @Configurable(name = "es.body.physics_collision", tips = "es.body.physics_collision.tips")
     @ScriptProperty(getter = "isPhysicsCollisionEnabled", setter = "setPhysicsCollisionEnabled")
@@ -127,9 +129,10 @@ public class BodyShapeComponent extends ESComponent {
 
     /**
      * Whether another body may step up onto any part of this one — its colliders' and rigid bodies' shapes, its
-     * ragdoll. Unreal's {@code CanCharacterStepUpOn} on a character's capsule, which the pawn answers for every part of
-     * it ({@code APawn::CanBeBaseForCharacter}); No by default, as on Unreal's character. No: no part can be stepped
-     * onto. Yes or Owner: each part goes by its own setting.
+     * ragdoll. No by default. No: no part can be stepped onto. Yes or Owner: each part goes by its own setting.
+     *
+     * @implNote Unreal's {@code CanCharacterStepUpOn} on a character's capsule, which the pawn answers for every part
+     * of it ({@code APawn::CanBeBaseForCharacter}); No by default, as on Unreal's character.
      */
     @Configurable(name = "es.body.can_character_step_up_on", tips = "es.body.can_character_step_up_on.tips")
     @ScriptProperty(getter = "canCharacterStepUpOn", setter = "setCanCharacterStepUpOn")
@@ -160,8 +163,9 @@ public class BodyShapeComponent extends ESComponent {
     private transient NavigationSystem obstacleSystem;
 
     /**
-     * The profile this body's box answers queries as — Unreal's {@code GetCollisionProfileName} on the
-     * capsule. Nothing to do with walking: that is the boxes.
+     * The profile this body's box answers queries as. Nothing to do with walking: that is the boxes.
+     *
+     * @implNote Unreal's {@code GetCollisionProfileName} on the capsule.
      */
     @ScriptCallable(name = "getCollisionProfileName", pure = true)
     public String collisionProfile() {
@@ -169,10 +173,10 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     /**
-     * Puts this body's box on another profile — Unreal's {@code SetCollisionProfileName} on the capsule. The
-     * next query sees it. A blank name changes nothing.
+     * Puts this body's box on another profile. The next query sees it. A blank name changes nothing.
      *
      * @param profile the profile's id — {@code es:body}, say
+     * @implNote Unreal's {@code SetCollisionProfileName} on the capsule.
      */
     @ScriptCallable(name = "setCollisionProfileName")
     public void setCollisionProfile(@ScriptPin(kind = "collision_profile") String profile) {
@@ -331,10 +335,10 @@ public class BodyShapeComponent extends ESComponent {
     // ---- what a script changes (doc 47) ----
 
     /**
-     * Resizes one of the body's boxes — Unreal's {@code SetCapsuleSize}. The body wears it at once if it is the one it
-     * is in, with no look for room, as Unreal's does not look: grown under a ceiling, it can end up in the
-     * ceiling. A mover asks for room when it changes box, and holds a smaller one while the bigger has none. A tag with
-     * no row of its own changes nothing: rows are added in the Inspector.
+     * Resizes one of the body's boxes. The body wears it at once if it is the one it is in, with no look for room:
+     * grown under a ceiling, it can end up in the ceiling. A mover asks for room when it changes box, and holds a
+     * smaller one while the bigger has none. A tag with no row of its own changes nothing: rows are added in the
+     * Inspector.
      *
      * <p>Every copy works its box out for itself, so set it on every copy — from Begin Play or an event every copy
      * hears — and not behind Switch Has Authority.
@@ -343,7 +347,8 @@ public class BodyShapeComponent extends ESComponent {
      * @param width     blocks across, and deep: a body's box is square — the whole width, not a radius
      * @param height    blocks from the feet up — the whole height, not a half
      * @param eyeHeight where the eyes, and the camera, sit above the feet
-     * @implNote {@code UCapsuleComponent::SetCapsuleSize}, in blocks and whole sizes. Nothing about the box is sent,
+     * @implNote {@code UCapsuleComponent::SetCapsuleSize}, in blocks and whole sizes, and like it with no look for
+     * room. Nothing about the box is sent,
      * as Unreal sends no capsule size: a size set behind Switch Has Authority leaves the player's client moving in a
      * box the server does not have. Held to the Inspector's ranges, 0.05 to 16 blocks — Unreal clamps at 0 alone,
      * but a body of no size is one nothing can find or push, and one of a hundred blocks makes every move sweep a
@@ -362,11 +367,12 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     /**
-     * Sets how wide one of the body's boxes is, leaving its height and eyes — Unreal's {@code SetCapsuleRadius}, but
-     * the whole width. See Set Body Size.
+     * Sets how wide one of the body's boxes is — the whole width, not a radius — leaving its height and eyes. See Set
+     * Body Size.
      *
      * @param tag   which box: the row for this tag — none for the standing box
      * @param width blocks across, and deep
+     * @implNote Unreal's {@code SetCapsuleRadius}, as the whole width.
      */
     @ScriptCallable(keywords = {"capsule radius", "body width"})
     public void setBodyWidth(GameplayTag tag, float width) {
@@ -378,11 +384,12 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     /**
-     * Sets how tall one of the body's boxes is, leaving its width and eyes — Unreal's {@code SetCapsuleHalfHeight},
-     * but the whole height. See Set Body Size.
+     * Sets how tall one of the body's boxes is — the whole height, not a half — leaving its width and eyes. See Set
+     * Body Size.
      *
      * @param tag    which box: the row for this tag — none for the standing box
      * @param height blocks from the feet up
+     * @implNote Unreal's {@code SetCapsuleHalfHeight}, as the whole height.
      */
     @ScriptCallable(keywords = {"capsule half height", "body height"})
     public void setBodyHeight(GameplayTag tag, float height) {
@@ -394,12 +401,12 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     /**
-     * Sets where the eyes, and the camera, sit in one of the body's boxes — Unreal's {@code BaseEyeHeight} and
-     * {@code CrouchedEyeHeight}, measured from the feet where Unreal's is from the capsule's middle. See Set Body
-     * Size.
+     * Sets where the eyes, and the camera, sit in one of the body's boxes, measured from the feet. See Set Body Size.
      *
      * @param tag       which box: the row for this tag — none for the standing box
      * @param eyeHeight blocks above the feet
+     * @implNote Unreal's {@code BaseEyeHeight} and {@code CrouchedEyeHeight}, measured from the feet where Unreal's is
+     * from the capsule's middle.
      */
     @ScriptCallable(keywords = {"base eye height", "crouched eye height", "camera height"})
     public void setEyeHeight(GameplayTag tag, float eyeHeight) {
@@ -421,9 +428,10 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     /**
-     * How wide one of the body's boxes is, as set — Unreal's {@code GetUnscaledCapsuleRadius}. 0 for a tag with no row.
+     * How wide one of the body's boxes is, as set, without the body's scale. 0 for a tag with no row.
      *
      * @param tag which box: the row for this tag — none for the standing box
+     * @implNote Unreal's {@code GetUnscaledCapsuleRadius}.
      */
     @ScriptCallable(
             pure = true,
@@ -434,10 +442,10 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     /**
-     * How tall one of the body's boxes is, as set — Unreal's {@code GetUnscaledCapsuleHalfHeight}. 0 for a tag with no
-     * row.
+     * How tall one of the body's boxes is, as set, without the body's scale. 0 for a tag with no row.
      *
      * @param tag which box: the row for this tag — none for the standing box
+     * @implNote Unreal's {@code GetUnscaledCapsuleHalfHeight}.
      */
     @ScriptCallable(
             pure = true,
@@ -448,9 +456,10 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     /**
-     * Where the eyes sit in one of the body's boxes, as set — Unreal's {@code BaseEyeHeight}. 0 for a tag with no row.
+     * Where the eyes sit in one of the body's boxes, as set, without the body's scale. 0 for a tag with no row.
      *
      * @param tag which box: the row for this tag — none for the standing box
+     * @implNote Unreal's {@code BaseEyeHeight}.
      */
     @ScriptCallable(
             pure = true,
@@ -461,10 +470,11 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     /**
-     * How wide one of the body's boxes is on this body, its scale included — Unreal's {@code GetScaledCapsuleRadius}.
-     * A body's scale is Minecraft's Scale attribute.
+     * How wide one of the body's boxes is on this body, its scale included. A body's scale is Minecraft's Scale
+     * attribute.
      *
      * @param tag which box: the row for this tag — none for the standing box
+     * @implNote Unreal's {@code GetScaledCapsuleRadius}.
      */
     @ScriptCallable(
             pure = true,
@@ -474,10 +484,10 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     /**
-     * How tall one of the body's boxes is on this body, its scale included — Unreal's
-     * {@code GetScaledCapsuleHalfHeight}.
+     * How tall one of the body's boxes is on this body, its scale included.
      *
      * @param tag which box: the row for this tag — none for the standing box
+     * @implNote Unreal's {@code GetScaledCapsuleHalfHeight}.
      */
     @ScriptCallable(
             pure = true,

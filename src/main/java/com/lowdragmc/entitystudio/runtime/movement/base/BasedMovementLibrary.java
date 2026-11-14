@@ -83,9 +83,10 @@ public final class BasedMovementLibrary {
     // ---- the base itself ----
 
     /**
-     * Whether a base can move — Unreal's {@code IsADynamicBase}. Every base here can: an entity, a rigid body.
+     * Whether a base can move. Every base here can: an entity, a rigid body.
      *
      * @param movementBase the base; unwired or gone, false
+     * @implNote Unreal's {@code IsADynamicBase}.
      */
     @ScriptCallable(keywords = {"movable", "moving platform"})
     public static boolean isADynamicBase(@Nullable MovementBase movementBase) {
@@ -93,11 +94,12 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * Whether a physics engine moves a base — Unreal's {@code IsBaseSimulatingPhysics}: a MineBox3D dynamic body.
+     * Whether a physics engine moves a base: a MineBox3D dynamic body.
      *
      * <p>On a client it gives the server's answer: true for the copy of a body the server simulates.
      *
-     * @implNote A replica answers {@code SyncedBodies.isDynamicOnServer} ({@code MineBox3DBodyKind}).
+     * @implNote Unreal's {@code IsBaseSimulatingPhysics}. A replica answers {@code SyncedBodies.isDynamicOnServer}
+     * ({@code MineBox3DBodyKind}).
      *
      * @param movementBase the base; unwired or gone, false
      */
@@ -107,10 +109,11 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * Where a base is and how it is turned, now — Unreal's {@code GetMovementBaseTransform}. For an entity, that is
-     * where it stands, turned by its yaw. For a rigid body, it is the body's origin.
+     * Where a base is and how it is turned, now. For an entity, that is where it stands, turned by its yaw. For a
+     * rigid body, it is the body's origin.
      *
      * @param movementBase the base
+     * @implNote Unreal's {@code GetMovementBaseTransform}.
      */
     @ScriptCallable(keywords = {"base location", "base rotation", "platform transform"})
     @ScriptPin(split = true)
@@ -122,10 +125,11 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * How fast a base moves at its own location — Unreal's {@code GetMovementBaseVelocity}. For a base that turns,
-     * Get Movement Base Velocity At Point gives the speed where something stands on it.
+     * How fast a base moves at its own location. For a base that turns, Get Movement Base Velocity At Point gives the
+     * speed where something stands on it.
      *
      * @param movementBase the base
+     * @implNote Unreal's {@code GetMovementBaseVelocity}.
      */
     @ScriptCallable(keywords = {"platform speed", "base speed"})
     @ScriptPin(split = true)
@@ -138,12 +142,13 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * How fast a base's point at a world location moves, its turn included — Unreal's
-     * {@code GetMovementBaseVelocityAtPoint}. This is what a body standing there takes with it when it jumps off. Zero
-     * for a kind of base that cannot say, as Unreal's is for a base that is no physics body.
+     * How fast a base's point at a world location moves, its turn included. This is what a body standing there takes
+     * with it when it jumps off. Zero for a kind of base that cannot say.
      *
      * @param movementBase the base
      * @param worldPoint   where on it, world space
+     * @implNote Unreal's {@code GetMovementBaseVelocityAtPoint}, which is zero likewise for a base that is no physics
+     * body.
      */
     @ScriptCallable(keywords = {"platform speed", "base speed", "tangential"})
     @ScriptPin(split = true)
@@ -188,11 +193,11 @@ public final class BasedMovementLibrary {
     // ---- onto a base and back, by the base ----
 
     /**
-     * A location on a base, in the world — Unreal's {@code TransformBasedLocationToWorld}, read against where the
-     * base is now.
+     * A location on a base, in the world, read against where the base is now.
      *
      * @param movementBase  the base
      * @param localLocation where on it, in its own frame
+     * @implNote Unreal's {@code TransformBasedLocationToWorld}.
      */
     @ScriptCallable(keywords = {"local to world", "base space"})
     @ScriptPin(split = true)
@@ -208,10 +213,11 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A world location, in a base's own frame — Unreal's {@code TransformWorldLocationToBased}.
+     * A world location, in a base's own frame.
      *
      * @param movementBase       the base
      * @param worldSpaceLocation where, in the world
+     * @implNote Unreal's {@code TransformWorldLocationToBased}.
      */
     @ScriptCallable(keywords = {"world to local", "base space"})
     @ScriptPin(split = true)
@@ -226,10 +232,11 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A direction in a base's frame, in the world — Unreal's {@code TransformBasedDirectionToWorld}.
+     * A direction in a base's frame, in the world.
      *
      * @param movementBase   the base
      * @param localDirection the direction, in its own frame
+     * @implNote Unreal's {@code TransformBasedDirectionToWorld}.
      */
     @ScriptCallable(keywords = {"local to world", "base space"})
     @ScriptPin(split = true)
@@ -243,10 +250,11 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A world direction, in a base's own frame — Unreal's {@code TransformWorldDirectionToBased}.
+     * A world direction, in a base's own frame.
      *
      * @param movementBase        the base
      * @param worldSpaceDirection the direction, in the world
+     * @implNote Unreal's {@code TransformWorldDirectionToBased}.
      */
     @ScriptCallable(keywords = {"world to local", "base space"})
     @ScriptPin(split = true)
@@ -261,13 +269,14 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A rotation on a base, in the world — Unreal's {@code TransformBasedRotatorToWorld}: facing the base's bow on a
-     * boat that has turned is facing where the bow points now.
+     * A rotation on a base, in the world: facing the base's bow on a boat that has turned is facing where the bow
+     * points now.
      *
      * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
      *
      * @param movementBase the base
      * @param localRotator x pitch, y yaw, z roll, degrees, against the base
+     * @implNote Unreal's {@code TransformBasedRotatorToWorld}.
      */
     @ScriptCallable(keywords = {"local to world", "base space", "facing"})
     @ScriptPin(split = true)
@@ -281,12 +290,13 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A world rotation, against a base — Unreal's {@code TransformWorldRotatorToBased}.
+     * A world rotation, against a base.
      *
      * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
      *
      * @param movementBase      the base
      * @param worldSpaceRotator x pitch, y yaw, z roll, degrees, in the world
+     * @implNote Unreal's {@code TransformWorldRotatorToBased}.
      */
     @ScriptCallable(keywords = {"world to local", "base space", "facing"})
     @ScriptPin(split = true)
@@ -302,12 +312,12 @@ public final class BasedMovementLibrary {
     // ---- onto a frame and back, by its numbers ----
 
     /**
-     * A location in a frame, in the world — Unreal's {@code TransformLocationToWorld}: rotated by the frame's
-     * rotation, then moved by its location.
+     * A location in a frame, in the world: rotated by the frame's rotation, then moved by its location.
      *
      * @param basePos       the frame's location
      * @param baseQuat      the frame's rotation
      * @param localLocation where, in the frame
+     * @implNote Unreal's {@code TransformLocationToWorld}.
      */
     @ScriptCallable(keywords = {"local to world"})
     public static Vector3d transformLocationToWorld(Vector3d basePos, Quaternionfc baseQuat, Vector3d localLocation) {
@@ -317,11 +327,12 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A world location, in a frame — Unreal's {@code TransformLocationToLocal}.
+     * A world location, in a frame.
      *
      * @param basePos            the frame's location
      * @param baseQuat           the frame's rotation
      * @param worldSpaceLocation where, in the world
+     * @implNote Unreal's {@code TransformLocationToLocal}.
      */
     @ScriptCallable(keywords = {"world to local"})
     public static Vector3d transformLocationToLocal(
@@ -331,10 +342,11 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A direction in a frame, in the world — Unreal's {@code TransformDirectionToWorld}.
+     * A direction in a frame, in the world.
      *
      * @param baseQuat       the frame's rotation
      * @param localDirection the direction, in the frame
+     * @implNote Unreal's {@code TransformDirectionToWorld}.
      */
     @ScriptCallable(keywords = {"local to world"})
     public static Vector3f transformDirectionToWorld(Quaternionfc baseQuat, Vector3fc localDirection) {
@@ -342,10 +354,11 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A world direction, in a frame — Unreal's {@code TransformDirectionToLocal}.
+     * A world direction, in a frame.
      *
      * @param baseQuat            the frame's rotation
      * @param worldSpaceDirection the direction, in the world
+     * @implNote Unreal's {@code TransformDirectionToLocal}.
      */
     @ScriptCallable(keywords = {"world to local"})
     public static Vector3f transformDirectionToLocal(Quaternionfc baseQuat, Vector3fc worldSpaceDirection) {
@@ -353,13 +366,13 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A rotation in a frame, in the world — Unreal's {@code TransformRotatorToWorld}: the frame's rotation, then
-     * this one.
+     * A rotation in a frame, in the world: the frame's rotation, then this one.
      *
      * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
      *
      * @param baseQuat     the frame's rotation
      * @param localRotator x pitch, y yaw, z roll, degrees, in the frame
+     * @implNote Unreal's {@code TransformRotatorToWorld}.
      */
     @ScriptCallable(keywords = {"local to world", "facing"})
     public static Vector3f transformRotatorToWorld(Quaternionfc baseQuat, Vector3fc localRotator) {
@@ -367,12 +380,13 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * A world rotation, in a frame — Unreal's {@code TransformRotatorToLocal}.
+     * A world rotation, in a frame.
      *
      * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
      *
      * @param baseQuat          the frame's rotation
      * @param worldSpaceRotator x pitch, y yaw, z roll, degrees, in the world
+     * @implNote Unreal's {@code TransformRotatorToLocal}.
      */
     @ScriptCallable(keywords = {"world to local", "facing"})
     public static Vector3f transformRotatorToLocal(Quaternionfc baseQuat, Vector3fc worldSpaceRotator) {

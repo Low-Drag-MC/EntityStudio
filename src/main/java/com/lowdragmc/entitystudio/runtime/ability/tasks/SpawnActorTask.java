@@ -36,7 +36,7 @@ import org.joml.Quaternionf;
 public final class SpawnActorTask implements AbilityTask {
 
     /**
-     * What Success and Did Not Spawn hand over — Unreal's {@code FSpawnActorDelegate}.
+     * What Success and Did Not Spawn hand over.
      *
      * @param spawnedActor the spawned prefab's root; nothing when it did not spawn
      */
@@ -68,8 +68,8 @@ public final class SpawnActorTask implements AbilityTask {
     }
 
     /**
-     * Spawns a prefab where the target data says — Unreal's {@code SpawnActor}. Only on the server; once the ability
-     * has ended, it spawns nothing and says neither result.
+     * Spawns a prefab where the target data says. Only on the server; once the ability has ended, it spawns nothing and
+     * says neither result.
      *
      * @param owningAbility the ability it runs in
      * @param targetData    where — its first entry

@@ -32,8 +32,8 @@ public final class WaitGameplayTagRemovedTask extends WaitGameplayTagTask {
     }
 
     /**
-     * Waits until a tag leaves the body — Unreal's {@code WaitGameplayTagRemove}. At once when it is not there; then,
-     * unless only once, every time it leaves again.
+     * Waits until a tag leaves the body. At once when it is not there; then, unless only once, every time it leaves
+     * again.
      *
      * @param owningAbility            the ability it waits in
      * @param tag                      the tag — or one under it

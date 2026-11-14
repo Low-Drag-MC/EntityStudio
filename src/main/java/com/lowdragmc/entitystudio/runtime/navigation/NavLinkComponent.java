@@ -192,10 +192,11 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
     // ---- what a script does (Unreal's BlueprintCallable) ----
 
     /**
-     * The body {@code agent}, taken across the smart link, goes on along its path — Unreal's {@code ResumePathFollowing}:
-     * walked on toward the link's end from wherever it is, at once past it if it is there.
+     * The body {@code agent}, taken across the smart link, goes on along its path: walked on toward the link's end from
+     * wherever it is, at once past it if it is there.
      *
      * @param agent the body Smart Link Reached named
+     * @implNote Unreal's {@code ResumePathFollowing}.
      */
     @ScriptCallable(name = "resumePathFollowing", side = ScriptSide.AUTHORITY_ONLY)
     public void resumePathFollowing(@Nullable Entity agent) {
@@ -206,17 +207,22 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
         }
     }
 
-    /** Whether the smart link is on — Unreal's {@code IsSmartLinkEnabled}. */
+    /**
+     * Whether the smart link is on.
+     *
+     * @implNote Unreal's {@code IsSmartLinkEnabled}.
+     */
     @ScriptCallable(name = "isSmartLinkEnabled", pure = true)
     public boolean isSmartLinkEnabled() {
         return linkEnabled;
     }
 
     /**
-     * Switches the smart link on or off — Unreal's {@code SetSmartLinkEnabled}: off, it is of its disabled area, nobody's
-     * by default, and every path across it is found again; a body it has already is not let go of.
+     * Switches the smart link on or off: off, it is of its disabled area, nobody's by default, and every path across it
+     * is found again; a body it has already is not let go of.
      *
      * @param enabled on, or off
+     * @implNote Unreal's {@code SetSmartLinkEnabled}.
      */
     @ScriptCallable(name = "setSmartLinkEnabled", side = ScriptSide.AUTHORITY_ONLY)
     public void setSmartLinkEnabled(boolean enabled) {
@@ -230,7 +236,11 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
         }
     }
 
-    /** Whether the smart link has any body now — Unreal's {@code HasMovingAgents}. */
+    /**
+     * Whether the smart link has any body now.
+     *
+     * @implNote Unreal's {@code HasMovingAgents}.
+     */
     @ScriptCallable(name = "hasMovingAgents", pure = true)
     public boolean hasMovingAgents() {
         return !movingAgents.isEmpty();

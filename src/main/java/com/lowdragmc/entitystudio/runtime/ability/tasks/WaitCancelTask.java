@@ -34,8 +34,8 @@ public final class WaitCancelTask implements AbilityTask {
     }
 
     /**
-     * Waits for the player to cancel — Unreal's {@code WaitCancel}: {@code Input Cancel} on the copy the player steers,
-     * what that copy tells the server on the server's.
+     * Waits for the player to cancel: {@code Input Cancel} on the copy the player steers, what that copy tells the
+     * server on the server's.
      *
      * @param owningAbility the ability it waits in
      * @return the task

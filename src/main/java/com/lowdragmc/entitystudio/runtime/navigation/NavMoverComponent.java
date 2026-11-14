@@ -352,7 +352,11 @@ public class NavMoverComponent extends InputProducerComponent {
         stopMovementKeepPathing();
     }
 
-    /** Stops the body, and the move it was making — Unreal's {@code Stop Active Movement}: the move ends Aborted. */
+    /**
+     * Stops the body, and the move it was making: the move ends Aborted.
+     *
+     * @implNote Unreal's {@code Stop Active Movement}.
+     */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"stop", "halt"})
@@ -360,7 +364,11 @@ public class NavMoverComponent extends InputProducerComponent {
         stopMovementImmediately();
     }
 
-    /** Stops the body and leaves its move alone — Unreal's {@code Stop Movement Keep Pathing}: it walks on. */
+    /**
+     * Stops the body and leaves its move alone: it walks on.
+     *
+     * @implNote Unreal's {@code Stop Movement Keep Pathing}.
+     */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"stop", "halt"})
@@ -378,24 +386,23 @@ public class NavMoverComponent extends InputProducerComponent {
     // ---- steering from a script: Unreal's nav movement interface ----
 
     /**
-     * Moves the body at {@code moveVelocity}, this tick, blocks a second, world space — Unreal's
-     * {@code Request Direct Move}, what its path following asks each tick; over what path following asks here this tick.
-     * One tick: a script that steers asks every tick. The server's, where AI runs.
+     * Moves the body at {@code moveVelocity}, this tick, blocks a second, world space, over what path following asks
+     * for this tick. One tick: a script that steers asks every tick. The server's, where AI runs.
      *
-     * <p>As Unreal's Mover takes it: next to nothing is no request at all; falling, it is held to the mode's full speed;
-     * on the ground, laid flat, as fast. Unlike Unreal's, straight up or down on the ground is no request, rather than a
-     * stop. Force Max Speed is Unreal's pin, and its Mover does nothing with it: nor does this.
+     * <p>Next to nothing is no request at all; falling, it is held to the mode's full speed; on the ground, laid flat,
+     * as fast. Straight up or down on the ground is no request.
      *
-     * @param moveVelocity  which way and how fast
-     * @param forceMaxSpeed taken no notice of, as Unreal's Mover takes none
-     * @implNote Follows {@code UNavMoverComponent::RequestDirectMove}. Laid flat to nothing, Unreal's still writes the
-     *           zero, erasing a velocity asked for earlier in its frame, and its body brakes; here it is no request
-     *           (doc 50 §5.11 deviation 12).
+     * @param moveVelocity which way and how fast
+     * @implNote Unreal's {@code Request Direct Move}, what its path following asks each tick; follows
+     *           {@code UNavMoverComponent::RequestDirectMove} as Unreal's Mover takes it. Unreal's Force Max Speed pin
+     *           is left out: its Mover does nothing with it either. Laid flat to nothing, Unreal's still writes the zero,
+     *           erasing a velocity asked for earlier in its frame, and its body brakes; here it is no request (doc 50
+     *           §5.11 deviation 12).
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"steer", "velocity", "move"})
-    public void requestDirectMove(Vector3fc moveVelocity, boolean forceMaxSpeed) {
+    public void requestDirectMove(Vector3fc moveVelocity) {
         if (moveVelocity.lengthSquared() < KINDA_SMALL_SPEED_SQ) {
             return;
         }
@@ -414,13 +421,14 @@ public class NavMoverComponent extends InputProducerComponent {
     }
 
     /**
-     * Pushes the body, this tick — Unreal's {@code Request Path Move}: which way, at the mode's full speed. As Unreal's
-     * Mover takes it: on the ground or falling, laid flat first; then only its way counts, not its length. A move
-     * intent, not a velocity: taken only when nothing asks for a velocity this tick — no Request Direct Move, and path
-     * following neither steering nor stopping the body — as Unreal's Mover takes its intent only when its velocity is
-     * zero; nothing at all, no push. One tick, as Request Direct Move.
+     * Pushes the body, this tick: which way, at the mode's full speed. On the ground or falling, laid flat first; then
+     * only its way counts, not its length. A move intent, not a velocity: taken only when nothing asks for a velocity
+     * this tick — no Request Direct Move, and path following neither steering nor stopping the body; nothing at all, no
+     * push. One tick, as Request Direct Move.
      *
      * @param moveInput the push, world space
+     * @implNote Unreal's {@code Request Path Move}, as Unreal's Mover takes it: its intent only when its velocity is
+     *           zero.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -445,45 +453,73 @@ public class NavMoverComponent extends InputProducerComponent {
         }
     }
 
-    /** How fast the body goes, blocks a second — Unreal's {@code Get Velocity For Nav Movement}. */
+    /**
+     * How fast the body goes, blocks a second.
+     *
+     * @implNote Unreal's {@code Get Velocity For Nav Movement}.
+     */
     @ScriptCallable(pure = true)
     public Vector3f getVelocityForNavMovement() {
         MovementComponent mover = mover();
         return mover == null ? new Vector3f() : mover.getVelocity();
     }
 
-    /** Its mode's full speed, blocks a second — Unreal's {@code Get Max Speed For Nav Movement}. */
+    /**
+     * Its mode's full speed, blocks a second.
+     *
+     * @implNote Unreal's {@code Get Max Speed For Nav Movement}.
+     */
     @ScriptCallable(pure = true)
     public float getMaxSpeedForNavMovement() {
         MovementComponent mover = mover();
         return mover == null ? 0f : mover.maxSpeed();
     }
 
-    /** Whether the body crouches — Unreal's {@code Is Crouching}. */
+    /**
+     * Whether the body crouches.
+     *
+     * @implNote Unreal's {@code Is Crouching}.
+     */
     @ScriptCallable(pure = true)
     public boolean isCrouching() {
         return moverHas(MoverTags.IS_CROUCHING);
     }
 
-    /** Whether the body falls — Unreal's {@code Is Falling}. */
+    /**
+     * Whether the body falls.
+     *
+     * @implNote Unreal's {@code Is Falling}.
+     */
     @ScriptCallable(pure = true)
     public boolean isFalling() {
         return moverHas(MoverTags.IS_FALLING);
     }
 
-    /** Whether the body walks on the ground — Unreal's {@code Is Moving On Ground}. */
+    /**
+     * Whether the body walks on the ground.
+     *
+     * @implNote Unreal's {@code Is Moving On Ground}.
+     */
     @ScriptCallable(pure = true)
     public boolean isMovingOnGround() {
         return moverHas(MoverTags.IS_ON_GROUND);
     }
 
-    /** Whether the body swims — Unreal's {@code Is Swimming}. */
+    /**
+     * Whether the body swims.
+     *
+     * @implNote Unreal's {@code Is Swimming}.
+     */
     @ScriptCallable(pure = true)
     public boolean isSwimming() {
         return moverHas(MoverTags.IS_SWIMMING);
     }
 
-    /** Whether the body flies — Unreal's {@code Is Flying}. */
+    /**
+     * Whether the body flies.
+     *
+     * @implNote Unreal's {@code Is Flying}.
+     */
     @ScriptCallable(pure = true)
     public boolean isFlying() {
         return moverHas(MoverTags.IS_FLYING);

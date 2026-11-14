@@ -45,9 +45,10 @@ import org.joml.Vector3fc;
 public final class AIMoveToTask implements ScriptTask {
 
     /**
-     * How the move went — Unreal's {@code Movement Result}.
+     * How the move went.
      *
      * @param movementResult Success, or why not: Blocked, Off Path, Aborted, Invalid
+     * @implNote Unreal's {@code Movement Result}.
      */
     @ScriptStruct
     public record MoveResult(@ScriptProperty PathFollowingResult.Code movementResult) {}
@@ -109,7 +110,7 @@ public final class AIMoveToTask implements ScriptTask {
     }
 
     /**
-     * Sends a body to a place, or to a body wherever it goes, and waits for how it ends — Unreal's {@code AI MoveTo}.
+     * Sends a body to a place, or to a body wherever it goes, and waits for how it ends.
      *
      * @param host             the run holding it
      * @param context          the run
@@ -119,6 +120,7 @@ public final class AIMoveToTask implements ScriptTask {
      * @param acceptanceRadius how near is near enough, blocks; −1 for a tenth of the body's radius
      * @param stopOnOverlap    count the body's own radius in, so touching is near enough
      * @return the task
+     * @implNote Unreal's {@code AI MoveTo}.
      */
     @ScriptCallable(
             name = "aiMoveTo",

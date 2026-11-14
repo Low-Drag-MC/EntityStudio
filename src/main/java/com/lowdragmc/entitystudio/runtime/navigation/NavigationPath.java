@@ -261,7 +261,11 @@ public final class NavigationPath implements ESTarget {
         return points;
     }
 
-    /** What it was last told about recalculating — Unreal's {@code RecalculateOnInvalidation}: Default until told. */
+    /**
+     * What it was last told about recalculating: Default until told.
+     *
+     * @implNote Unreal's {@code RecalculateOnInvalidation}.
+     */
     @ScriptProperty
     public NavigationOptionFlag recalculateOnInvalidation() {
         return recalculateFlag;
@@ -269,26 +273,39 @@ public final class NavigationPath implements ESTarget {
 
     /**
      * Whether it is a way to use — found, more than one point, and still what a search would find on what is built.
-     * Unreal's {@code IsValid}.
+     *
+     * @implNote Unreal's {@code IsValid}.
      */
     @ScriptCallable(pure = true)
     public boolean isValid() {
         return path != null && path.size() > 1 && upToDate;
     }
 
-    /** Whether it stops short of its goal, as near as it could get — Unreal's {@code IsPartial}. */
+    /**
+     * Whether it stops short of its goal, as near as it could get.
+     *
+     * @implNote Unreal's {@code IsPartial}.
+     */
     @ScriptCallable(pure = true)
     public boolean isPartial() {
         return path != null && path.isPartial();
     }
 
-    /** Whether its corners were cut where a body walks straight — always so here. Unreal's {@code IsStringPulled}. */
+    /**
+     * Whether its corners were cut where a body walks straight — always so here.
+     *
+     * @implNote Unreal's {@code IsStringPulled}.
+     */
     @ScriptCallable(pure = true)
     public boolean isStringPulled() {
         return path != null;
     }
 
-    /** How long it is, blocks along its points — −1 when it is not valid. Unreal's {@code GetPathLength}. */
+    /**
+     * How long it is, blocks along its points — −1 when it is not valid.
+     *
+     * @implNote Unreal's {@code GetPathLength}.
+     */
     @ScriptCallable(pure = true)
     public double getPathLength() {
         return isValid() ? path.length() : -1.0;
@@ -296,10 +313,11 @@ public final class NavigationPath implements ESTarget {
 
     /**
      * How much of it is left from {@code position}, blocks: from there to point {@code nextPathPointIndex}, then along
-     * the rest — −1 when it is not valid, 0 past its last point. Unreal's {@code GetLengthFromPosition}.
+     * the rest — −1 when it is not valid, 0 past its last point.
      *
      * @param position           where along it the body is
      * @param nextPathPointIndex the point it is walking to
+     * @implNote Unreal's {@code GetLengthFromPosition}.
      */
     @ScriptCallable(pure = true)
     public double getLengthFromPosition(Vector3fc position, int nextPathPointIndex) {
@@ -321,14 +339,20 @@ public final class NavigationPath implements ESTarget {
 
     /**
      * What it costs, as the search priced it — the time to walk it in ticks, times what the ground and the moves cost —
-     * −1 when it is not valid. Unreal's {@code GetPathCost}.
+     * −1 when it is not valid.
+     *
+     * @implNote Unreal's {@code GetPathCost}.
      */
     @ScriptCallable(pure = true)
     public double getPathCost() {
         return isValid() ? path.cost() : -1.0;
     }
 
-    /** One line about it — Unreal's {@code GetDebugString}: "Invalid path", or its points and what is off about it. */
+    /**
+     * One line about it: "Invalid path", or its points and what is off about it.
+     *
+     * @implNote Unreal's {@code GetDebugString}.
+     */
     @ScriptCallable(pure = true)
     public String getDebugString() {
         if (path == null) {
@@ -345,11 +369,12 @@ public final class NavigationPath implements ESTarget {
     // ---- what a script changes ----
 
     /**
-     * Draws it into the level while on, in {@code pathColor} — Unreal's {@code EnableDebugDrawing}. Seen in a game the
-     * player hosts, as every debug drawing here is.
+     * Draws it into the level while on, in {@code pathColor}. Seen in a game the player hosts, as every debug drawing
+     * here is.
      *
      * @param shouldDrawDebugData on or off
      * @param pathColor           its colour
+     * @implNote Unreal's {@code EnableDebugDrawing}.
      */
     @ScriptCallable
     public void enableDebugDrawing(
@@ -359,11 +384,11 @@ public final class NavigationPath implements ESTarget {
     }
 
     /**
-     * Whether it is found again when the ground under it changes — Unreal's {@code EnableRecalculationOnInvalidation}.
-     * Default leaves it as it is. On Get Current Path's while the move goes on, the move's: off, the move ends once the
-     * ground under its way changes, as Unreal's.
+     * Whether it is found again when the ground under it changes. Default leaves it as it is. On Get Current Path's
+     * while the move goes on, the move's: off, the move ends once the ground under its way changes.
      *
      * @param doRecalculation yes, no, or as it is
+     * @implNote Unreal's {@code EnableRecalculationOnInvalidation}; its move ends the same way with it off.
      */
     @ScriptCallable
     public void enableRecalculationOnInvalidation(NavigationOptionFlag doRecalculation) {

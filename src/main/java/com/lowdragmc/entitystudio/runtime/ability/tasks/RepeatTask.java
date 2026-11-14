@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public final class RepeatTask implements AbilityTask {
 
     /**
-     * Which action — Unreal's {@code FRepeatedActionDelegate} parameter.
+     * Which action.
      *
      * @param actionNumber the action's number, from 0; -1 for the end
      */
@@ -40,7 +40,7 @@ public final class RepeatTask implements AbilityTask {
     @ScriptDelegate
     public final MulticastDelegate<Action> onPerformAction = new MulticastDelegate<>();
 
-    /** The last action is done, or there were none — its number is -1, as Unreal's. */
+    /** The last action is done, or there were none — its number is -1. */
     @ScriptDelegate
     public final MulticastDelegate<Action> onFinished = new MulticastDelegate<>();
 
@@ -59,7 +59,7 @@ public final class RepeatTask implements AbilityTask {
     }
 
     /**
-     * Does something a number of times, a while apart — Unreal's {@code RepeatAction}.
+     * Does something a number of times, a while apart.
      *
      * @param owningAbility      the ability it waits in
      * @param timeBetweenActions seconds between one action and the next

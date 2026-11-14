@@ -32,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitGameplayTagCountChangedTask implements AbilityTask {
 
     /**
-     * What Tag Count Changed hands over — Unreal's {@code FWaitGameplayTagCountDelegate}.
+     * What Tag Count Changed hands over.
      *
      * @param tagCount the tag's count now, its children's included
      */
@@ -66,7 +66,7 @@ public final class WaitGameplayTagCountChangedTask implements AbilityTask {
     }
 
     /**
-     * Says each time a tag's count changes — Unreal's {@code WaitGameplayTagCountChange}.
+     * Says each time a tag's count changes.
      *
      * @param owningAbility             the ability it waits in
      * @param tag                       the tag

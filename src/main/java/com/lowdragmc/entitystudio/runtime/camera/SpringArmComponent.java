@@ -48,8 +48,10 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     // client's, so a change meant for its player (a zoom on aim) is made from the input's own run, on that client.
 
     /**
-     * How far back the arm reaches, in blocks. Unreal's {@code TargetArmLength}. Vanilla's
-     * third person is 4, and that is the default.
+     * How far back the arm reaches, in blocks. Vanilla's third person is 4, and that is the
+     * default.
+     *
+     * @implNote Unreal's {@code TargetArmLength}.
      */
     @Configurable(name = "es.spring_arm.length", tips = "es.spring_arm.length.tip")
     @ConfigNumber(
@@ -60,8 +62,10 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     /**
      * Where the end sits relative to the arm, in blocks, in the arm's own space: +X right, +Y up,
-     * +Z further back. Unreal's {@code SocketOffset}, the
-     * over-the-shoulder camera — it turns with the arm, and the sweep reaches to it.
+     * +Z further back. The over-the-shoulder camera — it turns with the arm, and the sweep reaches
+     * to it.
+     *
+     * @implNote Unreal's {@code SocketOffset}.
      */
     @Configurable(name = "es.spring_arm.socket_offset", tips = "es.spring_arm.socket_offset.tip")
     @ConfigNumber(
@@ -71,9 +75,10 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     public Vector3f socketOffset = new Vector3f();
 
     /**
-     * Where the pivot sits, without turning with anything, in blocks. Unreal's
-     * {@code TargetOffset}: world space there, the body's up
-     * frame here — which is the level's unless something has turned the body over.
+     * Where the pivot sits, without turning with anything, in blocks, in the body's up frame —
+     * which is the level's unless something has turned the body over.
+     *
+     * @implNote Unreal's {@code TargetOffset}, which is in world space.
      */
     @Configurable(name = "es.spring_arm.target_offset", tips = "es.spring_arm.target_offset.tip")
     @ConfigNumber(
@@ -83,21 +88,22 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     public Vector3f targetOffset = new Vector3f();
 
     /**
-     * Whether the arm shortens rather than go through a wall. Unreal's {@code bDoCollisionTest}.
-     * Swept the way vanilla sweeps its own third-person camera: a small box, against what
-     * can be seen.
+     * Whether the arm shortens rather than go through a wall. Swept the way vanilla sweeps its own
+     * third-person camera: a small box, against what can be seen.
      *
-     * @implNote Vanilla's sweep is {@code Camera.getMaxZoom}.
+     * @implNote Unreal's {@code bDoCollisionTest}. Vanilla's sweep is {@code Camera.getMaxZoom}.
      */
     @Configurable(name = "es.spring_arm.collision_test", tips = "es.spring_arm.collision_test.tip")
     @ScriptProperty
     public boolean doCollisionTest = true;
 
     /**
-     * Whether the arm follows where the player looks. Unreal's {@code bUsePawnControlRotation},
-     * which its third-person template turns on. Off, the arm points the way its object does: a
-     * fixed angle for a level, a security camera, a shot in a cutscene. The object's −Z is the arm's
-     * look, the way the rig faces, so an unrotated object looks where the body does.
+     * Whether the arm follows where the player looks, as a third-person camera does. Off, the arm
+     * points the way its object does: a fixed angle for a level, a security camera, a shot in a
+     * cutscene. The object's −Z is the arm's look, the way the rig faces, so an unrotated object
+     * looks where the body does.
+     *
+     * @implNote Unreal's {@code bUsePawnControlRotation}, which its third-person template turns on.
      */
     @Configurable(name = "es.spring_arm.follow_view", tips = "es.spring_arm.follow_view.tip")
     @ScriptProperty(keywords = "use pawn control rotation")
@@ -105,8 +111,10 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     /**
      * Whether the arm's yaw comes from what it follows: the view, or with Follow View Rotation off, this object
-     * as the body turns it. Unreal's {@code bInheritYaw}. Off, the yaw is this object's own in the prefab, held fixed
-     * in the world: neither the view nor the body turns it.
+     * as the body turns it. Off, the yaw is this object's own in the prefab, held fixed in the world: neither the view
+     * nor the body turns it.
+     *
+     * @implNote Unreal's {@code bInheritYaw}.
      */
     @Configurable(name = "es.spring_arm.inherit_yaw", tips = "es.spring_arm.inherit.tip")
     @ScriptProperty
@@ -114,9 +122,10 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     /**
      * Whether the arm's pitch comes from what it follows: the view, or with Follow View Rotation off, this
-     * object as the body turns it. Unreal's {@code bInheritPitch}. Off, the pitch is this object's own in the prefab,
-     * held fixed in the world; off while following is the isometric arm, which swings round with the player and keeps
-     * the angle it was set at.
+     * object as the body turns it. Off, the pitch is this object's own in the prefab, held fixed in the world; off
+     * while following is the isometric arm, which swings round with the player and keeps the angle it was set at.
+     *
+     * @implNote Unreal's {@code bInheritPitch}.
      */
     @Configurable(name = "es.spring_arm.inherit_pitch", tips = "es.spring_arm.inherit.tip")
     @ScriptProperty
@@ -124,21 +133,25 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     /**
      * Whether the arm's roll comes from what it follows: the view, which never rolls, or with Follow View
-     * Rotation off, this object as the body turns it. Unreal's {@code bInheritRoll}. Off, the roll is this object's
-     * own in the prefab, held fixed in the world.
+     * Rotation off, this object as the body turns it. Off, the roll is this object's own in the prefab, held fixed in
+     * the world.
+     *
+     * @implNote Unreal's {@code bInheritRoll}.
      */
     @Configurable(name = "es.spring_arm.inherit_roll", tips = "es.spring_arm.inherit.tip")
     @ScriptProperty
     public boolean inheritRoll = true;
 
     /**
-     * How fast the arm catches up with where the body is looking, per second. Unreal's
-     * {@code CameraRotationLagSpeed}; 0 is instant and is the default, one number where Unreal
-     * has a speed and an enable flag that both say the same thing.
+     * How fast the arm catches up with where the body is looking, per second; 0 is instant and is
+     * the default.
      *
      * <p>The catch-up is exponential and does not depend on the frame rate. While it is catching
      * up the crosshair and what a click hits point different ways, because the game aims from the
      * body rather than from the camera.
+     *
+     * @implNote Unreal's {@code CameraRotationLagSpeed}: one number where Unreal has a speed and an
+     *           enable flag that both say the same thing.
      */
     @Configurable(name = "es.spring_arm.rotation_lag", tips = "es.spring_arm.rotation_lag.tip")
     @ConfigNumber(
@@ -148,14 +161,13 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     public float rotationLagSpeed = 0f;
 
     /**
-     * How fast the pivot catches up with where the body is, per second. Unreal's
-     * {@code CameraLagSpeed}; 0 is instant.
+     * How fast the pivot catches up with where the body is, per second; 0 is instant.
      *
-     * <p>The pivot lags, not the camera, as in Unreal, so turning the camera around has no lag. The
-     * sweep starts from the lagged pivot, so a lagging arm still shortens against the wall it is
-     * really behind.
+     * <p>The pivot lags, not the camera, so turning the camera around has no lag. The sweep starts
+     * from the lagged pivot, so a lagging arm still shortens against the wall it is really behind.
      *
-     * @implNote Unreal's own comment in {@code USpringArmComponent::UpdateDesiredArmLocation}: "We lag
+     * @implNote Unreal's {@code CameraLagSpeed}, lagging the pivot as Unreal does. Unreal's own
+     *           comment in {@code USpringArmComponent::UpdateDesiredArmLocation}: "We lag
      *           the target, not the actual camera position, so rotating the camera around does not have
      *           lag".
      */
@@ -166,7 +178,11 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
     @ScriptProperty(name = "positionLag", keywords = "camera lag speed")
     public float positionLagSpeed = 0f;
 
-    /** How far the pivot may fall behind, in blocks; 0 is no limit. Unreal's {@code CameraLagMaxDistance}. */
+    /**
+     * How far the pivot may fall behind, in blocks; 0 is no limit.
+     *
+     * @implNote Unreal's {@code CameraLagMaxDistance}.
+     */
     @Configurable(name = "es.spring_arm.lag_max_distance", tips = "es.spring_arm.lag_max_distance.tip")
     @ConfigNumber(
             range = {0f, 16f},

@@ -43,8 +43,8 @@ public final class FxPlaybacks {
     // ---- from a script ----
 
     /**
-     * Plays an FX at an object of the tree, or at a bone of the body that object is animated by — Unreal's
-     * {@code SpawnSystemAttached}. Nothing on a server, which draws nothing.
+     * Plays an FX at an object of the tree, or at a bone of the body that object is animated by. Nothing on a server,
+     * which draws nothing.
      *
      * @param fx       the Photon FX, {@code namespace:path}
      * @param attachTo what to hang it from
@@ -55,7 +55,8 @@ public final class FxPlaybacks {
      * @param attached follow the object or the bone after spawning; off leaves it where it spawned
      * @param tag      a name to find it again by, with Get Tagged FX
      * @return the playback; nothing on a server, or when there is no such FX
-     * @implNote Unreal's Blueprint attached spawn has no scale (its C++ overload does); its unattached one defaults it
+     * @implNote Unreal's {@code SpawnSystemAttached}. Unreal's Blueprint attached spawn has no scale (its C++ overload
+     * does); its unattached one defaults it
      * to one ({@code SpawnSystemAtLocation}), as this does.
      */
     @Nullable

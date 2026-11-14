@@ -53,8 +53,8 @@ public final class WaitGameplayEffectRemovedTask implements AbilityTask {
     }
 
     /**
-     * Waits until the effect under a handle comes off — Unreal's {@code WaitForGameplayEffectRemoved}. Once: On Removed,
-     * or Invalid Handle for a handle that names nothing to wait on.
+     * Waits until the effect under a handle comes off. Once: On Removed, or Invalid Handle for a handle that names
+     * nothing to wait on.
      *
      * @param owningAbility         the ability it waits in
      * @param handle                the active effect, as Apply Gameplay Effect handed it back

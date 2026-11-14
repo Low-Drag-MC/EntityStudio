@@ -73,9 +73,8 @@ public final class VisualizeTargetingTask implements AbilityTask {
     }
 
     /**
-     * Puts up a target actor of a class to show where it aims — Unreal's {@code VisualizeTargeting}. Only on the copy
-     * that steers the body. It is never confirmed and hands nothing back: it shows the aim while something else
-     * decides.
+     * Puts up a target actor of a class to show where it aims. Only on the copy that steers the body. It is never
+     * confirmed and hands nothing back: it shows the aim while something else decides.
      *
      * @param owningAbility    the ability it runs in
      * @param targetClass      the target actor class, and what to set on it
@@ -93,8 +92,8 @@ public final class VisualizeTargetingTask implements AbilityTask {
     }
 
     /**
-     * Shows where a target actor that is already up aims, without waiting for what it aims at — Unreal's
-     * {@code VisualizeTargetingUsingActor}. It is taken down on a copy that does not steer the body.
+     * Shows where a target actor that is already up aims, without waiting for what it aims at. It is taken down on a
+     * copy that does not steer the body.
      *
      * @param owningAbility    the ability it runs in
      * @param targetActor      the actor

@@ -54,7 +54,7 @@ public final class PerformTargetingTask implements AbilityTask {
     }
 
     /**
-     * Runs a targeting preset from this ability's body — Unreal's {@code PerformTargetingRequest}.
+     * Runs a targeting preset from this ability's body.
      *
      * @param owningAbility     the ability it runs in
      * @param inTargetingPreset the preset
@@ -71,7 +71,7 @@ public final class PerformTargetingTask implements AbilityTask {
     }
 
     /**
-     * Runs a preset's filters and sorts over bodies found some other way — Unreal's {@code PerformFilteringRequest}.
+     * Runs a preset's filters and sorts over bodies found some other way.
      *
      * @param owningAbility     the ability it runs in
      * @param inTargetingPreset the preset

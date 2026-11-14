@@ -89,7 +89,7 @@ public final class WaitGameplayTagQueryTask implements AbilityTask {
     }
 
     /**
-     * Waits until a body's tags match a query, or stop matching — Unreal's {@code WaitGameplayTagQuery}.
+     * Waits until a body's tags match a query, or stop matching.
      *
      * @param owningAbility            the ability it waits in
      * @param tagQuery                 the query

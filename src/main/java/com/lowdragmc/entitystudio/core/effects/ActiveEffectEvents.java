@@ -26,11 +26,12 @@ public final class ActiveEffectEvents {
     public final MulticastDelegate<InhibitionChange> onInhibitionChanged = new MulticastDelegate<>();
 
     /**
-     * An effect's stack count moved — Unreal's {@code FOnActiveGameplayEffectStackChange}.
+     * An effect's stack count moved.
      *
      * @param activeHandle       which effect
      * @param newStackCount      how many stacks it has now
      * @param previousStackCount how many it had
+     * @implNote Unreal's {@code FOnActiveGameplayEffectStackChange}.
      */
     @ScriptStruct
     @ScriptClass(threadSafe = true)

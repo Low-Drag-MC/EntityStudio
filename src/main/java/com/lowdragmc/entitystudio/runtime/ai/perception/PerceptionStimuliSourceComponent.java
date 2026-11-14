@@ -65,7 +65,11 @@ public class PerceptionStimuliSourceComponent extends ESComponent {
         return registerAsSourceForSenses;
     }
 
-    /** Registers its body for its senses — Unreal's {@code RegisterWithPerceptionSystem}; once. */
+    /**
+     * Registers its body for its senses; once.
+     *
+     * @implNote Unreal's {@code RegisterWithPerceptionSystem}.
+     */
     @ScriptCallable(name = "registerWithPerceptionSystem", side = ScriptSide.AUTHORITY_ONLY)
     public void registerWithPerceptionSystem() {
         PerceptionSystem system = system();
@@ -82,10 +86,11 @@ public class PerceptionStimuliSourceComponent extends ESComponent {
     }
 
     /**
-     * Makes its body a source of {@code sense}, registered or not, and adds it to its senses — Unreal's
-     * {@code RegisterForSense}: not yet registered, it is then a source of this sense alone, and registered from now on.
+     * Makes its body a source of {@code sense}, registered or not, and adds it to its senses: not yet registered, it is
+     * then a source of this sense alone, and registered from now on.
      *
      * @param sense the sense its body is to be perceived by
+     * @implNote Unreal's {@code RegisterForSense}.
      */
     @ScriptCallable(name = "registerForSense", side = ScriptSide.AUTHORITY_ONLY)
     public void registerForSense(@ScriptPin(kind = "ai_sense") String sense) {
@@ -102,7 +107,11 @@ public class PerceptionStimuliSourceComponent extends ESComponent {
         registered = true;
     }
 
-    /** Its body a source of none of its senses — Unreal's {@code UnregisterFromPerceptionSystem}. */
+    /**
+     * Its body a source of none of its senses.
+     *
+     * @implNote Unreal's {@code UnregisterFromPerceptionSystem}.
+     */
     @ScriptCallable(name = "unregisterFromPerceptionSystem", side = ScriptSide.AUTHORITY_ONLY)
     public void unregisterFromPerceptionSystem() {
         PerceptionSystem system = system();
@@ -118,10 +127,10 @@ public class PerceptionStimuliSourceComponent extends ESComponent {
     }
 
     /**
-     * Takes {@code sense} out of its senses, its body a source of it no more — Unreal's
-     * {@code UnregisterFromSense}: registered only while some sense is left.
+     * Takes {@code sense} out of its senses, its body a source of it no more: registered only while some sense is left.
      *
      * @param sense the sense its body is no longer to be perceived by
+     * @implNote Unreal's {@code UnregisterFromSense}.
      */
     @ScriptCallable(name = "unregisterFromSense", side = ScriptSide.AUTHORITY_ONLY)
     public void unregisterFromSense(@ScriptPin(kind = "ai_sense") String sense) {

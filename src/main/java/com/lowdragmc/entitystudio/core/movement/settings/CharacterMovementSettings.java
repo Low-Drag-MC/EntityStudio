@@ -69,7 +69,7 @@ public class CharacterMovementSettings implements MovementSettings {
     // ---- general ----
 
     /**
-     * Whether the body stays upright — Unreal's {@code bShouldRemainVertical}, default and all.
+     * Whether the body stays upright.
      *
      * <p>On, the facing a mode turns toward has its pitch and roll zeroed before the turn is worked
      * out: a direction asked for with a pitch in it is levelled, and a body something tipped is turned
@@ -79,7 +79,8 @@ public class CharacterMovementSettings implements MovementSettings {
      * <p>Upright against the mover's up, not the world's. A turn generator is handed the levelled facing
      * too; a mode that decides its own pitch, as gliding does, is not held by it.
      *
-     * @implNote Unreal's {@code UMovementUtils::ApplyGravityToOrientationIntent}: the direction asked for is
+     * @implNote Unreal's {@code bShouldRemainVertical}, default and all. The levelling is
+     * {@code UMovementUtils::ApplyGravityToOrientationIntent}'s: the direction asked for is
      * taken into the gravity frame before its pitch and roll are dropped. Only the solver's default turn reads
      * it, as only the modes' own code reads it in Unreal.
      */
@@ -136,14 +137,14 @@ public class CharacterMovementSettings implements MovementSettings {
     public float acceleration = 55f;
 
     /**
-     * Whether a velocity input is accelerated to, or simply taken — Unreal's
-     * {@code bUseAccelerationForVelocityMove}, default and all.
+     * Whether a velocity input is accelerated to, or simply taken.
      *
      * <p>Only for input that asks for a velocity rather than a direction — a path follower, a script
      * steering to a point. On, the body reaches it at Acceleration; off, it has it on the next tick.
      * Either way a body already going faster than asked is brought down to it at once.
      *
-     * @implNote {@code MoveInputType.VELOCITY}; the slow-down is {@code MovementUtils.takesVelocityOutright}.
+     * @implNote Unreal's {@code bUseAccelerationForVelocityMove}, default and all.
+     * {@code MoveInputType.VELOCITY}; the slow-down is {@code MovementUtils.takesVelocityOutright}.
      */
     @Configurable(
             name = "es.movement.accelerate_to_velocity_input",
@@ -151,7 +152,11 @@ public class CharacterMovementSettings implements MovementSettings {
     @ScriptProperty
     public boolean useAccelerationForVelocityMove = true;
 
-    /** Deceleration applied when there is no intent, blocks/s² — Unreal's {@code Deceleration}. */
+    /**
+     * Deceleration applied when there is no intent, blocks/s².
+     *
+     * @implNote Unreal's {@code Deceleration}.
+     */
     @Configurable(name = "es.movement.braking", tips = "es.movement.braking.tips")
     @ConfigNumber(
             range = {0, 200},
@@ -178,13 +183,12 @@ public class CharacterMovementSettings implements MovementSettings {
     public float stopThreshold = 0.05f;
 
     /**
-     * How far below a walking body its floor is looked for after every move, blocks — Unreal's
-     * {@code FloorSweepDistance} (40 cm). A floor within it is where the body is put back, which is
-     * what keeps a root motion animation's height from lifting a walking body; none within it, and the
-     * body is in the air.
+     * How far below a walking body its floor is looked for after every move, blocks. A floor within
+     * it is where the body is put back, which is what keeps a root motion animation's height from
+     * lifting a walking body; none within it, and the body is in the air.
      *
-     * @implNote Unreal's {@code UWalkingMode::SimulationTick}: {@code FindFloor}, then
-     * {@code TryMoveToAdjustHeightAboveFloor}.
+     * @implNote Unreal's {@code FloorSweepDistance} (40 cm), used as {@code UWalkingMode::SimulationTick}
+     * does: {@code FindFloor}, then {@code TryMoveToAdjustHeightAboveFloor}.
      */
     @Configurable(name = "es.movement.floor_sweep_distance", tips = "es.movement.floor_sweep_distance.tips")
     @ConfigNumber(
@@ -196,12 +200,12 @@ public class CharacterMovementSettings implements MovementSettings {
     // ---- jumping ----
 
     /**
-     * Upward velocity a jump imparts, blocks/s — Unreal's {@code JumpUpwardsSpeed}, which the
-     * character mover's jump pushes off with. Vanilla's 0.42/tick is 8.4.
+     * Upward velocity a jump imparts, blocks/s. Vanilla's 0.42/tick is 8.4.
      *
      * <p>How many jumps a body gets in the air is the movement component's Air Jumps, not a setting here.
      *
-     * @implNote No jump count beside it, as Unreal has none: a jump in the air is {@code MultiJumpMove}'s,
+     * @implNote Unreal's {@code JumpUpwardsSpeed}, which the character mover's jump pushes off with. No
+     * jump count beside it, as Unreal has none: a jump in the air is {@code MultiJumpMove}'s,
      * and how many of them is that move's.
      */
     @Configurable(name = "es.movement.jump_velocity", tips = "es.movement.jump_velocity.tips")
@@ -215,17 +219,17 @@ public class CharacterMovementSettings implements MovementSettings {
 
     /**
      * How fast the body may turn toward the facing it is asked for, degrees per second.
-     * Negative snaps — Unreal's {@code TurningRate}, sign convention and default (500)
-     * included.
+     * A negative rate snaps to it at once.
      *
      * <p>A limit on the whole angular velocity, all three axes together.
      *
      * <p>Only when the mode has no turn generator of its own. A generator replaces this rule
-     * outright rather than being bounded by it, which is Unreal's arrangement exactly. A montage's
-     * open Turn Window replaces both with its own rate.
+     * outright rather than being bounded by it. A montage's open Turn Window replaces both with its
+     * own rate.
      *
-     * @implNote The clamp is {@code UMovementUtils::ComputeAngularVelocityDegrees}'s; the generator
-     * replacing it is {@code UWalkingMode::GenerateMove}.
+     * @implNote Unreal's {@code TurningRate}, sign convention and default (500) included. The clamp is
+     * {@code UMovementUtils::ComputeAngularVelocityDegrees}'s; the generator replacing it outright, which is
+     * Unreal's arrangement exactly, is {@code UWalkingMode::GenerateMove}.
      */
     @Configurable(name = "es.movement.turn_rate", tips = "es.movement.turn_rate.tips")
     @ConfigNumber(
@@ -236,8 +240,6 @@ public class CharacterMovementSettings implements MovementSettings {
 
     /**
      * Whether the body may still be turned while a root motion animation is carrying it.
-     * Unreal's {@code UCharacterMovementComponent::bAllowPhysicsRotationDuringAnimRootMotion}, default and
-     * all (off).
      *
      * <p>On, the two rotations compose: the mode's turn runs and the clip's rotation is
      * applied on top of it. Off, the clip owns the facing outright for as long as it plays, which
@@ -249,9 +251,9 @@ public class CharacterMovementSettings implements MovementSettings {
      * a script, this setting is not sent or rolled back, so change it where both ends run (Begin Play,
      * Tick, a montage's events), or the two simulate different turns from the same keys.
      *
-     * <p>Unreal's Mover has no equivalent: its root motion move overrides everything.
-     *
-     * @implNote Mover 2.0's {@code FLayeredMove_AnimRootMotion} runs at {@code EMoveMixMode::OverrideAll} and
+     * @implNote Unreal's {@code UCharacterMovementComponent::bAllowPhysicsRotationDuringAnimRootMotion},
+     * default and all (off). Unreal's Mover has no equivalent: its root motion move overrides everything —
+     * Mover 2.0's {@code FLayeredMove_AnimRootMotion} runs at {@code EMoveMixMode::OverrideAll} and
      * nothing can opt out. Taken from the older component because the behaviour is wanted and the engine
      * does have it, named after the engine's so the two can be compared. Gated on
      * {@link ProposedMove#angularIsRootMotion}; the per-play answer is {@code RootMotionTurn}.
@@ -263,13 +265,14 @@ public class CharacterMovementSettings implements MovementSettings {
     public boolean allowTurnDuringRootMotion = false;
 
     /**
-     * Whether a platform that turns leaves this body's facing alone — Unreal's
-     * {@code bIgnoreBaseRotation}, and the same default (off, so the platform turns the body with it).
+     * Whether a platform that turns leaves this body's facing alone. Off by default, so the platform
+     * turns the body with it.
      *
      * <p>It suppresses the facing only. A rider on a carousel who has asked not to be
      * turned is still carried around the circle — that is where the platform put them.
      *
-     * @implNote Unreal applies the flag to the component's quaternion and to nothing else
+     * @implNote Unreal's {@code bIgnoreBaseRotation}, same default. Unreal applies the flag to the component's
+     * quaternion and to nothing else
      * ({@code UBasedMovementUtils::ApplyMovementBaseChange}).
      */
     @Configurable(name = "es.movement.ignore_base_rotation", tips = "es.movement.ignore_base_rotation.tips")

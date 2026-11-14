@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitAbilityActivateTask implements AbilityTask {
 
     /**
-     * What On Activate hands over — Unreal's {@code FWaitAbilityActivateDelegate}.
+     * What On Activate hands over.
      *
      * @param activatedAbility the run that started
      */
@@ -74,7 +74,7 @@ public final class WaitAbilityActivateTask implements AbilityTask {
     }
 
     /**
-     * Waits for an ability carrying a tag, and not another — Unreal's {@code WaitForAbilityActivate}.
+     * Waits for an ability carrying a tag, and not another.
      *
      * @param owningAbility             the ability it waits in
      * @param withTag                   one of its asset tags must be this, or under it; none, any
@@ -95,7 +95,7 @@ public final class WaitAbilityActivateTask implements AbilityTask {
     }
 
     /**
-     * Waits for an ability whose asset tags meet requirements — Unreal's {@code WaitForAbilityActivateWithTagRequirements}.
+     * Waits for an ability whose asset tags meet requirements.
      *
      * @param owningAbility             the ability it waits in
      * @param tagRequirements           what its asset tags must hold and not hold, and a query they must match
@@ -114,7 +114,7 @@ public final class WaitAbilityActivateTask implements AbilityTask {
     }
 
     /**
-     * Waits for an ability whose asset tags match a query — Unreal's {@code WaitForAbilityActivate_Query}.
+     * Waits for an ability whose asset tags match a query.
      *
      * @param owningAbility             the ability it waits in
      * @param query                     what its asset tags must match

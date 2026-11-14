@@ -37,9 +37,10 @@ import org.jetbrains.annotations.Nullable;
 public final class PlayMontageTask implements ScriptTask {
 
     /**
-     * What each delegate hands over — Unreal's {@code FOnMontagePlayDelegate}.
+     * What each delegate hands over.
      *
      * @param notifyName on the two notify delegates, the notify's name; empty on the others
+     * @implNote Unreal's {@code FOnMontagePlayDelegate}.
      */
     @ScriptStruct
     @ScriptClass(category = "es_montage")
@@ -47,7 +48,11 @@ public final class PlayMontageTask implements ScriptTask {
         public static final MontageEvent NONE = new MontageEvent("");
     }
 
-    /** The blend-in finished and the montage is fully on — Unreal's {@code OnBlendedIn}, which its proxy has not got. */
+    /**
+     * The blend-in finished and the montage is fully on.
+     *
+     * @implNote Unreal's {@code OnBlendedIn}, which its proxy has not got.
+     */
     @ScriptDelegate
     public final MulticastDelegate<MontageEvent> onBlendedIn = new MulticastDelegate<>();
 
@@ -122,8 +127,8 @@ public final class PlayMontageTask implements ScriptTask {
     }
 
     /**
-     * Plays a montage and calls back as it goes — Unreal's {@code Play Montage}. Starts at the section named, when one
-     * is; with nothing to play it says {@code On Interrupted} at once, as Unreal's does.
+     * Plays a montage and calls back as it goes. Starts at the section named, when one is; with nothing to play it says
+     * {@code On Interrupted} at once.
      *
      * @param host                  the run holding it
      * @param context               the run
@@ -140,6 +145,7 @@ public final class PlayMontageTask implements ScriptTask {
      * @param rootMotionMixMode     how this play's root motion combines with the movement mode's
      * @param turnDuringRootMotion  whether the movement may still turn the body while this play carries it
      * @return the task
+     * @implNote Unreal's {@code Play Montage}; nothing to play says {@code On Interrupted} at once, as Unreal's does.
      */
     @ScriptCallable
     public static PlayMontageTask playMontage(
@@ -173,7 +179,11 @@ public final class PlayMontageTask implements ScriptTask {
         return played.instanceId();
     }
 
-    /** The montage's length in seconds — what Unreal's {@code Montage_Play} hands back; 0 when nothing played. */
+    /**
+     * The montage's length in seconds; 0 when nothing played.
+     *
+     * @implNote What Unreal's {@code Montage_Play} hands back.
+     */
     @ScriptProperty
     public float length() {
         return played.length();

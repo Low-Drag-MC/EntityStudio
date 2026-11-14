@@ -416,11 +416,12 @@ public final class ESEntityRuntime {
 
     /**
      * A component of a kind anywhere on an entity — every mount of it, a driving one first: the question "which one
-     * describes this entity", Unreal's {@code GetComponentByClass} on the actor.
+     * describes this entity".
      *
      * @param entity whose
      * @param type   the kind, as the Add Component menu lists it; empty for any
      * @return the component, or nothing
+     * @implNote Unreal's {@code GetComponentByClass} on the actor.
      */
     @Nullable
     @ScriptCallable(name = "findComponentOnEntity", pure = true, category = "es_script")
@@ -435,11 +436,12 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Every component of a kind on an entity, across its mounts — Unreal's {@code GetComponentsByClass} on the actor.
+     * Every component of a kind on an entity, across its mounts.
      *
      * @param entity whose
      * @param type   the kind, as the Add Component menu lists it; empty for every component
      * @return the components
+     * @implNote Unreal's {@code GetComponentsByClass} on the actor.
      */
     @ScriptCallable(name = "findComponentsOnEntity", pure = true, category = "es_script")
     public static List<ESComponent> findComponentsOfType(

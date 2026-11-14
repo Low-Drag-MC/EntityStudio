@@ -26,7 +26,7 @@ import java.util.List;
 public final class WaitInputReleaseTask implements AbilityTask {
 
     /**
-     * What On Release hands over — Unreal's {@code FInputReleaseDelegate}.
+     * What On Release hands over.
      *
      * @param timeHeld seconds since the wait began, by this side's own clock
      */
@@ -51,8 +51,7 @@ public final class WaitInputReleaseTask implements AbilityTask {
     }
 
     /**
-     * Waits for the input this grant answers to to come up — Unreal's {@code WaitInputRelease}, what a
-     * charge-and-release attack waits on.
+     * Waits for the input this grant answers to to come up: what a charge-and-release attack waits on.
      *
      * @param owningAbility       the ability it waits in
      * @param testAlreadyReleased go on at once if the input is not held — asked only where the input is held

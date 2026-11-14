@@ -850,14 +850,15 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     // ---- from a script: Unreal's ----
 
     /**
-     * Which two it holds together — Unreal's {@code SetConstrainedComponents}, in place of the two references: a rigid
-     * body, or a pose source and the bone whose body it is; none for the world. Made again where it is now, broken or not.
-     * Component 1 is the child, Component 2 the parent (Unreal's).
+     * Which two it holds together, in place of the two references: a rigid body, or a pose source and the bone whose
+     * body it is; none for the world. Made again where it is now, broken or not. Component 1 is the child, Component 2
+     * the parent.
      *
      * @param component1 the child: a rigid body or a pose source; none for the world
      * @param boneName1  the pose source's bone; ignored for a rigid body
      * @param component2 the parent: a rigid body or a pose source; none for the world
      * @param boneName2  the pose source's bone; ignored for a rigid body
+     * @implNote Child and parent are Unreal's way round.
      */
     @ScriptCallable
     public void setConstrainedComponents(
@@ -896,7 +897,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             @ScriptProperty @Nullable ESComponent component2,
             @ScriptProperty String boneName2) {}
 
-    /** Which two it holds together — Unreal's {@code GetConstrainedComponents}: what a script gave it, or its references. */
+    /** Which two it holds together: what a script gave it, or its references. */
     @ScriptCallable
     @ScriptPin(split = true)
     public ConstrainedComponents getConstrainedComponents() {
@@ -906,21 +907,21 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         return new ConstrainedComponents(resolve(component1), boneName1, resolve(component2), boneName2);
     }
 
-    /** Lets the two go — Unreal's {@code BreakConstraint}; no Constraint Broken for it. */
+    /** Lets the two go; no Constraint Broken for it. */
     @ScriptCallable
     public void breakConstraint() {
         dropJoint();
         setBroken(true, false);
     }
 
-    /** Whether it broke, or was broken — Unreal's {@code IsBroken}. */
+    /** Whether it broke, or was broken. */
     @ScriptCallable
     public boolean isBroken() {
         return isBroken;
     }
 
     /**
-     * Whether the two bodies it holds pass through each other — Unreal's {@code SetDisableCollision}.
+     * Whether the two bodies it holds pass through each other.
      *
      * @param disableCollision they do not meet
      */
@@ -933,11 +934,10 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearXLimit}.
+     * Whether the child may slide along the X axis of the parent's frame: free, within the limit, or not at all.
      *
      * @param motion free, limited or locked along X
-     * @param limit  how far it may move when limited, blocks — one distance for X, Y and Z, as in Unreal, so this
-     *               sets theirs too
+     * @param limit  how far it may move when limited, blocks — one distance for X, Y and Z, so this sets theirs too
      */
     @ScriptCallable
     public void setLinearXLimit(JointMotion motion, float limit) {
@@ -947,11 +947,10 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearYLimit}.
+     * Whether the child may slide along the Y axis of the parent's frame: free, within the limit, or not at all.
      *
      * @param motion free, limited or locked along Y
-     * @param limit  how far it may move when limited, blocks — one distance for X, Y and Z, as in Unreal, so this
-     *               sets theirs too
+     * @param limit  how far it may move when limited, blocks — one distance for X, Y and Z, so this sets theirs too
      */
     @ScriptCallable
     public void setLinearYLimit(JointMotion motion, float limit) {
@@ -961,11 +960,10 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearZLimit}.
+     * Whether the child may slide along the Z axis of the parent's frame: free, within the limit, or not at all.
      *
      * @param motion free, limited or locked along Z
-     * @param limit  how far it may move when limited, blocks — one distance for X, Y and Z, as in Unreal, so this
-     *               sets theirs too
+     * @param limit  how far it may move when limited, blocks — one distance for X, Y and Z, so this sets theirs too
      */
     @ScriptCallable
     public void setLinearZLimit(JointMotion motion, float limit) {
@@ -975,7 +973,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularSwing1Limit}.
+     * Whether the joint may swing about the parent frame's Z axis — its X axis moving toward Y: free, within the limit,
+     * or not at all.
      *
      * @param motion     free, limited or locked
      * @param swing1Limit degrees either way when limited
@@ -988,7 +987,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularSwing2Limit}.
+     * Whether the joint may swing about the parent frame's Y axis — its X axis moving toward Z: free, within the limit,
+     * or not at all.
      *
      * @param motion      free, limited or locked
      * @param swing2Limit degrees either way when limited
@@ -1001,7 +1001,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularTwistLimit}.
+     * Whether the joint may turn about its X axis — a forearm turning about its length: free, within the limit, or not
+     * at all.
      *
      * @param motion     free, limited or locked
      * @param twistLimit degrees either way when limited
@@ -1015,7 +1016,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearBreakable}.
+     * Whether the joint breaks when pulled harder than a threshold, and the threshold.
      *
      * @param linearBreakable          it breaks when pulled hard enough
      * @param linearBreakThreshold     the force that breaks it, N
@@ -1028,7 +1029,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularBreakable}.
+     * Whether the joint breaks when twisted harder than a threshold, and the threshold.
      *
      * @param angularBreakable      it breaks when twisted hard enough
      * @param angularBreakThreshold the torque that breaks it, N·m
@@ -1041,8 +1042,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearPlasticity}: bent further than the threshold from where the linear position drive pulls,
-     * the drive pulls toward where it is — it stays bent.
+     * Whether the joint can stay bent: bent further than the threshold from where the linear position drive pulls, the
+     * drive pulls toward where it is.
      *
      * @param linearPlasticity          it can stay bent
      * @param linearPlasticityThreshold a share of how far the joint is from the child body's origin (else the parent's);
@@ -1062,8 +1063,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularPlasticity}: turned further than the threshold from where the angular position drive
-     * pulls, the drive pulls toward where it is.
+     * Whether the joint can stay turned: turned further than the threshold from where the angular position drive pulls,
+     * the drive pulls toward where it is.
      *
      * @param angularPlasticity          it can stay bent
      * @param angularPlasticityThreshold degrees
@@ -1075,7 +1076,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetOrientationDriveSLERP}: the turn drive toward the orientation target, as one spring.
+     * The SLERP drive toward the orientation target, on or off: one spring along the shortest turn. It drives only
+     * while the drive mode is SLERP.
      *
      * @param enableSLERP the drive pulls toward the target
      */
@@ -1087,7 +1089,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularVelocityDriveSLERP}.
+     * The SLERP drive toward the angular velocity target, on or off. It drives only while the drive mode is SLERP.
      *
      * @param enableSLERP the drive pulls toward the angular velocity target
      */
@@ -1098,8 +1100,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetOrientationDriveTwistAndSwing}: the twist and swing drives toward the orientation target, each
-     * on or off. They drive only while the drive mode is Twist and Swing.
+     * The twist and swing drives toward the orientation target, each on or off. They drive only while the drive mode is
+     * Twist and Swing.
      *
      * @param enableTwistDrive the twist drive pulls toward the target
      * @param enableSwingDrive the swing drive pulls toward the target
@@ -1112,7 +1114,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularVelocityDriveTwistAndSwing}.
+     * The twist and swing drives toward the angular velocity target, each on or off. They drive only while the drive
+     * mode is Twist and Swing.
      *
      * @param enableTwistDrive the twist drive pulls toward the angular velocity target
      * @param enableSwingDrive the swing drive pulls toward the angular velocity target
@@ -1125,8 +1128,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Which angular drives drive — Unreal's {@code SetAngularDriveMode}: SLERP's one along the shortest turn (nothing while
-     * any angle is locked), or Twist and Swing's two.
+     * Which angular drives drive: SLERP's one along the shortest turn (nothing while any angle is locked), or Twist and
+     * Swing's two.
      *
      * @param driveMode SLERP, or Twist and Swing
      */
@@ -1139,12 +1142,12 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * How strong the angular drives are — Unreal's {@code SetAngularDriveParams}, on its three (twist, swing, SLERP); its
-     * stiffness and damping written as the physics asset writes them: a Spring Setting rather than Unreal's two
-     * strengths.
+     * How strong the angular drives are, on all three (twist, swing, SLERP); their stiffness and damping written as the
+     * physics asset writes them: a Spring Setting.
      *
      * @param spring     how hard they pull and how they settle
      * @param forceLimit the most torque they use, N·m; 0 for no limit
+     * @implNote Unreal's {@code SetAngularDriveParams}, with a Spring Setting rather than Unreal's two strengths.
      */
     @ScriptCallable
     public void setAngularDriveParams(SpringSetting spring, float forceLimit) {
@@ -1159,8 +1162,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * How strong the linear drives are — Unreal's {@code SetLinearDriveParams}, on all three axes; a spring, as
-     * Set Angular Drive Params takes.
+     * How strong the linear drives are, on all three axes; a spring, as Set Angular Drive Params takes.
      *
      * @param spring     how hard they pull and how they settle
      * @param forceLimit the most force they use, N; 0 for no limit
@@ -1178,9 +1180,9 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularDriveAccelerationMode}: on, the drives move a light body and a heavy one alike; off, the
-     * heavier follows more slowly. Their spring and damper numbers kept — the spring rewritten in frequency or physical
-     * units to say so.
+     * Whether the angular drives leave the bodies' inertia out: on, the drives move a light body and a heavy one alike;
+     * off, the heavier follows more slowly. Their spring and damper numbers kept — the spring rewritten in frequency or
+     * physical units to say so.
      *
      * @param accelerationMode leave the bodies' inertia out
      */
@@ -1202,7 +1204,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearDriveAccelerationMode}, as Set Angular Drive Acceleration Mode for the linear drives.
+     * Whether the linear drives leave the bodies' mass out — as Set Angular Drive Acceleration Mode, for the linear
+     * drives.
      *
      * @param accelerationMode leave the bodies' mass out
      */
@@ -1215,8 +1218,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularOrientationTarget}: how the child (Component 1) is to be turned from the parent
-     * (Component 2), at the joint.
+     * How the child (Component 1) is to be turned from the parent (Component 2), at the joint: what the angular drives
+     * pull toward.
      *
      * @param posTarget pitch, yaw and roll, degrees
      */
@@ -1232,7 +1235,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetAngularVelocityTarget}.
+     * How fast the child is to turn from the parent: what the angular velocity drives aim for.
      *
      * @param velTarget revolutions a second about each axis
      */
@@ -1244,7 +1247,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearPositionTarget}.
+     * Where the linear position drives pull the joint.
      *
      * @param posTarget where the child's end of the joint is to be from the parent's, in the parent's frame, blocks
      */
@@ -1256,7 +1259,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearVelocityTarget}.
+     * The speed the linear velocity drives aim for.
      *
      * @param velTarget how fast the child's end is to move from the parent's, in the parent's frame, blocks a second
      */
@@ -1267,7 +1270,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearPositionDrive}.
+     * The linear position drives — springs pulling toward the linear position target — each axis on or off.
      *
      * @param enableDriveX along X
      * @param enableDriveY along Y
@@ -1282,7 +1285,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetLinearVelocityDrive}.
+     * The linear velocity drives — dampers pulling toward the linear velocity target — each axis on or off.
      *
      * @param enableDriveX along X
      * @param enableDriveY along Y
@@ -1306,8 +1309,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     public record ConstraintForces(@ScriptProperty Vector3f linearForce, @ScriptProperty Vector3f angularForce) {}
 
     /**
-     * How hard it pulls now — Unreal's {@code GetConstraintForce}: the force and the torque it holds the two with, in the
-     * level; zero with no joint.
+     * How hard it pulls now: the force and the torque it holds the two with, in the level; zero with no joint.
      */
     @ScriptCallable
     @ScriptPin(split = true)
@@ -1319,8 +1321,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code GetCurrentTwist}: how far the child is turned about the twist axis from the parent, degrees — as the
-     * limits are written.
+     * How far the child is turned about the twist axis from the parent, degrees — as the limits are written.
      *
      * @implNote Degrees as Unreal's component gives them: it turns its constraint instance's radians into degrees.
      */
@@ -1329,13 +1330,13 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         return (float) Math.toDegrees(currentAngle(0));
     }
 
-    /** Unreal's {@code GetCurrentSwing1}: about the joint's Z, degrees. */
+    /** How far the child is turned about the joint's Z from the parent, degrees. */
     @ScriptCallable
     public float getCurrentSwing1() {
         return (float) Math.toDegrees(currentAngle(2));
     }
 
-    /** Unreal's {@code GetCurrentSwing2}: about the joint's Y, degrees. */
+    /** How far the child is turned about the joint's Y from the parent, degrees. */
     @ScriptCallable
     public float getCurrentSwing2() {
         return (float) Math.toDegrees(currentAngle(1));
@@ -1365,8 +1366,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Where the joint is on one end — Unreal's {@code SetConstraintReferenceFrame}: in that end's body's frame, or in the
-     * level for the world's. Held from then on, until it is given other components.
+     * Where the joint is on one end: in that end's body's frame, or in the level for the world's. Held from then on,
+     * until it is given other components.
      *
      * @param frame       Frame 1, Component 1's; or Frame 2, Component 2's
      * @param refPosition where, blocks
@@ -1378,7 +1379,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetConstraintReferencePosition}: Set Constraint Reference Frame's place alone, its turn kept.
+     * Where the joint is on one end, its turn kept: Set Constraint Reference Frame's place alone.
      *
      * @param frame       Frame 1, Component 1's; or Frame 2, Component 2's
      * @param refPosition where, blocks
@@ -1389,8 +1390,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetConstraintReferenceOrientation}: Set Constraint Reference Frame's turn alone, its place
-     * kept — written as two axes.
+     * How the joint is turned on one end, its place kept: Set Constraint Reference Frame's turn alone, written as two
+     * axes.
      *
      * @param frame   Frame 1, Component 1's; or Frame 2, Component 2's
      * @param priAxis the frame's X: the twist axis
@@ -1452,8 +1453,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetProjectionEnabled}: a child pulled off a joint locked in place further than the profile's linear
-     * tolerance is put back on it after each step.
+     * Whether a child pulled off a joint locked in place further than the profile's linear tolerance is put back on it
+     * after each step.
      *
      * @param projectionEnabled put it back
      */
@@ -1463,13 +1464,16 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code SetProjectionParams}: how much of what is left of the joint's error after the solve the child is
-     * moved by each tick — linear, and past a locked or limited angle — and how far off it is put back at once.
+     * How much of what is left of the joint's error after the solve the child is moved by each tick — linear, and past
+     * a locked or limited angle — and how far off it is put back at once.
      *
-     * @param projectionLinearAlpha      0 to 1 (Unreal's 1; ours 0 — on our soft joints it takes back what contacts push)
-     * @param projectionAngularAlpha     0 to 1 (Unreal's 0)
+     * @param projectionLinearAlpha      0 to 1; 0 by default — the joints are soft, and at 1 it takes back what
+     *                                   contacts push
+     * @param projectionAngularAlpha     0 to 1; 0 by default
      * @param projectionLinearTolerance  blocks: further than this off a joint locked in place, put back whole
-     * @param projectionAngularTolerance degrees; kept, not used — Chaos's joint solver does not teleport angles either
+     * @param projectionAngularTolerance degrees; kept, not used — an angle is never put back whole
+     * @implNote Unreal's {@code SetProjectionParams}. Unreal's linear alpha defaults to 1, its angular to 0. The
+     *           angular tolerance is unused because Chaos's joint solver does not teleport angles either.
      */
     @ScriptCallable
     public void setProjectionParams(
@@ -1483,7 +1487,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         profile.projectionAngularTolerance = Math.max(0, projectionAngularTolerance);
     }
 
-    /** Unreal's {@code IsProjectionEnabled}. */
+    /** Whether a child pulled too far off the joint is put back on it after each step (Set Projection Enabled). */
     @ScriptCallable
     public boolean isProjectionEnabled() {
         return profile.projection;

@@ -1589,7 +1589,7 @@ public final class AINodesGameTest {
                 .thenExecute(
                         () -> helper.assertTrue(body.ai.moveToLocation(goal).isSuccessful(), "a move made"))
                 .thenWaitUntil(() -> {
-                    body.mover.requestDirectMove(new Vector3f(5.0E-5f, 0f, 0f), false);
+                    body.mover.requestDirectMove(new Vector3f(5.0E-5f, 0f, 0f));
                     helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "still on its way");
                 })
                 .thenExecute(() -> {
@@ -1660,7 +1660,7 @@ public final class AINodesGameTest {
     public static void setMoveBlockDetectionTakesHoldOfTheMoveUnderWay(GameTestHelper helper) {
         deck(helper, 2, 2, 24, 8);
         Body body = Body.at(helper, 4, 5, emptyScript(), true);
-        Runnable hold = () -> body.mover.requestDirectMove(new Vector3f(0.001f, 0f, 0f), false);
+        Runnable hold = () -> body.mover.requestDirectMove(new Vector3f(0.001f, 0f, 0f));
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> {

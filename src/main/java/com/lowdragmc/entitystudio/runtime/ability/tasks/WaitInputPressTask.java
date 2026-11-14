@@ -28,7 +28,7 @@ import java.util.List;
 public final class WaitInputPressTask implements AbilityTask {
 
     /**
-     * What On Press hands over — Unreal's {@code FInputPressDelegate}.
+     * What On Press hands over.
      *
      * @param timeWaited how long it waited, in seconds, by this side's own clock
      */
@@ -53,8 +53,8 @@ public final class WaitInputPressTask implements AbilityTask {
     }
 
     /**
-     * Waits for the input this grant answers to to go down — Unreal's {@code WaitInputPress}. The owner's client hears
-     * its own press and tells the server; the server's run of a player's body waits for that.
+     * Waits for the input this grant answers to to go down. The owner's client hears its own press and tells the
+     * server; the server's run of a player's body waits for that.
      *
      * @param owningAbility      the ability it waits in
      * @param testAlreadyPressed go on at once if the input is already held — asked only where the input is held

@@ -213,10 +213,11 @@ public final class ScriptContext {
     // ---- what the run is on ----
 
     /**
-     * Unreal's {@code Self}: the object the script runs on — the one its component sits on. What every target pin
-     * means when left unwired; wire this when the same object is wanted explicitly.
+     * The object the script runs on — the one its component sits on. What every target pin means when left unwired;
+     * wire this when the same object is wanted explicitly.
      *
      * @return the object, or nothing when no prefab is behind the run
+     * @implNote Unreal's {@code Self}.
      */
     @Nullable
     @ScriptCallable(name = "getOwner", pure = true)
@@ -237,11 +238,12 @@ public final class ScriptContext {
     }
 
     /**
-     * The Minecraft entity this script's prefab is mounted on — Unreal's {@code GetOwner}. Feed it to the entity,
-     * action and world nodes: position, health, damage, sounds, particles.
+     * The Minecraft entity this script's prefab is mounted on. Feed it to the entity, action and world nodes:
+     * position, health, damage, sounds, particles.
      *
      * @return the entity, or nothing where there is none: a document in the editor, a prefab put in the level by itself
      *         (a client's reticle)
+     * @implNote Unreal's {@code GetOwner}.
      */
     @Nullable
     @ScriptCallable(name = "getHostEntity", pure = true)
@@ -266,15 +268,15 @@ public final class ScriptContext {
     // ---- which copy ----
 
     /**
-     * Which copy this is — Unreal's {@code GetLocalRole}: {@code AUTHORITY} on the server, or in a world without one;
-     * {@code AUTONOMOUS} on the client steering this entity; {@code SIMULATED} on a client watching it.
+     * Which copy this is: {@code AUTHORITY} on the server, or in a world without one; {@code AUTONOMOUS} on the client
+     * steering this entity; {@code SIMULATED} on a client watching it.
      *
      * <p>A prefab with no entity under it is nobody's copy — a document in the editor, or one put in the level by itself
-     * on either side, such as a client's reticle — and answers {@code AUTHORITY}, as an actor Unreal spawns on one
-     * machine does.
+     * on either side, such as a client's reticle — and answers {@code AUTHORITY}.
      *
      * @return the role
-     * @implNote Every actor Unreal spawns starts as its own authority ({@code SetRole(ROLE_Authority)} in
+     * @implNote Unreal's {@code GetLocalRole}. A prefab with no entity answers as an actor Unreal spawns on one machine
+     * does: every such actor starts as its own authority ({@code SetRole(ROLE_Authority)} in
      * {@code AActor::InitializeDefaults}); only one a connection sent has its roles swapped.
      */
     @ScriptCallable(name = "getNetRole", pure = true)
@@ -291,8 +293,9 @@ public final class ScriptContext {
 
     /**
      * True on the server, and in a world with no server to defer to — single player's integrated server, the
-     * editor. Unreal's {@code HasAuthority}. Gate what changes the world on this: clients predict, the server
-     * decides.
+     * editor. Gate what changes the world on this: clients predict, the server decides.
+     *
+     * @implNote Unreal's {@code HasAuthority}.
      */
     @ScriptCallable(pure = true)
     public boolean isServer() {
@@ -310,8 +313,9 @@ public final class ScriptContext {
 
     /**
      * True on a dedicated server: no player is looking at this process, so skip anything visual or audible.
-     * Unreal's {@code GetNetMode() == NM_DedicatedServer}, which is what a "play a sound" notify checks before doing
-     * work nobody will hear.
+     *
+     * @implNote Unreal's {@code GetNetMode() == NM_DedicatedServer}, which is what a "play a sound" notify checks before
+     * doing work nobody will hear.
      */
     @ScriptCallable(pure = true)
     public boolean isDedicatedServer() {
@@ -324,15 +328,16 @@ public final class ScriptContext {
     }
 
     /**
-     * True when the thing steering this entity is on this machine — the local player's own character. Unreal's
-     * {@code IsLocallyControlled}. Predicted plays and input belong here.
+     * True when the thing steering this entity is on this machine — the local player's own character. Predicted plays
+     * and input belong here.
      *
      * <p>On a client that is the local player and whatever it drives. On a server it is every body
      * no player steers; a player's body, and whatever a player drives, is steered from that player's
      * client — including the host's in a single-player world, whose integrated server is a copy the
      * player is not looking through.
      *
-     * @implNote {@link ESEntityRuntime#isLocallyControlled}, the one answer the ability system gives too.
+     * @implNote {@link ESEntityRuntime#isLocallyControlled}, the one answer the ability system gives too. Unreal's
+     * {@code IsLocallyControlled}.
      */
     @ScriptCallable(pure = true)
     public boolean isLocallyControlled() {
@@ -343,18 +348,18 @@ public final class ScriptContext {
     // ---- the local player's keys ----
 
     /**
-     * Adds an input context to the player's for a while — Unreal's {@code AddMappingContext}: its keys mean what it
-     * says above every context of lower priority, until Remove Mapping Context takes it away. An ability that aims
-     * adds one in which the mouse buttons confirm and cancel.
+     * Adds an input context to the player's for a while: its keys mean what it says above every context of lower
+     * priority, until Remove Mapping Context takes it away. An ability that aims adds one in which the mouse buttons
+     * confirm and cancel.
      *
      * <p>On the machine whose player steers this body and nowhere else — on a server, or another player's copy, it
-     * does nothing, as Unreal's local player subsystem is only there. Counted: a context added twice is removed twice;
-     * leaving the world takes every one away.
+     * does nothing. Counted: a context added twice is removed twice; leaving the world takes every one away.
      *
      * @param mappingContext the input context
      * @param ignoreAllPressedKeysUntilRelease a key already down as the context takes effect means nothing to an
-     *                                         on/off action it binds until it has been let go. Unreal's
-     *                                         {@code bIgnoreAllPressedKeysUntilRelease}, on by default there too
+     *                                         on/off action it binds until it has been let go. On by default
+     * @implNote Unreal's {@code AddMappingContext}; only on the steering player's machine, as Unreal's local player
+     * subsystem is only there. The pin is Unreal's {@code bIgnoreAllPressedKeysUntilRelease}, on by default there too.
      */
     @ScriptCallable(category = "es_input", keywords = "enhanced input")
     public void addMappingContext(
@@ -366,14 +371,15 @@ public final class ScriptContext {
     }
 
     /**
-     * Unreal's {@code RemoveMappingContext}: one of the times the context was added, taken back — for the player
-     * steering this body, on their machine. Removing one never added does nothing.
+     * Takes back one of the times the context was added — for the player steering this body, on their machine.
+     * Removing one never added does nothing.
      *
      * @param mappingContext the input context
      * @param ignoreAllPressedKeysUntilRelease a key already down as the context goes means nothing to what it binds
      *                                         underneath until it has been let go: the click that put an aim down is
-     *                                         not also a swing. Unreal's {@code bIgnoreAllPressedKeysUntilRelease},
-     *                                         on by default there too
+     *                                         not also a swing. On by default
+     * @implNote Unreal's {@code RemoveMappingContext}. The pin is Unreal's {@code bIgnoreAllPressedKeysUntilRelease},
+     * on by default there too.
      */
     @ScriptCallable(category = "es_input", keywords = "enhanced input")
     public void removeMappingContext(

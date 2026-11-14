@@ -54,11 +54,13 @@ public class CameraComponent extends ESComponent {
 
     /**
      * The field of view this camera renders at, in degrees; 0 leaves the player's own
-     * setting alone. Unreal's {@code UCameraComponent.FieldOfView}.
+     * setting alone.
      *
      * <p>Zero is "no opinion" rather than a value: FOV is a slider the player owns. While set it
      * also overrides vanilla's own FOV effects — the sprint widening, the pull-in underwater —
      * because it replaces the number those produced.
+     *
+     * @implNote Unreal's {@code UCameraComponent.FieldOfView}.
      */
     @Configurable(name = "es.camera.fov", tips = "es.camera.fov.tip")
     @ConfigNumber(
@@ -83,16 +85,16 @@ public class CameraComponent extends ESComponent {
     public float roll = 0f;
 
     /**
-     * How far up the view may be aimed, in degrees; with Pitch Max, the view's pitch limits. Unreal's
-     * {@code APlayerCameraManager.ViewPitchMin} / {@code ViewPitchMax}, but in Minecraft's pitch, where
-     * negative is up: -90 is straight up.
+     * How far up the view may be aimed, in degrees; with Pitch Max, the view's pitch limits. In
+     * Minecraft's pitch, where negative is up: -90 is straight up.
      *
      * <p>Defaults are Minecraft's own ±90. Narrower works; wider does not, as Minecraft clamps the
      * view to ±90 itself.
      *
-     * @implNote On the camera rather than a camera manager because this is the camera the view is had
-     *           through. Applied to the resulting angle, not to the increment ({@link #allowedPitchDelta}),
-     *           after which {@code Entity.turn} clamps to ±90 itself.
+     * @implNote Unreal's {@code APlayerCameraManager.ViewPitchMin} / {@code ViewPitchMax}, in
+     *           Minecraft's pitch. On the camera rather than a camera manager because this is the camera
+     *           the view is had through. Applied to the resulting angle, not to the increment
+     *           ({@link #allowedPitchDelta}), after which {@code Entity.turn} clamps to ±90 itself.
      */
     @Configurable(name = "es.camera.pitch_min", tips = "es.camera.pitch_limit.tip")
     @ConfigNumber(
@@ -102,9 +104,8 @@ public class CameraComponent extends ESComponent {
     public float pitchMin = -90f;
 
     /**
-     * How far down the view may be aimed, in degrees — Unreal's {@code APlayerCameraManager.ViewPitchMax}, but in
-     * Minecraft's pitch, where positive is down; the other half of Pitch Min. Minecraft's own is 90, and wider does not
-     * work.
+     * How far down the view may be aimed, in degrees, in Minecraft's pitch, where positive is down; the other half of
+     * Pitch Min. Minecraft's own is 90, and wider does not work.
      */
     @Configurable(name = "es.camera.pitch_max", tips = "es.camera.pitch_limit.tip")
     @ConfigNumber(
@@ -114,15 +115,15 @@ public class CameraComponent extends ESComponent {
     public float pitchMax = 90f;
 
     /**
-     * Whether a camera with no arm looks where the player is looking. Unreal's
-     * {@code UCameraComponent.bUsePawnControlRotation}, which its first-person template turns on.
+     * Whether a camera with no arm looks where the player is looking, as a first-person camera does.
      * Off, it looks down this object's −Z: a fixed shot.
      *
      * <p>Only for a camera with no arm. On a spring arm the arm follows the view and the lens turns
      * with its end, and this is not consulted.
      *
-     * @implNote Unreal's third-person template switches its camera's own flag off for exactly that
-     *           (the {@code ATP_ThirdPersonCharacter} constructor), because on it would throw away the
+     * @implNote Unreal's {@code UCameraComponent.bUsePawnControlRotation}, which its first-person
+     *           template turns on. Its third-person template switches its camera's own flag off for exactly
+     *           that (the {@code ATP_ThirdPersonCharacter} constructor), because on it would throw away the
      *           lens's own rotation, which is the reason for hanging a camera off an arm at all.
      */
     @Configurable(name = "es.camera.follow_view", tips = "es.camera.follow_view.tip")

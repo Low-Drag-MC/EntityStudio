@@ -42,7 +42,7 @@ public final class ESClientConfig {
                         "Whether animation blueprints' Rigid Body nodes simulate: hair, clothes and charms swinging.",
                         "",
                         "Off, every one passes its animation through and holds no physics — what a slow machine",
-                        "or a crowded scene may want. Unreal's p.RigidBodyNode. Takes effect at once.")
+                        "or a crowded scene may want. Takes effect at once.")
                 .define("rigidBodyNodes", true);
         MAX_MOVING_RAGDOLLS = builder.comment(ESServerConfig.MAX_MOVING_RAGDOLLS_COMMENT)
                 .defineInRange("maxMovingRagdolls", ESServerConfig.DEFAULT_MOVING_RAGDOLLS, 0, 1024);

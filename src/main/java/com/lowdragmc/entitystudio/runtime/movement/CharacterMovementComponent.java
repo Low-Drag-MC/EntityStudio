@@ -301,11 +301,11 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     /**
      * Whether the body's feet are on something walkable — the contact itself, whatever the mode: true too while it
      * swims or climbs with a floor under it, which is what stops a graph playing a swim cycle over planted feet. Is
-     * On Ground asks the mode instead, as Unreal's does.
+     * On Ground asks the mode instead.
      *
      * @implNote {@code peek} rather than {@code block}, so asking does not allocate the block on a mover that never
      * touched the ground. Unreal's nearest is the Character Movement Component's {@code IsMovingOnGround}; its Mover
-     * asks the tag ({@link #isOnGround}).
+     * asks the tag ({@link #isOnGround}), as Is On Ground does here.
      */
     @Override
     @ScriptCallable(
@@ -318,10 +318,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Whether the body's mode puts it on the ground — Unreal's {@code IsOnGround}: walking, or anything else that
-     * gives the body the on-ground tag.
+     * Whether the body's mode puts it on the ground: walking, or anything else that gives the body the on-ground tag.
      *
-     * @implNote {@link MoverTags#IS_ON_GROUND} exactly ({@code CharacterMoverComponent.cpp:94-97}).
+     * @implNote Unreal's {@code IsOnGround}: {@link MoverTags#IS_ON_GROUND} exactly
+     * ({@code CharacterMoverComponent.cpp:94-97}).
      */
     @ScriptCallable(pure = true, threadSafe = true, keywords = "on ground")
     public boolean isOnGround() {
@@ -329,10 +329,11 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Whether the body's mode has it in the air — Unreal's {@code IsAirborne}: falling, flying and gliding alike, or
-     * anything else that gives the body the in-air tag.
+     * Whether the body's mode has it in the air: falling, flying and gliding alike, or anything else that gives the
+     * body the in-air tag.
      *
-     * @implNote {@link MoverTags#IS_IN_AIR} exactly ({@code CharacterMoverComponent.cpp:89-92}).
+     * @implNote Unreal's {@code IsAirborne}: {@link MoverTags#IS_IN_AIR} exactly
+     * ({@code CharacterMoverComponent.cpp:89-92}).
      */
     @ScriptCallable(
             pure = true,
@@ -343,10 +344,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Whether the body is falling — Unreal's {@code IsFalling}: its mode, or anything else that gives the body the
-     * falling tag, says so.
+     * Whether the body is falling: its mode, or anything else that gives the body the falling tag, says so.
      *
-     * @implNote {@link MoverTags#IS_FALLING} exactly ({@code CharacterMoverComponent.cpp:86}).
+     * @implNote Unreal's {@code IsFalling}: {@link MoverTags#IS_FALLING} exactly
+     * ({@code CharacterMoverComponent.cpp:86}).
      */
     @Override
     @ScriptCallable(pure = true, threadSafe = true)
@@ -355,9 +356,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Whether the body is swimming — Unreal's {@code IsSwimming}.
+     * Whether the body is swimming.
      *
-     * @implNote {@link MoverTags#IS_SWIMMING}, exactly.
+     * @implNote Unreal's {@code IsSwimming}: {@link MoverTags#IS_SWIMMING}, exactly.
      */
     @Override
     @ScriptCallable(pure = true, threadSafe = true)
@@ -366,9 +367,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Whether the body is flying — Unreal's {@code IsFlying}.
+     * Whether the body is flying.
      *
-     * @implNote {@link MoverTags#IS_FLYING}, exactly.
+     * @implNote Unreal's {@code IsFlying}: {@link MoverTags#IS_FLYING}, exactly.
      */
     @Override
     @ScriptCallable(pure = true, threadSafe = true)
@@ -401,12 +402,11 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Whether the body is crouching — Unreal's {@code IsCrouching}: what the legs' stance is on every copy, the
-     * watchers' included.
+     * Whether the body is crouching: what the legs' stance is on every copy, the watchers' included.
      *
-     * @implNote {@link MoverTags#IS_CROUCHING}, exactly, read from the state the solver wrote, not the intent
-     * accumulator, which would answer on the copy being steered and "no" on every other client: the copies that need
-     * to animate it.
+     * @implNote Unreal's {@code IsCrouching}: {@link MoverTags#IS_CROUCHING}, exactly, read from the state the solver
+     * wrote, not the intent accumulator, which would answer on the copy being steered and "no" on every other client:
+     * the copies that need to animate it.
      */
     @Override
     @ScriptCallable(pure = true, threadSafe = true, keywords = "sneaking")
@@ -467,10 +467,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     /**
      * Which way the floor under the body faces, world space, one block long — zero while it is not on the ground.
      * Slopes are not measured: on the ground it is always the body's up — the world's, or a wall's for a body turned
-     * onto one. Unreal's floor result's {@code ImpactNormal}.
+     * onto one.
      *
-     * @implNote The legs record only a height ({@code CharacterMoveBlock.land}): a block's top is flat, and a rigid
-     * body's surface normal is not looked up.
+     * @implNote Unreal's floor result's {@code ImpactNormal}. The legs record only a height
+     * ({@code CharacterMoveBlock.land}): a block's top is flat, and a rigid body's surface normal is not looked up.
      */
     @ScriptCallable(
             pure = true,

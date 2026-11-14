@@ -20,7 +20,11 @@ public class NavInvokerComponent extends ESComponent {
 
     public static final String TYPE = "nav_invoker";
 
-    /** Within this many blocks, navigation is built — Unreal's {@code TileGenerationRadius}, 3000 cm. */
+    /**
+     * Within this many blocks, navigation is built.
+     *
+     * @implNote Unreal's {@code TileGenerationRadius}, 3000 cm.
+     */
     @Configurable(name = "es.nav_invoker.generation_radius", tips = "es.nav_invoker.generation_radius.tips")
     @ConfigNumber(
             range = {0f, 256f},
@@ -28,7 +32,11 @@ public class NavInvokerComponent extends ESComponent {
     @ScriptProperty(readOnly = true, getter = "generationRadius")
     private float generationRadius = 30f;
 
-    /** Beyond this many blocks from every invoker, built navigation is let go of — Unreal's {@code TileRemovalRadius}. */
+    /**
+     * Beyond this many blocks from every invoker, built navigation is let go of.
+     *
+     * @implNote Unreal's {@code TileRemovalRadius}.
+     */
     @Configurable(name = "es.nav_invoker.removal_radius", tips = "es.nav_invoker.removal_radius.tips")
     @ConfigNumber(
             range = {0f, 256f},

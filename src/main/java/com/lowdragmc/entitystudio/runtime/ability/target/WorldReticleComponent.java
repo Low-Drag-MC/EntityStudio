@@ -48,16 +48,16 @@ public class WorldReticleComponent extends ESComponent {
     public record MaterialParamVector(String name, Vector3f value) {}
 
     /**
-     * Turns to face the caster about the up axis only, every frame — Unreal's {@code bFaceOwnerFlat}, on by
-     * default. Off, it faces the caster fully, tipping up or down with the slope between them.
+     * Turns to face the caster about the up axis only, every frame; on by default. Off, it faces the caster fully,
+     * tipping up or down with the slope between them.
      */
     @ScriptProperty(getter = "faceOwnerFlat", setter = "setFaceOwnerFlat")
     @Configurable(name = "es.world_reticle.face_owner_flat", tips = "es.world_reticle.face_owner_flat.tips")
     private boolean faceOwnerFlat = true;
 
     /**
-     * Sits on the body being aimed at rather than where the aim landed — Unreal's {@code bSnapToTargetedActor}. Only
-     * the Single Line Trace Target Actor reads it, as in Unreal.
+     * Sits on the body being aimed at rather than where the aim landed. Only the Single Line Trace Target Actor reads
+     * it.
      */
     @ScriptProperty(getter = "snapToTargetedActor", setter = "setSnapToTargetedActor")
     @Configurable(
@@ -229,9 +229,9 @@ public class WorldReticleComponent extends ESComponent {
     protected void onSetReticleMaterialParamVector(String name, Vector3f value) {}
 
     /**
-     * Turns the reticle towards the caster — Unreal's {@code FaceTowardSource} — or towards the target actor when it
-     * has no caster. A reticle already does this every frame the way Face Owner Flat says, so a turn made here the
-     * other way lasts only until the next frame: to change how it faces, set Face Owner Flat.
+     * Turns the reticle towards the caster, or towards the target actor when it has no caster. A reticle already does
+     * this every frame the way Face Owner Flat says, so a turn made here the other way lasts only until the next frame:
+     * to change how it faces, set Face Owner Flat.
      *
      * @param faceIn2D about the up axis only
      */
@@ -298,30 +298,30 @@ public class WorldReticleComponent extends ESComponent {
         return tree == null || tree.isDestroyed();
     }
 
-    /** Whether the target actor considers where it is aiming a valid target — Unreal's {@code bIsTargetValid}. */
+    /** Whether the target actor considers where it is aiming a valid target. */
     @ScriptCallable(pure = true)
     public boolean isTargetValid() {
         return targetValid;
     }
 
-    /** Whether the aim is on a body rather than on the ground — Unreal's {@code bIsTargetAnActor}. */
+    /** Whether the aim is on a body rather than on the ground. */
     @ScriptCallable(pure = true)
     public boolean isTargetAnActor() {
         return targetAnActor;
     }
 
     /**
-     * How large the area it marks is — Unreal's {@code Parameters.AOEScale}, as the target actor put it up with.
+     * How large the area it marks is, as the target actor put it up with.
      *
-     * @implNote Read-only where Unreal's is read-write: setting it would change nothing, as it is told once, with On
-     * Parameters Initialized.
+     * @implNote Unreal's {@code Parameters.AOEScale}. Read-only where Unreal's is read-write: setting it would change
+     * nothing, as it is told once, with On Parameters Initialized.
      */
     @ScriptCallable(name = "getAOEScale", pure = true)
     public Vector3f aoeScale() {
         return new Vector3f(aoeScale);
     }
 
-    /** The player it is shown to — Unreal's {@code PrimaryPC}; nothing before it is put up. */
+    /** The player it is shown to; nothing before it is put up. */
     @Nullable
     @ScriptCallable(name = "getPrimaryPC", pure = true)
     public Player primaryPC() {

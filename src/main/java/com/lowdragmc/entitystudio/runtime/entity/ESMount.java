@@ -114,8 +114,7 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
 
     /**
      * Puts a prefab on an entity, worn under a mount id — a player, a mob, a body with a body of its own already. What
-     * {@code /es mount} does, from a script: the prefab's tree rides the entity, drawn and ticked with it. Unreal has no
-     * one function for it; its nearest is spawning an actor and attaching it, and a mount is both at once.
+     * {@code /es mount} does, from a script: the prefab's tree rides the entity, drawn and ticked with it.
      *
      * <p>Server only: a mount is sent to every player who sees the entity, so on a client this puts nothing on. The same
      * prefab under an id it is already worn as keeps its tree, and whatever it is counting goes on, only taking the new
@@ -129,6 +128,8 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
      * @param hideHostRender the body's own model is not drawn under it — a skin rather than something worn over one
      * @param fitHost        scaled to the body's size, as a skin fitted to whoever wears it
      * @return whether it was put on — false on a client, or with no body, prefab or id
+     * @implNote Unreal has no one function for it; its nearest is spawning an actor and attaching it, and a mount is
+     *           both at once.
      */
     @ScriptCallable(keywords = {"attach", "wear"})
     public static boolean mountPrefab(

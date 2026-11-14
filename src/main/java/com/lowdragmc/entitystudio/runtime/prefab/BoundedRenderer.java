@@ -15,10 +15,11 @@ public interface BoundedRenderer {
     BoundsSettings boundsSettings();
 
     /**
-     * Grows its bounds about their middle by {@code newBoundsScale} — Unreal's {@code SetBoundsScale}, for a part
-     * animated past what it would be culled by. Less than 0, or not a finite number, changes nothing.
+     * Grows its bounds about their middle by {@code newBoundsScale}, for a part animated past what it would be culled
+     * by. Less than 0, or not a finite number, changes nothing.
      *
      * @param newBoundsScale how many times as big; 1 leaves them as they are
+     * @implNote Unreal's {@code SetBoundsScale}.
      */
     @ScriptCallable
     default void setBoundsScale(@ScriptPin(defaultValue = "1") float newBoundsScale) {
@@ -29,10 +30,10 @@ public interface BoundedRenderer {
     }
 
     /**
-     * Blocks from the camera past which it is not drawn, 0 for none — Unreal's {@code SetCullDistance}. Less than 0,
-     * or no number, changes nothing, as Unreal's.
+     * Blocks from the camera past which it is not drawn, 0 for none. Less than 0, or no number, changes nothing.
      *
      * @param newCullDistance blocks from the camera, 0 for none
+     * @implNote Unreal's {@code SetCullDistance}, which ignores a negative distance too.
      */
     @ScriptCallable(displayName = "Set Max Draw Distance")
     default void setCullDistance(float newCullDistance) {
@@ -42,21 +43,30 @@ public interface BoundedRenderer {
     }
 
     /**
-     * Blocks from the camera past which it is not drawn, 0 for none — Unreal's {@code LDMaxDrawDistance}, shown as
-     * Desired Max Draw Distance.
+     * Blocks from the camera past which it is not drawn, 0 for none: what Set Max Draw Distance sets.
+     *
+     * @implNote Unreal's {@code LDMaxDrawDistance}, which its editor shows as Desired Max Draw Distance.
      */
     @ScriptProperty(keywords = {"ld max draw distance", "cull distance"})
     default float desiredMaxDrawDistance() {
         return boundsSettings().maxDrawDistance;
     }
 
-    /** Blocks from the camera nearer than which it is not drawn, 0 for none — Unreal's {@code MinDrawDistance}. */
+    /**
+     * Blocks from the camera nearer than which it is not drawn, 0 for none.
+     *
+     * @implNote Unreal's {@code MinDrawDistance}.
+     */
     @ScriptProperty
     default float minDrawDistance() {
         return boundsSettings().minDrawDistance;
     }
 
-    /** Whether it is drawn however far it is — Unreal's {@code bNeverDistanceCull}. */
+    /**
+     * Whether it is drawn however far it is.
+     *
+     * @implNote Unreal's {@code bNeverDistanceCull}.
+     */
     @ScriptProperty
     default boolean neverDistanceCull() {
         return boundsSettings().neverDistanceCull;

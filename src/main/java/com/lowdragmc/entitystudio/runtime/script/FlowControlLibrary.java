@@ -26,7 +26,7 @@ public final class FlowControlLibrary {
 
     /**
      * Waits Duration seconds of game time, then goes on from Completed. Reached again while it waits, it lets the wait
-     * run on — Unreal's Delay; Retriggerable Delay starts over instead.
+     * run on; Retriggerable Delay starts over instead.
      *
      * @param duration seconds of game time to wait; zero, the next tick
      * @implNote The run stops here and the graph is entered again at Completed once the tree's timers have counted
@@ -42,7 +42,7 @@ public final class FlowControlLibrary {
 
     /**
      * Waits Duration seconds, starting over every time it is reached; goes on from Completed only once Duration has
-     * passed with nothing reaching it — Unreal's Retriggerable Delay.
+     * passed with nothing reaching it.
      *
      * @param duration seconds of game time to wait, counted from the latest time the node was reached
      * @implNote Fed from Tick it never completes; fed from an input action it completes Duration seconds after the
@@ -59,8 +59,8 @@ public final class FlowControlLibrary {
     }
 
     /**
-     * Goes on from Completed on the next tick, before the components run — Unreal's Delay Until Next Tick. Reached
-     * again while it waits, it lets the wait run on.
+     * Goes on from Completed on the next tick, before the components run. Reached again while it waits, it lets the
+     * wait run on.
      *
      * @implNote A one-tick deferral: what lets Begin Play finish before something acts on what it set up, or an edit
      * made this tick be seen by everything next tick.

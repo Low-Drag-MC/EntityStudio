@@ -73,8 +73,10 @@ public final class Body {
     }
 
     /**
-     * Whether the entity takes part in collision — Unreal's {@code GetActorEnableCollision}. Its own switch,
-     * which Set Actor Enable Collision writes; always false for a spectator, whatever the switch says.
+     * Whether the entity takes part in collision. Its own switch, which Set Actor Enable Collision writes; always
+     * false for a spectator, whatever the switch says.
+     *
+     * @implNote Unreal's {@code GetActorEnableCollision}.
      */
     @ScriptCallable(name = "getActorEnableCollision", pure = true)
     public boolean isCollisionEnabled() {
@@ -82,11 +84,11 @@ public final class Body {
     }
 
     /**
-     * Takes the body out of collision, or puts it back — Unreal's {@code SetActorEnableCollision}: off, its body
-     * and every volume it carries leave every query and every overlap, which end on the spot. Vanilla movement
-     * is not touched.
+     * Takes the body out of collision, or puts it back. Off, its body and every volume it carries leave every query
+     * and every overlap, which end on the spot. Vanilla movement is not touched.
      *
      * @param enabled on or off
+     * @implNote Unreal's {@code SetActorEnableCollision}.
      */
     @ScriptCallable(name = "setActorEnableCollision")
     public void setCollisionEnabled(boolean enabled) {
@@ -104,12 +106,12 @@ public final class Body {
     }
 
     /**
-     * Whether the body takes part in overlap events — Unreal's {@code bGenerateOverlapEvents} on a Pawn's
-     * capsule, on by default so a trigger sees whoever walks in. Off, no volume notices it any more, and
-     * the pairs it is in end on the spot, as a volume's own switch ends its pairs. Its own volumes keep
-     * their own switches.
+     * Whether the body takes part in overlap events — on by default, so a trigger sees whoever walks in. Off, no
+     * volume notices it any more, and the pairs it is in end on the spot, as a volume's own switch ends its pairs. Its
+     * own volumes keep their own switches.
      *
-     * @implNote Unreal ends the pairs at each side's next overlap update instead
+     * @implNote Unreal's {@code bGenerateOverlapEvents} on a Pawn's capsule. Unreal ends the pairs at each side's next
+     * overlap update instead
      * ({@code UPrimitiveComponent::SetGenerateOverlapEvents} only clears the skip flag, in
      * {@code OnGenerateOverlapEventsChanged}); ours end at once, as Set Actor Enable Collision's do, so whatever an
      * end overlap is meant to undo does not run a tick longer.
@@ -120,10 +122,11 @@ public final class Body {
     }
 
     /**
-     * Whether triggers notice this body — Unreal's {@code SetGenerateOverlapEvents} on a Pawn's capsule: off, no
-     * volume sees it and the pairs it is in end at once. Its own volumes keep their own switches.
+     * Whether triggers notice this body. Off, no volume sees it and the pairs it is in end at once. Its own volumes
+     * keep their own switches.
      *
      * @param generate on or off
+     * @implNote Unreal's {@code SetGenerateOverlapEvents} on a Pawn's capsule.
      */
     @ScriptCallable(name = "setBodyGenerateOverlapEvents")
     public void setGenerateOverlapEvents(boolean generate) {
@@ -159,8 +162,9 @@ public final class Body {
     }
 
     /**
-     * The entities this one overlaps, as its begin-overlap events told — Unreal's
-     * {@code AActor::GetOverlappingActors}. Never itself.
+     * The entities this one overlaps, as its begin-overlap events told. Never itself.
+     *
+     * @implNote Unreal's {@code AActor::GetOverlappingActors}.
      */
     @ScriptCallable(name = "getOverlappingActors", pure = true)
     public List<Entity> overlappingEntities() {
@@ -169,9 +173,10 @@ public final class Body {
     }
 
     /**
-     * Whether this entity overlaps another — Unreal's {@code AActor::IsOverlappingActor}.
+     * Whether this entity overlaps another.
      *
      * @param other who to ask about
+     * @implNote Unreal's {@code AActor::IsOverlappingActor}.
      */
     @ScriptCallable(name = "isOverlappingActor", pure = true)
     public boolean isOverlapping(Entity other) {

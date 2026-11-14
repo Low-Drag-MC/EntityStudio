@@ -58,8 +58,8 @@ public abstract class AbilityAsync implements ScriptTask {
     }
 
     /**
-     * Ends the action: nothing more is told, and the run lets go of it — Unreal's {@code EndAction}, which a one-time
-     * wait calls once answered and a longer one may be ended with.
+     * Ends the action: nothing more is told, and the run lets go of it. A one-time wait does this itself once answered;
+     * a longer one may be ended with it.
      */
     @ScriptCallable(keywords = "stop waiting")
     public final void endAction() {
@@ -71,13 +71,13 @@ public abstract class AbilityAsync implements ScriptTask {
         }
     }
 
-    /** Ends the action — Unreal's {@code Cancel}, which on these actions is the same as End Action. */
+    /** Ends the action, the same as End Action. */
     @ScriptCallable(name = "cancel", keywords = "stop waiting")
     public final void cancelAction() {
         endAction();
     }
 
-    /** Whether it still waits — Unreal's {@code IsActive}: while it would tell what it hears. */
+    /** Whether it still waits: while it would tell what it hears. */
     @ScriptCallable(pure = true)
     public final boolean isActive() {
         return shouldBroadcastDelegates();

@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * One thing a trace, a sweep or an overlap met — Unreal's {@code FHitResult}.
+ * One thing a trace, a sweep or an overlap met.
  *
  * <p>Four kinds of thing can be met, and this one type says which: a volume (Component set — a part of a body), a
  * body (an entity met as its own box: Actor set, Component none), a block (Block Pos set, Actor none) or a rigid body
@@ -31,24 +31,25 @@ import org.joml.Vector3f;
  * @param face             the block face met; null otherwise
  * @param objectType       the object channel of what was met — {@code es:hurt}, {@code es:body}, {@code es:world}
  * @param location         where the travelling shape stopped — the centre, for a sweep; the contact
- *                         point for a ray (Unreal's {@code Location})
- * @param impactPoint      where the two touched (Unreal's {@code ImpactPoint})
- * @param normal           Unreal's {@code Normal}: for a sweep, from the contact towards the travelling
- *                         shape's middle; for a ray, the same as Impact Normal
- * @param impactNormal     Unreal's {@code ImpactNormal}: out of the surface of what was met, back along
- *                         the query — the one to orient a spark or a decal by
+ *                         point for a ray
+ * @param impactPoint      where the two touched
+ * @param normal           for a sweep, from the contact towards the travelling shape's middle; for a ray, the
+ *                         same as Impact Normal
+ * @param impactNormal     out of the surface of what was met, back along the query — the one to orient a spark
+ *                         or a decal by
  * @param time             how far along the query, 0 to 1
  * @param distance         from the start to {@link #location()}
  * @param traceStart       where the query started
  * @param traceEnd         where it was going
- * @param blocking         whether this one stops the query (Unreal's {@code bBlockingHit})
+ * @param blocking         whether this one stops the query
  * @param startPenetrating whether the shape started inside it
  * @param myVolume         the volume that asked, for a query made with a volume's own shape
  * @param physicsBody      the rigid body met — a crate, of object type {@code es:physics_body}; null otherwise
- * @implNote Rigid bodies: doc 56 §19. From a script (doc 47) it is taken apart by one Break node, Unreal's
- * {@code BreakHitResult}: the components a pin can carry as themselves, and the rest — the places, which are doubles
- * here — as the methods below them. It is made by {@link #make}, Unreal's {@code MakeHitResult}, rather than by its
- * constructor: the face and the object type are read off what was met there.
+ * @implNote Unreal's {@code FHitResult}, its members under the same names ({@code bBlockingHit} is Blocking,
+ * {@code BoneName} is Bone). Rigid bodies: doc 56 §19. From a script (doc 47) it is taken apart by one Break node,
+ * Unreal's {@code BreakHitResult}: the components a pin can carry as themselves, and the rest — the places, which are
+ * doubles here — as the methods below them. It is made by {@link #make}, Unreal's {@code MakeHitResult}, rather than
+ * by its constructor: the face and the object type are read off what was met there.
  */
 @ScriptStruct
 @ScriptClass(category = "es_collision", threadSafe = true)
@@ -204,13 +205,13 @@ public record HitResult(
     }
 
     /**
-     * A hit put together by a script — Unreal's {@code MakeHitResult}, the struct's own Make: for what takes a hit
-     * when nothing was struck. A volume given without an actor was met on its body, as a query's hit on it is, and
-     * its entity is the Actor. The object type is read off what was met, as a query's is — the volume's, the body's
-     * profile's, the world's for a block — and a block's face off the impact normal.
+     * A hit put together by a script, for what takes a hit when nothing was struck. A volume given without an actor
+     * was met on its body, as a query's hit on it is, and its entity is the Actor. The object type is read off what was
+     * met, as a query's is — the volume's, the body's profile's, the world's for a block — and a block's face off the
+     * impact normal.
      *
-     * @param blocking         whether it stops the query — Unreal's Blocking Hit
-     * @param startPenetrating whether the shape started inside it — Unreal's Initial Overlap
+     * @param blocking         whether it stops the query
+     * @param startPenetrating whether the shape started inside it
      * @param time             how far along the query, 0 to 1
      * @param distance         from the start to the location, in blocks
      * @param location         where the travelling shape stopped
@@ -223,7 +224,8 @@ public record HitResult(
      * @param traceStart       where the query started
      * @param traceEnd         where it was going
      * @param physicsBody      the rigid body met; none otherwise
-     * @implNote Unreal's is {@code UGameplayStatics::MakeHitResult}; given no actor, its {@code FActorInstanceHandle}
+     * @implNote Unreal's is {@code UGameplayStatics::MakeHitResult}, the struct's own Make, whose Blocking Hit and
+     * Initial Overlap pins are Blocking and Start Penetrating here; given no actor, its {@code FActorInstanceHandle}
      * takes the component's owner. The volume that asked is none.
      */
     @ScriptCallable(name = "makeHitResult", pure = true)
@@ -283,7 +285,7 @@ public record HitResult(
         return entity != null && volume == null;
     }
 
-    /** The bone the met volume rides — Unreal's {@code BoneName}; empty for a volume on no bone, a body or a block. */
+    /** The bone the met volume rides; empty for a volume on no bone, a body or a block. */
     @ScriptProperty
     public String bone() {
         return volume == null ? "" : volume.bone();
@@ -303,8 +305,9 @@ public record HitResult(
     }
 
     /**
-     * What the volume is made of — its Surface tag — for sparks and sounds; none for a body or a block. Unreal's
-     * {@code PhysMaterial}'s surface type.
+     * What the volume is made of — its Surface tag — for sparks and sounds; none for a body or a block.
+     *
+     * @implNote Unreal's {@code PhysMaterial}'s surface type.
      */
     @ScriptProperty
     public GameplayTag surface() {
@@ -313,31 +316,31 @@ public record HitResult(
 
     // ---- the places, as a graph carries them ----
 
-    /** Where the travelling shape stopped — Unreal's {@code Location}; the contact point, for a ray. */
+    /** Where the travelling shape stopped; the contact point, for a ray. */
     @ScriptProperty(name = "location")
     public Vector3f locationVector() {
         return vector(location);
     }
 
-    /** Where the two touched — Unreal's {@code ImpactPoint}. The place for a spark. */
+    /** Where the two touched. The place for a spark. */
     @ScriptProperty(name = "impactPoint")
     public Vector3f impactPointVector() {
         return vector(impactPoint);
     }
 
-    /** How far from the start the shape stopped, in blocks — Unreal's {@code Distance}. */
+    /** How far from the start the shape stopped, in blocks. */
     @ScriptProperty(name = "distance")
     public float distanceBlocks() {
         return (float) distance;
     }
 
-    /** Where the query started — Unreal's {@code TraceStart}. */
+    /** Where the query started. */
     @ScriptProperty(name = "traceStart")
     public Vector3f traceStartVector() {
         return vector(traceStart);
     }
 
-    /** Where the query was going — Unreal's {@code TraceEnd}. */
+    /** Where the query was going. */
     @ScriptProperty(name = "traceEnd")
     public Vector3f traceEndVector() {
         return vector(traceEnd);
