@@ -123,6 +123,39 @@ class ArchitectureGuardTest {
         assertTrue(violations.isEmpty(), "jglTF containment violations:\n" + String.join("\n", violations));
     }
 
+    /**
+     * A bone or an object can be scaled to nothing — an animation hides a part so — and JOML's
+     * {@code getUnnormalizedRotation} and {@code invertAffine} answer NaN there, which a physics world then keeps for
+     * good (the snow sword's special left her clothes gone). They are called through {@code Rotations} and
+     * {@code AffineInverse} only; the tests' own expectations are theirs.
+     */
+    @Test
+    void rotationsAndInversesAreReadThroughTheScaleSafeHelpers() throws Exception {
+        Path classesRoot = Path.of(Skeleton.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+        Path root = classesRoot.resolve("com/lowdragmc/entitystudio");
+        List<String> exempt = List.of("core/util/Rotations", "core/util/AffineInverse", "client/uitest/", "test/");
+        List<String> violations = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(root)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
+                String relative = root.relativize(file).toString().replace('\\', '/');
+                if (exempt.stream().anyMatch(relative::startsWith)) {
+                    continue;
+                }
+                String content = new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1);
+                for (String call : List.of("getUnnormalizedRotation", "invertAffine")) {
+                    if (content.contains(call)) {
+                        violations.add(relative + " calls " + call);
+                    }
+                }
+            }
+        }
+        assertTrue(violations.isEmpty(), "scale-unsafe calls:\n" + String.join("\n", violations));
+    }
+
     private static List<String> scan(String subPackage, String... forbidden) throws IOException, URISyntaxException {
         return scan(subPackage, List.of(), forbidden);
     }

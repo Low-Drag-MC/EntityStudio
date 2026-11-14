@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -196,13 +197,13 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
                 settings.effectorTransformSpace,
                 s.m2);
         s.m.getTranslation(s.effector);
-        s.m.getUnnormalizedRotation(s.effectorRot).normalize();
+        Rotations.of(s.m, s.effectorRot).normalize();
 
         // the chain as the animation has it
         for (int i = 0; i < s.boneCount; i++) {
             Matrix4f matrix = model.matrix(s.bones[i]);
             matrix.getTranslation(s.sourcePos[i]);
-            matrix.getUnnormalizedRotation(s.rot[i]).normalize();
+            Rotations.of(matrix, s.rot[i]).normalize();
             matrix.getScale(s.scale[i]);
             s.pos[i].set(s.sourcePos[i]);
         }

@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import java.util.List;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -475,7 +476,7 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         Matrix4f rigToWorld = instance.rigToWorld();
         s.componentToWorld.set(rigToWorld);
         s.worldToComponent.invert(s.componentToWorld);
-        rigToWorld.invertAffine(s.worldToRigMatrix);
+        AffineInverse.of(rigToWorld, s.worldToRigMatrix);
         s.approachDirWS.set(APPROACH_CS);
         s.componentToWorld.transformDirection(s.approachDirWS);
         IkMath.safeNormalize(s.approachDirWS);

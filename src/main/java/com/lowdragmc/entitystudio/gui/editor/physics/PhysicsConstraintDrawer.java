@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.Arrays;
@@ -216,7 +217,7 @@ final class PhysicsConstraintDrawer {
                 keptAt[i] = new Matrix4f();
             }
         }
-        parentFrame.getUnnormalizedRotation(parentTurn);
+        Rotations.of(parentFrame, parentTurn);
         keptAt[kept].translation(joint).rotate(parentTurn).scale(length);
         keptShapes[kept++] = shape;
     }
@@ -333,8 +334,8 @@ final class PhysicsConstraintDrawer {
 
     /** UE's dials — the child's swing and twist against the limits, marked where past — and the linear limits. */
     private void dials(ConstraintProfile profile, float length) {
-        parentFrame.getUnnormalizedRotation(parentTurn);
-        childFrame.getUnnormalizedRotation(childTurn);
+        Rotations.of(parentFrame, parentTurn);
+        Rotations.of(childFrame, childTurn);
         angles.set(parentTurn, childTurn);
         boolean marks = PhysicsViewOptions.violatedLimits();
         if (!ConstraintShapes.swingLocked(profile)) {

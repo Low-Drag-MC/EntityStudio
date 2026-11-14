@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -199,7 +200,7 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         for (int i = 0; i < depth; i++) {
             skeleton.bindComponentTransform(state.bones[i], state.matrix, state.scratchMatrix);
             state.matrix.getTranslation(state.boneBindPosition[i]);
-            state.matrix.getUnnormalizedRotation(state.boneBindRotation[i]).normalize();
+            Rotations.of(state.matrix, state.boneBindRotation[i]).normalize();
             state.matrix.getScale(state.boneBindScale[i]);
         }
         state.boneLengths[0] = 0f;
@@ -310,9 +311,7 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         s.spline.build();
 
         for (int i = 0; i < s.boneCount; i++) {
-            model.matrix(s.bones[i])
-                    .getUnnormalizedRotation(s.sourceRotation[i])
-                    .normalize();
+            Rotations.of(model.matrix(s.bones[i]), s.sourceRotation[i]).normalize();
         }
         s.scratch.size(s.boneCount);
 

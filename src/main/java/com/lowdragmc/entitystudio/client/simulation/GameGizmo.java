@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.simulation;
 
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -272,7 +274,7 @@ public final class GameGizmo {
     }
 
     private static Quaternionf turnOf(Matrix4f matrix) {
-        return matrix.getUnnormalizedRotation(new Quaternionf()).normalize();
+        return Rotations.of(matrix, new Quaternionf()).normalize();
     }
 
     /**
@@ -510,7 +512,8 @@ public final class GameGizmo {
                 return;
             }
             wrotePosition = new Vector3f(position);
-            Vector3f inTree = new Matrix4f(at().treeToLevel()).invert().transformPosition(new Vector3f(position));
+            Vector3f inTree =
+                    AffineInverse.of(at().treeToLevel(), new Matrix4f()).transformPosition(new Vector3f(position));
             side.write(() -> object.transform().position(inTree));
         }
 

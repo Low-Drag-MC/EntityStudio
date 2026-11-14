@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
@@ -203,9 +205,7 @@ public final class ESTransform implements ITransform, IConfigurable {
     /** The level's space undone as far as the tree's — what a level write is brought into the tree by. */
     private Matrix4f levelToTree() {
         PrefabInstance tree = owner.tree();
-        return tree == null
-                ? new Matrix4f()
-                : tree.hostToWorld(new Matrix4f(), 1f).invert();
+        return tree == null ? new Matrix4f() : AffineInverse.invert(tree.hostToWorld(new Matrix4f(), 1f));
     }
 
     /**
@@ -231,7 +231,7 @@ public final class ESTransform implements ITransform, IConfigurable {
      */
     @ScriptCallable(name = "getWorldRotation", pure = true)
     public Vector3f levelRotationDegrees() {
-        return degrees(levelMatrix().getUnnormalizedRotation(new Quaternionf()).normalize());
+        return degrees(Rotations.of(levelMatrix(), new Quaternionf()).normalize());
     }
 
     /**
@@ -248,22 +248,32 @@ public final class ESTransform implements ITransform, IConfigurable {
     /** Where this object's own +Z points in the level, after every parent: a unit vector. */
     @ScriptCallable(name = "getForwardVector", pure = true)
     public Vector3f levelForward() {
-        return levelMatrix().transformDirection(new Vector3f(0f, 0f, 1f)).normalize();
+        return direction(levelMatrix(), 0f, 0f, 1f);
     }
 
     /** Where this object's own +Y points in the level: a unit vector. */
     @ScriptCallable(name = "getUpVector", pure = true)
     public Vector3f levelUp() {
-        return levelMatrix().transformDirection(new Vector3f(0f, 1f, 0f)).normalize();
+        return direction(levelMatrix(), 0f, 1f, 0f);
     }
 
     /** Forward × up — the side a body turns towards as its yaw grows: a unit vector. */
     @ScriptCallable(name = "getRightVector", pure = true)
     public Vector3f levelRight() {
         Matrix4f level = levelMatrix();
-        Vector3f forward = level.transformDirection(new Vector3f(0f, 0f, 1f)).normalize();
-        return forward.cross(level.transformDirection(new Vector3f(0f, 1f, 0f)).normalize())
-                .normalize();
+        return direction(level, 0f, 0f, 1f).cross(direction(level, 0f, 1f, 0f)).normalize();
+    }
+
+    /**
+     * Where an axis of {@code level} points: along it, or, on a bone scaled to nothing (an animation hiding a part), where
+     * the matrix's turn points it — normalising the nothing left was NaN for a script to spawn or push along.
+     */
+    private static Vector3f direction(Matrix4f level, float x, float y, float z) {
+        Vector3f along = level.transformDirection(new Vector3f(x, y, z));
+        if (along.lengthSquared() > 1e-24f) {
+            return along.normalize();
+        }
+        return Rotations.of(level, new Quaternionf()).normalize().transform(along.set(x, y, z));
     }
 
     /**
@@ -303,10 +313,8 @@ public final class ESTransform implements ITransform, IConfigurable {
         if (isDrivenByPose()) {
             return false;
         }
-        Quaternionf inTree = levelToTree()
-                .getUnnormalizedRotation(new Quaternionf())
-                .normalize()
-                .mul(fromDegrees(rotation));
+        Quaternionf inTree =
+                Rotations.of(levelToTree(), new Quaternionf()).normalize().mul(fromDegrees(rotation));
         rotation(inTree);
         return true;
     }
@@ -436,7 +444,7 @@ public final class ESTransform implements ITransform, IConfigurable {
      * destination form.
      */
     public Matrix4f worldToLocal() {
-        return localToWorld().invert(new Matrix4f());
+        return AffineInverse.of(localToWorld(), new Matrix4f());
     }
 
     public Vector3f worldPosition(Vector3f dest) {
@@ -453,7 +461,7 @@ public final class ESTransform implements ITransform, IConfigurable {
      * object's world — see {@link ESObject#setParent} for what conflating the two costs.
      */
     public void setWorldPosition(float x, float y, float z) {
-        Vector3f local = new Matrix4f(parentSpace(new Matrix4f())).invert().transformPosition(new Vector3f(x, y, z));
+        Vector3f local = AffineInverse.invert(parentSpace(new Matrix4f())).transformPosition(new Vector3f(x, y, z));
         localPosition.set(local);
     }
 
@@ -471,7 +479,7 @@ public final class ESTransform implements ITransform, IConfigurable {
 
     @Override
     public Quaternionf rotation() {
-        return localToWorld().getUnnormalizedRotation(new Quaternionf()).normalize();
+        return Rotations.of(localToWorld(), new Quaternionf()).normalize();
     }
 
     /**
@@ -493,9 +501,8 @@ public final class ESTransform implements ITransform, IConfigurable {
         if (isDrivenByPose()) {
             return;
         }
-        Quaternionf parent = parentSpace(new Matrix4f())
-                .getUnnormalizedRotation(new Quaternionf())
-                .normalize();
+        Quaternionf parent =
+                Rotations.of(parentSpace(new Matrix4f()), new Quaternionf()).normalize();
         localRotation.set(parent.invert().mul(rotation));
     }
 

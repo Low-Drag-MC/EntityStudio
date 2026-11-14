@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.camera;
 
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -190,7 +191,7 @@ public class CameraComponent extends ESComponent {
                         .mul(chainBelow(arm.owner()));
                 Vector3f offset = lens.getTranslation(new Vector3f());
                 dest.position.add(offset.x, offset.y, offset.z);
-                lens.getUnnormalizedRotation(dest.rotation);
+                Rotations.of(lens, dest.rotation);
             }
         } else {
             Vector3f offset = offsetFromEyes(owner(), tree(), viewer.partialTicks, new Vector3f());
@@ -370,7 +371,7 @@ public class CameraComponent extends ESComponent {
         if (object == null || tree == null) {
             return null;
         }
-        Quaternionf rotation = object.transform().localToWorld().getUnnormalizedRotation(new Quaternionf());
+        Quaternionf rotation = Rotations.of(object.transform().localToWorld(), new Quaternionf());
         return dest.rotationY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN))
                 .mul(rotation);
     }

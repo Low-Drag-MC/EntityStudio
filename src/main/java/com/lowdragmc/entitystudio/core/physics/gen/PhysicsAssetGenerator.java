@@ -12,6 +12,8 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.physics.ShapeOverlap;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -275,10 +277,10 @@ public final class PhysicsAssetGenerator {
                 Matrix4f childBind = skeleton.bindComponentTransform(child, new Matrix4f(), scratch);
                 Matrix4f newParent = skeleton.bindComponentTransform(joint, new Matrix4f(), scratch);
                 Matrix4f at = childBind.translate(constraint.childPosition).rotate(constraint.childRotation);
-                Matrix4f inParent = newParent.invertAffine().mul(at);
+                Matrix4f inParent = AffineInverse.invert(newParent).mul(at);
                 inParent.getTranslation(constraint.parentPosition);
                 constraint.parentRotation.set(
-                        inParent.getUnnormalizedRotation(new Quaternionf()).normalize());
+                        Rotations.of(inParent, new Quaternionf()).normalize());
                 constraint.parentBone = bone;
                 constraint.provenance.source = Provenance.BONE;
             }
@@ -311,7 +313,7 @@ public final class PhysicsAssetGenerator {
             Spine spine,
             int child,
             int parent) {
-        Matrix4f modelFromBone = g.boneFromModel[child].invertAffine(new Matrix4f());
+        Matrix4f modelFromBone = AffineInverse.of(g.boneFromModel[child], new Matrix4f());
         PhysicsConstraint made = constraint(
                 skeleton,
                 child,
@@ -377,7 +379,7 @@ public final class PhysicsAssetGenerator {
     /** A chain's joint, made where generating would make it on a rig with no humanoid table: its twist along the child body. */
     static PhysicsConstraint chainJoint(
             SkinnedGeometry g, int child, int parent, List<PhysicsShape> childShapes, GeneratorSettings settings) {
-        Matrix4f modelFromBone = g.boneFromModel[child].invertAffine(new Matrix4f());
+        Matrix4f modelFromBone = AffineInverse.of(g.boneFromModel[child], new Matrix4f());
         return constraint(g.skeleton, child, parent, childShapes, modelFromBone, null, 0, false, settings);
     }
 
@@ -453,7 +455,7 @@ public final class PhysicsAssetGenerator {
             body.shapes.addAll(entry.getValue());
             body.provenance.source = Provenance.ASSET;
             asset.bodies.add(body);
-            modelFromBone[entry.getKey()] = g.boneFromModel[entry.getKey()].invertAffine(new Matrix4f());
+            modelFromBone[entry.getKey()] = AffineInverse.of(g.boneFromModel[entry.getKey()], new Matrix4f());
         }
         if (asset.bodies.isEmpty()) {
             return asset;
@@ -691,17 +693,12 @@ public final class PhysicsAssetGenerator {
 
         PhysicsConstraint constraint = new PhysicsConstraint(
                 skeleton.joint(child).name(), skeleton.joint(parent).name());
-        childBind
-                .getUnnormalizedRotation(constraint.childRotation)
+        Rotations.of(childBind, constraint.childRotation).conjugate().mul(frame).normalize();
+        Rotations.of(parentBind, constraint.parentRotation)
                 .conjugate()
                 .mul(frame)
                 .normalize();
-        parentBind
-                .getUnnormalizedRotation(constraint.parentRotation)
-                .conjugate()
-                .mul(frame)
-                .normalize();
-        parentBind.invertAffine(scratch).transformPosition(origin, constraint.parentPosition);
+        AffineInverse.of(parentBind, scratch).transformPosition(origin, constraint.parentPosition);
 
         ConstraintProfile profile = constraint.profile;
         if (spec != null) {

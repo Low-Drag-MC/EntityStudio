@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.physics.gen;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
@@ -83,8 +84,7 @@ final class SkinnedGeometry {
         Matrix4f bind = new Matrix4f(), scratch = new Matrix4f();
         for (int j = 0; j < jointCount; j++) {
             if (boneFromModel[j] == null) {
-                boneFromModel[j] =
-                        skeleton.bindComponentTransform(j, bind, scratch).invertAffine(new Matrix4f());
+                boneFromModel[j] = AffineInverse.of(skeleton.bindComponentTransform(j, bind, scratch), new Matrix4f());
             }
         }
         this.positions = positions.toFloatArray();

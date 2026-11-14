@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.physics.ShapeOverlap;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -661,7 +662,7 @@ public final class ChainGenerator {
             return null;
         }
         if (cache[joint] == null) {
-            cache[joint] = g.boneFromModel[joint].invertAffine(new Matrix4f());
+            cache[joint] = AffineInverse.of(g.boneFromModel[joint], new Matrix4f());
         }
         return cache[joint];
     }

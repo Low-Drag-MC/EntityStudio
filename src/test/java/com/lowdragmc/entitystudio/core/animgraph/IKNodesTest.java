@@ -1176,6 +1176,120 @@ class IKNodesTest {
         assertVector(0f, 0f, -1f, forward, "and the foot faces where the IK foot faces");
     }
 
+    // ------------------------------------------------------------------ a bone scaled to nothing
+
+    /**
+     * An animation hides a part by scaling its bone to 0 — the snow sword's special hides the whole body so for half a
+     * second. Inverting that bone, or reading a turn off it, was NaN, and NaN under a written bone took everything below
+     * it with it. Each control, with the root and then a bone in the middle of the chain scaled away, comes out finite.
+     */
+    @Test
+    void everyControlComesOutFiniteWithABoneScaledToNothing() {
+        List<String> failed = new ArrayList<>();
+        for (String hidden : List.of("hips", "thigh")) {
+            Rig rig = Rig.ankle();
+            check(
+                    failed,
+                    "Modify Bone in bone space, " + hidden,
+                    rig,
+                    hidden,
+                    g -> g.modifyBone(
+                            "shin",
+                            Map.of(
+                                    "translationMode", "Additive",
+                                    "translationSpace", "BoneSpace",
+                                    "pin.translation", new float[] {0.2f, 0f, 0f},
+                                    "rotationMode", "Additive",
+                                    "rotationSpace", "BoneSpace",
+                                    "pin.rotation", new float[] {30f, 0f, 0f})));
+            check(
+                    failed,
+                    "Modify Bone in parent bone space, " + hidden,
+                    rig,
+                    hidden,
+                    g -> g.modifyBone(
+                            "shin",
+                            Map.of(
+                                    "translationMode", "Replace",
+                                    "translationSpace", "ParentBoneSpace",
+                                    "pin.translation", new float[] {0f, -0.4f, 0f})));
+            check(
+                    failed,
+                    "Modify Bone in component space, " + hidden,
+                    rig,
+                    hidden,
+                    g -> g.modifyBone(
+                            "shin", Map.of("rotationMode", "Replace", "pin.rotation", new float[] {0f, 0f, 45f})));
+            check(
+                    failed,
+                    "Two Bone IK, " + hidden,
+                    rig,
+                    hidden,
+                    g -> g.twoBoneIK(
+                            "foot",
+                            "",
+                            Map.of(
+                                    "pin.effectorLocation",
+                                    new float[] {0.3f, 0.2f, 0f},
+                                    "pin.jointTargetLocation",
+                                    new float[] {0f, 0.5f, 1f})));
+            LegIKDefinition leg = new LegIKDefinition();
+            leg.ikFootBone = BoneName.of("ik_foot");
+            leg.fkFootBone = BoneName.of("foot");
+            check(failed, "Leg IK, " + hidden, rig, hidden, g -> g.legIK(Map.of(), leg));
+            check(
+                    failed,
+                    "Apply Limits, " + hidden,
+                    rig,
+                    hidden,
+                    g -> g.applyLimits(Map.of(), limitOf("shin", -30, 30)));
+        }
+        for (String hidden : List.of("root", "t1")) {
+            Rig rig = Rig.twistedTail();
+            check(
+                    failed,
+                    "FABRIK, " + hidden,
+                    rig,
+                    hidden,
+                    g -> g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[] {1.2f, 0.6f, 0f})));
+            check(
+                    failed,
+                    "CCD IK, " + hidden,
+                    rig,
+                    hidden,
+                    g -> g.ccdIk(
+                            "t4",
+                            "root",
+                            Map.of("pin.effectorLocation", new float[] {1.2f, 0.6f, 0f}, "maxIterations", 20)));
+            check(
+                    failed,
+                    "Spline IK, " + hidden,
+                    rig,
+                    hidden,
+                    g -> g.splineIk(
+                            "root", "t4", Map.of("boneAxis", "Y"), handleAt(0.2f, 0f, 0f), handleAt(0f, 0f, 0f)));
+        }
+        assertTrue(failed.isEmpty(), "not finite:\n" + String.join("\n", failed));
+    }
+
+    private static void check(
+            List<String> failed, String what, Rig rig, String hidden, java.util.function.Consumer<Graph> controls) {
+        Graph g = new Graph(rig, rig.clip(track(hidden, TrackPath.SCALE, 0f, 0f, 0f)));
+        controls.accept(g);
+        for (int frame = 0; frame < 3; frame++) {
+            g.frame();
+        }
+        for (int j = 0; j < rig.skeleton.jointCount(); j++) {
+            boolean local = Float.isFinite(g.local.tx(j) + g.local.ty(j) + g.local.tz(j))
+                    && Float.isFinite(g.local.rx(j) + g.local.ry(j) + g.local.rz(j) + g.local.rw(j))
+                    && Float.isFinite(g.local.sx(j) + g.local.sy(j) + g.local.sz(j));
+            if (!local || !g.model.matrix(j).isFinite()) {
+                failed.add(what + ": " + rig.skeleton.joint(j).name());
+                return;
+            }
+        }
+    }
+
     /** A frame with all three controls allocates nothing, measured against the same graph without them. */
     @Test
     void aFrameOfTheThreeControlsAllocatesNothing() {

@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
@@ -346,14 +348,15 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             placedHost.set(at);
         }
         Vec3 origin = tree.levelOrigin(partialTicks);
-        Matrix4f levelToTree = tree.hostToWorld(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z)
-                .invert();
+        Matrix4f levelToTree =
+                AffineInverse.invert(tree.hostToWorld(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z));
         Matrix4f inTree = levelToTree.mul(new Matrix4f()
                 .translationRotate(
                         (float) (at.x - origin.x), (float) (at.y - origin.y), (float) (at.z - origin.z), turn));
-        Matrix4f local = owner.transform().parentSpace(new Matrix4f()).invert().mul(inTree);
+        Matrix4f local = AffineInverse.invert(owner.transform().parentSpace(new Matrix4f()))
+                .mul(inTree);
         owner.transform().localPosition(local.getTranslation(new Vector3f()));
-        owner.transform().localRotation(local.getUnnormalizedRotation(new Quaternionf()));
+        owner.transform().localRotation(Rotations.of(local, new Quaternionf()));
     }
 
     /** Not simulating: to its object, by velocity, so what it meets is pushed. */
@@ -387,7 +390,11 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         Vec3 origin = tree.levelOrigin(1f);
         Matrix4f place = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
         Vector3f t = place.getTranslation(new Vector3f());
-        place.getUnnormalizedRotation(turn);
+        // scaled to nothing it has no turn to put the body at: left where it is, as one that read NaN was
+        if (!Rotations.whole(place)) {
+            return false;
+        }
+        Rotations.of(place, turn);
         if (!(turn.lengthSquared() > 1.0E-12f) || !t.isFinite()) {
             return false;
         }
@@ -591,8 +598,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
         Matrix4f self = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
         Matrix4f unscaled = new Matrix4f()
-                .translationRotate(
-                        self.getTranslation(new Vector3f()), self.getUnnormalizedRotation(new Quaternionf()));
+                .translationRotate(self.getTranslation(new Vector3f()), Rotations.of(self, new Quaternionf()));
         dest.set(unscaled.invert()).mul(place);
         return true;
     }
@@ -630,7 +636,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /** The shape where {@code relative} puts it, in the body's frame. */
     static Geometry geometry(EsShape shape, Matrix4f relative) {
         Vector3f centre = relative.getTranslation(new Vector3f());
-        Quaternionf turn = relative.getUnnormalizedRotation(new Quaternionf());
+        Quaternionf turn = Rotations.of(relative, new Quaternionf());
         return switch (shape.kind) {
             case SPHERE -> new Geometry.Sphere(centre.x, centre.y, centre.z, size(shape.radius));
             case CAPSULE -> {

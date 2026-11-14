@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.core.animdynamics;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.ArrayList;
 import java.util.List;
 import org.joml.Matrix4f;
@@ -132,7 +134,7 @@ public final class AnimDynamicsSim {
         // rebuilt every frame, and since a rebuild puts every body back on the animation it never hung.
         // the space's own place in the world, from the pose the previous frame stepped in
         spaceToWorld(rigToWorld, modelToActor, settings, simToWorld);
-        simToWorld.getUnnormalizedRotation(scratchQ);
+        Rotations.of(simToWorld, scratchQ);
         normalise(scratchQ);
         float spaceScale = uniformScale(simToWorld);
         if (!(spaceScale > 1.0E-4f)) {
@@ -170,7 +172,7 @@ public final class AnimDynamicsSim {
             case World -> dest.identity();
             case Actor -> {
                 actorSpace.set(modelToActor);
-                dest.set(rigToWorld).mul(scratchMatrixB.set(modelToActor).invertAffine());
+                dest.set(rigToWorld).mul(AffineInverse.of(modelToActor, scratchMatrixB));
             }
             case Component -> dest.set(rigToWorld);
             default -> dest.set(rigToWorld).mul(simToModel); // RootRelative / BoneRelative
@@ -213,7 +215,7 @@ public final class AnimDynamicsSim {
         angularAcceleration.zero();
         spaceToWorld(rigToWorld, modelToActor, settings, scratchMatrix);
         scratchMatrix.getTranslation(scratchA);
-        scratchMatrix.getUnnormalizedRotation(scratchQ);
+        Rotations.of(scratchMatrix, scratchQ);
         normalise(scratchQ);
         float scale = uniformScale(scratchMatrix);
         if (!(scale > 1.0E-4f)) {
@@ -401,10 +403,10 @@ public final class AnimDynamicsSim {
         switch (settings.simulationSpace) {
             case World -> modelToSim.set(lastRigToWorld);
             case Actor -> modelToSim.set(actorSpace);
-            case RootRelative -> modelToSim.set(model.matrix(0)).invertAffine();
+            case RootRelative -> AffineInverse.of(model.matrix(0), modelToSim);
             case BoneRelative -> {
                 int bone = skeleton.indexOf(settings.relativeSpaceBone.name());
-                modelToSim.set(model.matrix(bone < 0 ? 0 : bone)).invertAffine();
+                AffineInverse.of(model.matrix(bone < 0 ? 0 : bone), modelToSim);
             }
             default -> modelToSim.identity();
         }
@@ -413,7 +415,7 @@ public final class AnimDynamicsSim {
             simToModel.identity();
             return model;
         }
-        simToModel.set(modelToSim).invertAffine();
+        AffineInverse.of(modelToSim, simToModel);
         if (simPose == null || simPose.size() != model.size()) {
             simPose = new ModelPose(model.size());
         }

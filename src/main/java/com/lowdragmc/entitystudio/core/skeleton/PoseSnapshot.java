@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.core.skeleton;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.HashMap;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
@@ -71,10 +73,10 @@ public final class PoseSnapshot {
             if (joint.parent() < 0) {
                 local.set(pose.matrix(i));
             } else {
-                pose.matrix(joint.parent()).invertAffine(parentInverse).mul(pose.matrix(i), local);
+                AffineInverse.of(pose.matrix(joint.parent()), parentInverse).mul(pose.matrix(i), local);
             }
             local.getTranslation(at);
-            local.getUnnormalizedRotation(turn);
+            Rotations.of(local, turn);
             local.getScale(scale);
             locals.setTranslation(i, at.x, at.y, at.z);
             locals.setRotation(i, turn.x, turn.y, turn.z, turn.w);

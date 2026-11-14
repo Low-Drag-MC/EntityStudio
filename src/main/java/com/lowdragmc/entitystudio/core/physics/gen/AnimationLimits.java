@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
@@ -70,12 +71,8 @@ public final class AnimationLimits {
                 clip.sample(Math.min(time, clip.duration() * 0.9999f), binding, pose, cursors);
                 model.computeFrom(skeleton, pose);
                 for (Reach reach : reaches) {
-                    model.matrix(reach.child)
-                            .getUnnormalizedRotation(childFrame)
-                            .mul(reach.constraint.childRotation);
-                    model.matrix(reach.parent)
-                            .getUnnormalizedRotation(parentFrame)
-                            .mul(reach.constraint.parentRotation);
+                    Rotations.of(model.matrix(reach.child), childFrame).mul(reach.constraint.childRotation);
+                    Rotations.of(model.matrix(reach.parent), parentFrame).mul(reach.constraint.parentRotation);
                     reach.add(angles.set(parentFrame, childFrame));
                 }
                 frames++;

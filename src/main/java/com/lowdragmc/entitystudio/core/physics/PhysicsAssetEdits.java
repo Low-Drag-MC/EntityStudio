@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.physics;
 
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -179,10 +181,9 @@ public final class PhysicsAssetEdits {
             Matrix4f childBind = skeleton.bindComponentTransform(child, new Matrix4f(), scratch);
             Matrix4f parentBind = skeleton.bindComponentTransform(above, new Matrix4f(), scratch);
             Matrix4f joint = childBind.translate(old.childPosition).rotate(old.childRotation);
-            Matrix4f inParent = parentBind.invertAffine().mul(joint);
+            Matrix4f inParent = AffineInverse.invert(parentBind).mul(joint);
             inParent.getTranslation(copy.parentPosition);
-            copy.parentRotation.set(
-                    inParent.getUnnormalizedRotation(new Quaternionf()).normalize());
+            copy.parentRotation.set(Rotations.of(inParent, new Quaternionf()).normalize());
         }
         return copy;
     }

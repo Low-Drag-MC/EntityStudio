@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -368,7 +369,7 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
 
     private static void decompose(Matrix4f m, Vector3f t, Quaternionf q, Vector3f scale) {
         m.getTranslation(t);
-        m.getUnnormalizedRotation(q).normalize();
+        Rotations.of(m, q).normalize();
         if (scale != null) {
             m.getScale(scale);
         }

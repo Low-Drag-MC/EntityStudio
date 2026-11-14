@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.physics;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
@@ -99,12 +101,12 @@ public final class ConstraintEdits {
         if (child < 0 || parent < 0) {
             return;
         }
-        Matrix4f relative = bind(skeleton, parent).invertAffine().mul(bind(skeleton, child));
+        Matrix4f relative = AffineInverse.invert(bind(skeleton, parent)).mul(bind(skeleton, child));
         if (parts.contains(Snap.PARENT_POSITION)) {
             relative.getTranslation(constraint.parentPosition);
         }
         if (parts.contains(Snap.PARENT_ROTATION)) {
-            constraint.parentRotation.set(relative.getUnnormalizedRotation(new Quaternionf()));
+            constraint.parentRotation.set(Rotations.of(relative, new Quaternionf()));
         }
     }
 
@@ -137,7 +139,7 @@ public final class ConstraintEdits {
                 new Matrix4f(parentBind).translate(constraint.parentPosition).rotate(constraint.parentRotation);
         Matrix4f childFrame =
                 bind(skeleton, child).translate(constraint.childPosition).rotate(constraint.childRotation);
-        Matrix4f relative = new Matrix4f(parentFrame).invertAffine().mul(childFrame);
+        Matrix4f relative = AffineInverse.of(parentFrame, new Matrix4f()).mul(childFrame);
         // the new axes as the old frame sees them: x = old y, y = old z, z = old x (UE's CycleMatrixRows)
         Quaternionf cycle = new Quaternionf().setFromNormalized(new Matrix3f(0, 1, 0, 0, 0, 1, 1, 0, 0));
         constraint.parentRotation.mul(cycle).normalize();
@@ -147,9 +149,9 @@ public final class ConstraintEdits {
     }
 
     private static void setChildFrame(PhysicsConstraint constraint, Skeleton skeleton, int child, Matrix4f world) {
-        Matrix4f local = bind(skeleton, child).invertAffine().mul(world);
+        Matrix4f local = AffineInverse.invert(bind(skeleton, child)).mul(world);
         local.getTranslation(constraint.childPosition);
-        constraint.childRotation.set(local.getUnnormalizedRotation(new Quaternionf()));
+        constraint.childRotation.set(Rotations.of(local, new Quaternionf()));
     }
 
     private static Matrix4f bind(Skeleton skeleton, int joint) {
@@ -329,11 +331,10 @@ public final class ConstraintEdits {
         if (child < 0 || parent < 0) {
             return new Quaternionf();
         }
-        Quaternionf parentFrame = bind(skeleton, parent)
-                .getUnnormalizedRotation(new Quaternionf())
-                .mul(constraint.parentRotation);
+        Quaternionf parentFrame =
+                Rotations.of(bind(skeleton, parent), new Quaternionf()).mul(constraint.parentRotation);
         Quaternionf childFrame =
-                bind(skeleton, child).getUnnormalizedRotation(new Quaternionf()).mul(constraint.childRotation);
+                Rotations.of(bind(skeleton, child), new Quaternionf()).mul(constraint.childRotation);
         return parentFrame.invert().mul(childFrame).normalize();
     }
 

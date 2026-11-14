@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 import com.lowdragmc.entitystudio.client.fx.BoneAnchor;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.gui.editor.clip.AdditiveBake;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.math.ITransform;
@@ -148,7 +150,7 @@ public final class NotifyOffsetHandle implements ITransform {
     @Override
     public Quaternionf rotation() {
         anchored();
-        return anchorMatrix.getUnnormalizedRotation(new Quaternionf()).mul(localRotation());
+        return Rotations.of(anchorMatrix, new Quaternionf()).mul(localRotation());
     }
 
     @Override
@@ -157,7 +159,7 @@ public final class NotifyOffsetHandle implements ITransform {
             return;
         }
         anchored();
-        Vector3f local = anchorMatrix.invert(scratch).transformPosition(new Vector3f(worldPosition));
+        Vector3f local = AffineInverse.of(anchorMatrix, scratch).transformPosition(new Vector3f(worldPosition));
         placed.setLocationOffset(local);
         changed.run();
     }
@@ -168,7 +170,7 @@ public final class NotifyOffsetHandle implements ITransform {
             return;
         }
         anchored();
-        Quaternionf anchorRotation = anchorMatrix.getUnnormalizedRotation(new Quaternionf());
+        Quaternionf anchorRotation = Rotations.of(anchorMatrix, new Quaternionf());
         Quaternionf local =
                 anchorRotation.invert().mul(worldRotation, new Quaternionf()).normalize();
         float[] euler = AdditiveBake.quaternionToEuler(local);

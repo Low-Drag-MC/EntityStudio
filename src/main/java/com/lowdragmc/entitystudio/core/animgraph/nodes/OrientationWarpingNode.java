@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -540,7 +542,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         locomotionDirection.eval(instance, s.v1);
         if (s.v1.lengthSquared() > IkMath.KINDA_SMALL * IkMath.KINDA_SMALL) {
             // the pin is a world direction; the pose is the rig's, so it comes back to the rig
-            s.m0.set(instance.rigToWorld()).invert().transformDirection(s.locomotionForward.set(s.v1));
+            AffineInverse.of(instance.rigToWorld(), s.m0).transformDirection(s.locomotionForward.set(s.v1));
         } else {
             float radians = (float) Math.toRadians(IkMath.normalizeAngleDegrees(locomotionAngle.eval(instance)));
             // forward is -Z in this project's rig space, as it is for every model it imports
@@ -625,7 +627,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
             rotationAbout(s.axis, angle, s.pivot, s.turnDelta[i], s.m2);
             s.m1.mulLocal(s.turnDelta[i]);
             model.matrix(turn.joint).getScale(s.scale);
-            s.m1.getUnnormalizedRotation(s.rotation).normalize();
+            Rotations.of(s.m1, s.rotation).normalize();
             s.m1.getTranslation(s.v0);
             out.add(turn.joint).translationRotateScale(s.v0, s.rotation, s.scale);
         }

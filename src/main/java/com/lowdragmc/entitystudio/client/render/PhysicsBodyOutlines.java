@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.gui.editor.physics.BodyLines;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -198,7 +199,7 @@ public final class PhysicsBodyOutlines {
                 continue;
             }
             PhysicsAssetInstance bodies = sim.bodies();
-            Matrix4d worldToModel = sim.modelToWorld(new Matrix4d()).invertAffine();
+            Matrix4d worldToModel = AffineInverse.invert(sim.modelToWorld(new Matrix4d()));
             Matrix4d place = new Matrix4d();
             Vector3d at = new Vector3d();
             Quaternionf turn = new Quaternionf();

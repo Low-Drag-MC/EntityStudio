@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
@@ -54,6 +55,6 @@ public interface FxAnchor {
     static void place(
             Matrix4fc world, Vector3fc offset, Quaternionfc rotation, Vector3f position, Quaternionf orientation) {
         world.transformPosition(offset, position);
-        world.getUnnormalizedRotation(orientation).mul(rotation);
+        Rotations.of(world, orientation).mul(rotation);
     }
 }

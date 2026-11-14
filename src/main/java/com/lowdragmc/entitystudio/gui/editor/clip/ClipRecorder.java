@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
@@ -379,10 +381,11 @@ public final class ClipRecorder {
             return false;
         }
         Matrix4f world = new Matrix4f(transform.localToWorld());
-        Matrix4f local = transform.parentSpace(new Matrix4f()).invert().mul(world);
+        Matrix4f local =
+                AffineInverse.invert(transform.parentSpace(new Matrix4f())).mul(world);
         local.getTranslation(translation);
         local.getScale(scale);
-        local.getUnnormalizedRotation(rotation).normalize();
+        Rotations.of(local, rotation).normalize();
         return true;
     }
 

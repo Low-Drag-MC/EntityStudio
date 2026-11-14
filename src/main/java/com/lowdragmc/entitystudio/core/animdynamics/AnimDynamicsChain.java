@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.core.animdynamics;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -629,10 +631,10 @@ public final class AnimDynamicsChain {
             if (parent < 0) {
                 scratchMatrix.set(model.matrix(joint));
             } else {
-                scratchMatrix.set(model.matrix(parent)).invertAffine().mul(model.matrix(joint));
+                AffineInverse.of(model.matrix(parent), scratchMatrix).mul(model.matrix(joint));
             }
             scratchMatrix.getTranslation(scratchA);
-            scratchMatrix.getUnnormalizedRotation(scratchQ);
+            Rotations.of(scratchMatrix, scratchQ);
             float length = scratchQ.lengthSquared();
             if (length > 1.0E-12f && Float.isFinite(length)) {
                 scratchQ.normalize();
@@ -702,7 +704,7 @@ public final class AnimDynamicsChain {
 
     /** The rotation of a model matrix that may carry a scale, as a unit quaternion. */
     private static Quaternionf rotationOf(Matrix4f matrix, Quaternionf dest) {
-        matrix.getUnnormalizedRotation(dest);
+        Rotations.of(matrix, dest);
         float length = dest.lengthSquared();
         if (length > 1.0E-12f && Float.isFinite(length)) {
             dest.normalize();

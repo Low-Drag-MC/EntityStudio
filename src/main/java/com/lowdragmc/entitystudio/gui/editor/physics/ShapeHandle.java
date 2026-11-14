@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.gui.editor.physics;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -125,7 +127,7 @@ final class ShapeHandle implements ITransform {
     }
 
     private Quaternionf boneRotation(String bone) {
-        return boneWorld.apply(bone).getUnnormalizedRotation(new Quaternionf()).normalize();
+        return Rotations.of(boneWorld.apply(bone), new Quaternionf()).normalize();
     }
 
     // ------------------------------------------------------------------ writing: every selected shape
@@ -147,7 +149,7 @@ final class ShapeHandle implements ITransform {
                 return;
             }
             Vector3f moved = bone.transformPosition(new Vector3f(was.center)).add(delta);
-            new Matrix4f(bone).invertAffine().transformPosition(moved, shape.center);
+            AffineInverse.of(bone, new Matrix4f()).transformPosition(moved, shape.center);
             edited(each);
         });
     }

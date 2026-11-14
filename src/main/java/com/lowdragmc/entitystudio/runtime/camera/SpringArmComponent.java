@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.camera;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -355,8 +356,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
                 tree(), partialTicks, placed.position.x, placed.position.y, placed.position.z, new Matrix4f());
         float scale = endScale();
         // origin at the end itself, so the level-sized numbers cancel before anything is a float
-        return dest.set(rig)
-                .invert()
+        return AffineInverse.of(rig, dest)
                 .mul(new Matrix4f()
                         .translationRotateScale(
                                 0f,

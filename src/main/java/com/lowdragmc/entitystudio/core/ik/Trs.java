@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.ik;
 
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
@@ -48,7 +49,7 @@ public final class Trs {
     /** From an affine matrix: the translation, the rotation normalised out of it, and the scale. */
     public Trs set(Matrix4fc m) {
         m.getTranslation(translation);
-        m.getUnnormalizedRotation(rotation).normalize();
+        Rotations.of(m, rotation).normalize();
         m.getScale(scale);
         return this;
     }

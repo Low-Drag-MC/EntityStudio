@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -165,7 +167,7 @@ public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
         if (s.target.isValid()) {
             model.matrix(s.target.index()).transformPosition(target);
         } else {
-            instance.rigToWorld().invertAffine(s.worldToRig).transformPosition(target);
+            AffineInverse.of(instance.rigToWorld(), s.worldToRig).transformPosition(target);
         }
 
         // a target that moved past the threshold starts a new swing from the old one
@@ -207,7 +209,7 @@ public final class LookAtNode extends SkeletalControlNode<LookAtNode.Bound> {
 
         // ModifyPoseFromDeltaRotation: the delta in front of the bone's rotation
         bone.getTranslation(s.boneTranslation);
-        bone.getUnnormalizedRotation(s.boneRotation).normalize();
+        Rotations.of(bone, s.boneRotation).normalize();
         bone.getScale(s.boneScale);
         s.delta.mul(s.boneRotation, s.boneRotation).normalize();
         out.add(joint).translationRotateScale(s.boneTranslation, s.boneRotation, s.boneScale);

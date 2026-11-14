@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -195,7 +196,7 @@ public final class LimitHandles {
      */
     @Nullable
     private Vector3f onPlane(Vector3f origin, Vector3f direction) {
-        Matrix4f toFrame = new Matrix4f(frame).invertAffine();
+        Matrix4f toFrame = AffineInverse.of(frame, new Matrix4f());
         Vector3f o = toFrame.transformPosition(new Vector3f(origin));
         Vector3f d = toFrame.transformDirection(new Vector3f(direction));
         Vector3f normal =

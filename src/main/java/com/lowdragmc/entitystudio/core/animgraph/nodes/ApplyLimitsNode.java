@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.ik.AngularLimit;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -135,7 +136,7 @@ public final class ApplyLimitsNode extends SkeletalControlNode<ApplyLimitsNode.B
             AngularRangeLimit limit = limits.get(i);
             local.getRotation(joint, s.rotation);
             // the range is measured from the bind rotation, as Unreal's from GetRefPoseTransform
-            skeleton.bindTransform(joint, s.local).getUnnormalizedRotation(s.bind);
+            Rotations.of(skeleton.bindTransform(joint, s.local), s.bind);
             s.bind.normalize();
             s.min.set(limit.limitMin).add(limit.offset);
             s.max.set(limit.limitMax).add(limit.offset);

@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
@@ -133,7 +135,7 @@ public final class PoseFollow {
         capture.baseY = originY + t.y;
         capture.baseZ = originZ + t.z;
         // the volume under its joint: (rig x joint) inverse x volume
-        b.set(rig).mul(pose.matrix(joint)).invert().mul(volume);
+        AffineInverse.invert(b.set(rig).mul(pose.matrix(joint))).mul(volume);
         decompose(b, capture.tailTranslation, capture.tailRotation, capture.tailScale);
         capture.valid = true;
     }
@@ -180,7 +182,7 @@ public final class PoseFollow {
         dest[0] = from.baseX + (to.baseX - from.baseX) * alpha + t.x;
         dest[1] = from.baseY + (to.baseY - from.baseY) * alpha + t.y;
         dest[2] = from.baseZ + (to.baseZ - from.baseZ) * alpha + t.z;
-        a.getUnnormalizedRotation(rotation);
+        Rotations.of(a, rotation);
         if (rotation.lengthSquared() > 1.0E-12f) {
             rotation.normalize();
         }
@@ -188,13 +190,13 @@ public final class PoseFollow {
     }
 
     /**
-     * A matrix's translation, turn and size. {@code getUnnormalizedRotation} then normalised: an imported rig carries
-     * a scale, and a turn read off a scaled matrix is not unit length.
+     * A matrix's translation, turn and size, the turn normalised: an imported rig carries a scale, and a turn read off
+     * a scaled matrix is not unit length.
      */
     private static void decompose(Matrix4fc matrix, Vector3f translation, Quaternionf rotation, Vector3f scale) {
         matrix.getTranslation(translation);
         matrix.getScale(scale);
-        matrix.getUnnormalizedRotation(rotation);
+        Rotations.of(matrix, rotation);
         if (rotation.lengthSquared() > 1.0E-12f) {
             rotation.normalize();
         } else {

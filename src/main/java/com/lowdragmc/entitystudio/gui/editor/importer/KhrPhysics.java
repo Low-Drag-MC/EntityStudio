@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import com.lowdragmc.entitystudio.core.physics.gen.ShapeFitter;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import de.javagl.jgltf.model.AccessorModel;
 import de.javagl.jgltf.model.MeshModel;
 import de.javagl.jgltf.model.MeshPrimitiveModel;
@@ -395,7 +397,7 @@ final class KhrPhysics {
                     "Collider " + name(node) + " is scaled to nothing along an axis; it was left out.");
             return null;
         }
-        Matrix4f fromGeometry = c.globalOf(geometry).invertAffine(new Matrix4f());
+        Matrix4f fromGeometry = AffineInverse.of(c.globalOf(geometry), new Matrix4f());
         List<NodeModel> pending = new ArrayList<>(List.of(geometry));
         while (!pending.isEmpty()) {
             NodeModel at = pending.removeLast();
@@ -845,14 +847,14 @@ final class KhrPhysics {
     private Matrix4f boneFromModel(String bone) {
         Matrix4f model = c.bindMatrix(c.skeleton.indexOf(bone));
         Vector3f at = model.getTranslation(new Vector3f());
-        Quaternionf turn = model.getUnnormalizedRotation(new Quaternionf()).conjugate();
+        Quaternionf turn = Rotations.of(model, new Quaternionf()).conjugate();
         return new Matrix4f().scaling(1 / scaleOf(model)).rotate(turn).translate(-at.x, -at.y, -at.z);
     }
 
     private void inBone(String bone, Vector3f at, Quaternionf turn, Vector3f position, Quaternionf rotation) {
         Matrix4f model = c.bindMatrix(c.skeleton.indexOf(bone));
         boneFromModel(bone).transformPosition(at, position);
-        model.getUnnormalizedRotation(rotation).conjugate().mul(turn).normalize();
+        Rotations.of(model, rotation).conjugate().mul(turn).normalize();
     }
 
     /**

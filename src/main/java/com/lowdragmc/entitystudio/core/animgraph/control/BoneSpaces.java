@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.control;
 
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import org.joml.Matrix4f;
 
 /**
@@ -40,10 +41,10 @@ public final class BoneSpaces {
             case ParentBoneSpace -> {
                 int parent = skeleton.joint(joint).parent();
                 if (parent >= 0) {
-                    model.matrix(parent).invertAffine(scratch).mulAffine(inOut, inOut);
+                    AffineInverse.of(model.matrix(parent), scratch).mulAffine(inOut, inOut);
                 }
             }
-            case BoneSpace -> model.matrix(joint).invertAffine(scratch).mulAffine(inOut, inOut);
+            case BoneSpace -> AffineInverse.of(model.matrix(joint), scratch).mulAffine(inOut, inOut);
         }
     }
 
@@ -57,7 +58,7 @@ public final class BoneSpaces {
             BoneControlSpace space,
             Matrix4f scratch) {
         switch (space) {
-            case WorldSpace -> rigToWorld.invertAffine(scratch).mulAffine(inOut, inOut);
+            case WorldSpace -> AffineInverse.of(rigToWorld, scratch).mulAffine(inOut, inOut);
             case ComponentSpace -> {}
             case ParentBoneSpace -> {
                 int parent = skeleton.joint(joint).parent();

@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -536,7 +537,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         Matrix4f place = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
         Vector3f t = place.getTranslation(new Vector3f());
         // JOML's "normalized" one takes the axes as unit length already: on a scaled object, not a unit quaternion
-        Quaternionf turn = place.getUnnormalizedRotation(new Quaternionf());
+        Quaternionf turn = Rotations.of(place, new Quaternionf());
         if (!t.isFinite() || !turn.isFinite()) {
             return null;
         }

@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
@@ -383,7 +384,7 @@ final class ChainPresetPreview extends UIElement {
             return;
         }
         PhysicsAssetInstance bodies = sim.bodies();
-        sim.modelToWorld(worldToModel).invertAffine();
+        AffineInverse.invert(sim.modelToWorld(worldToModel));
         float cx = centreX(), cy = centreY();
         for (int i = 0; i < bodies.bodyCount(); i++) {
             Body body = bodies.body(i);

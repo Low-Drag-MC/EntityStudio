@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.animgraph.control.ModifyBoneSettings;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -148,7 +149,7 @@ public final class ModifyBoneNode extends SkeletalControlNode<ModifyBoneNode.Bou
 
     private static void decompose(Matrix4f m, Bound state) {
         m.getTranslation(state.t);
-        m.getUnnormalizedRotation(state.q).normalize();
+        Rotations.of(m, state.q).normalize();
         m.getScale(state.s);
     }
 

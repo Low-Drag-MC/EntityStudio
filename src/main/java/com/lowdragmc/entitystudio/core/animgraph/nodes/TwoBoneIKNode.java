@@ -12,6 +12,8 @@ import com.lowdragmc.entitystudio.core.ik.TwoBoneIK;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -226,7 +228,7 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
         if (!settings.allowTwist) {
             int upperParent = skeleton.joint(upper).parent();
             if (upperParent >= 0) {
-                model.matrix(upperParent).getUnnormalizedRotation(s.parentRot).normalize();
+                Rotations.of(model.matrix(upperParent), s.parentRot).normalize();
                 removeTwist(s, s.parentRot, s.rootRot, s.upperLocalRot);
             }
             removeTwist(s, s.rootRot, s.jointRot, s.lowerLocalRot);
@@ -269,7 +271,7 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
                 Matrix4f boneMatrix = model.matrix(bone.index());
                 boneMatrix.transformPosition(offset, outPos);
                 if (outRot != null) {
-                    boneMatrix.getUnnormalizedRotation(outRot).normalize();
+                    Rotations.of(boneMatrix, outRot).normalize();
                 }
             }
             case ParentBoneSpace -> {
@@ -284,14 +286,14 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
                     // the identity, TakeRotationFromEffectorSpace pinned the end bone to the rig's own axes instead of
                     // turning with the bone the target hangs from
                     if (parent >= 0) {
-                        model.matrix(parent).getUnnormalizedRotation(outRot).normalize();
+                        Rotations.of(model.matrix(parent), outRot).normalize();
                     } else {
                         outRot.identity();
                     }
                 }
             }
             case WorldSpace -> {
-                instance.rigToWorld().invertAffine(s.m).transformPosition(offset, outPos);
+                AffineInverse.of(instance.rigToWorld(), s.m).transformPosition(offset, outPos);
                 if (outRot != null) {
                     outRot.identity();
                 }
@@ -325,7 +327,7 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
 
     private static void decompose(Matrix4f m, Vector3f t, Quaternionf q, Vector3f scale) {
         m.getTranslation(t);
-        m.getUnnormalizedRotation(q).normalize();
+        Rotations.of(m, q).normalize();
         m.getScale(scale);
     }
 

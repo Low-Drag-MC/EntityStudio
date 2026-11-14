@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
 import com.lowdragmc.minebox3d.mc.CollisionCategories;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
@@ -292,7 +293,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 || source.physicsType == PhysicsType.DEFAULT && settings.simulate;
         Vector3d position = boneToWorld.getTranslation(new Vector3d());
         Quaternionf rotation = new Quaternionf();
-        new Matrix4f(boneToWorld).getUnnormalizedRotation(rotation);
+        Rotations.of(boneToWorld, rotation);
         // made moving whatever it will be: Box3D weighs only a moving body's shapes, and what a following one weighs is
         // read off it too (UE's kinematic bodies keep their mass)
         BodyDef def = new BodyDef()
@@ -980,7 +981,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         Quaternionf rotation = new Quaternionf();
         for (int k = 0; k < kinematicBodies.length; k++) {
             boneToWorld(pose, jointOf[kinematicBodies[k]], modelToWorld, bone);
-            new Matrix4f(bone).getUnnormalizedRotation(rotation);
+            Rotations.of(bone, rotation);
             int o = k * BodyBatch.TRANSFORM;
             kinematicTargets[o] = bone.m30();
             kinematicTargets[o + 1] = bone.m31();

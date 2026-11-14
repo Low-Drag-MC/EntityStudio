@@ -5,7 +5,9 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -317,8 +319,7 @@ public class ESObject implements ESTarget, Destroyable {
 
     /** How this object is turned in the level — a fresh quaternion. */
     public Quaternionf levelRotation(float partialTicks) {
-        return levelMatrix(new Matrix4f(), partialTicks)
-                .getUnnormalizedRotation(new Quaternionf())
+        return Rotations.of(levelMatrix(new Matrix4f(), partialTicks), new Quaternionf())
                 .normalize();
     }
 
@@ -722,10 +723,11 @@ public class ESObject implements ESTarget, Destroyable {
             // against the space the local TRS is expressed in, which for a mount is the joint's basis and not the new
             // parent's world: inverting the parent's world would bake the joint matrix into the local TRS, and the
             // mount branch would apply it a second time on the next frame
-            Matrix4f local = transform.parentSpace(new Matrix4f()).invert().mul(world);
+            Matrix4f local =
+                    AffineInverse.invert(transform.parentSpace(new Matrix4f())).mul(world);
             local.getTranslation(transform.localPosition());
             local.getScale(transform.localScale());
-            local.getUnnormalizedRotation(transform.localRotation()).normalize();
+            Rotations.of(local, transform.localRotation()).normalize();
         }
         // last, once the parent chain, the shape counters and the transform have settled, so no component is told
         // anything about a half-reparented tree. Here rather than at the call sites: reparenting moves whole subtrees

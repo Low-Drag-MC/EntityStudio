@@ -113,6 +113,29 @@ public final class RigidBodyNodeGameTest {
             }
         }
 
+        /** The bind pose with the root, so every bone, scaled by {@code scale}. */
+        void scaled(float scale) {
+            LocalPose local = new LocalPose(skeleton.jointCount());
+            skeleton.copyBindPoseTo(local);
+            local.setScale(0, scale, scale, scale);
+            input.computeFrom(skeleton, local);
+        }
+
+        /** How far apart the bodies on two bones are, in the world; NaN without both. */
+        double apart(String one, String other) {
+            var bodies = sim.bodies();
+            Vector3d a = null, b = null;
+            for (int i = 0; bodies != null && i < bodies.bodyCount(); i++) {
+                String bone = skeleton.joint(bodies.boneOf(i)).name();
+                if (bone.equals(one)) {
+                    a = bodies.body(i).position(new Vector3d());
+                } else if (bone.equals(other)) {
+                    b = bodies.body(i).position(new Vector3d());
+                }
+            }
+            return a == null || b == null ? Double.NaN : a.distance(b);
+        }
+
         boolean written(String bone) {
             return out.slot(skeleton.indexOf(bone)) >= 0;
         }
@@ -302,6 +325,45 @@ public final class RigidBodyNodeGameTest {
                     helper,
                     "evaluated again, made again from the animation: " + run.offset("braid_5"),
                     run.sim.isRunning() && run.offset("braid_5").length() < 1e-3f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The snow sword's special hides the whole body by scaling every bone to 0 for half a second. A rotation read off such
+     * a bone was NaN; the world faulted and was made again from that pose with NaN in it, and the braid was never simulated
+     * again. Both lengths: what the frame after it finds depends on whether the last hidden frame faulted or made again.
+     * In the base bone's space, the hidden bone's space is no space: the bodies were carried into one point.
+     */
+    @GameTest(template = "empty", batch = "es_rigid_body_hidden")
+    @PrefixGameTestTemplate(false)
+    public static void scaledToNothingForAWhileTheBraidIsSimulatedAgainAfter(GameTestHelper helper) {
+        for (RigidBodySimulationSpace space : RigidBodySimulationSpace.values()) {
+            for (int hidden : new int[] {29, 30}) {
+                try (Run run = new Run(space)) {
+                    run.frame();
+                    run.frames(10, 0.05);
+                    double length = run.apart("braid_1", "braid_5");
+                    double least = length;
+                    run.scaled(0);
+                    for (int i = 0; i < hidden; i++) {
+                        run.frames(1, 0.05);
+                        least = Math.min(least, run.apart("braid_1", "braid_5"));
+                    }
+                    run.scaled(1);
+                    run.frames(90, 0);
+                    Vector3f tip = run.offset("braid_5");
+                    assertTrue(
+                            helper,
+                            space + ", hidden " + hidden + " frames: the braid is simulated again and hangs: " + tip,
+                            run.sim.isRunning() && run.written("braid_5") && tip.isFinite() && tip.length() < 0.1f);
+                    assertTrue(
+                            helper,
+                            space + ", hidden " + hidden + " frames: the braid kept its length while hidden: " + least
+                                    + " of " + length,
+                            least > length / 2);
+                }
+            }
         }
         helper.succeed();
     }

@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -107,12 +109,11 @@ public final class ObserveBoneNode extends SkeletalControlNode<ObserveBoneNode.O
         BoneSpaces.toBoneSpace(instance.rigToWorld(), skeleton, model, transform, joint, displaySpace, state.scratch);
         if (relativeToRefPose) {
             // GetRelativeTransform(ref) — ref⁻¹ × transform in our convention
-            skeleton.bindTransform(joint, state.reference)
-                    .invertAffine(state.scratch)
+            AffineInverse.of(skeleton.bindTransform(joint, state.reference), state.scratch)
                     .mulAffine(transform, transform);
         }
         transform.getTranslation(state.translation);
-        transform.getUnnormalizedRotation(state.rotation).normalize();
+        Rotations.of(transform, state.rotation).normalize();
         transform.getScale(state.scale);
         state.observed = true;
     }

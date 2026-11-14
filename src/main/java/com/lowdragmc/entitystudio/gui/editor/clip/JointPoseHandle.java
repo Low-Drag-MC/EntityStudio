@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
@@ -226,7 +228,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         Matrix4f world = recorder.jointWorld(jointName, new Matrix4f());
         return world == null
                 ? new Quaternionf()
-                : world.getUnnormalizedRotation(new Quaternionf()).normalize();
+                : Rotations.of(world, new Quaternionf()).normalize();
     }
 
     // ------------------------------------------------------------------ writing
@@ -271,7 +273,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         if (parent == null || !read()) {
             return;
         }
-        Vector3f local = parent.invert().transformPosition(new Vector3f(worldPosition));
+        Vector3f local = AffineInverse.invert(parent).transformPosition(new Vector3f(worldPosition));
         recorder.pose(jointName, local, localRotation, localScale, ClipDocument.AdditivePath.TRANSLATION);
     }
 
@@ -284,8 +286,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         if (parent == null || !read()) {
             return;
         }
-        Quaternionf parentRotation =
-                parent.getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf parentRotation = Rotations.of(parent, new Quaternionf()).normalize();
         Quaternionf local = parentRotation.invert().mul(worldRotation, new Quaternionf());
         recorder.pose(jointName, localPosition, local, localScale, ClipDocument.AdditivePath.ROTATION);
     }

@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.function.Consumer;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -328,10 +330,10 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
                 model.set(writes.transform(slot));
                 Matrix4f local = model;
                 if (parent >= 0) {
-                    local = s.model.matrix(parent).invertAffine(s.scratch).mulAffine(model, s.scratch);
+                    local = AffineInverse.of(s.model.matrix(parent), s.scratch).mulAffine(model, s.scratch);
                 }
                 local.getTranslation(s.translation);
-                local.getUnnormalizedRotation(s.rotation).normalize();
+                Rotations.of(local, s.rotation).normalize();
                 local.getScale(s.scale);
                 out.setTranslation(joint, s.translation.x, s.translation.y, s.translation.z);
                 out.setRotation(joint, s.rotation.x, s.rotation.y, s.rotation.z, s.rotation.w);

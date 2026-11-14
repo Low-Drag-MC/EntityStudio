@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.core.clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.ArrayList;
 import java.util.List;
 import org.joml.Matrix4f;
@@ -28,10 +30,10 @@ public final class ClipBinding {
         this.trackToJoint = trackToJoint;
         this.rootJoint = rootJoint;
         this.rootBasis = rootBasis;
-        this.rootBasisInverse = new Matrix4f(rootBasis).invert();
+        this.rootBasisInverse = AffineInverse.of(rootBasis, new Matrix4f());
         // unnormalized: the basis is scaled (a Mixamo Armature's by 0.01), and JOML's "normalized"
         // is an assumption about the matrix, not something it does
-        this.rootBasisRotation = rootBasis.getUnnormalizedRotation(new Quaternionf());
+        this.rootBasisRotation = Rotations.of(rootBasis, new Quaternionf());
         this.unresolved = List.copyOf(unresolved);
     }
 

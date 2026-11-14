@@ -17,6 +17,8 @@ import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
@@ -605,12 +607,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
         host.modelToWorld(modelToWorld, 1f);
         Matrix4d bone = modelToWorld.mul(new Matrix4d(pose.matrix(joint)), new Matrix4d());
-        running.body(body)
-                .setTransform(
-                        bone.m30(),
-                        bone.m31(),
-                        bone.m32(),
-                        new Matrix4f(bone).getUnnormalizedRotation(new Quaternionf()));
+        running.body(body).setTransform(bone.m30(), bone.m31(), bone.m32(), Rotations.of(bone, new Quaternionf()));
     }
 
     // ---- pushing ---------------------------------------------------------------------------------------------------
@@ -900,7 +897,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             return;
         }
         host.modelToWorld(modelToWorld, 1f);
-        Matrix4d move = new Matrix4d(modelToWorld).mul(new Matrix4d(before).invertAffine());
+        Matrix4d move = new Matrix4d(modelToWorld).mul(AffineInverse.of(before, new Matrix4d()));
         Quaternionf by = new Matrix4f(move).getNormalizedRotation(new Quaternionf());
         Vector3d at = new Vector3d();
         Quaternionf turn = new Quaternionf();
@@ -1561,15 +1558,14 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             }
             Matrix4f child = pose.matrix(running.boneOf(pull.body));
             if (pull.above >= 0) {
-                pose.matrix(running.boneOf(pull.above))
-                        .getUnnormalizedRotation(turnTo)
+                Rotations.of(pose.matrix(running.boneOf(pull.above)), turnTo)
                         .conjugate()
-                        .mul(child.getUnnormalizedRotation(new Quaternionf()));
+                        .mul(Rotations.of(child, new Quaternionf()));
                 at.zero();
             } else {
-                modelToWorld.mul(new Matrix4d(child), bone);
+                bone.set(child).mulLocal(modelToWorld);
                 bone.getTranslation(at);
-                new Matrix4f(bone).getUnnormalizedRotation(turnTo);
+                Rotations.of(bone, turnTo);
             }
             velocity.zero();
             spin.zero();
@@ -1639,8 +1635,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             if (child <= 0 || parent < 0 || !isBelow(skeleton, child, parent)) {
                 continue;
             }
-            pose.matrix(parent).getUnnormalizedRotation(a).mul(source.parentRotation);
-            pose.matrix(child).getUnnormalizedRotation(b).mul(source.childRotation);
+            Rotations.of(pose.matrix(parent), a).mul(source.parentRotation);
+            Rotations.of(pose.matrix(child), b).mul(source.childRotation);
             a.conjugate().mul(b);
             int o = i * 4;
             float same = a.x * jointAims[o] + a.y * jointAims[o + 1] + a.z * jointAims[o + 2] + a.w * jointAims[o + 3];
@@ -2115,8 +2111,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
         float partial = scene.partialTick();
         host.modelToWorld(modelToWorld, partial);
-        modelToWorld.invertAffine(worldToModel);
-        worldToModelF.set(worldToModel).getUnnormalizedRotation(toModel);
+        AffineInverse.of(modelToWorld, worldToModel);
+        Rotations.of(worldToModelF.set(worldToModel), toModel);
         if (places.length != pose.size()) {
             places = new Matrix4f[pose.size()];
             animationPlaces = new Matrix4f[pose.size()];
@@ -2163,8 +2159,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                 physicsAt.set((float) bodyAt.x, (float) bodyAt.y, (float) bodyAt.z);
                 if (parent >= 0) {
                     Matrix4f parentPlace = place(skeleton, local, parent);
-                    parentPlace.invertAffine(parentInverse).transformPosition(physicsAt);
-                    parentPlace.getUnnormalizedRotation(parentTurn).conjugate().mul(modelTurn, modelTurn);
+                    AffineInverse.of(parentPlace, parentInverse).transformPosition(physicsAt);
+                    Rotations.of(parentPlace, parentTurn).conjugate().mul(modelTurn, modelTurn);
                 }
                 at.lerp(physicsAt, weight);
                 turn.nlerp(modelTurn, weight);

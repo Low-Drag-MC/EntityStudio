@@ -18,7 +18,9 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Colors;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import de.javagl.jgltf.model.*;
 import de.javagl.jgltf.model.io.GltfModelReader;
 import java.io.File;
@@ -1045,8 +1047,7 @@ public final class GltfImporter implements ModelImporter {
             if (own[0] == null && own[1] == null && own[2] == null) {
                 return false; // this clip leaves it at its bind pose already
             }
-            Matrix4f unbind =
-                    localMatrix(helper, bind, new Track[3], 0f, new Matrix4f()).invertAffine();
+            Matrix4f unbind = AffineInverse.invert(localMatrix(helper, bind, new Track[3], 0f, new Matrix4f()));
             Matrix4f parent = new Matrix4f();
             Matrix4f local = new Matrix4f();
             Vector3f t = new Vector3f();
@@ -1071,7 +1072,7 @@ public final class GltfImporter implements ModelImporter {
                     local.getScale(s);
                     // unnormalized: JOML's "normalized" assumes unit columns, and a joint scaled 1.65 read that way
                     // turned 12° wrong
-                    local.getUnnormalizedRotation(q);
+                    Rotations.of(local, q);
                     translation[k * 3] = t.x;
                     translation[k * 3 + 1] = t.y;
                     translation[k * 3 + 2] = t.z;
@@ -1507,7 +1508,7 @@ public final class GltfImporter implements ModelImporter {
 
             // unnormalized (see decompose): a Mixamo Armature's basis is a hundredth the size, and read as unit
             // columns its quarter turn came out as 2°, so no heading was lifted
-            Quaternionf parentRot = toModel.getUnnormalizedRotation(new Quaternionf());
+            Quaternionf parentRot = Rotations.of(toModel, new Quaternionf());
             Quaternionf parentInv = new Quaternionf(parentRot).conjugate();
             float[] times = rotation.copyTimes();
             float[] local = rotation.copyValues();

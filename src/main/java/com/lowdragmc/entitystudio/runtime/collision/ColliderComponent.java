@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
@@ -1572,7 +1573,7 @@ public class ColliderComponent extends ESComponent {
             return;
         }
         solidFrame.getTranslation(solidPosition);
-        solidFrame.getUnnormalizedRotation(solidTurn);
+        Rotations.of(solidFrame, solidTurn);
         if (solidTurn.lengthSquared() > 1.0E-12f) {
             solidTurn.normalize();
         }
@@ -1969,7 +1970,7 @@ public class ColliderComponent extends ESComponent {
         drawnThisFrame = isCollisionEnabled() && placeInWorld(world, FrameTime.partialTicks(), drawnOrigin);
         if (drawnThisFrame) {
             world.getTranslation(drawnPosition);
-            world.getUnnormalizedRotation(drawnOrientation);
+            Rotations.of(world, drawnOrientation);
             if (drawnOrientation.lengthSquared() > 1.0E-12f) {
                 drawnOrientation.normalize();
             }
@@ -2215,9 +2216,9 @@ public class ColliderComponent extends ESComponent {
             return;
         }
         world.getTranslation(position);
-        // getUnnormalizedRotation + normalize: an imported model carries a scale, and Box3D asserts on
+        // read for a scale, then normalised: an imported model carries a scale, and Box3D asserts on
         // a quaternion that is not unit length
-        world.getUnnormalizedRotation(orientation);
+        Rotations.of(world, orientation);
         if (orientation.lengthSquared() > 1.0E-12f) {
             orientation.normalize();
         }

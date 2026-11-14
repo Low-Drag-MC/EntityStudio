@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -74,7 +75,7 @@ public final class LimbChain {
             first = lower;
             joints[count++] = lower;
             // the marker's bind position, in the lower bone's bind frame
-            skeleton.bindComponentTransform(lower, scratchA, scratchB).invertAffine();
+            AffineInverse.invert(skeleton.bindComponentTransform(lower, scratchA, scratchB));
             skeleton.bindComponentTransform(end, scratchB, scratchC);
             scratchB.getTranslation(tailLocal);
             scratchA.transformPosition(tailLocal);

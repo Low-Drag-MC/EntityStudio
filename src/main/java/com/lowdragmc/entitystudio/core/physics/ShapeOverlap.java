@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -26,7 +27,7 @@ public final class ShapeOverlap {
             this.shape = shape;
             Vector3f c = boneToSpace.transformPosition(shape.center, new Vector3f());
             center.set(c.x, c.y, c.z);
-            boneToSpace.getUnnormalizedRotation(rotation).mul(shape.rotation);
+            Rotations.of(boneToSpace, rotation).mul(shape.rotation);
             rotation.conjugate(inverse);
             Vector3f s = boneToSpace.getScale(new Vector3f());
             scale = Math.max(Math.abs(s.x), Math.max(Math.abs(s.y), Math.abs(s.z)));

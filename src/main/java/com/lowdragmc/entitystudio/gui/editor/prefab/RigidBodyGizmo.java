@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.client.render.ModelPass;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.gui.editor.physics.BodyLines;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
@@ -103,7 +104,7 @@ public class RigidBodyGizmo implements IComponentGizmo<AnimationBlueprintCompone
                 continue;
             }
             PhysicsAssetInstance bodies = sim.bodies();
-            sim.modelToWorld(worldToModel).invertAffine();
+            AffineInverse.invert(sim.modelToWorld(worldToModel));
             if (frames.length < bodies.bodyCount()) {
                 frames = new Matrix4f[bodies.bodyCount()];
             }

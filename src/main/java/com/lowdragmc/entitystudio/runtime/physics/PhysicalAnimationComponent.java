@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRefType;
@@ -20,7 +21,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
-import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
@@ -316,8 +316,7 @@ public class PhysicalAnimationComponent extends ESComponent {
         if (source == null || bodyName == null || !source.physics().bodyTargetTransform(this, bodyName, place)) {
             return new BodyTarget(new Vector3d(), new Quaternionf());
         }
-        return new BodyTarget(
-                place.getTranslation(new Vector3d()), new Matrix4f(place).getUnnormalizedRotation(new Quaternionf()));
+        return new BodyTarget(place.getTranslation(new Vector3d()), Rotations.of(place, new Quaternionf()));
     }
 
     @Nullable
